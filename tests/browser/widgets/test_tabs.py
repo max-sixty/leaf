@@ -2253,9 +2253,10 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
 def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     browser, serve
 ):
-    """A workspace inside `<lf-part>` reads its part's width in `rem` rather than the
-    viewport's pixels, so beside the parts column it flows until the part itself reaches
-    45rem (60rem shell) and scales in lockstep with `lf-parts` when root font size grows."""
+    """A workspace inside `<lf-part>` reads its part's own content width in `rem` rather
+    than the viewport or shell, so it flows whenever the part is below 45rem (whether
+    from window size, root font size, or page padding on `main`) and `<lf-part>` always
+    grows with it without clipping."""
     body = (
         "<header><h1>Release check</h1></header>"
         '<lf-parts id="root-parts">'
@@ -2281,41 +2282,56 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
           const head = document.getElementById("ws-head");
           const bar = document.querySelector("#root-parts > [data-lf-gen] .lf-tabbar");
           return {
-            partContain: getComputedStyle(part).contain,
             partHeight: Math.round(part.getBoundingClientRect().height),
+            wsHeight: Math.round(ws.getBoundingClientRect().height),
             fullHeight: getComputedStyle(ws).getPropertyValue("--lf-full-height").trim(),
             headPos: getComputedStyle(head).position,
             barVisible: bar ? getComputedStyle(bar).display !== "none" : false,
           };
         }""")
 
-    # 1280×720 (80rem >= 60rem): part is 1040px (>= 45rem), so workspace holds full-height.
+    # 1280×720: part is 1039px (>= 45rem), so workspace holds full-height cleanly.
     resized(page, 1280, 720)
     wide = state(page)
     assert wide["fullHeight"] == "1", wide
-    assert "size" in wide["partContain"], wide
+    assert wide["partHeight"] == wide["wsHeight"] == 720, wide
     assert wide["headPos"] == "static", wide
     assert not wide["barVisible"], wide
 
-    # Exact 60rem boundary (960×720 at 16px root): the 15rem parts column leaves an exact
-    # 45rem (720px) content box for `<lf-part>`, so `contain: size` and `--lf-full-height: 1`
-    # engage in lockstep with no 1px dead zone.
+    # 960×720: the 15rem parts column plus 1px border leaves 719px (< 45rem); the
+    # workspace flows and the part grows to match with no clipping or desync.
     resized(page, 960, 720)
-    boundary = state(page)
-    assert boundary["fullHeight"] == "1", boundary
-    assert "size" in boundary["partContain"], boundary
-    assert boundary["headPos"] == "static", boundary
-    assert not boundary["barVisible"], boundary
+    edge = state(page)
+    assert edge["fullHeight"] == "", edge
+    assert edge["headPos"] == "sticky", edge
+    assert edge["partHeight"] == edge["wsHeight"] >= 1200, edge
+    assert not edge["barVisible"], edge
 
     # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
-    # part ~592px (< 45rem). The workspace flows and its part drops `contain: size`.
+    # part ~591px (< 45rem). The workspace flows and the part matches its full height.
     resized(page, 800, 720)
     mid = state(page)
     assert mid["fullHeight"] == "", mid
-    assert "size" not in mid["partContain"], mid
     assert mid["headPos"] == "sticky", mid
-    assert mid["partHeight"] >= 1200, mid
+    assert mid["partHeight"] == mid["wsHeight"] >= 1200, mid
     assert not mid["barVisible"], mid
+
+    # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
+    # the part itself is < 45rem, so the workspace flows and `<lf-part>` grows with it.
+    padded_source = leaf_page(
+        "Release check",
+        body,
+        layout=None,
+        head="<style>main { padding-inline: 32px; }</style>",
+    )
+    padded_page = open_page(browser, serve(padded_source))
+    rendered(padded_page)
+    resized(padded_page, 1000, 720)
+    padded = state(padded_page)
+    assert padded["fullHeight"] == "", padded
+    assert padded["headPos"] == "sticky", padded
+    assert padded["partHeight"] == padded["wsHeight"] >= 1200, padded
+    assert not padded["barVisible"], padded
 
     # 730×600 at 20px root font (36.5rem < 44rem): both parts and workspace use `rem`,
     # so parts collapses to its thin bar and the workspace flows under it.
@@ -2331,6 +2347,5 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     zoomed = state(zoomed_page)
     assert zoomed["barVisible"], zoomed
     assert zoomed["fullHeight"] == "", zoomed
-    assert "size" not in zoomed["partContain"], zoomed
     assert zoomed["headPos"] == "sticky", zoomed
-    assert zoomed["partHeight"] >= 1200, zoomed
+    assert zoomed["partHeight"] == zoomed["wsHeight"] >= 1200, zoomed

@@ -224,30 +224,6 @@
         > :not([data-lf-gen], [hidden]) {
         align-self: stretch;
       }
-      /* A full-height workspace's height is its part's, not its content's, so the part
-       * contributes none of its own to the row it fills. Beside the 15rem parts column,
-       * the part itself reaches the 45rem workspace cutoff once the shell reaches 60rem. */
-      @media screen and (height >= 30rem) {
-        @container lf-shell (width >= 60rem) {
-          html[data-lf-interactive]
-            body
-            > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-            > [data-lf-views="parts"]
-            > :not([data-lf-gen], [hidden]):has(> .layout-workspace) {
-            contain: size;
-          }
-        }
-        @container (width >= 45rem) {
-          html[data-lf-interactive]
-            body
-            > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-            > [data-lf-views="parts"]
-            > :not([data-lf-gen], [hidden])
-            > .layout-workspace {
-            block-size: 100%;
-          }
-        }
-      }
     }
     @container lf-shell (width < 44rem) {
       html[data-lf-interactive]

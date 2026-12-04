@@ -403,7 +403,34 @@ and presentation", says how a module keeps work off the presentation path.
 waits on `pageReadiness`, through `wait_until_ready` in Python, rather than combining
 them itself.
 
+For a change that can alter browser startup, compare base and head (`/developing-leaf`,
+"Compare checkout versions"). A change that adds work before the page first shows the
+server's state says what the user gains and why the work can't wait. A better look, a
+more immediate answer, or a step of the Effect move is gain enough: the maintainer
+weighs how Leaf looks and responds far above the bytes it loads. Take it and report the
+bytes rather than putting the trade to the maintainer or building machinery to save
+them. Saving bytes that don't load before that point (a lazy module's, a vendored
+file's, or the install's) doesn't by itself justify a change.
+
 ## Working on the runtime
+
+In the browser, only `applicationState` (`state/semantic-state.js`) combines authored
+initial values, the server's latest reading and this tab's unresolved gestures into one
+immutable state (no renderer nodes, promises or DOM attributes). Components read it
+through selectors and never write it. Widgets draw complete state (unset and undecided
+values included); undo never rebuilds a widget or replays authored actions into the DOM.
+Page widgets draw on actions up to the shown version (as `restated` leaves them); a
+widget in a thread message draws on its whole thread. Pending gestures show only what
+the gesture itself decides (opened thread, user's reply and its wait, `awaits`, or a
+refused send's words) and never change workflow standing except a widget's own `awaits`
+until the server's reading arrives; on refusal, the browser returns to the server's
+state. Focus, scroll, selection, open disclosures, drags and layout stay out of the log
+and live on their DOM node (carried across replacements by the replacement's key);
+unsent drafts stay out of the log on the page server (`src/leaf/serving/drafts.py`).
+
+On the largest `leaf-dev bench` page, the post-Effect target is 12 ms main-thread time
+per keystroke/wheel step and 100 ms to show a click's server reading; avoid quadratic
+collection walks and per-element forced layout passes ("Runtime ownership").
 
 An Effect UI view draws a change in its flush, a microtask after the call that asked for
 it and before the next frame, and outside the signal tracking of whatever asked

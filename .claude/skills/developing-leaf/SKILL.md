@@ -176,10 +176,13 @@ skills from outside Leaf, such as visual critique and motion review, and `/ui-sw
 failure there means. `wt merge` checks the rebased tree and lands it; `✗ Can't push to
 local main branch` means a fast-forward failed.
 
-Installed sessions load harness caches, not the checkout, and follow `main`: Claude
-Code installs a push on its marketplace sweep, which a running session loads at
-`/reload-plugins`, and Codex refreshes at startup. To refresh Codex in a running
-session, run `codex plugin marketplace upgrade leaf`.
+Installed sessions load harness caches, not the checkout, and follow `main`: an
+install from git copies the tracked tree into the harness's plugin cache. Claude Code
+can also load a checkout in place through `--plugin-dir` or a local-path marketplace,
+and installs a push on its marketplace sweep (loaded at `/reload-plugins`). Point Codex
+at the git source (its local-directory marketplace copies `.venv`); refresh a running
+Codex session with `codex plugin marketplace upgrade leaf`. Nothing is built at install
+time.
 
 ## Tasks with their own reference
 
@@ -201,8 +204,8 @@ the file when the task arises.
   `AGENTS.md` asks.
 - **Record an interaction**: `references/recordings.md`, when an interaction depends on
   a sequence of inputs or changes over time.
-- **Measure a removal**: `references/removals.md`, before proposing to remove or
-  consolidate what root `AGENTS.md`'s "Regular maintenance" finds.
+- **Measure a removal**: `references/removals.md`, for regular-maintenance criteria and
+  measuring removals or consolidations.
 - **Explore an open design**: `references/explore-a-design.md`, to build the
   side-by-side choice root `AGENTS.md` asks for when the user is to choose among
   designs.

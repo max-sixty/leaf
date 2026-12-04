@@ -8,6 +8,29 @@ bundled packages, and "Renderers", which Effect UI widgets follow;
 `../skills/leaf/references/interface-goals.md` is what other authors'
 packages get.
 
+## The package interface
+
+A package leans on Leaf only through the package interface: the keys of an element
+declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
+packages declare, the public modules and the names each exports, and the styling names
+`$public-styling` in `kernel-registry.json` declares (and the idiom classes in
+`browser/registry.json`), with the rules for using all of these. The public modules are
+those `$public-modules` lists outside the library: Leaf's own (`widget-api.js`,
+`effect-widget.js`) and the dependencies Leaf serves (Effect UI). Another author's
+package has nothing else, so bundled widgets use nothing else. `browser/runtime/lib/` is
+no part of the interface: it holds shared web code that calls nothing of Leaf's
+(`../browser/runtime/AGENTS.md`, "The library of shared web code").
+
+A smaller interface is worth a small visible difference: where a name's work is to keep
+a look, first paint or behaviour exactly as it was, remove it and show what a user will
+see differently. A shift as a widget first draws on a loading page breaks no guarantee.
+Leaf keeps `SOUL.md` promises that hold on every widget, such as keeping focus on the
+control in use across redraws, in `defineWidget` or runtime code so widget authors write
+nothing for them. A row a widget moves to another parent is the exception: only the
+widget knows both places hold one row, so it writes such a row as a bound child. A
+helper name kept only for such a promise stays only until Leaf can keep the promise
+itself.
+
 ## A widget's need of Leaf
 
 The bundled widgets are written beside the runtime, where exporting one more name, or

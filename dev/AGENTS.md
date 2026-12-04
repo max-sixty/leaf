@@ -111,9 +111,14 @@ pnpm run test:evals
 
 ## Commands with consequences outside `.tmp/`
 
-- `leaf-dev site previews`, `site demo` and
-  `site media` publish images to `max-sixty/leaf-assets`; in the tree they change
-  only the pin in `.config/leaf-assets.json` and the README's image URLs.
+- `leaf-dev site previews`, `site demo` and `site media` publish images to
+  `max-sixty/leaf-assets`; in the tree they change only the pin in
+  `.config/leaf-assets.json` and the README's image URLs. Keep tracked binaries out of
+  this tree apart from generated `vendor/` bundles: publish new images to `leaf-assets`
+  as part of the change without separate approval (`dev/leaf_dev/leaf_assets.py`'s
+  header covers pin conflicts). Keep evidence (screenshots, captures, recordings) in
+  `.tmp/` and hand it over on a Leaf page; notes record the finding and reproducing
+  command, not the capture.
 - `worker/deploy-dev.sh` (`pnpm run deploy:dev`) deploys the checkout to the
   `leaf-website-dev` environment. Production deploys only through
   `.github/workflows/publish-site.yaml`; `worker/README.md` owns diagnostics.

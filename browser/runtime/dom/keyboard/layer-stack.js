@@ -46,7 +46,8 @@
    they sit, so a dialog closed by script beneath another layer cannot linger as a false
    floor, and changes nothing. The stack lets go of a closed layer as the browser's
    `toggle` or `close` says it closed, a task after the close, and of a layer taken out of
-   the document, which the browser closes with no event, as it leaves. Modal entry
+   the document, which the browser closes with no event, at the change that took it
+   out. Modal entry
    dismisses auto and hint popovers through the platform contract; a later opening joins as a new layer rather than preserving a hidden entry.
    The platform spares the popovers a modal dialog stands in, reading that nesting from
    the tree where a popover's comes from its `source`. So a modal opened from a control
@@ -152,11 +153,25 @@ function keepExpanded(control                            , open         ) {
 function prune() {
   entries = entries.filter((entry) => entry.active());
 }
-// A layer that left the document, let go of as it leaves. One still opening stands in
-// it, not yet open, and stays.
-const watchedLayers = new WeakSet         ();
+// A layer that left the document, let go of as it leaves: the stack watches the tree
+// each layer stands in, as a web component's own shadow root, which no other watch of
+// Leaf's reaches, and the document, which a shadow tree leaves with its host. One still
+// opening stands in the document, not yet open, and stays.
+const removalRoots = new WeakSet      ();
+function watchRemoval(layer         ) {
+  for (const root of new Set([layer.getRootNode(), document])) {
+    if (removalRoots.has(root)) continue;
+    removalRoots.add(root);
+    new MutationObserver(leftDocument).observe(root, {
+      childList: true,
+      subtree: true,
+    });
+  }
+}
 function leftDocument() {
-  entries = entries.filter((entry) => entry.root.isConnected);
+  const standing = entries.filter((entry) => entry.root.isConnected);
+  if (standing.length === entries.length) return;
+  entries = standing;
   moveLayers();
 }
 
@@ -187,10 +202,7 @@ function pushNativeLayer(node             , source                 = null) {
     source,
   };
   entries.push(entry);
-  if (!watchedLayers.has(node)) {
-    watchedLayers.add(node);
-    watchOwner(node, { disconnect: leftDocument });
-  }
+  watchRemoval(node);
   return entry;
 }
 

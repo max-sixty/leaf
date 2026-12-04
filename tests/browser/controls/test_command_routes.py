@@ -250,11 +250,11 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
     rendered(page)
     routes = page.evaluate(
         """async () => {
-          const {availableCommandRoutes, commandEntries, readAtom} =
-            await window.__lfCheckApi();
-          return [...availableCommandRoutes(readAtom)].flatMap(([row, bindings]) =>
-            commandEntries(readAtom, row, [...bindings]).filter(entry => entry.id === 'probe.escape')
-              .map(entry => entry.binding));
+          const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
+          return [...availableCommandRoutes(readAtom).values()]
+            .flatMap((bindings) => [...bindings.values()].flat())
+            .filter((entry) => entry.id === 'probe.escape')
+            .map((entry) => entry.binding);
         }"""
     )
     assert routes == ["Escape"]

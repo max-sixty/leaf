@@ -6,6 +6,7 @@
 import { declaredRoot } from "./shadow.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom,               } from "../base/state-atom.js";
+import { inputs } from "../base/inputs.js";
 import {
   composedParentNode,
   holdingElement,
@@ -189,11 +190,15 @@ function letterAt(node      , offset        ) {
 // alike only after the task that made them. So a reading a key asks in the task a script
 // selected words reads them as they stand. A change made otherwise, as an edit to a range
 // the selection holds or the removal of the nodes it spans, is heard at its
-// `selectionchange`. The wrap changes nothing a call does.
+// `selectionchange`, and so is the user's own; a key moves it as it goes down, before
+// any row reads it, since the browser runs a key's input ahead of the `selectionchange`
+// a gesture just before it queued, as a `c` pressed at once after a triple-click. The
+// wrap changes nothing a call does.
 const selectionMoves = createStateAtom(0);
 export const selectionAtom = selectionMoves.atom;
 const moveSelection = () => void selectionMoves.set(selectionMoves.peek() + 1);
 document.addEventListener("selectionchange", moveSelection);
+inputs.observe((event) => event.type === "keydown" && moveSelection());
 const selectionWrites = window.Selection.prototype;
 for (const name of [
   "addRange",

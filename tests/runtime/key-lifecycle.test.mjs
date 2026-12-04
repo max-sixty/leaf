@@ -649,6 +649,30 @@ test("a key reading a box's caret as the key went down reads it again once the k
   assert.equal(box.getAttribute("aria-keyshortcuts"), "ArrowUp");
 });
 
+test("a key reads the page's selection as it stands, ahead of its selectionchange", () => {
+  const words = document.createElement("p");
+  words.textContent = "Words on the page";
+  document.body.append(words);
+  const reading = Atom.make((get) => selectsPageWords(get));
+  const stop = registry.subscribe(reading, () => {});
+  try {
+    const range = document.createRange();
+    range.setStart(words.firstChild, 0);
+    range.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    assert.equal(registry.get(reading), false);
+    // The selection grows as a gesture grows it, whose selectionchange is still to come.
+    range.setEnd(words.firstChild, 5);
+    words.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }));
+    assert.equal(registry.get(reading), true);
+  } finally {
+    stop();
+    getSelection().removeAllRanges();
+    words.remove();
+  }
+});
+
 test("a reading of a box's caret as a key went down follows the next key's caret", async (t) => {
   const box = document.createElement("textarea");
   box.value = "hello";

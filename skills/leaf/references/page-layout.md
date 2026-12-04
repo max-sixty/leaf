@@ -180,8 +180,9 @@ Style its blocks by their classes or ids, or as `.layout-track > p`.
 ## A workspace
 
 `<main class="layout-workspace">` fills the window behind Leaf's floating panel, and the reader
-works in its regions rather than scrolling the page. The panel stands over the regions'
-feet and the user folds it where it covers them. The `header` and `footer` take
+works in its regions rather than scrolling the page. The panel starts folded to the leaf
+in the corner until the reader unfolds it, and the reader's choice then holds on every
+page, so the row may stand over the regions' feet. The `header` and `footer` take
 their content's height and the body takes the rest. Keep shared context concise enough
 to leave the working regions usable; place region-specific explanation with its subject.
 
@@ -252,7 +253,7 @@ the page nearer the window's top.
 
 For a queue of items decided one at a time, such as tickets or findings, make the body
 a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an
-`lf-tab` per item, and put a tally of what is left, such as an `lf-tally` with `next`,
+`lf-tab` per item, and put a tally of what is left, such as an `lf-tally`,
 where the reader looks for the queue's state, such as the header. The list marks each
 tab's open obligations and the tally counts what is left, so write no script or count
 of your own, and don't state the count in prose or chips. Each item's `summary` shows under its label, so the user can choose an item

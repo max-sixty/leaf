@@ -273,6 +273,46 @@ def test_options_marked_across_lay_across(browser, serve):
     assert len(set(middle["lefts"])) == 1, middle
 
 
+def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
+    browser, serve
+):
+    """Compact bare-label options (no `label` attribute) with `across` sit side by side
+    in one segmented row when each gets at least 9.5rem, and stack when narrower."""
+    source = leaf_page(
+        "compact options across",
+        '<lf-group id="compact" label="Disposition">'
+        '<h2 id="compact-h">Disposition</h2>'
+        '<lf-options id="compact-choice" across closed>'
+        '<lf-option id="c-refund">Refund</lf-option>'
+        '<lf-option id="c-fix" recommended>Fix</lf-option>'
+        '<lf-option id="c-escalate">Escalate to engineering</lf-option>'
+        '<lf-option id="c-close">Close</lf-option>'
+        "</lf-options></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+    read_boxes = """() => {
+      const boxes = [...document.querySelectorAll('#compact-choice lf-option')]
+        .map((el) => el.getBoundingClientRect());
+      return {
+        tops: boxes.map((box) => Math.round(box.top)),
+        lefts: boxes.map((box) => Math.round(box.left)),
+      };
+    }"""
+    resized(page, 1280, 800)
+    wide = page.evaluate(read_boxes)
+    assert len(set(wide["tops"])) == 1, wide
+    assert wide["lefts"] == sorted(set(wide["lefts"])), wide
+    # Hovering the mark inside a row option declines the generic offer shadow so a
+    # binding-badge-stretched mark never paints a vertical stripe over the cell.
+    mark = page.locator("#c-fix .lf-pick")
+    mark.hover()
+    assert mark.evaluate("el => getComputedStyle(el).boxShadow") == "none"
+    resized(page, 520, 800)
+    narrow = page.evaluate(read_boxes)
+    assert narrow["tops"] == sorted(set(narrow["tops"])), narrow
+    assert len(set(narrow["lefts"])) == 1, narrow
+
+
 def chipped_obligation(id, cards):
     """An obligation framing a drawing, its titled cards laid across; each card is
     (chips, title, attributes), its chips written before its title."""

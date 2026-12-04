@@ -823,6 +823,12 @@ def test_inline_playground_keeps_half_a_short_workspace_for_its_stage(browser, s
     assert stage["height"] >= 500 / 2 - 0.5
     submit = playground.get_by_role("button", name="Use these settings")
     slider = playground.get_by_role("slider", name="Latency window")
+    # Workspaces arrive folded; expand the panel first so Tab exercises auto-folding
+    # off the controls at the window's foot.
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
     slider.press("ArrowRight")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     reset = playground.get_by_role("button", name="Reset", exact=True)

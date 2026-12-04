@@ -159,7 +159,7 @@ import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js"
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
-import { inChrome } from "../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
@@ -189,7 +189,6 @@ import {
   blockAt,
   DATUM,
   findQuote,
-  MESSAGE_BODY,
   messageReading,
   pageDocument,
   pageWords,

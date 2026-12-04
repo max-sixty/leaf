@@ -65,7 +65,7 @@ import {
 import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
-import { ago, agoAt } from "../../state/presence.js";
+import { agoAt, clockNow } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -86,7 +86,7 @@ import {
   documentChangesAtom,
   pageClaimedAtom,
 } from "../../state/semantic-state.js";
-import { mirrored, readAtom,               } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -250,7 +250,7 @@ const titlePending = (
 /** What the heading says, which reads the page's claim, for a view that draws it later:
  *  its owner reads it through `get` as it reads the rest of what the view draws, and the
  *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
-export const threadHeadingWordsWith = (
+export const threadHeadingWords = (
   get          ,
   thread                                    ,
 ) => ({
@@ -258,9 +258,6 @@ export const threadHeadingWordsWith = (
   name: threadName(thread),
   titled: thread.title != null,
 });
-/** The same words for a Preact reader, through the mirrors. */
-export const threadHeadingWords = (thread                                    ) =>
-  threadHeadingWordsWith(mirrored, thread);
 
 /** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
 export const threadHeadingNodes =      (
@@ -365,7 +362,7 @@ export function threadPreview(
     return {
       name: excerptWords(threadName(only), PREVIEWED_LINE),
       detail: [
-        `${authorName(last)} · ${ago(last.ts)}`,
+        `${authorName(last)} · ${agoAt(last.ts, clockNow())}`,
         !opening &&
           (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
         standing(threadStands(only, said)),
@@ -721,7 +718,7 @@ export function authoredHolder(id        ) {
 // it was rewritten, read when the preview reads it, so a standing preview, which reads
 // at the moment it first read (state/presence.js, `atClock`), holds still.
 export const editedWords = (edited                                           ) => {
-  const age = agoAt(edited.ts);
+  const age = agoAt(edited.ts, clockNow());
   return `${edited.word}${age ? ` ${age}` : ""}. Before, it said: “${edited.was}”`;
 };
 

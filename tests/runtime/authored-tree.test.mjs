@@ -156,3 +156,119 @@ test("a widget no tree draws draws in a tree of its own and keeps the author's c
     shout.remove();
   }
 });
+
+// Every widget draws in the page's document, so a reader that takes the author's blocks
+// from it, such as Copy on a code block or a heading's link, asks whose each one is.
+defineWidget(
+  "x-tree-listing",
+  component("Listing", { ...authoredProps }, (h) =>
+    h.div.children(h.pre.class("drawn").children(h.code.children("drawn")), authored(h)),
+  ),
+  {},
+);
+
+test("a block a widget draws is not the author's, and one its outlet places is", async () => {
+  const { authorWrote } = await import("/runtime/base/ui-marks.js");
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf(
+      '<pre id="page"><code>page</code></pre><x-tree-listing><pre id="placed"><code>placed</code></pre></x-tree-listing>',
+    ),
+  );
+  try {
+    await settled();
+    const block = (selector) => /** @type {Element} */ (body.querySelector(selector));
+    assert.equal(authorWrote(block("#page")), true);
+    assert.equal(authorWrote(block("#placed")), true);
+    assert.equal(authorWrote(block("pre.drawn")), false);
+    assert.equal(authorWrote(block("pre.drawn code").firstChild), false);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+// A page's script runs after the tree's first draw, so a widget it defines arrives
+// after the tree drew its elements, here inside another widget's outlet too.
+test("a widget defined after the tree drew it is seated in that tree", async () => {
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf(
+      '<x-tree-late id="loose"><i>kept</i></x-tree-late><x-tree-places><x-tree-late id="placed"><label><input type="radio" name="f"> F</label></x-tree-late></x-tree-places>',
+    ),
+  );
+  try {
+    await settled();
+    assert.equal(body.querySelectorAll("[data-lf-seat]").length, 1);
+    placings = 0;
+    defineWidget(
+      "x-tree-late",
+      component("Late", { ...authoredProps }, (h) =>
+        h.figure.children(h.figcaption.class("late").children(authored(h))),
+      ),
+      {},
+    );
+    for (let turn = 0; turn < 5; turn++) await settled();
+    for (const id of ["loose", "placed"]) {
+      const late = /** @type {Element} */ (body.querySelector(`#${id}`));
+      const seats = [...late.children].filter((child) => child.hasAttribute("data-lf-seat"));
+      assert.equal(seats.length, 1, `#${id} stands in one seat`);
+      assert.ok(late.querySelector(".late"));
+    }
+    assert.equal(body.querySelector("#loose .late i")?.textContent, "kept");
+    assert.equal(body.querySelectorAll("#placed input[type=radio]").length, 1);
+    assert.ok(body.querySelector("#placed .late input[type=radio]"));
+    assert.ok(placings < 5, `the outer widget drew ${placings} times`);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+// A widget's view may act on the author's nodes it reads, as a playground wires the
+// page's buttons, so it reads them again where a widget inside it draws them anew.
+test("a widget reads the author's nodes again as a widget inside it places them", async () => {
+  /** @type {Element | null} */
+  let read = null;
+  defineWidget(
+    "x-tree-reader",
+    component("Reader", { ...authoredProps, found: Schema.Boolean }, (h) =>
+      h.div.children(authored(h)),
+    ),
+    {
+      inputs: (element) => {
+        read = element.querySelector("button.save");
+        return { found: read !== null };
+      },
+    },
+  );
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf('<x-tree-reader><x-tree-caption><button class="save">Save</button></x-tree-caption></x-tree-reader>'),
+  );
+  try {
+    await settled();
+    assert.equal(read, body.querySelector("button.save"));
+    // Defined once the reader has read, as a page's script defines its widget.
+    defineWidget(
+      "x-tree-caption",
+      component("Caption", { ...authoredProps }, (h) =>
+        h.figure.children(h.figcaption.class("caption").children(authored(h))),
+      ),
+      {},
+    );
+    for (let turn = 0; turn < 5; turn++) await settled();
+    const button = body.querySelector(".caption button.save");
+    assert.ok(button);
+    assert.equal(read, button);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});

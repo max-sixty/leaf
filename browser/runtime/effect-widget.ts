@@ -217,7 +217,9 @@ import { keepAcross, mountRoot } from "./readings/effect-root.js";
 import {
   Contents,
   drawNodes,
+  drawnUnseated,
   registerSeat,
+  Seats,
   sealed,
   sourceElement,
   type SourceElement,
@@ -772,6 +774,14 @@ const FRAME_CLAIMS = {
 // `authoredChildren` reads them there (base/widget-roots.js, `placeChildren`), and has
 // the widget's inputs read again as they arrive and as they change. The drawn children
 // are the holder's own, in order, past any node Leaf put among them (`data-lf-gen`).
+// Said from a widget's element as its seat stands, and as its view places the author's
+// nodes, each of which may draw new nodes where the author's stood. A widget around it
+// whose inputs read those nodes, as a playground reads the page's buttons, reads them
+// again (`defineWidget`'s constructor), as it does when a widget inside it connects.
+const SEATED = "lf-seated";
+const sayDrawn = (element: Element) =>
+  element.dispatchEvent(new Event(SEATED, { bubbles: true, composed: true }));
+
 const HoldAuthored = Mount.make(
   "leaf/Authored",
   { args: { places: Schema.Array(Schema.Number) } },
@@ -804,6 +814,7 @@ const HoldAuthored = Mount.make(
             placeChildren(element, mine, nodes);
             mine = places;
             seatOf.get(element)?.reread();
+            sayDrawn(element);
           }),
         ),
       ).pipe(Effect.as(Component.noop));
@@ -855,6 +866,7 @@ const AuthoredContent = Html.component({
       optional: true,
       report: (_model, props): Placing => props.places as Placing,
     },
+    seats: Seats,
   },
 }).make({
   init: () => null,
@@ -1618,6 +1630,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           elementOf.set(box, element);
           boxes.add(box);
           Queue.offerUnsafe(queue, SeatMessage.Hosted({ element, box }));
+          sayDrawn(element);
           // The author's children of a widget that arranges them, as served, which
           // its code then moves where it will.
           let arranged: readonly Node[] = [];
@@ -1664,6 +1677,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     props: Schema.Struct({ source: Schema.Any }),
     model: Schema.Struct({ element: Schema.Any, box: Schema.Any, placed: Schema.Any }),
     message: SeatMessage,
+    reads: { seats: Seats },
   }).make({
     init: () => ({ element: null, box: null, placed: NONE_PLACED }),
     update: {
@@ -1811,11 +1825,15 @@ export function defineWidget<Props extends object, Model, Msg>(
       });
       // A listener on a shadow host sees itself as the target of an event from inside
       // its root, so the element that connected is read off the path. A widget
-      // connecting inside this one may be what its inputs read.
-      this.addEventListener(CONNECT, (event) => {
+      // connecting or drawing inside this one may be what its inputs read (`SEATED`),
+      // read once the draw that connected it has committed, since a tree connects
+      // what it draws before it takes away what that replaces.
+      const within = (event: Event) => {
         if (!inputs || event.composedPath()[0] === this) return;
-        seatOf.get(this)?.reread();
-      });
+        queueMicrotask(() => seatOf.get(this)?.reread());
+      };
+      this.addEventListener(CONNECT, within);
+      this.addEventListener(SEATED, within);
     }
 
     get state() {
@@ -1829,27 +1847,33 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     connectedCallback() {
       // An element whose seat still stands as it comes back, moved within a task, is
-      // the one the host already drives, so it says nothing, and reads its inputs
-      // again where it now stands.
+      // the one the host already drives, so it says nothing.
       const moved = this.#away && this.#seat !== null;
       this.#away = false;
-      if (moved) return seatOf.get(this)?.reread();
+      if (moved) return this.#unread();
       // The host drives the element from this event, and cancels it where it will set
       // `state` (host/element-integration.js).
       this.#hosted = !this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
       // A tree draws an element's seat among its children before it puts the element
-      // in, so an element that connects with none is one no tree draws.
-      if (this.#tree || this.#drawn() || !this.isConnected) return;
+      // in, and seats one it drew before its tag was defined once the tag is, so an
+      // element that connects with neither is one no tree draws.
+      if (this.#tree || this.#drawn() || drawnUnseated(this) || !this.isConnected)
+        return;
       this.#tree = mountOwnTree(this);
     }
 
-    // With `moveBefore()`, a move calls only this, so the seat stays, and the inputs
-    // are read again where the element now stands.
+    // With `moveBefore()`, a move calls only this, so the seat stays.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
-      seatOf.get(this)?.reread();
+      this.#unread();
+    }
+
+    // Inputs no reading has yet read, as where they need a place the element stood
+    // outside, are read again where a move puts it.
+    #unread() {
+      if (this.#seat && !this.#seat.given.inputs?.ok) seatOf.get(this)?.reread();
     }
 
     disconnectedCallback() {
@@ -2035,6 +2059,12 @@ export function defineWidget<Props extends object, Model, Msg>(
         },
       };
       this.#seat = seat;
+      // The seat's first draw is announced once the draw that makes the seat has run,
+      // so the host's pass and the page's presentation wait for it.
+      const first = keeper.drawn();
+      queueMicrotask(() => {
+        if (this.#seat === seat) this.dispatchEvent(new PendingTaskEvent(first));
+      });
       return seat;
     }
 

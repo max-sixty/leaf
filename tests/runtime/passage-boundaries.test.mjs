@@ -31,7 +31,6 @@ import {
   elementReading,
   fencePassageParts,
   findEach,
-  generatedOver,
   findQuote,
   named,
   pageReadingVersion,
@@ -51,7 +50,7 @@ import { contextAround } from "/runtime/readings/passage-search.js";
 import { neighbourhood, pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
-import { inChrome } from "/runtime/base/ui-marks.js";
+import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
 import { adoptShadowStage, shadowStage } from "/runtime/dom/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
@@ -127,7 +126,7 @@ test("whether a box settled away is answered without reading the children of a b
     });
   }
   try {
-    assert.equal(settledAway(column), false);
+    assert.equal(settledAway(readAtom, column), false);
     assert.equal(reads, 0);
   } finally {
     column.remove();

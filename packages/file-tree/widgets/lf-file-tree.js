@@ -144,8 +144,7 @@ const DrawTrees = Mount.makeStream(
       Effect.gen(function* () {
         const { FileTree } = yield* Effect.promise(loadTrees);
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
-        const outer = node.getRootNode()              ;
-        const host = outer.host               ;
+        const host = node.closest("lf-file-tree");
         const stage = shadowStage(node, []);
         let paths           = args.files.map((file) => file.path);
         let rows = -1;
@@ -324,7 +323,7 @@ const DrawTrees = Mount.makeStream(
                 commandsChanged(left);
               }
               // A route to this navigator lands on Trees' search.
-              if (place === host) {
+              if (host && place === host) {
                 const search = stage.querySelector("input");
                 if (search) focusDestination(search, "return");
               }

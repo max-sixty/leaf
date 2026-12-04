@@ -3,7 +3,6 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
-import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
@@ -14,7 +13,6 @@ import {
 import { createSemanticApplication } from "./semantic-application.js";
 
 import { bindQueuedWork } from "../lib/queued-work.js";
-import { tick } from "./version-signal.js";
 
 let reportPresentationFailure = (reason         ) =>
   console.error("leaf: presentation failed", reason);
@@ -32,9 +30,9 @@ const presentation = createPresentationCoordinator({
 // revision presents as one region, whose ticket resolves once the tree's flush has
 // committed, and then presents the document again (`presentDocument`).
 // An imperative render commits in its synchronous stretch; what the thread stage decides
-// later, where it places and seats each thread, reaches the margin as readings its paint
-// follows (records/thread/anchor-placement.js `placedAt`, records/thread/surfaces.js
-// `claimed`), so a commit that moves one repaints annotations before the pass settles.
+// later, where it places and seats each thread, reaches the margin through its reading
+// (features/annotation-inventory.js, `inventoryReading`: `placed`, `claimed`), so a
+// commit that moves one repaints annotations before the pass settles.
 const DOCUMENT_STAGES = [
   "document:readers",
   "projection:chrome",
@@ -71,10 +69,10 @@ export const selectPart =    (
   documentRuntime.registry.mount(part.atom);
   return part;
 };
-// A reader of one part of the root, through its own selection. A key or button
-// reflection tracks what it reads (dom/keyboard/scopes.js), and a region's paint
-// follows it (`applicationPresenter`), so each reads again only when that part moves. An accessor that reads the whole root would make every
-// reflection read again on every publication.
+// A reader of one part of the root, through its own selection's Preact mirror, for a
+// reader that doesn't take `get`. A reading kept by what it reads (state/kept.js)
+// follows it, so it reads again only when that part moves; one that read the whole root
+// would read again on every publication. It goes with the mirrors (base/state-atom.js).
 export const readPart =    (derive                                                 ) =>
   selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
@@ -158,8 +156,10 @@ const documentPresenters                             = [];
 // painting it.
 //
 // The returned `present()` claims the region with the reading as it stands, unless that
-// is null, even where it has not changed, as `presentDocument` does. `disconnect()`
-// ends the region: it claims nothing more and its paint under way is interrupted.
+// is null, even where it has not changed, as `presentDocument` does. `committed()` is
+// the region's own DOM commit (base/presentation.js), which a caller landing on what the
+// region draws waits for rather than the whole pass. `disconnect()` ends the region: it
+// claims nothing more and its paint under way is interrupted.
 export const regionPresenter =                   ({
   region,
   reading,
@@ -207,131 +207,6 @@ export const regionPresenter =                   ({
     publicationClaims.splice(publicationClaims.indexOf(publicationClaim), 1);
     documentPresenters.splice(documentPresenters.indexOf(present), 1);
     stopFollowing();
-    presenter.disconnect();
-  };
-  return Object.freeze({ present, disconnect });
-};
-
-// `applicationPresenter` registers one region of the page, such as `obligations` in
-// records/obligations/view.js, that repaints when the parts of the application state
-// it reads change. It is the Preact form of `regionPresenter`, which each region moves
-// to as its readers take `get`.
-//
-// `reading()` runs when its selected inputs move and returns the value to paint, or
-// null when the region has nothing to paint (before the page has read the log, or while
-// its renderer is not mounted). `paint(value, current)` runs on the next presentation
-// pass, in `DOCUMENT_STAGES` order, and reads the state as it is then.
-//
-// Semantic dependencies are implicit. Both functions read through `readPart`
-// selectors; native Preact computed values and effects follow those reads. A publication
-// that changes a part `paint` read schedules a paint. One that changes only parts
-// `reading` read schedules a paint only if `reading` now returns a different value. One
-// that changes neither carries the region's last paint into the new epoch
-// (base/presentation.js, `begin`). Reading the whole root subscribes to every publication,
-// so renderers select the parts they draw.
-//
-// Recording sees only the paint's synchronous code. A paint's reads of signals outside
-// the state, such as the time it shows (`clockValue`), are followed too, and a change to
-// one repaints the region; nothing else the paint reads is followed. The returned
-// `present()` runs `reading` again and asks for a paint of what it returns, unless that
-// is null, even where it has not changed.
-//
-// The returned `committed()` is the region's own DOM commit. It settles at once when the
-// region owes no paint, and settles after its synchronous paint stretch when claimed.
-export const applicationPresenter =    ({
-  region,
-  reading,
-  paint,
-  failSoft,
-}
-
-
-
-
- ) => {
-  // Reading identity decides whether a region needs new content. Preact owns its
-  // dependencies, including subscriptions to values outside the application state.
-  const revision = signal(0);
-  const selected = computed(() => {
-    revision.value;
-    const epoch = untracked(() => readApplication().semanticEpoch);
-    const value = reading();
-    if (epoch !== untracked(() => readApplication().semanticEpoch))
-      throw new Error(`the ${region} region's reading moved a part it read`);
-    return value;
-  });
-  let claimed                      ;
-  let owed = false;
-  // What the latest paint read, followed until the next paint replaces it.
-  let following                      = null;
-  const forget = () => {
-    following?.();
-    following = null;
-  };
-  const presenter = pipeline.presenter({
-    stage: region,
-    attach: () => presentation.attach(region),
-    paint: (value   , current) => {
-      owed = false;
-      forget();
-      let first = true;
-      let outcome                                                     ;
-      const stop = effect(() => {
-        if (!first) {
-          // Claim in the publication's own task, before its presentation is sealed.
-          // The actual paint still belongs to the shared presentation pass.
-          if (!owed && current()) {
-            untracked(() => {
-              const next = selected.value;
-              if (next !== null) void claim(next);
-            });
-          }
-          return;
-        }
-        first = false;
-        try {
-          outcome = { value: paint(value, current) };
-        } catch (error) {
-          outcome = { error };
-        }
-      });
-      if (current()) following = stop;
-      else stop();
-      if (outcome && "error" in outcome) throw outcome.error;
-      return outcome?.value;
-    },
-    failSoft,
-  });
-  const claim = (value          ) => {
-    claimed = value;
-    if (value === null) return pipeline.passed();
-    owed = true;
-    return presenter.sync(value);
-  };
-  // Mechanical inputs can change without publishing. Explicit presentation invalidates
-  // the computed reading and claims it in one batch, so its observer cannot duplicate it.
-  const present = () =>
-    untracked(() =>
-      batch(() => {
-        tick(revision);
-        return claim(selected.value);
-      }),
-    );
-  documentPresenters.push(present);
-  // Registration records the initial value without drawing it. Future changed values
-  // synchronously claim their region; present() can request the first paint earlier.
-  let first = true;
-  effect(() => {
-    const value = selected.value;
-    if (first || value === null) {
-      first = false;
-      claimed = value;
-    } else if (value !== claimed) untracked(() => claim(value));
-  });
-  // A document-wide region lives as long as the page; disconnect releases its renderer,
-  // and a region that may mount again reads null while it is not mounted.
-  const disconnect = () => {
-    forget();
     presenter.disconnect();
   };
   return Object.freeze({ present, disconnect, committed: presenter.committed });

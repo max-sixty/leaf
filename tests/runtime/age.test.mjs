@@ -3,7 +3,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../../browser/runtime/age.js";
-import { ago, clockTime, tickClock } from "../../browser/runtime/state/presence.js";
+import {
+  agoAt,
+  clockNow,
+  clockTime,
+  tickClock,
+} from "../../browser/runtime/state/presence.js";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
 const tick = () =>
@@ -38,7 +43,7 @@ test("an age stands in place of its author's words and follows the clock", async
   await tick();
   assert.equal(shows(), "1m ago");
   // Every age reads one wording.
-  assert.equal(shows(), ago("2026-11-24T18:05:00Z"));
+  assert.equal(shows(), agoAt("2026-11-24T18:05:00Z", clockNow()));
 
   // Another moment shows at once, without waiting for a tick.
   age.setAttribute("datetime", "2026-11-24T15:06:00Z");
@@ -53,6 +58,8 @@ test("an age stands in place of its author's words and follows the clock", async
 
 test("an age out of the page follows nothing, and reads the clock again on return", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  // The page's clock stands where its last tick put it, a test before this one's.
+  await tick();
   const { holder, age, shows } = drawn(
     '<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>',
   );

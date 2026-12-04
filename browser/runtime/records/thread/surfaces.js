@@ -94,8 +94,9 @@ const registrations = new Map                            ();
 const holds = new WeakMap                 ();
 const refusedSeatOwners = new WeakSet         ();
 // The threads a widget seat drew at the last commit, set only when they change, so a
-// paint reading `claimed` follows it.
+// reading of them, as the margin's is, is claimed when a commit changes them.
 const claimedIds = createStateAtom                     (new Set());
+export const claimedThreadsAtom = claimedIds.atom;
 export const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
@@ -445,10 +446,6 @@ export function seatThreads(
     throw error;
   }
 }
-
-// Whether a widget seat drew the thread `id` at the last commit. A paint reading it is
-// repainted when a commit changes the answer.
-export const claimed = (id        ) => claimedIds.read().has(id);
 
 /** Whether placing `placed` again can move what a widget's seats show: a thread about a
  *  widget that seats threads, or the comment box, which such a widget's outlet takes. */

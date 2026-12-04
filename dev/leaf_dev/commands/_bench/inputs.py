@@ -790,7 +790,7 @@ def aim_at_line(tab: Tab) -> Goals:
     tab.page.keyboard.press("Escape")
     until(
         tab.page,
-        "() => !document.getElementById('patch').shadowRoot.querySelector('.lf-fab-bar')",
+        "() => !document.getElementById('patch').querySelector('.lf-fab-bar')",
         "the diff's comment box never closed",
     )
     tab.page.mouse.move(4, 4)

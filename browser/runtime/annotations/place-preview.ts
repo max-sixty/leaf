@@ -61,6 +61,7 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
+import { GENERATED, generatedOver } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { fragmentTarget } from "../readings/anchor-resolution.js";
 import { leadingTitle, ownNaming } from "../readings/addressable-names.js";
@@ -74,8 +75,6 @@ import {
   authoredScope,
   drawsWithin,
   excerpt,
-  GENERATED,
-  generatedOver,
   headed,
   HEADING,
   inPage,

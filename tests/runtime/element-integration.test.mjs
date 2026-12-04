@@ -1250,6 +1250,8 @@ test("widgets that read the page search are given a new search in rendered order
     await settled();
     seen.given.length = 0;
     publishPageSearch({ ...EMPTY_PAGE_SEARCH, open: true, query: "words" });
+    // Each draws what it is given in the flush the publication queues.
+    await Promise.resolve();
     assert.deepEqual(seen.given, ["first:words", "second:words"]);
   } finally {
     publishPageSearch(EMPTY_PAGE_SEARCH);
@@ -2018,15 +2020,15 @@ test("a page of widgets naming themselves reads each one's inputs as often howev
 
 // A test presenter, counting the claims it reads and the paints it makes, until `end`.
 async function countingPresenter(region) {
-  const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
+  const { regionPresenter } = await import("/runtime/state/semantic-state.js");
   const counts = { claims: 0, paints: 0 };
   let active = true;
-  const presenter = applicationPresenter({
+  const presenter = regionPresenter({
     region,
     reading: () => {
       if (!active) return null;
       counts.claims++;
-      return true;
+      return {};
     },
     paint: () => void counts.paints++,
   });

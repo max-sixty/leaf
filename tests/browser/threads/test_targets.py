@@ -33,6 +33,7 @@ from render_harness import (
 from browser.threads import (
     CHANGE_PAGE,
     REPLY_CHANGE,
+    _shadow_tree_widget,
     append_agent_reply,
     open_panel_thread,
     seed_reply,
@@ -223,18 +224,21 @@ def test_a_thread_on_words_a_widget_renders_stands_where_the_widget_does(
     words are. So the thread reads after the paragraphs above the widget and before
     the ones below it. The `t` walk reads the page's order (Threads lists the newest
     first), so the walk from the page's top steps through the three in that order."""
-    url = serve(PANEL_PAGE)
+    declaration, module = _shadow_tree_widget("lf-words-tree")
+    url = serve(
+        re.sub(
+            r'<lf-diff id="how-patch">.*?</lf-diff>',
+            '<lf-words-tree id="how-patch"></lf-words-tree>',
+            PANEL_PAGE,
+            flags=re.DOTALL,
+        ),
+        layer_registry={"lf-words-tree": declaration},
+        layer_widgets={"lf-words-tree.js": module},
+    )
     d = serve.page_dir
     lede = panel_comment(d, "Six weeks reads long.", {"section": "lede"})
-    # A passage in a projected datum is anchored on its datum, as capture writes it.
     patch = panel_comment(
-        d,
-        "Twelve is arbitrary.",
-        {
-            "section": "how-patch",
-            "datum": '["gateway/limits.py","new",2]',
-            "quote": "the ceiling doubles per approval",
-        },
+        d, "Twelve is arbitrary.", {"section": "how-patch", "quote": "lf-words-tree"}
     )
     both = panel_comment(d, "Answer this one first.", {"section": "merge-both"})
 
@@ -250,7 +254,6 @@ def test_a_thread_on_words_a_widget_renders_stands_where_the_widget_does(
     ), "the fixture's passage is not marked inside a shadow tree"
     for thread in (lede, patch, both):
         page.keyboard.press("t")
-        # A thread on the diff's words opens in the diff, the others in the margin.
         expect(
             page.locator(f'.lf-page-thread[data-lf-thread="{thread}"]')
         ).to_be_focused()

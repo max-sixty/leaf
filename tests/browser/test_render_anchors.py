@@ -17,7 +17,6 @@ from interact_support import (
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
-    PANEL_PAGE,
     SUGGESTION_PAGE,
     THREAD_OBLIGATIONS,
     live_url,
@@ -2150,8 +2149,8 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
     reading = page.evaluate("""() => {
       const plain = document.querySelector('#shell-plain code');
       const widget = document.querySelector('#shell-widget');
-      const diff = document.querySelector('#shell-diff').shadowRoot
-        .querySelector('[data-line][data-line-type="change-addition"]');
+      const diff = document.querySelector(
+        '#shell-diff [data-line][data-line-type="change-addition"]');
       const colored = node => [...node.querySelectorAll('[data-lf-syn]')]
         .map(token => ({style: token.style.color, text: token.textContent,
           color: getComputedStyle(token).color,
@@ -2189,12 +2188,12 @@ def test_shell_commands_share_colors_in_plain_code_widgets_and_diffs(browser, se
             token["color"] for token in reading["plain"]
         }, (surface, tokens)
 
-    # A palette override reaches the document and the diff's shadow tree directly,
-    # without running the grammar or replacing any token nodes.
+    # A palette override reaches every surface's tokens directly, without running the
+    # grammar or replacing any token nodes.
     inherited = page.evaluate("""() => lfUnwatched(() => {
       const roots = [document.querySelector('#shell-plain'),
         document.querySelector('#shell-widget'),
-        document.querySelector('#shell-diff').shadowRoot];
+        document.querySelector('#shell-diff')];
       const tokens = roots.map(root => [...root.querySelectorAll('[data-lf-syn]')]
         .find(token => token.textContent === 'leaf'));
       const before = tokens.map(token => getComputedStyle(token).color);
@@ -2308,9 +2307,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         "() => document.querySelector('lf-diff.lf-rendered') !== null"
     )
 
-    # Through the declared shadow root, where the static Pierre DOM remains visible to
-    # Leaf's passage reader.
-    files = page.evaluate("""() => [...document.querySelector('#patch').shadowRoot
+    files = page.evaluate("""() => [...document.querySelector('#patch')
       .querySelectorAll('details')].map(d => {
       const path = d.querySelector('.lf-diff-path');
       const stat = d.querySelector('.lf-diff-stat');
@@ -2377,7 +2374,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         for number in numbers
     ), numbers
     # A line number wears `lf-ui` because `offer()` built it, and it takes its face from
-    # the diff it counts: the control face stays out of the declared tree.
+    # the diff it counts: the control face stays out of the diff's drawing.
     assert all(
         number["face"] == file["code"] for file in files for number in file["numbers"]
     ), [(file["code"], file["numbers"][:1]) for file in files]
@@ -2385,15 +2382,14 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     reading = page.evaluate("""async () => {
       const { readAtom, says, named } = await window.__lfWidgetApi();
       const { textNodesUnder } = await window.__lfCheckApi();
-      const diff = document.querySelector('#patch');
-      const shadow = diff.shadowRoot;
+      const drawing = document.querySelector('#patch > [data-lf-seat]');
       const segments = textNodesUnder(document)
-        .filter(({node}) => node.getRootNode() === shadow);
+        .filter(({node}) => drawing.contains(node));
       const reference = document.createElement('pre');
       reference.textContent = 'literal evidence';
       document.querySelector('main').append(reference);
-      const rendered = shadow.querySelector('code[data-code]');
-      const statText = shadow.querySelector('.lf-diff-stat').textContent;
+      const rendered = drawing.querySelector('code[data-code]');
+      const statText = drawing.querySelector('.lf-diff-stat').textContent;
       const leafFont = getComputedStyle(reference).fontFamily;
       const leafFontSize = getComputedStyle(reference).fontSize;
       const leafLineHeight = getComputedStyle(reference).lineHeight;
@@ -2403,10 +2399,10 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
       reference.remove();
       return {
         segmentCount: segments.length,
-        saysPath: says(readAtom, document).includes('gateway/limits.py'),
-        namedPath: named(readAtom, document).includes('gateway/limits.py'),
-        saysStat: says(readAtom, document).includes(statText),
-        namedStat: named(readAtom, document).includes(statText),
+        saysPath: says(readAtom, drawing).includes('gateway/limits.py'),
+        namedPath: named(readAtom, drawing).includes('gateway/limits.py'),
+        saysStat: says(readAtom, drawing).includes(statText),
+        namedStat: named(readAtom, drawing).includes(statText),
         lineNumberWords: segments
           .filter(({node}) => node.parentElement?.closest('.lf-diff-line-comment'))
           .map(({node}) => node.data),
@@ -2426,7 +2422,8 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
       };
     }""")
     assert reading["segmentCount"] > 0, "the passage assertion read no diff text"
-    # The parser supplies the visible file path; it was not written into the page.
+    # The parser supplies the visible file path: the drawing says it, and names none of
+    # it as the author's words.
     assert reading["saysPath"] and not reading["namedPath"], reading
     assert reading["saysStat"] and not reading["namedStat"], reading
     assert reading["lineNumberWords"] == [], (
@@ -2499,7 +2496,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         "  window: 60",
     ]
     selected = page.evaluate("""() => {
-      const lines = document.querySelector('#patch').shadowRoot.querySelectorAll('[data-line]');
+      const lines = document.querySelectorAll('#patch [data-line]');
       const line = [...lines].find(l => l.dataset.lineType === 'change-addition'
         && l.textContent.includes('burst'));
       const range = document.createRange();
@@ -2518,8 +2515,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         has_text="burst: 20"
     ).scroll_into_view_if_needed()
     ends = page.evaluate("""() => {
-      const root = document.querySelector('#patch').shadowRoot;
-      const lines = [...root.querySelectorAll('[data-line]')].filter(line =>
+      const lines = [...document.querySelectorAll('#patch [data-line]')].filter(line =>
         line.closest('details').querySelector('.lf-diff-path').textContent === 'gateway/config.yaml');
       const range = document.createRange();
       range.selectNodeContents(lines[0]);
@@ -2537,7 +2533,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     assert page.evaluate("navigator.clipboard.readText()") == copied
     page.evaluate("getSelection().removeAllRanges()")
 
-    files = page.evaluate("""() => [...document.querySelector('#patch').shadowRoot
+    files = page.evaluate("""() => [...document.querySelector('#patch')
       .querySelectorAll('details')].map(d => ({
       path: d.querySelector('.lf-diff-path').textContent,
       lines: [...d.querySelectorAll('[data-line]')].map(line => ({
@@ -2600,7 +2596,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     # mark stands at least that far from its row, so it still picks out the word. The
     # browser converts each paint to Oklab itself, whatever form the theme states it in.
     read_paints = """() => {
-      const root = document.querySelector('#patch').shadowRoot;
+      const root = document.querySelector('#patch > [data-lf-seat]');
       const probe = document.body.appendChild(document.createElement('i'));
       const oklab = paint => {
         probe.style.color = `oklab(from ${paint} l a b)`;
@@ -2674,13 +2670,26 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         for line in lines
     )
 
-    # The same host then serves as a widget's shadow stage. Restaging retains a
-    # container and its editor while other nodes leave, and a passage spanning the
-    # stage's children reads the stage as the host's section.
+
+def test_a_restaged_shadow_tree_keeps_what_stays_and_reads_as_its_host(browser, serve):
+    """Restaging a declared shadow tree retains a container and its editor while other
+    nodes leave, and a passage spanning the stage's children reads the stage as the
+    host's section."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Restaged",
+                '<h1 id="t">Restaged</h1><lf-late-stage id="late"></lf-late-stage>',
+            ),
+            layer_registry={"lf-late-stage": LATE_STAGE},
+            layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
+        ),
+    )
     result = page.evaluate(
         """async () => {
           const {shadowStage} = await window.__lfWidgetApi();
-          const host = document.querySelector('lf-diff');
+          const host = document.getElementById('late');
           const container = document.createElement('div');
           const label = document.createElement('p');
           const input = document.createElement('input');
@@ -2723,7 +2732,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         """async () => {
           const {shadowStage} = await window.__lfWidgetApi();
           const {anchorForRange} = await window.__lfCheckApi();
-          const host = document.querySelector('lf-diff');
+          const host = document.getElementById('late');
           const first = document.createElement('p');
           first.textContent = 'first';
           const last = document.createElement('p');
@@ -2735,7 +2744,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
           return anchorForRange(range);
         }"""
     )
-    assert result["section"] == "patch"
+    assert result["section"] == "late"
     assert result["quote"] == "first last"
 
 
@@ -2768,7 +2777,7 @@ diff --git a/notes.md b/notes.md
         "() => document.querySelector('lf-diff.lf-rendered') !== null"
     )
     marks = page.evaluate("""() => Object.fromEntries(
-      [...document.querySelector('#patch').shadowRoot.querySelectorAll('[data-line]')]
+      [...document.querySelectorAll('#patch [data-line]')]
         .filter(line => line.dataset.lineType.startsWith('change-'))
         .map(line => [line.textContent,
           [...line.querySelectorAll('[data-diff-span]')].map(span => span.textContent)]))""")
@@ -3896,16 +3905,30 @@ def test_a_selection_of_the_whole_page_still_finds_its_passage(browser, serve):
     assert stranded_quotes(page) == []
 
 
-def test_select_all_on_a_page_with_a_diff_leaves_the_page_responsive(browser, serve):
+def test_select_all_on_a_page_with_a_shadow_widget_leaves_the_page_responsive(
+    browser, serve
+):
     """Select-all on a page holding a `shadow` widget. The composed selection spans
     <html>, past the words the page reads, and the capture can grow its neighbourhood
     forever from a position that reading lacks, pinning the tab. The press is bounded so
     that regression fails here rather than hanging the run."""
-    page = open_page(browser, serve(TWICE_PAGE))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Select all",
+                '<h1 id="t">Select all</h1><p>The words before the widget.</p>'
+                '<lf-late-stage id="late"><p>The words it stages.</p></lf-late-stage>',
+            ),
+            layer_registry={"lf-late-stage": LATE_STAGE},
+            layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
+        ),
+    )
+    page.evaluate("() => document.getElementById('late').stage()")
     page.locator("body").press("ControlOrMeta+a")
     expect(page.locator(".lf-composer")).to_be_visible()
     expect(page.locator("#lf-composer-quote")).to_contain_text(
-        re.compile("Something else entirely.*request.headers", re.DOTALL)
+        re.compile("words before the widget.*words it stages", re.DOTALL)
     )
 
 
@@ -4393,10 +4416,10 @@ def test_a_diff_anchors_to_the_side_it_was_read_on(browser, serve):
     )
     chosen = page.evaluate_handle("""() => {
         const skip = '.lf-ui, script, style';
-        // Rooted at the shadow root: lf-diff renders in one (`shadow`), so the
-        // lines this drags across are in the composed tree and not under the host
-        // element.
-        const w = document.createTreeWalker(document.getElementById('patch').shadowRoot,
+        // Rooted at the diff's drawing, so the patch text its author wrote, hidden
+        // after the drawing, stays out of the run.
+        const w = document.createTreeWalker(
+            document.querySelector('#patch > [data-lf-seat]'),
             NodeFilter.SHOW_TEXT,
             {acceptNode: n => n.parentElement?.closest(skip)
                 ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
@@ -5307,28 +5330,38 @@ def test_a_diff_tracks_each_write_of_its_source(browser, serve):
 
 
 def test_passage_at_either_shadow_host_edge_excludes_its_words(browser, serve):
-    page = open_page(browser, serve(PANEL_PAGE))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Host edges",
+                '<h1 id="t">Host edges</h1><p id="before">The words before it.</p>'
+                '<lf-late-stage id="late"><p>The words it stages.</p></lf-late-stage>'
+                '<p id="after">The words after it.</p>',
+            ),
+            layer_registry={"lf-late-stage": LATE_STAGE},
+            layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
+        ),
+    )
+    page.evaluate("() => document.getElementById('late').stage()")
     quotes = page.evaluate(
         """async () => {
           const {anchorForRange} = await window.__lfCheckApi();
-          const paragraph = document.querySelector('#how-cap').firstChild;
-          const diff = document.querySelector('#how-patch');
+          const paragraph = document.querySelector('#before').firstChild;
+          const host = document.querySelector('#late');
           const range = document.createRange();
           range.setStart(paragraph, 0);
-          range.setEnd(diff, 0);
+          range.setEnd(host, 0);
           const before = anchorForRange(range).quote;
-          const afterParagraph = document.querySelector('#merge-both').firstChild;
+          const afterParagraph = document.querySelector('#after').firstChild;
           // An empty light DOM has just offset zero, before its shadow words.
           // Put the trailing endpoint outside the host to exclude those words.
-          range.setStartAfter(diff);
+          range.setStartAfter(host);
           range.setEnd(afterParagraph, afterParagraph.length);
           return [before, anchorForRange(range).quote];
         }"""
     )
-    assert quotes == [
-        "The store is capped at forty megabytes a workspace.",
-        "The merge rule Two people editing one document offline is the case to answer.",
-    ]
+    assert quotes == ["The words before it.", "The words after it."]
 
 
 def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
@@ -5338,23 +5371,26 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
     would quietly do nothing — here, an anchor stored and a mark never painted, with no
     error to find.
 
-    Staged by hand because the one shipped `shadow` widget builds its tree out of
-    parsed data and mints no ids, so nothing reaches this yet; what the next one does is
-    exactly this move. The clearing sweep is the other half — a mark the repaint cannot
-    reach is a mark that outlives its reason — so the second comment has to take the
-    first's place
+    The widget stages its paragraph, id and all, once the page has drawn. The clearing
+    sweep is the other half — a mark the repaint cannot reach is a mark that outlives
+    its reason — so the second comment has to take the first's place
     rather than stand beside it."""
-    page = open_page(browser, serve(TWICE_PAGE))
-    page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Staged id",
+                '<h1 id="t">Staged id</h1><lf-late-stage id="late">'
+                '<p id="row">The line the widget stages.</p></lf-late-stage>',
+            ),
+            layer_registry={"lf-late-stage": LATE_STAGE},
+            layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
+        ),
     )
-    page.evaluate(
-        "() => document.getElementById('patch').shadowRoot"
-        ".querySelector('pre').id = 'row'"
-    )
-    # Through a locator: the paint lands on the poll that follows the write rather than
-    # with it, so a read taken straight after passes on a quiet machine and fails on a
-    # busy one. `#row` reaches into the open tree the way the runtime has to.
+    page.evaluate("() => document.getElementById('late').stage()")
+    # Through a locator: the paint lands on the poll that follows the staging rather
+    # than with it, so a read taken straight after passes on a quiet machine and fails
+    # on a busy one. `#row` reaches into the open tree the way the runtime has to.
     row = page.locator("#row")
     marked = re.compile(r"\blf-mark-el\b")
     d = serve.page_dir
@@ -5372,7 +5408,7 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
     told(page)
     expect(row).to_have_class(marked)
     notes = """(count) => {
-        const row = document.getElementById('patch').shadowRoot.getElementById('row');
+        const row = document.getElementById('late').shadowRoot.getElementById('row');
         return (row.ariaDetailsElements ?? []).length === count;
     }"""
     page.wait_for_function(notes, arg=1)
@@ -5513,23 +5549,24 @@ new file mode 120000
     page = open_page(browser, url, context=context)
     result = page.evaluate("""async () => {
       const host = document.querySelector('#mixed-rename-diff');
-      const shadow = host.shadowRoot;
-      const renames = [...(shadow?.querySelectorAll('.lf-diff-metadata') ?? [])];
+      // The diff's drawing, apart from the patch its author wrote after it.
+      const drawing = host.querySelector(':scope > [data-lf-seat]');
+      const renames = [...(drawing?.querySelectorAll('.lf-diff-metadata') ?? [])];
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
       const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.classList.contains('lf-rendered'),
-        error: host.shadowRoot?.querySelector('.lf-error')?.firstChild?.textContent ?? null,
-        details: shadow?.querySelectorAll('details').length ?? 0,
-        diffs: shadow?.querySelectorAll('pre').length ?? 0,
+        error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
+        details: drawing?.querySelectorAll('details').length ?? 0,
+        diffs: drawing?.querySelectorAll('pre').length ?? 0,
         renameCount: renames.length,
-        evidence: [...shadow.querySelectorAll(".lf-diff-evidence")].map(node => node.textContent),
+        evidence: [...drawing.querySelectorAll(".lf-diff-evidence")].map(node => node.textContent),
         metadata: renames.slice(3).map(node => node.querySelector('.lf-diff-stat').textContent),
-        copied: [...shadow.querySelectorAll('summary')].find(node => node.textContent.includes('edited-copy.js'))?.textContent.includes('copied'),
-        overflow: shadow.host.scrollWidth > shadow.host.clientWidth,
-        pathsVisible: [...shadow.querySelectorAll('summary .lf-diff-base')].every(node => node.getBoundingClientRect().width > 1),
+        copied: [...drawing.querySelectorAll('summary')].find(node => node.textContent.includes('edited-copy.js'))?.textContent.includes('copied'),
+        overflow: host.scrollWidth > host.clientWidth,
+        pathsVisible: [...drawing.querySelectorAll('summary .lf-diff-base')].every(node => node.getBoundingClientRect().width > 1),
         metadataLines: renames.reduce((total, node) => total + node.querySelectorAll('[data-line]').length, 0),
         from: rename?.querySelector('.lf-diff-source-path')?.textContent ?? null,
         to: rename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
@@ -5541,7 +5578,7 @@ new file mode 120000
         quotedTo: quotedRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         bomFrom: bomRename?.querySelector('.lf-diff-source-path')?.textContent ?? null,
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
-        lines: [...(shadow?.querySelectorAll('[data-line]') ?? [])]
+        lines: [...(drawing?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
         saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
         namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),

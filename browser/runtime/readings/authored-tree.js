@@ -27,8 +27,14 @@
    Widgets. An element whose tag a widget defines draws a seat in place of its children
    (`registerSeat`, effect-widget.ts): the widget's component and the author's children
    it shows, all drawn in this tree. A seat draws several nodes among its element's
-   children, as a tree draws several in its container, through `Contents`. */
+   children, as a tree draws several in its container, through `Contents`. A tag a
+   page's script defines after the tree drew its elements, as rule A runs every script
+   after the first draw (records/leaf-root.js), seats them then: every view that draws
+   source reads how many tags have seats (`Seats`), so it draws again as one registers.
+   Until then such an element stands drawn and unseated (`drawnUnseated`), and draws no
+   tree of its own. */
 import {
+  Atom,
   Component,
   Effect,
   Equal,
@@ -38,6 +44,7 @@ import {
   Schema,
   Scope,
   Stream,
+  UiAtom,
 
 } from "/vendor/effect-ui.js";
 import { mountRoot } from "./effect-root.js";
@@ -118,11 +125,36 @@ export function sourceChildren(
 
 const seats = new Map                     ();
 
-/** Draw `tag`'s elements' children with `draw`, as a widget's seat. */
-export const registerSeat = (tag        , draw             ) => void seats.set(tag, draw);
+// Each registry's reading of how many tags have seats, told as one registers.
+const registering = new Set            ();
+const seatCount = Atom.make((get) => {
+  const heard = () => get.setSelf(seats.size);
+  registering.add(heard);
+  get.addFinalizer(() => registering.delete(heard));
+  return seats.size;
+});
+/** How many tags have seats, which every view that draws source reads (the header). */
+export const Seats = UiAtom.share(seatCount, { name: "leaf/Seats" });
 
-/** Whether a tree draws `tag`'s elements with a seat. */
-export const seated = (tag        ) => seats.has(tag);
+/** Draw `tag`'s elements' children with `draw`, as a widget's seat. */
+export const registerSeat = (tag        , draw             ) => {
+  seats.set(tag, draw);
+  for (const heard of registering) heard();
+};
+
+// The custom elements a tree drew before their tag had a seat (the header).
+const unseated = new WeakSet         ();
+const Unseated = Mount.make("leaf/Unseated", {}, (element         ) =>
+  Effect.gen(function* () {
+    unseated.add(element);
+    yield* Effect.addFinalizer(() => Effect.sync(() => unseated.delete(element)));
+    return Component.noop;
+  }),
+);
+/** Whether a tree drew `element` before its tag had a seat, which it draws once the tag
+ *  registers one (the header). */
+export const drawnUnseated = (element         ) => unseated.has(element);
+
 
 let dressAgain                             = () => {};
 /** Hear each element whose markup a revision wrote again (the header). */
@@ -152,6 +184,7 @@ const drawElement = (h               , node               )          => {
       .onMount(Redressed({ markup: node.markup })         );
   const seat = seats.get(node.tag);
   if (seat) return element.children(seat(h, node)         );
+  if (node.tag.includes("-")) element = element.onMount(Unseated()         )         ;
   return element.children(...(drawNodes(h, node.children)           ));
 };
 
@@ -169,11 +202,12 @@ export const Contents = Html.component({
 });
 
 /** Leaf's root: the component a tree draws its source with. */
-export const LeafRoot = Html.component({
+const LeafRoot = Html.component({
   name: "leaf/Root",
   props: Schema.Struct({ nodes: Schema.Any }),
   model: Schema.Null,
   message: Schema.Never,
+  reads: { seats: Seats },
 }).make({
   init: () => null,
   update: ($) => $.model,

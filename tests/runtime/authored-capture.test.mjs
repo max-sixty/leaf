@@ -207,8 +207,10 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   );
   host.setAttribute("files", "2");
   host.setAttribute("additions", "7");
-  // A descendant connecting is what redraws a kept widget in place.
+  // A descendant connecting is what redraws a kept widget in place, once the draw that
+  // connected it has committed.
   evidence.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
+  await Promise.resolve();
   await Promise.all(pending);
   assert.equal(host.querySelector("details"), disclosure);
   assert.equal(disclosure.open, true);

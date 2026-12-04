@@ -140,15 +140,18 @@ import {
 } from "../lib/shadow-tree.js";
 import {
   AUTHORED,
+  frameOf,
+  GENERATED,
+  generatedOver,
   inChrome,
-  markedOver,
+  MESSAGE_BODY,
   SAID,
   UI_MARKS,
   inUi,
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
-import { mirrored, untrackedRead, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -301,7 +304,6 @@ export function settlementsWith(get: AtomRead) {
   }
   return settled;
 }
-const settlements = () => settlementsWith(mirrored);
 /** Follows through `get` what the page's words are read from besides its nodes, which
  * the walk reads untracked: the page as it is presented (`presentDocument`) and the
  * settlements, which take words off the page. Each reader of words that takes `get`
@@ -318,9 +320,9 @@ export function followWords(get: AtomRead) {
 function retiredSlot(el: Element, holders?: Settlements) {
   const holder = upFrom(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
-  // Untracked by default, as `drainReading` reads it: the piece this slot stands in is
+  // Read once by default, as `drainReading` reads it: the piece this slot stands in is
   // forgotten when its holder's settlement moves.
-  const settlement = (holders ?? untrackedRead(settlements)).get(holder.id);
+  const settlement = (holders ?? settlementsWith(readAtom)).get(holder.id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -356,10 +358,10 @@ export function renderRetired(el: Element, outcome: string | null) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export const settledAway = (el: Element) => settledAwayWith(mirrored, el);
+//
 // Asked of no element, it reads the settlements and answers false, so a reader that
 // found nothing follows what would let it find something.
-export function settledAwayWith(get: AtomRead, el: Element | null | undefined) {
+export function settledAway(get: AtomRead, el: Element | null | undefined) {
   // A reader outside the walk follows the settlements it answers from.
   const holders = settlementsWith(get);
   if (!el) return false;
@@ -378,10 +380,6 @@ export function settledAwayWith(get: AtomRead, el: Element | null | undefined) {
     )
   );
 }
-export const GENERATED = ".lf-ui, [data-lf-gen]";
-// A message's body: what the runtime renders from its writer's Markdown, any HTML an
-// agent wrote in it included.
-export const MESSAGE_BODY = ".lf-msg-body";
 // Every heading, which names the part of the page under it, and a heading's rank, 1 for
 // an `h1`.
 export const HEADING = "h1, h2, h3, h4, h5, h6";
@@ -513,36 +511,6 @@ export function refuseBareText() {
   };
   for (const stage of liveStages()) admits(stage);
 }
-// The widget a reading belongs to. `.lf-ui` says the runtime built this rather than the
-// author, and a reading rooted at the document takes that straight: everything the layer
-// holds is the layer's, which is the whole of what the anchor pass and the authored
-// reading need. Inside a widget it is a different sentence, and the widget is where it changes.
-//
-// A widget riding a message stands inside the floating panel, so the panel is `.lf-ui`
-// over every word it says — and read straight, a question an agent asked in a reply says
-// nothing whatever. That silence does not read as one: it reads as an empty slot, so the
-// group would name its options by their ids in the accessibility tree, On Me would name
-// the question by its id, and every widget reading its own words in a message would get
-// "" and fall back to something else.
-//
-// So chrome between the words and their widget is that widget's own apparatus, and chrome
-// above the widget is somebody else's. Rooting the search at the element handed in says
-// almost the same thing and is wrong in one case that matters: a reading can start
-// *inside* generated chrome, and everything generated over it would read as authored.
-//
-// A message is the other frame. Its body, what the runtime renders from its writer's
-// words, is a document of its own (`authoredScope`) standing
-// inside the chrome that draws the message, so the body frames a reading there as a
-// widget does, and the words read as their writer's: a heading in a reply names what
-// follows it there. The version diff compares versions' sources (features/version.js,
-// `paintedSource`) and reads no message: reading every block on the live page, a
-// conversation's paragraphs among them, it would take a reader's comments for the page's
-// words.
-const frameOf = (node: Node | null) => {
-  for (let a = isElement(node) ? node : upFrom(node); a; a = upFrom(a))
-    if (a.localName.startsWith("lf-") || a.matches(MESSAGE_BODY)) return a;
-  return null;
-};
 // What a reading carries down to the text under an element. Every question the walk
 // asks of a text node is a question about the elements over it, and each is one rule
 // read at one element (`enter`): whether it is chrome or a declared label, the nearer
@@ -728,11 +696,6 @@ export const authored = (root: Node) => {
   const frame = frameOf(root);
   return (n: Node) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
 };
-// The generated element `el` stands in, within `frame`: the nearest one marked
-// generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
-// (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el: Element, frame: Element | null | undefined) =>
-  markedOver(el, GENERATED, OWN, frame);
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
 // host's own children stop rendering the moment it has one. A TreeWalker sees none of
@@ -1240,12 +1203,7 @@ const saying = (el: Node, options: SaysOptions) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
-export const says = (el: Node, options: SaysOptions = {}) => {
-  // A Preact reader of words follows the settlements, as `settledAway` does; the walk
-  // below reads them untracked.
-  settlements();
-  return saying(el, options);
-};
+export const says = (el: Node, options: SaysOptions = {}) => saying(el, options);
 /** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
  * it follows the page as it is presented (`presentDocument`) and the settlements, which
  * take words off the page. */
@@ -1462,7 +1420,7 @@ const namesSettlement = (record: MutationRecord) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
   const named = [target.id, record.oldValue];
-  return [settlements(), readingHolders].some((settled) =>
+  return [settlementsWith(readAtom), readingHolders].some((settled) =>
     named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
 };
@@ -2213,9 +2171,9 @@ export function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
   const before = readingHolders;
-  // Read untracked: a reading kept as a `computed` depends on the pieces it read, which
+  // Read once: a reading kept as a `computed` depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
-  const holders = untrackedRead(settlements);
+  const holders = settlementsWith(readAtom);
   const moved =
     vocabulary === readingVocabulary && before && settledKey !== readingSettled
       ? movedHolders(before, holders)

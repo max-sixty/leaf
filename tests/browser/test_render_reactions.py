@@ -1624,17 +1624,30 @@ def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, se
         "shadow pictures",
         """
 <h1 id="top">Shadow pictures</h1>
-<lf-diff id="patch"><pre>
-diff --git a/value.txt b/value.txt
---- a/value.txt
-+++ b/value.txt
-@@ -1 +1 @@
--before
-+after
-</pre></lf-diff>
+<lf-staged id="patch"><p>The pictures follow.</p></lf-staged>
 """,
     )
-    page = open_page(browser, serve(page_markup))
+    page = open_page(
+        browser,
+        serve(
+            page_markup,
+            layer_registry={
+                "lf-staged": {
+                    "description": "A widget that stages its children as it connects.",
+                    "attributes": {"required": ["id"]},
+                    "content": "markup",
+                    "shadow": True,
+                    "example": '<lf-staged id="example"><p>Words.</p></lf-staged>',
+                }
+            },
+            layer_widgets={
+                "lf-staged.js": "import {shadowStage} from '/runtime/widget-api.js';\n"
+                "customElements.define('lf-staged', class extends HTMLElement {\n"
+                "  connectedCallback() { shadowStage(this, [...this.childNodes]); }\n"
+                "});\n"
+            },
+        ),
+    )
     page.evaluate(
         """async () => {
           const root = document.querySelector('#patch').shadowRoot;

@@ -4,79 +4,20 @@ import test from "node:test";
 import {
   Clock,
   ago,
-  agoWith,
+  agoAt,
   shortAgo,
-  shortAgoWith,
   atClock,
   clockTime,
-  clockValue,
   namesMoment,
   observeServerNow,
   Said,
   tickClock,
 } from "../../browser/runtime/state/presence.js";
 import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
-import { mirrored, readAtom } from "../../browser/runtime/base/state-atom.js";
-import { effect } from "/vendor/signals-core.js";
+import { readAtom } from "../../browser/runtime/base/state-atom.js";
 
 const before = (ms) => new Date(Date.now() - ms).toISOString();
 const MINUTE = 60 * 1000;
-
-test("an element removed by another clock render stays disconnected", async () => {
-  let clock = 0;
-  const calls = { first: 0, second: 0 };
-  let second;
-  class ClockElement extends HTMLElement {
-    #stop = null;
-    connectedCallback() {
-      this.#stop ??= effect(() => {
-        if (!this.isConnected) return;
-        this.draw();
-      });
-    }
-    disconnectedCallback() {
-      this.#stop?.();
-      this.#stop = null;
-    }
-  }
-  customElements.define(
-    "leaf-first-clock",
-    class extends ClockElement {
-      draw() {
-        calls.first += 1;
-        clockValue(() => clock);
-        if (calls.first > 1) second.remove();
-      }
-    },
-  );
-  customElements.define(
-    "leaf-second-clock",
-    class extends ClockElement {
-      draw() {
-        calls.second += 1;
-        clockValue(() => clock);
-      }
-    },
-  );
-  const first = document.createElement("leaf-first-clock");
-  second = document.createElement("leaf-second-clock");
-  document.body.append(first, second);
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
-  try {
-    await settle();
-    for (let round = 0; round < 2; round += 1) {
-      clock += 1;
-      await tickClock((message) => {
-        throw new Error(message);
-      });
-      await settle();
-    }
-    assert.deepEqual(calls, { first: 3, second: 1 });
-  } finally {
-    first.remove();
-    second.remove();
-  }
-});
 
 test("the sentence and compact elapsed readings name the same figure", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-03T12:00:00Z") });
@@ -93,13 +34,13 @@ test("the sentence and compact elapsed readings name the same figure", (t) => {
     [36 * 60 * MINUTE, "2d"],
   ]) {
     const ts = before(elapsed);
-    assert.equal(shortAgo(ts), compact);
-    assert.equal(ago(ts), compact === "now" ? "just now" : `${compact} ago`);
+    assert.equal(shortAgo(readAtom, ts), compact);
+    assert.equal(ago(readAtom, ts), compact === "now" ? "just now" : `${compact} ago`);
   }
   // A timestamp that names no moment has no age.
   for (const ts of ["", null, "yesterday", "1795543200000"]) {
-    assert.equal(ago(ts), "");
-    assert.equal(shortAgo(ts), "");
+    assert.equal(ago(readAtom, ts), "");
+    assert.equal(shortAgo(readAtom, ts), "");
   }
 });
 
@@ -262,15 +203,14 @@ test("a message's words follow a calibration that puts it back within the hour",
   }
 });
 
-// A reading made at a moment already past says the same age whether it reads through an
-// atom or a Preact reader's mirror.
-test("a reading at a past moment says one age through either reader", () => {
+// A reading made at a moment already past says the age at that moment, as a reading
+// once at that moment does.
+test("a reading at a past moment says the age at that moment", () => {
   const ts = before(50 * MINUTE);
   const at = Date.now() - 45 * MINUTE;
-  /** @param {import("../../browser/runtime/base/state-atom.js").AtomRead} get */
-  const read = (get) => atClock(at, () => [agoWith(get, ts), shortAgoWith(get, ts)]);
-  assert.deepEqual(read(readAtom), ["5m ago", "5m"]);
-  assert.deepEqual(read(mirrored), read(readAtom));
+  const read = atClock(at, () => [ago(readAtom, ts), shortAgo(readAtom, ts)]);
+  assert.deepEqual(read, ["5m ago", "5m"]);
+  assert.equal(agoAt(ts, at), read[0]);
 });
 
 // An atom built inside a reading at a past moment follows the clock once the pin is gone.
@@ -279,7 +219,7 @@ test("an atom first read at a past moment follows the clock after", async (t) =>
   const base = Date.parse("2026-11-16T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   const ts = new Date(base - 5 * MINUTE).toISOString();
-  const words = Atom.make((get) => agoWith(get, ts));
+  const words = Atom.make((get) => ago(get, ts));
   let latest;
   const stop = atClock(base - 4 * MINUTE, () =>
     documentRuntime.registry.subscribe(words, (said) => (latest = said), {

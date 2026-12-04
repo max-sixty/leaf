@@ -1169,6 +1169,37 @@ test("a failed focus arrival publishes the departure to the document", async () 
   assert.deepEqual(heard, [[null, "move"]]);
 });
 
+test("a hold's restore whose arrival fails drops the user, and is no newer word to a hold", async () => {
+  const { box, first } = scene();
+  const strip = document.createElement("dialog");
+  const inside = document.createElement("button");
+  strip.append(inside);
+  box.append(strip);
+  strip.show();
+  focusDestination(inside, "move");
+  const outer = holdFocus(box);
+  const restore = holdFocus(box);
+  // A render takes the strip away, which hands the user back to its opener as it
+  // closes; the replacement's control goes as focus reaches it.
+  strip.close();
+  first.focus();
+  const again = document.createElement("dialog");
+  const failing = document.createElement("button");
+  const fresh = document.createElement("button");
+  again.append(failing, fresh);
+  strip.replaceWith(again);
+  again.show();
+  failing.addEventListener("focus", () => failing.remove(), { once: true });
+  heard.length = 0;
+  assert.equal(restore(failing), false);
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "drop"]]);
+  assert.equal(outer(fresh), true);
+  assert.equal(focused(readAtom), fresh);
+});
+
 test("what an owner keeps of a press lasts until the press is over, and no longer", async () => {
   const { box, other } = scene();
   const kept = pressRecords();

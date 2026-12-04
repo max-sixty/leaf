@@ -170,10 +170,28 @@ const renderRow = <Msg>(
   h: Html.H<Msg>,
   item: MenuRowItem,
   onEvent: (event: MenuViewEvents) => Msg,
+  combobox: boolean,
+  selectedKey: string | null,
 ) => {
+  const selected = combobox && item.key === selectedKey;
+  const optionAttrs = (disabled = false) =>
+    combobox
+      ? {
+          role: "option",
+          ...(disabled
+            ? {}
+            : {
+                "aria-selected": String(selected),
+                "data-lf-selected": String(selected),
+              }),
+        }
+      : {};
   switch (item.kind) {
     case "rule":
-      return h.hr.key(item.key).class("lf-fp-rule");
+      return h.hr
+        .key(item.key)
+        .class("lf-fp-rule")
+        .attr("role", combobox ? "none" : undefined);
     case "errors":
       return menuRow(
         h,
@@ -191,6 +209,7 @@ const renderRow = <Msg>(
       )
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
+        .attrs(optionAttrs(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", "errors")
         .attr("data-lf-opens", "")
@@ -203,6 +222,7 @@ const renderRow = <Msg>(
       ])
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
+        .attrs(optionAttrs(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", `group:${item.name}`)
         .attr("data-lf-opens", "")
@@ -216,6 +236,8 @@ const renderRow = <Msg>(
         copies: item.copies,
         disabled: item.disabled,
         title: item.title,
+        combobox,
+        selected,
         onCopy: onEvent(MenuViewEvents.Copied()),
         onError: onEvent(MenuViewEvents.CopyRefused()),
       });
@@ -229,6 +251,7 @@ const renderRow = <Msg>(
       ])
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
+        .attrs(optionAttrs(item.disabled))
         .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
         .attr("data-lf-row", item.row)
         .attr("data-lf-command", item.command ?? undefined)
@@ -240,6 +263,7 @@ const renderRow = <Msg>(
       return menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
+        .attrs(optionAttrs())
         .attr("data-lf-walk-key", item.key)
         .attr("data-lf-row", `thread:${item.threadKey}`)
         .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey })));
@@ -253,6 +277,7 @@ const renderRow = <Msg>(
       )
         .key(item.key)
         .ref(PanelRowRef.at(item.key))
+        .attrs(optionAttrs())
         .attr("data-lf-walk-key", item.key)
         .prop("lfPreview", item.note ? () => ({ detail: [item.note] }) : null)
         .on(
@@ -281,51 +306,73 @@ export const menuView = <Msg>(
   h: Html.H<Msg>,
   { status, rows, searchQuery, observeFeedback }: MenuViewProps,
   onEvent: (event: MenuViewEvents) => Msg,
-) =>
-  h.div.class("lf-fp-menu").children(
-    status
-      ? (() => {
-          const state = h.div
-            .key("state")
-            .class("lf-fp-state")
-            .attr("data-lf-held-lines", status.heldLines !== null ? "" : undefined)
-            .children(
-              statePart(
-                h,
-                "summary",
-                status.summary,
-                status.heldLines,
-                observeFeedback,
-              ),
-              statePart(
-                h,
-                "explain",
-                status.explain,
-                status.heldLines,
-                observeFeedback,
-              ),
-            );
-          return status.ready && status.heldLines === null
-            ? state.onMount(Mount.map(HoldMenuLines(), onEvent))
-            : state;
-        })()
-      : null,
-    rows.map((item) => renderRow(h, item, onEvent)),
+  selection?: { readonly combobox: boolean; readonly selectedKey: string | null },
+) => {
+  const combobox = Boolean(selection?.combobox);
+  const selectedKey = selection?.selectedKey ?? null;
+  const statusEl = status
+    ? (() => {
+        const state = h.div
+          .key("state")
+          .class("lf-fp-state")
+          .attr("data-lf-held-lines", status.heldLines !== null ? "" : undefined)
+          .children(
+            statePart(h, "summary", status.summary, status.heldLines, observeFeedback),
+            statePart(h, "explain", status.explain, status.heldLines, observeFeedback),
+          );
+        return status.ready && status.heldLines === null
+          ? state.onMount(Mount.map(HoldMenuLines(), onEvent))
+          : state;
+      })()
+    : null;
+  const emptyEl =
     searchQuery !== null && rows.length === 0
       ? h.p
           .key("empty")
           .class("lf-rows-empty")
           .children("No row, thread or version matches.")
+      : null;
+  const findSelected = combobox && selectedKey === "find-commands";
+  const rowNodes = [
+    ...rows.map((item) => renderRow(h, item, onEvent, combobox, selectedKey)),
+    searchQuery !== null
+      ? h.hr
+          .key("find-rule")
+          .class("lf-fp-rule")
+          .attr("role", combobox ? "none" : undefined)
       : null,
-    searchQuery !== null ? h.hr.key("find-rule").class("lf-fp-rule") : null,
     searchQuery !== null
       ? menuRow(h, `Search commands for “${searchQuery}”`)
           .key("find-commands")
           .ref(PanelRowRef.at("find-commands"))
+          .attr("role", combobox ? "option" : undefined)
+          .attr(
+            "aria-selected",
+            combobox ? (findSelected ? "true" : "false") : undefined,
+          )
+          .attr(
+            "data-lf-selected",
+            combobox ? (findSelected ? "true" : "false") : undefined,
+          )
           .attr("data-lf-walk-key", "find-commands")
           .on(
             "click",
             onEvent(MenuViewEvents.PressedFindCommands({ query: searchQuery })),
           )
       : null,
-  );
+  ];
+  return h.div
+    .class("lf-fp-menu")
+    .children(
+      statusEl,
+      emptyEl,
+      combobox
+        ? h.div
+            .key("options")
+            .class("lf-fp-menu-rows")
+            .attr("role", "listbox")
+            .attr("aria-label", "Menu")
+            .children(rowNodes)
+        : rowNodes,
+    );
+};

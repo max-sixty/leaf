@@ -240,8 +240,6 @@ or renumber choices dynamically from enabled actions. Declare a scope (`{ title,
 ready?, escape? }`) via `Contribute({ keys })` (`/runtime/effect-widget.js`) on a drawn node
 (outermost covers whole widget; inner covers that sub-element), or set `element.lfCommands = scope`
 and dispatch a bubbling, composed `lf-commands` (a new object when rows or titles change).
-A predicate (`when`, `ready`, `at`) and a field written as a function (`keys`, `control`,
-`title`) take `get` and read what they depend on through it, as `options.inputs` does.
 
 - **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
   optional `contextKeys` (forwarded at named group, margin, and thread, e.g. `["1"]`, stable when
@@ -251,10 +249,9 @@ A predicate (`when`, `ready`, `at`) and a field written as a function (`keys`, `
   `commits`.
 - **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
   guarded `click` + `aria-disabled`), **or** give `run`/`runKey`/`message` + `when` and omit the
-  click handler and disabled painter (never call `control.click()`). Leaf reads a predicate
-  or computed field again when what it read through `get` moves; refresh `Contribute` or
-  re-dispatch `lf-commands` when what it reads from the widget's own nodes or local variables
-  changes.
+  click handler and disabled painter (never call `control.click()`). Predicates and function
+  fields read via `get`, which reruns them; refresh `Contribute` or re-dispatch
+  `lf-commands` for state read outside it.
 - **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
   and type-ahead ARIA widgets (`menu`, `tree`, `listbox`, `combobox`, `application`), handles
   disclosures (`details > summary`, `aria-expanded`; `.lf-disclosure-marker`), and routes

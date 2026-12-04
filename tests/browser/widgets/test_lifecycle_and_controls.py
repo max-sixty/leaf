@@ -155,9 +155,11 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     read outside an option group on purpose: a card group makes the whole option the
     press, so a chip inside one inherits the hand from the control it is sitting in and
     would be answering this question about its parent. The wash is the aim, read as a
-    change against each control's own resting shadow rather than against a constant: a
+    change against the face the control wears at rest rather than against a constant: a
     control is free to wear a drop shadow of its own, and several here do, so an
-    absolute reading would pin the theme's current furniture instead of the rule. The
+    absolute reading would pin the theme's current furniture instead of the rule. An
+    option's mark declines the layer's wash, and its cell's ground deepens instead
+    (options.css), so the option is read as the cell and mark together. The
     ring is the keyboard's, and this is the half of it a shared rule has to get right by
     losing: a control with a ring of its own keeps it and keeps its name, so what is
     asserted here is that a named ring is drawn and not which rule drew it. Which box
@@ -226,22 +228,25 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
         "a static label carries the control marker, so the rule is being kept off it by "
         "an exclusion rather than by the marker meaning what it says"
     )
-    # The aim. The wash is an inset shadow so that it deepens whatever fill the control
-    # already wears instead of contesting the `background` its own widget wrote, which is
-    # what lets it be read as an addition to whatever the control had at rest.
-    shadow = "el => getComputedStyle(el).boxShadow"
+    # The aim: what the control under the pointer wears changes, its shadow or its
+    # ground. Read on the option's cell as well as its mark, since the cell carries the
+    # option's aim.
+    face = """el => [el, el.closest('lf-option') ?? el]
+      .map((box) => getComputedStyle(box))
+      .map((cs) => cs.boxShadow + ' / ' + cs.backgroundColor)
+      .join(' | ')"""
     mark = page.locator("#p-keep .lf-pick")
-    before = mark.evaluate(shadow)
+    before = mark.evaluate(face)
     mark.hover()
-    washed = mark.evaluate(shadow)
-    assert washed != before and "inset" in washed, (
+    washed = mark.evaluate(face)
+    assert washed != before, (
         f"the control under the pointer says nothing about being pressed: "
         f"{before!r} -> {washed!r}"
     )
     tag = page.locator("#intro > .lf-tag")
-    tag_rest = tag.evaluate(shadow)
+    tag_rest = tag.evaluate(face)
     tag.hover()
-    assert tag.evaluate(shadow) == tag_rest, (
+    assert tag.evaluate(face) == tag_rest, (
         "a label the page wrote answers the pointer as though it were a control"
     )
 

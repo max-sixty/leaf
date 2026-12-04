@@ -1759,6 +1759,7 @@
         "text": { "type": "string" },
         "payload": { "type": "object" },
         "held": { "type": "string" },
+        "heldAttempt": { "type": "string" },
         "version": { "type": "integer", "minimum": 0 }
       },
       "required": ["attempt", "text", "version"],
@@ -1779,10 +1780,11 @@
       "additionalProperties": false
     },
     "DraftWriteAnswer": {
-      "description": "The answer `POST /api/draft` gives: the context's generation as the store now holds it, null where a send or Cancel settled it, and whether that is what the write asked for. A write names the generation it replaces, so another tab's or device's later words come back in place of this tab's.",
+      "description": "The answer `POST /api/draft` gives. The record is what the store now holds in the context. `written` says whether it took the write. `settled` says the offered generation was already put away.",
       "type": "object",
       "properties": {
         "written": { "type": "boolean" },
+        "settled": { "const": true },
         "store": { "type": "string" },
         "version": { "type": "integer", "minimum": 0 },
         "record": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/Draft" }] }

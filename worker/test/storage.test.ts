@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import {
   CHUNK_BYTES,
   PageStore,
+  readPageDrafts,
   STORE_FORMAT,
   STORE_TABLES,
   type PagePublication,
@@ -406,7 +407,9 @@ describe("durable website page records", () => {
       };
       await commit();
       const latest = reading(3, "Words typed since");
-      store.saveDrafts({ root: "/", replaces: null, drafts: latest }, manifest);
+      const saved = { ...latest, cancelled: { "2:a2:": true } };
+      const write = readPageDrafts({ root: "/", replaces: null, drafts: saved });
+      expect(store.saveDrafts(write, manifest)).toEqual(saved);
       // A commit that captured its drafts before the latest write lands after it.
       await commit();
       const get = (path: string) =>
@@ -433,7 +436,7 @@ describe("durable website page records", () => {
         ),
       ).toBeNull();
       expect((await snapshot(new PageStore(storage))).drafts).toEqual({
-        "/": latest,
+        "/": saved,
         "/other": other,
       });
       expect(() =>

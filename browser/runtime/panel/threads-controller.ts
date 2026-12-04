@@ -5,7 +5,7 @@
 import type { Route } from "../base/preview-declaration.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { type Words, wordsText } from "../base/voice.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -69,6 +69,7 @@ export interface ThreadsControllerOptions {
   openRow: (key: string) => unknown;
   putAwayThen: (run: () => unknown) => void;
   inList: () => boolean;
+  landJoined: (row: HTMLElement) => void;
   threadRows: () => HTMLElement[];
 }
 
@@ -85,6 +86,7 @@ export function createThreadsController({
   openRow,
   putAwayThen,
   inList,
+  landJoined,
   threadRows,
 }: ThreadsControllerOptions) {
   // The keys of the rows a notice's press lands on, while its paint draws them
@@ -313,7 +315,7 @@ export function createThreadsController({
       });
       if (!row) return;
       scrollIntoView(row, { block: "nearest" });
-      if (carried) focusDestination(row, "move");
+      if (carried) landJoined(row);
     });
     return null;
   }

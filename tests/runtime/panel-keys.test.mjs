@@ -52,6 +52,14 @@ const menu = (keys, query = "", searching = true) =>
   baseProps({
     searchMode: searching ? "menu" : "",
     query,
+    controls: {
+      tabs: [
+        { id: "menu", label: "Menu", current: true, count: null, command: null },
+        { id: "you", label: "On Me", current: false, count: 0, command: null },
+      ],
+      aux: null,
+      closeUnoffered: false,
+    },
     stage: {
       openingKey: "menu",
       route: "menu",
@@ -112,12 +120,22 @@ test("the menu's search offers its keys as its matches are drawn", async () => {
     await settled();
     reflectKeys();
     assert.ok(search().includes("ArrowDown") && search().includes("ArrowUp"));
+    assert.ok(
+      search().includes("ArrowLeft") && search().includes("ArrowRight"),
+      "empty search turns panel tabs with left/right arrows",
+    );
     assert.ok(!search().includes("Enter"), "no words name a match to open");
     await view.draw(menu(["versions"], "ver"));
     assert.ok(search().includes("Enter"));
+    assert.ok(
+      !search().includes("ArrowLeft") && !search().includes("ArrowRight"),
+      "non-empty search keeps left/right arrows for caret movement",
+    );
     await view.draw(menu([], "zzz"));
     assert.deepEqual(
-      search().filter((key) => ["Enter", "ArrowDown", "ArrowUp"].includes(key)),
+      search().filter((key) =>
+        ["Enter", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(key),
+      ),
       [],
       "no match to choose or open",
     );

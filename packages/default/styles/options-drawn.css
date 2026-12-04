@@ -15,9 +15,11 @@
 /* An option's words ask it whether it shares a row (`--lf-option-in-row`, options.css),
  * a property that doesn't inherit, and a style query asks an element's parent, which
  * for the words is the outlet its view holds them in. So the outlet, and each node of
- * the view that holds it, passes the option's answer down. */
+ * the view that holds it, the box the view draws in and the span lf-option.js draws
+ * round the words, passes the option's answer down. */
 @scope (lf-option) to (:scope > :not([data-lf-gen]), :scope [data-lf-authored] > *) {
-  :scope :has([data-lf-authored]),
+  :scope > [data-lf-gen],
+  :scope > [data-lf-gen] > span,
   :scope [data-lf-authored] {
     --lf-option-in-row: inherit;
   }

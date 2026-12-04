@@ -749,6 +749,27 @@ test("a user going back into a frame a change hid stands in the frame again", as
   assert.deepEqual(heard, [[frame, "press"]]);
 });
 
+test("a press into a frame inside a shadow tree stands the user in the frame", async () => {
+  const { first } = scene();
+  const host = document.createElement("div");
+  const frame = document.createElement("iframe");
+  host.attachShadow({ mode: "open" }).append(frame);
+  document.body.append(host);
+  focusDestination(first, "move");
+  await settled();
+  heard.length = 0;
+  // The field the user left blurs for nowhere, and the frame's document takes focus
+  // with no event here.
+  unheard(() => frame.focus());
+  first.dispatchEvent(
+    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
+  );
+  await settled();
+  assert.equal(focused(readAtom), frame);
+  follows();
+  assert.deepEqual(heard, [[frame, "move"]]);
+});
+
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {
   scene();
   const list = document.createElement("ul");

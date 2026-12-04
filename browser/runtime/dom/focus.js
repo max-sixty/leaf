@@ -771,9 +771,10 @@ function readDeparture(left         ) {
   // Read after that task, when an intended arrival has either completed or failed.
   setTimeout(() => {
     if (readings !== departure) return;
-    const at = activeIn(document);
+    const at = deepFocus();
     // Focus a frame's own document took reaches this one with no `focusin`, so the
-    // frame is read as where the user now stands, not the node they left.
+    // frame, in whatever shadow tree, is read as where the user now stands, not the
+    // node they left.
     if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
     if (at !== null && at !== document.body) return;
     if (heldByLabel()) return;

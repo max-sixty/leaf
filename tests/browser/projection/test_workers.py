@@ -498,7 +498,9 @@ def test_task_hierarchy_is_accessible_through_reports_and_revisions(browser, ser
     assert path[-1] not in groups
     assert path[0] not in groups
     summary = page.locator("#w-1 summary:has(.atlas-worker-state)")
-    expect(page.locator("#w-1 > strong")).not_to_have_attribute("slot", "name")
+    expect(page.locator("#w-1 [data-lf-authored] > strong")).not_to_have_attribute(
+        "slot", "name"
+    )
     expect(summary).to_contain_text("w-1")
     summary.click()
     expect(

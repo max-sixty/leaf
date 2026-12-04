@@ -430,11 +430,7 @@
         Stream,
         UiSchema,
       } from "/vendor/effect-ui.js";
-      import {
-        authoredChildren,
-        defineWidget,
-        Outlet,
-      } from "/runtime/effect-widget.js";
+      import { authoredProps, defineWidget, outlet } from "/runtime/effect-widget.js";
       import { afterCommit } from "/runtime/lib/effect-helpers.js";
 
       // The app's current tokens (tokens.css), as layers.
@@ -526,8 +522,7 @@
       const LevelKey = Schema.Literals(["resting", "raised", "overlay"]);
       const SliderKey = Schema.Literals(["x", "y", "blur", "spread", "opacity"]);
       const Props = Schema.Struct({
-        // The places of the page's Reset and submit buttons among the author's children.
-        actions: Schema.Array(Schema.Number),
+        ...authoredProps,
         scale: Scale,
         ready: Schema.Boolean,
       });
@@ -624,7 +619,15 @@
             $.run(SetScale.make({ scale: { ...$.props.scale, colour } })),
         },
         view: (h, model) => {
-          const { actions, scale, ready } = h.props;
+          const { authored = [], scale, ready } = h.props;
+          // The places of the page's Reset and submit buttons among the author's children.
+          const actions = authored.flatMap((node, place) =>
+            typeof node !== "string" &&
+            node.tag === "button" &&
+            (node.attrs.type === "reset" || node.attrs.type === "submit")
+              ? [place]
+              : [],
+          );
           const chosen = canonical(scale);
           const [, currentName, currentRole] = LEVELS.find(
             ([key]) => key === model.level,
@@ -675,7 +678,7 @@
                     ),
                     // The playground's submission and Reset are the page's own buttons,
                     // written in its markup; the inspector's head holds them.
-                    h.div.class("ws-actions").onMount(Outlet({ children: actions })),
+                    outlet(h, h.div.class("ws-actions"), actions),
                   ),
                   // A press sets the whole slice, which the playground records as one
                   // gesture, so Undo takes a preset back whole.
@@ -776,13 +779,6 @@
       // inspector edits; each change draws the stage and the inspector again.
       defineWidget("shadow-workshop", ShadowWorkshop, {
         inputs: (host, { reread, signal }) => {
-          const children = authoredChildren(host);
-          const reset = children.findIndex(
-            (node) => node instanceof HTMLButtonElement && node.type === "reset",
-          );
-          const save = children.findIndex(
-            (node) => node instanceof HTMLButtonElement && node.type === "submit",
-          );
           const playground = host.closest("lf-playground");
           if (playground) {
             playground.addEventListener("change", reread, { signal });
@@ -799,7 +795,6 @@
           }
           const values = playground?.values;
           return {
-            actions: [reset, save].filter((place) => place >= 0),
             scale: values?.scale ?? DEFAULT_SCALE,
             ready: Boolean(values?.scale),
           };

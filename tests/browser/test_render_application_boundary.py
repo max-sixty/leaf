@@ -2029,11 +2029,13 @@ def test_headless_thread_inbox_exercises_all_five_thread_actions_and_open_turn(
         leaf_page(
             "Headless inbox",
             '<h1>Headless inbox</h1><lf-thread-inbox id="inbox"></lf-thread-inbox>',
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         layer_registry=registry,
         layer_widgets={
             "lf-thread-inbox.js": (companion / "widgets/lf-thread-inbox.js").read_text()
         },
+        page_files={"theme.css": (companion / "theme.css").read_text()},
     )
     for event in [
         {
@@ -2256,7 +2258,8 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         'defineWidget("lf-conversation-workspace"',
         """
 const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
-// Exercise two physical shadow roots when Leaf forwards the conversation's slots.
+// Exercise a physical shadow root inside the workspace's light-DOM view when Leaf
+// forwards the conversation's slots.
 const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
   Effect.sync(() => {
     const reader = host.querySelector('.reader');
@@ -2273,12 +2276,14 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         leaf_page(
             "Nested package reader",
             '<h1>Nested package reader</h1><lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         layer_registry=registry,
         layer_widgets={
             "lf-conversation-workspace.js": module,
             "lf-nested-reader.js": "customElements.define('lf-nested-reader', class extends HTMLElement {});",
         },
+        page_files={"theme.css": (companion / "theme.css").read_text()},
     )
     append_carried_log_record(
         serve.page_dir,
@@ -2301,13 +2306,13 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         window.threadsApi = await window.__lfThreadsApi();
         window.readAtom = (await window.__lfWidgetApi()).readAtom;
         window.nestedOption = document.querySelector('#email');
-        window.nestedReader = () => document.querySelector('#workspace').shadowRoot
+        window.nestedReader = () => document.querySelector('#workspace')
           .querySelector('lf-nested-reader').shadowRoot.querySelector('.reader');
         }"""
     )
     assert email.evaluate("node => node.getRootNode() === document")
     assert page.evaluate(
-        "document.querySelector('#workspace').shadowRoot.querySelector('lf-nested-reader').shadowRoot !== null"
+        "document.querySelector('#workspace').querySelector('lf-nested-reader').shadowRoot !== null"
     )
     workspace.get_by_role("button", name="Feed", exact=True).click()
     assert email.evaluate(
@@ -2323,7 +2328,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         if event["kind"] == "read"
     ]
     page.evaluate(
-        "document.querySelector('#workspace').shadowRoot.querySelector('lf-nested-reader').inert = false"
+        "document.querySelector('#workspace').querySelector('lf-nested-reader').inert = false"
     )
     workspace.get_by_role("button", name="Shelf", exact=True).click()
     expect(
@@ -2363,7 +2368,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
     if mode == "Reply only":
         workspace.evaluate("""async workspace => {
-          const reader = workspace.shadowRoot.querySelector('.reader');
+          const reader = workspace.querySelector('.reader');
           const outlet = document.createElement('div');
           reader.replaceChildren(outlet);
           packageReader.render = (collection, parts) => {
@@ -2379,13 +2384,13 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
     assert editor.evaluate("""async editor => {
       const {scrollerFor} = await window.__lfWidgetApi();
       const {readingRegionFor} = await window.__lfCheckApi();
-      const reader = document.querySelector('#workspace').shadowRoot.querySelector('.reader');
+      const reader = document.querySelector('#workspace').querySelector('.reader');
       return scrollerFor(editor) === reader && readingRegionFor(editor).body === reader;
     }""")
     editor.evaluate("node => node.setSelectionRange(2, 8, 'backward')")
     page.evaluate("""() => {
       const workspace = document.querySelector('#workspace');
-      window.readerNodes = [...workspace.shadowRoot.querySelector('.reader').children];
+      window.readerNodes = [...workspace.querySelector('.reader').children];
       window.heldMessage = workspace.querySelector('[data-lf-event="answer"]');
       window.heldEditor = workspace.querySelector('leaf-text');
     }""")
@@ -2418,7 +2423,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         )
     expect(workspace.locator('[data-lf-event="later-answer"]')).to_have_count(0)
     assert page.evaluate("""() => {
-      const current = [...document.querySelector('#workspace').shadowRoot.querySelector('.reader').children];
+      const current = [...document.querySelector('#workspace').querySelector('.reader').children];
       return current.length === readerNodes.length && current.every((node, i) => node === readerNodes[i]);
     }""")
     expect(editor).to_be_focused()
@@ -2526,7 +2531,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
     page.evaluate("""async () => {
       const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');
-      const reader = workspace.shadowRoot.querySelector('.reader');
+      const reader = workspace.querySelector('.reader');
       let reversed = false;
       const present = (collection, parts) => {
         const messages = collection.threads.flatMap(thread =>
@@ -2552,7 +2557,7 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
     }""")
     page.keyboard.press("F8")
     rendered(page)
-    order = """node => [...node.shadowRoot.querySelector('.reader').children]
+    order = """node => [...node.querySelector('.reader').children]
       .flatMap(slot => slot.assignedElements())
       .map(part => part.querySelector('.lf-msg').dataset.lfEvent)"""
     workspace = page.locator("#workspace")

@@ -47,7 +47,6 @@ import {
   draftHasContent,
   loadDraft,
   replyContext,
-  rewriteContext,
   saveDraft,
   tellDraft,
 } from "../drafts.js";
@@ -67,7 +66,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -157,17 +156,18 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 const rowCompositions = new WeakMap                      ();
 const compositions = new Map                 (); // context -> native session, with its current owner
-// Which threads have a session is a reading paints follow (`replyIsEditing`): a
+// The contexts that have a session, a reading paints follow (`replyIsEditing`): a
 // settled thread keeps its margin entry and its box while one stands, so a session's
 // start and end repaint them. Which view owns a session moves nothing here.
-const sessions = createStateAtom(0);
+const sessions = createStateAtom                     (new Set());
+export const replySessionsAtom = sessions.atom;
 function openSession(context        , session         ) {
   compositions.set(context, session);
-  sessions.set(sessions.peek() + 1);
+  if (!sessions.peek().has(context)) sessions.set(new Set(compositions.keys()));
   return session;
 }
 function closeSession(context        ) {
-  if (compositions.delete(context)) sessions.set(sessions.peek() + 1);
+  if (compositions.delete(context)) sessions.set(new Set(compositions.keys()));
 }
 const views                                                      = new Set();
 const available = (composition                                ) =>
@@ -273,12 +273,6 @@ export function holdReplyCompositions(
     }
   };
 }
-
-// Whether the thread under `key` holds words the user has not sent: in its reply box,
-// or in a rewrite of one of its messages, `ids`, they closed without saving.
-export const threadHoldsDraft = (key        , ids                   ) =>
-  draftHasContent(replyContext(key)) ||
-  ids.some((id) => draftHasContent(rewriteContext(id)));
 
 // Revision admission asks the owner about every native editing session, including
 // one the user left by Tab. Persisted words alone do not create a session.
@@ -604,11 +598,13 @@ export const replyCompositionHasDraft = (node                ) => {
 };
 
 // Editing belongs to the reply row's session, including Send and native Tab browsing.
-// Persisted words alone never reopen an editor after settlement or reload.
-export const replyIsEditing = (key        ) => {
-  sessions.read();
-  return compositions.has(replyContext(key));
-};
+// Persisted words alone never reopen an editor after settlement or reload. `editing` is
+// the contexts that have a session (`replySessionsAtom`), which a paint follows, so it
+// paints again as a session starts or ends.
+export const repliesTo = (editing                     , key        ) =>
+  editing.has(replyContext(key));
+export const replyIsEditing = (get          , key        ) =>
+  repliesTo(get(sessions.atom), key);
 
 // A live revision carries an actual editing session, under its draft subscription's
 // exact generation. A fresh document has not materialized its native owner yet: the

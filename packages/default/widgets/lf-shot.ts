@@ -25,7 +25,6 @@ defineWidget("lf-shot", Component.provide(Shot, shotQueries), {
     }
     const opening = host.getAttribute("view");
     return {
-      host,
       optionsId,
       attributes: readAttributes(host),
       opening: isView(opening) ? opening : "slider",

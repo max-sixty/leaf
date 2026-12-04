@@ -17,11 +17,8 @@ const reading = (first) => ({
 
 const tell = (story) =>
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = Array.from({ length: 3 }, () => document.createElement("section"));
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 3,
       opening: 0,
       reading: reading(waiting("one")),
       arrows: ["ArrowLeft", "ArrowRight"],
@@ -29,7 +26,7 @@ const tell = (story) =>
     });
     const [{ command }] = s.pending;
     assert.equal(command.name, "ShowDeckCards");
-    assert.equal(command.args.next, cards[0]);
+    assert.equal(command.args.next, 0);
     s.resolve(command, Component.noop);
     story(s);
     s.expectNone();
@@ -45,12 +42,13 @@ const switchCard = (s, next, reason) => {
   return move.id;
 };
 
-test("Later skips answered cards, and Back returns in the authored order", () =>
+test("Forward and Back step through cards in authored order", () =>
   tell((s) => {
+    // Card 1 is answered, yet Forward still steps to it in authored order.
     s.send(Msg.Forward());
-    const first = switchCard(s, 2, "step");
+    const first = switchCard(s, 1, "step");
     s.send(Msg.Back());
-    const second = switchCard(s, 1, "back");
+    const second = switchCard(s, 0, "back");
     s.send(Msg.FinishedMotion({ id: first }));
     assert.equal(s.model.move.id, second);
     s.send(Msg.FinishedMotion({ id: second }));
@@ -126,15 +124,8 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     mark: "done",
   };
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = ["c0", "c1"].map((id) => {
-      const el = document.createElement("section");
-      el.id = id;
-      return el;
-    });
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 2,
       opening: 0,
       reading: {
         cards: [proseWaiting, twoWaiting],
@@ -212,12 +203,6 @@ test("A card retains an item passed to the agent while another waits, and does n
     answered,
   });
   Effect.gen(function* () {
-    const host = document.createElement("lf-deck");
-    const cards = ["c0", "c1"].map((id) => {
-      const el = document.createElement("section");
-      el.id = id;
-      return el;
-    });
     const waitingCard1 = {
       held: [rec("widget:c", "user", "waiting", false)],
       waiting: "widget:c",
@@ -225,8 +210,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       mark: "waiting",
     };
     const s = yield* Story.make(Deck, {
-      host,
-      cards,
+      cards: 2,
       opening: 0,
       reading: {
         cards: [
@@ -323,3 +307,39 @@ test("A card retains an item passed to the agent while another waits, and does n
     s.send(Msg.FinishedMotion({ id }));
   }).pipe(Effect.scoped, Effect.runSync);
 });
+
+test("Deck Jump and Review move between cards and Summary with matching direction", () =>
+  tell((s) => {
+    // Jumping to the already-open card is a no-op.
+    s.send(Msg.Jump({ card: 0 }));
+    assert.equal(s.model.move, null);
+
+    // Jumping ahead uses forward step direction.
+    s.send(Msg.Jump({ card: 2 }));
+    s.send(Msg.FinishedMotion({ id: switchCard(s, 2, "step") }));
+    assert.equal(s.model.open, 2);
+
+    // Jumping to an earlier card uses back direction.
+    s.send(Msg.Jump({ card: 0 }));
+    s.send(Msg.FinishedMotion({ id: switchCard(s, 0, "back") }));
+    assert.equal(s.model.open, 0);
+
+    // Jumping directly to Summary (card: null) moves forward to open === null.
+    s.send(Msg.Jump({ card: null }));
+    s.send(Msg.FinishedMotion({ id: switchCard(s, null, "step") }));
+    assert.equal(s.model.open, null);
+
+    // Forward is a no-op on Summary; Review jumps to the first waiting card.
+    s.send(Msg.Forward());
+    assert.equal(s.model.move, null);
+    s.send(Msg.Review());
+    s.send(Msg.FinishedMotion({ id: switchCard(s, 0, "step") }));
+    assert.equal(s.model.open, 0);
+
+    // Jumping from Summary into a specific card opens that card.
+    s.send(Msg.Jump({ card: null }));
+    s.send(Msg.FinishedMotion({ id: switchCard(s, null, "step") }));
+    s.send(Msg.Jump({ card: 1 }));
+    s.send(Msg.FinishedMotion({ id: switchCard(s, 1, "step") }));
+    assert.equal(s.model.open, 1);
+  }));

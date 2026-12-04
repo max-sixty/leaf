@@ -38,7 +38,7 @@ def test_a_panel_row_follows_its_pages_status_live(
     # the panel's width, and no part of the row has a title of its own, whose
     # tooltip the browser would show in its place.
     end_work(other_dir)
-    declare(other_dir, "waiting")
+    declare(other_dir, "open")
     expect(row).to_contain_text("Ready")
     expect_preview_words(row, f"The other leaf\n{tmp_path / 'other-work'}\nReady")
     assert row.locator("[title]").count() == 0, (
@@ -64,7 +64,7 @@ def test_a_closed_leaf_clears_itself_off_all_pages(browser, serve, other_leaf):
     rows = view.locator("a.lf-fp-page")
     expect(rows).to_have_count(1)
     rows.first.focus()
-    declare(other_dir, "idle")
+    declare(other_dir, "closed")
     expect(rows).to_have_count(0)
     expect(view.locator(".lf-fp-page")).to_contain_text("long")
     assert view.evaluate("view => view.contains(document.activeElement)"), (

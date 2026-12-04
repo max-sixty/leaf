@@ -108,9 +108,14 @@ def test_extension_references_follow_the_concepts_they_explain():
 def test_package_catalog_routes_every_optional_package_to_inspectable_content():
     tree = SourceDocument(named_source("extending").read_text()).tree
     cards = tree.select("a.package-card")
-    declared = json.loads((EXAMPLES / "layer.json").read_text())
+    bundled = {
+        path.name
+        for path in (ROOT / "packages").iterdir()
+        if path.is_dir() and path.name != "default"
+    }
 
-    assert [card.attrs["data-package"] for card in cards] == declared
+    assert {card.attrs["data-package"] for card in cards} == bundled
+    assert len(cards) == len(bundled)
     for card in cards:
         href = card.attrs["href"]
         assert isinstance(href, str)

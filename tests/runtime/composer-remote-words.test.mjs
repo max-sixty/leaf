@@ -31,22 +31,28 @@ window.lfStorage.tabStore = {
   keys: () => [...tabMemory.keys()],
 };
 
-const { composerCtx, composerPayload, draftsReading, hearDrafts } =
+const { composerCtx, composerPayload, draftsAtom, hearDrafts } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
-const { applicationPresenter } = await import("/runtime/state/semantic-state.js");
+const { regionPresenter } = await import("/runtime/state/semantic-state.js");
 
-// The threads as their presenter reads the drafts: a region whose paint reads the drafts
-// list and the comment box's draft, and records the box's drawing, which it draws on the
-// page.
+// The threads as their presenter reads the drafts: a region whose reading holds the
+// drafts list and each part of the comment box's draft, and whose paint records the
+// box's drawing, which it draws on the page.
 let paints = [];
-const threads = applicationPresenter({
+const threads = regionPresenter({
   region: "thread",
-  reading: () => true,
-  paint: () => {
-    paints.push(selection.composerDraft().drawing);
-    return draftsReading();
+  reading: (get) => {
+    const draft = selection.composerDraft(get);
+    return {
+      open: draft.open,
+      anchor: draft.anchor,
+      about: draft.about,
+      drawing: draft.drawing,
+      drafts: get(draftsAtom),
+    };
   },
+  paint: (value) => void paints.push(value.drawing),
 });
 // A composer whose page answers nothing and counts each time the composer asks the
 // threads to paint, which it never should for a draft: each paint counted is one the

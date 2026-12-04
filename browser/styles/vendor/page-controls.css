@@ -1,6 +1,5 @@
 /* Generated from node_modules/@awesome.me/webawesome/dist/styles/native.css and browser/styles/components/controls.css by build/styles.mjs. */
 
-@container style(--lf-reading-face: 1) {
 /* Region "Checkboxes + Radios" */
 :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]), :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]) {
   width: fit-content;
@@ -232,9 +231,7 @@
   padding-inline: var(--wa-form-control-padding-inline);
   background-image: none;
 }
-}
 
-@container style(--lf-reading-face: 1) {
 /* Region "Face: Word" */
 :where(button:not([data-lf-offer], .lf-chrome *)) {
   --wa-color-neutral-on-quiet: var(--lf-muted);
@@ -323,7 +320,7 @@
 :where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])) {
   border-color: var(--lf-accent);
   color: var(--lf-accent);
-  background: var(--lf-chip);
+  background: var(--lf-accent-tint);
 }
 
 :where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])[data-lf-partial]) {
@@ -332,8 +329,8 @@
 
 :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"][aria-pressed="true"]) {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 
 /* Region "Face: Field" */
@@ -358,5 +355,4 @@
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder {
   color: var(--lf-quiet);
   opacity: 1;
-}
 }

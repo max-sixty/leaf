@@ -2,8 +2,7 @@
  * natural height underneath. The collection owns summary columns so labels and
  * counts line up across its worktrees. Container queries follow the widget's own width,
  * including when a page seats it beside other evidence. */
-:where(lf-worktree-diffs):is(lf-worktree-diffs, :host(lf-worktree-diffs)),
-:host(lf-worktree-diffs) {
+lf-worktree-diffs {
   display: block;
   column-gap: var(--lf-sp-3);
   min-width: 0;
@@ -13,16 +12,14 @@
   container-type: inline-size;
 }
 
-:where(lf-worktree):is(lf-worktree, :host(lf-worktree)),
-:host(lf-worktree),
+lf-worktree,
 .lf-worktree-disclosure,
 .lf-worktree-summary,
 .lf-worktree-summary > .lf-worktree-stats {
   column-gap: inherit;
 }
 
-:where(lf-worktree):is(lf-worktree, :host(lf-worktree)),
-:host(lf-worktree) {
+lf-worktree {
   display: block;
   min-width: 0;
   max-width: 100%;
@@ -36,14 +33,12 @@
 /* The collection's overview and its authored members are items of one grid, which
  * each member's summary takes as its subgrid. No wrapper or movement of the evidence
  * is needed to align the summaries. */
-:where(lf-worktree-diffs):is(lf-worktree-diffs, :host(lf-worktree-diffs)),
-:host(lf-worktree-diffs) {
+lf-worktree-diffs {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) repeat(5, auto);
 }
 
-:where(lf-worktree):is(lf-worktree, :host(lf-worktree)),
-:host(lf-worktree) {
+lf-worktree {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
@@ -69,6 +64,10 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   font: var(--lf-font-title);
 }
 
+/* The view draws in the page, so markup's reading face (styles/components/prose-face.css)
+ * reaches its disclosure and summary, and each states here where it differs from that
+ * face. The disclosure trims no margin, since the path stands above the
+ * author's first block (`--lf-block-frame`, base.css). */
 .lf-worktree-disclosure {
   display: grid;
   grid-template-columns: subgrid;
@@ -76,6 +75,7 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   margin: 0;
   padding: 0 var(--lf-sp-4);
   border: 0;
+  --lf-block-frame: 0;
 }
 
 .lf-worktree-disclosure::details-content {
@@ -108,6 +108,8 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
      frame it fills does. */
   border-radius: var(--lf-r-in);
   font-weight: 400;
+  font-variant-numeric: normal;
+  cursor: auto;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
@@ -178,10 +180,6 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   color: var(--lf-danger-ink);
 }
 
-lf-worktree > :last-child {
-  margin-block-end: 0;
-}
-
 /* The label and the path, set in the sans and the mono, stand on one baseline. */
 .lf-worktree-path {
   margin-block-start: var(--lf-sp-3);
@@ -193,47 +191,59 @@ lf-worktree > :last-child {
   font: var(--lf-font-small);
 }
 
-.lf-worktree-disclosure code {
-  overflow-wrap: anywhere;
-}
-
 .lf-worktree-path code {
   min-width: 0;
+  overflow-wrap: anywhere;
   padding: 0;
   color: var(--lf-ink);
   background: none;
   font-size: inherit;
 }
 
-lf-worktree > p {
-  margin-block: var(--lf-sp-2) var(--lf-sp-3);
-}
+/* The author's evidence, which the view holds in the disclosure's body (`authored`),
+   and which stands among the worktree's own children before it draws. */
+@scope (lf-worktree) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :where(lf-worktree):scope > :last-child:where(:not([data-lf-gen])),
+  :scope :where([data-lf-authored]) > :last-child:where(:not([data-lf-gen])) {
+    margin-block-end: 0;
+  }
 
-lf-worktree > aside {
-  margin-block: var(--lf-sp-3);
-  padding: var(--lf-sp-2) var(--lf-sp-3);
-  border-inline-start: 1px solid var(--lf-accent);
-  background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-paper));
-}
+  :where(lf-worktree):scope > p,
+  :scope :where([data-lf-authored]) > p {
+    margin-block: var(--lf-sp-2) var(--lf-sp-3);
+  }
 
-lf-worktree > aside > :first-child {
-  margin-block-start: 0;
-}
+  :where(lf-worktree):scope > aside,
+  :scope :where([data-lf-authored]) > aside {
+    margin-block: var(--lf-sp-3);
+    padding: var(--lf-sp-2) var(--lf-sp-3);
+    border-inline-start: 1px solid var(--lf-accent);
+    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-paper));
+  }
 
-lf-worktree > aside > :last-child {
-  margin-block-end: 0;
-}
+  :where(lf-worktree):scope > aside > :first-child,
+  :scope :where([data-lf-authored]) > aside > :first-child {
+    margin-block-start: 0;
+  }
 
-lf-worktree > details {
-  margin-block: var(--lf-sp-2) var(--lf-sp-3);
-  padding: 0;
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-}
+  :where(lf-worktree):scope > aside > :last-child,
+  :scope :where([data-lf-authored]) > aside > :last-child {
+    margin-block-end: 0;
+  }
 
-lf-worktree > details > summary {
-  font-size: inherit;
-  font-weight: 500;
+  :where(lf-worktree):scope > details,
+  :scope :where([data-lf-authored]) > details {
+    margin-block: var(--lf-sp-2) var(--lf-sp-3);
+    padding: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+
+  :where(lf-worktree):scope > details > summary,
+  :scope :where([data-lf-authored]) > details > summary {
+    font-size: inherit;
+    font-weight: 500;
+  }
 }
 
 /* The snapshot's facts (`dl.lf-facts`) keep their values in ink inside the
@@ -243,8 +253,7 @@ lf-worktree dd {
 }
 
 @container (max-width: 38rem) {
-  :where(lf-worktree):is(lf-worktree, :host(lf-worktree)),
-  :host(lf-worktree),
+  lf-worktree,
   .lf-worktree-disclosure {
     display: block;
   }

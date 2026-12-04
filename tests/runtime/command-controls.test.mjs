@@ -3042,7 +3042,7 @@ test("keys a view draws on its own node answer on the widget's element too", asy
   }
 });
 
-test("a row's control selector names the node that stands now, after a draw replaces it under the same keys", async () => {
+test("a row's control and badge selectors name the nodes that stand now, after a draw replaces them under the same keys", async () => {
   const { Contribute } = await import("/runtime/effect-widget.js");
   const { el } = await keysWidget((h, model) =>
     h.div
@@ -3050,27 +3050,34 @@ test("a row's control selector names the node that stands now, after a draw repl
         Contribute({
           keys: {
             title: "Going",
-            rows: [{ id: "keys.go", title: "Go", control: ".go" }],
+            rows: [
+              { id: "keys.go", title: "Go", control: ".go", bindingBadge: ".go-key" },
+            ],
           },
         }),
       )
       .children(
-        h.button.key(`go-${model.step}`).class("go").children("Go"),
+        h.button
+          .key(`go-${model.step}`)
+          .class("go")
+          .children("Go", h.span.class("go-key")),
         h.button
           .class("bump")
           .on("click", { _tag: "Went", step: model.step + 1 })
           .children("Bump"),
       ),
   );
-  const control = () => el.lfCommands?.rows[0]?.control?.();
+  const row = () => el.lfCommands?.rows[0];
   try {
     const first = el.querySelector(".go");
-    assert.equal(control(), first);
+    assert.equal(row()?.control?.(), first);
+    assert.equal(row()?.bindingBadge?.(), first?.querySelector(".go-key"));
     /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
     await settle();
     const second = el.querySelector(".go");
     assert.notEqual(second, first);
-    assert.equal(control(), second);
+    assert.equal(row()?.control?.(), second);
+    assert.equal(row()?.bindingBadge?.(), second?.querySelector(".go-key"));
   } finally {
     el.remove();
   }

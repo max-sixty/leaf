@@ -394,7 +394,7 @@ def _scroll_mark(v: dict) -> str:
     """What scrolls a box sideways, for whoever wrote the box: the page's markup names
     its own boxes `class="lf-scroll"`, and a module marks a box it builds
     `data-lf-scroll`, with the overflow in its package's CSS
-    (`module-scroll-and-motion.md`). `built` says the page's source didn't write it."""
+    (`extending-leaf.md`). `built` says the page's source didn't write it."""
     if v.get("built"):
         return (
             "with data-lf-scroll on it in the widget's module and overflow-x: auto in"
@@ -435,6 +435,18 @@ _PLACEMENTS = (
 def _line(at: str, v: dict) -> str:
     """An element of the author's file, as they find it: its name and its line."""
     return f"{at} (line {v['line']})"
+
+
+def _widget_hint(v: dict) -> str:
+    """Repair hints attached to widget markup findings (`required`, `allowed`, `example`)."""
+    parts = []
+    if v.get("required"):
+        parts.append("required: " + ", ".join(v["required"]))
+    if v.get("allowed"):
+        parts.append("allowed: " + ", ".join(v["allowed"]))
+    if v.get("example"):
+        parts.append(f"example: {v['example']}")
+    return "; " + "; ".join(parts) if parts else ""
 
 
 def _blocks(v: dict) -> str:
@@ -679,12 +691,16 @@ _TEXT = {
         ' (shift_watch.js, "Unchanged frames")'
     ),
     "unchanged-write": lambda at, v: (
-        f"unchanged write: children of {placed(v['node'])}"
-        if v["what"] == "children"
-        else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        (
+            f"unchanged write: children of {placed(v['node'])}"
+            if v["what"] == "children"
+            else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        )
+        + " (tests/write_watch.js says how to fix a writer)"
     ),
     "unmoved-scroll": lambda at, v: (
         f"unmoved scroll: {v['how']} on {placed(v['node'])}, from {' < '.join(v['by'])}"
+        " (tests/write_watch.js says how to fix a writer)"
     ),
     "words-left-screen": lambda at, v: (
         "typed words left the screen without a key or press:"
@@ -790,7 +806,7 @@ _TEXT = {
             f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
             " its keys bind nothing and the buttons its rows name do nothing; dispatch"
             " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (module-widgets.md, lf-commands)"
+            " the page (extending-leaf.md, lf-commands)"
         ),
     ),
     "unmarkable": _fails(
@@ -933,9 +949,9 @@ _TEXT = {
         " under @media (prefers-reduced-motion: reduce)"
     ),
     "uncoloured-code": lambda at, v: (
-        f"{at} declares {v['language']}, but no reading face reaches it, so Leaf"
-        " leaves its tokens uncoloured; to colour it, set --lf-reading-face: 1 on a"
-        " box around the <pre>, or select the reading package"
+        f"{at} declares {v['language']}, but no theme styling reaches it, so Leaf"
+        " leaves its tokens uncoloured; select the ui or reading package to colour"
+        " code blocks"
     ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
@@ -1115,7 +1131,7 @@ _TEXT = {
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
         " no sheet or module in Leaf, the package or its layer sets it, so each"
         " declaration reading it computes to nothing; read a theme token"
-        ' (package-themes.md, "Theme tokens"), set the property, or give a fallback'
+        ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
     ),
     "unserved-media": _refuses(
         _SHOWS,
@@ -1169,10 +1185,19 @@ _TEXT = {
     # Widgets, against the registry that declares them.
     "unknown-widget": _refuses(
         _SHOWS,
-        lambda at, v: f"{_line(at, v)}: unknown widget — not in the page's registry",
+        lambda at, v: (
+            f"{_line(at, v)}: unknown widget — not in the page's registry"
+            + (
+                "; add "
+                + " or ".join(f"`--package {name}`" for name in v["packages"])
+                + " to `leaf page init`"
+                if v.get("packages")
+                else ""
+            )
+        ),
     ),
     "attribute-schema": _refuses(
-        _SHOWS, lambda at, v: f"{_line(at, v)}: {v['reason']}"
+        _SHOWS, lambda at, v: f"{_line(at, v)}: {v['reason']}{_widget_hint(v)}"
     ),
     "member-record-slot": _refuses(
         _DECIDES,
@@ -1187,12 +1212,14 @@ _TEXT = {
             f"{_line(at, v)}: must be a direct member of "
             + " or ".join(f"<{owner}>" for owner in v["owners"])
             + (f", found <{v['parent']}>" if v["parent"] else "")
+            + _widget_hint(v)
         ),
     ),
     "content-empty": _refuses(
         _SHOWS,
         lambda at, v: (
             f"{_line(at, v)}: takes no content — write {at[:-1]} …></{at[1:-1]}>"
+            + _widget_hint(v)
         ),
     ),
     "data-body": _refuses(
@@ -1206,6 +1233,7 @@ _TEXT = {
             )
             + ", found "
             + (", ".join(f"<{c}>" for c in v["children"]) or "nothing")
+            + _widget_hint(v)
         ),
     ),
     "text-outside-pre": _refuses(
@@ -2250,6 +2278,13 @@ _TEXT = {
         _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
     ),
     "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
+    "unknown-gate-target": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"{v['target']!r} is not a widget obligation on this page; "
+            "pass a widget obligation id (`widget:<id>`) from `leaf page state`"
+        ),
+    ),
     # What other commands note beside their result (`note`). `page open` over
     # updates it still owes an answer, each named by the command that answers it:
     "page-open-owes": lambda at, v: (
@@ -2315,7 +2350,8 @@ _TEXT = {
     # A server just started (`hosting.started_server`).
     "loopback-only": lambda at, v: (
         "the URL reaches only this machine; re-serve with --host NAME for a user"
-        " elsewhere"
+        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
+        " new page"
     ),
     # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
@@ -2529,6 +2565,13 @@ _TEXT = {
         " without bringing it back to their list, which suits the answer or result"
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
+    ),
+    "decision-returned-to-on-me": lambda at, v: (
+        f"{v['decisions']} returned to On Me; if that decision waits on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates it off On Me until the to-do ends"
+        if v["count"] == 1
+        else f"{v['decisions']} returned to On Me; if any wait on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates them off On Me until the to-do ends"
     ),
     "untitled-thread": _refuses(
         _TITLED,

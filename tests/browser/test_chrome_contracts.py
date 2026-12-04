@@ -397,7 +397,7 @@ def test_holding_alt_over_an_article_restyles_none_of_the_sections_in_it(
     item a press takes (`data-lf-aimed`). If each section wrote `inherit` for the prose
     measure (layouts.css, `--lf-prose-measure`), a property that doesn't inherit,
     Chromium would restyle every section in the article each time the mark comes or
-    goes (browser/AGENTS.md, "What a style rule costs"). Counted in the browser's own
+    goes. Counted in the browser's own
     restyled elements, an article of six times the sections restyles no more."""
 
     def restyled(sections):
@@ -527,7 +527,7 @@ def test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes(
     changes nothing for. Two rules read a mark before such a subject, and each made
     one of these gestures restyle every element of a kind on the page: the fade beside
     a table's row names, which goes while focus is in the table, restyled every `th`
-    and `td` as focus entered or left `main` (reading.css, the sticky row names), and
+    and `td` as focus entered or left `main` (prose-face.css, the sticky row names), and
     the contents map's words, which show while the map is pointed at, focused or under
     Go-to, restyled every link then and as Go-to armed (toc.css). On a page of 30
     tables of 125 rows, that was 18,873 elements and about 50 ms in Chromium for each

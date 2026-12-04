@@ -318,6 +318,14 @@ def test_a_comment_a_line_fork_ran_on_keeps_the_forks_record(tmp_path):
             "ts": at(0),
         },
         {
+            "kind": "pickup",
+            "author": "page",
+            "id": "p1",
+            "phase": "opened",
+            "events": ["c1"],
+            "ts": at(2),
+        },
+        {
             "kind": "reply",
             "author": "agent",
             "id": "r1",
@@ -339,7 +347,7 @@ def test_a_comment_a_line_fork_ran_on_keeps_the_forks_record(tmp_path):
             "author": "page",
             "id": "p2",
             "phase": "opened",
-            "events": ["c1", "c2"],
+            "events": ["c2"],
             "ts": at(20),
         },
         {
@@ -393,7 +401,7 @@ def test_a_comment_a_line_fork_ran_on_keeps_the_forks_record(tmp_path):
         user.ids[name], user.profiles[name] = comment, profile
         user.sent.append(name)
     assert user.timing("mid-turn") == (
-        "`mid-turn` picked up after 20.0 s, answered after 4.0 s; a fork's posted "
+        "`mid-turn` picked up after 2.0 s, answered after 4.0 s; a fork's posted "
         'after 3200 ms on 12 in, 80 out, 9000 cache read tokens: "Looking at how it '
         'is served."'
     )

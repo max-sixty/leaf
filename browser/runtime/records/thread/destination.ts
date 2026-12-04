@@ -34,11 +34,12 @@
    where no margin card stands (margin-projection.js, the user's choice). A
    thread about the whole page always opens in the panel, which never declines one. The
    primary holds a forced thread only until
-   the page can draw it again, as when a wider window holds cards, or shows the
-   passage a narrow one hid: once a thread pass has drawn every surface, it goes back to
-   the page, and the user in it goes with it, a reply they are writing carried with its
-   caret and undo history (`returnToPage`), though only under the cards choice, since
-   under the panel's the page draws no card (margin-projection.js, `showPreview`). A
+   the page can draw it again, as when a wider window holds cards, shows the passage a
+   narrow one hid, or the thread reopens: once a thread pass has drawn every surface, it
+   goes back to the page, and the user in it goes with it, a reply they are writing
+   carried with its caret and undo history (`returnToPage`), though only under the cards
+   choice, since under the panel's the page draws no card (margin-projection.js,
+   `showPreview`). A
    route to the page alone
    (`reader: "page"`), Show on page's and that return, skips the primary first and notifies
    it with `request.page` set once the page shows the thread, which puts the floating
@@ -135,6 +136,7 @@ import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
 import { mirrored, type AtomRead, readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
+import { reportPageError } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
@@ -228,14 +230,17 @@ export function createThreadDestinations({
   arrive: Arrive;
   preview?: ThreadPreview | null;
 }) {
-  let activeOpen: AbortController | null = null;
+  // The primary reader's open under way, one at a time, and the thread it opens, which
+  // goes nowhere else until the user has landed in it (`returnToPage`); `held` says a
+  // return waited for the open, which the open's end asks again.
+  let activeOpen: { abort: AbortController; key: string; held: boolean } | null = null;
   let returning = false;
   let returnAgain = false;
   // The keys of the threads the primary was handed as the last resort (`request.last`),
   // which nothing on the page drew when they were asked for.
   const lastResort = new Set<string>();
   const cancelOpen = () => {
-    activeOpen?.abort();
+    activeOpen?.abort.abort();
   };
   // Where placement puts a thread, and whether the page draws it there, read through
   // `get` by a view, or through the mirrors where a travel reads them once.
@@ -413,9 +418,17 @@ export function createThreadDestinations({
       last: boolean,
       resort = last,
     ) {
-      activeOpen?.abort();
+      activeOpen?.abort.abort();
       const abort = new AbortController();
-      activeOpen = abort;
+      const open = { abort, key: thread.key, held: false };
+      activeOpen = open;
+      const ended = () => {
+        if (activeOpen === open) activeOpen = null;
+        if (open.held)
+          void returnToPage().catch((error) =>
+            reportPageError(error, "Returning a thread to the page failed"),
+          );
+      };
       const cancelled = aborted(abort.signal);
       const whileCurrent = <T>(work: T | PromiseLike<T>) =>
         Promise.race([work, cancelled]);
@@ -437,11 +450,20 @@ export function createThreadDestinations({
       const holds = selected.reader
         .destination(thread.key, { part: "thread" })
         ?.checkVisibility();
-      const result = selected.open(thread.key, request);
+      let result: ReturnType<OpenPrimary>;
+      try {
+        result = selected.open(thread.key, request);
+      } catch (error) {
+        ended();
+        throw error;
+      }
       // Decline is synchronous, leaving `lastResort` and any standing primary view
       // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
       // and a fallback to `last` transitions directly.
-      if (result === false && !drawn) return mayPresent() ? DECLINED : null;
+      if (result === false && !drawn) {
+        ended();
+        return mayPresent() ? DECLINED : null;
+      }
       if (resort) lastResort.add(thread.key);
       else if (!holds) lastResort.delete(thread.key);
       // The reader shows the thread, so the card standing beside another thread's
@@ -463,7 +485,7 @@ export function createThreadDestinations({
         void revealThread(id, intent);
       const ready =
         result && typeof result === "object" && "then" in result ? result : null;
-      return taken(ready);
+      return taken(ready).finally(ended);
       // The reader takes the thread: its layout, then its drawing of it.
       async function taken(ready: PromiseLike<void> | null) {
         if (ready) await whileCurrent(ready);
@@ -541,8 +563,13 @@ export function createThreadDestinations({
       if (navigationStep && partUndrawn() && !(await revealThread(id, intent)))
         return null;
       if (!mayPresent()) return null;
-      // A route to a message is an arrival at it, so a seat holding it back shows it.
-      if (part === "message") showHeld(id);
+      // A route to a message is an arrival at it, so a seat holding it back shows it,
+      // and the route finds the message once the seats holding it have drawn it.
+      const showing = part === "message" ? showHeld(id) : null;
+      if (showing) {
+        await showing;
+        if (!mayPresent()) return null;
+      }
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.
@@ -729,12 +756,23 @@ export function createThreadDestinations({
         if (!selected || !lastResort.size) return;
         for (const key of [...lastResort]) {
           const thread = threadNamed(key);
+          // A thread the primary is still opening goes back once the user has landed
+          // in it, as the open ends.
+          if (activeOpen?.key === key) {
+            activeOpen.held = true;
+            continue;
+          }
           // A view the user has put away holds nothing to give back.
           const drawing = selected.reader.destination(key, { part: "thread" });
           if (!thread || !drawing?.checkVisibility()) {
             lastResort.delete(key);
             continue;
           }
+          // Nor does a resolved thread go back: the page draws one only in a seat's
+          // Resolved disclosure, or in a card while a reply is being written in it
+          // (features/annotation-inventory.js, `threadHasDiscussion`), and the reply
+          // being written is the one the primary holds. It goes back once reopened.
+          if (thread.resolved) continue;
           await openPageThread(thread.id, {
             part: "thread",
             focus:

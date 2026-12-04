@@ -11,19 +11,19 @@ import { Tally } from "../../packages/default/widgets/lf-tally.js";
 const props = {
   next: true,
   ready: true,
-  done: false,
+  region: null,
   generic: "",
   named: "",
   words: "1 waits on you",
   onUser: 1,
+  onAgent: 0,
 };
 
 test("a press on Next On Me asks Leaf to step within the tally's region", () => {
-  const region = { id: "queue" };
   Effect.gen(function* () {
-    const s = yield* Story.make(Tally, { ...props, region });
+    const s = yield* Story.make(Tally, { ...props, region: "queue" });
     s.send({ _tag: "ClickedNext" })
-      .expectExact(Navigate.make({ to: { nextOnMeIn: region } }))
+      .expectExact(Navigate.make({ to: { nextOnMeIn: "queue" } }))
       .resolve(Navigate, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });

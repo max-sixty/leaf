@@ -93,7 +93,9 @@
 // on a box the gesture's own work scrolled too.
 //
 // Each trusted gesture owns its counted rendering until declared completion, and the
-// first frame that reads the loop settled (`lfInputRenderingOpen`). A widget
+// first frame that reads the loop settled (`lfInputRenderingOpen`). Playwright's
+// clicks, keys, viewport resizes, and Back and Forward are trusted gestures; a
+// script's `click()`, a value set by script and server news are not. A widget
 // preparation it began (`observePreparations`) works on in a promise the loop
 // cannot see; the gesture owns that preparation's landing, as a rendering from the
 // task that settles it until the loop settles again, and nothing while it waits. It

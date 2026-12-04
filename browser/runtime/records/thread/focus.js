@@ -53,7 +53,7 @@ export function focusThread(thread         , cause                   ) {
 // (records/thread/threads-in-panel.js), which a caret in the reply would cover, and where a
 // second `p` moves it back. Words the user left in the reply stay there for `c`.
 export const openingPart = ({ moved }                     = {})                     => {
-  if (moved !== undefined) return replyIsEditing(moved) ? "reply" : "thread";
+  if (moved !== undefined) return replyIsEditing(readAtom, moved) ? "reply" : "thread";
   return pressLed() && !coarsePointer.matches ? "reply" : "thread";
 };
 
@@ -131,7 +131,9 @@ export const currentLocationThreadId = () => heldThreadId() ?? pressed;
 const mayReplyTo = (id        , intent            ) =>
   restrictUserIntent(intent, () => {
     const thread = threadNamed(id);
-    return Boolean(thread && (!thread.resolved || replyIsEditing(threadKey(thread))));
+    return Boolean(
+      thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
+    );
   });
 // Whether the thread `id` names stands open.
 const standsOpen = (id        ) => {

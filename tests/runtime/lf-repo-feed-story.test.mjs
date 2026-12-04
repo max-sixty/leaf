@@ -41,7 +41,6 @@ const value = {
 const story = (run, kept) =>
   Effect.gen(function* () {
     const steps = yield* Story.make(RepoFeed, {
-      host: {},
       id: "repo-feed",
       value,
       exhibit: false,
@@ -121,7 +120,7 @@ test("discussing a story opens its existing discussion or starts a thread on its
   }));
 
 // The cards a feed draws are its data on a Leaf page, read as the feed last reported
-// them (`module-state.md`, "Marking drawn data"), so a draw that takes every card away
+// them (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that takes every card away
 // reports too, while a feed that has drawn none reports nothing.
 test("a feed whose source empties reports the empty draw", async () => {
   const feed = /** @type {HTMLElement & {value: unknown}} */ (
@@ -158,10 +157,14 @@ test("a feed whose source empties reports the empty draw", async () => {
   feed.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
+  const announced = new Promise((resolve) =>
+    feed.addEventListener("pending-task", resolve, { once: true }),
+  );
   document.body.append(feed);
   try {
-    // The feed's first draw, of no value, is in before a value arrives.
-    assert.ok(pending.length);
+    // The feed's first draw, of no value, announces the work it starts, and that work
+    // is in before a value arrives.
+    await announced;
     await Promise.all(pending);
     const populated = reports(value.items.length);
     feed.value = value;

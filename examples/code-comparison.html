@@ -167,6 +167,8 @@
         Effect,
         Html,
         Mount,
+        Option,
+        Renderer,
         Schema,
         Stream,
         UiSchema,
@@ -174,7 +176,6 @@
       import { defineWidget } from "/runtime/effect-widget.js";
       import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
       import { sizeObserver } from "/runtime/lib/frame-pass.js";
-      import { SameNode } from "/runtime/lib/effect-helpers.js";
       import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
       const DEFAULT_COMPARISON = {
@@ -196,11 +197,17 @@
         Copy: { from: CandidateKey, to: CandidateKey },
       });
 
+      // The toolbar the view draws, from which a Command finds the playground.
+      const Toolbar = Html.ref("CodeComparison.toolbar", "div");
+
       const SetComparison = Command.make(
         "SetCodeComparison",
-        { args: { playground: Schema.NullOr(SameNode), comparison: Comparison } },
-        ({ playground, comparison }) =>
-          Effect.sync(() => {
+        { args: { comparison: Comparison } },
+        ({ comparison }) =>
+          Effect.gen(function* () {
+            const refs = yield* Renderer.Refs;
+            const toolbar = Option.getOrNull(yield* refs.lookup(Toolbar));
+            const playground = toolbar?.closest("lf-playground");
             if (playground) playground.values = { comparison };
             return Component.noop;
           }),
@@ -216,16 +223,16 @@
         "SyncCodeCandidates",
         {
           args: {
-            host: SameNode,
-            playground: Schema.NullOr(SameNode),
             comparison: Comparison,
             chosen: Schema.NullOr(Schema.String),
             width: Schema.NullOr(Schema.Number),
             ready: Schema.Boolean,
           },
         },
-        (_node, { host, playground }, changes) =>
+        (toolbar, _args, changes) =>
           Effect.gen(function* () {
+            const host = toolbar.closest("code-reader-comparison");
+            const playgroundOf = () => host.closest("lf-playground");
             for (const words of host.querySelectorAll(
               ".code-candidate-title, .code-measurement",
             )) {
@@ -233,6 +240,7 @@
               words.toggleAttribute("data-lf-said", true);
             }
             const declareSlices = () => {
+              const playground = playgroundOf();
               if (!playground) return;
               playground.slices = {
                 comparison: {
@@ -264,7 +272,7 @@
             yield* Effect.acquireRelease(
               Effect.sync(() => {
                 const controller = new AbortController();
-                if (playground?.values) declareSlices();
+                if (playgroundOf()?.values) declareSlices();
                 document.addEventListener(
                   "lf-page-interface",
                   (event) => {
@@ -295,30 +303,29 @@
               }),
               (stop) => Effect.sync(stop),
             );
-            yield* Stream.runForEach(
-              changes,
-              ({ playground, comparison, chosen, width, ready }) =>
-                Effect.sync(() => {
-                  if (!ready || chosen === null || width === null) return;
-                  if (playground)
-                    playground.instruction = instructionOf(comparison, chosen, width);
-                  for (const [name, key] of [
-                    ["A", "candidateA"],
-                    ["B", "candidateB"],
-                  ]) {
-                    const candidate = host.querySelector(`[data-candidate="${name}"]`);
-                    if (!(candidate instanceof HTMLElement)) continue;
-                    const setting = comparison[key];
-                    keeps(candidate, "data-density", setting.density);
-                    keeps(candidate, "data-wrap", String(setting.wrap));
-                    candidate.style.width = `${width}px`;
-                    keepsText(
-                      candidate.querySelector(".code-candidate-title"),
-                      `${setting.density} · ${setting.wrap ? "wrap" : "scroll"}`,
-                    );
-                  }
-                  measure();
-                }),
+            yield* Stream.runForEach(changes, ({ comparison, chosen, width, ready }) =>
+              Effect.sync(() => {
+                if (!ready || chosen === null || width === null) return;
+                const playground = playgroundOf();
+                if (playground)
+                  playground.instruction = instructionOf(comparison, chosen, width);
+                for (const [name, key] of [
+                  ["A", "candidateA"],
+                  ["B", "candidateB"],
+                ]) {
+                  const candidate = host.querySelector(`[data-candidate="${name}"]`);
+                  if (!(candidate instanceof HTMLElement)) continue;
+                  const setting = comparison[key];
+                  keeps(candidate, "data-density", setting.density);
+                  keeps(candidate, "data-wrap", String(setting.wrap));
+                  candidate.style.width = `${width}px`;
+                  keepsText(
+                    candidate.querySelector(".code-candidate-title"),
+                    `${setting.density} · ${setting.wrap ? "wrap" : "scroll"}`,
+                  );
+                }
+                measure();
+              }),
             );
             return Component.noop;
           }),
@@ -327,8 +334,6 @@
       const CodeComparison = Html.component({
         name: "CodeComparison",
         props: Schema.Struct({
-          host: SameNode,
-          playground: Schema.NullOr(SameNode),
           comparison: Comparison,
           chosen: Schema.NullOr(Schema.String),
           width: Schema.NullOr(Schema.Number),
@@ -344,7 +349,6 @@
             const current = state[candidate];
             return $.run(
               SetComparison.make({
-                playground: $.props.playground,
                 comparison: {
                   ...state,
                   [candidate]: {
@@ -359,7 +363,6 @@
             const state = $.props.comparison;
             return $.run(
               SetComparison.make({
-                playground: $.props.playground,
                 comparison: { ...state, [to]: state[from] },
               }),
             );
@@ -367,6 +370,7 @@
         },
         view: (h) =>
           h.div
+            .ref(Toolbar)
             .attrs(offerAttributes("div", "code-comparison-toolbar"))
             .attrs({
               id: "code-comparison-toolbar",
@@ -404,8 +408,6 @@
           }
           const values = playground?.values;
           return {
-            host,
-            playground,
             comparison: values?.comparison ?? DEFAULT_COMPARISON,
             chosen: values ? String(values.chosen) : null,
             width: values ? Number(values.width) : null,
@@ -416,7 +418,7 @@
     </script>
   </head>
   <body>
-    <main class="layout-workspace density-working" id="code-comparison-workspace">
+    <main class="layout-workspace" id="code-comparison-workspace">
       <header><h1>Choose a code reader treatment</h1></header>
       <lf-tabs id="code-comparison-parts" flow="page">
         <lf-tab

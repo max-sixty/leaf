@@ -10,7 +10,7 @@ import { pressAttributes } from "../lib/controls.js";
 import { actionSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { WatchCopy } from "../transport/copy-control.js";
-import { PanelRowRef } from "./panel-helpers.js";
+import { optionAttrs, PanelRowRef } from "./panel-helpers.js";
 
 export const menuRow = <Msg>(
   h: Html.H<Msg>,
@@ -33,6 +33,8 @@ export interface CopyMenuRowOptions<Msg> {
   readonly copies: string;
   readonly disabled: boolean;
   readonly title: string | null;
+  readonly combobox?: boolean;
+  readonly selected?: boolean;
   readonly onCopy: Msg;
   readonly onError: Msg;
 }
@@ -46,6 +48,8 @@ export const CopyMenuRow = <Msg>(
     copies,
     disabled,
     title,
+    combobox = false,
+    selected = false,
     onCopy,
     onError,
   }: CopyMenuRowOptions<Msg>,
@@ -53,6 +57,7 @@ export const CopyMenuRow = <Msg>(
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
     .ref(PanelRowRef.at(key))
+    .attrs(optionAttrs(combobox, selected, disabled))
     .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)

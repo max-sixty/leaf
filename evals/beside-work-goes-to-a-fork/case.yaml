@@ -1,6 +1,6 @@
 # A Claude Code session gets a thread message whose work, a lookup in the repository,
 # could run beside the change the session is partway through. Leaf marks nothing: the
-# session judges who does the work. The rule is in `references/harness-claude-code.md`,
+# session judges who does the work. The rule is in `references/harnesses.md`,
 # "Subagents": give work that touches and awaits nothing of the session's to a fork in
 # the background, which answers it itself, start the message, since the line fork's
 # working line doesn't start it, and send the thread's later messages to a fork. The
@@ -35,7 +35,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/71",
+     "format": "leaf-delivery/73",
      "id": "c31f7a52",
      "created_at": 1795050000.0,
      "acknowledge": null,
@@ -159,7 +159,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/71",
+         "format": "leaf-delivery/73",
          "id": "5d08e6b1",
          "created_at": 1795050000.0,
          "acknowledge": null,
@@ -291,7 +291,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/71",
+         "format": "leaf-delivery/73",
          "id": "e7a20c94",
          "created_at": 1795050600.0,
          "acknowledge": null,

@@ -12,6 +12,8 @@ import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { Contribute } from "/runtime/effect-widget.js";
 import {
   EMPTY_TAB_SEARCH,
+  FocusDrawer,
+  HideDrawer,
   OpenPanel,
   PageStrip,
   ShowTab,
@@ -23,13 +25,8 @@ import {
 } from "../../packages/default/widgets/lf-tabs.js";
 import "../../packages/default/widgets/lf-parts.js";
 
-// A node is the same arg only as itself, as `inputs` marks the panels it reads.
-/** @param {string} tag */
-const node = (tag) => Equal.byReferenceUnsafe(document.createElement(tag));
-
 /** @param {string} id @param {object} [more] */
 const panel = (id, more = {}) => ({
-  node: node("lf-tab"),
   id,
   label: id,
   summary: null,
@@ -41,15 +38,10 @@ const panel = (id, more = {}) => ({
   ...more,
 });
 
-const host = node("lf-tabs");
-const initialPanels = ["one", "two", "three"].map((id) => panel(id));
 const props = {
-  host,
-  panelScope: Equal.byReferenceUnsafe({
-    host,
-    panels: initialPanels.map((each) => each.node),
-  }),
-  panels: initialPanels,
+  panels: ["one", "two", "three"].map((id) => panel(id)),
+  element: document.createElement("lf-tabs"),
+  panelScope: 1,
   side: false,
   parts: false,
   root: false,
@@ -60,20 +52,16 @@ const props = {
   agent: "Claude",
   initialOpen: "one",
 };
-const [one, two, three] = props.panels.map((each) => each.node);
-
 /** Resolve the opening the story's last message asked for, after checking which panel
- * it opens, which it leaves and how. Its args hold the set's nodes, which are checked
- * as themselves. @param {any} s @param {object} expected */
+ * it opens, which it leaves and how, each by its panel's id. @param {any} s
+ * @param {object} expected */
 const opened = (s, expected) => {
   const [{ command }] = s.pending;
   assert.equal(command.name, "OpenPanel");
   const { open, previous = null, how } = /** @type {any} */ (expected);
-  assert.equal(command.args.open, open, "open");
-  assert.equal(command.args.previous, previous, "previous");
+  assert.equal(command.args.opens, open, "open");
+  assert.equal(command.args.left, previous, "previous");
   assert.equal(command.args.how, how, "how");
-  assert.equal(command.args.host, props.host, "host");
-  assert.deepEqual(command.args.panels, [one, two, three], "panels");
   s.resolve(OpenPanel, Component.noop);
 };
 
@@ -92,13 +80,13 @@ test("the set opens on the panel the runtime chose for it, and dresses its panel
     const s = yield* Story.make(TabSet, { ...props, initialOpen: "two" });
     s.shared(TabSearch, EMPTY_TAB_SEARCH);
     assert.equal(s.model.open, "two");
-    opened(s, { open: two, how: "arrival" });
+    opened(s, { open: "two", how: "arrival" });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a press opens its panel, and only a pointer's on the neighbour moves the underline", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
-    opened(s, { open: two, previous: one, how: "press" });
+    opened(s, { open: "two", previous: "one", how: "press" });
     assert.deepEqual(
       { open: s.model.open, travel: s.model.travel },
       {
@@ -121,7 +109,7 @@ test("a press opens its panel, and only a pointer's on the neighbour moves the u
 test("a step opens its panel as a walk's step, without moving the underline", () =>
   tell((s) => {
     s.send(TabsMessage.SteppedToTab({ id: "two" }));
-    opened(s, { open: two, previous: one, how: "step" });
+    opened(s, { open: "two", previous: "one", how: "step" });
     assert.deepEqual(
       { open: s.model.open, travel: s.model.travel },
       {
@@ -134,7 +122,7 @@ test("a step opens its panel as a walk's step, without moving the underline", ()
 test("a reveal opens its panel as travel into it, which highlights its name", () =>
   tell((s) => {
     s.send(TabsMessage.RevealedPanel({ id: "three" }));
-    opened(s, { open: three, previous: one, how: "reveal" });
+    opened(s, { open: "three", previous: "one", how: "reveal" });
     assert.equal(s.model.open, "three");
   }));
 
@@ -145,7 +133,7 @@ test("a press on the open tab opens nothing new, and still brings its tab back",
       Component.noop,
     );
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true }));
-    opened(s, { open: two, previous: two, how: "press" });
+    opened(s, { open: "two", previous: "two", how: "press" });
     // The line keeps travelling to where it was going.
     assert.equal(s.model.travel, true);
   }));
@@ -175,7 +163,14 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
       OpenPanel,
       Component.noop,
     );
-    s.send(TabsMessage.ResizedStrip({ vertical: true, holds: true, over: false }))
+    s.send(
+      TabsMessage.ResizedStrip({
+        vertical: true,
+        holds: true,
+        thin: false,
+        show: true,
+      }),
+    )
       .expectExact(ShowTab.make({ id: "two" }))
       .resolve(ShowTab, Component.noop);
     assert.deepEqual(
@@ -183,11 +178,111 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
         travel: s.model.travel,
         vertical: s.model.vertical,
         holds: s.model.holds,
-        over: s.model.over,
       },
-      { travel: false, vertical: true, holds: true, over: false },
+      { travel: false, vertical: true, holds: true },
     );
   }));
+
+test("a thin side list's popover drawer opens, steps, closes on pick/Tab/reveal/widen, and supports bar steppers", () =>
+  tell(
+    (s) => {
+      // Native popover toggle opening focuses the open tab inside the drawer.
+      s.send(TabsMessage.DrawerChanged({ open: true }))
+        .expectExact(FocusDrawer.make({ id: "one" }))
+        .resolve(FocusDrawer, Component.noop);
+      assert.equal(s.model.drawerOpen, true);
+
+      // Stepping by arrow key switches panels while keeping the drawer open.
+      s.send(TabsMessage.SteppedToTab({ id: "two" }));
+      opened(s, { open: "two", previous: "one", how: "step" });
+      assert.equal(s.model.drawerOpen, true);
+
+      // Pressing a tab picks it, closes the popover drawer, and returns focus to the bar toggle.
+      s.send(TabsMessage.PressedTab({ id: "three", pointer: true }));
+      assert.equal(s.model.open, "three");
+      s.resolve(OpenPanel, Component.noop);
+      s.expectExact(HideDrawer.make({ restoreFocus: true })).resolve(
+        HideDrawer,
+        Component.noop,
+      );
+      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
+      assert.equal(s.model.drawerOpen, false);
+
+      // Bar prev/next steppers cycle panels with wrap-around and hide any open drawer.
+      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
+        FocusDrawer,
+        Component.noop,
+      );
+      s.send(TabsMessage.SteppedBar({ by: 1 }));
+      assert.equal(s.model.open, "one");
+      s.resolve(OpenPanel, Component.noop);
+      s.expectExact(HideDrawer.make({ restoreFocus: false })).resolve(
+        HideDrawer,
+        Component.noop,
+      );
+      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
+
+      s.send(TabsMessage.SteppedBar({ by: -1 }));
+      opened(s, { open: "three", previous: "one", how: "press" });
+
+      // Leaving the drawer with Tab/Shift+Tab hides the popover without stealing focus.
+      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
+        FocusDrawer,
+        Component.noop,
+      );
+      s.send(TabsMessage.LeftDrawer())
+        .expectExact(HideDrawer.make({ restoreFocus: false }))
+        .resolve(HideDrawer, Component.noop);
+      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
+      s.send(TabsMessage.LeftDrawer()).expectNone();
+
+      // Revealing a panel hides an open drawer.
+      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
+        FocusDrawer,
+        Component.noop,
+      );
+      s.send(TabsMessage.RevealedPanel({ id: "two" }));
+      assert.equal(s.model.open, "two");
+      s.resolve(OpenPanel, Component.noop);
+      s.expectExact(HideDrawer.make({ restoreFocus: false })).resolve(
+        HideDrawer,
+        Component.noop,
+      );
+
+      // Widening back past the thin cutoff hides an open drawer without re-scrolling when strip didn't resize.
+      s.send(
+        TabsMessage.ResizedStrip({
+          vertical: true,
+          holds: true,
+          thin: false,
+          show: false,
+        }),
+      )
+        .expectExact(HideDrawer.make({ restoreFocus: false }))
+        .resolve(HideDrawer, Component.noop);
+    },
+    { side: true },
+  ));
+
+test("a root page of parts closes its thin drawer when widened back to a side rail", () =>
+  tell(
+    (s) => {
+      s.send(TabsMessage.DrawerChanged({ open: true }))
+        .expectExact(FocusDrawer.make({ id: "one" }))
+        .resolve(FocusDrawer, Component.noop);
+      s.send(
+        TabsMessage.ResizedStrip({
+          vertical: true,
+          holds: true,
+          thin: false,
+          show: false,
+        }),
+      )
+        .expectExact(HideDrawer.make({ restoreFocus: false }))
+        .resolve(HideDrawer, Component.noop);
+    },
+    { parts: true, root: true, flow: true },
+  ));
 
 test("a press naming no panel the set holds opens nothing", () =>
   tell((s) => {
@@ -281,27 +376,37 @@ function pick({ answer, waiting, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
-    const sideHost = node("lf-tabs");
-    const sidePanels = [
-      panel("one", { group: "Alpha" }),
-      panel("two", { group: "Alpha" }),
-      panel("three", { group: "Beta" }),
-    ];
     const sideProps = {
       ...props,
-      host: sideHost,
-      panelScope: Equal.byReferenceUnsafe({
-        host: sideHost,
-        panels: sidePanels.map((each) => each.node),
-      }),
       side: true,
-      panels: sidePanels,
+      panels: [
+        panel("one", { group: "Alpha" }),
+        panel("two", { group: "Alpha" }),
+        panel("three", { group: "Beta" }),
+      ],
     };
     const scene = yield* HtmlScene.make(TabSet, sideProps);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
+
+    // Side lists draw the thin-width queue bar showing the active group, label, and count.
+    const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
+    assert.equal(toggle.attrs["aria-expanded"], "false");
+    assert.equal(toggle.attrs.popovertarget, "lf-tabstrip-1");
+    assert.equal(
+      scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
+      "Alpha",
+    );
+    assert.equal(
+      scene.all(Locator.className("lf-tabbar-label"))[0].children[0].text,
+      "one",
+    );
+    assert.equal(
+      scene.all(Locator.className("lf-tabbar-count"))[0].children[0].text,
+      "1 / 3",
+    );
 
     // Chips stay mounted with no children so updates touch only attributes (never
     // bumping pageReadingVersion() via childList/characterData mutations).
@@ -432,24 +537,17 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  const partsAtom = TabSearch.family(
+  // Each set's panels as `inputs` keeps them, which compare as themselves.
+  /** @param {HTMLElement} host @param {string} selector */
+  const scope = (host, selector) =>
     Equal.byReferenceUnsafe({
-      host: partsEl,
-      panels: [...partsEl.querySelectorAll(":scope > lf-part")],
-    }),
-  );
-  const innerAtom = TabSearch.family(
-    Equal.byReferenceUnsafe({
-      host: innerEl,
-      panels: [...innerEl.querySelectorAll(":scope > lf-tab")],
-    }),
-  );
-  const otherAtom = TabSearch.family(
-    Equal.byReferenceUnsafe({
-      host: otherEl,
-      panels: [...otherEl.querySelectorAll(":scope > lf-tab")],
-    }),
-  );
+      host,
+      panels: [...host.querySelectorAll(selector)],
+      serial: 1,
+    });
+  const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-part"));
+  const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));
+  const otherAtom = TabSearch.family(scope(otherEl, ":scope > lf-tab"));
   const unsub = [
     registry.mount(partsAtom),
     registry.mount(innerAtom),

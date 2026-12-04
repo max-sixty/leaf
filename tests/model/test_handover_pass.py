@@ -258,7 +258,7 @@ def test_a_page_its_agent_closed_has_nobody_to_tell(pass_page):
     save(pass_page.dir, "last words")
     sessions_model.close_session_turn("s1")
     with transaction_model.PageTransaction(pass_page.dir) as page:
-        set_status(page, "idle")
+        set_status(page, "closed")
     pass_page.passes.look()
     assert pass_page.reads == []
 

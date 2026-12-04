@@ -603,8 +603,13 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "already stamped as v1" in again.output
 
     waiting = written(["page", "open", str(page_dir)])
-    assert waiting == logged(waiting)
-    assert waiting["state"] == "waiting"
+    assert waiting == {
+        **logged(waiting),
+        "on_user": 0,
+        "on_agent": 0,
+        "source_error": None,
+    }
+    assert waiting["state"] == "open"
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(
@@ -722,7 +727,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     todo = written(
         ["thread", "reply", str(page_dir), later, "--text", "On it.", "--todo", "Trace"]
     )
-    assert (todo["parent"], todo["todo"]) == (later, "Trace")
+    assert (todo["parent"], todo["todo"]) == (later, {"title": "Trace"})
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["parent"]) == ("resolve", later)
@@ -911,12 +916,9 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "skills/leaf/references/codex-watcher.md",
         "skills/leaf/references/conversation-loop.md",
         "skills/leaf/references/threads.md",
-        "skills/leaf/references/event-batches.md",
-        "skills/leaf/references/harness-antigravity.md",
-        "skills/leaf/references/harness-claude-code.md",
-        "skills/leaf/references/harness-codex.md",
+        "skills/leaf/references/harnesses.md",
         "skills/leaf/references/page-checkpoints.md",
-        "skills/leaf/references/packages.md",
+        "skills/leaf/references/extending-leaf.md",
         "skills/leaf/references/page-authoring.md",
         "skills/leaf/references/page-behavior.md",
         "skills/leaf/references/page-layout.md",
@@ -1226,8 +1228,8 @@ def test_a_run_keeps_its_temporary_tree_out_of_the_candidate_payload(tmp_path):
 
 def test_the_payload_is_text():
     """Every tracked byte ships in every install and stays in history, so the tree
-    holds no screenshot, recording or other binary (`AGENTS.md`, "The install runs
-    this tree"). Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
+    holds no screenshot, recording or other binary (`AGENTS.md`, "Repository map").
+    Screenshots came in under `notes/` twice, 5.6M of a probe's evidence
     and then 1.8M of a design study's before/after pairs, each by a maintainer's
     `git add` that no test of a tool's output path sees coming. An image lives in
     max-sixty/leaf-assets, at the path its reader looks for it, and evidence in
@@ -2082,7 +2084,7 @@ def _layer_sheet_order(kernel_names, package_names):
 
 
 _THEME_SHEET_ORDER = _layer_sheet_order(
-    ("styles/page-control-face.css", "styles/markup.css", "base.css"), ("theme.css",)
+    ("styles/markup.css", "base.css"), ("theme.css",)
 )
 _PARTS_SHEET_ORDER = _layer_sheet_order(
     ("styles/control-face.css", "styles/parts.css", "elements.css"),
@@ -2092,23 +2094,30 @@ _PARTS_SHEET_ORDER = _layer_sheet_order(
 
 def test_the_injected_control_face_is_one_default_in_both_trees():
     """Document and declared-shadow controls share one default before component rules,
-    and the page's own controls a default of their own before the theme's rules.
+    and each bundled theme carries the page's own control default before its theme rules.
 
     Each weighs nothing and comes first in its half of the document, so every component
-    rule outranks it, and markup's reading face, a layer below, loses to it. A control
-    Leaf builds takes its default above the page's `base` layer, and one the page writes
-    takes its own below it, so a framework's rule for the page's controls outranks it. A
-    shadow tree places Leaf's sheet below what a widget adopts, which
+    rule outranks it, and markup's faces, a layer below, lose to it. A control Leaf
+    builds takes its default above the page's `base` layer, and one the page writes
+    takes its own inside the selected theme below it, so unthemed pages stay untouched
+    and a framework's rule for the page's controls outranks it. A shadow tree places
+    Leaf's sheet below what a widget adopts, which
     `test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rules`
     holds. Only native controls and those carrying a face class receive it: a widget's
     apparatus marked `lf-ui`, such as diff line numbers, retains the component's own
     typography. Each default ends with the floor a typed field takes on a touch screen.
     """
     controls = ("button", "input", "select", "textarea")
+    page_selectors = [
+        *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
+        ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
+        ":where(:root body select:not(.lf-chrome *))",
+        ":where(:root body textarea:not(.lf-chrome *))",
+    ]
     halves = [
         (
             _PARTS_SHEET_ORDER,
-            "styles/control-face.css",
+            schema_model.ASSETS / "styles/control-face.css",
             [
                 ":where(:is(:root, :host) .lf-ui-face)",
                 ":where(:is(:root, :host) .lf-btn)",
@@ -2119,18 +2128,28 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
                 ":where(:host textarea)",
             ],
         ),
-        (
-            _THEME_SHEET_ORDER,
-            "styles/page-control-face.css",
-            [
-                *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
-                ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
-                ":where(:root body select:not(.lf-chrome *))",
-                ":where(:root body textarea:not(.lf-chrome *))",
-            ],
+        *(
+            (
+                [schema_model.BUNDLED_PACKAGES / theme / "theme.css"],
+                schema_model.BUNDLED_PACKAGES / theme / "theme.css",
+                page_selectors,
+            )
+            for theme in ("ui", "reading")
         ),
     ]
-    for order, name, selectors in halves:
+    unthemed_faces = [
+        selector
+        for sheet in (
+            schema_model.ASSETS / "styles/markup.css",
+            schema_model.ASSETS / "base.css",
+        )
+        for _conditions, _enclosing, selector, declarations in _style_rules(
+            sheet, whole=True
+        )
+        if any(name in _FACE for name, _value in declarations)
+    ]
+    assert not (set(unthemed_faces) & set(page_selectors)), unthemed_faces
+    for order, owner, selectors in halves:
         faces = [
             (sheet, selector)
             for sheet in order
@@ -2140,7 +2159,7 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
             if any(name in _FACE for name, _value in declarations)
         ]
         assert faces, "no face was read from the layer's sheets — the reading is broken"
-        default = [(schema_model.ASSETS / name, each) for each in selectors]
+        default = [(owner, each) for each in selectors]
         assert faces[: len(default)] == default, faces[: len(default)]
         defaults = [
             face
@@ -4160,9 +4179,9 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert "Report the result." in layer_instructions(page)["worker.md"].decode()
     assert "Check the contrast." in layer_instructions(page)["reviewer.md"].decode()
 
-    reading = CliRunner().invoke(cli_model.cli, ["page", "instructions", str(page)])
+    reading = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(page)])
     assert reading.exit_code == 0, reading.output
-    assert json.loads(reading.output) == {
+    assert json.loads(reading.output)["$instructions"] == {
         "author": instructions,
         "reviewer": "# Package `night`\n\nCheck the contrast.\n",
         "worker": "# Package `solo`\n\nReport the result.\n",
@@ -4647,14 +4666,56 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
 
 def test_every_bundled_package_says_when_to_select_it():
     """`package list` is where an author learns what each package is for, Leaf's
-    `reading` theme among them, so each bundled package's `author.md` opens with that
-    paragraph."""
+    `reading` theme among them, so each selectable bundled package's `author.md`
+    opens with that paragraph. `default` is always composed (`always: true`) and
+    lists its entries and contracts."""
     listed = CliRunner().invoke(cli_model.cli, ["package", "list"])
 
     assert listed.exit_code == 0, listed.output
-    packages = json.loads(listed.output)["packages"]
-    assert "reading" in [each["name"] for each in packages]
-    assert [each["name"] for each in packages if not each["description"]] == []
+    packages = {each["name"]: each for each in json.loads(listed.output)["packages"]}
+    assert "reading" in packages
+    assert packages["default"]["always"] is True
+    assert "lf-options" in packages["default"]["entries"]
+    assert "text-document" in packages["default"]["contracts"]
+    assert [
+        name for name, each in packages.items() if name != "default" and each["always"]
+    ] == []
+    assert [
+        name
+        for name, each in packages.items()
+        if not each["always"] and not each["description"]
+    ] == []
+
+
+def test_page_vocabulary_includes_shared_instructions(instruction_page, tmp_path):
+    """`leaf page vocabulary` is the one home for composed package instructions
+    under `$instructions` (by audience) alongside widget declarations, without
+    adding `$instructions` to the underlying served registry or duplicating them
+    in `leaf page instructions`."""
+    result = CliRunner().invoke(
+        cli_model.cli, ["page", "vocabulary", str(instruction_page)]
+    )
+    assert result.exit_code == 0, result.output
+    vocab = json.loads(result.output)
+    assert set(vocab["$instructions"]) == {"author", "coordinator"}
+    assert "Shared composition instructions." in vocab["$instructions"]["author"]
+    assert "lf-instruction-owner" in vocab
+    # Underlying candidate registry stays free of CLI-only `$instructions`.
+    assert (
+        "$instructions"
+        not in vocabulary_model.require_candidate(instruction_page).registry
+    )
+
+    bare = tmp_path / "bare"
+    assert (
+        CliRunner()
+        .invoke(cli_model.cli, ["page", "init", "--no-packages", str(bare)])
+        .exit_code
+        == 0
+    )
+    bare_vocab = CliRunner().invoke(cli_model.cli, ["page", "vocabulary", str(bare)])
+    assert bare_vocab.exit_code == 0, bare_vocab.output
+    assert json.loads(bare_vocab.output)["$instructions"] == {}
 
 
 def test_package_check_refuses_a_script_that_would_run_in_the_callers_project(
@@ -4701,8 +4762,8 @@ def bundled_script_metadata(script: Path) -> dict:
 
 def test_the_suite_pins_every_bundled_script_dependency():
     """A bundled script's header declares its dependencies and ships no lock, so
-    they follow the tree's dependency policy, a floor and no cap (AGENTS.md, "The
-    install runs this tree"), and the dev group repeats each one: `uv.lock` then pins
+    they follow the tree's dependency policy, a floor and no cap (`src/AGENTS.md`,
+    "Packaging"), and the dev group repeats each one: `uv.lock` then pins
     what the suite runs the script against, and the suite needs no network to run it.
     """
     pyproject = (PLUGIN_ROOT / "pyproject.toml").read_text()
@@ -4824,15 +4885,12 @@ def instruction_page(tmp_path: Path, monkeypatch):
 def test_selected_instructions_cover_dependencies_without_loading_unused_vocabulary(
     instruction_page,
 ):
-    shared = page_instructions(instruction_page)
-    assert set(shared) == {"author", "coordinator"}
-    assert "Vocabulary" not in shared["author"]
-    assert "Data contract" not in shared["author"]
+    assert page_instructions(instruction_page) == {}
 
     selected = page_instructions(instruction_page, entries=("lf-instruction-owner",))
-    assert set(selected) == {"author", "coordinator", "producer"}
+    assert set(selected) == {"author", "producer"}
     author = selected["author"]
-    assert "Shared composition instructions." in author
+    assert "Shared composition instructions." not in author
     assert "Bind a named records source." in author
     assert "Choose the owner's inputs" in author
     assert "Declare each member's kind." in author

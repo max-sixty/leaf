@@ -21,6 +21,7 @@ from render_cases_interaction import (
     SUGGESTION_PAGE,
     THREAD_OBLIGATIONS,
     live_url,
+    panel_comment,
 )
 from render_cases_layout import (
     MARK,
@@ -82,6 +83,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
+    suggestion_control,
     told,
     wait_for_revision,
     write,
@@ -834,6 +836,75 @@ def test_a_suggestion_decided_by_its_address_dismisses_a_current_selection(
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
     expect(page.locator(".lf-composer")).to_be_hidden()
     assert page.evaluate("getSelection().isCollapsed")
+
+
+@pytest.mark.parametrize(
+    ("decided", "undone"),
+    [
+        ("pressed", "pressed"),
+        ("told", "pressed"),
+        ("logged", "pressed"),
+        ("told", "told"),
+    ],
+)
+def test_a_thread_on_words_a_decision_retired_stands_on_them_again_once_undone(
+    browser, serve, decided, undone
+):
+    """A comment on a suggestion's old words leaves them once the user accepts the
+    change, which takes those words off the page, and stands on them again once the
+    decision is undone: its mark paints the words, and its head in the panel says
+    nothing of where they went. The accept is pressed, reaches the open page from the
+    log, or is in force as the page loads; the undo is pressed or reaches the page
+    from the log."""
+    quote = "Refill every feeder each morning."
+    url = serve(SUGGESTION_PAGE, anchored=(("replace", quote),))
+    [thread] = comment_ids(serve.page_dir)
+    accept = {
+        "kind": "action",
+        "author": "user",
+        "revision": 1,
+        "widget": "sug-refill",
+        "action": "decide",
+        "detail": {"outcome": "accept"},
+        "answered": True,
+    }
+    if decided == "logged":
+        accepted = append_command(serve.page_dir, accept)
+    page = open_page(browser, url)
+    marks = """() => [...(CSS.highlights.get('lf-mark') ?? [])]
+        .map(range => range.toString().trim()).filter(Boolean)"""
+    if decided != "logged":
+        page.wait_for_function(f"() => ({marks})().length > 0")
+        assert page.evaluate(marks) == [quote]
+    if decided == "pressed":
+        with sending(page, "accept sug-refill"):
+            suggestion_control(page, "sug-refill", "accept").click()
+    elif decided == "told":
+        accepted = append_command(serve.page_dir, accept)
+        told(page)
+    retired = page.locator("#sug-refill lf-old")
+    expect(retired).to_have_attribute("data-lf-retired", "")
+    rendered(page)
+    assert quote not in page.evaluate(marks)
+    head = thread_head(page, thread)
+    expect(head.locator(".lf-anchor-status")).to_have_count(1)
+
+    if undone == "pressed":
+        with sending(page, "undo sug-refill"):
+            suggestion_control(page, "sug-refill", "undo").click()
+    else:
+        undo = {
+            "kind": "undo",
+            "author": "user",
+            "undoes": accepted["id"],
+            "answered": False,
+        }
+        append_command(serve.page_dir, undo)
+        told(page)
+    expect(retired).not_to_have_attribute("data-lf-retired", re.compile(".*"))
+    rendered(page)
+    expect(head.locator(".lf-anchor-status")).to_have_count(0)
+    page.wait_for_function(f"q => ({marks})().includes(q)", arg=quote)
 
 
 def test_focusing_a_selected_comment_field_keeps_its_captured_passage(browser, serve):
@@ -1665,44 +1736,120 @@ def test_code_copy_releases_only_its_own_scroll_stop(browser, serve):
     expect(pre).to_have_attribute("tabindex", "0")
 
 
-def test_a_box_off_the_reading_face_keeps_its_own_tables_code_and_comments(
+def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     browser, serve
 ):
-    """Content with its own design inside a themed page sits in a box that turns the
-    reading face off (`package-themes.md`, "A page's theme"). Its full-width table
-    stays a native table, its code keeps the spans and colours its author gave it with
-    no clearance under the block, a plain block there stays uncoloured, and a comment
-    still anchors on a word inside it. The code block outside keeps the face."""
-    page = open_page(
+    """Unthemed pages keep native tables, author-coloured code and comments without
+    Leaf's code or prose faces. The `ui` theme keeps native tables, unstyled disclosures
+    and plain `<pre>` blocks while highlighting `<pre><code class="language-…">` and
+    giving `.reading-prose` regions editorial prose rules."""
+    unthemed_url = serve(
+        leaf_page(
+            "Unthemed",
+            '<section id="embedded">'
+            '<table id="own-table" style="width:100%">'
+            "<tr><td>Short</td><td>Columns</td></tr></table>"
+            '<pre id="own-pre"><code class="language-yaml">'
+            '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
+            "</code></pre>"
+            '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
+            "</section>",
+        ),
+        reading=False,
+        anchored=[("own-token", "key")],
+    )
+    msg_thread = panel_comment(
+        serve.page_dir,
+        "Check this snippet:\n\n```js\nconst value = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+        author="agent",
+    )
+    unthemed = open_page(browser, unthemed_url)
+    assert (
+        unthemed.locator("#own-table").evaluate("el => getComputedStyle(el).display")
+        == "table"
+    )
+    assert (
+        unthemed.locator("#own-token").evaluate("el => getComputedStyle(el).color")
+        == "rgb(160, 20, 80)"
+    )
+    assert (
+        unthemed.locator("#own-pre").evaluate(
+            "el => getComputedStyle(el, '::after').content"
+        )
+        == "none"
+    )
+    assert unthemed.locator("#own-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.evaluate(
+        """() => [...(CSS.highlights.get('lf-mark') ?? [])].some((range) =>
+          range.intersectsNode(document.querySelector('#own-token').firstChild))"""
+    )
+    open_panel_thread(unthemed, msg_thread)
+    msg_code = unthemed.locator(
+        '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre code'
+    )
+    expect(msg_code).to_have_attribute("data-lf-syntax", "javascript")
+    msg_reading = unthemed.evaluate(
+        """() => {
+          const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
+          const pre = body.querySelector('pre');
+          const s = getComputedStyle(pre);
+          const table = body.querySelector('table');
+          return {
+            codeBlock: s.getPropertyValue('--lf-code-block').trim(),
+            whiteSpace: s.whiteSpace,
+            backgroundColor: s.backgroundColor,
+            tokens: pre.querySelectorAll('code span').length,
+            tableDisplay: getComputedStyle(table).display,
+          };
+        }"""
+    )
+    assert msg_reading["codeBlock"] == "1", msg_reading
+    assert msg_reading["whiteSpace"] == "pre-wrap", msg_reading
+    assert msg_reading["backgroundColor"] != "rgba(0, 0, 0, 0)", msg_reading
+    assert msg_reading["tokens"] > 0, msg_reading
+    assert msg_reading["tableDisplay"] == "block", msg_reading
+
+    ui_page = open_page(
         browser,
         serve(
             leaf_page(
-                "Face off",
-                '<section id="embedded" style="--lf-reading-face: initial">'
-                '<table id="own-table" style="width:100%">'
+                "UI theme",
+                '<table id="ui-table" style="width:100%">'
                 "<tr><td>Short</td><td>Columns</td></tr></table>"
-                '<pre id="own-pre"><code class="language-yaml">'
-                '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
-                "</code></pre>"
-                '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
-                "</section>"
-                '<pre id="leaf-pre"><code class="language-yaml">key: value</code></pre>',
+                '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
+                '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
+                '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
+                '<article class="reading-prose">'
+                '<table id="prose-table"><tr><td>One</td><td>Two</td></tr></table>'
+                '<details id="prose-details"><summary>More</summary><p>Detail</p></details>'
+                "</article>",
             ),
-            anchored=[("own-token", "key")],
+            packages=("ui",),
+            reading=False,
         ),
     )
-    expect(page.locator("#leaf-pre code")).to_have_attribute("data-lf-syntax", "yaml")
-    table = page.locator("#own-table")
-    assert table.evaluate("el => getComputedStyle(el).display") == "table"
-    token = page.locator("#own-token")
-    assert token.evaluate("el => getComputedStyle(el).color") == "rgb(160, 20, 80)"
-    own = page.locator("#own-pre")
-    assert own.evaluate("el => getComputedStyle(el, '::after').content") == "none"
-    assert page.locator("#own-pre code").get_attribute("data-lf-syntax") is None
-    assert page.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
-    assert page.evaluate(
-        """() => [...(CSS.highlights.get('lf-mark') ?? [])].some((range) =>
-          range.intersectsNode(document.querySelector('#own-token').firstChild))"""
+    expect(ui_page.locator("#ui-code code")).to_have_attribute("data-lf-syntax", "yaml")
+    assert (
+        ui_page.locator("#ui-table").evaluate("el => getComputedStyle(el).display")
+        == "table"
+    )
+    assert ui_page.locator("#ui-tree").evaluate(
+        "el => [getComputedStyle(el).marginTop, getComputedStyle(el).paddingTop]"
+    ) == ["0px", "0px"]
+    assert (
+        ui_page.locator("#ascii-pre").evaluate("el => getComputedStyle(el).whiteSpace")
+        == "pre"
+    )
+    assert (
+        ui_page.locator("#prose-table").evaluate("el => getComputedStyle(el).display")
+        == "block"
+    )
+    assert (
+        ui_page.locator("#prose-details").evaluate(
+            "el => getComputedStyle(el).paddingTop"
+        )
+        == "8px"
     )
 
 
@@ -2487,8 +2634,8 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
             stands = math.dist(paints[kind]["mark"], paints[kind]["row"])
             assert stands >= 0.05, f"{scheme}: a {kind} mark {stands:.3f} from its row"
 
-    # A theme or page sets the code inputs apart from the scheme (package-themes.md,
-    # "Theme tokens"), as dark code on a light page does. The rows take their lightness
+    # A theme or page sets the code inputs apart from the scheme (extending-leaf.md,
+    # "Cascade layers, sheets, and tokens"), as dark code on a light page does. The rows take their lightness
     # from the code canvas rather than the scheme, so they stand a step from it and the
     # code on them reads as it does on the canvas.
     dark_code = {
@@ -3370,7 +3517,8 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     on. If a later version rewrites the words beside the anchored copy, that copy confirms
     almost nothing while another copy remains. Neither is now identifiable: document
     order is not evidence, so the thread falls back to its section. An anchored agent reply
-    then names the revised passage explicitly, and the complete thread moves there."""
+    then names the revised passage explicitly, and the complete thread moves there, its
+    head still quoting the words the user commented on."""
     url = serve(DRIFT_V1)
     page = open_page(browser, live_url(url))
     landed = page.evaluate("""() => {
@@ -3429,14 +3577,19 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     assert reply["revision"] == 2 and reply["anchor"]["quote"] == revised_passage
     told(page)
 
+    # The head goes on quoting the words the user commented on, marked changed,
+    # while the page marks the revised passage the reply names.
     quote = thread_head(page, root["id"])
     expect(quote).not_to_have_attribute("data-lf-detached", "")
-    expect(quote).to_contain_text(revised_passage)
-    painted = page.evaluate(
-        "() => [...(CSS.highlights.get('lf-mark') ?? [])]"
-        ".map(range => range.toString()).join('')"
+    expect(quote.locator(".lf-thread-quote")).to_have_text(
+        "The version stamp never lands"
     )
-    assert revised_passage in painted
+    expect(quote.locator(".lf-anchor-status")).to_have_text("Changed")
+    page.wait_for_function(
+        "words => [...(CSS.highlights.get('lf-mark') ?? [])]"
+        ".map(range => range.toString()).join('').includes(words)",
+        arg=revised_passage,
+    )
     [stored_root, stored_reply] = [
         event
         for event in events_model.read_events(d)
@@ -4974,7 +5127,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Step past card-one (card-two waits on agent so forward lands on card-three).
+    # Forward steps in authored order, so two steps reach card three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-two")).to_be_visible()
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
 
@@ -5000,9 +5155,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # Stepping away withholds card one again.
     page.keyboard.press("Escape")
     page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
+    expect(page.locator("#card-two")).to_be_visible()
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
 
 def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(

@@ -605,11 +605,17 @@
   // The floating panel (panel/floating-panel.js) is the page's chrome. The reader's one
   // preference is the size the panel was left at (`row`, the comment field and its
   // counts, or `mark`, the leaf alone in the window's corner), one for every page on
-  // the origin, read here so the first paint already stands at it.
+  // the origin, read here so the first paint already stands at it. With no stored choice,
+  // a workspace starts folded to the leaf so the panel clears full-viewport panes, while
+  // document layouts start as the row.
   const restKey = "lf-chrome-rest";
   const restValues = ["row", "mark"];
   const storedRest = userStore.get(restKey);
-  let rest = restValues.find((value) => value === storedRest) ?? "row";
+  const layout = (document.documentElement.getAttribute("data-lf-layout") ?? "")
+    .trim()
+    .split(/\s+/);
+  const defaultRest = layout.includes("workspace") ? "mark" : "row";
+  let rest = restValues.find((value) => value === storedRest) ?? defaultRest;
   window.lfChrome = {
     get rest() {
       return rest;

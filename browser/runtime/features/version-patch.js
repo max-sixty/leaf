@@ -8,8 +8,9 @@
  * revision keeps its shell.
  */
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { SourcePairs } from "../dom/dom-children.js";
+import { SourcePairs, tree } from "../dom/dom-children.js";
 
+import { authoredHolder } from "../base/widget-roots.js";
 import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { LEAF_SURFACE, inPage, pageDocument } from "../readings/passages.js";
@@ -353,7 +354,7 @@ function sameAuthoredMarkup(
 }
 
 // A widget's module says how a revision reaches it, as its class's static `lfPatch`
-// (module-authoring.md, "Revisions"). The module of every widget standing in the
+// (extending-leaf.md, "Connection and Effect lifetimes"). The module of every widget standing in the
 // page has run by the time a patch asks: startup awaits each import before the state
 // feed starts, and an activation awaits the arriving revision's (`prepareActivation`).
 // A `members` container retains authored markup while the inputs its renderer
@@ -426,6 +427,9 @@ export function patchRules(
     // beneath the user.
     traversed: (element) =>
       element.localName === "main" && element.parentElement === pageDocument(),
+    // A widget whose view holds its authored children in an outlet (`authored`,
+    // effect-widget.js) is patched inside that outlet, as it would be inside itself.
+    holder: (element) => tree(authoredHolder(element)),
     reaches: (before, after) =>
       reachesMembers(before, after, authoredRoot, arrivingRoot),
     same: (before, after) =>

@@ -13,77 +13,88 @@ lf-motion:not(:defined)::before {
   block-size: calc(var(--lf-motion-toolbar-height) + var(--lf-sp-3));
 }
 @container (max-width: 30rem) {
-  lf-motion:not(:defined)::before,
-  lf-motion > * {
+  lf-motion:not(:defined)::before {
     --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
+  }
+  @scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+    :where(lf-motion):scope > :where(:not([data-lf-gen])),
+    :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {
+      --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
+    }
   }
 }
 
-/* What sticks among the previews sticks beneath the transport. */
-lf-motion > * {
-  --lf-top: calc(var(--lf-motion-top) + var(--lf-motion-toolbar-height));
+/* What sticks among the previews sticks beneath the transport. The previews are the
+ * element's children before it draws, and then stand where its view holds them
+ * (`authored`); the box the view draws in is none of them. */
+@scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :where(lf-motion):scope > :where(:not([data-lf-gen])),
+  :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {
+    --lf-top: calc(var(--lf-motion-top) + var(--lf-motion-toolbar-height));
+  }
 }
 
-/* The transport, in the shadow root, styled by its parts so the look reaches a page
- * without Leaf too: one sticky row over the previews the slot shows, opaque on the
- * surface that holds the recordings. */
-lf-motion::part(study) {
-  display: contents;
-}
-lf-motion::part(controls) {
-  position: sticky;
-  top: var(--lf-top);
-  z-index: 2;
-  display: grid;
-  grid-template-columns: auto minmax(80px, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding-block: 8px;
-  margin-block-end: var(--lf-sp-3);
-  box-sizing: border-box;
-  block-size: var(--lf-motion-toolbar-height);
-  background: var(--lf-ground);
-  --lf-head-inset: 8px;
-  font: var(--lf-font-small);
-}
-lf-motion::part(time) {
-  min-inline-size: 80px;
-  min-block-size: var(--lf-line);
-  accent-color: var(--lf-accent);
-}
-lf-motion::part(clock) {
-  inline-size: 9ch;
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-  color: var(--lf-muted);
-}
-lf-motion::part(speed) {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-lf-motion::part(speed-select) {
-  min-block-size: var(--lf-line);
-}
-lf-motion::part(play) {
-  --lf-icon-action-face: var(--lf-motion-control-height);
-}
-@container (max-width: 30rem) {
-  lf-motion::part(controls) {
-    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
-    grid-template-columns: auto 1fr auto;
+/* The transport, styled by its parts so the look reaches a page without Leaf too: one
+ * sticky row over the previews, opaque on the surface that holds the recordings. */
+@scope (lf-motion) to ([data-lf-authored]) {
+  :scope [part~="study"] {
+    display: contents;
   }
-  lf-motion::part(speed) {
-    grid-column: 3;
-    grid-row: 1;
+  :scope [part~="controls"] {
+    position: sticky;
+    top: var(--lf-top);
+    z-index: 2;
+    display: grid;
+    grid-template-columns: auto minmax(80px, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding-block: 8px;
+    margin-block-end: var(--lf-sp-3);
+    box-sizing: border-box;
+    block-size: var(--lf-motion-toolbar-height);
+    background: var(--lf-ground);
+    --lf-head-inset: 8px;
+    font: var(--lf-font-small);
   }
-  lf-motion::part(time) {
-    grid-column: 1 / 3;
-    grid-row: 2;
+  :scope [part~="time"] {
+    min-inline-size: 80px;
+    min-block-size: var(--lf-line);
+    accent-color: var(--lf-accent);
   }
-  lf-motion::part(clock) {
-    grid-column: 3;
-    grid-row: 2;
+  :scope [part~="clock"] {
+    inline-size: 9ch;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-muted);
+  }
+  :scope [part~="speed"] {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  :scope [part~="speed-select"] {
+    min-block-size: var(--lf-line);
+  }
+  :scope [part~="play"] {
+    --lf-icon-action-face: var(--lf-motion-control-height);
+  }
+  @container (max-width: 30rem) {
+    :scope [part~="controls"] {
+      --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
+      grid-template-columns: auto 1fr auto;
+    }
+    :scope [part~="speed"] {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    :scope [part~="time"] {
+      grid-column: 1 / 3;
+      grid-row: 2;
+    }
+    :scope [part~="clock"] {
+      grid-column: 3;
+      grid-row: 2;
+    }
   }
 }

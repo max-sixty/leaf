@@ -18,6 +18,7 @@ import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
+import { authoredHolder } from "../base/widget-roots.js";
 import { excerptWords } from "../lib/words.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
@@ -31,7 +32,7 @@ export const addressableSays = (addressable                            ) =>
   addressable ? saysOf(readAtom, addressable) : "";
 
 // What names an element, where the authoring contract gives it a name
-// (`skills/leaf/references/module-reading.md`, "Naming"): the name its author
+// (`skills/leaf/references/extending-leaf.md`, "Reading the page and content helpers"): the name its author
 // declares, else the caption HTML gives it. A widget the registry registers declares
 // its name in its `label` attribute (the registry's `$attributes`), as an option, a
 // card, a tab or a column does, and takes none from its markup. Plain markup is named
@@ -195,10 +196,11 @@ export const ownNaming = (element         ) => ownNamingWith(readAtom, element);
 const ownNameWith = (get          , element         ) =>
   namingWords(get, ownNamingWith(get, element));
 export const ownName = (element         ) => ownNameWith(readAtom, element);
+// Bare words a widget's view holds in its outlet (`authored`) are still its own.
 const saysItself = (element         ) =>
   element.matches(TEXT_BLOCK) ||
   element.lfSays?.() ||
-  [...element.childNodes].some(
+  [...authoredHolder(element).childNodes].some(
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
 // The label is read from the page, so a reader that takes `get` follows the page as it

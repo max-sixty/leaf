@@ -15,7 +15,7 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { ownName } from "/runtime/readings/addressable-names.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
-  catchUpWords,
+  drainReading,
   documentOutline,
   elementReading,
   fencePassageParts,
@@ -1282,7 +1282,7 @@ test("a message's reading follows a change anywhere in it", () => {
   assert.deepEqual(names(), ["Message", "Before"], "a stage taken out of its chrome");
   card.remove();
   stage.replaceChildren(heading("After"));
-  catchUpWords();
+  drainReading();
   document.querySelector(".lf-chrome").append(card);
   assert.deepEqual(
     names(),

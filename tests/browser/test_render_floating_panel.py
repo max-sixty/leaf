@@ -1498,7 +1498,7 @@ def test_whatever_the_field_holds_the_row_keeps_its_line(browser, serve, touch):
     rows = threads_rows(page)
     page.get_by_role("button", name="Find a thread or message").click()
     expect(page.locator("input.lf-fp-search")).to_be_visible()
-    thread_search = page.get_by_role("searchbox", name="Search threads")
+    thread_search = page.get_by_role("combobox", name="Search threads")
     expect(thread_search).to_have_value("")
     assert thread_search.evaluate("(node, shared) => node === shared", search_field)
     heights["threads search"] = row.bounding_box()["height"]
@@ -2035,11 +2035,56 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.wait_for_function("box => box.scrollTop === 0", arg=view.element_handle())
     assert page.evaluate(document) == before
 
+    search = page.get_by_role("combobox", name="Search threads")
     page.keyboard.press("/")
-    expect(page.locator("input.lf-fp-search")).to_be_focused()
+    expect(search).to_be_focused()
     expect(page.locator(".lf-page-search")).to_be_hidden()
+    page.keyboard.type("about the room")
+    expect(rows).to_have_count(12)
+    # Focus stays in the combobox while typing and arrowing; typing auto-highlights the
+    # first match, ArrowDown/ArrowUp cycle (wrapping to the bottom row directly above
+    # the search box and scrolling it into view), and typing refines the query live.
+    expect(search).to_be_focused()
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowDown")
+    expect(search).to_be_focused()
+    expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowUp")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    expect(rows.last).to_have_attribute("aria-selected", "true")
+    expect(rows.last).to_be_in_viewport()
+    page.keyboard.press("ArrowDown")
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    # Typing while a stepped row is highlighted refines live without leaving the input.
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
+    page.keyboard.type("s")
+    expect(search).to_have_value("about the rooms")
+    expect(rows).to_have_count(0)
+    page.keyboard.press("Backspace")
+    expect(rows).to_have_count(12)
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    expect(rows).to_have_count(15)
+    expect(view.locator("[aria-selected='true']")).to_have_count(0)
+    # Escape from a focused match row closes Threads' search before closing Threads.
+    rows.first.focus()
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(search).to_be_hidden()
+    expect(view).to_be_focused()
+    # Enter opens whichever matching thread is currently highlighted (here, its card on
+    # the page for an anchored passage).
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
     page.keyboard.type("schedule leaves")
     expect(rows.locator(".lf-fp-label")).to_have_text(["Is lunch provided?"])
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-margin-preview")).to_contain_text("Is lunch provided?")
 
 
 def test_escape_from_threads_search_returns_to_threads(browser, serve):
@@ -5006,18 +5051,18 @@ def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
 
 
 def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
-    """While the menu stands the field is its search. Words narrow the menu to the rows they name, a list's rows
-    included, and the threads they name, ending in a press that hands them to the
-    command reference, a list ahead of the rows it holds. Enter presses the first row
-    found, and `/` among the rows returns to the search; Escape clears the words, then
-    puts the menu away. A thread found opens over the menu, its way back returning to
-    the words."""
+    """While the menu stands the field is its combobox search. Words narrow the menu to
+    the rows they name, a list's rows included, and the threads they name, ending in a
+    press that hands them to the command reference. Focus stays in the search input as
+    ↑ and ↓ cycle the highlighted match, typing keeps refining live, Enter activates the
+    highlighted row, and Escape clears the words, then puts the menu away. A thread
+    found opens over the menu, its way back returning to the words."""
     url = serve(LONG_PAGE)
     # The agent's, since the menu's Undo row names the user's newest comment by its
     # words, so a search for a thread of the user's finds that row first.
     panel_comment(serve.page_dir, "Is the window long enough?", author="agent")
     page = floating(browser, url)
-    search = page.get_by_role("searchbox", name="Search menu")
+    search = page.get_by_role("combobox", name="Search menu")
     menu = panel_menu(page)
     expect(page.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-search", "menu"
@@ -5033,15 +5078,35 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(draw).to_be_visible()
     expect(annotations).to_have_count(0)
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draw”")
+    expect(draw).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowDown")
-    expect(search).not_to_be_focused()
-    page.keyboard.press("/")
     expect(search).to_be_focused()
-    expect(search).to_have_value("draw")
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    expect(draw).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
+    # Typing while a stepped row is highlighted refines the query directly.
+    page.keyboard.type("s")
+    expect(search).to_have_value("draws")
+    expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
+    # Escape from a focused filtered menu row clears the search and returns focus to
+    # the input before closing the menu; focusing a row clears combobox aria-selected.
+    menu.locator(".lf-fp-item").last.focus()
+    expect(menu.locator(".lf-fp-item").last).to_be_focused()
+    expect(menu.locator("[aria-selected='true']")).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(search).to_be_focused()
+    expect(search).to_have_value("")
+    expect(annotations).to_be_visible()
     search.fill("annotations")
     expect(menu.locator(".lf-fp-item").first).to_have_attribute(
         "data-lf-row", "group:annotate"
     )
+    expect(menu.locator(".lf-fp-item").first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
     expect(annotations).to_be_visible()
@@ -5061,26 +5126,36 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(search).to_have_value("window long")
     close_panel_menu(page)
 
+    # Stepping to a non-first match and pressing Enter activates that highlighted row.
     panel_menu(page)
     page.keyboard.type("undo")
-    menu.locator(".lf-fp-item").last.click()
+    page.keyboard.press("ArrowUp")
+    expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("Enter")
     expect(page.get_by_role("combobox", name="Search commands")).to_have_value("undo")
 
 
 @pytest.mark.parametrize("reduce_motion", [False, True])
 def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_motion):
-    """Opened by a press, the leaf's menu stands the user in its search, from which ↓
-    enters its rows, which the arrows, Home and End walk as one stop for Tab: Tab goes
-    on past them to the view's tabs. On the leaf, as Escape leaves the user, the
-    page's two-key Go-to still answers."""
+    """Opened by a press, the leaf's menu stands the user in its combobox search, where
+    ↑ and ↓ highlight rows while keeping focus in the search input. The menu's rows also
+    remain one roving tab stop whose arrows, Home and End walk them when focused, with
+    Tab going on past them to the view's tabs. On the leaf, as Escape leaves the user,
+    the page's two-key Go-to still answers."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     page.emulate_media(reduced_motion="reduce" if reduce_motion else "no-preference")
     leaf = page.locator(".lf-fp-leaf")
     leaf.click()
-    expect(page.locator(".lf-fp-search")).to_be_focused()
+    search = page.get_by_role("combobox", name="Search menu")
+    expect(search).to_be_focused()
     menu = page.locator(panel_view("menu"))
     rows = menu.locator(".lf-fp-item:not(:disabled)")
     page.keyboard.press("ArrowDown")
+    expect(search).to_be_focused()
+    expect(rows.first).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("ArrowUp")
+    expect(rows.last).to_have_attribute("aria-selected", "true")
+    rows.first.focus()
     expect(rows.first).to_be_focused()
     page.keyboard.press("End")
     expect(rows.last).to_be_focused()
@@ -5092,6 +5167,14 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     page.keyboard.press("Tab")
     expect(panel_tab(page, "Menu")).to_be_focused()
     page.keyboard.press("Escape")
+    panel_settled(page, open=False)
+
+    # Opening the menu by keyboard (`o`) focuses its first option row without letting
+    # listbox typeahead swallow panel/page letter shortcuts (`o` closes it again).
+    page.locator("body").focus()
+    page.keyboard.press("o")
+    expect(rows.first).to_be_focused()
+    page.keyboard.press("o")
     panel_settled(page, open=False)
 
     threads = page.locator(panel_view("threads"))
@@ -5145,7 +5228,7 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
     expect(head.locator(".lf-fp-summary")).to_have_text("Away")
     settled(page)
     boxes = (
-        "() => [...document.querySelectorAll('.lf-fp-menu > *')]"
+        "() => [...document.querySelectorAll('.lf-fp-menu > .lf-fp-state, .lf-fp-menu .lf-fp-item, .lf-fp-menu .lf-fp-rule')]"
         ".map(n => { const r = n.getBoundingClientRect(); return [r.top, r.height]; })"
     )
     before = page.evaluate(boxes)

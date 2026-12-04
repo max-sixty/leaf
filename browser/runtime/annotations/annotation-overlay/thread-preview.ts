@@ -176,7 +176,7 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { createStateAtom, mirrored, readAtom } from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
@@ -773,7 +773,7 @@ export function createThreadPreview({
     const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(threadKey(session.item.thread));
+      : inReply && replyIsEditing(mirrored, threadKey(session.item.thread));
   }
 
   // Placement supplies the outer bounds; the native tracks share them between

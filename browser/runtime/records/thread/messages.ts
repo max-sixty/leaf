@@ -66,7 +66,7 @@ import {
 import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
 import { markDeclared, renderQuiet } from "../declared-words.js";
 import { dressCode } from "../../readings/code-dressing.js";
-import { ago, saidAt } from "../../state/presence.js";
+import { ago, agoAt } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -239,7 +239,7 @@ const titlePending = (
   thread.title == null &&
   thread.attention?.next_actor === "agent" &&
   thread.attention.source.kind === "update" &&
-  thread.attention.state !== "blocked" &&
+  thread.attention.state !== "stalled" &&
   get(pageClaimedAtom);
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
@@ -332,16 +332,6 @@ function threadStands(thread: ThreadRecord, said: string | null) {
       .flatMap((part, at) => (at ? [" · ", part] : [part])),
   };
 }
-
-// When a message or a step's face was said, in its head (state/presence.js, `saidAt`): its
-// day, then its time, which the view draws (transcript.js, `saidTime`). A head too
-// narrow for both keeps the day whole and drops the time onto a line it clips
-// (surfaces.css), so a crowded head still says which day, where an ellipsis cut it to
-// "Nov 1…"; the preview reads the time whole.
-export const saidWhen = (timestamp: string | null | undefined) => {
-  const said = saidAt(timestamp);
-  return said && timestamp ? { datetime: timestamp, ...said } : null;
-};
 
 /** What pointing at threads reads (annotations/preview.js), on a passage mark and on a margin entry
  * alike, from the reading every surface paints a thread from, as a name and lines of
@@ -728,14 +718,26 @@ export function authoredHolder(id: string) {
       return view.node;
   return null;
 }
+// What the message said before its last rewrite, as its mark previews it: how long ago
+// it was rewritten, read when the preview reads it, so a standing preview, which reads
+// at the moment it first read (state/presence.js, `atClock`), holds still.
+export const editedWords = (edited: { word: string; ts: string; was: string }) => {
+  const age = agoAt(edited.ts);
+  return `${edited.word}${age ? ` ${age}` : ""}. Before, it said: “${edited.was}”`;
+};
+
+// A message as every drawing of it reads it, from its record and `agent`, what the page
+// calls its agent.
 export function messageReading(
   message: MessageRecord,
   {
+    agent,
     authoredRank = 0,
     workflows,
     leaves = null,
     userTurn = false,
   }: {
+    agent: string;
     authoredRank?: number;
     workflows: readonly Workflow[];
     leaves?: { word: Said; todo: string | null } | null;
@@ -776,17 +778,23 @@ export function messageReading(
     // What the message said before its last rewrite is the edited mark's to tell, or a
     // deleted message's, since answers above may have been about those words.
     edited: removal
-      ? `${kind === "deleted" ? "Deleted" : "Edited"}${"ts" in removal ? ` ${ago(removal.ts)}` : ""}. Before, it said: “${removal.was}”`
+      ? {
+          word: kind === "deleted" ? "Deleted" : "Edited",
+          ts: "ts" in removal ? removal.ts : "",
+          was: removal.was,
+        }
       : null,
     editable: editable(message),
     failure: message.failure ?? null,
-    pending: Boolean(workflow?.local) && workflow?.state !== "blocked",
+    pending: Boolean(workflow?.local) && workflow?.reason !== "handed_back",
     // What a rewrite of the message is written over (`base` on an edit): its current
     // content version.
     base: message.content_version,
     workflow,
-    workflowWord: workflowWord(workflow, agentName()),
-    workflowTitle: workflowTitle(workflow, agentName()),
+    workflowWord: workflowWord(workflow, agent),
+    workflowTitle: workflowTitle(workflow, agent),
+    // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
+    opens: `Open On ${agent}`,
     body: Object.freeze({
       kind,
       text: message.text ?? "",
@@ -970,9 +978,6 @@ export class MessageHandle implements PresentedMessage {
     messageDrawn();
     return Object.freeze({
       ...model,
-      said: saidWhen(model.timestamp),
-      // A to-do's word opens On <agent> at the to-do's row (`showTodo`).
-      opens: `Open On ${agentName()}`,
       kept,
       holds,
       island: island && { nodes: island, take: this.#authoredTake },

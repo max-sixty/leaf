@@ -49,7 +49,7 @@ import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
-import { drawingWidget } from "../base/widget-roots.js";
+import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 
 
 
@@ -63,12 +63,14 @@ export const isPagePaint = (name        ) =>
   Object.values(marks).some((mark) => mark.attribute === name);
 
 // A word for a user listening, silent on screen: real text — the one thing every
-// screen reader announces in every mode — placed at the element's start, wearing .lf-ui
-// (an invisible word is apparatus the anchor pass must not offer), .lf-quiet (the
-// shared clip), and data-lf-gen (no author wrote it). One writer per element, and the
-// empty word removes what stands: a fact the page has stopped painting must stop being
-// said too, so a caller states the whole of what this element says quietly and never
-// appends to it.
+// screen reader announces in every mode — placed before the element's authored
+// children, in the outlet its widget's view holds them in where it has one
+// (`authoredHolder`), so it is read after the controls the view draws before them. It
+// wears .lf-ui (an invisible word is apparatus the anchor pass must not offer),
+// .lf-quiet (the shared clip), and data-lf-gen (no author wrote it). One writer per
+// element, and the empty word removes what stands: a fact the page has stopped painting
+// must stop being said too, so a caller states the whole of what this element says
+// quietly and never appends to it.
 //
 // Which writer an element gets follows from what paints it, and the two sets do not
 // meet: renderQuiet has the elements the runtime paints a provenance on, and a module
@@ -76,8 +78,9 @@ export const isPagePaint = (name        ) =>
 // one element would each remove the other's word on every state application, which the
 // user would hear as the element re-reading itself.
 function quietWord(el         , word               ) {
-  const seat = el.firstChild;
-  const existing = el.querySelector(":scope > .lf-quiet");
+  const holder = authoredHolder(el);
+  const seat = holder.firstChild;
+  const existing = holder.querySelector(":scope > .lf-quiet");
   if (existing) {
     // Nothing to say that isn't already said, in the place it belongs: a screen
     // reader rebuilds its buffer from the mutations, so a pass that finds the page
@@ -94,7 +97,7 @@ function quietWord(el         , word               ) {
     textContent: word,
   });
   generatedElement(span);
-  move(el, span, el.firstChild);
+  move(holder, span, holder.firstChild);
 }
 
 // The quiet word a module declares on a part it builds, as `data-lf-quiet`, such as a
@@ -113,8 +116,8 @@ export function watchQuietWords() {
 
 // A pane (`reading-role: pane`) is one reading region: its body, the one child that is
 // neither its `header` nor its `footer`, is the region's box, and the pane its host,
-// so focus in the header counts as in the region (module-scroll-and-motion.md,
-// "Reading regions"). The pane's stylesheet finds the body the same way (elements.css).
+// so focus in the header counts as in the region (extending-leaf.md,
+// "Reading regions, sticky headers, motion, and notices"). The pane's stylesheet finds the body the same way (elements.css).
 // These marks are the runtime's paint, which a revision's source leaves out
 // (features/version-patch.js, `authoredMarkup`), so they are written as a pane arrives rather
 // than delivered with the role: a body a revision brings in, or a pane in a message,
@@ -145,7 +148,7 @@ export const opensElsewhere = (href               ) =>
 // `data-lf-open-key` gives, kept under the element of the widget that drew it as
 // a kept member is, apart from those members (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
-// `open` (module-state.md, "State only this tab keeps", owns the rules).
+// `open` (extending-leaf.md, "Where a widget keeps its state", owns the rules).
 // Arrival is no gesture, so the restored fold shows at rest. A reading that styled the
 // disclosure open before this arrival watch ran, as any mutation observer heard first
 // can, would otherwise start its fold transition, and the fold would close after it

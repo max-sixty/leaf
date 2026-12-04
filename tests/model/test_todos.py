@@ -167,7 +167,10 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
             "Thread title",
         )
     )
-    assert (todo["kind"], todo["todo"]) == ("reply", "Rebuild the banner quieter")
+    assert (todo["kind"], todo["todo"]) == (
+        "reply",
+        {"title": "Rebuild the banner quieter"},
+    )
     state = state_json(page_dir)
     [item] = open_todos(state)
     assert (item["id"], item["source"]["subject"]) == (
@@ -200,7 +203,8 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     end = written(
         leaf("task", "status", page_dir, todo["id"], "done", "--text", "version 2")
     )
-    assert (end["todo"], end["outcome"], end["detail"]) == (
+    assert (end["kind"], end["todo"], end["state"], end["detail"]) == (
+        "todo_status",
         todo["id"],
         "done",
         "version 2",
@@ -325,12 +329,12 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     ]
     opened = titles(page_dir)
     assert (opened[checking], opened[posting]) == ("Check the diffs", "Post it")
-    # Plan-created `todo` steps start in commitment lane `later` (silent on idle wake).
-    lanes = {rec["id"]: rec["lane"] for rec in open_todos(state_json(page_dir))}
-    assert (lanes[checking], lanes[posting], lanes[todo["id"]]) == (
+    # Plan-created `todo` steps start in `later` (silent on idle wake).
+    states = {rec["id"]: rec["state"] for rec in open_todos(state_json(page_dir))}
+    assert (states[checking], states[posting], states[todo["id"]]) == (
         "later",
         "later",
-        "active",
+        "running",
     )
     written(leaf("task", "status", page_dir, checking, "done", "--text", "In PR #12"))
     written(
@@ -374,7 +378,8 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     assert goal["steps"][0]["detail"] == "In PR #12"
     cut = goal["steps"][1]["steps"][0]
     assert cut["item"] == {"kind": "todo", "id": todo["id"]}
-    assert cut["since"] == cut["running"]["ts"]
+    assert cut["start"]["text"] == "Cutting the example"
+    assert cut["start"]["ts"]
 
     # Once the start is put down and the to-do ends, the heading over it reads done
     # with no rewrite; the question waiting on the user keeps the goal on the user.
@@ -459,9 +464,9 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     finished."""
     append, log = task_log
     todo = append("todo", subject={"kind": "page"}, title="Rebuild the chart")
-    append("todo_end", todo=todo["id"], outcome="failed", detail="The data is gone")
+    append("todo_status", todo=todo["id"], state="failed", detail="The data is gone")
     published = append("todo", subject={"kind": "page"}, title="Publish the chart")
-    append("todo_end", todo=published["id"], outcome="done", detail="On the site")
+    append("todo_status", todo=published["id"], state="done", detail="On the site")
 
     def goal_of(steps):
         append("plan", steps=steps)
@@ -531,10 +536,10 @@ def test_a_plan_step_reads_its_todo_stopped_once_the_turn_that_started_it_ends(
     [step] = state_json(claimed)["plan"]["steps"]
     assert (step["next_actor"], step["state"], step["reason"]) == (
         "agent",
-        "blocked",
+        "stalled",
         "stopped",
     )
-    assert step["running"]["text"] == "Cutting it"
+    assert step["start"]["text"] == "Cutting it"
 
 
 def test_a_long_todo_or_plan_step_title_is_fitted_rather_than_refused(page_dir):
@@ -571,7 +576,7 @@ def test_a_long_todo_or_plan_step_title_is_fitted_rather_than_refused(page_dir):
             "Thread title",
         )
     )
-    assert answered["todo"] == fitted
+    assert answered["todo"] == {"title": fitted}
     outline = page_dir.parent / "plan.json"
     outline.write_text(
         json.dumps([{"depth": 0, "title": words}, {"depth": 1, "todo": words}])
@@ -860,7 +865,7 @@ def test_working_names_a_move_until_its_answer_and_a_todo_until_its_end(page_dir
     )
     state = state_json(page_dir)
     [served] = open_todos(state)
-    assert served["line"]["text"] == "Drafting the glossary"
+    assert served["start"]["text"] == "Drafting the glossary"
     assert state["activity"]["detail"] == "Drafting the glossary"
     [item] = state["queues"]["on_agent"]
     assert (item["kind"], item["subject"]) == ("todo", {"kind": "page"})
@@ -992,7 +997,7 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
     [thread] = state["threads"]
     assert thread["attention"] == todo["id"]
     [record] = open_todos(state)
-    assert (record["id"], record["line"]["text"]) == (
+    assert (record["id"], record["start"]["text"]) == (
         todo["id"],
         "Waiting on the build",
     )
@@ -1073,10 +1078,10 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         [batch] = freeze_events(page_dir, [said])["batches"]
         return batch
 
-    # Every delivery from the page lists what is held, whatever its input, and an
+    # Every delivery from the page lists what is on hold, whatever its input, and an
     # input that owes an answer is told how to take one up.
     batch = delivered()
-    assert batch["held"] == [
+    assert batch["on_hold"] == [
         {
             "id": held["id"],
             "text": "Take up the card's top line",
@@ -1089,27 +1094,38 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         },
     ]
     [event] = batch["events"]
-    assert any("`held`" in batch["handling"][clause] for clause in event["handling"])
-    # A plan step naming one says what it waits on, as the to-do does.
+    assert any("`on_hold`" in batch["handling"][clause] for clause in event["handling"])
+    # A plan step naming one (and a heading wrapping only on-hold steps) says what it
+    # waits on, as the to-do does.
     written(
         CliRunner().invoke(
             cli_model.cli,
             ["task", "plan", str(page_dir)],
             input=json.dumps(
-                [{"depth": 0, "item": held["id"]}, {"depth": 0, "item": created["id"]}]
+                [
+                    {"depth": 0, "title": "On hold"},
+                    {"depth": 1, "item": held["id"]},
+                    {"depth": 1, "item": created["id"]},
+                ]
             ),
         )
     )
 
     def steps() -> dict:
+        [heading] = state_json(page_dir)["plan"]["steps"]
         return {
             step["item"]["id"]: (step["state"], step["waiting_on"])
-            for step in state_json(page_dir)["plan"]["steps"]
+            for step in heading["steps"]
         }
 
+    [heading] = state_json(page_dir)["plan"]["steps"]
+    assert (heading["state"], heading["waiting_on"]) == (
+        "on_hold",
+        "its review by the release…",
+    )
     assert steps() == {
-        held["id"]: ("waiting", "Whose Words"),
-        created["id"]: ("waiting", "its review by the release…"),
+        held["id"]: ("on_hold", "Whose Words"),
+        created["id"]: ("on_hold", "its review by the release…"),
     }
 
     written(
@@ -1120,11 +1136,11 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         held["id"]: None,
         created["id"]: "its review by the release…",
     }
-    assert [item["id"] for item in delivered()["held"]] == [created["id"]]
+    assert [item["id"] for item in delivered()["on_hold"]] == [created["id"]]
 
     written(leaf("task", "status", page_dir, held["id"], "done"))
     written(leaf("task", "status", page_dir, created["id"], "dropped"))
-    assert "held" not in delivered()
+    assert "on_hold" not in delivered()
     state = state_json(page_dir, "--all")
     assert {
         record["id"]: (record["state"], record["waiting_on"])
@@ -1166,7 +1182,7 @@ def test_any_agent_session_can_end_a_todo_another_started(task_log):
     append, log = task_log
     todo = append("todo", session="opener", subject={"kind": "page"}, title="Plan")
     append("start", session="worker", item=todo["id"], text="Working")
-    completed = append("todo_end", session="third", todo=todo["id"], outcome="failed")
+    completed = append("todo_status", session="third", todo=todo["id"], state="failed")
     [ended] = todos_model.TodoReading(log).todos
     assert (ended["state"], ended["outcome"]) == ("done", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
@@ -1212,7 +1228,7 @@ def test_a_widget_todo_stands_on_any_live_widget_and_a_completing_stamp_ends_it(
         )
     )
     [served] = open_todos(state_json(page_dir))
-    assert served["line"]["text"] == "Checking the fallback"
+    assert served["start"]["text"] == "Checking the fallback"
 
     # An unrelated version and one that drops its card both leave the to-do open.
     (page_dir / "index.html").write_text(
@@ -1331,12 +1347,12 @@ def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
     assert (declaration["kind"], declaration["attention"]) == ("status", False)
     state = state_json(page_dir)
     assert state["queues"]["on_user"] == []
-    assert state["activity"]["state"] not in {"running", "blocked"}
+    assert state["activity"]["state"] not in {"running", "stalled"}
     assert [(item["state"], item["seen"]) for item in state["workflows"]] == [
         ("waiting", False)
     ]
     [served] = open_todos(state)
-    assert (served["id"], served["state"], served["line"]) == (
+    assert (served["id"], served["state"], served["start"]) == (
         todo["id"],
         "waiting",
         None,
@@ -1363,7 +1379,7 @@ def test_work_taken_in_hand_reopens_an_idle_page(page_dir):
     on, with no declaration written for it, since one would put the start down."""
     publish(page_dir)
     written(leaf("page", "close", page_dir))
-    assert state_json(page_dir)["status"]["state"] == "idle"
+    assert state_json(page_dir)["status"]["state"] == "closed"
     comment = append_carried_log_record(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "One more."},
@@ -1382,7 +1398,7 @@ def test_work_taken_in_hand_reopens_an_idle_page(page_dir):
     )
     assert events_model.read_events(page_dir)[-1]["id"] == start["id"]
     state = state_json(page_dir)
-    assert (state["status"]["state"], state["status"]["ts"]) == ("waiting", start["ts"])
+    assert (state["status"]["state"], state["status"]["ts"]) == ("open", start["ts"])
     assert state["activity"]["detail"] == "Looking again"
 
 
@@ -1490,7 +1506,7 @@ def asking(page_dir):
 def done(page_dir, todo: str) -> tuple[int, dict]:
     """A Done on `todo` posted to the browser's door, which takes none."""
     return endpoint_model.accept_event(
-        page_dir, {"kind": "todo_end", "todo": todo, "outcome": "done"}
+        page_dir, {"kind": "todo_status", "todo": todo, "state": "done"}
     )
 
 
@@ -2039,7 +2055,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
     assert state["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 1,
     }
     assert transaction_model.claim_page(page_dir)
@@ -2115,7 +2131,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
     assert before_pickup["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 1,
     }
     assert [item["answer"] for item in owed_answers(page_dir)] == [
@@ -2441,10 +2457,10 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     def reading():
         return todos_model.TodoReading(events_model.read_events(page_dir))
 
-    # Created without --later/--on-hold -> `active`.
-    assert reading().states[tid] == "active"
+    # Created without --later/--on-hold -> `waiting`.
+    assert reading().states[tid] == "waiting"
     [served] = open_todos(state_json(page_dir))
-    assert (served["lane"], served["waiting_on"]) == ("active", None)
+    assert (served["state"], served["waiting_on"]) == ("waiting", None)
 
     # CLI flag validation on `leaf task status`
     assert leaf("task", "status", page_dir, tid, "running").exit_code != 0
@@ -2470,18 +2486,18 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         != 0
     )
 
-    # active -> started
+    # waiting -> started
     written(
         leaf("task", "status", page_dir, tid, "running", "--text", "Editing wake.py")
     )
     assert reading().states[tid] == "started"
-    assert open_todos(state_json(page_dir))[0]["line"]["text"] == "Editing wake.py"
+    assert open_todos(state_json(page_dir))[0]["start"]["text"] == "Editing wake.py"
 
     # started -> on_hold (clears active start lease and sets waiting_on)
     held = written(
         leaf("task", "status", page_dir, tid, "on-hold", "--text", "PR review")
     )
-    assert (held["kind"], held["todo"], held["lane"], held["waiting_on"]) == (
+    assert (held["kind"], held["todo"], held["state"], held["waiting_on"]) == (
         "todo_status",
         tid,
         "on_hold",
@@ -2490,7 +2506,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     assert reading().states[tid] == "on_hold"
     assert tid not in reading().starts
     [served] = open_todos(state_json(page_dir))
-    assert (served["lane"], served["waiting_on"], served["line"]) == (
+    assert (served["state"], served["waiting_on"], served["start"]) == (
         "on_hold",
         "PR review",
         None,
@@ -2504,7 +2520,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
 
     # on_hold -> later clears waiting_on; page open leaves it in later
     deferred = written(leaf("task", "status", page_dir, tid, "later"))
-    assert (deferred["kind"], deferred["todo"], deferred["lane"]) == (
+    assert (deferred["kind"], deferred["todo"], deferred["state"]) == (
         "todo_status",
         tid,
         "later",
@@ -2513,32 +2529,32 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     written(leaf("page", "open", page_dir))
     assert reading().states[tid] == "later"
     [served] = open_todos(state_json(page_dir))
-    assert (served["lane"], served["waiting_on"]) == ("later", None)
+    assert (served["state"], served["waiting_on"]) == ("later", None)
 
-    # later -> active advances progress_seq
+    # later -> waiting advances progress_seq
     before_seq = reading().progress_seqs[tid]
     promoted = written(leaf("task", "status", page_dir, tid, "active"))
-    assert reading().states[tid] == "active"
+    assert reading().states[tid] == "waiting"
     assert reading().progress_seqs[tid] == promoted["seq"]
     assert promoted["seq"] > before_seq
 
-    # active -> later -> started promotes back to active and acquires a start lease
+    # waiting -> later -> started promotes back to waiting and acquires a start lease
     written(leaf("task", "status", page_dir, tid, "later"))
     written(leaf("task", "status", page_dir, tid, "running", "--text", "Merging now"))
     assert reading().states[tid] == "started"
     [served] = open_todos(state_json(page_dir))
-    assert (served["lane"], served["waiting_on"], served["line"]["text"]) == (
-        "active",
+    assert (served["state"], served["waiting_on"], served["start"]["text"]) == (
+        "running",
         None,
         "Merging now",
     )
 
-    # started -> active on `page open` (`status` puts down start lease)
+    # started -> waiting on `page open` (`status` puts down start lease)
     written(leaf("page", "open", page_dir))
-    assert reading().states[tid] == "active"
-    assert open_todos(state_json(page_dir))[0]["line"] is None
+    assert reading().states[tid] == "waiting"
+    assert open_todos(state_json(page_dir))[0]["start"] is None
 
-    # active -> closed (terminal): further `task status` calls are refused
+    # waiting -> closed (terminal): further `task status` calls are refused
     written(leaf("task", "status", page_dir, tid, "done", "--text", "Merged"))
     assert reading().states[tid] == "closed"
     assert (
@@ -2566,7 +2582,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
             assert f"leaf task status <page> {comment['id']} running" in str(finding)
 
     # `reply --todo --later` starts in `later`; moving to `on-hold` flows into delivery
-    # `held`; `running` clears `held`; `done` closes and clears active start.
+    # `on_hold`; `running` clears `on_hold`; `done` closes and clears active start.
     reply_todo = written(
         leaf(
             "thread",
@@ -2592,7 +2608,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     )
     with transaction_model.PageTransaction(page_dir) as txn:
         batch = delivery_model.batch_data(page_dir, txn, [follow])
-    assert batch["held"] == [
+    assert batch["on_hold"] == [
         {"id": rtid, "text": "Follow up after review", "waiting_on": "Upstream merge"}
     ]
     written(
@@ -2600,7 +2616,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     )
     assert rtid in reading().starts
     with transaction_model.PageTransaction(page_dir) as txn:
-        assert "held" not in delivery_model.batch_data(page_dir, txn, [follow])
+        assert "on_hold" not in delivery_model.batch_data(page_dir, txn, [follow])
     written(leaf("task", "status", page_dir, rtid, "done", "--text", "Landed"))
     assert reading().states[rtid] == "closed"
     assert rtid not in reading().starts
@@ -2637,3 +2653,222 @@ def test_task_status_accepts_update_prefix_and_reports_ended_todo_on_start(page_
         )
     )
     assert started["kind"] == "start" and started["item"] == comment["id"]
+
+
+def test_todo_gates_cli_and_admission_contract(page_dir):
+    """`--gates <id>` (bare widget id or `widget:<id>`) on `thread reply --todo`,
+    `task create`, and `task status` keeps only the named widget obligation(s) off On
+    Me until the to-do ends, records `gated_by` on the widget and `gates` on the to-do,
+    and refuses unknown or non-widget ids."""
+    markup = (
+        '<lf-group id="grp-a" label="Pick A">'
+        '<lf-options id="decide-a">'
+        '<lf-option id="a1">One</lf-option>'
+        '<lf-option id="a2">Two</lf-option>'
+        "</lf-options>"
+        "</lf-group>"
+        '<lf-group id="grp-b" label="Pick B">'
+        '<lf-options id="decide-b">'
+        '<lf-option id="b1">Yes</lf-option>'
+        '<lf-option id="b2">No</lf-option>'
+        "</lf-options>"
+        "</lf-group>"
+    )
+    from model_folds import leaf_page
+
+    (page_dir / "index.html").write_text(leaf_page("Two decisions", markup))
+    publish(page_dir)
+    comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "grp-a"},
+            "text": "Audit this first.",
+        },
+    )
+    ref = response_reference(page_dir, comment["id"])
+
+    # CLI usage guards: `--gates` requires `--todo`, is forbidden with `--no-reply`,
+    # and on `task status` is only accepted with `active`, `later`, or `on-hold`.
+    no_todo = leaf(
+        "thread", "reply", ref, "--done", "--gates", "decide-a", "--text", "Done"
+    )
+    assert no_todo.exit_code != 0
+    no_reply = leaf("thread", "reply", ref, "--no-reply", "--gates", "decide-a")
+    assert no_reply.exit_code != 0
+
+    # Admission refuses unknown widget ids and non-widget obligation prefixes.
+    [non_widget_finding] = command_findings(
+        "task", "create", page_dir, "page", "--title", "Audit", "--gates", "message:x"
+    )
+    assert non_widget_finding.code == "unknown-gate-target"
+    [missing_finding] = command_findings(
+        "thread",
+        "reply",
+        ref,
+        "--todo",
+        "Audit",
+        "--gates",
+        "does-not-exist",
+        "--title",
+        "Audit",
+        "--text",
+        "Auditing.",
+    )
+    assert missing_finding.code == "unknown-gate-target"
+
+    # Reply with `--todo --on-hold --gates decide-a` (bare id) normalizes to
+    # `widget:decide-a` and gates only decide-a.
+    replied = written(
+        leaf(
+            "thread",
+            "reply",
+            ref,
+            "--todo",
+            "Audit A",
+            "--on-hold",
+            "subagent auditing",
+            "--gates",
+            "decide-a",
+            "--gates",
+            "widget:decide-a",
+            "--title",
+            "Audit A",
+            "--text",
+            "Subagent is auditing A.",
+        )
+    )
+    assert replied["todo"]["gates"] == ["widget:decide-a"]
+    state = state_json(page_dir)
+    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-b"]
+    by_id = {item["id"]: item for item in state["obligations"]}
+    assert by_id["widget:decide-a"]["next_actor"] == "agent"
+    assert by_id["widget:decide-a"]["gated_by"] == [replied["id"]]
+    assert by_id["widget:decide-b"]["next_actor"] == "user"
+    assert by_id["widget:decide-b"]["gated_by"] == []
+    assert by_id[replied["id"]]["gates"] == ["widget:decide-a"]
+
+    # Moving the to-do's lane without `--gates` keeps its existing gates intact;
+    # passing `--gates` on `done` or `running` is refused by the CLI.
+    written(leaf("task", "status", page_dir, replied["id"], "later"))
+    state = state_json(page_dir)
+    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-b"]
+    bad_done = leaf(
+        "task", "status", page_dir, replied["id"], "done", "--gates", "decide-a"
+    )
+    assert bad_done.exit_code != 0
+
+    # Ending the to-do releases decide-a back onto On Me.
+    written(leaf("task", "status", page_dir, replied["id"], "done", "--text", "Posted"))
+    state = state_json(page_dir)
+    assert [row["id"] for row in state["queues"]["on_user"]] == [
+        "widget:decide-a",
+        "widget:decide-b",
+    ]
+    by_id = {item["id"]: item for item in state["obligations"]}
+    assert by_id["widget:decide-a"]["gated_by"] == []
+
+    # `task create --later --gates widget:decide-b` gates decide-b until ended.
+    created = written(
+        leaf(
+            "task",
+            "create",
+            page_dir,
+            "page",
+            "--title",
+            "Defer B",
+            "--later",
+            "--gates",
+            "widget:decide-b",
+        )
+    )
+    assert created["gates"] == ["widget:decide-b"]
+    state = state_json(page_dir)
+    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-a"]
+    by_id = {item["id"]: item for item in state["obligations"]}
+    assert by_id["widget:decide-b"]["gated_by"] == [created["id"]]
+    written(leaf("task", "status", page_dir, created["id"], "done", "--text", "Ready"))
+    state = state_json(page_dir)
+    assert [row["id"] for row in state["queues"]["on_user"]] == [
+        "widget:decide-a",
+        "widget:decide-b",
+    ]
+
+
+def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
+    """When a `--todo` reply answers a thread that was gating a widget decision and
+    omits `--gates`, Leaf notes that the decision returned to On Me with the `leaf task
+    status ... --gates` command to attach the gate to the already-open to-do."""
+    markup = (
+        '<lf-group id="grp-m1" label="Pick M1">'
+        '<lf-options id="decide-m1">'
+        '<lf-option id="a">Ship</lf-option>'
+        '<lf-option id="b">Hold</lf-option>'
+        "</lf-options>"
+        "</lf-group>"
+    )
+    from model_folds import leaf_page
+
+    (page_dir / "index.html").write_text(leaf_page("M1", markup))
+    publish(page_dir)
+    comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"section": "grp-m1"},
+            "text": "Have a subagent review this process.",
+        },
+    )
+    ref = response_reference(page_dir, comment["id"])
+
+    # Reply opens an on-hold to-do without `--gates`: decide-m1 returns to On Me,
+    # and findings reflect that back with the `task status` command.
+    result = leaf(
+        "thread",
+        "reply",
+        ref,
+        "--todo",
+        "Review process",
+        "--on-hold",
+        "subagent auditing",
+        "--title",
+        "Process review",
+        "--text",
+        "Subagent is reviewing.",
+    )
+    replied = written(result)
+    [noted] = replied.pop("findings")
+    assert noted["code"] == "decision-returned-to-on-me"
+    assert "widget:decide-m1 returned to On Me" in noted["text"]
+    assert f"leaf task status {page_dir} {replied['id']} on-hold" in noted["text"]
+    assert "--gates widget:decide-m1" in noted["text"]
+    assert [row["id"] for row in state_json(page_dir)["queues"]["on_user"]] == [
+        "widget:decide-m1"
+    ]
+
+    # Running `task status ... on-hold --text ... --gates decide-m1` attaches
+    # the gate to the existing to-do without opening a second one.
+    updated = written(
+        leaf(
+            "task",
+            "status",
+            page_dir,
+            replied["id"],
+            "on-hold",
+            "--text",
+            "subagent auditing",
+            "--gates",
+            "decide-m1",
+        )
+    )
+    assert updated["gates"] == ["widget:decide-m1"]
+    state = state_json(page_dir)
+    assert state["queues"]["on_user"] == []
+    assert [item["id"] for item in open_todos(state)] == [replied["id"]]
+    by_id = {item["id"]: item for item in state["obligations"]}
+    assert by_id["widget:decide-m1"]["gated_by"] == [replied["id"]]
+    assert by_id[replied["id"]]["gates"] == ["widget:decide-m1"]

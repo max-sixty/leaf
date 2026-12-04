@@ -349,13 +349,16 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
   }
 });
 
-// A thread placement doesn't track stands where its words do, as a view reads it
-// through `get`. Words a suggestion's decision retired stand nowhere, and once the
-// decision is undone they stand again, which the view follows.
-test("a view of where a thread stands follows a suggestion's decision being undone", async () => {
+// A thread stands where its words do. Words a suggestion's decision retired stand
+// nowhere, and once the decision is undone they stand again: placement reads so in the
+// task that decided, before the watcher has delivered anything, and a view reading
+// where the thread stands through `get` follows it.
+test("where a thread stands follows a suggestion's decision and its undoing", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { anchorPlacement } =
+    await import("/runtime/records/thread/anchor-placement.js");
   const { resolveThreadPlaceWith } =
     await import("/runtime/records/thread/placement.js");
   Object.assign(registry, {
@@ -398,19 +401,44 @@ test("a view of where a thread stands follows a suggestion's decision being undo
         ],
       ]),
     });
-  decide("accept");
-  const thread = { id: "untracked-on-old", anchor: { quote: "old-unique-phrase" } };
+  setAnchoringReady(true);
+  const thread = {
+    id: "on-old",
+    key: "on-old",
+    anchor: { section: "said", quote: "old-unique-phrase" },
+    msgs: [],
+    resolved: false,
+    root: {},
+  };
+  anchorPlacement.read({
+    threads: [thread],
+    draft: { open: false, anchor: null, about: null, drawing: null },
+    actionAnchor: null,
+    saved: [],
+  });
   const place = Atom.make((get) => resolveThreadPlaceWith(get, thread));
   let latest;
   const stop = documentRuntime.registry.subscribe(place, (value) => (latest = value), {
     immediate: true,
   });
+  const placed = () => where(anchorPlacement.placedAt(thread.id));
   try {
-    assert.equal(latest, null);
+    assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
+    decide("accept");
+    assert.deepEqual(placed(), where(fresh(thread.anchor)));
+    assert.equal(placed(), document.getElementById("said"));
     decide(null);
+    assert.deepEqual(placed(), where(fresh(thread.anchor)));
+    assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
     assert.equal(latest?.id, "said");
   } finally {
     stop();
+    anchorPlacement.read({
+      threads: [],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
     delete registry["lf-suggestion"];
     delete registry.$decisions;
     applicationState.captureDocument({

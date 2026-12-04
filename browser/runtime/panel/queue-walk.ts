@@ -575,7 +575,7 @@ export function createQueueWalk({
 
   // An answered obligation is arrived at the same way, which is how On Me's Done
   // rows return the user to one to review or revise it.
-  function arriveAt(stop: Stop) {
+  function arriveAt(stop: Stop, options?: { from?: Element | null }) {
     if (stop.kind === "obligation") {
       const record = readObligations().byId.get(stop.id);
       if (
@@ -584,7 +584,7 @@ export function createQueueWalk({
         hasObligationSource(record, "todo")
       )
         return Promise.resolve(false);
-      return arriveAtRecord(record);
+      return arriveAtRecord(record, options);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
     return arriveAtElement(() => stopElement(mirrored, stop));
@@ -680,7 +680,7 @@ export function createQueueWalk({
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
-  function goToObligation(record: Obligation) {
+  function goToObligation(record: Obligation, options?: { from?: Element | null }) {
     const stop: Stop = {
       kind: "obligation",
       id: record.id,
@@ -694,7 +694,7 @@ export function createQueueWalk({
       const at = position(null);
       return at?.target === key ? at : null;
     };
-    const ready = arriveAt(stop).then((arrived) => {
+    const ready = arriveAt(stop, options).then((arrived) => {
       if (!arrived) return false;
       const said =
         beginWalk("queue", null, own) ??
@@ -741,16 +741,13 @@ export function createQueueWalk({
   });
 
   // The walk within a region that a widget's `Navigate` steps.
-  function nextWithin({ within, dir = 1 }: { within: Element; dir?: number }) {
-    if (!(within instanceof Element))
-      throw new TypeError("leaf: Navigate needs an element `nextOnMeIn`");
+  function nextWithin({ within }: { within: Element }) {
     const here = walkOrigin();
-    const toward = dir < 0 ? -1 : 1;
     if (
       (here.kind === "current-location" || here.kind === "enter") &&
       under(here.place, within)
     )
-      return walk(toward, within, here);
+      return walk(1, within, here);
     const last = wentTo;
     if (last) {
       const list = stopsWithin(within);
@@ -758,27 +755,26 @@ export function createQueueWalk({
       if (kept) {
         const at = kept.place && under(kept.place, within) ? kept.place : within;
         return walk(
-          toward,
+          1,
           within,
           { node: at, place: at, kind: "current-location" },
           kept.key,
         );
       }
       if (last.place?.isConnected && under(last.place, within))
-        return walk(toward, within, {
+        return walk(1, within, {
           node: last.place,
           place: last.place,
           kind: "current-location",
         });
     }
-    if (here.kind === "at" && under(here.place, within))
-      return walk(toward, within, here);
+    if (here.kind === "at" && under(here.place, within)) return walk(1, within, here);
     // What the user sees of the region, where they are without being on any of its
     // obligations, so one on screen ahead of what they read there, else the one
     // holding it or the next waiting one, is the next.
     const reading = readingBlock(readingRegionFor(within) ?? null, within);
     return walk(
-      toward,
+      1,
       within,
       reading ? { node: reading, place: reading, kind: "view" } : here,
     );

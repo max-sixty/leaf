@@ -1,4 +1,5 @@
-"""Generate Python record types from their canonical storage schemas.
+"""Generate `src/leaf/base/record_types.py`, Python record types from their canonical
+storage schemas.
 
 The trial covers the access and service records. Their generated module is checked
 with ty, and its readers import it only for the type checker, so it is never imported

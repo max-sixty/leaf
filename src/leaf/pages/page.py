@@ -1,10 +1,12 @@
-"""Instructions for a page's selected vocabulary, before markup is authored.
+"""Vocabulary and instructions for a page's selected layer, before markup is authored.
 
-Shared package instructions are always present. Component instructions follow an
-explicit selection and its registry-declared dependencies, never the current HTML:
-that reading must be available before the author writes or copies any markup.
-Vocabulary entries have one reader, the author; data contracts and packages keep
-separate audiences for the different responsibilities they actually declare.
+Shared package instructions live under `$instructions` in `cmd_vocabulary` (`leaf page
+vocabulary`). `page_instructions` (`leaf page instructions`) returns only the
+instructions of an explicit `--use` / `--contract` selection and its registry-declared
+dependencies, never the current HTML: that reading must be available before the author
+writes or copies any markup. Vocabulary entries have one reader, the author; data
+contracts and packages keep separate audiences for the different responsibilities they
+actually declare.
 """
 
 from collections.abc import Collection
@@ -85,25 +87,40 @@ def words(entry: dict) -> list[str]:
     ]
 
 
+def shared_instructions(page_dir: Path) -> dict[str, str]:
+    """Composed package-level instructions by audience for `page_dir`'s layer."""
+    record = layer_record(page_dir)
+    assert record is not None
+    vocabulary = selected_vocabulary(record, page_dir)
+    return {
+        Path(name).stem: text + "\n"
+        for name, data in sorted(vocabulary.instructions.items())
+        if (text := data.decode("utf-8").strip())
+    }
+
+
+def cmd_vocabulary(page_dir: Path) -> dict:
+    """The candidate vocabulary with the layer's shared package instructions
+    under `$instructions` (audience -> Markdown), so one `page vocabulary | jq`
+    call reads both."""
+    registry = require_candidate(page_dir).registry
+    return {**registry, "$instructions": shared_instructions(page_dir)}
+
+
 def page_instructions(
     page_dir: Path,
     *,
     entries: Collection[str] = (),
     contracts: Collection[str] = (),
 ) -> dict[str, str]:
-    """Compose shared and selected instructions by their declared audience."""
+    """Compose selected entry and contract instructions by their declared audience.
+
+    Shared package instructions live under `$instructions` in `cmd_vocabulary`."""
     registry = require_candidate(page_dir).registry
     selected_entries, selected_contracts = instruction_selection(
         registry, entries, contracts
     )
     parts: dict[str, list[str]] = {}
-    record = layer_record(page_dir)
-    assert record is not None
-    vocabulary = selected_vocabulary(record, page_dir)
-    for name, data in sorted(vocabulary.instructions.items()):
-        text = data.decode("utf-8").strip()
-        if text:
-            parts.setdefault(Path(name).stem, []).append(text)
     for contract in selected_contracts:
         declaration = registry["$data"]["contracts"][contract]
         for audience, text in sorted(declaration.get("instructions", {}).items()):

@@ -523,7 +523,7 @@ def test_all_pages_in_the_menu_counts_the_pages_it_lists(
     all_pages_offered(page)
     row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
     expect(row.locator(".lf-fp-value")).to_have_text("3")
-    declare(closing_dir, "idle")
+    declare(closing_dir, "closed")
     expect(row.locator(".lf-fp-value")).to_have_text("2")
 
 
@@ -763,7 +763,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     child.get_by_role("button", name="Back to Threads").click()
     expect(threads).to_be_visible()
     child.get_by_role("button", name="Find a thread or message", exact=True).click()
-    search = child.get_by_role("searchbox", name="Search threads")
+    search = child.get_by_role("combobox", name="Search threads")
     assert search.bounding_box()["width"] > 0
     search.fill("schedule")
     expect(child.locator(".lf-fp-thread")).to_have_count(1)
@@ -781,8 +781,8 @@ def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_
     browser, serve
 ):
     """A draft past the field's cap scrolls inside it. Clicking More room animates the
-    panel card's height so the draft stops scrolling, and pasting an image mid-motion
-    completes cleanly. Removing lines below the cap by Backspace lands in one frame with
+    panel card's height, the field riding it, so the draft stops scrolling once the
+    motion lands, and pasting an image mid-motion completes cleanly. Removing lines below the cap by Backspace lands in one frame with
     no tween, so active editing never drifts."""
     page = open_page(browser, serve(LONG_PAGE), init_script=EDITOR_ROOTS)
     page.emulate_media(reduced_motion="no-preference")
@@ -800,9 +800,9 @@ def test_more_room_over_a_scrolled_draft_animates_height_and_backspace_lands_at_
     hold_panel_height(page)
     page.locator(".lf-fp-expand").click()
     pause_panel_transitions(page)
-    assert field(page).evaluate("box => box.scrollHeight <= box.clientHeight")
     paste_image(field(page), solid_png(40, 30, (255, 128, 64)))
     finish_panel_transitions(page)
+    assert field(page).evaluate("box => box.scrollHeight <= box.clientHeight")
     # Collapse back to the capped height and verify Backspace below cap starts no tween.
     page.locator(".lf-fp-expand").click()
     settled(page)

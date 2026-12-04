@@ -2,7 +2,8 @@
 
 `server_pages` makes one collection's page (`COLLECTIONS`) at each size in a scratch
 directory, with its versions activated in turn and then its log, and `measure_server`
-reads the CPU each path takes on each page, least of `SERVER_ROUNDS`:
+reads the CPU each path takes on each page, least of `SERVER_ROUNDS`, and counts the
+lines of Python it runs (`lines_run`):
 
 - `state`: the served state a page server answers each read with
   (`PageStateService.page_state`), read after an append has changed the log, or
@@ -23,16 +24,22 @@ and so does this process, so each path is timed as a server takes it again, with
 readings of what didn't change kept. A `leaf` command starts with none kept, which
 `cold` times; a command also pays its imports and the readings a process keeps of
 no one page, such as each message's rendering (`events._fragment`).
+
+A path's exponent fits its lines, a count no host's speed changes, and is at least
+its steepest function's (`steepest`); its CPU is a level for the reader and for
+`over_budget`.
 """
 
-import cProfile
 import gc
 import json
 import os
 import re
 import shutil
+import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,13 +49,17 @@ from leaf_dev import ROOT
 from leaf_dev.commands._bench.pages import COLLECTIONS, Collection
 from leaf_dev.commands._bench.report import (
     BUDGET_MS,
+    COUNT_FLOORS,
+    echo_functions,
     exponent,
+    function_fits,
     interleaved,
     lowest,
-    report_growth,
+    steepest,
     table,
 )
 from leaf_dev.example_data import file_bindings, file_companions
+from leaf_dev.profiles import function_name
 
 # A server path takes a browser input's time on a page several times the size, so
 # the server's pages reach further in the same time.
@@ -75,18 +86,6 @@ SERVER_PATHS = ("state", "append", "delivery", "agent", "cold", "thread", "activ
 # the page as a reading does, so on the `events` page both may grow with the log.
 CLICK = ("append", "state")
 SERVER_ROUNDS = 3
-# How many of the largest sizes an exponent is fitted over: 256 to 1,600, a ratio of
-# 6.25. Over three, a ratio of 3.1, a host at load 50 fitted linear costs past 1.5.
-SERVER_FITTED = 4
-
-
-def server_floors(rows: list[dict]) -> dict[str, float]:
-    """Each path's noise floor (`exponent`) in `rows`, one run's readings by
-    size from BASE: the path's own reading on the BASE page, a reading of the same run,
-    as the browser's floors are shares of its load (`floor`). A path's own
-    fixed cost sets the floor, so a cheap path's growth isn't judged against a dearer
-    one's fixed work."""
-    return {path: rows[0][path] for path in SERVER_PATHS if path in rows[0]}
 
 
 def server_pages(
@@ -144,8 +143,11 @@ def write_log(page: Path, commands: list[dict]) -> None:
     last of each `shape` through `append_admitted`, the rest `renamed` from the
     first. A copy renames only the ids and words its command names, so a field
     admission derives from the document, such as the authored cards a move lies
-    among, has to be the same for every command of a shape. The last one is
-    checked against its copy, and a collection that breaks this fails here.
+    among, has to be the same for every command of a shape. The one exception is
+    the element a message's section names, which a copy derives again as admission
+    does (`placed_element`), since commands of one shape name different sections.
+    The last one is checked against its copy, and a collection that breaks this
+    fails here.
 
     Admitting each of thousands of events through `append_admitted` costs a fold of
     the log apiece, which is the cost the `events` collection measures, so it would
@@ -153,9 +155,15 @@ def write_log(page: Path, commands: list[dict]) -> None:
     events that differ only in the ids and numbers they name, so a copy of what it
     made of the first stands for the rest."""
     from leaf.log.event_log import jsonl_line, new_event_id, read_events
-    from leaf.records.event_contracts import append_admitted
+    from leaf.records.event_contracts import (
+        admitting_registry,
+        append_admitted,
+        placed_element,
+    )
+    from leaf.records.page_view import PageView
     from leaf.records.transaction import PageTransaction
 
+    view = PageView(page)
     admitted: dict[str, tuple[dict, dict]] = {}
     last = {shape(command): index for index, command in enumerate(commands)}
     events = read_events(page)
@@ -181,6 +189,9 @@ def write_log(page: Path, commands: list[dict]) -> None:
         template, record = admitted[key]
         copy = renamed(record, names(template, command))
         copy.pop("seq")
+        if "element" in copy:
+            copy.pop("element")
+            copy = placed_element(view, copy, admitting_registry(view, copy))
         if index == last[key]:
             made = admit(command)
             if _unstamped(made) != _unstamped(copy):
@@ -244,18 +255,25 @@ def renamed(value, renames: dict[str, str]):
     return renames.get(value, value) if isinstance(value, str) else value
 
 
-def cpu_ms(run: Callable[[], object]) -> float:
-    """The CPU `run` takes, in ms, with the collector run before it and held off
-    during it, as `timeit` holds it: a collection costs what every page this
-    process has read holds, not what the call does."""
+@contextmanager
+def uncollected():
+    """Run the collector, then hold it off for the life of the block, as `timeit`
+    holds it: a collection costs what every page this process has read holds, not
+    what the call does, and runs the finalizers of whatever it frees."""
     gc.collect()
     gc.disable()
     try:
+        yield
+    finally:
+        gc.enable()
+
+
+def cpu_ms(run: Callable[[], object]) -> float:
+    """The CPU `run` takes, in ms, with the collector held off (`uncollected`)."""
+    with uncollected():
         started = time.process_time()
         run()
         return (time.process_time() - started) * 1000
-    finally:
-        gc.enable()
 
 
 def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], object]]:
@@ -321,30 +339,44 @@ def server_paths(page: Path, events: list[dict]) -> dict[str, Callable[[], objec
     return calls
 
 
-def function_times(call: Callable[[], object]) -> dict[str, float]:
-    """Inclusive ms per function of one profiled `call`."""
-    profile = cProfile.Profile()
-    profile.runcall(call)
-    return {
-        entry.code
-        if isinstance(entry.code, str)
-        else f"{entry.code.co_name} ({Path(entry.code.co_filename).name}:"
-        f"{entry.code.co_firstlineno})": entry.totaltime * 1000
-        for entry in profile.getstats()
-    }
+def lines_run(call: Callable[[], object]) -> tuple[int, dict[str, int]]:
+    """The lines of Python `call` runs, with the collector held off (`uncollected`),
+    and the runs of each function's hottest line, by the function's name as a CPU
+    profile names it (`leaf_dev.profiles`): a function's calls, or a loop's turns,
+    which a comprehension inside it takes too."""
+    monitoring = sys.monitoring
+    tool, event = monitoring.PROFILER_ID, monitoring.events.LINE
+    lines: Counter[tuple] = Counter()
+
+    def line(code, number: int) -> None:
+        lines[code, number] += 1
+
+    with uncollected():
+        monitoring.use_tool_id(tool, "leaf-dev bench")
+        monitoring.register_callback(tool, event, line)
+        monitoring.set_events(tool, event)
+        try:
+            call()
+        finally:
+            monitoring.set_events(tool, 0)
+            monitoring.free_tool_id(tool)
+    hottest: dict[str, int] = {}
+    for (code, _), runs in lines.items():
+        name = function_name(code.co_name, code.co_filename, code.co_firstlineno)
+        hottest[name] = max(hottest.get(name, 0), runs)
+    return lines.total(), hottest
 
 
 def measure_server(
     collection: Collection,
     sizes: list[int],
     directory: Path,
-    profile: bool = False,
     rounds: int = SERVER_ROUNDS,
-) -> tuple[list[dict], dict[str, tuple[dict, dict]]]:
+) -> tuple[list[dict], dict[int, dict[str, dict[str, int]]]]:
     """Each path's least CPU over `rounds` on `collection`'s page at each of `sizes`,
-    built under `directory`, in ms, beside the events its log holds; with
-    `profile`, the function times of one more run of each path on the smallest
-    page and the largest, in the order the rounds take them.
+    built under `directory`, in ms, and the lines it runs in one more round
+    (`lines_run`), beside the events its log holds; and the runs of each function's
+    hottest line in that round, by size and path.
 
     The rounds are interleaved (`interleaved`, `lowest`). In each a page
     appends first, as a click does before its reading, and its versions come after
@@ -359,42 +391,25 @@ def measure_server(
         pages = server_pages(collection, sizes, directory)
         held = {n: len(read_events(pages[n])) for n in sizes}
         calls = {n: server_paths(pages[n], collection.log(n)) for n in sizes}
-        order = (
+        rows = [{"n": n, "events": held[n]} for n in sizes]
+        functions: dict[int, dict[str, dict[str, int]]] = {n: {} for n in sizes}
+        for paths in (
             ("append", "state", "delivery", "agent", "cold", "thread"),
             ("activate",),
-        )
-
-        def timed(paths: tuple[str, ...], n: int) -> dict[str, float]:
-            return {path: cpu_ms(calls[n][path]) for path in paths if path in calls[n]}
-
-        appended, activated = (
-            lowest((n, timed(paths, n)) for _, n in interleaved(rounds, sizes))
-            for paths in order
-        )
-        profiled: dict[str, list[dict]] = {}
-        if profile:
-            for n in (sizes[0], sizes[-1]):
-                for paths in order:
-                    for path in paths:
-                        if path in calls[n]:
-                            profiled.setdefault(path, []).append(
-                                function_times(calls[n][path])
-                            )
-        rows = []
-        for n in sizes:
-            readings = {**appended[n], **activated[n]}
-            rows.append(
-                {
-                    "n": n,
-                    "events": held[n],
-                    **{
-                        path: readings[path]
-                        for path in SERVER_PATHS
-                        if path in readings
-                    },
-                }
+        ):
+            least = lowest(
+                (n, {p: cpu_ms(calls[n][p]) for p in paths if p in calls[n]})
+                for _, n in interleaved(rounds, sizes)
             )
-    return rows, {path: (before, after) for path, (before, after) in profiled.items()}
+            for row in rows:
+                n = row["n"]
+                for path in paths:
+                    if path in calls[n]:
+                        row[path] = least[n][path]
+                        row[f"{path} lines"], functions[n][path] = lines_run(
+                            calls[n][path]
+                        )
+    return rows, functions
 
 
 def over_budget(rows: list[dict]) -> str | None:
@@ -413,34 +428,33 @@ def over_budget(rows: list[dict]) -> str | None:
 
 
 def bench_server(
-    pages: Sequence[str], sizes: list[int], rounds: int | None, profile: bool, run: Path
+    pages: Sequence[str], sizes: list[int], rounds: int | None, run: Path
 ) -> dict:
-    """Time each server path on each generated page in this process
-    (`measure_server`), echo each page's table, and return the rows."""
+    """Time and count each server path on each generated page in this process
+    (`measure_server`), echo each page's table and the functions growing past their
+    path's limit, and return the rows."""
     rounds = rounds or SERVER_ROUNDS
     click.echo(f"Server paths of this checkout, least CPU of {rounds} rounds\n")
     results = {}
     for name in pages:
-        rows, profiles = measure_server(
-            COLLECTIONS[name], sizes, run / name, profile, rounds
-        )
+        rows, functions = measure_server(COLLECTIONS[name], sizes, run / name, rounds)
         results[name] = rows
         paths = [path for path in SERVER_PATHS if path in rows[0]]
-        noise = server_floors(rows)
+        readings = [*paths, *(f"{path} lines" for path in paths)]
         sized = [row["n"] for row in rows]
         fits = {
-            path: exponent(
-                sized, [row[path] for row in rows], noise[path], SERVER_FITTED
+            reading: exponent(
+                sized, [row[reading] for row in rows], COUNT_FLOORS["lines"]
             )
-            for path in paths
+            for reading in readings[len(paths) :]
         }
+        fitted = function_fits(functions, sized)
+        steepest(fits, fitted, "lines")
         columns = [(str(row["n"]), row) for row in rows]
-        click.echo(
-            table(name, columns, ["events", *paths], [("exponent", fits, paths)])
-        )
+        order = ["events", *(r for path in paths for r in (path, f"{path} lines"))]
+        click.echo(table(name, columns, order, [("exponent", fits, readings)]))
+        echo_functions("", fitted, "lines", readings)
         if why := over_budget(rows):
             click.echo(f"  click: {why}")
         click.echo()
-        if profile:
-            report_growth(name, profiles, sizes[-1] / sizes[0])
     return results

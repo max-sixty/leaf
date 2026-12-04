@@ -3,7 +3,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Component, Effect, Equal, Layer } from "/vendor/effect-ui.js";
+import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
   FileEditor,
@@ -18,9 +18,7 @@ const base = { label: "notes.md", revision: "original", text: "Original\n" };
 
 test("a lost receipt is settled by a read before sending later typing", () =>
   Effect.gen(function* () {
-    const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
     const props = {
-      host,
       bindings: [binding],
       labels: { [binding]: base.label },
       writable: true,
@@ -81,10 +79,8 @@ test("a lost receipt is settled by a read before sending later typing", () =>
 
 test("an editor that may not write leaves the tab the drafts it kept", () =>
   Effect.gen(function* () {
-    const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
     const draft = { base, text: "Unsaved words\n", sent: null };
     const props = {
-      host,
       bindings: [binding],
       labels: { [binding]: base.label },
       writable: false,
@@ -100,9 +96,7 @@ test("an editor that may not write leaves the tab the drafts it kept", () =>
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("unsaved typed words survive every interleaving of reads, saves, conflicts and retries", () => {
-  const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
   const props = {
-    host,
     bindings: [binding],
     labels: { [binding]: base.label },
     writable: true,
@@ -180,9 +174,7 @@ test("unsaved typed words survive every interleaving of reads, saves, conflicts 
 
 test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over real service Layers", () =>
   Effect.gen(function* () {
-    const host = Equal.byReferenceUnsafe(document.createElement("lf-file-editor"));
     const props = {
-      host,
       bindings: [binding],
       labels: { [binding]: base.label },
       writable: true,
@@ -219,10 +211,12 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       // "Saving changes…".
       const status = Locator.attr("class", /\blf-file-editor-status\b/);
       const retry = HtmlLocator.role("button", { name: "Retry" });
+      yield* play.expect(status).toHaveText(/Auto-saves/);
       yield* TestClock.adjust("500 millis");
       yield* TestHost.settle;
       assert.ok(releaseSave !== null, "pause timer started SaveFile");
       yield* play.expect(Locator.text("Saving changes…")).toBeAbsent();
+      yield* play.expect(status).toHaveText(/Auto-saves/);
       yield* TestClock.adjust("1 second");
       yield* play.expect(status).toHaveText(/Saving changes…/);
 
@@ -239,6 +233,15 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
       releaseSave = null;
       finishRetrySave();
       yield* play.expect(Locator.text("Not saved")).toBeAbsent();
+      yield* play.expect(status).toHaveText(/Auto-saves/);
       assert.equal(stored.text, "Updated notes\n");
+
+      // A read-only editor shows no auto-save cue.
+      const readOnlyPlay = yield* HtmlPlay.make(FileEditor, {
+        ...props,
+        writable: false,
+      });
+      yield* TestHost.settle;
+      yield* readOnlyPlay.expect(Locator.text("Auto-saves")).toBeAbsent();
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.runPromise));

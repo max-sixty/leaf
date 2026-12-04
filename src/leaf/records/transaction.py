@@ -251,7 +251,7 @@ class PageTransaction:
         holder = self.holder(harness.session if harness else None)
         if isinstance(holder, str) or not claimant_matches(holder, harness):
             return "lost"
-        return "ended" if self.status["state"] == "idle" else "watching"
+        return "ended" if self.status["state"] == "closed" else "watching"
 
 
 def take_page_claim(page_dir: Path) -> ClaimTransition | None:

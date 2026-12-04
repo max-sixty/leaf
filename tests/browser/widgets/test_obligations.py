@@ -200,7 +200,7 @@ def test_options_holding_pictures_stand_apart(browser, serve):
                 no.top >= yes.bottom ? no.top - yes.bottom : no.left - yes.right),
               spacing: parseFloat(getComputedStyle(group).getPropertyValue('--lf-sp-3')),
               edges: {group: edge(group), options: ['yes', 'no'].map((s) => edge(el(s))),
-                      add: edge(group.shadowRoot.querySelector('.lf-another'))},
+                      add: edge(group.querySelector('.lf-another'))},
               pictures: ['yes', 'no'].map((s) =>
                 Math.round(el(`${s}-picture`)?.getBoundingClientRect().width ?? 0)),
             }];
@@ -222,7 +222,7 @@ def test_options_holding_pictures_stand_apart(browser, serve):
     # Apart or joined changes only the frame: a pick fills and rings a card as it does
     # a cell, so it reads among pictures as plainly as among words.
     for id in ("pictured", "worded"):
-        page.locator(f"#{id}-yes > strong").click()
+        page.locator(f"#{id}-yes strong").click()
         expect(page.locator(f"#{id}-yes")).to_have_attribute("selected", "")
     page.mouse.move(0, 0)
     face = """el => { const s = getComputedStyle(el);
@@ -271,6 +271,46 @@ def test_options_marked_across_lay_across(browser, serve):
     middle = page.evaluate(ACROSS_GEOMETRY, "across")
     assert middle["tops"] == sorted(set(middle["tops"])), middle
     assert len(set(middle["lefts"])) == 1, middle
+
+
+def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
+    browser, serve
+):
+    """Compact bare-label options (no `label` attribute) with `across` sit side by side
+    in one segmented row when each gets at least 9.5rem, and stack when narrower."""
+    source = leaf_page(
+        "compact options across",
+        '<lf-group id="compact" label="Disposition">'
+        '<h2 id="compact-h">Disposition</h2>'
+        '<lf-options id="compact-choice" across closed>'
+        '<lf-option id="c-refund">Refund</lf-option>'
+        '<lf-option id="c-fix" recommended>Fix</lf-option>'
+        '<lf-option id="c-escalate">Escalate to engineering</lf-option>'
+        '<lf-option id="c-close">Close</lf-option>'
+        "</lf-options></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+    read_boxes = """() => {
+      const boxes = [...document.querySelectorAll('#compact-choice lf-option')]
+        .map((el) => el.getBoundingClientRect());
+      return {
+        tops: boxes.map((box) => Math.round(box.top)),
+        lefts: boxes.map((box) => Math.round(box.left)),
+      };
+    }"""
+    resized(page, 1280, 800)
+    wide = page.evaluate(read_boxes)
+    assert len(set(wide["tops"])) == 1, wide
+    assert wide["lefts"] == sorted(set(wide["lefts"])), wide
+    # Hovering the mark inside a row option declines the generic offer shadow so a
+    # binding-badge-stretched mark never paints a vertical stripe over the cell.
+    mark = page.locator("#c-fix .lf-pick")
+    mark.hover()
+    assert mark.evaluate("el => getComputedStyle(el).boxShadow") == "none"
+    resized(page, 520, 800)
+    narrow = page.evaluate(read_boxes)
+    assert narrow["tops"] == sorted(set(narrow["tops"])), narrow
+    assert len(set(narrow["lefts"])) == 1, narrow
 
 
 def chipped_obligation(id, cards):
@@ -333,9 +373,9 @@ def test_cards_laid_across_align_their_titles_whatever_chips_open_them(
     resized(page, 1440, 900)
     at = page.evaluate(
         """(rows) => Object.fromEntries(rows.map((id) => {
-          const cards = [...document.querySelectorAll(`#${id}-choice > lf-option`)];
+          const cards = [...document.querySelectorAll(`#${id}-choice lf-option`)];
           const top = (card, part) =>
-            Math.round(card.querySelector(`:scope > ${part}`).getBoundingClientRect().top);
+            Math.round(card.querySelector(part).getBoundingClientRect().top);
           return [id, {
             cards: cards.map((card) => Math.round(card.getBoundingClientRect().top)),
             titles: cards.map((card) => top(card, 'strong')),
@@ -660,8 +700,7 @@ def test_an_obligation_arrival_starts_with_the_context_that_frames_it(browser, s
     position = page.evaluate(
         """async () => {
           const box = document.activeElement.getBoundingClientRect();
-          const pick = document.querySelector('#storage-options > lf-option')
-            .shadowRoot.querySelector('.lf-pick')
+          const pick = document.querySelector('#storage-options lf-option .lf-pick')
             .getBoundingClientRect();
           const foot = (await window.__lfWidgetApi()).landingInsets(document.scrollingElement).bottom;
           return {top: box.top, pick: pick.top, height: innerHeight - foot};
@@ -730,7 +769,7 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
     expect(page.locator("#live-question-decision")).to_be_focused()
     assert active_digit_bindings(page) == "1–3"
     expect(
-        page.locator("#live-question > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#live-question lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
 
     page.keyboard.press("2")
@@ -975,14 +1014,14 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     resized(page, 900, 900)
 
     page.keyboard.press("m")
-    # Each option's badge in its own shadow root, and the add field's in the group's.
+    # Each option's badge in its own view, and the add field's in the group's.
     selector = (
         "#live-question :is(lf-option > div > [data-lf-form], .lf-another) "
         "> .lf-key-badge[data-lf-binding-badge]"
     )
     item = page.locator(selector)
     expect(item).to_have_count(3)
-    # In the order they stand down the group, which the trees they stand in don't keep.
+    # In the order they stand down the group.
     centers = """nodes => nodes.map(node => {
           const box = node.getBoundingClientRect();
           return {x: box.left + box.width / 2, y: box.top + box.height / 2 + scrollY,
@@ -1020,8 +1059,8 @@ def test_obligation_action_binding_badges_use_the_available_card_action_seats(
     page.evaluate("""() => {
       window.__addEmptyBeforeFrame = new Promise(resolve => {
         document.addEventListener('input', () => requestAnimationFrame(() => {
-          resolve(document.querySelector('#live-question').shadowRoot
-            .querySelector('.lf-compose-submit').hasAttribute('data-lf-empty'));
+          resolve(document.querySelector('#live-question .lf-compose-submit')
+            .hasAttribute('data-lf-empty'));
         }), {once: true});
       });
     }""")
@@ -1176,7 +1215,7 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     expect(page.locator("#rows-decision")).to_be_focused()
     scroll_settled(page)
     expect(
-        page.locator("#rows > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_text(["1", "2"])
     # Put the second row's badge one pixel into the panel row's band. The first stays a
     # row above it, so a placement pass that reserves the legend keeps one and removes
@@ -1184,9 +1223,8 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     # fixture to today's spacing.
     page.evaluate(
         """() => {
-          const badges = [...document.querySelectorAll('#rows > lf-option')]
-            .map((option) => option.shadowRoot.querySelector(
-              '.lf-key-badge[data-lf-binding-badge]'))
+          const badges = [...document.querySelectorAll('#rows lf-option')]
+            .map((option) => option.querySelector('.lf-key-badge[data-lf-binding-badge]'))
             .filter(Boolean);
           const last = badges[badges.length - 1].getBoundingClientRect();
           const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
@@ -1195,7 +1233,7 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
     )
     scroll_settled(page)
     expect(
-        page.locator("#rows > lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#rows lf-option .lf-key-badge[data-lf-binding-badge]")
     ).to_have_count(1)
     geometry = page.evaluate(
         """() => {
@@ -1205,12 +1243,10 @@ def test_obligation_binding_badges_do_not_cover_their_key_line(browser, serve):
           };
           return {
             line: read(document.querySelector('.lf-fp-row')),
-            // The page's badges, and those the groups and options draw in their roots.
-            chips: [document, ...[...document.querySelectorAll('lf-options, lf-option')]
-              .map((host) => host.shadowRoot)]
-              .flatMap((root) => [...root.querySelectorAll(
+            // The page's badges, the groups' and options' among them.
+            chips: [...document.querySelectorAll(
                 '.lf-command-binding-badges .lf-command-binding-badge, [data-lf-binding-badge]'
-              )])
+              )]
               .filter(node => node.checkVisibility({visibilityProperty: true})).map(read),
           };
         }"""

@@ -204,7 +204,7 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
     assert {
         item["input"]: (item["state"], item["reason"]) for item in work.workflows
     } == {
-        asked["id"]: ("blocked", "stopped"),
+        asked["id"]: ("stalled", "stopped"),
         again["id"]: ("running", None),
     }
 

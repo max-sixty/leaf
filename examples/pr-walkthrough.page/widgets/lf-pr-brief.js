@@ -12,7 +12,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
 import { loadMarkdown, markdownReady, renderMarkdown } from "/runtime/lib/markdown.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
@@ -58,10 +57,11 @@ const TONES = new Map([
 // dressing, and leaves with the root.
 const Present = Mount.makeStream(
   "PresentPrBrief",
-  { args: { host: SameNode, value: Value, drawable: Schema.Boolean } },
-  (/** @type {HTMLElement} */ node, { host }, changes) =>
+  { args: { value: Value, drawable: Schema.Boolean } },
+  (/** @type {HTMLElement} */ node, _args, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
+        const host = /** @type {HTMLElement} */ (node.closest("lf-pr-brief"));
         /** @type {PromiseWithResolvers<void> | undefined} */
         let pending;
         yield* Effect.addFinalizer(() => Effect.sync(() => pending?.resolve()));
@@ -99,7 +99,6 @@ const PrBrief = Html.component({
   name: "PrBrief",
   props: Schema.Struct({
     ...widgetProps,
-    host: SameNode,
     value: Schema.optional(Value),
   }),
   model: Schema.Struct({ ready: Schema.Boolean, failedFor: Value }),
@@ -117,7 +116,7 @@ const PrBrief = Html.component({
     const drawable = !value || model.ready || model.failedFor === value;
     const drawing = h.div
       .style({ display: "contents" })
-      .onMount(Present({ host: h.props.host, value, drawable }));
+      .onMount(Present({ value, drawable }));
     if (!value)
       return drawing.children(
         h.p
@@ -198,7 +197,4 @@ const PrBrief = Html.component({
   },
 });
 
-defineWidget("lf-pr-brief", PrBrief, {
-  properties: ["value"],
-  inputs: (host) => ({ host }),
-});
+defineWidget("lf-pr-brief", PrBrief, { properties: ["value"] });

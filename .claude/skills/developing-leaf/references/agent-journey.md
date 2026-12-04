@@ -26,7 +26,7 @@ touches:
   `hook_transport.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
   `mcp_config.json`, or what a `leaf` command needs from outside its page directory.
 
-For the website, `tests/AGENTS.md`, "Run what the change needs", says which delivery
+For the website, `tests/AGENTS.md`, "Selecting checks", says which delivery
 checks CI runs, and `worker/README.md`, "Local development", how to reproduce a Worker
 or container failure. Only the `publish-site` workflow's journey against the deployed
 release reads production.

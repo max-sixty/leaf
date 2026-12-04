@@ -9,7 +9,7 @@
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
 
-   Row walking, On tab turning, Versions column switching, menu-search keys, and
+   Row walking, On tab turning, Versions column switching, list-search keys, and
    comment-field Escape live declaratively in `FloatingPanelView` (`panel-view.ts`). */
 import { afterScript } from "../base/rendering.js";
 import { landingNode, type Arrival } from "../dom/arrival-plan.js";
@@ -167,6 +167,7 @@ export interface PanelKeyboardControllerOptions {
   getOpenItem: () => string | null;
   getQuery: () => string;
   clearQuery: () => void;
+  threadsSearching: () => boolean;
   getQueueTab: () => "you" | "agent";
   open: (route: PanelRoute) => unknown;
   openOnList: (tab: "you" | "agent") => void;
@@ -190,6 +191,7 @@ export function createPanelKeyboardController({
   getOpenItem,
   getQuery,
   clearQuery,
+  threadsSearching,
   getQueueTab,
   open,
   openOnList,
@@ -217,19 +219,18 @@ export function createPanelKeyboardController({
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
   // the user from the panel back onto the page.
   pageRung("floating panel", () => {
+    const trail = getTrail();
+    const top = trail.at(-1);
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    if (focused(readAtom)?.matches(".lf-fp-search"))
+    if (
+      focused(readAtom)?.matches(".lf-fp-search") ||
+      (top?.view === "threads" && threadsSearching()) ||
+      (top?.view === "menu" && getQuery())
+    )
       return getQuery()
-        ? {
-            root: host,
-            title: "clear search",
-            out: () => {
-              clearQuery();
-              refit();
-            },
-          }
+        ? { root: host, title: "clear search", out: clearQuery }
         : menuSearching()
           ? {
               root: host,
@@ -244,8 +245,6 @@ export function createPanelKeyboardController({
               title: "close search",
               out: closeThreadSearch,
             };
-    const trail = getTrail();
-    const top = trail.at(-1);
     if (!top) return null;
     if (trail.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };

@@ -1,20 +1,21 @@
 /* Compiled from presence.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { computed } from "/vendor/signals-core.js";
-import {                createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom, mirrorAtom } from "../base/state-atom.js";
 
 
 
 let clockSkew = 0;
 let calibrated = false;
+// The skew atom readers last recomputed against.
+let notifiedSkew = 0;
 // A reactive dependency for the shared clock's temporal readings.
 const pulse = createStateAtom(0);
-// Bumped when server time first arrives or skew changes, so early `Clock` readers see
-// server-calibrated time without adding extra ticks to legacy `pulse` readers.
+// Bumped when server time first arrives or the skew moves a second, so atom readers of the clock
+// see server-calibrated time without adding extra ticks to legacy `pulse` readers.
 const calibration = createStateAtom(0);
-export const clockPulseAtom = pulse.atom;
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned                = null;
@@ -32,6 +33,9 @@ const clockAtom                    = Atom.make((get) => {
   get(calibration.atom);
   return wallNow();
 });
+// What an atom reading of the clock depends on: each tick, and each calibration, since
+// a reading made before the server's time arrived answers against the wrong clock.
+export const clockPulseAtom = clockAtom;
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
@@ -41,7 +45,10 @@ export const Clock                                 = UiAtom.share(clockAtom, {
 });
 // `read` again at the moment `at`, as a standing preview reads its target again with the
 // clock it first read (annotations/preview.js), so a presentation whose only change is the clock
-// changes nothing it says: every clock reading inside answers for `at`.
+// changes nothing it says: every clock reading inside answers for `at`, a reader's that
+// takes `get` included, which reads the words for `at` and follows the clock as a reading
+// made now does (`agoWith`). Every atom samples the clock unpinned, so an atom
+// built inside follows the clock once the pin is gone.
 export function atClock   (at        , read         )    {
   const was = pinned;
   pinned = at;
@@ -56,15 +63,16 @@ export function atClock   (at        , read         )    {
 // and the browser's own clock is the one reading that can disagree with the rest.
 export const saidNow = () => new Date(serverNow()).toISOString();
 
-// A clock reading is a displayed value or a temporal predicate, not raw wall time. It is
-// recorded in the collection of whatever paint reads it, beside the parts of the
-// publication that paint read, so a watcher or a region follows the
-// time it shows by the rule it follows those by, and the shared tick wakes only the
-// paints whose answers changed. The callback receives the calibrated server-now
-// milliseconds used by the comparison.
+// A clock reading is a displayed value or a temporal predicate, not raw wall time. A
+// Preact reader records it beside the parts of the publication it read, so it follows
+// the time it shows by the rule it follows those by, and the shared tick or a
+// calibration wakes only the readers whose answers changed; a reader that takes `get`
+// reads an atom of the words instead (`agoWith`, `Said`). The callback receives the
+// calibrated server-now milliseconds used by the comparison.
 export const clockValue =    (read                    ) =>
   computed(() => {
     pulse.read();
+    calibration.read();
     return read(serverNow());
   }).value;
 
@@ -88,8 +96,13 @@ export const observeServerNow = (
   const next = parsed - Date.now();
   const first = !calibrated;
   calibrated = true;
-  if (first || next !== clockSkew) {
-    clockSkew = next;
+  // Every reading carries the server's time to the millisecond, so the measured skew
+  // jitters with each one. No reading shows a time finer than a second, so atom readers
+  // recompute only once the skew is a whole second from the one they last read;
+  // `saidNow` still uses the exact skew.
+  clockSkew = next;
+  if (first || Math.abs(next - notifiedSkew) >= 1000) {
+    notifiedSkew = next;
     try {
       calibration.set(calibration.peek() + 1);
     } catch (error) {
@@ -113,14 +126,38 @@ const age = (ts                           , compact         ) =>
   clockValue((now) => formatAge(ts, now, compact));
 export const ago = (ts                           ) => age(ts, false);
 export const shortAgo = (ts                           ) => age(ts, true);
-export const agoWith = (get          , ts                           ) => {
-  get(clockPulseAtom);
-  return formatAge(ts, serverNow(), false);
+// What a reader that takes `get` reads of a moment's words: the atom of them, which
+// follows the clock, or, in a reading made at a moment already past (`atClock`), the
+// words for that moment, computed as the atom computes them, while it follows the atom
+// as a reading made now would.
+const wordsWith =    (get          , atom              , words                    ) => {
+  const now = get(atom);
+  return pinned === null ? now : words(pinned);
 };
-export const shortAgoWith = (get          , ts                           ) => {
-  get(clockPulseAtom);
-  return formatAge(ts, serverNow(), true);
-};
+// Each age a reader that takes `get` reads, one atom for each moment and wording, so it
+// follows the clock only as far as the words it shows: a tick that leaves them as they
+// were wakes none. A Preact reader handed one (base/state-atom.js, `mirrored`) reads the
+// same words through `clockValue`.
+const ageAtoms = Atom.family((key                                ) => {
+  const compact = key.startsWith("short");
+  const ts = key.slice(key.indexOf(" ") + 1);
+  const atom = Atom.make((get) => {
+    get(clockPulseAtom);
+    return formatAge(ts, wallNow(), compact);
+  });
+  mirrorAtom(atom, () => age(ts, compact));
+  return atom;
+});
+const ageWith = (get          , ts                           , compact         ) =>
+  ts
+    ? wordsWith(get, ageAtoms(`${compact ? "short" : "ago"} ${ts}`), (now) =>
+        formatAge(ts, now, compact),
+      )
+    : "";
+export const agoWith = (get          , ts                           ) =>
+  ageWith(get, ts, false);
+export const shortAgoWith = (get          , ts                           ) =>
+  ageWith(get, ts, true);
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
 const elapsed = (then        , now        )                                   => {
@@ -172,29 +209,58 @@ const dayOf = (at      ) =>
 // now"), and an age past the hour rounds to hours or days, so replies hours apart
 // both read "1d ago" a day later. Each time names its own day, so one read alone, as
 // below the first message scrolled away, is never taken for today's.
-export function saidAt(
-  ts                           ,
-)                                       {
-  const at = new Date(ts ?? NaN);
-  if (Number.isNaN(at.getTime())) return null;
-  const recent = clockValue((now) => {
-    const span = elapsed(at.getTime(), now);
-    return !span || span[1] === "m" ? ageWords(span, false) : "";
+const recentWords = (at      , now        ) => {
+  const span = elapsed(at.getTime(), now);
+  return !span || span[1] === "m" ? ageWords(span, false) : "";
+};
+// `today` is the reader's day, as `dayOf` counts it.
+const dayWords = (at      , today        ) => {
+  if (dayOf(at) === today) return "";
+  if (dayOf(at) === today - 1) return "Yesterday";
+  const thisYear = at.getFullYear() === new Date(today * 86400000).getUTCFullYear();
+  return at.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    ...(thisYear ? {} : { year: "numeric" }),
   });
-  if (recent) return { day: "", time: recent };
-  const day = clockValue((now) => {
-    const today = dayOf(new Date(now));
-    if (dayOf(at) === today) return "";
-    if (dayOf(at) === today - 1) return "Yesterday";
-    const thisYear = at.getFullYear() === new Date(now).getFullYear();
-    return at.toLocaleDateString(undefined, {
-      day: "numeric",
-      month: "short",
-      ...(thisYear ? {} : { year: "numeric" }),
-    });
-  });
-  return { day, time: timeOfDay(at) };
-}
+};
+
+const saidWords = (at      , now        )       => {
+  const recent = recentWords(at, now);
+  return recent
+    ? { day: "", time: recent }
+    : { day: dayWords(at, dayOf(new Date(now))), time: timeOfDay(at) };
+};
+// The reader's day, which a tick moves once a day.
+const todayAtom = Atom.make((get) => {
+  get(clockPulseAtom);
+  return dayOf(new Date(wallNow()));
+});
+// Whether a timestamp names a moment, which is what a message says when it was said by.
+export const namesMoment = (ts                           )               =>
+  Boolean(ts) && !Number.isNaN(new Date(ts ?? "").getTime());
+// When each moment was said, as `agoWith`'s atoms keep an age: one atom for each moment
+// `namesMoment` accepts. Within the hour its words follow the tick; past it, only the
+// day and a calibration, which can put the moment back within the hour, so a tick moves
+// the atoms of recent messages alone. A drawn message reads its own
+// (records/thread/transcript.js, `SaidTime`), so a tick redraws the time of each message
+// whose words it changes, and nothing else.
+export const Said = UiAtom.family(
+  Atom.family((ts        ) => {
+    const at = new Date(ts);
+    return Atom.make((get)       => {
+      get(calibration.atom);
+      const now = wallNow();
+      if (recentWords(at, now)) get(clockPulseAtom);
+      else get(todayAtom);
+      return saidWords(at, now);
+    }).pipe(Atom.withEquality      ((a, b) => a.day === b.day && a.time === b.time));
+  }),
+  {
+    name: "Said",
+    schema: Schema.Struct({ day: Schema.String, time: Schema.String }),
+  },
+);
 // What an age or a time previews (annotations/preview.js): the clock time, day and zone of the
 // instant its element holds, a `<time>` or an `lf-age`, so every one the page draws
 // declares one function and holds its instant once, in `datetime`, where the platform

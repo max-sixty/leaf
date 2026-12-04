@@ -72,12 +72,13 @@ def replay(prompt: str, options: dict, context: dict) -> dict:
     return replayed | ({"error": "; ".join(errors)} if errors else {})
 
 
-def judgment(name: str, evidence: Path) -> dict:
+def judgment(name: str, evidence: Path, *, model: str | None = None) -> dict:
     """The assertion making the named judgment, with its evidence under EVIDENCE."""
+    config = {"evidence": str(evidence)} | ({"model": model} if model else {})
     return {
         "type": "python",
         "value": f"file://{Path(__file__)}:{name}",
-        "config": {"evidence": str(evidence)},
+        "config": config,
         "metric": name,
     }
 
@@ -106,10 +107,14 @@ def comparison_pages(samples: dict[str, dict], comparison: dict) -> dict:
 
 def comparison_handovers(samples: dict[str, dict], comparison: dict) -> dict:
     """Actual inputs by final page, retaining missing decision evidence as unknown."""
+    if (
+        comparison["decision_task"] is None
+        or "_before_decision" not in comparison["phases"]
+    ):
+        return {}
     return {
         label: sample["diagnostics"].get("decision")
         for label, sample in samples.items()
-        if comparison["decision_task"] is not None
     }
 
 
@@ -199,6 +204,7 @@ def pair(output, context: dict) -> dict:
             DEFINITION["pair"]["output_schema"],
             evidence(Path(context["config"]["evidence"]), "pair"),
             handovers=comparison_handovers(samples, comparison),
+            model=context["config"].get("model"),
         ),
         lambda verdict: (
             f"{verdict['status']}: "
@@ -225,6 +231,7 @@ def discovery(output, context: dict) -> dict:
             DEFINITION["discovery"]["output_schema"],
             evidence(Path(context["config"]["evidence"]), "discovery"),
             handovers=comparison_handovers({"page": sample}, comparison),
+            model=context["config"].get("model"),
         ),
         lambda found: (
             f"{found['status']}: {len(found['observations'])} "

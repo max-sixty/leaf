@@ -715,28 +715,21 @@ test("region readiness observes completion and same-publication replacement with
   const other = coordinator.attach("data");
   const painting = first.present();
   other.present();
-  const seen = [];
-  const stop = coordinator.subscribe(() => {
-    seen.push(coordinator.currentRegionsPresented(["widget"]));
-  });
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
   coordinator.seal(publication);
   painting.resolve();
   await painting.ready;
   assert.equal(coordinator.currentRegionsPresented(["widget"]), true);
   assert.equal(coordinator.currentPresented(), false);
-  assert.equal(seen.at(-1), true);
 
   const replacement = coordinator.attach("widget");
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
-  assert.equal(seen.at(-1), false);
   const replacementPaint = replacement.present();
   first.disconnect();
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
   replacementPaint.resolve();
   await replacementPaint.ready;
   assert.equal(coordinator.currentRegionsPresented(["widget"]), true);
-  assert.equal(seen.at(-1), true);
 
   replacement.present();
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
@@ -744,13 +737,38 @@ test("region readiness observes completion and same-publication replacement with
   assert.equal(coordinator.currentRegionsPresented(["widget"]), false);
   await Promise.resolve();
   assert.equal(coordinator.currentRegionsPresented(["widget"]), true);
-  assert.equal(seen.at(-1), true);
-  const observations = seen.length;
-  stop();
   other.disconnect();
-  await Promise.resolve();
-  assert.equal(seen.length, observations);
 });
+
+// A subscriber that reads the page once it is presented, as the annotation preview does
+// (annotations/preview.js, `mountPreviews`), reads it once per pass: as the publication
+// is sealed and every region claimed in it has painted, a region a renderer attached
+// and resolves after its own commit included, so it never reads the page as it stood
+// before a paint. A region the task that sealed claims after the seal joins that pass.
+for (const claimed of ["before the seal", "after the seal"])
+  test(`a pass's subscriber hears it once, after a region claimed ${claimed} has painted`, async () => {
+    const { coordinator } = setup();
+    coordinator.seal(coordinator.begin());
+    const heard = [];
+    const stop = coordinator.subscribe(() =>
+      heard.push(coordinator.currentPresented()),
+    );
+    await Promise.resolve();
+    heard.length = 0;
+    const next = coordinator.begin();
+    const claim = () => coordinator.attach("page:root").present();
+    const committing = claimed === "before the seal" ? claim() : null;
+    coordinator.seal(next);
+    const root = committing ?? claim();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.deepEqual(heard, [], "the page root has not committed");
+    root.resolve();
+    await root.ready;
+    await Promise.resolve();
+    stop();
+    assert.deepEqual(heard, [true]);
+  });
 
 test("a failing completion observer cannot fail or starve renderer completion", async () => {
   const { coordinator, failures } = setup();
@@ -1082,15 +1100,16 @@ test("a departure cannot briefly complete an unfinished publication", async () =
   readings.length = 0;
 
   // Completion runs first in the microtask queue, before retirement removes the
-  // departed region. A replacement can still take its seat until retirement runs.
+  // departed region. A replacement can still take its seat until retirement runs, so
+  // the departure stays owed until then.
   remaining.resolve();
   leaving.disconnect();
+  assert.deepEqual(coordinator.read().pending, ["leaving", "remaining"]);
   await remaining.ready;
+  await Promise.resolve();
   stop();
 
-  assert.deepEqual(readings[0].pending, ["leaving"]);
-  assert.equal(readings[0].sealed && readings[0].pending.length === 0, false);
-  assert.deepEqual(coordinator.read().pending, []);
+  assert.deepEqual(readings, [{ sealed: true, pending: [] }]);
   assert.equal(coordinator.currentPresented(), true);
 });
 

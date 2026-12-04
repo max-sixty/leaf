@@ -359,7 +359,7 @@ def test_sending_a_comment_restyles_only_the_rows_it_changes(browser, serve):
     """Send removes the comment's row from the margin and inserts its thread's row. The
     rows are siblings, and once Chromium has evaluated an `:nth-child()` selector for a
     parent's children, it restyles all of them whenever one is inserted or removed
-    (reading.css, the frame edges), so Send would restyle every row on the page. Counted
+    (prose-face.css, the frame edges), so Send would restyle every row on the page. Counted
     in the browser's own restyled elements, a page of six times the sections restyles no
     more."""
 
@@ -380,7 +380,7 @@ def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
     marks every ancestor of where it lands, the column's `main` and its article
     included. Restyling one of those ancestors must not restyle everything under it.
     Two rules make it do so, each restyling the whole page as focus returns: a rule
-    keyed on the focus mark whose last compound names no type (reading.css, the sticky
+    keyed on the focus mark whose last compound names no type (prose-face.css, the sticky
     row names), and the column's room, a length less a percentage, registered as a
     `<length-percentage>` (layouts.css). Counted in the browser's own restyled
     elements, a page of six times the sections restyles no more."""
@@ -397,7 +397,7 @@ def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
             rendered(page)
 
         counts = restyle_counts(page, resolve_and_return)
-        expect(page.locator("#o1-1")).to_be_focused()
+        expect(page.locator("#o1-1 .lf-pick")).to_be_focused()
         expect(page.locator("main")).to_have_attribute("data-lf-focus-within", "")
         page.close()
         return counts

@@ -420,7 +420,7 @@ RING_CASES = (
         (),
         {
             "current-proposed-comparison": (
-                ("#comparison-policy > lf-option .lf-pick", FLOOR_RING),
+                ("#comparison-policy lf-option .lf-pick", FLOOR_RING),
             )
         },
     ),
@@ -1091,7 +1091,7 @@ def test_leaves_keep_focus_through_reordering_and_stay_in_the_list_on_removal(
         "focusedLeaf === document.activeElement && focusedLeaf.isConnected"
     )
 
-    declare(other_dir, "idle")
+    declare(other_dir, "closed")
     expect(rows).to_have_count(2)
     expect(rows.nth(1).locator(".lf-fp-label")).to_have_text("Middle leaf")
     assert page.locator(LEAVES).evaluate(

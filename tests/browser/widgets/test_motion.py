@@ -204,7 +204,7 @@ window.firstPlay = {};
 customElements.whenDefined('lf-motion').then(() => requestAnimationFrame(() => {
   for (const study of document.querySelectorAll('lf-motion'))
     window.firstPlay[study.id] =
-      study.shadowRoot.querySelector('.lf-motion-play').getAttribute('aria-disabled');
+      study.querySelector('.lf-motion-play').getAttribute('aria-disabled');
 }));
 """
 
@@ -263,8 +263,8 @@ def revised_study(added=""):
 def test_a_revision_inside_a_study_keeps_the_paragraph_read_where_it_stood(
     request, serve, engine
 ):
-    """A study draws its transport in its shadow root and reads none of the authored
-    previews (`lfPatch`), so a revision adding paragraphs above the one the reader
+    """A study draws its transport above the authored previews and reads none of
+    them (`lfPatch`), so a revision adding paragraphs above the one the reader
     reads inside it edits the study in place: the paragraph stays the node the browser's
     scroll anchoring holds, and stands where it stood. Replaced whole, the study took
     that node away."""
@@ -281,7 +281,7 @@ def test_a_revision_inside_a_study_keeps_the_paragraph_read_where_it_stood(
     scroll_settled(page)
     before = read.evaluate("el => el.getBoundingClientRect().top")
     # The revision adds its paragraphs after this one, above the window.
-    intro = page.locator("#study > p").first
+    intro = page.locator("#study p").first
     assert intro.evaluate("el => el.getBoundingClientRect().bottom") < 0
     added = "".join(f"<p>Context {n} the revision adds.</p>" for n in range(5))
     stamp_page(serve.page_dir, revised_study(added), "add context to the study")

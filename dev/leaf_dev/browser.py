@@ -9,6 +9,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cache
@@ -378,6 +379,31 @@ def chromium_metrics(page: Page, *, ticks: bool = False):
         session.detach()
 
 
+def render_passes(page: Page, act: Callable[[], object]) -> list[tuple[str, int]]:
+    """Each style and layout pass Chromium ran while `act` ran, in order, as its trace
+    records them: `("style", n)` for a style pass (`UpdateLayoutTree`) that computed
+    the styles of n elements, and `("layout", n)` for a layout pass (`Layout`) that laid
+    out n boxes because something had changed them (`dirtyObjects`). A slow host
+    scarcely changes a count, so it bounds what a change reaches rather than how long
+    it takes. The trace records every tab, so the page is the only one working while
+    `act` runs."""
+    browser = page.context.browser
+    assert browser is not None
+    browser.start_tracing(page=page, categories=["devtools.timeline"])
+    try:
+        act()
+    finally:
+        trace = json.loads(browser.stop_tracing())["traceEvents"]
+    return [
+        ("style", event["args"].get("elementCount", 0))
+        if event["name"] == "UpdateLayoutTree"
+        else ("layout", event["args"]["beginData"]["dirtyObjects"])
+        for event in trace
+        if event["name"] == "UpdateLayoutTree"
+        or (event["name"] == "Layout" and "beginData" in event["args"])
+    ]
+
+
 def slow_cpu(page: Page, rate: float) -> None:
     """Run Chromium's CPU for `page` `rate` times slower, through CDP, as on a slower
     machine than this one. Set before the page navigates, the throttle holds through
@@ -455,15 +481,19 @@ POINTER = """for (const type of ["pointermove", "pointerdown", "pointerup", "dra
 # its hover after the hover moves on, with every ancestor of its hovered element:
 # Chromium can leave the floating panel's closed view hovered, from `.lf-chrome`
 # down to `.lf-fp-stage`, through every later move. So the hover is read at the end
-# of each hovered chain, and a chain that ends in an element not drawn is stale.
+# of each hovered chain: it has caught up once the element under the pointer ends
+# one, which a stale chain's hidden end never is. That element needn't have a box of
+# its own, since text standing directly in a `display: contents` element, as in a
+# widget's `authored` outlet, hit-tests as that element.
 HOVER_CAUGHT_UP = """() => {
   const at = globalThis.__lfPointer;
   if (!at || at.buttons) return true;
   const hovered = [...document.querySelectorAll(":hover")];
-  const ends = hovered
-    .filter((node, i) => !hovered[i + 1] || !node.contains(hovered[i + 1]))
-    .filter((node) => node.checkVisibility());
-  if (ends.some((node) => node instanceof HTMLIFrameElement)) return true;
+  const ends = hovered.filter(
+    (node, i) => !hovered[i + 1] || !node.contains(hovered[i + 1]),
+  );
+  if (ends.some((node) => node instanceof HTMLIFrameElement && node.checkVisibility()))
+    return true;
   const under = document.elementFromPoint(at.x, at.y);
   // A hovered label also hovers the control it labels, which is no hover still to move.
   return !under || ends.some((node) => under === node || under.control === node);

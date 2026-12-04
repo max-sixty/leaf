@@ -46,10 +46,11 @@
  * flight, while a conflict holds it, or while a failure holds it with a draft or a
  * save whose answer was lost, stays owed until a later read or save covers it; a
  * clean file whose last request failed, as before the page bound it, reads again.
- * Ordinary writes have no status transition. A write pending for one second earns a
- * quiet word in the header's fixed status slot until the newest buffer is
- * acknowledged. A failure and a conflict stand in that same slot, so the editor's top
- * and height measure the same in every state (`browser/AGENTS.md`, "The page holds still under the user's aim"). A
+ * At rest, a writable editor shows a quiet "Auto-saves" cue in the header's fixed
+ * status slot once its file is loaded, and ordinary fast writes make no status
+ * transition. A write pending for one second shows "Saving changes…" in that same slot
+ * until the newest buffer is acknowledged. A failure and a conflict stand in that same
+ * slot, so the editor's top and height measure the same in every state (`browser/AGENTS.md`, "The page holds still under the user's aim"). A
  * failure reads "Not saved" beside Retry, a symbol, with the error as the status's
  * tooltip and Retry's description. A conflict reads "Changed on disk", an inline press
  * in the warning's tone, opening a small menu of its choices: Compare, Save draft, Use
@@ -118,8 +119,7 @@ import {
   offerAttributes,
   pressAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
@@ -177,7 +177,7 @@ type Snapshot = typeof Snapshot.Type;
 type Request = typeof Request.Type;
 type ReturnFrom = typeof ReturnFrom.Type;
 const Props = Schema.Struct({
-  host: strictRef(isHTML),
+  id: Schema.String,
   bindings: Schema.NonEmptyArray(Schema.String),
   labels: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   writable: Schema.Boolean,
@@ -355,11 +355,16 @@ export const WaitForFile = Command.make(
   (args) => Effect.as(Effect.sleep(SECOND), Msg.Waited(args)),
 );
 
-// Read focus in the file Command's reply, before its message can hide the control.
-const focusOnStatus = (host: HTMLElement, from: ReturnFrom) =>
-  from !== null &&
-  (host.shadowRoot?.activeElement?.classList.contains(`lf-file-editor-${from}`) ??
-    false);
+// Whether focus stands on the editor's `from` control, read in the file Command's
+// reply, before its message can hide the control. The editor is the one its id names.
+const focusOnStatus = (id: string, from: ReturnFrom) => {
+  if (from === null) return false;
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  return Boolean(
+    at?.matches(`.lf-file-editor-${from}`) && at.closest("lf-file-editor")?.id === id,
+  );
+};
 
 const failed = (binding: string, returnFocus: () => boolean) => (error: Error) =>
   Msg.RequestFailed({
@@ -435,7 +440,7 @@ function begin(
     returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
-  const returnFocus = () => focusOnStatus(props.host, returnFrom);
+  const returnFocus = () => focusOnStatus(props.id, returnFrom);
   const commands: FileCommand[] =
     saving && against
       ? [saveFile(binding, against.revision, file.text, returnFocus)]
@@ -912,7 +917,6 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      host: Props.fields.host,
       labels: Props.fields.labels,
       closed: Model.fields.closed,
       binding: Schema.String,
@@ -928,7 +932,7 @@ const BindEditor = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const host = node.closest<HTMLElement>("lf-file-editor")!;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const kept = new Map<string, KeptFile>();
         let current = args;
@@ -1071,7 +1075,10 @@ const MENU_CHOICES = [
 
 function draw(h: Html.H<Msg>, model: Model, props: Props) {
   const { open, menuOpen, choice } = model;
-  const { host, labels, writable } = props;
+  const { id, labels, writable } = props;
+  // The ids its controls name the menu and the comparison by, one pair per editor.
+  const choicesId = `${id}--choices`;
+  const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;
   const busy = open.request !== null && writable;
   const name = label(props, open);
@@ -1084,12 +1091,20 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
         : "Unavailable"
       : open.slow
         ? "Saving changes…"
-        : "";
+        : writable && base
+          ? "Auto-saves"
+          : "";
+  // The file's name, its lines and the comparison are words a comment can quote
+  // (`data-lf-said`); the status and the menu are controls.
   return h.div
     .class(`lf-file-editor-view lf-ui${comparing ? " lf-file-editor-split" : ""}`)
     .children(
       h.div.class("lf-file-editor-head").children(
-        h.span.class("lf-file-editor-name").attr("data-lf-scroll", "").children(name),
+        h.span
+          .class("lf-file-editor-name")
+          .attr("data-lf-scroll", "")
+          .attr("data-lf-said", "")
+          .children(name),
         h.span
           .ref(Status)
           .attrs(offerAttributes("span", "lf-file-editor-status"))
@@ -1110,7 +1125,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
               .attr("data-lf-tone", "warn")
               .attr("hidden", latest ? undefined : "")
               .attr("aria-description", failure?.message)
-              .attr("popovertarget", "lf-file-editor-choices")
+              .attr("popovertarget", choicesId)
               .attr("aria-haspopup", "menu")
               // Leaf's native layer stack updates this attribute with the popover.
               .attr("aria-expanded", "false")
@@ -1124,7 +1139,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       h.div
         .attrs(offerAttributes("div", "lf-file-editor-choices lf-popover"))
         .ref(MenuRef)
-        .attr("id", "lf-file-editor-choices")
+        .attr("id", choicesId)
         .attr("popover", "auto")
         .attr("role", "menu")
         .attr("aria-label", "The file changed on disk")
@@ -1176,36 +1191,36 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                 "aria-checked",
                 index === 0 ? (comparing ? "true" : "false") : undefined,
               )
-              .attr(
-                "aria-controls",
-                index === 0 ? "lf-file-editor-compared" : undefined,
-              )
+              .attr("aria-controls", index === 0 ? comparedId : undefined)
               .attr("aria-disabled", index && busy ? "true" : undefined)
               .on("focus", Msg.ChoiceFocused({ index }))
               .on("click", message)
               .children(label),
           ),
         ),
-      h.div.class("lf-file-editor-edit").onMount(
-        BindEditor({
-          host,
-          binding: open.binding,
-          name,
-          labels,
-          closed: model.closed,
-          adoptions: model.adoptions,
-          readOnly: !base || !writable,
-          placeholder: base
-            ? ""
-            : (failure?.message ?? (open.loading ? "Loading file…" : "")),
-          jump: model.opening ? null : model.jump,
-          ready: base !== null,
-          returned: model.returned,
-        }),
-      ),
+      h.div
+        .class("lf-file-editor-edit")
+        .attr("data-lf-said", "")
+        .onMount(
+          BindEditor({
+            binding: open.binding,
+            name,
+            labels,
+            closed: model.closed,
+            adoptions: model.adoptions,
+            readOnly: !base || !writable,
+            placeholder: base
+              ? ""
+              : (failure?.message ?? (open.loading ? "Loading file…" : "")),
+            jump: model.opening ? null : model.jump,
+            ready: base !== null,
+            returned: model.returned,
+          }),
+        ),
       h.div
         .class("lf-file-editor-compared")
-        .attr("id", "lf-file-editor-compared")
+        .attr("data-lf-said", "")
+        .attr("id", comparedId)
         .attr("hidden", comparing ? undefined : "")
         .children(
           h.p
@@ -1228,7 +1243,6 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
 }
 
 defineWidget("lf-file-editor", FileEditor, {
-  shadow: true,
   members: { files: {}, text: {}, drafts: { kept: true } },
   inputs: (host, { get }) => {
     const [first, ...rest] = new Set(
@@ -1238,7 +1252,7 @@ defineWidget("lf-file-editor", FileEditor, {
     const bindings: Props["bindings"] = [first, ...rest];
     const writable = boundFile(get, first).writable;
     return {
-      host,
+      id: host.id,
       bindings,
       writable,
       labels: Object.fromEntries(

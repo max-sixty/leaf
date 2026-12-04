@@ -10,6 +10,7 @@ from render_cases_interaction import (
     SETTLED_OBLIGATION_PAGE,
     live_url,
 )
+from render_cases_layout import token_colour
 from render_cases_navigation import (
     _publish,
     composer_quote,
@@ -58,6 +59,15 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
     expect(page.locator("#transport .lf-settled-diff")).to_have_text("Δ1")
     expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("Δ1")
     expect(page.locator('[aria-controls="notes"] .lf-tabdiff')).to_have_text("")
+    # Version-diff counts wear neutral chip ink/ground, never the user's green.
+    chip_bg = token_colour(page, "--lf-chip")
+    chip_ink = token_colour(page, "--lf-ink-2")
+    for chip in (
+        page.locator("#transport .lf-settled-diff"),
+        page.locator('[aria-controls="decision"] .lf-tabdiff'),
+    ):
+        expect(chip).to_have_css("background-color", chip_bg)
+        expect(chip).to_have_css("color", chip_ink)
 
     page.evaluate("""() => {
         window.detachedViews = document.getElementById('views');
@@ -66,8 +76,7 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
     compare_with(page, 1)
     # A group taken off the page closes its drawing, so it follows no comparison.
     assert not page.evaluate(
-        "() => window.detachedViews.querySelector('#transport').shadowRoot"
-        ".querySelector('.lf-settled-diff')"
+        "() => window.detachedViews.querySelector('#transport .lf-settled-diff')"
     ), "a detached comparison consumer kept its drawing"
     page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled")).to_have_count(1)
@@ -153,7 +162,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     # disclosure, without spending empty space while the decision is collapsed.
     source = SETTLED_PAGE.replace(
         "</head>",
-        "<style>#transport > lf-option {padding: 11px; min-height: 80px}</style></head>",
+        "<style>#transport lf-option {padding: 11px; min-height: 80px}</style></head>",
     )
     page = open_page(
         browser, serve(source, anchored=[("opt-strict", "arrives logged out")])
@@ -231,7 +240,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     page.locator("#lede").click()
     row.click()
     expect(page.locator("#opt-lax")).to_be_visible()
-    lede = page.locator("#opt-lax > strong")
+    lede = page.locator("#opt-lax strong")
     box = lede.bounding_box()
     y = box["y"] + box["height"] / 2
     select(page, (box["x"] + 2, y), (box["x"] + box["width"] - 2, y))
@@ -281,7 +290,7 @@ def test_a_settled_obligation_reconciles_added_options_into_its_disclosure(
     write(field, "Insulate the camera battery")
     group.get_by_role("button", name="Add and select option", exact=True).click()
     round_trip(page)
-    added = group.locator(":scope > lf-option[data-lf-added]")
+    added = group.locator("lf-option[data-lf-added]")
     added_id = added.get_attribute("id")
     expect(added).to_be_visible()
 
@@ -292,8 +301,8 @@ def test_a_settled_obligation_reconciles_added_options_into_its_disclosure(
     )
     row = group.locator(".lf-settled")
     expect(row).to_have_attribute("aria-expanded", "false")
-    expect(group.locator(":scope > lf-option:visible")).to_have_count(0)
-    expect(group.locator(":scope > lf-option")).to_have_count(4)
+    expect(group.locator("lf-option:visible")).to_have_count(0)
+    expect(group.locator("lf-option")).to_have_count(4)
     assert row.evaluate(
         "row => row.ariaControlsElements.map((option) => option.id)"
     ) == [
@@ -310,11 +319,11 @@ def test_a_settled_obligation_reconciles_added_options_into_its_disclosure(
 
     # The first undo takes back the pick; the option stays in the disclosure.
     undo(page)
-    expect(group.locator(":scope > lf-option[data-lf-added]")).to_have_count(1)
-    expect(group.locator(":scope > lf-option")).to_have_count(4)
+    expect(group.locator("lf-option[data-lf-added]")).to_have_count(1)
+    expect(group.locator("lf-option")).to_have_count(4)
     undo(page)
-    expect(group.locator(":scope > lf-option[data-lf-added]")).to_have_count(0)
-    expect(group.locator(":scope > lf-option")).to_have_count(3)
+    expect(group.locator("lf-option[data-lf-added]")).to_have_count(0)
+    expect(group.locator("lf-option")).to_have_count(3)
     assert row.evaluate(
         "row => row.ariaControlsElements.map((option) => option.id)"
     ) == [

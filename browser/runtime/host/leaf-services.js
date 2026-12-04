@@ -17,8 +17,6 @@ import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted,                         } from "./mounted.js";
 import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
-import { strictRef } from "../lib/effect-helpers.js";
-import { isElement } from "../lib/shadow-tree.js";
 
 /** What became of a recorded gesture. */
 const Delivery = Schema.Literals(["admitted", "refused", "unrecorded"]);
@@ -52,7 +50,7 @@ export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ obligation: Schema.String }),
-  Schema.Struct({ nextOnMeIn: strictRef(isElement) }),
+  Schema.Struct({ nextOnMeIn: Schema.String }),
   Schema.Struct({
     datum: Schema.String,
     reference: Schema.String,
@@ -343,9 +341,10 @@ export const leafServices =
         Effect.sync(() => {
           const application = mounted();
           if (!application) return;
-          if ("obligation" in to) void application.openObligation(to.obligation);
+          if ("obligation" in to)
+            void application.openObligation(to.obligation, { from: element });
           else if ("nextOnMeIn" in to)
-            void application.nextObligation({ within: to.nextOnMeIn });
+            void application.nextObligation({ within: to.nextOnMeIn, from: element });
           else
             application.navigateToDatum(element, to.reference, to.datum, {
               focus: to.focus ?? false,

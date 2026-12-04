@@ -109,26 +109,18 @@ const RenderDiff = Mount.makeStream(
     Stream.callback<RenderEvent>((queue) =>
       Effect.gen(function* () {
         let renderSeq = 0;
-        let drawnBefore: DataTextDocument | null | undefined;
+        // A seat's stamp carries one source (host/element-data.js, "Bound values"),
+        // so the diff names the text it draws as current, as lf-diff does.
         let drawnAfter: DataTextDocument | null | undefined;
         const reportDrawn = (
           element: Element | null,
-          nextBefore: DataTextDocument | null,
           nextAfter: DataTextDocument | null,
         ) => {
-          if (!element) return;
-          if (nextBefore !== drawnBefore) {
-            drawnBefore = nextBefore;
-            element.dispatchEvent(
-              new CustomEvent("drawn", { detail: { beforeText: nextBefore } }),
-            );
-          }
-          if (nextAfter !== drawnAfter) {
-            drawnAfter = nextAfter;
-            element.dispatchEvent(
-              new CustomEvent("drawn", { detail: { afterText: nextAfter } }),
-            );
-          }
+          if (!element || nextAfter === drawnAfter) return;
+          drawnAfter = nextAfter;
+          element.dispatchEvent(
+            new CustomEvent("drawn", { detail: { afterText: nextAfter } }),
+          );
         };
         const readFolds = () => [
           ...node.querySelectorAll<HTMLDetailsElement>(
@@ -164,7 +156,7 @@ const RenderDiff = Mount.makeStream(
                 if (element?.classList.contains("lf-rendered")) {
                   element.classList.remove("lf-rendered");
                 }
-                reportDrawn(element, null, null);
+                reportDrawn(element, null);
                 return;
               }
               const seq = ++renderSeq;
@@ -195,7 +187,7 @@ const RenderDiff = Mount.makeStream(
                 if (element && !element.classList.contains("lf-rendered")) {
                   element.classList.add("lf-rendered");
                 }
-                reportDrawn(element, beforeText, afterText);
+                reportDrawn(element, afterText);
                 Queue.offerUnsafe(queue, {
                   kind: "rendered",
                   changedBlocks: result.changedBlocks,
@@ -275,7 +267,7 @@ export const ProseDiff = Html.component({
       h.div
         .key("body")
         .ref(BodyRef)
-        .class("lf-prose-diff-body")
+        .class("lf-prose-diff-body lf-markdown-body")
         .onMount(
           RenderDiff({ beforeText, afterText }).pipe(
             Mount.map((event) =>

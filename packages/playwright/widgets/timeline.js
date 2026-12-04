@@ -33,7 +33,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { afterCommit, strictRef } from "/runtime/lib/effect-helpers.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { textWidth as measure } from "/runtime/lib/text-width.js";
@@ -270,7 +270,7 @@ export const measured = (
 // Labels -------------------------------------------------------------------------
 
 // What a mark says to a pointer resting on it or a finger holding it, as its preview
-// (`lfPreview`, module-previews.md): its name, then its time and what else the
+// (`lfPreview`, extending-leaf.md): its name, then its time and what else the
 // recording says of it. A time keeps its unit on its line. It is about the lane the mark
 // stands in, which the user reads along, so the preview keeps clear of the whole lane.
 // The lane's marks are thinner than the preview owner's hit tests are apart, so naming
@@ -793,16 +793,14 @@ export function Timeline     (h             , props               ) {
 
 // Gestures -------------------------------------------------------------------------
 
-const Itself = strictRef((_value         )                    => true);
-
 /** The timeline's Mount, on the box `Timeline` draws: it scrolls the track to the
- *  window's left time once each draw commits, measures the track, and says what the reader did. `host` is
- *  the element a scrub holds still (`lf-hold`). A quoted timeline takes no input. */
+ *  window's left time once each draw commits, measures the track, and says what the
+ *  reader did. A scrub holds the page still from that box (`lf-hold`). A quoted
+ *  timeline takes no input. */
 export const FollowTimeline = Mount.makeStream(
   "FollowTimeline",
   {
     args: {
-      host: Itself,
       duration: Schema.Number,
       zoom: Schema.Number,
       start: Schema.Number,
@@ -941,8 +939,7 @@ export const FollowTimeline = Mount.makeStream(
           scrubbing = event.pointerId;
           // The user holds the recording until the pointer lets go, so no revision or
           // undo replaces it under a scrub.
-          const host = args.host;
-          release = host instanceof Element ? hold(host) : null;
+          release = hold(node);
           // Each position the pointer reaches seeks once.
           let at = event.clientX;
           const seek = (x        ) =>

@@ -9,7 +9,6 @@ from interact_support import append_carried_log_record, element_declaration
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE
 from render_harness import (
-    BOARD_PAGE,
     CHROME_ROOT,
     PANEL,
     consume_browser_errors,
@@ -653,18 +652,45 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
                 )
 
 
+# A widget that draws in a shadow root of its own, its words shown through the root's slot.
+SHADOWED = (
+    "customElements.define('lf-test-shadowed', class extends HTMLElement {"
+    "connectedCallback() { if (!this.shadowRoot)"
+    " this.attachShadow({mode: 'open'}).append(document.createElement('slot')); }});"
+)
+
+
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):
-    """A widget that draws in a shadow root of its own, as a board's card does, can add a
-    control under its pin without changing its size, so no resize tells the margin. The
-    pin still moves off the control, which a press must reach."""
-    page = open_page(browser, serve(BOARD_PAGE, events=[_comment_on("card-heater")]))
+    """A widget that draws in a shadow root of its own can add a control under its pin
+    without changing its size, so no resize tells the margin. The pin still moves off
+    the control, which a press must reach."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "a shadow tree",
+                '<div><lf-test-shadowed id="w" style="display: block; position: relative">'
+                "<p>Words beside the controls its root draws.</p></lf-test-shadowed></div>",
+                layout="sidebar",
+            ),
+            events=[_comment_on("w")],
+            layer_registry={
+                "lf-test-shadowed": {
+                    **element_declaration("lf-test-shadowed", upgrade=True),
+                    "shadow": True,
+                }
+            },
+            layer_widgets={"lf-test-shadowed.js": SHADOWED},
+        ),
+    )
+    resized(page, 1440, 900)
     margins_laid_out(page)
-    row = page.locator('.lf-margin-cluster[data-lf-margin-for="card-heater"]')
-    expect(row).to_be_visible()
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="w"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
     pin = row.bounding_box()
-    page.locator("#card-heater").evaluate(
-        """(card, pin) => {
-          const box = card.getBoundingClientRect();
+    page.locator("#w").evaluate(
+        """(host, pin) => {
+          const box = host.getBoundingClientRect();
           const button = document.createElement('button');
           button.id = 'gained';
           button.textContent = 'Gained';
@@ -673,16 +699,16 @@ def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, se
             top: `${pin.y - box.top}px`, width: `${pin.width}px`,
             height: `${pin.height}px`,
           });
-          card.shadowRoot.append(button);
+          host.shadowRoot.append(button);
         }""",
         pin,
     )
     page.wait_for_function(
         """() => {
           const pin = document.querySelector(
-            '.lf-margin-cluster[data-lf-margin-for="card-heater"]',
+            '.lf-margin-cluster[data-lf-margin-for="w"]',
           ).getBoundingClientRect();
-          const button = document.getElementById('card-heater').shadowRoot
+          const button = document.getElementById('w').shadowRoot
             .getElementById('gained').getBoundingClientRect();
           return pin.right <= button.left || button.right <= pin.left
             || pin.bottom <= button.top || button.bottom <= pin.top;
@@ -850,8 +876,7 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     page.evaluate(
         """() => {
           const body = document.getElementById('ask-body');
-          const control = document.getElementById('body-choice').shadowRoot
-            .querySelector('.lf-compose-submit').getBoundingClientRect();
+          const control = document.querySelector('#body-choice .lf-compose-submit').getBoundingClientRect();
           const heading = document.querySelector('#foot-ask > h3').getBoundingClientRect();
           body.scrollTop += control.top - heading.top - 2;
         }"""
@@ -864,8 +889,7 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     expect(marker).to_be_visible()
     tops = page.evaluate(
         """() => {
-          const hidden = document.getElementById('body-choice').shadowRoot
-            .querySelector('.lf-compose-submit').getBoundingClientRect();
+          const hidden = document.querySelector('#body-choice .lf-compose-submit').getBoundingClientRect();
           const foot = document.querySelector('#ask-pane > footer').getBoundingClientRect();
           return {
             hiddenTop: hidden.top, footTop: foot.top,
@@ -1042,6 +1066,48 @@ def test_pin_cover_leaves_hidden_panel_contents_unmeasured(browser, serve):
         page.locator('.lf-margin-cluster[data-lf-margin-for="subject"]')
     ).to_have_attribute("data-lf-place", "pin")
     assert page.evaluate("hiddenCoverReads") == []
+
+
+def test_a_pin_keeps_clear_of_a_controls_focus_box_face(browser, serve):
+    """A pin on an answered `lf-options` in a workspace pane keeps off every `lf-option`
+    tile's full clickable face (`--lf-focus-box`), rather than sliding past the tiny
+    checkbox mark and landing inside an option tile."""
+    source = leaf_page(
+        "Workspace choice pin",
+        '<div id="split">'
+        '<lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>'
+        '<lf-pane id="detail" label="Detail"><div id="detail-body">'
+        "<h2>Ticket</h2><p>Summary of the ticket.</p>"
+        '<lf-group id="ticket-ask" label="Record disposition">'
+        '<h3 id="ticket-ask-h">Record disposition</h3>'
+        '<lf-options id="ticket-choice" across closed>'
+        '<lf-option id="opt-refund">Refund</lf-option>'
+        '<lf-option id="opt-fix" recommended>Fix</lf-option>'
+        '<lf-option id="opt-escalate">Escalate</lf-option>'
+        '<lf-option id="opt-close">Close</lf-option>'
+        "</lf-options></lf-group></div></lf-pane></div>",
+        head=regions_side_by_side("split"),
+        layout="workspace",
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    page.locator("#opt-fix").click()
+    pin = page.locator('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')
+    expect(pin).to_have_attribute("data-lf-place", "pin")
+    expect(pin).to_be_visible()
+    margins_laid_out(page)
+    reading = page.evaluate("""() => {
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return {left: r.left, top: r.top, right: r.right, bottom: r.bottom};
+      };
+      return {
+        pin: box(document.querySelector('.lf-margin-cluster[data-lf-margin-for="ticket-choice"]')),
+        options: [...document.querySelectorAll('#ticket-choice lf-option')].map(o => ({id: o.id, box: box(o)})),
+      };
+    }""")
+    for option in reading["options"]:
+        assert not _meets(reading["pin"], option["box"]), (reading["pin"], option)
 
 
 # Every margin row's place and box, in the margin's order.

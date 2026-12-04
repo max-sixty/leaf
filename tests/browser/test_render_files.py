@@ -135,7 +135,7 @@ def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
           (key) => element.lfElementsFor(key)[0]?.localName)"""
     ) == ["h2", "h2", "pre"]
     centred = """() => {
-      const root = document.querySelector('lf-file-editor').shadowRoot;
+      const root = document.querySelector('lf-file-editor');
       const line = root.querySelector('.cm-activeLine').getBoundingClientRect();
       const port = root.querySelector('.cm-scroller').getBoundingClientRect();
       const middle = (line.top + line.bottom) / 2 - port.top;
@@ -340,8 +340,8 @@ def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
 def test_paper_keeps_the_files_words_and_drops_the_editors_controls(
     browser, serve, tmp_path
 ):
-    """The editor's controls leave paper by the one print rule every offer meets, from
-    inside its shadow tree; the file it shows is content, so its name and lines stay."""
+    """The editor's controls leave paper by the one print rule every offer meets; the
+    file it shows is content, so its name and lines stay."""
     file = tmp_path / "notes.md"
     file.write_text("Words worth printing.\n")
     url = serve(
@@ -436,7 +436,7 @@ def test_file_editor_uses_package_typography_and_the_inherited_focus_ring(
     expect(editor).to_be_focused()
     assert editor.evaluate(focus_paint) == ring
     assert widget.evaluate("node => getComputedStyle(node).outlineStyle") == "none", (
-        "retargeting editor focus to its shadow host drew a second ring"
+        "editor focus drew a second ring on the widget"
     )
     # Computed outlines can be completely clipped by CodeMirror's scrollport.
     # Count the custom cue's actual painted pixels inside the editor frame.
@@ -631,7 +631,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         return [word, null];
       }));
       return [
-        face(document.querySelector("lf-file-editor").shadowRoot.querySelector(".cm-content")),
+        face(document.querySelector("lf-file-editor .cm-content")),
         face(document.querySelector(`pre code.language-${lang}`)),
       ];
     }"""
@@ -643,8 +643,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
             page.locator("#to-runbook").click()
         expect(editor).to_contain_text(shown)
         page.wait_for_function(
-            """() => document.querySelector("lf-file-editor").shadowRoot
-                .querySelector(".cm-content span[class]")"""
+            """() => document.querySelector("lf-file-editor .cm-content span[class]")"""
         )
         in_editor, in_block = page.evaluate(faces, [words, lang])
         assert all(in_block.values()), in_block
@@ -706,7 +705,7 @@ def test_file_editor_takes_in_an_outside_write_to_other_lines(browser, serve, tm
         held[0].continue_()
     assert file.read_text() == merged
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
     # The agent's line is marked as written elsewhere, and the reader's is not.
     written = editor.locator(".cm-line.lf-written")
@@ -793,7 +792,7 @@ def test_a_reload_that_loses_a_saves_answer_keeps_the_typing_after_it(
     assert file.read_text() == "Original.\n"
     assert left == ["beforeunload"]
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
 
 
@@ -865,7 +864,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
         retry.click()
     expect(retry).to_be_hidden()
     expect(widget.locator(".lf-file-editor-status")).to_have_text(
-        "", use_inner_text=True
+        "Auto-saves", use_inner_text=True
     )
     expect(editor).to_be_focused()
     # The answer reaches the driver before the editor takes it, and until then the
@@ -1250,7 +1249,7 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
     def editor_room():
         return widget.evaluate(
             """host => {
-              const edit = host.shadowRoot.querySelector('.lf-file-editor-edit');
+              const edit = host.querySelector('.lf-file-editor-edit');
               const box = edit.getBoundingClientRect();
               return [box.top - host.getBoundingClientRect().top, box.height];
             }"""
@@ -1261,9 +1260,9 @@ def test_a_first_read_that_waits_a_second_says_the_file_is_loading(
         """host => {
           window.placeholdersShown = [];
           new MutationObserver(() => {
-            const shown = host.shadowRoot.querySelector('.cm-placeholder');
+            const shown = host.querySelector('.cm-placeholder');
             if (shown) window.placeholdersShown.push(shown.textContent);
-          }).observe(host.shadowRoot, {childList: true, subtree: true});
+          }).observe(host, {childList: true, subtree: true});
         }"""
     )
     # The page starts on the browser's own time. From here on only the test moves it, so
@@ -1405,3 +1404,91 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
     page.mouse.up(click_count=2)
     expect(page).to_have_url(re.compile("#preview:preview:the-end$"))
     expect(editor).not_to_be_focused()
+
+
+def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_workspace(
+    browser, serve, tmp_path
+):
+    """In an ordinary CSS Grid or Flex container with a definite height, lf-file-tree
+    and lf-file-editor grow and shrink to fill the cell and scroll internally without
+    layout-workspace, lf-pane, or --lf-full-height; in document flow each keeps its
+    bounded height."""
+    lines = "\n".join(f"line_{i} = {i}" for i in range(120)) + "\n"
+    for name in ("alpha", "beta"):
+        (tmp_path / f"{name}.toml").write_text(f"# {name}\n{lines}")
+    url = serve(
+        leaf_page(
+            "Grid and flex sizing",
+            """<h1>Grid and flex sizing</h1>
+            <div id="grid-tall" class="grid-box">
+              <lf-file-tree id="tree-tall" for="ed-tall" aria-label="Tall files"></lf-file-tree>
+              <lf-file-editor id="ed-tall" binding="alpha beta"></lf-file-editor>
+            </div>
+            <div id="grid-short" class="grid-box">
+              <lf-file-tree id="tree-short" for="ed-short" aria-label="Short files"></lf-file-tree>
+              <lf-file-editor id="ed-short" binding="alpha beta"></lf-file-editor>
+            </div>
+            <div id="flex-col" class="flex-box">
+              <div class="bar">Header</div>
+              <lf-file-tree id="tree-flex" for="ed-tall" aria-label="Flex files"></lf-file-tree>
+            </div>
+            <lf-file-tree id="tree-flow" for="ed-tall" aria-label="Flow files"></lf-file-tree>
+            <lf-file-editor id="ed-flow" binding="alpha beta"></lf-file-editor>""",
+            head="""<style>
+              .grid-box { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 8px; }
+              #grid-tall { height: 560px; }
+              #grid-short { height: 210px; }
+              .grid-box > * { margin: 0; }
+              .flex-box { display: flex; flex-direction: column; height: 480px; }
+              .flex-box > .bar { height: 40px; flex: none; }
+              #tree-flex { flex: 1; margin: 0; }
+              #tree-flow { --lf-file-tree-height: 260px; }
+              #ed-flow { --lf-file-editor-height: 260px; }
+            </style>""",
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    for name in ("alpha", "beta"):
+        bind_file(serve.page_dir, name, tmp_path / f"{name}.toml")
+    page = open_page(browser, live_url(url))
+    expect(
+        page.locator("#ed-tall").get_by_role(
+            "textbox", name="File contents", exact=True
+        )
+    ).to_contain_text("# alpha")
+    expect(
+        page.locator("#tree-tall").get_by_role("treeitem", name="alpha.toml")
+    ).to_be_visible()
+
+    measured = page.evaluate("""() => {
+      const box = (id) => Math.round(document.getElementById(id).getBoundingClientRect().height);
+      const scrolls = (id) => {
+        const sc = document.querySelector(`#${id} .cm-scroller`);
+        return sc.scrollHeight > sc.clientHeight;
+      };
+      return {
+        fullHeightVar: getComputedStyle(document.getElementById("grid-tall"))
+          .getPropertyValue("--lf-full-height").trim(),
+        treeTall: box("tree-tall"),
+        edTall: box("ed-tall"),
+        edTallScrolls: scrolls("ed-tall"),
+        treeShort: box("tree-short"),
+        edShort: box("ed-short"),
+        edShortScrolls: scrolls("ed-short"),
+        treeFlex: box("tree-flex"),
+        treeFlow: box("tree-flow"),
+        edFlow: box("ed-flow"),
+        edFlowScrolls: scrolls("ed-flow"),
+      };
+    }""")
+    assert measured["fullHeightVar"] == "", measured
+    assert measured["treeTall"] == pytest.approx(560, abs=1), measured
+    assert measured["edTall"] == pytest.approx(560, abs=1), measured
+    assert measured["edTallScrolls"], measured
+    assert measured["treeShort"] == pytest.approx(210, abs=1), measured
+    assert measured["edShort"] == pytest.approx(210, abs=1), measured
+    assert measured["edShortScrolls"], measured
+    assert measured["treeFlex"] == pytest.approx(440, abs=1), measured
+    assert measured["treeFlow"] == pytest.approx(260, abs=1), measured
+    assert measured["edFlow"] == pytest.approx(300, abs=1), measured
+    assert measured["edFlowScrolls"], measured

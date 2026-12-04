@@ -8,7 +8,8 @@
  * pending targets coalesce; clearing one after its reply lets the next identical
  * gesture run again. A replacement supersedes a target the surface hasn't acted
  * on. A fresh surface waits for its drawing before it acts on an outstanding
- * target. The surface also owns the parts and preview that Leaf reads from its SVG.
+ * target. The surface also owns the parts and preview that Leaf reads from its SVG,
+ * and hears the pointer and focus on the chart it stands in.
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
@@ -31,7 +32,6 @@ import {
   Queue,
   Schema,
   Stream,
-  Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { Component } from "/vendor/effect-ui.js";
@@ -66,11 +66,8 @@ import {
   unwritten,
 } from "./chart-points.js";
 import type { Point, PlotBundle } from "./chart-points.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isHTML } from "/runtime/lib/shadow-tree.js";
 
-const Host = strictRef(isHTML);
-const Props = Schema.Struct({ host: Host, source: Schema.String });
+const Props = Schema.Struct({ source: Schema.String });
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);
 const By = Schema.Literals(["pointer", "focus", "key"]);
@@ -130,36 +127,36 @@ type Msg = typeof Message.Type;
 let plotReady: Promise<PlotBundle> | undefined;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-function chartFocus(host: HTMLElement) {
-  return Subscription.make(
-    "ChartFocus",
-    Stream.callback<Msg>((queue) =>
-      Effect.gen(function* () {
-        const controller = new AbortController();
-        const { signal } = controller;
-        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        const focus = (step: boolean) =>
-          queueMicrotask(() => {
-            if (!signal.aborted && host.matches(":focus-visible"))
-              Queue.offerUnsafe(queue, Message.Focused({ step }));
-          });
-        if (host.ownerDocument.documentElement.hasAttribute("data-lf-interactive")) {
-          // A plain exported page has no interactive runtime to load.
-          const { onCurrentLocation } = yield* Effect.promise(
-            () => import("/runtime/widget-api.js"),
-          );
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              onCurrentLocation((node, cause) => {
-                if (node === host) focus(cause === "step");
-              }),
-            ),
-            (release) => Effect.sync(release),
-          );
-        } else host.addEventListener("focus", () => focus(false), { signal });
-      }),
-    ),
-  );
+// Focus landing on the chart, by a step or otherwise, as Leaf's reading of where the
+// user is tells it, until `signal` aborts.
+function followFocus(
+  host: HTMLElement,
+  send: (message: Msg) => void,
+  signal: AbortSignal,
+) {
+  const focus = (step: boolean) =>
+    queueMicrotask(() => {
+      if (!signal.aborted && host.matches(":focus-visible"))
+        send(Message.Focused({ step }));
+    });
+  // A plain exported page has no interactive runtime to load.
+  if (!host.ownerDocument.documentElement.hasAttribute("data-lf-interactive")) {
+    host.addEventListener("focus", () => focus(false), { signal });
+    return Effect.void;
+  }
+  return Effect.gen(function* () {
+    const { onCurrentLocation } = yield* Effect.promise(
+      () => import("/runtime/widget-api.js"),
+    );
+    yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        onCurrentLocation((node, cause) => {
+          if (node === host) focus(cause === "step");
+        }),
+      ),
+      (release) => Effect.sync(release),
+    );
+  });
 }
 
 function walkPlace(
@@ -196,7 +193,7 @@ const ChartSurface = Mount.makeStream(
   (node: HTMLDivElement, initial, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const { host } = initial;
+        const host = node.closest<HTMLElement>("lf-chart")!;
         const controller = new AbortController();
         const { signal } = controller;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
@@ -309,6 +306,7 @@ const ChartSurface = Mount.makeStream(
         );
         host.addEventListener("pointerleave", leave, { signal });
         host.addEventListener("blur", () => send(Message.Blurred()), { signal });
+        yield* Effect.forkScoped(followFocus(host, send, signal));
         host.addEventListener(
           PREVIEW_ENDED,
           (event) => {
@@ -675,7 +673,6 @@ export const Chart = Html.component({
       return words ? next.run(Announce.make({ words })) : next;
     },
   },
-  subscriptions: ({ props }) => [chartFocus(props.host)],
   view: (h, { at, place, away, by, info, aim, crossing, walk, dismiss }) => {
     const drawing = h.div
       .class("lf-chart-drawing")
@@ -693,5 +690,5 @@ export const Chart = Html.component({
 });
 
 defineWidget("lf-chart", Chart, {
-  inputs: (host) => ({ host, source: bodyText(host) }),
+  inputs: (host) => ({ source: bodyText(host) }),
 });

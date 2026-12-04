@@ -118,7 +118,7 @@ def rollback_package_files(created: list) -> None:
 # author reads all of it and changes it into the widget they need, so each key of the
 # declaration is one this widget uses, and `package check --render` finds nothing to
 # advise in it. It is an Effect UI component that `defineWidget` defines, the one way
-# a widget that draws is written (module-widgets.md).
+# a widget that draws is written (extending-leaf.md).
 
 
 def starter_element_declaration(tag: str) -> dict:
@@ -144,7 +144,7 @@ import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
 import {{ defineWidget, RecordAction, widgetProps }} from "/runtime/effect-widget.js";
 import {{ pressAttributes }} from "/runtime/lib/controls.js";
 
-// A widget's module: references/module-widgets.md in the Leaf skill.
+// A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({{ Pressed: {{ value: Schema.String }} }});
 
 const Choice = Html.component({{
@@ -183,7 +183,7 @@ def starter_widget_styles(tag: str) -> bytes:
     """The starter's styles: the box the module's row of buttons takes, held from
     first paint, and the room between the buttons."""
     return f"""\
-/* The first box: references/packages.md, "Seeing it", in the Leaf skill. */
+/* The first box: references/extending-leaf.md, "Checking before handoff", in the Leaf skill. */
 {tag} {{
   display: block;
   min-block-size: var(--lf-line);
@@ -581,21 +581,20 @@ def cmd_package_install(source: Path) -> dict:
 
 
 def cmd_package_list() -> dict:
-    """List the packages `page init --package NAME` can select by name
-    (`selectable_packages`), leaving out `default`, which every page composes.
+    """List every bundled and installed package (`selectable_packages`), including
+    `default` (`always: true`), which every page composes automatically.
 
     A package is described in its own words, so one installed under a name of its own
     reaches an author as a bundled one does: its `description` is the first paragraph
-    of its author instructions, which says when to select it, and `entries` maps each
-    of its registry keys to that entry's description. `installed` says whether the
-    name resolves to the user's package store rather than to one Leaf ships."""
+    of its author instructions, which says when to select it, `entries` maps each of
+    its registry keys to that entry's description, and `contracts` maps each of its
+    `$data.contracts` ids to that contract's description. `installed` says whether
+    the name resolves to the user's package store rather than to one Leaf ships."""
     # Reading Markdown pulls in the page parser, which no other package command needs.
     from leaf.source.passages import markdown_dialect
 
     packages = []
     for name, root in selectable_packages().items():
-        if name == DEFAULT_PACKAGE.name:
-            continue
         author = root / INSTRUCTIONS_DIR / "author.md"
         text = author.read_text(encoding="utf-8") if author.is_file() else ""
         tokens = markdown_dialect(message=False, html=True).parse(text)
@@ -608,15 +607,21 @@ def cmd_package_list() -> dict:
             "",
         )
         entries = read_registry_declarations(root / "registry.json") or {}
+        contracts = entries.get("$data", {}).get("contracts", {})
         packages.append(
             {
                 "name": name,
                 "installed": not paths_same(root, BUNDLED_PACKAGES / name),
+                "always": name == DEFAULT_PACKAGE.name,
                 "description": " ".join(opening.split()),
                 "entries": {
                     key: entry["description"]
                     for key, entry in entries.items()
                     if not key.startswith("$")
+                },
+                "contracts": {
+                    contract: spec["description"]
+                    for contract, spec in contracts.items()
                 },
             }
         )

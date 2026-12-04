@@ -1824,21 +1824,32 @@ def test_comment_requires_the_registry_its_runtime_reads(page_dir):
 
 def test_example_layer_selects_existing_packages(tmp_path, monkeypatch):
     examples = ROOT / "examples"
-    packages = json.loads((examples / "layer.json").read_text(encoding="utf-8"))
+    manifests = sorted(
+        [
+            examples / "layer.json",
+            *examples.glob("*.layer.json"),
+            *(examples / "developer").glob("*.layer.json"),
+        ]
+    )
     monkeypatch.chdir(tmp_path)
 
-    assert packages
-    assert all(not Path(name).is_absolute() for name in packages)
-    # The manifest is what every corpus floor reads, so it has to be the whole
-    # directory rather than whichever packages someone remembered to add.
-    assert sorted(packages) == sorted(
+    covered = set()
+    for manifest in manifests:
+        packages = json.loads(manifest.read_text(encoding="utf-8"))
+        assert packages, manifest
+        assert all(not Path(name).is_absolute() for name in packages), manifest
+        assert not ({"ui", "reading"} <= set(packages)), manifest
+        resolved = layer_model.resolve_packages(tuple(packages), Path.cwd())
+        assert resolved == [schema_model.BUNDLED_PACKAGES / name for name in packages]
+        assert layer_model.checked_inputs(resolved) == resolved
+        covered.update(packages)
+    # Together the example manifests must cover every optional bundled package so
+    # corpus checks exercise them all.
+    assert covered == {
         entry.name
         for entry in schema_model.BUNDLED_PACKAGES.iterdir()
         if entry.is_dir() and entry != schema_model.DEFAULT_PACKAGE
-    )
-    resolved = layer_model.resolve_packages(tuple(packages), Path.cwd())
-    assert resolved == [schema_model.BUNDLED_PACKAGES / name for name in packages]
-    assert layer_model.checked_inputs(resolved) == resolved
+    }
 
 
 def test_page_state_reads_a_reaction_as_a_message(page_dir):

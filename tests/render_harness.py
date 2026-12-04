@@ -1015,7 +1015,9 @@ def comparison_view(url):
 
 
 def holding(page, held, count, what):
-    """Wait until `held` has collected `count` requests the route put there."""
+    """Wait until `held` has collected `count` requests the route put there. Call it
+    before reading the list, since the ledger counts a send before the route's
+    handler runs."""
     deadline = time.monotonic() + render_checks_model.SERVED_TIMEOUT_MS / 1000
     while len(held) < count:
         if time.monotonic() >= deadline:
@@ -1349,7 +1351,10 @@ def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
 # tests/AGENTS.md, "Test-made noise". A refused event
 # request remains unresolved, deliberately: the outbox keeps its attempt and retries.
 def refuse(route):
-    """Stop this request with nothing for the page's console to report."""
+    """Stop this request with nothing for the page's console to report. To keep a tab
+    from hearing state, use `CutOff`, which is on the page before it navigates and
+    which the test lifts; the page retries a refused state read as long as the route
+    stands."""
     route.abort("aborted")
 
 
@@ -2911,7 +2916,9 @@ def primed(browser, prepare):
     The wrapper preserves the supplied browser's instrumentation and real version;
     contexts have no version and are used only by callers that do not need one.
     `prepare` installs external controls such as routes. Use `browser.unwatched`
-    when the product call itself must report an intentionally faulty page."""
+    when the product call itself must report an intentionally faulty page. A raw or
+    `browser.unwatched` page isn't set up for a route added after it navigates, so its
+    routes go in here."""
 
     def new_page(**kwargs):
         page = browser.new_page(**kwargs)
@@ -3419,20 +3426,9 @@ def compositor_trace(page, categories=()):
 
 
 def restyle_counts(page, act) -> list[int]:
-    """The elements each style recalc restyled while `act` ran, as Chromium's trace
-    counts them (`UpdateLayoutTree`), so a test bounds a change's restyle by its reach
-    rather than its time."""
-    browser = page.context.browser
-    browser.start_tracing(page=page, categories=["devtools.timeline"])
-    try:
-        act()
-    finally:
-        trace = json.loads(browser.stop_tracing())
-    return [
-        event["args"].get("elementCount", 0)
-        for event in trace["traceEvents"]
-        if event["name"] == "UpdateLayoutTree"
-    ]
+    """The elements each style pass restyled while `act` ran (`render_passes`), so a
+    test bounds a change's restyle by its reach rather than its time."""
+    return [n for kind, n in dev_browser.render_passes(page, act) if kind == "style"]
 
 
 def rgb_pixel(image: Image.Image, point) -> tuple[int, int, int]:

@@ -122,28 +122,34 @@
         --lf-block-frame: 1;
         min-width: 0;
         border: 1px solid var(--lf-border);
-        border-radius: var(--notification-radius);
+        border-radius: calc(var(--playground-radius, 10) * 1px);
         background: var(--lf-card);
       }
 
-      notification-simulator[data-tone="urgent"] .notification-demo-card {
-        background: color-mix(in srgb, var(--notification-accent) 10%, var(--lf-card));
+      #notification-playground[data-playground-tone="urgent"] .notification-demo-card {
+        background: color-mix(
+          in srgb,
+          var(--playground-accent, #2d5a4c) 10%,
+          var(--lf-card)
+        );
       }
 
       notification-simulator .notification-demo-card-banner {
         padding: var(--lf-sp-3);
       }
 
-      notification-simulator[data-compact="true"] .notification-demo-card-banner {
+      #notification-playground[data-playground-compact="true"]
+        .notification-demo-card-banner {
         padding: var(--lf-sp-2) var(--lf-sp-3);
       }
 
-      notification-simulator[data-compact="true"] .notification-demo-card-status-strip {
+      #notification-playground[data-playground-compact="true"]
+        .notification-demo-card-status-strip {
         gap: 0 var(--lf-sp-2);
         padding: var(--lf-sp-1) var(--lf-sp-2);
       }
 
-      notification-simulator[data-compact="true"] .notification-demo-feed {
+      #notification-playground[data-playground-compact="true"] .notification-demo-feed {
         gap: var(--lf-sp-1);
       }
 
@@ -226,13 +232,7 @@
         Schema,
         Stream,
       } from "/vendor/effect-ui.js";
-      import {
-        authoredChildren,
-        defineWidget,
-        Outlet,
-      } from "/runtime/effect-widget.js";
-      import { SameNode } from "/runtime/lib/effect-helpers.js";
-      import { keeps } from "/runtime/lib/keeps.js";
+      import { authored, defineWidget } from "/runtime/effect-widget.js";
 
       const EVENTS = [
         {
@@ -271,39 +271,26 @@
 
       const Values = Schema.Struct({
         events: Schema.Number,
-        radius: Schema.Number,
-        compact: Schema.Boolean,
-        tone: Schema.String,
         showOwner: Schema.Boolean,
-        accent: Schema.String,
         title: Schema.String,
       });
 
-      const SyncSimulator = Mount.make(
-        "SyncNotificationSimulator",
+      const NotifyLayout = Mount.make(
+        "NotifyNotificationLayout",
         {
           args: {
-            host: SameNode,
             values: Schema.NullOr(Values),
           },
         },
-        (_node, { host }, changes) =>
+        (node, _args, changes) =>
           Stream.runForEach(changes, ({ values }) =>
             Effect.sync(() => {
               if (!values) return;
-              const simulator = host.closest("#notification-simulator");
-              if (simulator instanceof HTMLElement) {
-                keeps(simulator, "data-tone", values.tone);
-                keeps(simulator, "data-compact", String(values.compact));
-                simulator.style.setProperty("--notification-accent", values.accent);
-                simulator.style.setProperty(
-                  "--notification-radius",
-                  `${values.radius}px`,
+              node
+                .closest("notification-candidate")
+                ?.dispatchEvent(
+                  new CustomEvent("lf-layout", { bubbles: true, composed: true }),
                 );
-              }
-              host.dispatchEvent(
-                new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-              );
             }),
           ).pipe(Effect.as(Component.noop)),
       );
@@ -357,9 +344,7 @@
       const NotificationCandidate = Html.component({
         name: "NotificationCandidate",
         props: Schema.Struct({
-          host: SameNode,
           format: Schema.String,
-          label: Schema.Array(SameNode),
           values: Schema.NullOr(Values),
         }),
         model: Schema.Struct({}),
@@ -368,18 +353,18 @@
         init: () => ({}),
         update: {},
         view: (h) => {
-          const { host, format, label, values } = h.props;
+          const { format, values } = h.props;
           const formatClass = format.replace(" ", "-");
           const metric = values
             ? format === "banner"
               ? `${values.events} cards · full detail`
               : `${values.events} rows · compact summary`
             : "";
-          return h.div.onMount(SyncSimulator({ host, values })).children(
+          return h.div.onMount(NotifyLayout({ values })).children(
             h.div
               .class("notification-demo-caption")
               .children(
-                h.span.onMount(Outlet({ nodes: label })),
+                authored(h),
                 h.span
                   .class("notification-demo-metric")
                   .attrs({ "aria-live": "polite", "data-lf-said": "" })
@@ -415,17 +400,11 @@
           }
           const values = playground?.values;
           return {
-            host,
             format: host.getAttribute("format") ?? "banner",
-            label: authoredChildren(host),
             values: values
               ? {
                   events: Number(values.events),
-                  radius: Number(values.radius),
-                  compact: Boolean(values.compact),
-                  tone: String(values.tone),
                   showOwner: Boolean(values["show-owner"]),
-                  accent: String(values.accent),
                   title: String(values.title),
                 }
               : null,
@@ -435,7 +414,7 @@
     </script>
   </head>
   <body>
-    <main class="layout-workspace density-working" id="notification-workspace">
+    <main class="layout-workspace" id="notification-workspace">
       <lf-group id="notification-ask" label="Stress-test the deployment notification">
         <h1>Stress-test the deployment notification</h1>
         <lf-playground
@@ -463,7 +442,16 @@
               spacing</label
             >
             <fieldset id="tone">
-              <legend>Tone</legend>
+              <legend>
+                Tone
+                <div popover>
+                  <p>
+                    <strong>Calm</strong> uses a muted neutral frame;
+                    <strong>Urgent</strong> tints each card in the chosen accent so
+                    delayed or blocked releases stand out in a burst.
+                  </p>
+                </div>
+              </legend>
               <label id="tone-calm"
                 ><input type="radio" name="tone" value="calm" checked /> Calm</label
               >

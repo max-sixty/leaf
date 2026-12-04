@@ -327,10 +327,12 @@ export function createApplicationPublisher                               (
     // The root without subscribing or collecting, for the owner computing what it
     // publishes next.
     peek: ()               => registry.get(rootAtom),
-    publish(candidate   )               {
+    // `changing` runs only where the candidate moves the root, before anyone hears it.
+    publish(candidate   , changing             )               {
       const prior = registry.get(rootAtom);
       const next = immutable(share(prior, candidate));
       if (next === prior) return prior;
+      changing?.();
       batch(() => {
         // Advance Preact's version clock before notifying Effect subscribers so any
         // Preact `computed` read inside an Effect subscriber sees the new root, and so

@@ -29,7 +29,7 @@ REQUEST = definition("delivery_eval")["prompts"]["initial"]
 
 # Each step's comment, on the section it is posted on. A Claude Code session does a
 # request for a change to the page itself, and may give a question it could answer by
-# reading to a subagent (`references/harness-claude-code.md`, "Subagents"), so each
+# reading to a subagent (`references/harnesses.md`, "Subagents"), so each
 # of the claude-code journey's delivery steps asks to reword one phrase, and so do
 # `mid-turn` and `escape` on the other harnesses, which share them. A rewording keeps
 # the page's meaning and shape, which leaves the session and Claude Code's turn-end

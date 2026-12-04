@@ -1,5 +1,4 @@
 @import "./styles/disclosure.css";
-@import "./styles/worktrees.css";
 
 /* The diff's rules inside its own shadow tree (`shadow`). A selector in defaults.css stops
    dead at a shadow boundary, so these go in as a <style> the shadow root owns. They stay
@@ -205,6 +204,7 @@
   position: relative;
   display: flow-root;
   margin: -1px 0 0;
+  --lf-ring-at: var(--lf-focus-ring-inset);
   --lf-diff-r-start: 0px;
   --lf-diff-r-end: 0px;
   --lf-diff-actions: var(--lf-diff-action-h);

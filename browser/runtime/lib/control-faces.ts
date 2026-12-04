@@ -62,12 +62,12 @@
      ringed, a status ghosted (features/contribution-controls.js), with its tone
      (`data-lf-tone`) on its glyph. A change's entry, a disclosure, is raised as an
      action is (`data-lf-kinds="change"`). One in force (`aria-pressed`), as a reaction the
-     user left in the margin is, stands on the chip, and a row standing as a pin over
+     user left in the margin is, wears the ok wash and edge, and a row standing as a pin over
      its block (`data-lf-place="pin"`) fills its entries with the pin's attention
      colour.
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
-     an action's symbol, quiet until hovered and kept in the accent while in force
-     (`aria-pressed="true"`).
+     an action's symbol, quiet until hovered and marked in the ok tone while in force
+     (`aria-pressed="true"`), as a chosen answer is.
    - `response`: a choice of the response bar, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
      (dom/widget-elements.js, `responseAction`); a reaction among them is a toggle

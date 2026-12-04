@@ -4,11 +4,12 @@ says where a page's time went: `leaf-dev bench --profile`.
 `cpu_profile` records one into a `.cpuprofile` file, which DevTools and Perfetto
 read too, and `Profile` reads one back as samples, each with its time and the chain of
 functions above it. A function is named by its name, its file and its line, so the
-same function keeps its name across profiles, revisions and arms.
+same function keeps its name across profiles, revisions and arms (`function_name`).
 """
 
 import json
 import math
+import re
 from collections import Counter
 from contextlib import contextmanager
 from itertools import pairwise
@@ -26,6 +27,16 @@ OPAQUE = (
     "(idle)",
     "(garbage collector)",
 )
+
+
+def function_name(name: str, where: str, line: int | str) -> str:
+    """A function's name as every command that names one gives it, from a CPU
+    profile, a count of a page's script or of the server's Python: its own name, or
+    `(anon)`, then its file's name, from the URL or path `where`, and the line it
+    starts on."""
+    return (
+        f"{name or '(anon)'} {re.sub(r'[?#].*', '', where).rsplit('/', 1)[-1]}:{line}"
+    )
 
 
 @contextmanager
@@ -59,9 +70,8 @@ class Profile:
 
         def label(node_id):
             frame = nodes[node_id]["callFrame"]
-            where = frame["url"].rsplit("/", 1)[-1]
-            return (
-                f"{frame['functionName'] or '(anon)'} {where}:{frame['lineNumber'] + 1}"
+            return function_name(
+                frame["functionName"], frame["url"], frame["lineNumber"] + 1
             )
 
         at = profile["startTime"]

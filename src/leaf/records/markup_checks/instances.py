@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 import turbohtml
 
 from leaf.base.findings import Finding, element_at
-from leaf.base.schema import INPUT_BINDINGS
+from leaf.base.schema import DEFAULT_PACKAGE, INPUT_BINDINGS
 from leaf.log.projection import recorded_owner
 from leaf.records.markup_checks.markup import (
     document_declaration_errors,
@@ -17,13 +17,16 @@ from leaf.records.markup_checks.markup import (
     structure_errors,
 )
 from leaf.source.data_contracts import declared_data_bindings
+from leaf.source.layer import selectable_packages
 from leaf.source.obligation_sources import group_tags, widget_groups
 from leaf.source.passages import element_name
 from leaf.source.registry.contract import (
+    RegistryError,
     authored_inert,
     body_is_data,
     is_element_name,
     matches_when,
+    read_registry_declarations,
     retirement_slots,
     state_specs,
 )
@@ -66,6 +69,53 @@ def message_settlement_advice(parser, registry: dict) -> list[Finding]:
     ]
 
 
+_EXAMPLE_LIMIT = 280
+
+
+def _selectable_widget_packages() -> dict[str, list[str]]:
+    """Map each widget tag declared by a selectable package (excluding `default`)
+    to the names of the packages that declare it."""
+    providers: dict[str, list[str]] = {}
+    for name, root in selectable_packages().items():
+        if name == DEFAULT_PACKAGE.name:
+            continue
+        try:
+            declarations = read_registry_declarations(root / "registry.json") or {}
+        except RegistryError:
+            continue
+        for key in declarations:
+            if is_element_name(key):
+                providers.setdefault(key, []).append(name)
+    return providers
+
+
+def _wrap_opening(tag: str, entry: dict, opening: str) -> str:
+    if entry.get("content") == "empty":
+        return f"{opening}</{tag}>"
+    if body_is_data(entry):
+        return f"{opening}<pre>…</pre></{tag}>"
+    return f"{opening}…</{tag}>"
+
+
+def _concise_example(tag: str, entry: dict, registry: dict) -> str | None:
+    """A compact markup example for `tag` to include in check findings: the
+    declaration's own `example` when short, otherwise its opening tag (or one
+    extracted from an owner's `example` for member tags without their own)."""
+    pattern = re.compile(rf"<{re.escape(tag)}\b[^>]*>", re.DOTALL)
+    if isinstance(example := entry.get("example"), str) and example.strip():
+        snippet = example.strip()
+        if len(snippet) <= _EXAMPLE_LIMIT:
+            return snippet
+        if match := pattern.search(snippet):
+            return _wrap_opening(tag, entry, match.group(0))
+        return None
+    for owner in entry.get("owners", ()):
+        owner_example = (registry.get(owner) or {}).get("example")
+        if isinstance(owner_example, str) and (match := pattern.search(owner_example)):
+            return _wrap_opening(tag, entry, match.group(0))
+    return None
+
+
 def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
     """Validate parsed lf-* elements against the registry: schema over the
     attribute instance, `owners` nesting, and the content model."""
@@ -78,11 +128,17 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         for owner in entry.get("owners", []):
             members_of.setdefault(owner, set()).add(tag)
 
+    providers: dict[str, list[str]] | None = None
     for rec in lf_elements:
         tag = rec["tag"]
         entry = registry.get(tag)
         if entry is None:
-            errors.append(found_at("unknown-widget", rec))
+            if providers is None:
+                providers = _selectable_widget_packages()
+            if packages := providers.get(tag):
+                errors.append(found_at("unknown-widget", rec, packages=packages))
+            else:
+                errors.append(found_at("unknown-widget", rec))
             continue
         # The element validates as the instance built from its attributes:
         # values as strings, flag attributes as True. HTML's two flag spellings
@@ -97,6 +153,8 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         # since either could hide what the widget asks of the user.
         attributes = entry["attributes"]
         props = attributes.get("properties", {})
+        required = list(attributes.get("required") or ())
+        example = _concise_example(tag, entry, registry)
         instance = {}
         for name, value in rec["attrs"].items():
             if name in AUTHORED_ALLOCATIONS or (
@@ -107,7 +165,16 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
             is_flag = isinstance(prop, dict) and prop.get("type") == "boolean"
             instance[name] = True if value in (None, "") and is_flag else (value or "")
         for err in sorted(json_validator(attributes).iter_errors(instance), key=str):
-            errors.append(found_at("attribute-schema", rec, **schema_reading(err)))
+            hint = {}
+            if required:
+                hint["required"] = required
+            if err.validator == "additionalProperties" and props:
+                hint["allowed"] = list(props)
+            if example:
+                hint["example"] = example
+            errors.append(
+                found_at("attribute-schema", rec, **schema_reading(err), **hint)
+            )
         for verb, spec in state_specs(entry):
             binding = spec.get("contract")
             if not binding or not (name := rec["attrs"].get(binding["attribute"])):
@@ -126,7 +193,13 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         want_owners = entry.get("owners", [])
         if want_owners and rec["parent"] not in want_owners:
             errors.append(
-                found_at("not-member", rec, owners=want_owners, parent=rec["parent"])
+                found_at(
+                    "not-member",
+                    rec,
+                    owners=want_owners,
+                    parent=rec["parent"],
+                    **({"example": example} if example else {}),
+                )
             )
         # Tags that name this declaration in `owners` are its admissible members
         # under any content model. "data" and "markdown" take one <pre>. Where the
@@ -148,13 +221,23 @@ def widget_errors(lf_elements: list, registry: dict) -> list[Finding]:
         bound = any(on and text for on, text in zip(binds, texts, strict=True))
         pres_taken = {0} if bound else {0, 1} if any(texts) and any(binds) else {1}
         if content == "empty" and (rec["children"] or rec["text"]):
-            errors.append(found_at("content-empty", rec))
+            errors.append(
+                found_at(
+                    "content-empty", rec, **({"example": example} if example else {})
+                )
+            )
         elif body_is_data(entry):
             others = [c for c in stray if c != "pre"]
             pres = rec["children"].count("pre")
             if pres not in pres_taken or others:
                 errors.append(
-                    found_at("data-body", rec, children=rec["children"], bound=bound)
+                    found_at(
+                        "data-body",
+                        rec,
+                        children=rec["children"],
+                        bound=bound,
+                        **({"example": example} if example else {}),
+                    )
                 )
             if rec["text"]:
                 errors.append(found_at("text-outside-pre", rec))

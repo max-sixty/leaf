@@ -23,9 +23,10 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, serve):
-    """Prose, working density and code follow the reader's root size; the badge
-    allocation remains whole pixels and controls retain their input routes."""
-    page = open_page(
+    """Prose, UI body and code follow the reader's root size; key badge allocation
+    remains whole pixels at full size on both `reading` and `ui` themes, and controls
+    retain their input routes."""
+    reading_page = open_page(
         browser,
         serve(
             leaf_page(
@@ -33,38 +34,53 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
                 '<h1>Readable controls</h1><p id="prose">Body words.</p>'
                 '<pre id="code">const answer = 42;</pre>'
                 '<span id="badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">A</span>'
-                '<section class="density-working"><p id="dense">Working words.</p>'
-                '<pre id="dense-code">const answer = 42;</pre>'
-                '<span id="dense-badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">B</span>'
-                '<label><input type="checkbox">Include notes</label></section>',
+                '<label><input type="checkbox">Include notes</label>',
             )
         ),
     )
 
-    def sizes():
-        return page.evaluate("""() => Object.fromEntries(
-          ['prose', 'code', 'badge', 'dense', 'dense-code', 'dense-badge'].map(id => {
+    def sizes(p):
+        return p.evaluate("""() => Object.fromEntries(
+          ['prose', 'code', 'badge'].map(id => {
             const style = getComputedStyle(document.getElementById(id));
-            return [id, parseFloat(id.includes('badge') ? style.inlineSize : style.fontSize)];
+            return [id, parseFloat(id === 'badge' ? style.inlineSize : style.fontSize)];
           }))""")
 
-    before = sizes()
-    assert before == {
-        "prose": 17,
-        "code": 13.5,
-        "badge": 19,
-        "dense": 14,
-        "dense-code": 13,
-        "dense-badge": 18,
-    }
-    page.add_style_tag(content=":root { font-size: 20px; }")
-    after = sizes()
-    for name in ("prose", "code", "dense", "dense-code"):
+    before = sizes(reading_page)
+    assert before == {"prose": 17, "code": 13.5, "badge": 19}
+    reading_page.add_style_tag(content=":root { font-size: 20px; }")
+    after = sizes(reading_page)
+    for name in ("prose", "code"):
         assert after[name] == before[name] * 1.25, after
-    assert after["badge"] == 23 and after["dense-badge"] == 21, after
-    choice = page.get_by_role("checkbox", name="Include notes")
+    assert after["badge"] == 23, after
+    choice = reading_page.get_by_role("checkbox", name="Include notes")
     choice.press("Space")
     expect(choice).to_be_checked()
+
+    ui_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI controls",
+                '<h1>UI controls</h1><p id="prose">Working words.</p>'
+                '<pre id="code"><code>const answer = 42;</code></pre>'
+                '<span id="badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">B</span>'
+                '<label><input type="checkbox">Include notes</label>',
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    ui_before = sizes(ui_page)
+    assert ui_before == {"prose": 14, "code": 13, "badge": 19}
+    ui_page.add_style_tag(content=":root { font-size: 20px; }")
+    ui_after = sizes(ui_page)
+    for name in ("prose", "code"):
+        assert ui_after[name] == ui_before[name] * 1.25, ui_after
+    assert ui_after["badge"] == 23, ui_after
+    ui_choice = ui_page.get_by_role("checkbox", name="Include notes")
+    ui_choice.press("Space")
+    expect(ui_choice).to_be_checked()
 
 
 @pytest.mark.parametrize("touch", [False, True])
@@ -313,7 +329,7 @@ def test_a_run_with_nothing_to_break_on_stays_inside_the_box_holding_it(browser,
 
 
 def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests):
-    """A code block shows each line whole without scrolling sideways (reading.css,
+    """A code block shows each line whole without scrolling sideways (code-face.css,
     `pre`): a line longer than the block wraps, and its later rows hang two characters
     past its indent, so they read as the rest of the line. A box that takes its width from its
     content gives the block its line's width, so a command shows on one row in a flex
@@ -379,7 +395,7 @@ def test_a_code_block_wraps_its_lines_whatever_holds_it(browser, serve, subtests
 
 
 def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
-    """A list in the reading face keeps the markers its markup asks for (reading.css,
+    """A list in the reading face keeps the markers its markup asks for (prose-face.css,
     `ul`): an `ol` whose `type` is "A" or "i" shows letters or numerals, which prose
     may cite it by, and a list without one keeps the browser's markers at each depth,
     over a page's `reset` that clears them."""
@@ -416,7 +432,7 @@ def test_a_wrapped_row_hangs_from_its_line_s_indent_behind_a_mark(browser, serve
     """Each line of a code block stands in a box of its own (readings/code-lines.js), so the
     rows a long line wraps onto start two columns past that line's own indent, and the
     first of those columns holds a mark on each of them, which a line that fits never
-    shows (reading.css, `pre`). The boxes change no text: the block reads, selects and
+    shows (code-face.css, `pre`). The boxes change no text: the block reads, selects and
     copies as its source, a selection in it survives the boxing, a line indented by a
     tab starts where one indented by spaces to the same column does, and its wrapped
     rows count the tab at the block's own `tab-size`. A block where an element holds a newline before its
@@ -718,20 +734,23 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
     Leaf draws there (layer.py, `DRAWN_TEXT`): the tree's own elements, at its top level
     or deeper, are the widget's and keep its sheet's faces, while the markup the tree
     slots is the page's and wears the page's face. Were the face to reach the tree's
-    top level, a disclosure there would claim a frame and trim the first slotted
-    paragraph's margin once the widget drew."""
+    top level, a disclosure there would claim a frame and trim the margins of what it
+    holds."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Slotted",
                 '<h1>Slotted</h1><p><button id="own" type="button">Run</button></p>'
-                '<lf-worktree-diffs id="diffs"><lf-worktree id="tree" label="Changes"'
-                ' path="/work/leaf"'
-                ' status="clean" files="0" additions="0" deletions="0" open>'
-                '<p id="slotted">Readable <code id="code">a/b</code>.</p>'
-                "</lf-worktree></lf-worktree-diffs>",
+                '<lf-diff id="tree"><pre>\n'
+                "diff --git a/feeders/mount.py b/feeders/mount.py\n"
+                "--- a/feeders/mount.py\n+++ b/feeders/mount.py\n"
+                "@@ -1,2 +1,2 @@\n def bracket():\n"
+                '-    return "plastic"\n+    return "steel"\n</pre>'
+                '<lf-diff-note file="feeders/mount.py" side="new" at="2">'
+                'Readable <code id="code">a/b</code>.</lf-diff-note></lf-diff>',
             ),
+            packages=("diff",),
             reading=True,
         ),
     )
@@ -745,9 +764,9 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
       const body = Object.assign(document.createElement('div'),
         {className: 'lf-markdown-body'});
       body.append(button('drawn'));
-      root.append(button('top'), span, body);
-      return getComputedStyle(root.querySelector('details'))
-        .getPropertyValue('--lf-block-frame').trim();
+      const disclosure = document.createElement('details');
+      root.append(button('top'), span, body, disclosure);
+      return getComputedStyle(disclosure).getPropertyValue('--lf-block-frame').trim();
     }""")
     # The tree lays out its top level, which can stretch a box there.
     faces = {
@@ -766,7 +785,6 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
     assert frame in ("", "0")
     style = "(el, p) => getComputedStyle(el)[p]"
     assert page.locator("#code").evaluate(style, "overflowWrap") == "anywhere"
-    assert page.locator("#slotted").evaluate(style, "marginTop") != "0px"
 
 
 @pytest.mark.parametrize("reading", [True, False])
@@ -910,7 +928,7 @@ CODE_CONTRAST = """() => {
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_theme_draws_its_code_in_the_scheme_it_names(request, serve, engine):
     """A theme or page sets `--lf-code-scheme` to draw code in a scheme of its own, as
-    dark code on a light page (package-themes.md, "Theme tokens"). Every code surface
+    dark code on a light page (extending-leaf.md, "Cascade layers, sheets, and tokens"). Every code surface
     takes that scheme's branch of each token inside it, so every number, sign, note,
     caption, highlighted line and status ink reads at 4.5:1 or more against its ground,
     and the syntax probe finds nothing. Unset, the code takes the scheme of what holds

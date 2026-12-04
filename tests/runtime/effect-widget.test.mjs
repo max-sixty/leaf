@@ -10,6 +10,7 @@ import {
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -24,6 +25,7 @@ import {
   MemberSets,
   Members,
   Outlet,
+  authored as authoredOutlet,
   authoredChildren,
   declare,
   defineWidget,
@@ -34,7 +36,7 @@ import { mountChrome } from "/runtime/readings/effect-root.js";
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { SourcePairs, patchTree } from "/runtime/dom/dom-children.js";
+import { SourcePairs, patchTree, tree } from "/runtime/dom/dom-children.js";
 import { move } from "/runtime/dom/dom-move.js";
 import { authored } from "/runtime/readings/passages.js";
 import { under } from "/runtime/lib/shadow-tree.js";
@@ -192,6 +194,14 @@ test("what its inputs read gives it new props when an atom they read moves", asy
   el.remove();
 });
 
+test("props that hold the element compare it as itself, not by what its properties reach", () => {
+  const el = widget();
+  document.body.append(el);
+  // Field by field, the comparison would walk the document the element stands in.
+  assert.equal(Equal.equals({ host: el, note: "a" }, { host: el, note: "a" }), true);
+  el.remove();
+});
+
 test("a listener its inputs add with their signal lasts as long as their reading, and hears each event once", async () => {
   let readings = 0;
   let heard = 0;
@@ -221,59 +231,6 @@ test("a listener its inputs add with their signal lasts as long as their reading
   await Promise.resolve();
   el.dispatchEvent(new Event("ping"));
   assert.deepEqual({ readings, heard }, { readings: 3, heard: 2 });
-});
-
-test("nodes in arrays and shared cyclic records from inputs compare by identity", async () => {
-  const Rows = Html.component({
-    name: "Rows",
-    props: Schema.Struct({
-      rows: Schema.Array(Schema.Struct({ node: Schema.instanceOf(Element) })),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.output.children(h.props.rows.map(({ node }) => node.id).join()),
-  });
-  // Nodes whose properties throw as they are read, as an SVG length's can: comparing
-  // them by their properties would fail the widget.
-  const nodes = ["first", "second"].map((id) => {
-    const node = Object.assign(document.createElement("p"), { id });
-    Object.defineProperty(node, "unread", {
-      enumerable: true,
-      get: () => {
-        throw new Error("compared by its properties");
-      },
-    });
-    return node;
-  });
-  const which = fact(0);
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Rows, {
-    inputs: (_element, { get }) => {
-      const row = { node: /** @type {Element} */ (nodes[get(which.atom)]) };
-      Object.assign(row, { parent: row });
-      return { rows: [row, row] };
-    },
-  });
-  const el = document.createElement(tag);
-  /** @type {unknown[]} */
-  const errors = [];
-  el.addEventListener("error", (event) =>
-    errors.push(/** @type {ErrorEvent} */ (event).error),
-  );
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  el.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
-  document.body.append(el);
-  which.set(1);
-  await Promise.all(pending);
-  assert.deepEqual(errors, []);
-  assert.equal(el.querySelector("output")?.textContent, "second,second");
-  el.remove();
 });
 
 test("a property its host sets reaches the component as a prop of that name", async () => {
@@ -1126,15 +1083,22 @@ test("a node the view drew that inputs returns stays generated", () => {
   }
 });
 
+/** The places of the author's elements among their children.
+ * @param {HTMLElement} element */
+const elementPlaces = (element) =>
+  authoredChildren(element).flatMap((node, place) =>
+    node instanceof Element ? [place] : [],
+  );
+
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
 // A view that draws words beside its outlets, which a message takes away, and places
-// the author's later nodes in an outlet it draws before the one for the first.
+// the author's later elements in an outlet it draws before the one for the first.
 const Placed = Html.component({
   name: "Placed",
   props: Schema.Struct({
     ...widgetProps,
-    first: Schema.Array(Schema.Any),
-    rest: Schema.Array(Schema.Any),
+    first: Schema.Array(Schema.Number),
+    rest: Schema.Array(Schema.Number),
   }),
   model: Schema.Struct({ shown: Schema.Boolean }),
   message: PlacedMessage,
@@ -1144,8 +1108,8 @@ const Placed = Html.component({
   view: (h, { shown }) =>
     h.div.children(
       shown ? h.p.children("drawn") : null,
-      h.div.class("rest").onMount(Outlet({ nodes: h.props.rest })),
-      h.div.class("first").onMount(Outlet({ nodes: h.props.first })),
+      h.div.class("rest").onMount(Outlet({ children: h.props.rest })),
+      h.div.class("first").onMount(Outlet({ children: h.props.first })),
       h.button.on("click", PlacedMessage.Hid()).children("hide"),
     ),
 });
@@ -1154,10 +1118,8 @@ test("an outlet keeps the author's nodes and their words as the view's own drawi
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed, {
     inputs: (element) => {
-      const [first, ...rest] = authoredChildren(element).filter(
-        (node) => node instanceof Element,
-      );
-      return { first: first ? [first] : [], rest };
+      const [first, ...rest] = elementPlaces(element);
+      return { first: first === undefined ? [] : [first], rest };
     },
   });
   const el = document.createElement(tag);
@@ -1195,10 +1157,8 @@ test("a child a script adds after the outlets took the author's comes after them
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Placed, {
     inputs: (element) => {
-      const [first, ...rest] = authoredChildren(element).filter(
-        (node) => node instanceof Element,
-      );
-      return { first: first ? [first] : [], rest };
+      const [first, ...rest] = elementPlaces(element);
+      return { first: first === undefined ? [] : [first], rest };
     },
   });
   const el = document.createElement(tag);
@@ -1235,22 +1195,22 @@ test("a child a script adds after the outlets took the author's comes after them
 // A view that draws a child inside its outlet, which the outlet refuses.
 const Crowded = Html.component({
   name: "Crowded",
-  props: Schema.Struct({ ...widgetProps, nodes: Schema.Array(Schema.Any) }),
+  props: Schema.Struct({ ...widgetProps, children: Schema.Array(Schema.Number) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.div.onMount(Outlet({ nodes: h.props.nodes })).children(h.p.children("drawn")),
+    h.div
+      .onMount(Outlet({ children: h.props.children }))
+      .children(h.p.children("drawn")),
 });
 
 test("an outlet the view drew inside fails the widget and leaves the author's nodes where they were written", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Crowded, {
-    inputs: (element) => ({
-      nodes: authoredChildren(element).filter((node) => node instanceof Element),
-    }),
+    inputs: (element) => ({ children: elementPlaces(element) }),
   });
   const el = document.createElement(tag);
   el.innerHTML = '<aside id="a"><input id="typed"></aside>';
@@ -1265,6 +1225,78 @@ test("an outlet the view drew inside fails the widget and leaves the author's no
     assert.match(String(errors[0]), /drew inside an outlet/);
     assert.equal(el.querySelector("#a")?.parentElement, el);
     assert.ok(el.querySelector("#typed"));
+  } finally {
+    el.remove();
+  }
+});
+
+// A view that shows all the author's children between two lines of its own, as a slot
+// would, and marks the child named `a`, and one a script names `script`.
+const Holding = Html.component({
+  name: "Holding",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    h.div.children(
+      h.p.class("before").children("before"),
+      authoredOutlet(h, {
+        attrs: { a: { "data-marked": "" }, script: { "data-marked": "" } },
+      }),
+      h.p.class("after").children("after"),
+    ),
+});
+
+test("authored shows the author's children in order between what the view draws, marks those it names, and gives them back in order", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Holding);
+  const el = document.createElement(tag);
+  el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
+  const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
+  typed.value = "kept words";
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  /** @param {Iterable<Node>} nodes */
+  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
+  document.body.append(el);
+  try {
+    await settled();
+    const outlet = el.querySelector("[data-lf-authored]");
+    assert.deepEqual(
+      [...(outlet?.parentElement?.children ?? [])].map((child) => child.className),
+      ["before", "", "after"],
+    );
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b"]);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
+    assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
+    assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
+    assert.equal(el.querySelector("#typed"), typed);
+    assert.equal(typed.value, "kept words");
+    // A child a script appends to the element joins the rest, and takes what the view
+    // states on it.
+    const script = document.createElement("p");
+    script.id = "script";
+    el.append(script);
+    await settled();
+    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b", "script"]);
+    assert.equal(script.hasAttribute("data-marked"), true);
+  } finally {
+    el.remove();
+  }
+  await settled();
+  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
+  assert.equal(el.querySelector("#typed"), typed);
+  // Connected again, a fresh root holds them again.
+  document.body.append(el);
+  try {
+    await settled();
+    assert.deepEqual(ids(el.querySelector("[data-lf-authored]")?.children ?? []), [
+      "a",
+      "b",
+      "script",
+    ]);
   } finally {
     el.remove();
   }
@@ -1313,6 +1345,7 @@ test("a revision that adds or reorders the authored members leaves the drawing b
       touched: () => {},
       generated: (node) => !isAuthored(node),
       arrive: (node) => document.importNode(node, true),
+      holder: tree,
     });
     const [drawing, ...rest] = el.children;
     assert.ok(drawing.querySelector("output"), "the drawing stands first");

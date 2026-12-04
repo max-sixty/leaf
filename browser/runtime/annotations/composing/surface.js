@@ -5,11 +5,17 @@
    targets words. Alt-click, `s`, and a visual's “Respond to…” proxy are explicit
    Comment gestures. They pass a stable target from `aimTargetAt` or the visual provider
    into this surface. A whole item or picture names its authored id, while a visual part
-   adds its declared token. Comment opens the compact field; Other responses opens an
-   anchored picker, reached by the ⋯ in the empty field's corner, Tab from the field,
-   or `e` while the field stands unfocused. Escape closes the picker; Escape from the
-   field hides the draft. The same anchor resolves both states against the target's
-   geometry.
+   adds its declared token. Comment opens the compact field, whose one primary action is
+   Dictate while it is empty and Send once it has words; Other responses opens an
+   anchored picker, which Suggest and reactions share, reached by the ⋯ in the empty
+   field's corner, Tab from the field outside a list item (in one, Tab nests the item,
+   `nestItems` in field-editor-blocks.js), or `e` while the field stands unfocused.
+   Opening the picker keeps the field in place on desktop and touch surfaces alike. A
+   box that offers a second send (`fabHoldAt`) leaves Tab its native order and opens no
+   picker by it: from the field Tab reaches the primary action, then the ⋯ while the
+   field is empty, then the second send, and the ⋯ still opens the picker. Escape closes
+   the picker; Escape from the field hides the draft. The same anchor resolves both
+   states against the target's geometry.
    An active quoted draft whose words change stays beside its containing subject; this is
    placement only and never changes the quote recorded by its eventual send.
 
@@ -76,7 +82,7 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,                } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {
@@ -151,7 +157,7 @@ import { anchorLabel, draftLine, draftWords } from "../../records/thread/message
 import { landInThread } from "../../records/thread/landing.js";
 import { seatHold } from "../../records/thread/surfaces.js";
 import { reactionEmoji } from "../../state/registry.js";
-import { alike, composerCtx, draftsReading } from "../../records/drafts.js";
+import { composerCtx, draftsReading } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -176,6 +182,11 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 /** The placement owner's live reading of the composition surface. */
+
+
+
+
+
 
 
 
@@ -247,16 +258,12 @@ export function createResponseSurface({
   createComment,
   drawingEdits,
   createPlacement = null,
+  fabAnchor,
 }                 ) {
   const hasOtherResponses = (anchor               ) =>
     reactionEmoji().length > 0 || Boolean(anchor?.quote && !designModeActive());
 
   // ---------- selection → comment ----------
-  // What the comment box's bar answers, a state atom since its rows' availability reads
-  // it (dom/keyboard/scopes.js), and so do the page's threads, which outline a target
-  // the bar stands on and seat an open box in a widget (`fabAnchorAt`). The bar stood
-  // again on the same target compares by content (`alike`), so it changes nothing.
-  const fabAnchor = createStateAtom               (null, { equals: alike });
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
   let resting                                               = null;
@@ -1417,7 +1424,7 @@ export function createResponseSurface({
       }
       // Marked words may stand in a working control or editing region, whose native
       // click keeps its meaning over the mark. So does a click a widget took, which it
-      // says by preventing the click's default (module-input.md, "Pointer presses"), as
+      // says by preventing the click's default (extending-leaf.md, "Focus, step landings, and popovers"), as
       // panel/page-keys/controller.js reads a key: a press on an option card's marked
       // words picks the option and opens no thread.
       if (ev.defaultPrevented || closestAcross(target, WORKS)) return;
@@ -1825,7 +1832,6 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
-    fabAnchorAtom: fabAnchor.atom,
     seatFab,
     restoreFab,
     finishPlacement,

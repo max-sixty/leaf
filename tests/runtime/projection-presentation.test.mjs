@@ -1,11 +1,11 @@
 /* The projection region claims what a publication owes it before the publication seals.
 
-   A synchronous observer of the presentation coordinator (`watchPresentation`) sees
-   each step: a publication opens unsealed, the region claims a paint, the publication
-   seals, and the region paints. Were the region to claim after the seal, the observer
-   would see the page presented with nothing owed for an instant, and a reader waiting
-   on the region would go ahead before the marks it paints are on the page. The page's coverage stamp can't tell: it counts
-   events, and a mark can change while the count stands. */
+   Read as the publication returns, the region owes the paint it claimed, and once the
+   page is presented it owes nothing. Were the region to claim after the seal, a reader
+   of the coordinator would see the page presented with nothing owed for an instant,
+   and a reader waiting on the region would go ahead before the marks it paints are on
+   the page. The page's coverage stamp can't tell: it counts events, and a mark can
+   change while the count stands. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -13,6 +13,7 @@ import { Atom } from "/vendor/effect-ui.js";
 import {
   applicationRegionsPresented,
   applicationState,
+  attachApplicationPresentation,
   presentDocument,
   readApplicationPresentation,
   watchPresentation,
@@ -116,25 +117,16 @@ const presented = () => {
   const { sealed, pending } = readApplicationPresentation();
   return { sealed, owed: pending.includes(REGION) };
 };
-// What a synchronous observer of the coordinator sees from `run` until the page has
-// caught up, each change once.
+// Where the page stands as `run` returns and once it has caught up, each change once.
 async function observe(run) {
-  const seen = [];
-  const stop = watchPresentation(() => {
-    const step = presented();
-    const last = seen.at(-1);
-    if (!last || last.sealed !== step.sealed || last.owed !== step.owed)
-      seen.push(step);
-  });
-  // Subscribing calls the observer once with where the page stands before `run`.
-  seen.length = 0;
   run();
+  const seen = [presented()];
   await whenApplicationPresented();
-  stop();
+  const step = presented();
+  const last = seen.at(-1);
+  if (last.sealed !== step.sealed || last.owed !== step.owed) seen.push(step);
   return seen;
 }
-const OPENED = { sealed: false, owed: false };
-const CLAIMED = { sealed: false, owed: true };
 const SEALED_OWING = { sealed: true, owed: true };
 const PRESENTED = { sealed: true, owed: false };
 
@@ -151,7 +143,7 @@ test("a publication an unrelated atom's listener makes is claimed and sealed bef
   });
   stop();
   assert.deepEqual(returned, SEALED_OWING);
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
 test("a publication inside an outer Atom batch is claimed and sealed before the batch returns", async () => {
@@ -162,7 +154,7 @@ test("a publication inside an outer Atom batch is claimed and sealed before the 
     returned = presented();
   });
   assert.deepEqual(returned, SEALED_OWING);
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
 test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
@@ -177,21 +169,58 @@ test("inside an outer Atom batch, the region reads as owed as soon as the public
   await whenApplicationPresented();
 });
 
-test("a publication that changes nothing, made in an unrelated atom's listener, seals before the setter returns", async () => {
+test("a publication that changes nothing, made in an unrelated atom's listener, opens no presentation", async () => {
   await start();
   const other = createStateAtom(0);
   const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
     if (value === 1)
       applicationState.setHostAvailable(applicationState.peek().hostAvailable);
   });
-  let returned;
-  const seen = await observe(() => {
-    other.set(1);
-    returned = presented();
-  });
+  // A pass's subscribers hear nothing of it.
+  const heard = [];
+  const stopHeard = watchPresentation(() => heard.push(presented()));
+  heard.length = 0;
+  other.set(1);
+  const returned = presented();
+  await setImmediate();
   stop();
+  stopHeard();
   assert.deepEqual(returned, PRESENTED);
-  assert.deepEqual(seen, [OPENED, PRESENTED]);
+  assert.deepEqual(heard, []);
+});
+
+// A renderer's own region, as a page root's, that an atom's listener claims as an outer
+// batch around the publication drains joins the publication's pass, which its
+// subscribers hear once, after the renderer commits.
+test("a region claimed as an outer batch drains joins the publication's pass", async () => {
+  await start();
+  const heard = [];
+  const stopHeard = watchPresentation(() => heard.push(presented()));
+  heard.length = 0;
+  const other = createStateAtom(0);
+  let root;
+  let commit;
+  const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
+    if (value !== 1) return;
+    root = attachApplicationPresentation("page:root");
+    commit = root.present();
+  });
+  try {
+    Atom.batch(() => {
+      applicationState.setHostAvailable(!applicationState.read().hostAvailable);
+      other.set(1);
+    });
+    await setImmediate();
+    assert.deepEqual(heard, [], "the page root has not committed");
+    commit.resolve();
+    await whenApplicationPresented();
+    await setImmediate();
+    assert.deepEqual(heard, [PRESENTED]);
+  } finally {
+    stop();
+    stopHeard();
+    root?.disconnect();
+  }
 });
 
 test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {
@@ -211,7 +240,7 @@ test("a mark that changes while the event count stands is claimed before the sea
   assert.equal(stamp, String(log.length));
   assert.equal(choice.hasAttribute(RESTATED), false);
   const seen = await observe(() => applicationState.adopt(reading(log, ["choice"])));
-  assert.deepEqual(seen, [OPENED, CLAIMED, SEALED_OWING, PRESENTED]);
+  assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
   assert.equal(choice.getAttribute(RESTATED), "1");
   assert.equal(document.body.getAttribute("data-lf-applied"), stamp);
 });
@@ -243,8 +272,8 @@ test("a publication that moves nothing the region paints owes it no paint", asyn
   const unread = await observe(() =>
     applicationState.setHostAvailable(!applicationState.peek().hostAvailable),
   );
-  assert.deepEqual(unread, [OPENED, PRESENTED]);
+  assert.deepEqual(unread, [PRESENTED]);
   // The reading reads the phase, but going offline leaves everything it holds as it was.
   const unchanged = await observe(() => applicationState.setPhase("offline"));
-  assert.deepEqual(unchanged, [OPENED, PRESENTED]);
+  assert.deepEqual(unchanged, [PRESENTED]);
 });

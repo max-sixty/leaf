@@ -6,6 +6,7 @@ from browser.widgets.test_workspaces_and_bounds import (
     STREAMED_LOG_PAGE,
     clear_of_the_bottom_chrome,
 )
+from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     fills_the_window,
@@ -49,6 +50,9 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
 
     root = leaf_page("a workspace", LONG_PANE, layout="workspace")
     page = open_page(browser, serve(root))
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "row")
     resized(page, 1280, 420)
     pane_scroll_behavior(page, page.locator("#workspace-pane"), "flow")
     end = clear_of_the_bottom_chrome(page, "#pane-end")
@@ -70,6 +74,9 @@ def test_the_page_end_clears_the_bottom_chrome_around_a_workspace(browser, serve
         layout="workspace",
     )
     page = open_page(browser, serve(grid))
+    page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "row")
     for width, height in [(390, 844), (844, 390)]:
         resized(page, width, height)
         pane_scroll_behavior(page, page.locator("#workspace-pane"), "flow")

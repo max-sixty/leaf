@@ -2,15 +2,17 @@
  *
  * Three depths, each showing all the one before it shows and more, so turning the
  * dial only ever adds or removes text and never swaps one wording for another:
- * Skim shows the lede, each block the author marked `.gist` and the headings above
- * them; Read shows the page as written; Everything also opens every closed `details`.
- * Skim shows nothing Read doesn't, so it keeps nothing inside a closed `details`.
+ * Skim shows the lede, open awaiting questions, each block the author marked `.gist`
+ * and the headings above them; Read shows the page as written; Everything also opens
+ * every closed `details`. Skim shows nothing Read doesn't, so it keeps nothing inside
+ * a closed `details`.
  *
  * A gist is whatever a reader needs to understand the page at a high level, of any
- * kind: a passage's conclusion, a figure with its caption, a chart, a video, a canvas,
- * a table or a question they owe an answer. Which blocks those are is the author's
- * judgment for this page and its reader, so Skim keeps what the author marks and folds
- * everything else (the maintainer's choice: Skim cuts by its goal, not by a list).
+ * kind: a passage's conclusion, a figure with its caption, a chart, a video, a canvas
+ * or a table. Which blocks those are is the author's judgment for this page and its
+ * reader, so Skim keeps what the author marks plus any open awaiting widget (with its
+ * enclosing group) and folds everything else (the maintainer's choice: Skim cuts by
+ * its goal, not by a list).
  * Rejected: keeping every picture Leaf reads as one (`visualTags`) whether marked or
  * not. Its list of tags folded a video or a canvas a skimmer needed, kept pictures one
  * didn't, and grew an exception for each kind of picture that wasn't the page's, such
@@ -94,7 +96,7 @@
  * minutes on each ⋯.
  *
  * The sheets are the dial's preview: the dial draws them, and Leaf times them and puts
- * them away. The tag declares `draws-preview` (module-previews.md), so Leaf keeps its
+ * them away. The tag declares `draws-preview` (extending-leaf.md), so Leaf keeps its
  * own preview face unseen and hangs the sheets once the pointer has rested a short
  * while rather than after a tooltip's dwell, since the maintainer asked that what is
  * part of the dial answer the pointer at once. Leaf's preview stands clear of the
@@ -114,7 +116,8 @@
  *
  * The Mount indexes the authored nodes a preview can mark, so moving between sheets
  * touches only what stands near the reader. A turn or a gap press reads the page it
- * changes and keeps the reader's place in that same Command. */
+ * changes and keeps the reader's place in that same Command. The Mount and each
+ * Command find the dial, and the element it folds, from the view's own node. */
 import {
   Command,
   Component,
@@ -139,6 +142,7 @@ import {
   onPress,
   phrasing,
   readAtom,
+  readObligations,
   shownWindow,
 } from "/runtime/widget-api.js";
 import {
@@ -151,8 +155,6 @@ import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { plainPress } from "/runtime/lib/keys.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { isElement, isHTML } from "/runtime/lib/shadow-tree.js";
 
 const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
@@ -300,8 +302,6 @@ const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
 type Bar = typeof Bar.Type;
 
 type FoldRun = { after: Element | null; blocks: Element[] };
-const ElementNode = strictRef(isElement);
-const Host = strictRef(isHTML);
 const Bars = Schema.Array(Bar);
 const SizesRead = Schema.Struct({
   skim: Schema.Number,
@@ -314,13 +314,51 @@ type Sizes = typeof SizesRead.Type;
 const OPENED = "data-lf-dial-opened";
 const MORE = ".lf-dial-more";
 
+// Open awaiting widgets in `scope` that Skim keeps automatically, read through Leaf's
+// canonical obligation reading rather than tag names: each unanswered widget obligation
+// once the server's reading is in, or every widget whose markup declares `awaits`
+// (`asks`) while waiting or offline so initial Skim never folds an unanswered question.
+function openAwaiting(scope: Element): ReadonlySet<Element> {
+  const obligations = readObligations(readAtom, scope);
+  if (obligations.phase === "ready") {
+    const open = new Set<Element>();
+    for (const item of obligations.unanswered) {
+      const place = obligations.places.get(item.id);
+      if (place) open.add(place);
+    }
+    return open;
+  }
+  if (!obligations.asks) return new Set();
+  const asking = [...scope.querySelectorAll("*")].filter(
+    (node) => isLeafTag(node) && readObligations(readAtom, node).asks,
+  );
+  return new Set(
+    asking.filter(
+      (node) => !asking.some((other) => other !== node && node.contains(other)),
+    ),
+  );
+}
+
 class Reading {
   readonly host: HTMLElement;
   readonly scope: Element;
+  readonly #openAwaiting: ReadonlySet<Element>;
+  readonly #awaitingHolders: ReadonlySet<Element>;
 
   constructor(host: HTMLElement, scope: Element) {
     this.host = host;
     this.scope = scope;
+    this.#openAwaiting = openAwaiting(scope);
+    // Ancestors of each open awaiting widget up to `scope`, stopping at any closed
+    // disclosure so `#summarizes` is an O(1) lookup and respects closed `<details>`.
+    const holders = new Set<Element>();
+    for (const node of this.#openAwaiting) {
+      for (let at = node.parentElement; at && at !== scope; at = at.parentElement) {
+        if (this.#closed(at)) break;
+        holders.add(at);
+      }
+    }
+    this.#awaitingHolders = holders;
   }
 
   // Words in the block as Read or Everything shows it.
@@ -402,20 +440,30 @@ class Reading {
       return true;
     }).length;
   }
+  // Whether a node is kept for its own sake at Skim: a lede, a gist, or an open
+  // awaiting widget.
+  #isSummary(node: Element) {
+    return node.matches(SUMMARY) || this.#openAwaiting.has(node);
+  }
   // Whether a child is kept whole at Skim: what Skim shows, or a block holding some of
   // it that the dial doesn't enter.
   #kept(child: Element) {
     return (
       child === this.host ||
-      child.matches(SUMMARY) ||
+      this.#isSummary(child) ||
       (child.matches(HEADING) && this.#heads(child)) ||
       (!this.#enters(child) && this.#summarizes(child))
     );
   }
   // Whether the dial may lay out a child's children in its place: plain structure
-  // that is no line of text and no block it keeps whole.
+  // that is no line of text, no reading group and no block it keeps whole.
   #enters(child: Element) {
-    return !isLeafTag(child) && !child.matches(WHOLE) && !isLine(child);
+    return (
+      !isLeafTag(child) &&
+      !child.matches(WHOLE) &&
+      child.getAttribute("data-lf-reading-role") !== "group" &&
+      !isLine(child)
+    );
   }
   // Whether Read shows `node` inside `child`: no closed disclosure between them.
   #open(node: Element, child: Element) {
@@ -424,15 +472,16 @@ class Reading {
       if (this.#closed(at)) return false;
     return true;
   }
-  // Whether a child holds the dial, a lede or a gist.
+  // Whether a child holds the dial, a lede, a gist or an open awaiting widget.
   #summarizes(child: Element) {
     return (
       (child.contains(this.host) && !this.#closed(child)) ||
+      this.#awaitingHolders.has(child) ||
       [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child))
     );
   }
-  // Whether a child holds anything Skim shows: the dial, a lede, a gist or a heading
-  // that stands.
+  // Whether a child holds anything Skim shows: the dial, a lede, a gist, an open
+  // awaiting widget or a heading that stands.
   #holds(child: Element) {
     return (
       this.#summarizes(child) ||
@@ -441,9 +490,10 @@ class Reading {
       )
     );
   }
-  // Whether a lede or gist follows a heading in `scope`, in document order,
-  // before the next heading of its rank or above. Reading past the heading's parent
-  // lets a heading inside a `header` or other wrapper head the section it opens.
+  // Whether a lede, gist or open awaiting widget follows a heading in `scope`, in
+  // document order, before the next heading of its rank or above. Reading past the
+  // heading's parent lets a heading inside a `header` or other wrapper head the
+  // section it opens.
   #heads(heading: Element) {
     const own = rank(heading);
     const walker = heading.ownerDocument.createTreeWalker(
@@ -461,7 +511,7 @@ class Reading {
     for (; node; node = walker.nextNode()) {
       if (!(node instanceof Element)) continue;
       const element = node;
-      if (element.matches(SUMMARY)) return true;
+      if (this.#isSummary(element)) return true;
       if (element.matches(RANKED) && rank(element) <= own) return false;
     }
     return false;
@@ -630,7 +680,20 @@ function glide(blocks: readonly Element[], before: Map<Element, number>) {
   }
 }
 
-const Nodes = { host: Host, scope: ElementNode };
+// The dial whose view drew `node`, and the element it stands in, whose blocks it folds.
+const dialOf = (node: Element) => {
+  const host = node.closest<HTMLElement>("lf-dial")!;
+  return { host, scope: host.parentElement ?? host };
+};
+
+// The view's own node, from which a Command finds its dial (`dialOf`).
+const RootRef = Html.ref("Dial.root", "div");
+const findDial = Effect.gen(function* () {
+  const refs = yield* Renderer.Refs;
+  const root = Option.getOrNull(yield* refs.lookup(RootRef));
+  return root && dialOf(root);
+});
+
 const gapMarkers = (host: HTMLElement, scope: Element) => [
   ...scope.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefix(host))}"]`),
 ];
@@ -704,22 +767,27 @@ const Message = UiSchema.TaggedEnum({
 });
 type Msg = typeof Message.Type;
 
-const ReadPage = Command.make("MeasureDialPage", { args: Nodes }, ({ host, scope }) =>
-  Effect.sync(() => Message.Measured({ sizes: new Reading(host, scope).measure() })),
+const ReadPage = Command.make("MeasureDialPage", {}, () =>
+  Effect.gen(function* () {
+    const dial = yield* findDial;
+    if (!dial) return Component.noop;
+    return Message.Measured({ sizes: new Reading(dial.host, dial.scope).measure() });
+  }),
 );
 
 const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
 const AimPreview = Command.make(
   "AimDialPreview",
-  { args: { host: Host, depth: Schema.NullOr(Depth) } },
-  ({ host, depth }) =>
+  { args: { depth: Schema.NullOr(Depth) } },
+  ({ depth }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const target = depth
+      const radio = depth
         ? Option.getOrNull(yield* refs.lookup(DepthRadioRef.at(depth)))
         : null;
-      (target ?? host).dispatchEvent(
+      const target = radio ?? (yield* findDial)?.host;
+      target?.dispatchEvent(
         new CustomEvent("lf-preview", {
           bubbles: true,
           composed: true,
@@ -730,49 +798,55 @@ const AimPreview = Command.make(
     }),
 );
 
-const TurnPage = Command.make(
-  "TurnDialPage",
-  { args: { ...Nodes, depth: Depth } },
-  ({ host, scope, depth }) =>
-    Effect.sync(() => {
-      const read = new Reading(host, scope);
-      const blocks = [...read.blocks(scope)];
-      const before = positions(blocks);
-      const runs = read.runs(blocks);
-      const standIns = new Map<Element, Element>();
-      for (const run of runs)
-        for (const block of run.blocks) standIns.set(block, run.after ?? scope);
-      // A departing gap stands for the same heading or gist as its folded words.
-      for (const marker of gapMarkers(host, scope)) {
-        const block = marker.previousElementSibling;
-        const substitute = block && standIns.get(block);
-        if (substitute) standIns.set(marker, substitute);
-      }
-      const hold = holdPlace(scope, (node) => {
-        const folded = node.closest(`[${FOLDED}]`);
-        return folded && standIns.get(folded);
-      });
-      applyDepth(host, scope, depth, runs);
-      hold();
-      glide(blocks, before);
-      return Message.Turned({ depth });
-    }),
+const TurnPage = Command.make("TurnDialPage", { args: { depth: Depth } }, ({ depth }) =>
+  Effect.gen(function* () {
+    const dial = yield* findDial;
+    if (!dial) return Component.noop;
+    const { host, scope } = dial;
+    const read = new Reading(host, scope);
+    const blocks = [...read.blocks(scope)];
+    const before = positions(blocks);
+    const runs = read.runs(blocks);
+    const standIns = new Map<Element, Element>();
+    for (const run of runs)
+      for (const block of run.blocks) standIns.set(block, run.after ?? scope);
+    // A departing gap stands for the same heading or gist as its folded words.
+    for (const marker of gapMarkers(host, scope)) {
+      const block = marker.previousElementSibling;
+      const substitute = block && standIns.get(block);
+      if (substitute) standIns.set(marker, substitute);
+    }
+    const hold = holdPlace(scope, (node) => {
+      const folded = node.closest(`[${FOLDED}]`);
+      return folded && standIns.get(folded);
+    });
+    applyDepth(host, scope, depth, runs);
+    hold();
+    glide(blocks, before);
+    return Message.Turned({ depth });
+  }),
 );
 
 const FoundGap = Command.make(
   "RevealDialGap",
-  { args: { scope: ElementNode, gap: Schema.String } },
-  ({ scope, gap }) =>
-    Effect.sync(() =>
-      revealGap(scope, gap) ? Message.GapOpened({ gap }) : Component.noop,
-    ),
+  { args: { gap: Schema.String } },
+  ({ gap }) =>
+    Effect.gen(function* () {
+      const dial = yield* findDial;
+      return dial && revealGap(dial.scope, gap)
+        ? Message.GapOpened({ gap })
+        : Component.noop;
+    }),
 );
 
 const PressedGap = Command.make(
   "OpenDialGap",
-  { args: { ...Nodes, gap: Schema.String } },
-  ({ host, scope, gap }) =>
-    Effect.sync(() => {
+  { args: { gap: Schema.String } },
+  ({ gap }) =>
+    Effect.gen(function* () {
+      const dial = yield* findDial;
+      if (!dial) return Component.noop;
+      const { host, scope } = dial;
       const blocks = [...new Reading(host, scope).blocks(scope)];
       const before = positions(blocks);
       const first = revealGap(scope, gap);
@@ -794,17 +868,17 @@ const DialPage = Mount.makeStream(
   "PresentDialPage",
   {
     args: {
-      ...Nodes,
       depth: Depth,
       pointed: Schema.NullOr(Depth),
       lastGap: Schema.NullOr(Schema.String),
       revision: Schema.Number,
+      obligations: Schema.NullOr(Schema.String),
     },
   },
-  (root: HTMLElement, args, changes) =>
+  (root: HTMLElement, first, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const { host } = args;
+        const { host } = dialOf(root);
         const refs = yield* Renderer.Refs;
         const radios: [Depth, HTMLButtonElement][] = [];
         for (const depth of DEPTHS) {
@@ -865,22 +939,27 @@ const DialPage = Mount.makeStream(
         // The dial sticks to the top, so landings arrive below it.
         host.toggleAttribute("data-lf-root-header", true);
         const writeGhosts = keepsOnEach(GHOST);
-        let previous: typeof args | undefined;
+        // The latest args, with the element the dial stood in as they arrived.
+        let previous: (typeof first & { scope: Element }) | undefined;
         let targets: ReturnType<typeof previewTargets> | undefined;
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
             host.removeAttribute("data-lf-root-header");
             writeGhosts(new Map());
-            applyDepth(host, previous?.scope ?? args.scope, "read", []);
+            applyDepth(host, previous?.scope ?? dialOf(root).scope, "read", []);
           }),
         );
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, (next) =>
+          Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
-              const { scope, depth, pointed, lastGap, revision } = next;
+              const { scope } = dialOf(root);
+              const next = { ...args, scope };
+              const { depth, pointed, lastGap, revision, obligations } = next;
               const revised =
                 scope !== previous?.scope || revision !== previous?.revision;
+              const obligationsChanged =
+                previous !== undefined && obligations !== previous.obligations;
               if (previous && previous.scope !== scope)
                 applyDepth(host, previous.scope, "read", []);
               if (revised) {
@@ -889,6 +968,20 @@ const DialPage = Mount.makeStream(
                 // Initial presentation and revisions have no turn gesture to apply them.
                 applyDepth(host, scope, depth, runs);
                 targets = previewTargets(host, scope, runs);
+              } else if (obligationsChanged) {
+                const read = new Reading(host, scope);
+                const runs = read.runs([...read.blocks(scope)]);
+                // When the first server reading arrives on a page restored at Skim,
+                // settle folds against the now-known open obligations; later answers
+                // while at Skim stay visible until the reader turns the dial again.
+                if (
+                  (previous?.obligations === "waiting" ||
+                    previous?.obligations === "offline") &&
+                  depth === "skim"
+                )
+                  applyDepth(host, scope, depth, runs);
+                targets = previewTargets(host, scope, runs);
+                send(Message.Measured({ sizes: read.measure() }));
               } else if (
                 targets &&
                 (depth !== previous?.depth || lastGap !== previous?.lastGap)
@@ -964,10 +1057,9 @@ const sizeHang = (
 };
 
 const Props = Schema.Struct({
-  ...Nodes,
   kept: widgetProps.kept,
+  obligations: Schema.optional(Schema.String),
 });
-const measure = ({ host, scope }: typeof Props.Type) => ReadPage.make({ host, scope });
 
 const Dial = Html.component({
   name: "Dial",
@@ -996,32 +1088,26 @@ const Dial = Html.component({
       preview: null,
       pressing: false,
       ending: false,
-    }).run(measure($.props)),
+    }).run(ReadPage.make()),
   subscriptions: () => [
     HtmlSubscription.onCustomEvent("lf-page-interface", () => Message.Revised()),
   ],
   update: {
     Revised: ($) =>
-      $.evolve({ lastGap: null, revision: $.model.revision + 1 }).run(measure($.props)),
+      $.evolve({ lastGap: null, revision: $.model.revision + 1 }).run(ReadPage.make()),
     Measured: ($, { sizes }) => $.evolve({ sizes }),
     Chosen: ($, { depth }) => {
-      const { host, scope } = $.props;
       if (depth === $.model.depth && !$.model.lastGap)
-        return $.model.preview ? $.run(AimPreview.make({ host, depth })) : $;
-      return $.run(TurnPage.make({ host, scope, depth }));
+        return $.model.preview ? $.run(AimPreview.make({ depth })) : $;
+      return $.run(TurnPage.make({ depth }));
     },
     Turned: ($, { depth }) => {
-      const { host } = $.props;
       const turn = $.evolve({ depth, lastGap: null });
-      return $.model.preview ? turn.run(AimPreview.make({ host, depth })) : turn;
+      return $.model.preview ? turn.run(AimPreview.make({ depth })) : turn;
     },
-    Reaimed: ($) =>
-      $.model.preview ? $.run(AimPreview.make({ host: $.props.host, depth: null })) : $,
-    GapPressed: ($, { gap }) => {
-      const { host, scope } = $.props;
-      return $.run(PressedGap.make({ host, scope, gap }));
-    },
-    GapFound: ($, { gap }) => $.run(FoundGap.make({ scope: $.props.scope, gap })),
+    Reaimed: ($) => ($.model.preview ? $.run(AimPreview.make({ depth: null })) : $),
+    GapPressed: ($, { gap }) => $.run(PressedGap.make({ gap })),
+    GapFound: ($, { gap }) => $.run(FoundGap.make({ gap })),
     GapOpened: ($, { gap }) => $.evolve({ lastGap: gap }),
     PreviewRead: ($, { preview }) => $.evolve({ preview, ending: false }),
     Pointed: ($, { depth }) => {
@@ -1043,15 +1129,15 @@ const Dial = Html.component({
   },
   view: (h, { depth, sizes, lastGap, revision, preview }) =>
     h.div
+      .ref(RootRef)
       .style({ display: "contents" })
       .onMount(
         DialPage({
-          host: h.props.host,
-          scope: h.props.scope,
           depth,
           pointed: preview?.depth ?? null,
           lastGap,
           revision,
+          obligations: h.props.obligations ?? null,
         }),
       )
       .children(
@@ -1094,4 +1180,4 @@ const Dial = Html.component({
       ),
 });
 
-export { Dial };
+export { Dial, Reading };

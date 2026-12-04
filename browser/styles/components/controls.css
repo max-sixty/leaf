@@ -86,7 +86,7 @@
    the response bar's choices, whose role keeps only its own resting ground (the
    response face, below). The margin draws a reaction as an entry (below). A reaction
    is named first at no weight, and the list after it keeps the rule's weight
-   (browser/AGENTS.md, "A rule costs only the elements it could style").
+   (`leaf-css/selector-subject-key`).
    Keyboard focus fills a reaction as the pointer does. Focus a pointer press placed
    fills nothing, as on Web Awesome's dropdown items: a list opened by a press puts
    focus on its first reaction, and a fill there would read as a reaction the user
@@ -114,24 +114,24 @@
     background: var(--lf-chip);
   }
 }
-/* A reaction the user added is an answer they gave, so it wears the settled colour, as
-   a chosen answer does (tokens.css, `--lf-ink-2`), and its border reads as given even
-   alone in the closed strip. Its ground deepens under the pointer as a neighbour's chip
-   rises. */
+/* A reaction the user added is an answer they gave, so it wears the user's green
+   wash and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
+   and its border reads as given even alone in the closed strip. Its ground deepens one
+   step to `--lf-ok-tint` under the pointer or focus. */
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"] {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 :is(
     .lf-reaction,
     .lf-response-face[aria-pressed]
   )[aria-pressed="true"][data-lf-focus-visible] {
-  background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+  background: var(--lf-ok-tint);
 }
 @media (hover: hover) {
   :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+    background: var(--lf-ok-tint);
   }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
@@ -345,7 +345,7 @@ svg[data-lf-icon] {
 }
 /* A popover a control opens over the page, such as a menu of choices or a card of
    details, wears one face while it is open: the raised surfaces' ground (`--lf-card`),
-   which it names as its ground for its opaque controls (package-themes.md), a border
+   which it names as its ground for its opaque controls (extending-leaf.md), a border
    that sets it apart from the page in either scheme, and the shadow of what opens over
    the page (`--lf-raise-2`, tokens.css). A popover takes the face with the `lf-popover`
    class, and its own rule sets only its place, size and padding. The rule has no
@@ -574,7 +574,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * whose content reads otherwise states how wide the fade is
  * (--lf-more-fade, 24px) and how much of the content is left at the edge
  * (--lf-more-fade-to, none); lf-diagram's theme does, for a drawing. A box whose start
- * stands still while the rest scrolls under it, as a table's row names do (reading.css),
+ * stands still while the rest scrolls under it, as a table's row names do (prose-face.css),
  * fades nothing there (--lf-more-fade-start, 0px), since what stands at that edge is
  * whole, and marks where the scrolled content passes under it itself.
  *
@@ -585,7 +585,10 @@ input[data-lf-voice="leaf"]::placeholder {
  * control focused at the edge: Tab in Firefox can leave a control just past its
  * region's end, faded to nothing. The user there already has the platform's
  * scroll affordance. The focus-within mark reads it, since it follows focus out of a
- * vendor control's tree, which `:has()` can't see into.
+ * vendor control's tree, which `:has()` can't see into. A box mark
+ * (element-marks.css: aim, comment, trace, proxy or location ring) also draws outside
+ * the border box where `mask-image` clips to `border-box`, so it lifts the mask through
+ * `--lf-more-mask` too without inheriting into nested scrollers.
  *
  * Neither the mask nor its attributes affect layout, so observing the scroller cannot
  * feed the measurement back into itself. Screen only, because a mark whose whole
@@ -600,6 +603,10 @@ input[data-lf-voice="leaf"]::placeholder {
   inherits: false;
 }
 @property --lf-more-up {
+  syntax: "*";
+  inherits: false;
+}
+@property --lf-more-mask {
   syntax: "*";
   inherits: false;
 }
@@ -660,9 +667,11 @@ input[data-lf-voice="leaf"]::placeholder {
   [data-lf-more-after],
   [data-lf-more-above],
   [data-lf-more-below] {
-    mask-image:
+    mask-image: var(
+      --lf-more-mask,
       linear-gradient(to right, var(--lf-more-across, #000, #000)),
-      linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000));
+      linear-gradient(var(--lf-more-up, #000), var(--lf-more-down, #000))
+    );
     mask-composite: intersect;
   }
   :is(
@@ -671,7 +680,7 @@ input[data-lf-voice="leaf"]::placeholder {
     [data-lf-more-above],
     [data-lf-more-below]
   )[data-lf-focus-within] {
-    mask-image: none;
+    --lf-more-mask: none;
   }
 }
 @media print {
@@ -761,7 +770,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * outranks both.
  *
  * A page's own controls wear these faces too, where its theme turns on markup's
- * reading face (reading.css): a button the word's, a submit button the commit's, a
+ * reading face (code-face.css, prose-face.css): a button the word's, a submit button the commit's, a
  * label around a radio or checkbox the choice's and a text field or select the
  * field's. The build draws them from the regions below marked `Face:`, onto those
  * elements, into vendor/page-controls.css (build/styles.mjs, `LEAF_ONTO_PAGE`), so each
@@ -1020,15 +1029,15 @@ input[data-lf-voice="leaf"]::placeholder {
   background: none;
 }
 /* #region Face: Toggle */
-/* A toggle's selected face, a word's or a symbol's: a full accent border on the chip
-   ground. It is the faces' own state, so it stands here beside them; a disc, which
-   shows its state on its disc, such as Dictate listening, keeps its box clear (the
-   disc, below). */
+/* A toggle's selected face, a word's or a symbol's: a full accent border on the
+   accent's tint, matching pressed discs and `aria-current` rows. It is the faces' own
+   state, so it stands here beside them; a disc, which shows its state on its disc,
+   such as Dictate listening, keeps its box clear (the disc, below). */
 .lf-btn:is([aria-pressed="true"], [aria-checked="true"]),
 .lf-icon-action:is([aria-pressed="true"], [aria-checked="true"]) {
   border-color: var(--lf-accent);
   color: var(--lf-accent);
-  background: var(--lf-chip);
+  background: var(--lf-accent-tint);
 }
 /* A selection the page shows only in part (`data-lf-partial`), as Skim once the reader
    opens a gap it folded: the border steps back while the words keep the accent, since
@@ -1037,11 +1046,12 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: rgb(from var(--lf-accent) r g b / 40%);
 }
 /* A commit pressed, such as a multiple-choice question's Done once it is answered,
-   is marked settled, as a chosen answer is (below). */
+   wears the user's green wash and edge, as a chosen answer and a picked option do
+   (below). */
 .lf-btn.lf-commit[aria-pressed="true"] {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
@@ -1054,7 +1064,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (Dictate, Other responses), the accent for the composer's commit (Send), the full
    ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
    so the press shows on hover as a deeper disc), and the danger tone for a dictation
-   that failed. Reopen's disc wears a chosen answer's edge on its tint. The tint is the
+   that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
    chip, which is also Resolve's disc under the pointer, so the edge is what keeps a
    hovered Resolve from looking already done. A press disabled keeps the quiet ink.
 
@@ -1184,8 +1194,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The answer face: one of the answers a question offers, as On Me's cards offer a
    decision's choices (panel/floating-panel.js). Each stands in a hairline frame in the ink,
    so the reader sees a set to pick from rather than presses that act, and the chosen
-   one is marked as the page marks its chosen option (lf-options), settled, with
-   a check before its words. It stands exactly a line tall (`--lf-line`), so the words
+   one wears the user's green wash and edge, as the page marks its chosen option
+   (lf-options), with a green check before its words. It stands exactly a line tall (`--lf-line`), so the words
    an answer leaves in its place move nothing beside it, and at least as wide as the
    floor, so the reach of an answer as short as "A" lies over no answer beside it.
    Its words wrap rather than running past their surface's edge. */
@@ -1213,12 +1223,13 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 .lf-answer[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
   color: var(--lf-ink);
 }
 .lf-answer[aria-pressed="true"]::before {
   content: "✓";
+  color: var(--lf-ok);
   margin-inline-end: 6px;
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
@@ -1296,10 +1307,11 @@ input[data-lf-voice="leaf"]::placeholder {
    should have no edge, such as a transparent logo, sets the face's radius, shadow
    and forced-colours outline in its own rule, which outranks this one. The user chose
    this over leaving each page to frame its own captures, which most pages never did.
-   A picture in markup wears it with the reading face (reading.css); a box that
+   A picture in markup wears it with the prose face (prose-face.css); a box that
    declares `.lf-media-frame` wears it on any page. */
 .lf-media-frame,
-.lf-picture[data-lf-frame] {
+.lf-picture[data-lf-frame],
+.lf-message-media img {
   border-radius: var(--lf-r);
   box-shadow:
     0 0 0 1px var(--lf-ring, var(--lf-border)),
@@ -1309,7 +1321,8 @@ input[data-lf-voice="leaf"]::placeholder {
    frame's focus ring outranks it. */
 @media (forced-colors: active) {
   .lf-media-frame,
-  .lf-picture[data-lf-frame] {
+  .lf-picture[data-lf-frame],
+  .lf-message-media img {
     outline: 1px solid CanvasText;
   }
 }
@@ -1627,16 +1640,18 @@ input[data-lf-voice="leaf"]::placeholder {
   block-size: 14px;
 }
 [data-lf-place="pin"]
-  .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):is(
-    [data-lf-focus],
-    [aria-expanded="true"],
-    [data-lf-target-selected]
-  ) {
+  .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
+    button,
+    [role="button"]
+  ):is([data-lf-focus], [aria-expanded="true"], [data-lf-target-selected]) {
   border-color: var(--lf-border);
 }
 @media (hover: hover) {
   [data-lf-place="pin"]
-    .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):hover {
+    .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
+      button,
+      [role="button"]
+    ):hover {
     border-color: var(--lf-border);
   }
 }
@@ -1649,10 +1664,12 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-margin-face[data-lf-kinds="draft"] {
   --lf-entry-ink: var(--lf-muted);
 }
-/* An entry in force, such as a reaction the user left, stands on the chip, a pin's
-   included, so it follows the pin. */
+/* An entry in force, such as a reaction the user left, wears the user's green wash
+   and edge, a pin's included, matching the reaction in its message strip. Setting
+   `--lf-entry-tint` carries the wash through hover without fighting its selector. */
 .lf-margin-face[aria-pressed="true"] {
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  --lf-entry-tint: var(--lf-ok-wash);
 }
 /* Comment boxes, the response bar's field (`.lf-response-control`, response.css) and its
    choices share their frame and focus paint. Other uses of the editor plumbing, such

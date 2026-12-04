@@ -599,7 +599,7 @@ function localQueues(
   const sentIn = new Set(
     workflows.flatMap((workflow) =>
       workflow.local &&
-      workflow.state !== "blocked" &&
+      workflow.reason !== "handed_back" &&
       workflow.subject.kind === "thread"
         ? [workflow.thread]
         : [],
@@ -682,12 +682,12 @@ function localQueues(
 function localUpdates(workflows                     ) {
   const newest                               = new Map();
   for (const workflow of workflows)
-    if (workflow.local && workflow.state !== "blocked")
+    if (workflow.local && workflow.reason !== "handed_back")
       newest.set(workflow.thread, workflow);
   const records                     = [];
   const named = workflows.map((workflow)           => {
     if (!workflow.local) return workflow;
-    const refused = workflow.state === "blocked";
+    const refused = workflow.reason === "handed_back";
     const owner = refused ? workflow : newest.get(workflow.thread) ;
     const id = `update:${owner.id}`;
     if (owner === workflow)
@@ -1109,8 +1109,8 @@ export function createSemanticApplication({
             ? coordinateOf(entry.projection.coordinate)
             : null,
         obligation: null,
-        state: rejected ? "blocked" : "waiting",
-        reason: rejected ? "failed" : null,
+        state: "waiting",
+        reason: rejected ? "handed_back" : null,
         seen: false,
         ts: turn?.ts ?? null,
         detail: null,
@@ -1276,10 +1276,13 @@ export function createSemanticApplication({
           next.phase !== prior.phase ||
           next.document.revision !== prior.document.revision,
       );
-    if (presentation) activePresentation = presentation.begin();
     publicationDepth += 1;
     try {
-      return publisher.publish(next);
+      // A publication that moves nothing opens no presentation, so its subscribers
+      // hear nothing of it.
+      return publisher.publish(next, () => {
+        if (presentation) activePresentation = presentation.begin();
+      });
     } finally {
       publicationDepth -= 1;
       // A subscriber may publish again in the same stack, so only the outermost return
@@ -1377,6 +1380,9 @@ export function createSemanticApplication({
     read: publisher.read,
     peek: publisher.peek,
     select: publisher.select,
+    // Whether a publication is under way, whose end claims the regions it moved
+    // (`claim`), as a subscriber hearing it before then would claim too early.
+    publishing: () => publicationDepth > 0,
     // Version comparison receives a server projection already interpreted through the
     // requested revision's registry. Keep that admitted spec on the wire; the current
     // document contract must not reinterpret historical events.

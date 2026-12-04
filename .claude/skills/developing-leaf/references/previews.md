@@ -50,3 +50,26 @@ change, and `leaf-dev site verify website-worker` for site delivery, Worker rout
 containers. Read the comparison by phase (the document arriving, widgets upgrading,
 the page first showing the server's state), and compare the requests and bytes loaded
 before that last phase directly; elapsed time is only diagnostic.
+
+## Temporary test servers and interaction logs
+
+Browser tests that need a standalone server use `leaf server run --lifetime temporary`
+(serves on loopback with its own key and no claim until interrupted or its parent exits;
+cannot be revived and delivers no events).
+
+To reconstruct the path a user or test agent took on a served page, read its private
+diagnostic stream for a browser tab and ISO time window with timezone offset
+(`leaf page interactions --help`):
+
+```bash
+leaf page interactions <page> --session TAB \
+  --since 2026-10-08T23:08:42-07:00 --until 2026-10-08T23:08:54-07:00 \
+  --type keydown --type command --type focusin
+```
+
+Omit `--session` to include server requests and raw event records. The raw
+`<page>/observations.jsonl` (`tail -F` while reproducing a problem) is in arrival order
+and still holds retries; browser wall time stays in `observed_at` and order alone does
+not prove cause. User decisions live in `leaf page events <page>`;
+`src/leaf/log/interaction-batch.schema.json` defines every browser row's fields, and
+`src/leaf/page-storage.md` names the file's other owners.

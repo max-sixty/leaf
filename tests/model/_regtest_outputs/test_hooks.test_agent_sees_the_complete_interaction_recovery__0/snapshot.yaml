@@ -18,7 +18,7 @@ delivered at prompt:
   instruction: >-
     Leaf has new input for your turn. Read this complete delivery before answering.
   delivery:
-    format: leaf-delivery/71
+    format: leaf-delivery/73
     id: <delivery>
     created_at: <time>
     acknowledge: null
@@ -104,7 +104,7 @@ reminded at prompt:
       - <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:event-3`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates and their exact answer references:
+      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each, follow any `next` command, and confirm receipt with its `acknowledge` command):
 
       ```xml
       <leaf-delivery id="<delivery>" operation="delivery read" />

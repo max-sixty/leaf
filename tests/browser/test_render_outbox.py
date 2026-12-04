@@ -553,7 +553,7 @@ def test_undo_pressed_as_a_walk_starts_reads_the_page_its_scroll_leaves(browser,
 
 # Whether the options with id `arg` are taking the tint of a change now (dom/motion.js,
 # `backgroundFlash`), rows and all: each row paints its own ground over the box's.
-TINTED = """(id) => [document.getElementById(id), ...document.querySelectorAll(`#${id} > lf-option`)]
+TINTED = """(id) => [document.getElementById(id), ...document.querySelectorAll(`#${id} lf-option`)]
   .every((box) => box.getAnimations().some((played) =>
     played.effect.getKeyframes().some((frame) => "backgroundColor" in frame)))"""
 
@@ -1896,8 +1896,8 @@ def test_a_complete_read_does_not_repaint_an_already_undone_settlement(browser, 
     authoritative read has released it. The live region can retain the admitted
     decision's announcement, so read the suggestion and undo offer themselves.
 
-    A decision waits for the page's first complete read (module-authoring.md,
-    "Startup and presentation"), so that read is let through and every later one is
+    A decision waits for the page's first complete read (extending-leaf.md,
+    "Connection and Effect lifetimes"), so that read is let through and every later one is
     held until the undo is in the log."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     page.lf_traffic = Traffic(page)

@@ -5,7 +5,7 @@
  * many of the group's parts changed, so a change can't hide behind the collapse.
  *
  * The row wears a button's role and `aria-expanded`, so Leaf answers its keys as it
- * does every disclosure's (module-input.md, "How scopes compose"). It is a span rather
+ * does every disclosure's (extending-leaf.md, "Commands and keyboard routes"). It is a span rather
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 import type { Html } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "/runtime/lib/controls.js";
@@ -16,23 +16,27 @@ export const SettledRow = <Msg>(
     open,
     names,
     changes,
+    controls,
     toggled,
-  }: { open: boolean; names: readonly string[]; changes: number; toggled: Msg },
+  }: {
+    open: boolean;
+    names: readonly string[];
+    changes: number;
+    controls: readonly string[];
+    toggled: Msg;
+  },
 ) =>
   h.span
     .attrs(selectableAttributes("button", "lf-settled lf-disclosure-marker", "fold"))
     .attr("tabindex", "0")
     .attr("part", open ? "cell settled open" : "cell settled")
     .attr("aria-expanded", open ? "true" : "false")
+    .attr("aria-controls", controls.join(" ") || undefined)
     .on("click", toggled)
     .children(
       h.span
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
         .children(names.length ? `Settled: ${names.join(", ")}` : "Settled"),
-      changes
-        ? h.span
-            .class("lf-settled-diff lf-chip lf-change-count")
-            .children(`Δ${changes}`)
-        : null,
+      changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
     );

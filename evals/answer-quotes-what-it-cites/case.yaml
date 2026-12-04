@@ -30,7 +30,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/71",
+     "format": "leaf-delivery/73",
      "id": "3710e4d1",
      "created_at": 1794814489.3594618,
      "acknowledge": null,
@@ -165,7 +165,7 @@ vars:
     `page-layout.md`, "Bounds and widths".
 
     Leaf fits an image or SVG to its container on every page. On a page that wears the
-    reading face, as a themed page does (`package-themes.md`, "A page's theme"), Leaf
+    reading face, as a themed page does, Leaf
     also scrolls a `<pre>` wider than its container, and a table's columns size to their
     content, so leave its cells' widths and wrapping to Leaf too. A `<pre>` asks its
     container for no width, so a box that takes its width from its content can leave it
@@ -206,7 +206,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/71",
+         "format": "leaf-delivery/73",
          "id": "a81f2c07",
          "created_at": 1794814489.3594618,
          "acknowledge": null,
@@ -355,7 +355,7 @@ variants:
         `page-layout.md`, "Bounds and widths".
 
         Leaf fits an image or SVG to its container on every page. On a page that wears the
-        reading face, as a themed page does (`package-themes.md`, "A page's theme"), Leaf
+        reading face, as a themed page does, Leaf
         also scrolls a `<pre>` wider than its container, and a table's columns size to their
         content, so leave its cells' widths and wrapping to Leaf too. A `<pre>` asks its
         container for no width, so a box that takes its width from its content can leave it
@@ -426,7 +426,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/71",
+         "format": "leaf-delivery/73",
          "id": "4be02c19",
          "created_at": 1794814489.3594618,
          "acknowledge": null,

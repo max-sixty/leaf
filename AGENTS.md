@@ -36,7 +36,7 @@ platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
 scripts) on an authored page just because an author might misuse them where a Leaf
 primitive belongs: they have legitimate uses for client-side UI state and layout, and
 policing them gets in the authoring agent's way (a widget module keeps its state as
-`skills/leaf/references/module-state.md` says). Some choices harm the user only in some
+`skills/leaf/references/extending-leaf.md` says). Some choices harm the user only in some
 cases, as an edit that relabels an option the user already picked can. Leaf accepts
 such a choice and tells the agent what the choice did, rather than refusing every
 choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in
@@ -115,12 +115,12 @@ with:
 - **Growing the package interface.** Expanding the package interface's cardinality
   or complexity ("Keep the package interface small"). Shrinking or clarifying it,
   renaming, or adding a sibling in an existing family (such as a theme token) is the
-  change's own to weigh. Adding a new interface kind, Leaf element, public module,
-  or data contract waits for the maintainer; other growth waits unless an
-  independent review (Tend on a pull request, or an independent reviewer when
-  landing without one) confirms nothing smaller works (`packages/AGENTS.md`, "A
-  widget's need of Leaf"). The commit names the addition and why nothing smaller
-  works, as a call the maintainer may reverse.
+  change's own to weigh. Adding a new interface kind (`packages/AGENTS.md`, "Interface
+  kinds"), Leaf element, public module, or data contract waits for the maintainer;
+  other growth waits unless an independent review (Tend on a pull request, or an
+  independent reviewer when landing without one) confirms nothing smaller works
+  (`packages/AGENTS.md`, "A widget's need of Leaf"). The commit names the addition
+  and why nothing smaller works, as a call the maintainer may reverse.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with

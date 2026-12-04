@@ -67,7 +67,7 @@ Each boundary shared across modules or runtimes has its reference beside the cod
 - `leaf/validation.md`: where each input is validated, static and browser checks, and
   file-side passages.
 
-`../skills/leaf/references/packages.md` owns the public package contract, and
+`../skills/leaf/references/extending-leaf.md` owns the public package contract, and
 `../browser/AGENTS.md` and `../browser/runtime/AGENTS.md` the browser's side.
 
 A reference states what code on one side of its boundary may rely on from the other:

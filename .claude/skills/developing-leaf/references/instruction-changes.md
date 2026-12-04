@@ -13,8 +13,8 @@ When pages keep failing the same way, fix Leaf's widget, Layout, or default wher
 can prevent it (`checks-and-guidance.md`). Where the choice belongs to the author,
 improve the guidance they read while writing and measure it in `evals/`. That guidance
 is usually the workflow's reference rather than a registry entry
-(`skills/leaf/references/packages.md`, "A widget"), and a passage that has grown into a
-list is rewritten around its goals. The fix states the
+(`skills/leaf/references/extending-leaf.md`, "Declaring a widget"), and a passage that
+has grown into a list is rewritten around its goals. The fix states the
 goal the failing page missed and what an author weighs to meet it, and offers the form
 that passed the eval as a default to depart from where the content calls for it, not
 as a requirement. Where the author passed over a widget, as by drawing a chart by hand

@@ -5,7 +5,7 @@ and move, styles and layouts, widget rules, render gates and Effect UI renderers
 Runtime-internal ownership, owner tables, startup and runtime build checks live in
 `runtime/AGENTS.md` (which also covers `leaf.js`). Each module's header owns its local
 contract, the contracts modules and packages build on are in
-`../skills/leaf/references/module-*.md` and `../skills/leaf/references/packages.md`, and
+`../skills/leaf/references/extending-leaf.md`, and
 the rules shared with Python are in root `AGENTS.md`, "Cross-runtime invariants".
 
 Stylesheets need no build: page composition and the serving runtime place each file a
@@ -35,7 +35,7 @@ sheet `@import`s where the import stands (`stylesheet` in `src/leaf/source/layer
 
 These rules hold for everything Leaf draws: its runtime, its chrome and its bundled
 packages. Each section opens with a goal, which
-`../skills/leaf/references/interface-goals.md` gives other authors too, and the specs
+`../skills/leaf/references/extending-leaf.md` ("Interface goals") gives other authors too, and the specs
 under it are Leaf's own ways of meeting it; weigh a case no spec covers against its goal
 and `../skills/leaf/SOUL.md`. A spec is guidance toward its goal, weighed
 as root `AGENTS.md`'s opening says: a change that meets the goal more simply rewrites
@@ -179,8 +179,8 @@ rule draws at once is drawn.
   draws beside the widget's authored children or shows them through a native slot;
   either way they stay in the light DOM, and CSS owns their initial layout. Each
   control waits only for the behavior or state it needs, and nothing holds the whole
-  document behind widget readiness (`../skills/leaf/references/module-authoring.md`,
-  "First paint").
+  document behind widget readiness (`../skills/leaf/references/extending-leaf.md`,
+  "Widget components and lifecycle").
 - **A widget grows with its content.** In ordinary flow a widget grows with its content,
   and keeps its visible geometry as its state updates. It scrolls inside itself only when
   its task needs a region kept in view while its contents move, or for a live stream
@@ -363,7 +363,7 @@ concrete and playable").
   diagram shows its name as a tooltip (check: the `lf-diagram` case in
   `tests/smoke/test_plain_page.py`).
 - **One owner shows every preview.** An element adds to what pointing at it reads
-  (`lfPreview`, `../skills/leaf/references/module-previews.md`), a control's
+  (`lfPreview`, `../skills/leaf/references/extending-leaf.md`), a control's
   word and keys come from its name and the register, a link an author wrote into the
   page shows the place it names (`runtime/annotations/place-preview.js`), and a range's owner says
   where the pointer or a holding finger rests on it, as a thread's passage marks do
@@ -490,8 +490,8 @@ attention and work").
 ## Styles and layouts
 
 Stylesheets apply in cascade layers, ranked by whose element a rule styles
-(`DOCUMENT_LAYER_ORDER` in `layer.py`; `../skills/leaf/references/packages.md`,
-"Styles and composition"): a theme's rules for the author's content below the page's
+(`DOCUMENT_LAYER_ORDER` in `layer.py`; `../skills/leaf/references/extending-leaf.md`,
+"Themes, styling, and Leaf's chrome"): a theme's rules for the author's content below the page's
 `base` layer, and Leaf's rules for what it draws above it and below the page's other
 layers and unlayered rules. A widget package's
 rules name the widgets they style, so a rule several packages need belongs in the
@@ -785,7 +785,7 @@ leaves the view no harder to work on, and follows this rule:
   children, such as a stylesheet's or test's child selector, a query for the element's
   `pre` or a first-paint rule keyed on the children, and has it name what it means: the
   drawing by a class the view writes, its arrival by `lf-rendered`
-  (`../skills/leaf/references/module-authoring.md`, "First paint"), and the children
+  (`../skills/leaf/references/extending-leaf.md`), and the children
   through what holds them (`authoredChildren`). A shadow root stays only where the
   drawing can't yet share the page's tree, as lf-diff's notes, each under its line,
   can't.
@@ -800,10 +800,10 @@ Subscription's messages, and a Scene sees the args of each Mount the view issues
 (`expectMount`). What the component can derive from its props and Model, it derives
 where it reads them, and a message carries only what `update` decides. `init`, `update`
 and `view` read no node, renderer or cache
-(`../skills/leaf/references/module-widgets.md`, opening), so a chrome component's owner
+(`../skills/leaf/references/extending-leaf.md`, "Widget components and lifecycle"), so a chrome component's owner
 reads what its view draws from the page, such as the words of the editor's draft, and
 passes it as a prop.
-[`module-widgets.md`, "Effect lifetimes"](../skills/leaf/references/module-widgets.md#effect-lifetimes)
+[`extending-leaf.md`, "Connection and Effect lifetimes"](../skills/leaf/references/extending-leaf.md#connection-and-effect-lifetimes)
 owns the choice between an `inputs` listener, a Subscription and a Mount. In Leaf:
 
 - An act done once, such as saving a draft or moving focus, is a Command that `init`
@@ -860,7 +860,7 @@ owns the choice between an `inputs` listener, a Subscription and a Mount. In Lea
   says when to use each), and `runtime/dom/keyboard/AGENTS.md`, "Scope resolution",
   says which keys a focused text field or option keeps from the scopes around it. For
   a button the view draws and the row that names it,
-  `../skills/leaf/references/module-input.md`, "Command rows", says which of the two
+  `../skills/leaf/references/extending-leaf.md`, "Commands and keyboard routes", says which of the two
   runs the press.
 - It focuses or scrolls a node its view drew with Effect UI's `HtmlCommand` on an
   `Html.ref`, which Leaf's placement and reveal carry out
@@ -875,4 +875,4 @@ that renderer together; an Effect UI child inside a manually updated view leaves
 two renderers to maintain. Keep imperative rendering of generated UI only for a
 requirement its renderer cannot meet, and record that requirement beside the
 implementation. The rendering APIs and retained-node operations are in
-`../skills/leaf/references/module-authoring.md`, "Rendering".
+`../skills/leaf/references/extending-leaf.md`.

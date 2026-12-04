@@ -4,4 +4,4 @@ colour, the page's ground, and the face that headings, prose, lists, tables, cod
 blocks and the page's own buttons and fields read in.
 
 A theme that builds on this one is selected after it and states only what it changes
-(`references/package-themes.md`, "A page's theme").
+(`references/extending-leaf.md`, "Themes, styling, and Leaf's chrome").

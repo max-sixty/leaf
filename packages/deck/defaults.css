@@ -270,7 +270,7 @@ lf-deck[data-lf-deck-flying] {
 /* The bar sticks at the top of the deck's scroller — the window in a document Layout, or
  * the deck itself when it fills a workspace — so a tall card scrolls under it and Back,
  * Next, Summary and progress stay in reach. It adds its height to `--lf-top` for the cards and
- * recap, as any sticky header does (module-scroll-and-motion.md, "Sticky headers"), so
+ * recap, as any sticky header does (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"), so
  * `m` and Tab land below it. `--lf-deck-top` snapshots the incoming `--lf-top` before
  * the cards add the bar's height so the bar and cards don't self-reference. */
 @media screen {

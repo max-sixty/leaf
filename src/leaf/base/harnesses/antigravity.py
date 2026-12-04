@@ -92,12 +92,15 @@ class AntigravityHarness(EnvironmentHarness):
 
     In Antigravity App, `product.v1.ConversationService/GetConversation` reports the
     conversation's own turn state and title (`session_name`), while
-    `<app_data>/conversation_summaries.db`'s `not_fully_idle` column tracks active
-    background work (subagents, non-daemon commands, and timers; excluding idle
-    subagents and `IsDaemon` commands) after `GetConversation` returns
-    `RUN_STATE_IDLE`. In `agy` CLI, `GetConversation` returns 404, so `live_turn`
-    and `session_name` fall back to `<app_data>/conversation_summaries.db` when the
-    endpoint records `app_data`, while `agentapi` wakes still work."""
+    `<app_data>/conversation_summaries.db` tracks active background work after
+    `GetConversation` returns `RUN_STATE_IDLE`: `not_fully_idle = 1` with an active
+    child conversation (`parent_conversation_id = session`, `not_fully_idle = 1`)
+    reports `busy` for background subagents, and `not_fully_idle = 1` without one
+    reports `idle` with `command = True` for non-daemon background commands and
+    timers (excluding idle subagents and `IsDaemon` commands). In `agy` CLI,
+    `GetConversation` returns 404, so `live_turn` and `session_name` fall back to
+    `<app_data>/conversation_summaries.db` when the endpoint records `app_data`,
+    while `agentapi` wakes still work."""
 
     name = "antigravity"
     default_agent = "Antigravity"
@@ -286,10 +289,17 @@ class AntigravityHarness(EnvironmentHarness):
         return {"state": "busy", "since": since, "command": False}
 
     @staticmethod
-    def _idle_turn(updated: object) -> dict | None:
+    def _idle_turn(updated: object, *, command: bool = False) -> dict | None:
         if not isinstance(updated, str) or aware_instant(updated) is None:
             return None
-        return {"state": "idle", "since": updated, "command": False}
+        return {"state": "idle", "since": updated, "command": command}
+
+    def _idle_with_summary(self, updated: object, summary: dict | None) -> dict | None:
+        if summary and summary["not_fully_idle"]:
+            if summary["has_active_child"]:
+                return self._busy_turn(updated if isinstance(updated, str) else None)
+            return self._idle_turn(updated, command=True)
+        return self._idle_turn(updated)
 
     def live_turn(self) -> dict | None:
         """Live run state from `ConversationService/GetConversation` and
@@ -301,12 +311,17 @@ class AntigravityHarness(EnvironmentHarness):
         and advances `state.updateTime` on every step rather than keeping a
         state-transition timestamp. Antigravity's `conversation_summaries.db`
         keeps `not_fully_idle = 1` across those background waits (and `0` once
-        only idle subagents or `IsDaemon` commands remain), and also carries
-        live status for `agy` CLI where `GetConversation` returns 404.
+        only idle subagents or `IsDaemon` commands remain) and rolls nested
+        descendant activity up to direct child rows (`parent_conversation_id`),
+        so an idle parent with `not_fully_idle = 1` maps to `busy` when a child
+        conversation is active and `idle` with `command = True` when only a
+        non-daemon background command or timer runs — matching `Harness.live_turn`.
+        It also supplies live status for `agy` CLI where `GetConversation`
+        returns 404.
 
         For `busy`, date `since` from the session record's `turn_opened`
         (falling back to the harness timestamp before any turn has opened): it
-        stays fixed across steps and post-close background waits (so
+        stays fixed across steps and post-close subagent waits (so
         `activity.start_holds` keeps the closed turn's start until background
         work ends or a later turn opens, and page servers do not re-fold on
         every step), and advances whenever a later turn opens (so a start from
@@ -323,10 +338,9 @@ class AntigravityHarness(EnvironmentHarness):
             if run_state == "RUN_STATE_CANCELLING":
                 return self._idle_turn(updated)
             if run_state == "RUN_STATE_IDLE":
-                summary = antigravity_summary(self.session)
-                if summary and summary["not_fully_idle"]:
-                    return self._busy_turn(updated)
-                return self._idle_turn(updated)
+                return self._idle_with_summary(
+                    updated, antigravity_summary(self.session)
+                )
             return None
         summary = antigravity_summary(self.session)
         if not summary:
@@ -335,13 +349,10 @@ class AntigravityHarness(EnvironmentHarness):
         updated = summary["updated"]
         if status == "CASCADE_RUN_STATUS_CANCELING":
             return self._idle_turn(updated)
-        if (
-            status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY")
-            or summary["not_fully_idle"]
-        ):
+        if status in ("CASCADE_RUN_STATUS_RUNNING", "CASCADE_RUN_STATUS_BUSY"):
             return self._busy_turn(updated)
         if status == "CASCADE_RUN_STATUS_IDLE":
-            return self._idle_turn(updated)
+            return self._idle_with_summary(updated, summary)
         return None
 
     def session_name(self) -> str | None:
@@ -534,15 +545,19 @@ def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
         uri = f"{db_path.resolve().as_uri()}?mode=ro"
         with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=0.5)) as conn:
             row = conn.execute(
-                "SELECT status, not_fully_idle, last_modified_time, title "
+                "SELECT status, not_fully_idle, last_modified_time, title, "
+                "CASE WHEN not_fully_idle != 0 THEN EXISTS("
+                "SELECT 1 FROM conversation_summaries "
+                "WHERE parent_conversation_id = ? AND not_fully_idle != 0"
+                ") ELSE 0 END "
                 "FROM conversation_summaries WHERE conversation_id = ?",
-                (session_id,),
+                (session_id, session_id),
             ).fetchone()
     except (sqlite3.Error, OSError):
         return None
     if row is None:
         return None
-    raw_status, raw_not_idle, raw_updated, raw_title = row
+    raw_status, raw_not_idle, raw_updated, raw_title, raw_active_child = row
     not_fully_idle = (
         bool(raw_not_idle)
         if isinstance(raw_not_idle, int | bool)
@@ -554,6 +569,7 @@ def _read_antigravity_summary(session_id: str, app_data: str) -> dict | None:
     return {
         "status": raw_status if isinstance(raw_status, str) else "",
         "not_fully_idle": not_fully_idle,
+        "has_active_child": bool(raw_active_child),
         "updated": _summary_instant(raw_updated),
         "title": title,
     }

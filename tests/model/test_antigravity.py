@@ -530,10 +530,12 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
 ):
     """Desktop App `GetConversation` drops to `RUN_STATE_IDLE` once the parent
     turn stops even while a background subagent, non-daemon command, or timer
-    runs. `<app_data>/conversation_summaries.db`'s `not_fully_idle` keeps
-    `live_turn()` `busy` (preventing premature start lapse and wake) until
-    background work finishes, never overrides `RUN_STATE_CANCELLING`, and also
-    supplies `live_turn()` and `session_name()` for `agy` CLI when
+    runs. `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with
+    an active child conversation to `busy` (subagent) and without one to
+    `idle` + `command = True` (non-daemon command/timer), keeping the closed
+    turn's start alive and suppressing premature wakes without making a bare
+    background command read as `Turn.busy`. It never overrides cancellation and
+    also supplies `live_turn()` and `session_name()` for `agy` CLI when
     `GetConversation` returns 404."""
     import sqlite3
     from datetime import datetime
@@ -552,6 +554,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         not_fully_idle: int,
         last_modified_time: str,
         title: str = "",
+        parent_id: str = "",
     ) -> None:
         conn = sqlite3.connect(db_path)
         try:
@@ -562,6 +565,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
                     conversation_id TEXT PRIMARY KEY,
                     title TEXT NOT NULL DEFAULT '',
                     status TEXT NOT NULL DEFAULT '',
+                    parent_conversation_id TEXT NOT NULL DEFAULT '',
                     not_fully_idle NUMERIC NOT NULL DEFAULT 0,
                     last_modified_time DATETIME NOT NULL
                 )
@@ -570,10 +574,11 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
             conn.execute(
                 """
                 INSERT OR REPLACE INTO conversation_summaries
-                    (conversation_id, title, status, not_fully_idle, last_modified_time)
-                VALUES (?, ?, ?, ?, ?)
+                    (conversation_id, title, status, parent_conversation_id,
+                     not_fully_idle, last_modified_time)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                (conv_id, title, status, not_fully_idle, last_modified_time),
+                (conv_id, title, status, parent_id, not_fully_idle, last_modified_time),
             )
             conn.commit()
         finally:
@@ -635,8 +640,9 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
 
     harness = antigravity_model.AntigravityHarness(sid, "Antigravity")
 
-    # 1. Parent turn closed (`RUN_STATE_IDLE`), background subagent still running (`not_fully_idle=1`):
-    #    `live_turn()` reports `busy` dated `turn_opened`, `start_holds` stays True, and no wake fires.
+    # 1. Parent turn closed (`RUN_STATE_IDLE`), background subagent still running
+    #    (`not_fully_idle=1` + active child): `busy` dated `turn_opened`, `start_holds`
+    #    stays True, and no wake fires.
     write_row(
         sid,
         "CASCADE_RUN_STATUS_IDLE",
@@ -644,17 +650,50 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         "2026-12-03 23:24:40.430884+00:00",
         "Desktop session",
     )
-    live_bg = harness.live_turn()
-    assert live_bg == {"state": "busy", "since": t1_open, "command": False}
+    write_row(
+        "child-subagent-1",
+        "CASCADE_RUN_STATUS_RUNNING",
+        1,
+        "2026-12-03 23:24:42+00:00",
+        parent_id=sid,
+    )
+    live_sub = harness.live_turn()
+    assert live_sub == {"state": "busy", "since": t1_open, "command": False}
     assert activity_model.start_holds(
         {"turn": rec["turn"], "ts": t1_open},
-        {"turn": rec["turn"], "live_turn": live_bg},
+        {"turn": rec["turn"], "live_turn": live_sub},
         ended=datetime.fromisoformat(t1_end),
     )
-    wake_model.wake_interrupted(page_dir, {"live_turn": live_bg, "listening": False})
+    wake_model.wake_interrupted(page_dir, {"live_turn": live_sub, "listening": False})
     assert nudges == []
 
-    # 2. User cancellation (`RUN_STATE_CANCELLING`) is never overridden by `not_fully_idle=1`.
+    # 2. Subagent finishes (`child.not_fully_idle=0`), but a non-daemon background
+    #    command or timer still runs (`parent.not_fully_idle=1`, no active child):
+    #    maps to `idle` + `command=True` (`Turn.busy` is False, `start_holds` stays
+    #    True for the closed turn's start, and `wake_interrupted` does not wake for it).
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    write_row(
+        "child-subagent-1",
+        "CASCADE_RUN_STATUS_IDLE",
+        0,
+        "2026-12-03 23:24:44+00:00",
+        parent_id=sid,
+    )
+    live_cmd = harness.live_turn()
+    assert live_cmd == {
+        "state": "idle",
+        "since": "2026-12-03T23:24:40.430884Z",
+        "command": True,
+    }
+    assert activity_model.start_holds(
+        {"turn": rec["turn"], "ts": t1_open},
+        {"turn": rec["turn"], "live_turn": live_cmd},
+        ended=datetime.fromisoformat(t1_end),
+    )
+    wake_model.wake_interrupted(page_dir, {"live_turn": live_cmd, "listening": False})
+    assert nudges == []
+
+    # 3. User cancellation (`RUN_STATE_CANCELLING`) is never overridden by `not_fully_idle=1`.
     clock[0] += antigravity_model.REGISTRY_READ_S
     rpc_response["state"] = {
         "runState": "RUN_STATE_CANCELLING",
@@ -666,8 +705,9 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         "command": False,
     }
 
-    # 3. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`):
-    #    `live_turn()` flips to `idle`, start lapses, and `wake_interrupted` wakes for the stalled to-do.
+    # 4. Background work finishes (`not_fully_idle=0`, `RUN_STATE_IDLE`):
+    #    `live_turn()` flips to `idle` (`command=False`), start lapses, and
+    #    `wake_interrupted` wakes for the stalled to-do.
     clock[0] += antigravity_model.REGISTRY_READ_S
     rpc_response["state"] = {
         "runState": "RUN_STATE_IDLE",
@@ -694,7 +734,7 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     wake_model.wake_interrupted(page_dir, {"live_turn": live_done, "listening": False})
     assert nudges == [(page_dir, "due")]
 
-    # 4. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
+    # 5. `agy` CLI (`GetConversation` returns None / 404): `conversation_summaries.db`
     #    supplies `live_turn()` and `session_name()`, ignoring Go's zero timestamp.
     sid_cli = "agy-cli-summary"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
@@ -723,8 +763,8 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() == "CLI investigation"
 
-    # Once a turn opens, `busy` dates from `turn_opened` even with Go zero time,
-    # and stays `busy` while `CASCADE_RUN_STATUS_IDLE` + `not_fully_idle=1`.
+    # Once a turn opens, active child keeps `busy` while a bare background command
+    # maps to `idle` + `command=True`.
     cli_open = "2026-12-03T23:25:30+00:00"
     sessions_model.write_session(
         {
@@ -747,14 +787,35 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
         "2026-12-03 23:25:35.5+00:00",
         "CLI investigation",
     )
+    write_row(
+        "cli-child-1",
+        "CASCADE_RUN_STATUS_RUNNING",
+        1,
+        "2026-12-03 23:25:35.5+00:00",
+        parent_id=sid_cli,
+    )
     assert cli_harness.live_turn() == {
         "state": "busy",
         "since": cli_open,
         "command": False,
     }
 
+    clock[0] += antigravity_model.REGISTRY_READ_S
+    write_row(
+        "cli-child-1",
+        "CASCADE_RUN_STATUS_IDLE",
+        0,
+        "2026-12-03 23:25:36+00:00",
+        parent_id=sid_cli,
+    )
+    assert cli_harness.live_turn() == {
+        "state": "idle",
+        "since": "2026-12-03T23:25:35.5+00:00",
+        "command": True,
+    }
+
     # CLI cancellation (`CASCADE_RUN_STATUS_CANCELING`, single-L) returns `idle`
-    # even while `not_fully_idle=1`.
+    # with `command=False` even while `not_fully_idle=1`.
     clock[0] += antigravity_model.REGISTRY_READ_S
     write_row(
         sid_cli,

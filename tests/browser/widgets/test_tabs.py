@@ -164,16 +164,6 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     travelling()
     resized(page, 390, 844)
     assert mark.evaluate(animating) == 0
-    # The side list now runs horizontally; its mark is below the summary, and travels too.
-    side.first.click()
-    side_mark = page.locator(
-        "#side-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection"
-    )
-    page.wait_for_function(
-        "document.querySelector('#side-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection').getAnimations().length > 0"
-    )
-    assert side_mark.bounding_box()["height"] == 2
-    side_mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
 
 
 def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):

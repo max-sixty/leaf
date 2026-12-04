@@ -774,6 +774,14 @@ const FRAME_CLAIMS = {
 // `authoredChildren` reads them there (base/widget-roots.js, `placeChildren`), and has
 // the widget's inputs read again as they arrive and as they change. The drawn children
 // are the holder's own, in order, past any node Leaf put among them (`data-lf-gen`).
+// Said from a widget's element as its seat stands, and as its view places the author's
+// nodes, each of which may draw new nodes where the author's stood. A widget around it
+// whose inputs read those nodes, as a playground reads the page's buttons, reads them
+// again (`defineWidget`'s constructor), as it does when a widget inside it connects.
+const SEATED = "lf-seated";
+const sayDrawn = (element: Element) =>
+  element.dispatchEvent(new Event(SEATED, { bubbles: true, composed: true }));
+
 const HoldAuthored = Mount.make(
   "leaf/Authored",
   { args: { places: Schema.Array(Schema.Number) } },
@@ -806,6 +814,7 @@ const HoldAuthored = Mount.make(
             placeChildren(element, mine, nodes);
             mine = places;
             seatOf.get(element)?.reread();
+            sayDrawn(element);
           }),
         ),
       ).pipe(Effect.as(Component.noop));
@@ -1621,6 +1630,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           elementOf.set(box, element);
           boxes.add(box);
           Queue.offerUnsafe(queue, SeatMessage.Hosted({ element, box }));
+          sayDrawn(element);
           // The author's children of a widget that arranges them, as served, which
           // its code then moves where it will.
           let arranged: readonly Node[] = [];
@@ -1815,11 +1825,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       });
       // A listener on a shadow host sees itself as the target of an event from inside
       // its root, so the element that connected is read off the path. A widget
-      // connecting inside this one may be what its inputs read.
-      this.addEventListener(CONNECT, (event) => {
+      // connecting or drawing inside this one may be what its inputs read (`SEATED`).
+      const within = (event: Event) => {
         if (!inputs || event.composedPath()[0] === this) return;
         seatOf.get(this)?.reread();
-      });
+      };
+      this.addEventListener(CONNECT, within);
+      this.addEventListener(SEATED, within);
     }
 
     get state() {

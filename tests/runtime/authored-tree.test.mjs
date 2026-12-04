@@ -228,3 +228,47 @@ test("a widget defined after the tree drew it is seated in that tree", async () 
     body.remove();
   }
 });
+
+// A widget's view may act on the author's nodes it reads, as a playground wires the
+// page's buttons, so it reads them again where a widget inside it draws them anew.
+test("a widget reads the author's nodes again as a widget inside it places them", async () => {
+  /** @type {Element | null} */
+  let read = null;
+  defineWidget(
+    "x-tree-reader",
+    component("Reader", { ...authoredProps, found: Schema.Boolean }, (h) =>
+      h.div.children(authored(h)),
+    ),
+    {
+      inputs: (element) => {
+        read = element.querySelector("button.save");
+        return { found: read !== null };
+      },
+    },
+  );
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf('<x-tree-reader><x-tree-caption><button class="save">Save</button></x-tree-caption></x-tree-reader>'),
+  );
+  try {
+    await settled();
+    assert.equal(read, body.querySelector("button.save"));
+    // Defined once the reader has read, as a page's script defines its widget.
+    defineWidget(
+      "x-tree-caption",
+      component("Caption", { ...authoredProps }, (h) =>
+        h.figure.children(h.figcaption.class("caption").children(authored(h))),
+      ),
+      {},
+    );
+    for (let turn = 0; turn < 5; turn++) await settled();
+    const button = body.querySelector(".caption button.save");
+    assert.ok(button);
+    assert.equal(read, button);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});

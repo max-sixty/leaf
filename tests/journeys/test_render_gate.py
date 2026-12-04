@@ -2,7 +2,6 @@
 
 import itertools
 import json
-import re
 from html import escape
 from urllib.parse import urlsplit
 
@@ -550,30 +549,6 @@ def test_rest_watches_a_frame_created_by_contained_arrival(browser, serve):
     assert any("data-late" in finding for finding in at_rest(page))
 
 
-# Chromium keeps or drops the collapsed space before an option's slotted title by the
-# widths the page was laid out at, after its `::before` chip floated in the row form
-# (`notes/browser-support.md`, "A collapsed space after a floated chip in a slotted
-# option, in Chromium"). Where the title wraps, as on Linux, its box's width moves by
-# the 4.5px space; where it fits one line, as with macOS's fonts, its box's x moves
-# instead. The `browser` fixture is Chromium. The gap needs `lf-option`'s shadow root,
-# so this entry goes when #7437 removes it.
-OPTION_TITLE_BOX = re.compile(
-    r"(\s*)- strong \[box=([\d.]+),([\d.]+),([\d.]+),([\d.]+)\]: "
-    r"Require three failed probes in a row"
-)
-
-
-def _option_title_space(before, after):
-    old, new = OPTION_TITLE_BOX.fullmatch(before), OPTION_TITLE_BOX.fullmatch(after)
-    if not (old and new and old[1] == new[1] and old[3] == new[3] and old[5] == new[5]):
-        return False
-    moved = [abs(float(old[i]) - float(new[i])) for i in (2, 4) if old[i] != new[i]]
-    return len(moved) == 1 and moved[0] <= 4.5
-
-
-CHROMIUM_RESIZE_GAPS = {"alert-review": _option_title_space}
-
-
 # Axe rules a page's dependency fails and Leaf can't fix, by page. `@pierre/trees`
 # names each file row by its path alone and draws its git-status letter outside that
 # name, which Label in Name reports; nothing `lf-file-tree.js` passes changes the name
@@ -673,9 +648,7 @@ def test_page_fixture_renders(browser, serve, source):
     findings |= {
         "scrolled": scroll_findings(page),
         "closed surfaces": surface_findings(page),
-        "resized from the widest": resize_findings(
-            page, RESIZE_PATH, CHROMIUM_RESIZE_GAPS.get(source.stem)
-        ),
+        "resized from the widest": resize_findings(page, RESIZE_PATH),
         "typed boxes": typed_box_findings(page),
         "unshown context keys": unshown_key_findings(page, source),
         "held scrollers": held_scroller_findings(page, source),
@@ -687,7 +660,6 @@ def test_page_fixture_renders(browser, serve, source):
         "resized from the narrowest": resize_findings(
             still_page(browser, url, width=RESIZE_PATH[-1]),
             RESIZE_PATH[::-1],
-            CHROMIUM_RESIZE_GAPS.get(source.stem),
         ),
         "narrowed untouched": untouched_resize_findings(
             still_page(browser, url, width=RESIZE_PATH[0])

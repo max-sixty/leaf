@@ -308,7 +308,7 @@ class Record[RecordValue: Mapping[str, object]]:
     Every installed Leaf on the machine shares the state home, any of them may serve
     a page, and the worktrees writing them are each on their own commit. So each
     shape of a kind has files of its own: a record a reader names `drafts.json` is
-    stored at `drafts@51.json` (`file`), where 51 is this kind's `since`, the page
+    stored with its `since` before the suffix (`file`), the page
     protocol at which its shape last changed, so a bump for anything else leaves the
     record where it was (`layer-registry.md`, "Page protocol", says when `since`
     moves, which the browser build checks against every kind in `RECORDS`). A Leaf

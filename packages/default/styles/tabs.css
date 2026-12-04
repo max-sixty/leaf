@@ -778,6 +778,9 @@ lf-tabs[data-lf-views] > lf-tab {
       /* Only the open panel stretches: a closed one kept for find-in-page
      * (`hidden="until-found"`) still has a box in the same cell, and stretched it would
      * stand over the open one and take its presses. */
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip:not(:popover-open),
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
@@ -791,15 +794,6 @@ lf-tabs[data-lf-views] > lf-tab {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab {
           grid-row: 1 / -1;
-        }
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-          align-self: stretch;
-          min-block-size: 0;
-          overflow: auto;
-          --lf-top: var(--lf-top-start);
-          overscroll-behavior: contain;
-          scrollbar-gutter: stable;
-          --lf-holds-height: 1;
         }
       }
     }

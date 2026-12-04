@@ -169,7 +169,7 @@ export type Scope = Omit<DeclaredScope, "rows"> & {
   /** Handles an unclaimed character binding when no command matched or is pending
    * (`dispatchKey`, only when `!waiting && quickShortcuts()`). Respects `scope.claims`,
    * and consumes repeated keydowns for matching claims. */
-  onMiss?: ((binding: string) => boolean) | undefined;
+  onMiss?: ((binding: string) => void) | undefined;
 };
 export type CommandReference = {
   source: Element;

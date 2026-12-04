@@ -749,7 +749,7 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
         },
     )
     receive_through(claimed, last_deliverable_seq(claimed))
-    assert not any(plan.batch for plan in hook_transport_model.read_plans("s1"))
+    assert not any(plan.batch for plan in hook_transport_model.read_plans("s1")[0])
 
     current = append_carried_log_record(
         claimed,
@@ -786,8 +786,8 @@ def test_summary_suggestions_only_accompany_new_input(claimed, older_texts, sugg
         {"parent": current["id"], "responds": current["id"]},
         "Proceed with the rollout.",
     )
-    assert not any(plan.batch for plan in hook_transport_model.read_plans("s1"))
-    [plan] = hook_transport_model.read_plans("s1")
+    assert not any(plan.batch for plan in hook_transport_model.read_plans("s1")[0])
+    [plan] = hook_transport_model.read_plans("s1")[0]
     assert not plan.owed
     assert plan.state["activity"]["obligations"] == []
 

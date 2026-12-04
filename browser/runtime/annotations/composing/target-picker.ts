@@ -926,8 +926,7 @@ export function createTargetPicker({
     // keyboard projection.
     claims: targetingClaims,
     onMiss: (binding) => {
-      hints.reportMiss([...hints.prefix(), spell(binding)], { hintsUnchanged: true });
-      return true;
+      hints.reportMiss([...hints.prefix(), spell(binding)]);
     },
     rows: [
       TARGET_HINT_TYPE,

@@ -30,7 +30,7 @@ from leaf.base.leases import (
 )
 from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import SESSION, SESSION_SUFFIX, session_record, turn_closed
@@ -424,13 +424,16 @@ class Watch:
             # SessionEnd can win after page selection, and _read must then decline
             # every stale act.
             try:
-                with PageTransaction(page_dir) as page:
+                with reading_page(), PageTransaction(page_dir) as page:
                     reading, revive = self._read(page)
                     if not revive:
                         yield reading
                         continue
             except FileNotFoundError:
                 # Discovery can race deletion; a missing marker is no page.
+                continue
+            except PageUnreadable:
+                # The hooks name it to the agent (`hook_transport.read_plans`).
                 continue
 
             try:

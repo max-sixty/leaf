@@ -1,11 +1,14 @@
 """Main-thread CPU clocks for `leaf-dev bench`: Chromium's CDP task-duration counter
-in thread ticks, and macOS `libproc` thread CPU time for Firefox (`ContentClock`).
+in thread ticks, and for Firefox the OS's count of a thread's CPU time (`ContentClock`),
+libproc's on macOS and the scheduler's on Linux.
 """
 
 import ctypes
+import sys
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager, suppress
+from pathlib import Path
 
 import psutil
 from playwright.sync_api import Page
@@ -50,8 +53,16 @@ class ThreadTimes(ctypes.Structure):
 
 
 def main_thread_ms(pid: int) -> float:
-    """The main thread's CPU so far in process `pid`, in ms, as macOS counts it, or 0
-    where the process has gone. A process lists its main thread first."""
+    """The main thread's CPU so far in process `pid`, in ms, as the OS counts it, or 0
+    where the process has gone. On Linux the main thread's id is the process's, and
+    the first field of its `schedstat` is its time on a CPU in ns; on macOS a process
+    lists its main thread first."""
+    if sys.platform == "linux":
+        try:
+            schedstat = Path(f"/proc/{pid}/task/{pid}/schedstat").read_text()
+        except OSError:
+            return 0
+        return int(schedstat.split()[0]) / 1e6
     info = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo
     thread, times = ctypes.c_uint64(), ThreadTimes()
     listed = info(pid, PROC_PIDLISTTHREADS, ctypes.c_uint64(0), ctypes.byref(thread), 8)

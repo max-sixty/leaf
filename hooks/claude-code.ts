@@ -30,12 +30,12 @@
  * first hook or pages follower that fails (`hook` says how) pauses every launch the
  * module makes, until the user retries with `/reload-plugins`, which raises
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
- * or the session ends: its diagnostic goes to the debug log and the band says Leaf
- * paused. A report of an instruction that fails is that instruction's own failure
- * (`carrier.py`) and pauses nothing, and a manual `leaf` command still runs. The
- * background watch registered beneath runs only on a payload a running module marked
- * (`leaf_module`), since without one nothing would deliver what it wakes for
- * (`background-watch.py`).
+ * or the session ends: its diagnostic goes to the transcript (`pause`) and the
+ * band says Leaf paused. A report of an instruction that fails is that
+ * instruction's own failure (`carrier.py`) and pauses nothing, and a manual `leaf`
+ * command still runs. The background watch registered beneath runs only on a
+ * payload a running module marked (`leaf_module`), since without one nothing would
+ * deliver what it wakes for (`background-watch.py`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an
@@ -294,13 +294,26 @@ function stopFollower() {
 }
 
 /** Pause the module's launches, after one that failed with `diagnostic`, until the
- * user retries with /reload-plugins. */
+ * user retries with /reload-plugins. The diagnostic goes to the transcript, as a dim
+ * row the model doesn't read. Claude Code writes its debug log only under `claude
+ * --debug`, and the user needs the error to tell whether a retry can clear it. */
 function pause($: EngineInterface, diagnostic: string) {
   if (paused) return;
   paused = true;
-  $.ui.log(diagnostic, { to: "debug" });
+  $.ui.log(diagnostic);
   void stopFollower();
   show($, []);
+}
+
+/** The diagnostic of a launch that exited with `code`, ending in its `stderr`. A
+ * traceback ends with its error, and the terminal draws only the first 2000
+ * characters of a transcript row, so a stderr of several lines is led by its last
+ * line. */
+function exited(code: number | null, stderr: string) {
+  const text = stderr.trim();
+  if (!text) return `exited with code ${code}`;
+  const last = text.slice(text.lastIndexOf("\n") + 1);
+  return `exited with code ${code}: ${last === text ? text : `${last}\n${text}`}`;
 }
 
 // How long a hook may run, in ms: the time Leaf counts on (`HOOK_TIMEOUT_S` in
@@ -344,8 +357,7 @@ async function hook(
       timeoutMs,
     });
     if (ran.exitCode !== 0) {
-      const stderr = ran.stderr.trim();
-      await failed(`exited with code ${ran.exitCode}${stderr ? `: ${stderr}` : ""}`);
+      await failed(exited(ran.exitCode, ran.stderr));
       return [];
     }
     if (attempt !== generation) return [];
@@ -399,9 +411,7 @@ async function openPage(
     }
     const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url]);
     if (ran.exitCode !== 0)
-      $.ui.log(
-        `Leaf: opening ${title} exited with code ${ran.exitCode}${ran.stderr.trim() ? `: ${ran.stderr.trim()}` : ""}`,
-      );
+      $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
     $.ui.log(`Leaf: opening ${title} failed: ${error}`);
   }
@@ -521,7 +531,7 @@ function follow($: EngineInterface, session: string) {
       const result = await stream.result;
       renewed = result.code === 75;
       if (result.code !== 0 && !renewed && following === current) {
-        const diagnostic = `Leaf: the pages follower exited with code ${result.code}${stderr.trim() ? `: ${stderr.trim()}` : ""}`;
+        const diagnostic = `Leaf: the pages follower ${exited(result.code, stderr)}`;
         // A wrapper can relay cancellation as 128 + HUP, INT, KILL or TERM.
         if (
           result.signal ||
@@ -569,10 +579,7 @@ async function tellLeaf(
     },
   );
   if (attempt !== generation || paused) return;
-  if (ran.exitCode !== 0)
-    throw new Error(
-      `exited with code ${ran.exitCode}${ran.stderr.trim() ? `: ${ran.stderr.trim()}` : ""}`,
-    );
+  if (ran.exitCode !== 0) throw new Error(exited(ran.exitCode, ran.stderr));
   const printed = ran.stdout.trim();
   return printed ? JSON.parse(printed) : undefined;
 }

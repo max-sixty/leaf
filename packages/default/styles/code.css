@@ -32,6 +32,11 @@ lf-code > pre {
   color: var(--lf-code-ink);
   overflow: auto hidden;
 }
+/* The browser sets `<code>` in its own `monospace`, which is a different face from
+   `--lf-mono` on macOS, and two faces in one line stand taller than either alone. */
+lf-code > pre > code {
+  font: inherit;
+}
 @property --lf-code-gutter {
   syntax: "<length>";
   inherits: true;

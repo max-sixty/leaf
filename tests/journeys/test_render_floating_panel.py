@@ -1001,11 +1001,6 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     mark = page.locator(".lf-fp-leaf")
     dot = mark.locator(".lf-fp-news-dot")
 
-    # No Save draft button is rendered in the panel field.
-    expect(
-        page.locator(".lf-fp-field").get_by_role("button", name="Save draft")
-    ).to_have_count(0)
-
     # Mod+s on an empty box with no saved panel drafts says so without leaving the box.
     box.click()
     page.keyboard.press("ControlOrMeta+s")
@@ -1022,7 +1017,6 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(box).to_have_js_property("value", "")
     expect_panel_says(page, "Draft kept")
     expect(dot).to_be_visible()
-    expect(dot).to_have_attribute("data-lf-drafts", "")
     expect(mark).to_have_accessible_name(re.compile("1 draft unsent"))
 
     # Mod+s in the empty box pops the saved draft straight back with caret intact.

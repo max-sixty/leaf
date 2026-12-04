@@ -285,9 +285,11 @@ install timestamp (`layer.payload_provenance`).
 
 In Claude Code, the first of Leaf's hooks or its follower to fail pauses the others
 for that session (`hooks/claude-code.ts`). The hooks module logs the first
-diagnostic and shows the retry command above the prompt. Running `/reload-plugins`
-permits another launch, even when the installed copy is the same. A manual `leaf`
-command remains available while the session is paused.
+diagnostic to the transcript and shows the retry command above the prompt. Running
+`/reload-plugins` permits another launch, even when the installed copy is the same. A
+manual `leaf` command remains available while the session is paused. A page whose log
+this Leaf can't read fails none of them: the hooks, the watch and the follower skip it,
+and the prompt hook names it to the agent (`refusals.PageUnreadable`).
 
 Each hook records the root of the Leaf it runs (`sessions.record_hook_seen`). At the
 session's next hook, a page at an older protocol is renewed (`layer-registry.md`,

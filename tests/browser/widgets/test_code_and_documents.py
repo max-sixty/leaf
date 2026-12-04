@@ -719,9 +719,16 @@ def test_a_document_source_follows_appends_only_while_its_reader_is_at_the_end(
     rendered(page)
     assert source.evaluate("el => el.scrollTop") == position
     assert not source.evaluate(at_end)
+    # Every place the listing takes across the switch, since a jump to its end that a
+    # later restoration undoes still shows the reader the end for a frame.
+    source.evaluate(
+        "el => { window.tops = []; el.addEventListener('scroll', () => tops.push(el.scrollTop)); }"
+    )
     document.get_by_role("tab", name="Preview", exact=True).click()
     source_tab.click()
     assert source.evaluate("el => el.scrollTop") == position
+    scroll_settled(page, "#document [role=tabpanel]:not([hidden])")
+    assert max(page.evaluate("() => tops"), default=position) <= position
 
 
 def test_a_hidden_document_preview_opens_at_its_fragment_without_resizing(

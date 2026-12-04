@@ -28,11 +28,7 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focusRevisionAtom,
-} from "../dom/focus.js";
+import { currentLocationIn, focusRevisionAtom } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
@@ -57,6 +53,7 @@ import { sectionsInView } from "../readings/reading-place.js";
 
 import {
   draftsAtom,
+  latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
@@ -65,7 +62,7 @@ import {
 } from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft, popPageDraft } from "../records/draft-resume.js";
+import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 import { RESOLVED } from "../records/thread/workflow.js";
@@ -218,6 +215,7 @@ const leadNodes                       = (h, lead) => voicedNodes(h, lead);
 
 
 
+
 export function createFieldController({
   host,
   field,
@@ -237,6 +235,7 @@ export function createFieldController({
   paint,
   whenCommitted,
   focusPageField,
+  resumeDraft,
   onReplySent,
 }                        ) {
   // The errors the field can say now, newest first (transport/errors.js): about
@@ -624,24 +623,20 @@ export function createFieldController({
               passErrorsAt(input);
               return;
             }
-            const raw = sync.value();
-            if (raw.trim()) {
-              sync.cancelDictation();
-              if (!parkPageDraft(raw, readCaret(input))) return;
+            if (sync.value().trim()) {
+              if (!parkPageDraft(readCaret(input))) return;
               noticeDraftKept();
               letGo(host);
               retype();
-              void paint();
               return;
             }
-            const popped = popPageDraft();
-            if (!popped) {
+            const saved = latestSavedPageDraft();
+            if (!saved) {
               notice("No saved drafts");
               return;
             }
-            focusDestination(input, "move", { caret: popped.selection });
+            void resumeDraft(saved, { travel: false });
             retype();
-            void paint();
           },
         },
       ],

@@ -35,7 +35,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
 from leaf.records.revisioning import activate_source
-from leaf.serving.drafts import DRAFTS
+from leaf.serving.drafts import DRAFTS, no_drafts
 from leaf.source.file_bindings import BINDINGS, bind_file, bound_paths, unbind_file
 
 
@@ -89,7 +89,7 @@ def test_page_check_names_the_drafts_another_version_kept(page_dir):
             if finding["code"] == "other-version-drafts"
         ]
 
-    DRAFTS.write(page_dir / DRAFTS_FILE, {"store": "s", "version": 0, "drafts": {}})
+    DRAFTS.write(page_dir / DRAFTS_FILE, no_drafts())
     another_shapes(BINDINGS, page_dir / FILE_BINDINGS_FILE, {"bindings": {}})
     assert advised() == []
 

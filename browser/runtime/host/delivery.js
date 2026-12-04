@@ -16,7 +16,7 @@ import {
 } from "../transport/layer-client.js";
 import { afterScript } from "../base/rendering.js";
 import { holdingError, raiseError } from "../transport/errors.js";
-import { keepRefusedWords } from "../records/draft-delivery.js";
+import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 
 
 
@@ -194,6 +194,7 @@ export function createDelivery({
         if (!entry) break;
         const { accepted, application, refusal, state } = yield* deliver(entry);
         if (accepted) ledger.accept(entry, accepted);
+        if (refusal) coverRefusal(entry.event.attempt);
         // What the refusal took down with this gesture, such as a reply to its message.
         const dependents = yield* settle(entry, accepted, state);
         if (application) void application.finally(() => entry.resolve(accepted));

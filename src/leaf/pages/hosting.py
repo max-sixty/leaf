@@ -15,6 +15,7 @@ import functools
 import ipaddress
 import json
 import logging
+import os
 import secrets
 import shlex
 import socket
@@ -1078,14 +1079,19 @@ def restarting_server(
     kept. So the service stays stopped, and says so.
 
     Nor does it come back over a stop made during the block. The disabled record
-    this writes carries a mark of its own, which any other stop replaces, and the
-    service is enabled again only while the mark is still there. The start that
-    follows is a revival, "only if still enabled", so a stop after that is kept
-    too. A start the server then refuses, or one not ready by `deadline`, a
-    `time.monotonic()` reading, leaves the service enabled and down, as a dead
-    server is, for a watching `leaf wait` to revive or report. Nothing but
-    this block reads the mark, so one a killed restart leaves behind is inert: the
-    next start or stop writes a record without it.
+    this writes carries a mark (`<pid>:<token>`), which any other stop replaces,
+    and the service is enabled again only while the mark is still there. The mark
+    stays on the record while `start_server` brings the replacement up (so
+    `presence.page_list` recognizes the restart across bind waits such as macOS
+    `TIME_WAIT`) until the new server's commit replaces the record, and is cleared
+    if the block or start fails. Readers treat the mark as live only while the
+    named pid still runs or `SERVER_LOCK` is held, so a killed restart reads as
+    stopped rather than stuck restarting. The start that follows is a revival,
+    "only if still enabled", so a stop after that is kept too. A start the server
+    then refuses, or one not ready by `deadline`, a `time.monotonic()` reading,
+    leaves the service enabled and down, as a dead server is, for a watching
+    `leaf wait` to revive or report. The next start or stop overwrites any mark
+    left by a killed restart.
     """
     service = read_service(page_dir)
     # A server runs over a record this version cannot read, as one an older Leaf
@@ -1106,11 +1112,23 @@ def restarting_server(
     persistent = service["lifetime"] == "persistent"
     held = page_claim(page_dir)
     comes_back = persistent or claim_is_active(held)
-    mark = secrets.token_hex(8) if comes_back else None
+    mark = f"{os.getpid()}:{secrets.token_hex(8)}" if comes_back else None
+
+    def clear_restart() -> None:
+        if not mark:
+            return
+        with page_locked(page_dir):
+            current = read_service(page_dir)
+            if current and current.get("restart") == mark:
+                cleaned = current.copy()
+                del cleaned["restart"]
+                write_service(page_dir, cleaned)
+
     # The stop is the claim's this read decided for: a session that takes the page
     # meanwhile keeps its service, and the block does not run.
     cmd_stop(page_dir, restart=mark, owner=held)
     if not same_claim(page_claim(page_dir), held):
+        clear_restart()
         raise Refused(
             f"another session took {page_dir} while it was being re-initialized; "
             "re-initialize it from there"
@@ -1122,13 +1140,13 @@ def restarting_server(
     try:
         yield
     except BaseException:
+        clear_restart()
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
         raise
     with page_locked(page_dir):
         service = read_service(page_dir)
         resumed = bool(service and service.get("restart") == mark)
         if resumed:
-            del service["restart"]
             write_service(page_dir, {**service, "enabled": True})
     if not resumed:
         note(Finding("stopped-during-init", values={"page": str(page_dir)}))
@@ -1143,3 +1161,5 @@ def restarting_server(
         )
     except StartRefused as error:
         raise Refused(f"the page's server did not start again: {error}") from error
+    finally:
+        clear_restart()

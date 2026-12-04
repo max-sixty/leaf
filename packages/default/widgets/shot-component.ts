@@ -32,7 +32,7 @@
  * choices, the view, scale, full frame, outlines and the divider's position, are how
  * they look at the pair in this tab, not the document's application state. The tab
  * keeps each choice that differs from where the pair opens (the `inspection` member,
- * module-state.md, "State only this tab keeps"), so a shot that mounts again, as one
+ * extending-leaf.md, "Where a widget keeps its state"), so a shot that mounts again, as one
  * in a thread view the user closes and opens again does, or after a reload, opens as
  * they left it, and follows the author's `view` until the reader picks another.
  *

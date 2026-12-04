@@ -11,12 +11,12 @@ import { Tally } from "../../packages/default/widgets/lf-tally.js";
 const props = {
   next: true,
   ready: true,
-  done: false,
   region: null,
   generic: "",
   named: "",
   words: "1 waits on you",
   onUser: 1,
+  onAgent: 0,
 };
 
 test("a press on Next On Me asks Leaf to step within the tally's region", () => {

@@ -3020,8 +3020,18 @@ def test_internal_focus_moves_publish_before_old_markup_is_collected(
         )
         rendered(page)
     elif removed == "former-popover":
+        # The layer stack lets go of a layer taken out of the document, which the
+        # browser closes with no event, as the next layer opens.
         page.evaluate(
-            "() => { window.detachedLayer.removeAttribute('popover'); window.detachedLayer = null; }"
+            """() => {
+              window.detachedLayer.removeAttribute('popover');
+              window.detachedLayer = null;
+              const next = document.createElement('div');
+              next.popover = 'manual';
+              document.querySelector('main').append(next);
+              next.showPopover();
+              next.hidePopover();
+            }"""
         )
         rendered(page)
     assert page.evaluate("() => window.heard.at(-1)") == ["two", "move"]

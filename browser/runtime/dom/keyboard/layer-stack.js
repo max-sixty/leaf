@@ -44,8 +44,9 @@
 
    A read lists the entries whose surface stands now, as the browser has them, wherever
    they sit, so a dialog closed by script beneath another layer cannot linger as a false
-   floor; the next opening drops the entries that no longer stand, and a read drops
-   those taken out of the document. Modal entry
+   floor, and changes nothing. The next opening drops the entries that no longer stand,
+   a layer taken out of the document among them, which the browser closes with no event,
+   so the stack holds such a layer no longer than until a layer opens. Modal entry
    dismisses auto and hint popovers through the platform contract; a later opening joins as a new layer rather than preserving a hidden entry.
    The platform spares the popovers a modal dialog stands in, reading that nesting from
    the tree where a popover's comes from its `source`. So a modal opened from a control
@@ -418,7 +419,6 @@ export function watchLayers(root
       keepExpanded(source, true);
     }
     pushNativeLayer(event.target, source);
-    queueMicrotask(moveLayers);
   };
   root.addEventListener("beforetoggle", opened, true);
   root.addEventListener("beforetoggle", closing, true);
@@ -433,9 +433,6 @@ watchLayers(document);
 // The layers the browser is holding, bottom to top.
 export function nativeLayers(get           = readAtom) {
   get(layersMoved);
-  // A layer taken out of the document, which the browser closes with no event, is let
-  // go of here, so its nodes can be collected.
-  entries = entries.filter((entry) => entry.root.isConnected);
   return entries.filter((entry) => entry.active());
 }
 

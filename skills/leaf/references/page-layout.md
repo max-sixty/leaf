@@ -252,7 +252,7 @@ the page nearer the window's top.
 
 For a queue of items decided one at a time, such as tickets or findings, make the body
 a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an
-`lf-tab` per item, and put a tally of what is left, such as an `lf-tally` with `next`,
+`lf-tab` per item, and put a tally of what is left, such as an `lf-tally`,
 where the reader looks for the queue's state, such as the header. The list marks each
 tab's open obligations and the tally counts what is left, so write no script or count
 of your own, and don't state the count in prose or chips. Each item's `summary` shows under its label, so the user can choose an item

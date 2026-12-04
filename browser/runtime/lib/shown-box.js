@@ -37,7 +37,7 @@ export const contentsRects = (node      ) =>
 // words included. An element without area can still draw what it holds, as a wrapper
 // that displays as its contents does, or a box of no height round floats. It draws none
 // of it where it displays nothing, and leaves undrawn what a closed disclosure or
-// `content-visibility` skips (`leavesUndrawn`), such as a shut tab's panel holds.
+// `content-visibility` skips (`leavesUndrawn`), such as a `hidden="until-found"` fold holds.
 //
 // So a walk from an element the page draws reads no box in skipped content. Asked for
 // one there, the browser lays the skipped content out to answer: beside a tab list

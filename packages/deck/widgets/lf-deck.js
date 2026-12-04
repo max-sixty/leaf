@@ -11,12 +11,12 @@
  * card itself has no id.
  *
  * Leaf owns which authored member is visible and remembers it for the tab. Its
- * beforematch reveals the member for a fragment, the On Me walk, browser Find and
+ * travel reveals the member for a fragment, the On Me walk, a search match and
  * Undo. A tab with no kept member starts at the first waiting card once the reading
  * arrives. The model owns the pass and the current gesture. The toolbar and recap
  * share one light-DOM view. The props and Model name each card by its place among the
  * deck's members, where each Command and Mount finds it from a node the view drew
- * (`deckOf`). A native reveal already shows the authored card. A
+ * (`deckOf`). Leaf's reveal already shows the authored card. A
  * move measures the outgoing view, switches the card, and animates the new view.
  *
  * Motion holds the tallest height shown so Back at the page's end doesn't pull the
@@ -297,7 +297,7 @@ function focused() {
 function holdHeight(host             , before        ) {
   const after = Math.max(before, parseFloat(getComputedStyle(host).height));
   // The floor holds the size the deck already draws. A late style mutation
-  // here asks Leaf to place every margin row again after a native reveal.
+  // here asks Leaf to place every margin row again after Leaf's reveal.
   keeps(host, FLOOR, String(atLayoutPrecision(after)));
   return after;
 }
@@ -322,7 +322,7 @@ const ShowCards = Command.make(
         viewsOf(host).show(next);
         if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
       } else if (route === "revealed") {
-        // The native reveal already switched the card and Leaf places its pins.
+        // Leaf's reveal already switched the card and places its pins.
         // Measure after the draw hides the recap and releases any resize.
         holdHeight(host, 0);
       } else {

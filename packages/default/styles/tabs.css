@@ -297,13 +297,8 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[data-lf-views] > lf-tab::before {
       content: none;
     } /* the strip carries the label */
-    /* Padding belongs only to the panel on screen. An until-found panel keeps a box in
-     * flow, so padding on every panel would leave one blank band per preceding tab. */
     lf-tabs[data-lf-views] > lf-tab {
       margin: 0;
-      padding: 0;
-    }
-    lf-tabs[data-lf-views] > lf-tab:not([hidden]) {
       padding: var(--lf-sp-4) var(--lf-sp-4) var(--lf-tab-end);
       /* A panel made scrollable starts nested headers at the scrollport's edge,
        not below its padding, where fragments of the scrolled output show through. */
@@ -330,19 +325,6 @@ lf-tabs[data-lf-views] > lf-tab {
       position-anchor: --lf-tab-panel;
       inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
       z-index: 1;
-    }
-    /* until-found keeps the element's own box in flow; zero it so inactive panels
-     * leave no stray gap below the active one. */
-    lf-tabs[data-lf-views] > lf-tab[hidden] {
-      margin: 0;
-    }
-    /* A panel the user stops seeing holds no one's place. The browser's scroll anchor
-     * can stand in the panel a switch hides, and its content keeps the open panel's
-     * layout until something lays it out again: a passage read, find-in-page. That
-     * layout drops the open panel's padding, and the browser scrolled the page by it,
-     * 24px under an embedded set's strip a moment after the switch. */
-    :is(lf-tabs, lf-parts)[data-lf-views] > :is(lf-tab, lf-part)[hidden] {
-      overflow-anchor: none;
     }
 
     /* A boxed set's panel is a bounded box, so it is the container what it holds
@@ -721,9 +703,7 @@ lf-tabs[data-lf-views] > lf-tab {
     }
     /* The open panel fills its cell, so the ring the set draws round it (above) meets
        the frame on every side, as the list beside it does, where a list taller than
-       the panel would leave an empty band under the ring. Only the open one: a closed
-       panel keeps its box in the same cell (until-found), and stretched it lay over
-       the open panel and took its presses. */
+       the panel would leave an empty band under the ring. */
     lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
       align-self: stretch;
     }
@@ -775,9 +755,6 @@ lf-tabs[data-lf-views] > lf-tab {
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-row: 2;
       }
-      /* Only the open panel stretches: a closed one kept for find-in-page
-     * (`hidden="until-found"`) still has a box in the same cell, and stretched it would
-     * stand over the open one and take its presses. */
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
@@ -942,15 +919,6 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-parts[data-lf-views] > lf-part:not([hidden]) {
       --lf-block-frame: trim;
     }
-    /* A part not shown keeps its box in flow for find-in-page (`hidden="until-found"`), in
-     * the open part's cell, so it gives up the height of what it holds, as a workspace's
-     * window height, and takes no presses. */
-    lf-parts[data-lf-views] > lf-part[hidden] {
-      block-size: 0;
-      min-block-size: 0;
-      overflow: clip;
-      pointer-events: none;
-    }
     @scope (body > main > lf-parts) {
       @container not style(--lf-layout-box: 1) {
         :scope:is(lf-parts)[data-lf-views] {
@@ -1016,7 +984,6 @@ lf-tabs[data-lf-views] > lf-tab {
     }
   }
 }
-/* Paper prints inactive panels open (controls.css, `until-found`). */
 @media print {
   /* Stacked on paper, a queue's panel carries its group before its name, since no list
    * stands over the panels to say it. */
@@ -1055,12 +1022,6 @@ lf-tabs[data-lf-views] > lf-tab {
       :scope:is(lf-tabs) > lf-tab:not([hidden]) {
         padding: var(--lf-sp-4) 0 var(--lf-tab-end);
         --lf-block-frame: trim;
-      }
-      :scope:is(lf-tabs) > lf-tab[hidden] {
-        height: 0;
-        min-height: 0;
-        overflow: clip;
-        pointer-events: none;
       }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs) {

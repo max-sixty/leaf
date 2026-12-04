@@ -426,8 +426,9 @@ export function createAnchorTravel({
   // followed it — a press on a page link or a reply's reference, a Go-to hint. What the
   // platform lacks for a page place is travel's to add, the same as for any other
   // destination: draw a key's part, clear the surface hiding it, and reveal what holds
-  // it, which reaches a widget's own disclosure as well as `hidden="until-found"` (a
-  // worker in a shut goal is `display: none`, and the browser landed on nothing). It
+  // it, which reaches an unchosen tab's panel and a widget's own disclosure as well as
+  // `hidden="until-found"` (a worker in a shut goal is `display: none`, and the browser
+  // landed on nothing). It
   // then lands by the browser's fragment placement rule and puts focus
   // at the destination. Scrolling alone can leave the source link's caret as the
   // user's current location, so subsequent commands would still act from the source.

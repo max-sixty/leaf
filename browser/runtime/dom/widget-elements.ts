@@ -48,6 +48,7 @@ import {
   isElement,
   isNativeLayer,
   isShadowRoot,
+  hiddenView,
   renderedUnder,
   renderedParent,
   untilFound,
@@ -65,8 +66,11 @@ import type { PressRecords } from "./press.js";
 // removes the attribute, so a widget that folds content that way opens for Leaf's travel
 // and the browser's find alike, and imports nothing from Leaf to do it, as the runtime's
 // own folds do too (records/thread/transcript.js). Leaf also opens a closed popover, which the
-// browser's find leaves shut. It walks outside-in, unlike the standard, so an inner
-// widget has geometry when its own content is revealed.
+// browser's find leaves shut, and a member of a widget's views that it doesn't show,
+// such as an inactive tab's panel, which is plain `hidden` and so beyond the browser's
+// find: Leaf shows the member as its own view records do (records/views.js). It walks
+// outside-in, unlike the standard, so an inner widget has geometry when its own content
+// is revealed.
 // The caller passes the intent its gesture retained (user-intent.js). There is no
 // default: one taken here would be taken after whatever the caller awaited, which is
 // the late capture that lets stale work move a user who has since moved on.
@@ -87,12 +91,16 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
     if (a instanceof HTMLDetailsElement && !a.open) a.open = true;
     if (a instanceof HTMLElement && a.hasAttribute("popover") && !isNativeLayer(a))
       showNativeLayer(a, { modal: false });
-    if (!untilFound(a)) continue;
+    const view = hiddenView(a);
+    if (!view && !untilFound(a)) continue;
     const shown = [...(a.parentNode?.children ?? [])].filter(
       (s) => !("hidden" in s && s.hidden),
     );
-    a.dispatchEvent(new Event("beforematch", { bubbles: true }));
-    a.removeAttribute("hidden");
+    if (view && a.parentElement) window.lfViews.reveal?.(a.parentElement, a);
+    else {
+      a.dispatchEvent(new Event("beforematch", { bubbles: true }));
+      a.removeAttribute("hidden");
+    }
     if (shown.some((sibling) => "hidden" in sibling && sibling.hidden))
       replacedView = true;
     for (const owner of chain.slice(0, at + 1))

@@ -3,7 +3,7 @@
  *
  * A tag declares which of its direct children are its members. Delivery carries that
  * selector to the prepaint, which shows the opening member before the first paint and
- * hears each member the browser reveals (prepaint.js, `lfViews`). A holder a module
+ * hides the rest with plain `hidden` (prepaint.js, `lfViews`). A holder a module
  * creates, or one in a message, is marked from the registry's same declaration as its
  * module first shows a view (`markViews`). The prepaint keeps the member's `hidden`
  * and remembers the member last shown for this tab, so a reload opens on it.
@@ -11,8 +11,8 @@
  * A module reaches a holder's views through `viewsOf(holder)` (`effect-widget.js`):
  * `members`, `opening(fallback?)`, `show(member, leaving?)` (which commits synchronously
  * and returns an idempotent cleanup finishing that exit only), and `reveals` (an Effect
- * stream of the owning direct member emitted only after Leaf's authoritative capture
- * listener accepts an external reveal). Each switch therefore passes through here before
+ * stream of the owning direct member emitted only after Leaf's travel has opened it).
+ * Each switch therefore passes through here before
  * the member it leaves is hidden, which is the last moment the page can say where the
  * user was in it. From that reading Leaf keeps two things a module would otherwise keep
  * itself.
@@ -64,7 +64,6 @@ import { reveal } from "../dom/widget-elements.js";
 import {
   claimViewExit,
   emitViewReveal,
-  ensurePrepaintReveal,
   finishViewExit,
   subscribeViewReveal,
 } from "../base/view-reveals.js";
@@ -103,28 +102,24 @@ export type ViewsHost = {
 /** Runtime host backing `viewsOf(holder)` (`effect-widget.js`). */
 export const viewsHost: ViewsHost = {
   members(holder) {
-    ensurePrepaintReveal(holder);
     return viewMembers(holder);
   },
   opening(holder, fallback = undefined) {
-    ensurePrepaintReveal(holder);
     return openingView(holder, fallback);
   },
   show(holder, member, leaving = null) {
-    ensurePrepaintReveal(holder);
     markViews(holder);
     return show(holder, member, leaving, false);
   },
   onReveal(holder, listener) {
-    ensurePrepaintReveal(holder);
     return subscribeViewReveal(holder, listener);
   },
 };
 
-// The prepaint hands each member the browser or Leaf reveals to this module as the
-// member's `beforematch` reaches the document (or shadow root), before any bubble
-// listener hears it. Capture the outgoing reading place, commit visibility, invalidate
-// any pending exit cleanup, and then emit the owning direct member to `viewsOf(holder).reveals`.
+// Leaf's travel hands each hidden member it opens to this module (dom/widget-elements.js,
+// `reveal`). Capture the outgoing reading place, commit visibility, invalidate any
+// pending exit cleanup, and then emit the owning direct member to
+// `viewsOf(holder).reveals`.
 window.lfViews.reveal = (holder, member) => {
   show(holder, member, null, true);
   emitViewReveal(holder, member);

@@ -681,10 +681,10 @@ function heardPage(records                  ) {
   const page = records.filter(
     (record) => !onSurface(record.target) && !countTitle(record),
   );
-  // An attribute written inside a closed box, which skips everything it holds (a closed
-  // tab's panel, under `content-visibility: hidden`, or a closed disclosure), moves no
-  // target: the box keeps its size whatever it holds, and a row whose target stands
-  // there is withheld until the box draws. Opening the box is a write on the box
+  // An attribute written inside a closed box, which draws nothing it holds (a closed
+  // tab's panel, `display: none`, a fold under `content-visibility: hidden`, or a closed
+  // disclosure), moves no target: the box keeps its size whatever it holds, and a row
+  // whose target stands there is withheld until the box draws. Opening the box is a write on the box
   // itself, which is heard. A document a closed tab holds, drawn once the page has
   // presented, writes only such attributes. A page's CSS can still reach out of the box
   // for such a write, as `:has()` can, and move a target unheard where no watched box
@@ -692,11 +692,7 @@ function heardPage(records                  ) {
   // may be one just hidden, so a write in one is heard.
   const closedIn = (element         ) => {
     const box = skipper(element);
-    return (
-      box !== null &&
-      (box.localName === "details" ||
-        getComputedStyle(box).contentVisibility === "hidden")
-    );
+    return box !== null && getComputedStyle(box).contentVisibility !== "auto";
   };
   const movedPage = page.some(
     (record) =>

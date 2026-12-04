@@ -1383,12 +1383,12 @@ whether it matches or not; a style query doesn't do it. Playwright Firefox 159 d
 for the size container alone. Leaf's `body` is the `lf-shell` inline-size container
 (base.css), and `@container lf-shell (width < 640px)` queries it (`layouts.css`,
 `packages/default/styles/tabs.css`), so on a Leaf page a script's style read inside
-`body` pays for layout too, inside a closed tab's `hidden="until-found"` panel as well,
-which the read unlocks. On 2026-11-16, 20,000 `div` rows in such a panel, shown again
+`body` pays for layout too, inside a `hidden="until-found"` fold as well, which the
+read unlocks. On 2026-11-16, 20,000 `div` rows in such a fold, shown again
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
-with no Leaf sheets. Page search's first read inside a closed tab pays it for the
-whole panel (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
+with no Leaf sheets. Page search's first read inside a fold pays it for the
+whole fold (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
@@ -1402,8 +1402,8 @@ ms with either rule or none, against 6 ms without the container.
 ### Styling content Firefox skips
 
 Firefox 157 (Playwright build 1555, macOS) styles every element inside a box whose
-content it skips, a `content-visibility: auto` run out of view and a closed tab's
-`hidden="until-found"` panel included, on each restyle that reaches it. Chromium 156
+content it skips, a `content-visibility: auto` run out of view and a
+`hidden="until-found"` fold included, on each restyle that reaches it. Chromium 156
 leaves skipped content unstyled until it is drawn. So in Firefox a restyle that
 reaches a long text document's listing styles every row and its line number. On
 2026-11-04 the Firefox Profiler's `Styles` marker counted 194,514 elements when the

@@ -139,8 +139,8 @@ lf-text-document .lf-text-document-run {
 lf-text-document .lf-text-document-run:only-child {
   content-visibility: visible;
 }
-/* A fold, a closed tab's `hidden="until-found"` panel or a shut details, skips every
-   run it holds, and find-in-page still reaches their text. Until the fold opens:
+/* A fold, a `hidden="until-found"` box or a shut details, skips every run it holds, and
+   find-in-page still reaches their text. Until the fold opens:
    - A run skips nothing itself, so the browser decides afresh which runs are in view
      as the fold opens. Firefox reports an `auto` run under a fold drawn and keeps it
      drawn as the fold opens (notes/browser-support.md, "An `auto` box under a fold in

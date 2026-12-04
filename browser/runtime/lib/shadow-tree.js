@@ -352,32 +352,38 @@ export function excludedByInert(node             ) {
   return false;
 }
 
-// Whether `el` stands in content the browser skips: what a `content-visibility: hidden`
-// box holds, which a hidden tab's panel (`hidden="until-found"`) is, what an
+// Whether `el` stands in content the browser doesn't draw: what a
+// `content-visibility: hidden` box holds, such as a fold `hidden="until-found"`, what an
 // off-screen `content-visibility: auto` box holds, which a long text document's runs
-// are, and a closed disclosure's content. The browser leaves skipped content unstyled and unlaid, and one
+// are, a closed disclosure's content, and what a `display: none` box holds, which a
+// hidden tab's panel is. The browser leaves skipped content unstyled and unlaid, and one
 // question about any box inside — its computed style, its rect, its scroll offsets —
-// makes it style and lay out that whole subtree first to answer. On a page whose parts
-// stand in hidden tabs, as the corpus's do, those forced passes can be most of a
-// revision's style time. So a reading that has nothing to say about a box on no screen
-// — where it stands, whether it scrolls, what room it takes — asks this first and
-// leaves the box out until a pass after it is drawn: revealing a panel or opening a
-// disclosure resizes what holds it, which brings those passes round. An `auto` box
-// draws what it holds at the size it already had, so a reading that follows it hears
-// the box say so (`contentvisibilityautostatechange`). A reading that marks what the
-// user will see once it is drawn (an anchor's outline) still asks, and pays.
+// makes it style and lay out that whole subtree first to answer; inside `display: none`
+// each question styles the element asked and its undrawn ancestors again, keeping
+// nothing. On a page whose parts stand in hidden tabs, as the corpus's do, those
+// questions can be most of a revision's style time. So a reading that has nothing to
+// say about a box on no screen — where it stands, whether it scrolls, what room it
+// takes — asks this first and leaves the box out until a pass after it is drawn:
+// revealing a panel or opening a disclosure resizes what holds it, which brings those
+// passes round. An `auto` box draws what it holds at the size it already had, so a
+// reading that follows it hears the box say so (`contentvisibilityautostatechange`). A
+// reading that marks what the user will see once it is drawn (an anchor's outline)
+// still asks, and pays.
 //
 // Answered without forcing anything: `checkVisibility({contentVisibilityAuto: true})`
 // reads the tree the browser has, and is false for a box that is not drawn for any
 // reason. Without that option the browser styles skipped `auto` content to answer, which
 // over a long text document's lines restyled every run on the first scroll. The nearest
-// drawn ancestor says which reason — a box skipping what it holds, or `display:
-// none`/`contents` on the way down, which are not skipped and cheap to ask about — and
-// it is drawn, so its own style is not skipped either. A disclosure skips through a
-// pseudo-element of its own, so it is asked by its state rather than by its style.
+// drawn ancestor says which reason — a box skipping what it holds, or else `display:
+// contents` or `none` on the way down from it — and it is drawn, so its own style is
+// not skipped either, and nor is the style of a box on the way down until the first
+// `display: none`. A disclosure skips through a pseudo-element of its own, so it is
+// asked by its state rather than by its style.
 //
-// `skipper` names the box that skips `el`, so a reading over many elements under it,
-// such as a long text document's lines in one run, asks once and passes over the rest.
+// `skipper` names the box that leaves `el` undrawn: the drawn box skipping it, or the
+// outermost `display: none` box holding it. A reading over many elements under it, such
+// as a long text document's lines in one run or a hidden tab's cells, asks once and
+// passes over the rest.
 export const drawn = (box         ) =>
   box.checkVisibility({ contentVisibilityAuto: true });
 // The summary a closed disclosure draws: the first `<summary>` among its children.
@@ -410,22 +416,30 @@ export const leavesUndrawn = (
     : style.display !== "contents" && /^(auto|hidden)$/.test(style.contentVisibility);
 export const skipper = (element         )                 => {
   if (drawn(element)) return null;
-  let child = element;
+  const undrawn = [element];
   let box = renderedParent(element);
   while (box && !drawn(box)) {
-    child = box;
+    undrawn.push(box);
     box = renderedParent(box);
   }
-  return box && leavesUndrawn(box, child) ? box : null;
+  if (!box) return null;
+  if (leavesUndrawn(box, undrawn.at(-1)           )) return box;
+  for (const at of undrawn.reverse()) {
+    const { display } = getComputedStyle(at);
+    if (display === "none") return at;
+    if (display !== "contents") return null;
+  }
+  return null;
 };
 export const skipped = (element         ) => Boolean(skipper(element));
 
 // The closed box that hides `node` until the user opens it: a closed `<details>` holding
-// it outside its summary, or a box `hidden="until-found"` (an unchosen tab's panel, a
-// file a diff filters out), `node` itself or one round it. These are the boxes the
-// browser's find opens, and Leaf's travel too (dom/widget-elements.js, `reveal`), so they
-// are read from the markup, whatever a stylesheet draws in their place: a package may
-// keep a hidden panel's layout and only make it invisible. Where closed boxes nest, it
+// it outside its summary, a box `hidden="until-found"` (a file a diff filters out), or a
+// member of a widget's views it doesn't show (`hiddenView`, an unchosen tab's panel),
+// `node` itself or one round it. These are the boxes Leaf's travel opens
+// (dom/widget-elements.js, `reveal`), and the browser's find opens all but the last, so
+// they are read from the markup, whatever a stylesheet draws in their place: a package
+// may keep a hidden fold's layout and only make it invisible. Where closed boxes nest, it
 // is the outermost, the one the page shows. An off-screen `content-visibility: auto`
 // box is no closed box: it draws what it holds as the window nears it.
 export const closedOver = (node      )                 => {
@@ -434,6 +448,7 @@ export const closedOver = (node      )                 => {
   for (let at = node instanceof Element ? node : renderedParent(node); at;) {
     if (
       untilFound(at) ||
+      hiddenView(at) ||
       (at instanceof HTMLDetailsElement &&
         !at.open &&
         child !== at &&
@@ -448,6 +463,13 @@ export const closedOver = (node      )                 => {
 // Whether `node` is `hidden="until-found"`, read as the browser reads the attribute.
 export const untilFound = (node             ) =>
   node instanceof HTMLElement && node.hidden === "until-found";
+// Whether `node` is a member of a widget's views that the widget doesn't show: the
+// prepaint marks each member (`data-lf-view`) and hides those not shown (prepaint.js,
+// `lfViews`).
+export const hiddenView = (node             ) =>
+  node instanceof HTMLElement &&
+  node.hidden === true &&
+  node.hasAttribute("data-lf-view");
 
 // The elements an element's `aria-labelledby` names, found by id in its tree: a
 // control's label, or the tab that names a tab panel. Not its `ariaLabelledByElements`:
@@ -467,17 +489,20 @@ export function labelledBy(element         )            {
 // walks (render-checks/open-roots.js, `drawnPage`). An element that draws no box of its
 // own, under `display: contents` or a slot, is left out and what it holds is walked.
 //
-// Each child is asked whether it is drawn. The first of a box's children it doesn't draw
-// is also asked which box skips it (`skipper`), and that answer holds for its siblings,
-// since the climb starts from the parent they share. A box under `content-visibility:
-// hidden`, such as a folded tab panel, skips everything it holds, so the rest go
-// unasked. An `auto` box on screen draws the children beside one that draws no box, so
-// each child is asked whether it is drawn, though nothing it holds is asked. A slotted
-// child stands in its slot rather than beside its siblings, and a closed disclosure
-// draws its own summary, the first among its children, wherever that stands among the
-// children it skips, so each of those asks for itself. A host draws no child that no slot takes. An undrawn child that
-// holds no element and no tree of its own, such as a widget's `<style>` or a hidden
-// badge, adds nothing to the walk however it draws, so it isn't asked its `display`.
+// Each child is asked whether it is drawn. The first of a box's children it doesn't
+// draw that holds an element or a tree of its own is also asked which box skips it
+// (`skipper`), and that answer holds for its siblings, since the climb starts from the
+// parent they share, unless it names the child itself, which `display: none` leaves
+// undrawn alone. A box under `content-visibility: hidden`, such as a fold
+// `hidden="until-found"`, skips everything it holds, so the rest go unasked. An `auto`
+// box on screen draws the children beside one that draws no box, so each child is asked
+// whether it is drawn, though nothing it holds is asked. A slotted child stands in its
+// slot rather than beside its siblings, and a closed disclosure draws its own summary,
+// the first among its children, wherever that stands among the children it skips, so
+// each of those asks for itself. A host draws no child that no slot takes. An undrawn
+// child that holds no element and no tree of its own, such as a widget's `<style>` or a
+// hidden badge, adds nothing to the walk however it draws, so it isn't asked its
+// `display`.
 //
 // One case goes unwalked: a `display: contents` child of an `auto` box on screen.
 // `skipper` names the box for any child of it that draws no box, on screen or not, and
@@ -500,12 +525,15 @@ export function drawnElements(root         )            {
       if (child.assignedSlot || ownSummary(child)) {
         if (holdsNothing(child) || skipper(child)) continue;
       } else {
+        if (holdsNothing(child)) continue;
         if (skipping === undefined) {
-          skipping = skipper(child);
+          const box = skipper(child);
+          if (box === child) continue;
+          skipping = box;
           if (skipping && getComputedStyle(skipping).contentVisibility === "hidden")
             return;
         }
-        if (skipping || holdsNothing(child)) continue;
+        if (skipping) continue;
       }
       if (getComputedStyle(child).display === "contents") walk(child);
     }

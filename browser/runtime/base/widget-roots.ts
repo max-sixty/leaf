@@ -58,14 +58,6 @@ export function placeChildren(
 export const hearPlacements = (hear: (widget: Element) => void) =>
   void (hearPlacing = hear);
 
-let hearTree: (widget: Element) => void = () => {};
-
-/** Note that `widget`, which no tree drew, drew a tree of its own over its children. */
-export const drewOwnTree = (widget: Element) => hearTree(widget);
-
-/** Hear each widget that drew a tree of its own. */
-export const hearOwnTrees = (hear: (widget: Element) => void) => void (hearTree = hear);
-
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node: Node): Element | null {
   for (let at = composedParentNode(node); at; at = composedParentNode(at)) {

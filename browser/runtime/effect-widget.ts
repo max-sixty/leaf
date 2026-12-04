@@ -34,7 +34,10 @@
    agent's message, or one a script makes, connects with no seat among its children;
    as it connects it draws a tree of its own over them, and that
    tree closes a microtask after the element leaves the document, unless it has come
-   back. A move keeps it (`connectedMoveCallback`).
+   back, or two for a widget with members, past the flush that reports a change made as
+   it left. A move keeps it (`connectedMoveCallback`). A tree whose view places the
+   author's children draws them from their source, and from the same source again
+   where the element returns with none.
 
    Props. The component's Model holds only what the user is doing in the widget, such
    as a drag under way or the panel they opened, and belongs to its seat, which stands
@@ -167,10 +170,11 @@
    editors as the outlet leaves.
 
    Drawing. A seat draws its widget once its element stands and the host has made its
-   sets for this connection: once the element has said `lf-connect` and, where the host
-   cancelled it, been set its `state`. A later set of `state` or a property, or a new
-   reading of the inputs, that gives the props a field with a new value (`Object.is`)
-   starts a draw, which the element announces with a `pending-task` as it is made, so the
+   sets: once the element has said `lf-connect` and, where the host cancelled it, been
+   set its `state`; an element that returns draws with the state it held until the host
+   sets the next. A later set of `state` or a property, or a reading of the inputs that
+   differs from the last (`share`), that gives the props a field with a new value
+   (`Object.is`) starts a draw, which the element announces with a `pending-task` as it is made, so the
    host's pass that made the set waits for the draw. The seat is given its props once
    the publication that made the set has made all it makes (base/batched.js), and Effect
    UI draws them in its flush, a microtask later and before the next frame.
@@ -255,7 +259,6 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import type { AtomRead } from "./base/state-atom.js";
 import {
   drawsInto,
-  drewOwnTree,
   holdsAuthored,
   placeChildren,
   placedChildren,
@@ -775,24 +778,50 @@ const sayDrawn = (element: Element) =>
 
 const HoldAuthored = Mount.make(
   "leaf/Authored",
-  { args: { places: Schema.Array(Schema.Number) } },
+  {
+    args: {
+      places: Schema.Array(Schema.Number),
+      live: Schema.optional(strictRef<readonly Node[]>(Array.isArray)),
+      states: Schema.optional(
+        strictRef<AuthoredStates>(
+          (value): value is AuthoredStates => typeof value === "object" && value !== null,
+        ),
+      ),
+    },
+  },
   (holder: Element, _args, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(holder);
       if (!element) return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
       let mine: readonly number[] = [];
+      // The author's nodes this place holds as they stand, in a tree of the element's
+      // own, which go back among the element's children as the place lets them go.
+      let held: readonly Node[] = [];
       yield* Effect.acquireRelease(
         Effect.sync(() => holdsAuthored(element, holder)),
         () =>
           Effect.sync(() => {
             holdsAuthored(element, null);
             placeChildren(element, mine, new Map());
+            for (const node of held) if (node.parentNode === holder) element.append(node);
           }),
       );
       // A Mount runs once the draw has committed, so the holder holds what the view
       // placed, and the inputs read it again before anything else can.
-      return yield* Stream.runForEach(changes, ({ places }) =>
+      return yield* Stream.runForEach(changes, ({ places, live, states }) =>
         Effect.sync(() => {
+          if (live) {
+            const nodes = places.flatMap((place) => (live[place] ? [live[place]] : []));
+            for (const node of held)
+              if (!nodes.includes(node) && node.parentNode === holder) element.append(node);
+            let at = holder.firstChild;
+            for (const node of nodes) {
+              if (node === at) at = at.nextSibling;
+              else holder.insertBefore(node, at);
+              if (node instanceof Element && states) stateLive(node, states);
+            }
+            held = nodes;
+          }
           const drawn = [...holder.childNodes].filter(authoredNode);
           const nodes = new Map<number, Node>();
           places.forEach((place, at) => {
@@ -808,9 +837,25 @@ const HoldAuthored = Mount.make(
     }),
 );
 
+// What a view's states say of an author's node it places as it stands, set on it.
+const stateLive = (node: Element, { attrs, props }: AuthoredStates) => {
+  const id = node.id;
+  if (!id) return;
+  for (const [name, value] of Object.entries(attrs?.[id] ?? {}))
+    if (value === undefined) node.removeAttribute(name);
+    else if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+  Object.assign(node, props?.[id] ?? {});
+};
+
 // What one place in a view reports of the author's children it draws there: the keys
 // of the elements, or that it draws them all (`authored`).
-type Placing = { readonly keys: readonly string[]; readonly all: boolean };
+type Placing = {
+  readonly keys: readonly string[];
+  readonly all: boolean;
+  // In a tree of the element's own, the author's nodes by their place, which the view
+  // places as they stand (`HoldAuthored`).
+  readonly live?: readonly Node[];
+};
 const Placed = UiSchema.TaggedEnum({
   Placed: { reports: Schema.Array(Schema.Any) },
 });
@@ -938,6 +983,21 @@ function place<Msg, E>(
     onMount: (issued: unknown) => typeof holder;
     children: (...children: unknown[]) => E;
   };
+  if (placing.live)
+    return holder
+      .attr(AUTHORED, "")
+      .onMount(HoldAuthored({ places: kept, live: placing.live, states }))
+      .children(
+        states.more?.length
+          ? AuthoredContent(h as never, {
+              key: "more",
+              props: {
+                nodes: states.more.map(sourceOfDrawn).map((node) => stated(node, states)),
+                places: { keys: [], all: false },
+              },
+            })
+          : null,
+      );
   return holder
     .attr(AUTHORED, "")
     .onMount(HoldAuthored({ places: released }))
@@ -1306,6 +1366,7 @@ export function authoredChildren(element: Element): Node[] {
   const own = [...element.childNodes].filter(authoredNode);
   const seat = seatOf.get(element);
   if (!seat?.places) return own;
+  if (seat.live) return [...seat.live];
   // The children the seat draws where the author wrote them stand among the element's
   // own, in order; the rest stand where the view placed them.
   const children = seat.source.children;
@@ -1368,6 +1429,8 @@ type SeatLink = {
   readonly places: boolean;
   // The source the tree draws the element from now.
   source: SourceElement;
+  // In a tree of the element's own, the author's nodes by their place.
+  readonly live?: readonly Node[] | undefined;
   // `state` or a property moved.
   readonly changed: () => void;
   // Read the inputs again.
@@ -1545,6 +1608,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       given: ($.props.element as InstanceType<typeof Widget>).begin(
         $.props.box as Element,
         $.props.source as SourceElement,
+        $.props.placed,
       ),
       kept: keptNames.length
         ? keptMembers($.props.element as Element, keptNames)
@@ -1566,6 +1630,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           ($.props.element as InstanceType<typeof Widget>).seated(
             $.props.box as Element,
             $.props.source as SourceElement,
+            $.props.placed,
             (given) => controls.emit(SeatMessage.Gave({ given })),
           ),
       ),
@@ -1908,24 +1973,31 @@ export function defineWidget<Props extends object, Model, Msg>(
     // What a seat beginning is given: the sets as they stand and the first reading of
     // the inputs, so the widget draws in the draw that makes the seat. The seat's
     // subscription claims what this begins (`seated`).
-    begin(box: Element, source: SourceElement): Given {
+    begin(box: Element, source: SourceElement, placed: unknown): Given {
       const seat = this.#seat;
       if (seat && !seat.claimed) return seat.given;
-      return this.#begin(box, source).given;
+      return this.#begin(box, source, placed).given;
     }
 
     // The sets the seat's subscription gives as they move, from the seat `begin`
     // began, or a new one where a subscription that started over ended it, and the
     // seat's end.
-    seated(box: Element, source: SourceElement, give: (given: Given) => void) {
+    seated(
+      box: Element,
+      source: SourceElement,
+      placed: unknown,
+      give: (given: Given) => void,
+    ) {
       const seat =
-        this.#seat && !this.#seat.claimed ? this.#seat : this.#begin(box, source);
+        this.#seat && !this.#seat.claimed
+          ? this.#seat
+          : this.#begin(box, source, placed);
       seat.claimed = true;
       return { start: () => seat.start(give), close: () => seat.end() };
     }
 
     // Links the element to a new seat and reads its inputs.
-    #begin(box: Element, source: SourceElement) {
+    #begin(box: Element, source: SourceElement, placed: unknown) {
       this.#seat?.end();
       this.#failed = false;
       this.#reported = false;
@@ -1992,7 +2064,13 @@ export function defineWidget<Props extends object, Model, Msg>(
       let reread = () => {};
       // Linked before the first reading, which reads the author's children through it
       // (`authoredChildren`).
-      const link: SeatLink = { places, source, changed: offer, reread: () => reread() };
+      const link: SeatLink = {
+        places,
+        source,
+        live: (placed as Placing).live,
+        changed: offer,
+        reread: () => reread(),
+      };
       seatOf.set(this, link);
       if (inputs) {
         const registry = documentRuntime.registry;
@@ -2018,10 +2096,12 @@ export function defineWidget<Props extends object, Model, Msg>(
         };
         // A reading the element makes once the tree took it out, before its seat ends,
         // reads an element that stands nowhere, so its failure is no one's.
-        // A reading equal to the last is the last (`share`), so it moves nothing.
+        // A reading equal to the last is the last (`share`), so it moves nothing,
+        // though a good one ends the failure a reading before it showed.
         const read = (result: InputResult) => {
           if (ended) return;
           if (!result.ok) return this.isConnected && failSoft(this, result.error);
+          if (!this.#failed) this.#mended();
           const next = share(inputsRead, result);
           if (next === inputsRead) return;
           inputsRead = next;
@@ -2036,8 +2116,11 @@ export function defineWidget<Props extends object, Model, Msg>(
           reading?.abort();
         };
         const first = registry.get(inputsAtom);
-        if (first.ok) inputsRead = first;
-        else failSoft(this, first.error);
+        if (!first.ok) failSoft(this, first.error);
+        else {
+          inputsRead = first;
+          this.#mended();
+        }
       }
       const seat = {
         given: current(),
@@ -2167,65 +2250,42 @@ export function defineWidget<Props extends object, Model, Msg>(
   };
   Object.assign(Widget, statics);
 
-  // A tree of the element's own, drawing its seat as the element's children in place of
-  // what it held.
-  const OwnTree = Html.component({
-    name: `${tag}:tree`,
-    props: Schema.Struct({ source: Schema.Any }),
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: ($) => $.model,
-    view: (h) =>
-      Seat(h as never, { key: "own", props: { source: h.props.source } }) as never,
-  });
-  // A tree of the element's own. A widget whose view draws none of the author's
-  // children leaves them where they stand, whoever drew them, as another widget's view
-  // draws the members of a tab strip it holds, and seats itself in a box put before
-  // them. One whose view places them draws them from their source, in place of what the
-  // element held, so the readings bound to those nodes are bound again
-  // (`drewOwnTree`).
-  // What each element whose view places the author's children drew its own tree from,
-  // which it draws from again where it returns: its tree took the author's nodes away.
-  const ownSources = new WeakMap<Element, SourceElement>();
+  // A tree of the element's own, drawn in a box put before the author's children, which
+  // stay the element's: whoever drew them, as another widget's view draws the members of
+  // a tab strip it holds, keeps them. A view that places them places the nodes as they
+  // stand (`Placing.live`), and they come back to the element, in their order, as the
+  // tree closes.
   const mountOwnTree = (element: InstanceType<typeof Widget>) => {
     const scope = Scope.makeUnsafe();
-    const kept = places && !element.hasChildNodes() && ownSources.get(element);
-    const source = kept || sourceElement(element);
-    let box: HTMLElement | null = null;
-    if (places) {
-      ownSources.set(element, source);
-      element.replaceChildren();
-      Effect.runSync(
-        mountRoot(OwnTree as never, { source }, element, {
-          key: `${tag}:${++trees}`,
-        }).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
-      );
-      drewOwnTree(element);
-    } else {
-      const own = (box = document.createElement("div"));
-      own.setAttribute("data-lf-gen", "1");
-      own.setAttribute("data-lf-seat", "");
-      own.style.display = "contents";
-      own.style.setProperty("--lf-full-height", "inherit");
-      element.prepend(own);
-      drawsInto(own, element);
-      elementOf.set(own, element);
-      boxes.add(own);
-      Effect.runSync(
-        mountRoot(
-          SeatSets as never,
-          { element, box: own, source, placed: NONE_PLACED },
-          own,
-          { key: `${tag}:${++trees}` },
-        ).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
-      );
-    }
+    const live = places ? [...element.childNodes].filter(authoredNode) : undefined;
+    const source = sourceElement(element);
+    const own = document.createElement("div");
+    own.setAttribute("data-lf-gen", "1");
+    own.setAttribute("data-lf-seat", "");
+    own.style.display = "contents";
+    own.style.setProperty("--lf-full-height", "inherit");
+    element.prepend(own);
+    drawsInto(own, element);
+    elementOf.set(own, element);
+    boxes.add(own);
+    const placed: Placing = live ? { keys: [], all: false, live } : NONE_PLACED;
+    Effect.runSync(
+      mountRoot(SeatSets as never, { element, box: own, source, placed }, own, {
+        key: `${tag}:${++trees}`,
+      }).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
+    );
     return {
       close: () => {
-        void Effect.runFork(Scope.close(scope, Exit.void));
-        box?.remove();
+        void Effect.runFork(
+          Scope.close(scope, Exit.void).pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                own.remove();
+                if (live) element.append(...live);
+              }),
+            ),
+          ),
+        );
       },
     };
   };

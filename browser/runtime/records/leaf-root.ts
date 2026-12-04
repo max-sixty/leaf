@@ -367,14 +367,14 @@ export async function revisePage(
   }
 }
 
-/** Page-script rule A: the server serves each script the body holds inert
- *  (`revision_delivery.inert_page_scripts`), and each runs here once, in document
- *  order, after the root's first draw and before the page interface first stands. A
- *  copy runs in the drawn script's place, so `document.currentScript` and its
- *  neighbours are where the author wrote them, then leaves, so the tree holds only what
- *  it drew. A revision runs nothing. */
+/** Page-script rule A: the server serves each script the body holds, and each module
+ *  the head holds, inert (`revision_delivery.inert_page_scripts`), and each runs here
+ *  once, in document order, after the root's first draw and before the page interface
+ *  first stands. A copy runs in the inert script's place, so `document.currentScript`
+ *  and its neighbours are where the author wrote them, then leaves, so the tree holds
+ *  only what it drew. A revision runs nothing. */
 export async function runPageScripts() {
-  for (const drawn of document.body.querySelectorAll<HTMLScriptElement>(
+  for (const drawn of document.querySelectorAll<HTMLScriptElement>(
     'script[type="text/x-leaf-inert"]',
   )) {
     const live = document.createElement("script");

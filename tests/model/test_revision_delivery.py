@@ -939,6 +939,28 @@ def test_an_authored_override_holds_only_where_it_means_something():
         assert not {"data-lf-space", "data-lf-bound"} & set(page.attrs), page.attrs
 
 
+def test_a_native_flow_is_painted_as_a_flow_widget_is():
+    """A section, article or disclosure is a flow, as a widget declaring `flow` is,
+    unless a Layout class or a width of its own makes it a block; a plain wrapper and
+    what a template holds are none."""
+    source = (
+        '<main class="layout-column">'
+        '<section id="section"></section><article id="article"></article>'
+        '<details id="details"></details><lf-tab id="tab"></lf-tab>'
+        '<section id="laid" class="note\n  layout-tiles"></section>'
+        '<section id="wide" data-width="wide"></section><div id="div"></div>'
+        '<template><section id="held"></section></template>'
+        "</main>"
+    )
+    delivered = mark_declared(source, {"lf-tab": {"flow": True}})
+    flows = {
+        element.attrs["id"]
+        for element in SourceDocument(delivered).tree.find_all(id=True)
+        if "data-lf-flow" in element.attrs
+    }
+    assert flows == {"section", "article", "details", "tab"}
+
+
 def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
     """A flow's box grows round each block breaking out of it, its own or one in a flow
     standing in it, so its rings enclose the block. A block a plain wrapper or a boxed

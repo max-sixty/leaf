@@ -351,8 +351,11 @@ def mark_declared(
     template holds is inert until a module clones it, and a declarative shadow tree's
     content is its host's to style, so neither is marked.
 
-    A mark is declared by the element's tag, so a selector idiom declares none. An
-    element whose written `<pre>` is Markdown words (`content: markdown`) is painted
+    A mark is declared by the element's tag, so a selector idiom declares none. A
+    `section`, `article` or `details` is a flow unless a Layout class or a width of its
+    own makes it a block, and is painted `data-lf-flow` as a widget declaring `flow` is.
+    The stylesheet then selects every flow by that one attribute (`browser/layouts.css`).
+    An element whose written `<pre>` is Markdown words (`content: markdown`) is painted
     with their rendering, so the page first paints the words, at the size, its module
     will show. A flow holding a block that breaks out of it is painted with its reach
     (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block,
@@ -405,7 +408,8 @@ def mark_declared(
 
 
 def _declared_marks(element, declaration: Mapping) -> dict:
-    """The attributes painting what the element's registry entry declares."""
+    """The attributes painting what the element's registry entry declares, and the
+    flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
     attrs = element_attrs(element)
     content = element.tag not in {"html", "body", "main"} and (
         element.closest("body") is not None
@@ -433,6 +437,12 @@ def _declared_marks(element, declaration: Mapping) -> dict:
             for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
                 if name not in attrs:
                     marks[name] = aria
+    if (
+        element.tag in {"section", "article", "details"}
+        and "data-lf-space" not in marks
+        and not layout_names(element)
+    ):
+        marks["data-lf-flow"] = ""
     return marks
 
 
@@ -445,12 +455,7 @@ def _reach(element, marks: Mapping) -> str | None:
     holds. A stylesheet's `:has()` could ask this, but Firefox would then restyle the
     flow's whole subtree on every write inside it, as each widget makes while it draws.
     """
-    own = marks[element]
-    if "data-lf-flow" not in own and not (
-        element.tag in {"section", "article", "details"}
-        and "data-lf-space" not in own
-        and not layout_names(element)
-    ):
+    if "data-lf-flow" not in marks[element]:
         return None
     found = set()
     for child in element.children:

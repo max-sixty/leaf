@@ -260,8 +260,9 @@ export function paintDeclaredWords(root: Scope) {
 // the first paint already gives a board its room and a workspace its panes, before any
 // module or the registry loads, and a revision the page patches in arrives painted the
 // same way. A message is the runtime's to render, so `markDeclared` paints it from
-// `marks` as it renders, with the marks that hold there: every one but the room, which
-// is the document's to hand out, while a message renders in the panel's.
+// `marks` as it renders, with the marks that hold there: every one but the room and the
+// flow that shares it, which are the document's to hand out, while a message renders in
+// the panel's.
 
 // Paint a message's declared marks, the root alongside its descendants: each tag's
 // declaration as it holds for the occurrence, and an occurrence's authored override

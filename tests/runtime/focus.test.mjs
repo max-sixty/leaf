@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { compile } from "../../build/typescript.mjs";
 import { Window } from "happy-dom";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
 // the modules loaded. A choice's ring is drawn from these marks alone (controls.css),
@@ -756,19 +756,44 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   assert.equal(reads, 1);
 });
 
-test("closing a layer tells the readers only where the user ends up", () => {
+test("closing a layer tells the readers, and readings through get, only where the user ends up", () => {
   const { box, first, other } = scene();
   focusDestination(first, "move");
   heard.length = 0;
-  closeLayer(
-    () => {
-      first.blur();
-      box.hidden = true;
-      other.focus();
-    },
-    () => focusDestination(document.body.querySelector("button"), "return"),
-  );
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  try {
+    closeLayer(
+      () => {
+        first.blur();
+        box.hidden = true;
+        other.focus();
+      },
+      () => focusDestination(document.body.querySelector("button"), "return"),
+    );
+  } finally {
+    stop();
+  }
   assert.deepEqual(heard, [[other, "return"]]);
+  assert.deepEqual(told, [other]);
+});
+
+test("a close that leaves the user nowhere moves readings through get as it ends", async () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  try {
+    closeLayer(() => {
+      first.hidden = true;
+      first.blur();
+    });
+  } finally {
+    stop();
+  }
+  assert.deepEqual(told, [document.body]);
+  follows();
+  await settled();
 });
 
 test("a keyed hold reads its rows in the shadow tree they stand in, and lands on the like control", async () => {
@@ -855,10 +880,10 @@ test("a change removing the node the user is on drops them, though no focusout f
   heard.length = 0;
   // Firefox and WebKit fire no focusout here, as happy-dom doesn't; Chromium does.
   box.remove();
-  assert.equal(focused(readAtom), document.body);
   // The change's record moves readings through get, and the readers hear the drop a
   // task later, as after any focusout.
   await Promise.resolve();
+  assert.equal(focused(readAtom), document.body);
   follows();
   assert.deepEqual(heard, []);
   await settled();
@@ -884,7 +909,6 @@ test("a change removing the node a label press holds moves readings through get 
   // The press's default focuses the containing thread before its click.
   thread.focus();
   field.remove();
-  assert.notEqual(focused(readAtom), field);
   await Promise.resolve();
   assert.equal(focused(readAtom), thread);
   follows();
@@ -941,6 +965,32 @@ test("readings through get run again only where the user moves, whatever a read 
     assert.equal(runs, 0);
   } finally {
     stop();
+  }
+});
+
+test("a reading through get made while the user's node is out of the document follows them back onto it", async () => {
+  const { box, first } = scene();
+  focusDestination(first, "move");
+  const moved = createStateAtom(0);
+  const reading = Atom.make((get) => {
+    get(moved.atom);
+    return focused(get);
+  });
+  const stop = documentRuntime.registry.subscribe(reading, () => {});
+  try {
+    // A re-render takes the field out and puts it back, and something else the reading
+    // follows moves while the field is out.
+    first.remove();
+    moved.set(1);
+    box.append(first);
+    focusDestination(first, "return");
+    await settled();
+    assert.equal(documentRuntime.registry.get(reading), first);
+    assert.equal(focused(readAtom), first);
+    follows();
+  } finally {
+    stop();
+    moved.dispose();
   }
 });
 

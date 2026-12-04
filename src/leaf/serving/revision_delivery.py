@@ -358,19 +358,19 @@ def mark_declared(
     """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
-    elements = [
-        element
+    located = [
+        (element, location)
         for element in tree.find_all(True)
-        if element.source_location is not None and element.closest("template") is None
+        if (location := element.source_location) is not None
+        and element.closest("template") is None
     ]
-    marks = {element: _declared_marks(element, registry) for element in elements}
+    marks = {element: _declared_marks(element, registry) for element, _ in located}
     # A flow's reach reads the reach of the flows standing in it, so they come first.
-    for element in reversed(elements):
+    for element, _ in reversed(located):
         if reach := _reach(element, marks):
             marks[element]["data-lf-reach"] = reach
     edits = []
-    for element in elements:
-        location = element.source_location
+    for element, location in located:
         if marks[element]:
             edits.append(
                 (attribute_insertion(element, index), _attributes(marks[element]))

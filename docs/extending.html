@@ -1618,16 +1618,16 @@ flowchart TD
             </div>
 
             <details id="workspace-details">
-              <summary>Workspace markup, side-list queues, and working density</summary>
+              <summary>Workspace markup, side-list queues, and the UI theme</summary>
               <p id="workspace-queue">
                 Use <code>lf-tabs list="side"</code> in the workspace body for a queue
-                (tickets, findings) beside its selected item, and add
-                <code>density-working</code> anywhere you want tighter working type and
-                spacing.
+                (tickets, findings) beside its selected item, and select
+                <code>--package ui</code> for neutral canvas, 14 px sans, and compact
+                working spacing without editorial tag leakage.
               </p>
               <pre
                 id="workspace-markup"
-              ><code>&lt;main class="layout-workspace density-working"&gt;
+              ><code>&lt;main class="layout-workspace"&gt;
   &lt;header&gt;&lt;h1&gt;Payments alerts&lt;/h1&gt;&lt;/header&gt;
   &lt;div id="regions"&gt;
     &lt;lf-pane label="Queue"&gt;…&lt;/lf-pane&gt;
@@ -2652,6 +2652,18 @@ flowchart TD
               provides authoring instructions.
             </p>
             <div class="package-catalog">
+              <a
+                class="package-card"
+                data-package="ui"
+                href="/examples/alert-review/"
+              >
+                <strong>UI</strong>
+                <span
+                  >Leaf’s product-UI theme: neutral canvas, 14 px sans, working spacing,
+                  native controls and code highlighting without editorial tag leakage.</span
+                >
+                <em>Open page ↗</em>
+              </a>
               <a
                 class="package-card"
                 data-package="reading"

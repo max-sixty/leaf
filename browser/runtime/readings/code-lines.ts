@@ -22,7 +22,7 @@
    The hang an indented line takes is not reserved before the pass, so a wrapped
    indented line moves once as the runtime starts, as lf-code's does (code.css). */
 import { setChildLists } from "../dom/dom-children.js";
-import { DATA_BODY, wearsReadingFace } from "./syntax.js";
+import { DATA_BODY, wearsCodeFace } from "./syntax.js";
 
 const LINE = "data-lf-pre-line";
 // A box of its own in the block's flow, not a run of its lines' words.
@@ -109,36 +109,54 @@ function boxed(holder: Element, tab: number): (readonly [Element, Node[]])[] {
   }
   return lines.map((nodes) => {
     const box = document.createElement("span");
-    box.setAttribute(LINE, "");
+    box.setAttribute(LINE, "boxed");
     const indent = indentColumns(nodes.map(textOf).join(""), tab);
     if (indent) box.style.setProperty("--lf-code-indent", String(indent));
     return [box, nodes] as const;
   });
 }
 
-// Box the lines of each code block in `root`, or holding it, that wears the face. Every
-// block is read before any is boxed, and every box is placed in one move, so the pass
-// costs one style computation and one selection hold however many blocks it boxes.
+// Box the lines of each code block in `root`, or holding it, that wears the face, and
+// unwrap any previously boxed `<pre>` whose code-block face was removed (for example
+// when a live update removes `reading-prose` from a retained parent), leaving any
+// widget-authored `data-lf-pre-line` wrappers intact. Every block is read before any is
+// mutated, and every change is placed in one move, so the pass costs one style
+// computation and one selection hold however many blocks it touches.
 export function boxLines(root: Document | DocumentFragment | Element) {
   const blocks = [...root.querySelectorAll("pre")];
   if (root instanceof Element) {
     const holding = root.closest("pre");
     if (holding) blocks.unshift(holding);
   }
-  const holders = blocks
-    .filter((pre) => !pre.matches(DATA_BODY) && wearsReadingFace(pre))
-    .map(holderOf)
-    .filter((holder) => holder !== null && divides(holder))
-    .map((holder) => {
-      const element = holder as Element;
-      // A length rather than a count of spaces names no column, so it reads as eight.
-      return [element, Number(getComputedStyle(element).tabSize) || 8] as const;
-    });
-  if (!holders.length) return;
-  setChildLists(
-    holders.flatMap(([holder, tab]) => {
+  const toBox: [Element, number][] = [];
+  const toUnwrap: [Element, Node[]][] = [];
+  for (const pre of blocks) {
+    if (pre.matches(DATA_BODY)) continue;
+    const holder = holderOf(pre);
+    if (!holder) continue;
+    if (wearsCodeFace(pre)) {
+      if (divides(holder)) {
+        // A length rather than a count of spaces names no column, so it reads as eight.
+        toBox.push([holder, Number(getComputedStyle(holder).tabSize) || 8]);
+      }
+    } else if (holder.querySelector(`:scope > [${LINE}="boxed"]`)) {
+      const unwrapped: Node[] = [];
+      for (let child = holder.firstChild; child; child = child.nextSibling) {
+        if (child instanceof Element && child.getAttribute(LINE) === "boxed") {
+          unwrapped.push(...child.childNodes);
+        } else {
+          unwrapped.push(child);
+        }
+      }
+      toUnwrap.push([holder, unwrapped]);
+    }
+  }
+  if (!toBox.length && !toUnwrap.length) return;
+  setChildLists([
+    ...toUnwrap,
+    ...toBox.flatMap(([holder, tab]) => {
       const lines = boxed(holder, tab);
       return [[holder, lines.map(([box]) => box)] as const, ...lines];
     }),
-  );
+  ]);
 }

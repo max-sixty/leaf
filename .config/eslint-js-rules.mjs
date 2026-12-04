@@ -23,7 +23,6 @@ import { fileURLToPath } from "node:url";
 import { Tokenizer } from "parse5";
 import {
   LAYOUT_CLASSES,
-  STYLE_CLASSES,
   coinedClasses,
   leaksPackageTag,
 } from "./eslint-css-rules.mjs";
@@ -716,7 +715,6 @@ export const kernelSelectorBoundariesJsRule = {
 // --- 4. architecture/layout-style-isolation ---
 
 const LAYOUT_CLASS_RE = new RegExp(`\\b(${[...LAYOUT_CLASSES].sort().join("|")})\\b`);
-const STYLE_CLASS_RE = new RegExp(`\\b(${[...STYLE_CLASSES].sort().join("|")})\\b`);
 
 export const layoutStyleIsolationJsRule = {
   meta: { type: "problem", schema: [] },
@@ -729,12 +727,6 @@ export const layoutStyleIsolationJsRule = {
         context.report({
           node,
           message: `Layout class \`${LAYOUT_CLASS_RE.exec(value)[1]}\` read outside its owner.`,
-        });
-      }
-      if (STYLE_CLASS_RE.test(value)) {
-        context.report({
-          node,
-          message: `Theme density class \`${STYLE_CLASS_RE.exec(value)[1]}\` read outside its owner.`,
         });
       }
     };

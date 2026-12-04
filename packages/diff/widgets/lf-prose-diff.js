@@ -267,7 +267,7 @@ export const ProseDiff = Html.component({
       h.div
         .key("body")
         .ref(BodyRef)
-        .class("lf-prose-diff-body")
+        .class("lf-prose-diff-body lf-markdown-body")
         .onMount(
           RenderDiff({ beforeText, afterText }).pipe(
             Mount.map((event) =>

@@ -597,7 +597,7 @@ what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
   reach nothing outside the idiom: a variant beside its class, as `.warn` in
   `.lf-tag.warn`, and a drawing's marks inside `svg.lf-drawing`, such as `.box`. The
   kernel's other classes for authors are the Layouts' (`layout-column`,
-  `density-working`).
+  `layout-workspace`).
   A library's names on an element Leaf draws for that library, such as Pierre's row
   attributes, stay the library's.
   Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,

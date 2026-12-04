@@ -28,7 +28,7 @@ desktop, scrolling the patch keeps the files and decision in view. This uses
     }
   }
 </style>
-<main id="patch-review" class="layout-workspace density-working">
+<main id="patch-review" class="layout-workspace">
   <header>
     <h1>Patch review</h1>
     <a id="back-to-files" href="#changed-files">Back to files</a>

@@ -2082,7 +2082,7 @@ def _layer_sheet_order(kernel_names, package_names):
 
 
 _THEME_SHEET_ORDER = _layer_sheet_order(
-    ("styles/page-control-face.css", "styles/markup.css", "base.css"), ("theme.css",)
+    ("styles/markup.css", "base.css"), ("theme.css",)
 )
 _PARTS_SHEET_ORDER = _layer_sheet_order(
     ("styles/control-face.css", "styles/parts.css", "elements.css"),
@@ -2092,23 +2092,30 @@ _PARTS_SHEET_ORDER = _layer_sheet_order(
 
 def test_the_injected_control_face_is_one_default_in_both_trees():
     """Document and declared-shadow controls share one default before component rules,
-    and the page's own controls a default of their own before the theme's rules.
+    and each bundled theme carries the page's own control default before its theme rules.
 
     Each weighs nothing and comes first in its half of the document, so every component
-    rule outranks it, and markup's reading face, a layer below, loses to it. A control
-    Leaf builds takes its default above the page's `base` layer, and one the page writes
-    takes its own below it, so a framework's rule for the page's controls outranks it. A
-    shadow tree places Leaf's sheet below what a widget adopts, which
+    rule outranks it, and markup's faces, a layer below, lose to it. A control Leaf
+    builds takes its default above the page's `base` layer, and one the page writes
+    takes its own inside the selected theme below it, so unthemed pages stay untouched
+    and a framework's rule for the page's controls outranks it. A shadow tree places
+    Leaf's sheet below what a widget adopts, which
     `test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rules`
     holds. Only native controls and those carrying a face class receive it: a widget's
     apparatus marked `lf-ui`, such as diff line numbers, retains the component's own
     typography. Each default ends with the floor a typed field takes on a touch screen.
     """
     controls = ("button", "input", "select", "textarea")
+    page_selectors = [
+        *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
+        ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
+        ":where(:root body select:not(.lf-chrome *))",
+        ":where(:root body textarea:not(.lf-chrome *))",
+    ]
     halves = [
         (
             _PARTS_SHEET_ORDER,
-            "styles/control-face.css",
+            schema_model.ASSETS / "styles/control-face.css",
             [
                 ":where(:is(:root, :host) .lf-ui-face)",
                 ":where(:is(:root, :host) .lf-btn)",
@@ -2119,18 +2126,28 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
                 ":where(:host textarea)",
             ],
         ),
-        (
-            _THEME_SHEET_ORDER,
-            "styles/page-control-face.css",
-            [
-                *(f":where(:root body {tag}:not(.lf-chrome *))" for tag in controls),
-                ':where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"]))',
-                ":where(:root body select:not(.lf-chrome *))",
-                ":where(:root body textarea:not(.lf-chrome *))",
-            ],
+        *(
+            (
+                [schema_model.BUNDLED_PACKAGES / theme / "theme.css"],
+                schema_model.BUNDLED_PACKAGES / theme / "theme.css",
+                page_selectors,
+            )
+            for theme in ("ui", "reading")
         ),
     ]
-    for order, name, selectors in halves:
+    unthemed_faces = [
+        selector
+        for sheet in (
+            schema_model.ASSETS / "styles/markup.css",
+            schema_model.ASSETS / "base.css",
+        )
+        for _conditions, _enclosing, selector, declarations in _style_rules(
+            sheet, whole=True
+        )
+        if any(name in _FACE for name, _value in declarations)
+    ]
+    assert not (set(unthemed_faces) & set(page_selectors)), unthemed_faces
+    for order, owner, selectors in halves:
         faces = [
             (sheet, selector)
             for sheet in order
@@ -2140,7 +2157,7 @@ def test_the_injected_control_face_is_one_default_in_both_trees():
             if any(name in _FACE for name, _value in declarations)
         ]
         assert faces, "no face was read from the layer's sheets — the reading is broken"
-        default = [(schema_model.ASSETS / name, each) for each in selectors]
+        default = [(owner, each) for each in selectors]
         assert faces[: len(default)] == default, faces[: len(default)]
         defaults = [
             face

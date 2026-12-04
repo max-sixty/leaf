@@ -16,33 +16,38 @@ lists, in that order, and adds no theme of its own, so a page that selects none 
 from the browser's defaults, as `page-authoring.md`, "Style the page", describes.
 
 A theme styles the page's own native controls as well as its markup, so they stand
-beside Leaf's controls as one set. Leaf bundles one theme, `reading`: the reading look,
-which styles the body's type and colour and turns on the reading face markup wears in
-Leaf's own surfaces (headings, prose, lists, tables,
-code, quotes, figures, disclosures, definitions, rules and pictures, with a wide table
-scrolling inside itself, a code block's long lines wrapping, and a `language-…` code
-block coloured by its tokens) by setting `--lf-reading-face: 1` on the root. The face
-also gives the page's own buttons, fields and labelled choices the faces of Leaf's own
-controls (the vocabulary's `button` and `input, select` entries), while a control Leaf
-builds keeps its own. The face's rules rank below every other rule of `lf-theme`, so a
-theme's or package's rule for one of those elements outranks them whatever its weight,
-and another theme restyles the page's controls through the tokens they read or with
-rules of its own. A page or a theme may still set
-`--lf-reading-face: 1` on any box to give the markup in it that face, and
-`--lf-reading-face: initial` on a box takes the face from the markup in it, as for
-content with its own design inside a themed page; comments still anchor there. Each of
-the face's rules reads the element's parent, so the box itself still wears the face: set
-the input on a wrapper around the table or code block, not on it.
+beside Leaf's controls as one set. Leaf bundles two sibling opt-in themes:
+
+- **`ui`** — the product-UI look for operational surfaces (workspaces, dashboards,
+  queues, patch reviews, playgrounds, and tools). Sets a cool neutral canvas, 14 px
+  system sans on `body`, compact working spacing (keeping UI labels at 11.5 px and
+  controls at 14 px), themed native buttons, fields and labelled choices, and styled
+  links, inline code, and syntax-highlighted `<pre><code>` blocks. Bare `<table>`,
+  `<details>`, headings, plain `<pre>` blocks, and images stay unstyled until the
+  author styles them. Add class `reading-prose` to a narrative block inside a `ui`
+  page when you want editorial prose rhythm, scrolling tables, and disclosures there.
+- **`reading`** — the reading look for essays, design reviews, and long-form reports.
+  Sets warm paper, 17 px serif on `body`, the same native controls and code styling,
+  plus document-wide editorial prose rules (headings, paragraphs, lists, quotes,
+  scrolling block tables, framed figures, disclosures, and rules), bounded away from
+  Leaf chrome and generated widget internals (`[data-lf-gen]`).
+
+Both themes place their markup faces in `lf-theme.lf-reading-face`, below every other
+rule of `lf-theme`, so a custom theme selected after either outranks them whatever its
+weight. A page that selects neither theme keeps browser-default author typography,
+controls, tables, and code blocks; Leaf's own widgets, idioms, threads, and rendered
+Markdown still draw in their own faces.
 
 A theme of your own is an ordinary package, often a single `theme.css`. How the
 page selects it decides what the theme has to state:
 
-- To build on `reading`, the page selects `reading` and then the theme: `leaf page init
-  <page> --package reading --package dense`. A later package's rule wins a tie with an
-  earlier one's, so the theme states only what it changes, such as its three colours, a
-  face and a corner.
-- To replace `reading`, the page selects the theme without it: `leaf page init <page>
-  --package editorial`. The theme then states the whole look.
+- To build on `ui` or `reading`, select the base theme and then yours: `leaf page init
+  <page> --package ui --package ./brand`. A later package's rule wins a tie with an
+  earlier one's, so your theme states only what it changes, such as its three colours,
+  a face and a corner.
+- To replace both, select your theme alone: `leaf page init <page> --package editorial`.
+  Your theme then states the whole look without inheriting Web Awesome native controls
+  or code highlighting for bare author HTML.
 
 Either way its pages keep Leaf's idioms, such as `.lf-callout` and `.lf-tag`, which
 Leaf draws on every page. Leaf's rules for them stand in `lf-base`, above the page's
@@ -57,7 +62,7 @@ Re-initializing a page with `--package` replaces every package it selects, its t
 among them, so name the theme again with each package the page keeps.
 
 A theme's `instructions/author.md` opens by saying when to select it and whether it
-follows `reading` or replaces it, and `leaf package list` prints that paragraph beside
+follows `ui` or `reading` or replaces them, and `leaf package list` prints that paragraph beside
 every other package the machine can select. The author's selection follows the user's
 request first, then the task and those instructions. A theme the user wants on every
 page is one they install with `leaf package install <directory>`: have its `author.md`
@@ -93,16 +98,15 @@ rather than overriding the Layout.
 A widget's rules depend only on the box it is given and the theme's tokens, never on
 the Layout around it. A
 size query on its own container gives its width. What a width can't say arrives as a
-token from the box that knows it: `--lf-full-height` where the widget has a definite
-height to fill (`module-scroll-and-motion.md`, "Reading regions"), and
-`--lf-density: working` under the `density-working` style.
+token from the box that knows it, such as `--lf-full-height` where the widget has a
+definite height to fill (`module-scroll-and-motion.md`, "Reading regions").
 
 The root supplies `--lf-ground` to the page and Leaf's surfaces alike: the page's
-`--lf-paper`, which is the browser's `Canvas` until a theme or the page sets it. The
-reading theme paints the window that colour, and a look of your own on a page that
-selects no theme paints `html` the same way. The reading theme paints `body` in it too,
-so a theme built on `reading` draws a texture behind the page on `body`, since one on
-`html` alone lies under the body's ground. Each solid containing surface
+`--lf-paper`, which is the browser's `Canvas` until a theme or the page sets it. Both
+bundled themes (`ui` and `reading`) paint `html` and `body` in it, and a look of your
+own on a page that selects no theme paints `html` the same way. Because `body` takes
+`var(--lf-ground)`, a theme built on `ui` or `reading` draws a texture behind the page
+on `body`, since one on `html` alone lies under the body's ground. Each solid containing surface
 overrides `--lf-ground`; both it and its opaque controls paint
 `background: var(--lf-ground)`. Hover and selection states change the same token. Transparent
 wrappers inherit it; a surface becoming transparent restores `--lf-ground: inherit`.

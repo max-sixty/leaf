@@ -933,9 +933,9 @@ _TEXT = {
         " under @media (prefers-reduced-motion: reduce)"
     ),
     "uncoloured-code": lambda at, v: (
-        f"{at} declares {v['language']}, but no reading face reaches it, so Leaf"
-        " leaves its tokens uncoloured; to colour it, set --lf-reading-face: 1 on a"
-        " box around the <pre>, or select the reading package"
+        f"{at} declares {v['language']}, but no theme styling reaches it, so Leaf"
+        " leaves its tokens uncoloured; select the ui or reading package to colour"
+        " code blocks"
     ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "

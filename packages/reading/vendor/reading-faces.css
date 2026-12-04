@@ -1,0 +1,876 @@
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */
+@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+/* The default face of a native control the page writes: Leaf's ui font (tokens.css,
+ * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
+ * Leaf's own controls take it (control-face.css). It keeps the browser's ink, which goes
+ * with the browser's ground for it, until its theme gives it a face of Leaf's
+ * (controls.css, "The faces of Leaf's control roles").
+ *
+ * The control is the author's, so the face is a theme's default for it and stands at the
+ * head of `lf-theme`, below the page's `base` layer: a framework's own rule
+ * for its controls, such as Tailwind's `font: inherit`, outranks it. It weighs nothing,
+ * and markup's reading face stands in a layer of that tier below it (reading.css), so a
+ * control standing in prose takes this face rather than the prose's. A declared tree
+ * holds no control of the page's, so only the document reads it.
+ *
+ * The `font` shorthand states every font property, and the properties it leaves out
+ * are stated beside it, since any declared value beats an inherited one. */
+:where(:root body button:not(.lf-chrome *)),
+:where(:root body input:not(.lf-chrome *)),
+:where(:root body select:not(.lf-chrome *)),
+:where(:root body textarea:not(.lf-chrome *)) {
+  font: var(--lf-font-ui);
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+}
+/* On a touch screen, a field the user types in takes the entry floor (tokens.css,
+   `--lf-entry-floor`) as its default size, since iOS Safari zooms the page onto a
+   smaller field as it takes focus. A size the page gives its own field outranks it. */
+@media (pointer: coarse) {
+  :where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"])),
+  :where(:root body select:not(.lf-chrome *)),
+  :where(:root body textarea:not(.lf-chrome *)) {
+    font-size: max(var(--lf-entry-floor), var(--lf-t-5));
+  }
+}
+
+/* Generated from node_modules/@awesome.me/webawesome/dist/styles/native.css and browser/styles/components/controls.css by build/styles.mjs. */
+
+/* Region "Checkboxes + Radios" */
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]), :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]) {
+  width: fit-content;
+  color: var(--wa-form-control-value-color);
+  -webkit-user-select: none;
+  user-select: none;
+  display: inline-flex;
+}
+
+:where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="checkbox"])), :where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="radio"])) {
+  cursor: pointer;
+}
+
+:where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]):disabled), :where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="radio"]):disabled), :where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]):has(:disabled)), :where(:is(label input:not([data-lf-offer], .lf-chrome *)[type="radio"]):has(:disabled)) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]), :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]) {
+  appearance: none;
+  width: var(--wa-form-control-toggle-size);
+  height: var(--wa-form-control-toggle-size);
+  background-color: var(--wa-form-control-background-color);
+  border-color: var(--wa-form-control-border-color);
+  border-style: var(--wa-border-style);
+  border-width: var(--wa-form-control-border-width);
+  margin: 0;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  margin-inline-end: .5em;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]) {
+  --checked-icon-color: var(--wa-color-brand-on-loud);
+  --checked-icon-scale: .8;
+  border-radius: min(calc(var(--wa-form-control-toggle-size) * .375),
+      var(--wa-border-radius-s));
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:checked), :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:indeterminate) {
+  color: var(--checked-icon-color);
+  background-color: var(--wa-form-control-activated-color);
+  border-color: var(--wa-form-control-activated-color);
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:checked):after, :where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:indeterminate):after {
+  content: "";
+  width: var(--wa-form-control-toggle-size);
+  height: var(--wa-form-control-toggle-size);
+  scale: var(--checked-icon-scale);
+  background-color: currentColor;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:checked):after {
+  mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 448 512\"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path fill=\"currentColor\" d=\"M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z\"/></svg>") center / 1em 1em no-repeat;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="checkbox"]:indeterminate):after {
+  mask: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" height=\"16\" width=\"14\" viewBox=\"0 0 448 512\"><path d=\"M431 256c0 17.7-14.3 32-32 32H49c-17.7 0-32-14.3-32-32s14.3-32 32-32h350c17.7 0 32 14.3 32 32z\"/></svg>") center no-repeat;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]) {
+  --checked-icon-color: var(--wa-form-control-activated-color);
+  --checked-icon-scale: .7;
+  color: #0000;
+  border-radius: 50%;
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]:checked) {
+  color: var(--checked-icon-color);
+  border-color: var(--wa-form-control-activated-color);
+}
+
+:where(label) :where(input:not([data-lf-offer], .lf-chrome *)[type="radio"]:checked):after {
+  content: "";
+  aspect-ratio: 1;
+  width: 100%;
+  scale: var(--checked-icon-scale);
+  background-color: currentColor;
+  border-radius: 50%;
+}
+
+/* Region "Buttons" */
+:where(button:not([data-lf-offer], .lf-chrome *)) {
+  height: var(--wa-form-control-height);
+  padding: 0 var(--wa-form-control-padding-inline);
+  vertical-align: middle;
+  white-space: nowrap;
+  border-style: var(--wa-border-style);
+  border-width: max(1px, var(--wa-form-control-border-width));
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  border-start-start-radius: var(--_button-start-start-radius, var(--wa-form-control-border-radius));
+  border-start-end-radius: var(--_button-start-end-radius, var(--wa-form-control-border-radius));
+  border-end-end-radius: var(--_button-end-end-radius, var(--wa-form-control-border-radius));
+  border-end-start-radius: var(--_button-end-start-radius, var(--wa-form-control-border-radius));
+  justify-content: center;
+  align-items: center;
+  margin-block-start: var(--_button-vertical-indent);
+  margin-inline-start: var(--_button-horizontal-indent);
+  text-decoration: none;
+  display: inline-flex;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
+  margin-block-start: var(--_button-vertical-indent-outlined);
+  margin-inline-start: var(--_button-horizontal-indent-outlined);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)) {
+  color: var(--wa-color-on-loud, var(--wa-color-neutral-on-loud));
+  background-color: var(--wa-color-fill-loud, var(--wa-color-neutral-fill-loud));
+  border-color: #0000;
+}
+
+@media (hover: hover) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is(:disabled, [aria-disabled="true"])):hover) {
+    background-color: color-mix(in oklab,
+              var(--wa-color-fill-loud, var(--wa-color-neutral-fill-loud)),
+              var(--wa-color-mix-hover));
+    transform: var(--wa-button-transform-hover);
+  }
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):not(:is(:disabled, [aria-disabled="true"])):active) {
+  background-color: color-mix(in oklab,
+            var(--wa-color-fill-loud, var(--wa-color-neutral-fill-loud)),
+            var(--wa-color-mix-active));
+  transform: var(--wa-button-transform-active);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is(:disabled, [aria-disabled="true"])):hover), :where(button:not([data-lf-offer], .lf-chrome *):not(:is(:disabled, [aria-disabled="true"])):active) {
+    transform: none;
+  }
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"])) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  background-color: #0000;
+  border-color: #0000;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):not(:is(:disabled, [aria-disabled="true"])):hover) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  background-color: var(--wa-color-fill-quiet, var(--wa-color-neutral-fill-quiet));
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):not(:is(:disabled, [aria-disabled="true"])):active) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  background-color: color-mix(in oklab,
+            var(--wa-color-fill-quiet, var(--wa-color-neutral-fill-quiet)),
+            var(--wa-color-mix-active));
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  border-color: var(--wa-color-border-loud, var(--wa-color-neutral-border-loud));
+  background-color: #0000;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:not(:is(:disabled, [aria-disabled="true"])):hover) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  background-color: var(--wa-color-fill-quiet, var(--wa-color-neutral-fill-quiet));
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:not(:is(:disabled, [aria-disabled="true"])):active) {
+  color: var(--wa-color-on-quiet, var(--wa-color-neutral-on-quiet));
+  background-color: color-mix(in oklab,
+            var(--wa-color-fill-quiet, var(--wa-color-neutral-fill-quiet)),
+            var(--wa-color-mix-active));
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is(:disabled, [aria-disabled="true"])) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is(:disabled, [aria-disabled="true"])) :where(*) {
+  pointer-events: none;
+}
+
+/* Region "Text Fields + Textareas + Selects" */
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])) {
+  width: 100%;
+  height: var(--wa-form-control-height);
+  padding: 0 var(--wa-form-control-padding-inline);
+  color: var(--wa-form-control-value-color);
+  vertical-align: middle;
+  background-color: var(--wa-form-control-background-color);
+  border-color: var(--wa-form-control-border-color);
+  border-style: var(--wa-form-control-border-style);
+  border-width: var(--wa-form-control-border-width);
+  border-radius: var(--wa-form-control-border-radius);
+  cursor: text;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]))::placeholder, :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]))::placeholder {
+  color: var(--wa-form-control-placeholder-color);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"]):disabled), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"]):disabled) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])) {
+  --icon-caret: url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 448 512\"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path fill=\"rgb(180 180 200)\" d=\"M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z\"/></svg>");
+  appearance: none;
+  background-image: var(--icon-caret), var(--icon-caret);
+  background-repeat: no-repeat;
+  background-position: center right var(--wa-form-control-padding-inline);
+  background-blend-mode: hue, difference;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  min-width: 0;
+  background-size: 1rem 1rem;
+  padding-inline-end: calc(var(--wa-form-control-padding-inline) + 1rem + var(--wa-space-xs));
+  position: relative;
+  overflow: hidden;
+}
+
+:where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])[multiple]) {
+  height: auto;
+  padding-inline: var(--wa-form-control-padding-inline);
+  background-image: none;
+}
+
+/* Region "Face: Word" */
+:where(button:not([data-lf-offer], .lf-chrome *)) {
+  --wa-color-neutral-on-quiet: var(--lf-muted);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
+  --wa-color-on-quiet: var(--wa-color-brand-on-quiet);
+  --wa-color-fill-quiet: var(--wa-color-brand-fill-quiet);
+  --wa-color-border-loud: var(--wa-color-brand-border-loud);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)) {
+  --lf-word-inset: calc(var(--wa-form-control-padding-inline) + 1px);
+  height: auto;
+  padding-block: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  white-space: inherit;
+  display: inline-block;
+}
+
+@media not (hover: hover) {
+  :where(button:not([data-lf-offer], .lf-chrome *):hover) {
+    background-color: #0000;
+  }
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):hover) {
+  box-shadow: none;
+}
+
+/* Region "Face: Choice" */
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
+  --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
+  --lf-choice-hang: calc(var(--wa-form-control-toggle-size) + var(--lf-choice-gap));
+  padding: var(--lf-choice-pad);
+  min-block-size: var(--lf-aim-floor);
+  min-inline-size: var(--lf-aim-floor);
+  box-sizing: border-box;
+  cursor: pointer;
+  font: var(--lf-font-ui);
+  --lf-ring-at: var(--lf-focus-ring-inset);
+  --wa-form-control-border-color: var(--wa-color-neutral-border-loud);
+  align-content: center;
+  justify-self: start;
+  padding-inline-start: calc(var(--lf-choice-pad) + var(--lf-choice-hang));
+  display: inline-block;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:disabled)) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
+  float: inline-start;
+  margin-block: calc((1lh - var(--wa-form-control-toggle-size)) / 2)
+    calc((var(--wa-form-control-toggle-size) - 1lh) / 2);
+  margin-inline: calc(-1 * var(--lf-choice-hang)) var(--lf-choice-gap);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):disabled) {
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
+    appearance: auto;
+  }
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
+  --lf-focus-box: label;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])[data-lf-focus-visible]) {
+  outline: none;
+}
+
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))[data-lf-control-focus-visible]) {
+  outline: var(--lf-focus-ring);
+  --lf-wears-ring: 1;
+}
+
+/* Region "Face: Toggle" */
+:where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])) {
+  border-color: var(--lf-accent);
+  color: var(--lf-accent);
+  background: var(--lf-chip);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])[data-lf-partial]) {
+  border-color: rgb(from var(--lf-accent) r g b / 40.0%);
+}
+
+:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"][aria-pressed="true"]) {
+  color: var(--lf-ink);
+  border-color: var(--lf-ink-2);
+  background: var(--lf-chip);
+}
+
+/* Region "Face: Field" */
+:where(select:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
+  --wa-form-control-background-color: var(--lf-card);
+  --wa-form-control-height: var(--lf-line);
+  box-sizing: border-box;
+  --lf-ring-at: 0px;
+  width: auto;
+}
+
+:where(:where(select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"])):not([data-lf-offer], .lf-chrome *)[data-lf-focus-visible]) {
+  border-color: #0000;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+  appearance: auto;
+  background-image: none;
+  padding-inline-end: var(--wa-form-control-padding-inline);
+}
+
+:where(input:not([data-lf-offer], .lf-chrome *))::placeholder {
+  color: var(--lf-quiet);
+  opacity: 1;
+}
+
+}
+@layer lf-reading-face {
+@scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
+/* Shared links, inline code, and code-block face.
+ *
+ * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
+ * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base`, `lf-shadow`,
+ * and `portable.css`. Each consumer wraps these rules in `@layer lf-reading-face` and
+ * its own `@scope` boundary; `ui` projects bare `pre` onto `pre:has(> code)` so plain
+ * ASCII `<pre>` blocks keep their columns outside `reading-prose`.
+ *
+ * Eligible `<pre>` blocks set the private, non-inheriting `--lf-code-block: 1` marker
+ * (`tokens.css`), which both Shiki tokenization (`readings/syntax.ts`) and wrapped-line
+ * boxing (`readings/code-lines.ts`) read as their single CSS-to-runtime contract. */
+
+/* An identifier breaks where it must. A test name or a path is one word to the line
+ * breaker, and a word a box cannot hold is either drawn past the box or holds the
+ * box to its own width — in a table cell the latter: a column of long test names
+ * beside a column of prose holds its column at most of the measure, the prose is
+ * squeezed to a few words a line, and the table runs tall and scrolls sideways for
+ * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
+ * break when a box's minimum is measured. */
+code,
+samp,
+kbd:where(:not(.lf-key-badge)) {
+  overflow-wrap: anywhere;
+}
+
+/* A code block wraps its long lines, on screen as on paper, as lf-code's lines do
+ * (code.css). A line that fits keeps its columns. Each row a line wraps onto starts two
+ * columns past the line's own indent, behind a muted ↪ (`readings/code-lines.ts`,
+ * `marks.css` `[data-lf-pre-line]`); a block left as authored or read without the
+ * runtime hangs wrapped rows two columns from the block's edge (`text-indent`).
+ * Sideways only, `hidden` down: `visible` there computes to `auto` beside `auto`,
+ * which makes the block a vertical scroller and changes sticky-header clearance. */
+pre {
+  --lf-code-block: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-indent: 2ch hanging each-line;
+  overflow: auto hidden;
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  background: var(--lf-pre-bg);
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  padding: var(--lf-code-line) var(--lf-pre-inset)
+    calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
+  font-size: var(--lf-code-size);
+  line-height: var(--lf-code-line);
+  font-family: var(--lf-mono);
+  color: var(--lf-code-ink);
+  font-variant-ligatures: none;
+}
+
+/* A code block keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  pre::after {
+    content: "";
+    float: inline-start;
+    inline-size: 100%;
+    block-size: var(--lf-text-scroll-clearance);
+    grid-column: 1 / -1;
+  }
+}
+
+pre > :is(code, samp, kbd) {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 100%;
+}
+
+pre mark {
+  background: var(--lf-hi-tint);
+  color: inherit;
+}
+
+a {
+  color: var(--lf-accent);
+  text-underline-offset: var(--lf-link-underline-offset);
+  text-decoration-color: var(--lf-link-underline);
+}
+
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Inline code keeps the line's flow and can fragment with its words. Slice the
+   decoration across lines so side padding belongs only to the span's start and end. */
+code,
+samp,
+kbd {
+  background: var(--lf-chip);
+  border-radius: var(--lf-r-s);
+  padding: var(--lf-code-inline-pad);
+  font-size: var(--lf-code-inline-size);
+  font-family: var(--lf-mono);
+  box-decoration-break: slice;
+}
+
+/* A key wears the hairline and ground the runtime's own keys do (`.lf-key-badge`,
+   surfaces.css, whose rule outranks these), so a shortcut the page names looks like
+   the one Leaf shows. */
+kbd {
+  border: 1px solid var(--lf-border);
+  background: var(--lf-chip);
+}
+
+/* A page of parts' header shares the sidebar's width and height with its list of parts.
+   Placed in the theme tier (`lf-theme.lf-reading-face`) so unthemed pages and `@layer base`
+   author rules stay untouched while both `ui` and `reading` keep sidebar titles compact. */
+@container style(--lf-parts-title: 1) {
+  :where(h1) {
+    font-size: var(--lf-t-3);
+    line-height: 1.25;
+    letter-spacing: normal;
+    margin: 0 0 12px;
+  }
+}
+
+/* Editorial prose face: headings, paragraphs, lists, quotes, scrolling block tables,
+ * editorial figure framing, disclosures, definitions, rules and apparatus typography.
+ *
+ * Consumed at build time (`build/styles.mjs`) by `packages/reading` (document-wide,
+ * bounded away from `.lf-chrome` and `[data-lf-gen]`) and `packages/ui` (scoped only
+ * to `.reading-prose` narrative blocks), and composed directly by `layer.py` into
+ * `DRAWN_TEXT` (thread transcripts, rendered Markdown, and `lf-text-document` Markdown
+ * previews) in `lf-base`, `lf-shadow`, and `portable.css`. Each consumer wraps these
+ * rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+
+/* A table keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  table {
+    padding-block-end: var(--lf-text-scroll-clearance);
+  }
+}
+
+/* A table's columns hold what is in them, and the space between two of them is
+ * one gutter wide. display:block shrink-wraps the grid inside a block box so a table
+ * takes the measure only when its content asks for it, wraps its cells when the content
+ * asks for more, and scrolls inside itself when even wrapping can't fit. */
+table {
+  display: block;
+  overflow: auto hidden;
+  /* How far anything in a cell draws outside its box: a focus ring, or a capture's
+     frame, whose reach beside the image is its lift's blur. The table clips at its
+     own edges, so its outer cells keep this much room on their outer sides. */
+  --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
+  border-collapse: collapse;
+  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  margin: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The editorial table is a block that scrolls its columns, and a breakout sizes that
+ * block to at least the reading column. Kept here beside `display: block` so native
+ * tables on unthemed and `ui` pages are never spread. */
+@container style(--lf-measure) {
+  table[data-lf-space] {
+    min-inline-size: min(100%, var(--lf-col));
+  }
+}
+
+table > * {
+  --lf-top: 0px;
+}
+
+/* A native caption joins the table's grid at the columns' full width; as a sticky
+   inline-block it stands in the scrollport's own line and stays on screen as columns
+   scroll. */
+caption {
+  display: inline-block;
+  vertical-align: top;
+  inline-size: 0;
+  min-inline-size: 100%;
+  position: sticky;
+  --lf-head-inset: 0px;
+  inset-inline: 0;
+  text-align: start;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+/* The marks of a row or a cell stand inside its own box so the scrolling table never
+ * clips an outward ring on its edges. */
+tr,
+th,
+td {
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
+
+blockquote {
+  margin: 18px 0;
+  padding: 2px var(--lf-quote-inset);
+  border-left: var(--lf-quote-rule);
+  color: var(--lf-muted);
+  font-style: var(--lf-quote-style);
+  --lf-block-frame: 1;
+}
+
+/* A cell already supplies the identifier's frame and spacing. */
+:is(th, td) code:not(pre *),
+:is(th, td) samp:not(pre *) {
+  padding: 0;
+  background: none;
+  font-size: 0.9em;
+}
+
+/* A row's heading keeps the name it holds whole up to a third of the reading column. */
+th[scope="row"] > :is(code, samp):only-child,
+th[scope="row"] > :only-child > :is(code, samp):only-child {
+  display: inline-block;
+  inline-size: max-content;
+  max-inline-size: min(var(--lf-col) / 3, 33cqi);
+}
+
+th,
+td {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--lf-rule);
+  vertical-align: top;
+  --lf-block-frame: 1;
+}
+
+/* A cell whose markup gives it an `align`, as a README's HTML table does, keeps it. */
+th:where(:not([align])),
+td:where(:not([align])) {
+  text-align: start;
+}
+
+@media screen and (max-width: 640px) {
+  th,
+  td {
+    padding-inline: 8px;
+  }
+}
+
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge);
+}
+
+th:not([scope="row"]) {
+  font-size: var(--lf-t-working-label);
+  color: var(--lf-muted);
+  font-weight: 600;
+  border-bottom-color: var(--lf-border);
+}
+
+th[scope="row"] {
+  font-weight: 600;
+}
+
+/* A table whose rows open with their names keeps that column in view as its other
+   columns scroll sideways, with a fade on the names' far edge while columns scroll
+   beneath them (cleared when focus enters the table via `--lf-names-focus`). */
+table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+  --lf-more-fade-start: 0px;
+  --lf-names-clear-to: right;
+  container-name: lf-row-names;
+  &[data-lf-scroll-direction="rtl"] {
+    --lf-names-clear-to: left;
+  }
+  &[data-lf-focus-within] {
+    --lf-names-focus: 1;
+  }
+  & > * > tr > :where(th, td):first-child {
+    position: sticky;
+    inset-inline-start: 0;
+  }
+  &[data-lf-more-before] > * > tr > :where(th, td):first-child {
+    background: var(--lf-ground);
+  }
+  @media screen {
+    @container lf-row-names style(--lf-names-focus: 0) {
+      &[data-lf-more-before] > * > tr > :where(th, td):first-child::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 100%;
+        inline-size: var(--lf-more-fade, 24px);
+        background: linear-gradient(
+          to var(--lf-names-clear-to),
+          var(--lf-ground),
+          transparent
+        );
+        pointer-events: none;
+      }
+    }
+  }
+}
+
+/* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to
+   `figure > img` so bare inline badges, README logos, and editor spacer images never
+   acquire spurious shadows. Thread attachments wear the same frame via controls.css. */
+figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+  border-radius: var(--lf-r);
+  box-shadow:
+    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    var(--lf-raise-1);
+}
+
+@media (forced-colors: active) {
+  figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+    outline: 1px solid CanvasText;
+  }
+}
+
+/* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room
+   inside the box it scrolls in, on every side. */
+:where(:is(div, section, article, aside, ul, ol, dl)[data-lf-bound]) {
+  box-sizing: border-box;
+  padding: var(--lf-focus-region-room);
+  --lf-top-start: calc(-1 * var(--lf-focus-region-room));
+}
+
+/* A list keeps the browser's markers at each depth over a page's `reset`, while a
+   list with a `type` attribute keeps the browser's mapping. */
+ul,
+ol {
+  margin: 10px 0;
+  padding-inline-start: var(--lf-list-inset);
+}
+
+ul:where(:not([type])),
+ol:where(:not([type])) {
+  list-style: revert;
+}
+
+li {
+  margin: 6px 0;
+}
+
+hr {
+  border: none;
+  block-size: 1lh;
+  background: linear-gradient(var(--lf-rule), var(--lf-rule)) center / 100% 1px
+    no-repeat;
+  margin: calc(var(--lf-hr-margin-block) + 0.5px - 0.5lh) 0;
+}
+
+/* Headings are the body face at weight, size and spacing. */
+h1 {
+  font-size: var(--lf-t-1);
+  line-height: 1.16;
+  letter-spacing: -0.014em;
+  margin: 0 0 12px;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--lf-t-2);
+  line-height: 1.25;
+  letter-spacing: -0.008em;
+  margin: var(--lf-h2-start) 0 12px;
+  text-wrap: balance;
+}
+
+h3 {
+  font-size: var(--lf-t-3);
+  line-height: 1.3;
+  margin: var(--lf-sp-5) 0 8px;
+  text-wrap: balance;
+}
+
+/* A paragraph ends on more than one word where the line breaker can move a second
+ * one down. Inherited on paragraphs alone so editors and code blocks stay untouched. */
+p {
+  margin: 13px 0;
+  text-wrap-style: pretty;
+}
+
+/* An eyebrow is a `<p>` before a heading in `<hgroup>`. */
+hgroup > p:first-child {
+  font-size: var(--lf-t-6);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+  font-weight: 500;
+  margin: 0 0 10px;
+}
+
+hgroup:has(> p:first-child + h2) {
+  margin-top: var(--lf-h2-start);
+}
+
+hgroup:has(> p:first-child + h3) {
+  margin-top: var(--lf-sp-5);
+}
+
+hgroup > :is(h1, h2, h3):not(:first-child) {
+  margin-top: 10px;
+}
+
+/* A page of parts' header shares the column's height with its list of parts. */
+@container style(--lf-parts-title: 1) {
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote {
+    font-size: var(--lf-t-5);
+    line-height: 1.45;
+  }
+  h1 {
+    font-size: var(--lf-t-3);
+    line-height: 1.25;
+    letter-spacing: normal;
+  }
+}
+
+figure {
+  margin: var(--lf-figure-margin-block) 0;
+}
+
+figcaption {
+  font-size: var(--lf-t-5);
+  color: var(--lf-muted);
+  margin-top: 8px;
+}
+
+img,
+svg,
+video,
+canvas {
+  vertical-align: middle;
+}
+
+/* Supporting detail needs only its native disclosure marker. */
+details {
+  padding-block: 8px;
+  margin: var(--lf-details-margin-block) 0;
+  --lf-block-frame: trim;
+}
+
+details:has(+ details) {
+  margin-block-end: 0;
+}
+
+details + details {
+  margin-block-start: 0;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--lf-t-5);
+}
+
+dl {
+  margin: 10px 0;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 8px 0;
+}
+
+/* Apparatus words set in UI sans with tabular figures. */
+figcaption,
+th:not([scope="row"]),
+summary,
+hgroup > p:first-child {
+  font-family: var(--lf-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+}
+}

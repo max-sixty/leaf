@@ -85,6 +85,23 @@
   inherits: true;
   initial-value: 24px;
 }
+/* Whether a `<pre>` element wears a Leaf code-block face (code-face.css). Both
+   syntax highlighting (`readings/syntax.ts`) and wrapped-line boxing
+   (`readings/code-lines.ts`) read this private, non-inheriting marker so CSS
+   decides which `<pre>` blocks get enhanced without exposing a public theme switch. */
+@property --lf-code-block {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+/* Whether focus is in a table whose rows open with their names (prose-face.css,
+   sticky row names). The names' fade asks the table for it by a style query, so
+   nothing inherits it. */
+@property --lf-names-focus {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
 :root {
   --lf-safe-top: env(safe-area-inset-top, 0px);
   --lf-safe-right: env(safe-area-inset-right, 0px);
@@ -352,12 +369,12 @@
      phone's and a block sample's are smaller (base.css). */
   --lf-page-pad-start: 72px;
   --lf-page-pad-end: calc(96px + var(--lf-safe-bottom));
-  /* A pane's insets: its header and footer's, and its body's on every side. Tokens
-     rather than numbers in the pane rules, so a density restates them and the rules
-     keep the zero specificity a package restyling a pane relies on. */
-  --lf-pane-bar-pad-block: 10px;
-  --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) 14px;
-  --lf-pane-inset: 14px;
+  /* A pane's insets: its header and footer's, and its body's on every side, stepped from
+     the public spacing scale so any theme tightening `--lf-sp-*` tightens panes cleanly
+     without exposing private layout tokens. */
+  --lf-pane-bar-pad-block: calc(var(--lf-sp-2) + 2px);
+  --lf-pane-inset: calc(var(--lf-sp-2) + 6px);
+  --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) var(--lf-pane-inset);
   /* How wide a block with `space: wide` may stand, from the prose's start edge
      (layouts.css, "Breakouts"): one number for the whole vocabulary, because a width per
      widget is how a page becomes a ransom note. It is the width at which 100 columns of
@@ -389,14 +406,13 @@
      come apart: a third copy of 1.45 is exactly the drift the reserve comment in
      chrome.css is about, and this one would show as the picker sinking again. */
   --lf-ui-lh: 1.45;
-  --lf-details-margin-block: 18px;
-  /* The flow's larger gaps, as tokens so a density restates each once and every rule
-     that keeps one (an eyebrow standing in for its heading's gap) follows it. */
-  --lf-h2-start: 48px;
-  --lf-h3-start: 32px;
-  --lf-figure-margin-block: 22px;
-  --lf-callout-margin-block: 18px;
-  --lf-hr-margin-block: 40px;
+  /* The flow's larger gaps, derived from the public spacing scale (`--lf-sp-1..5`) so
+     both `reading` and `ui` (or any custom theme) scale prose and callout rhythm together. */
+  --lf-details-margin-block: calc(var(--lf-sp-3) + 2px);
+  --lf-h2-start: calc(var(--lf-sp-4) * 2);
+  --lf-figure-margin-block: calc(var(--lf-sp-4) - 2px);
+  --lf-callout-margin-block: calc(var(--lf-sp-3) + 2px);
+  --lf-hr-margin-block: calc(var(--lf-sp-5) + var(--lf-sp-2));
   /* The ladder, body at --lf-t-4. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)
      holds about 93 of them.
@@ -909,10 +925,8 @@
 }
 /* Tokens derived from the type ladder. A custom property resolves where it is declared,
    and a scope restating the ladder would inherit the root's result, so these are
-   declared on every scope that may restate it: the root, `.density-working` (base.css)
-   and each of the chrome's parts. */
+   declared on every scope that may restate it: the root and each of the chrome's parts. */
 :root,
-.density-working,
 .lf-chrome [part] {
   /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
      drawn around it (chrome.css dresses one). It is a token for the reason the ring's

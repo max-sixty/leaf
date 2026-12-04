@@ -551,6 +551,9 @@ KERNEL_STYLES = (
     "styles/markup.css",
     "styles/parts.css",
     "styles/shadow-leading.css",
+    "styles/components/code-face.css",
+    "styles/components/prose-face.css",
+    "styles/vendor/page-controls.css",
 )
 KERNEL_FILES = (*KERNEL_STYLES, "registry.json", "icon.svg")
 # A package's source contributions are composed into the page files above. Their

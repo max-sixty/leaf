@@ -1665,45 +1665,82 @@ def test_code_copy_releases_only_its_own_scroll_stop(browser, serve):
     expect(pre).to_have_attribute("tabindex", "0")
 
 
-def test_a_box_off_the_reading_face_keeps_its_own_tables_code_and_comments(
+def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     browser, serve
 ):
-    """Content with its own design inside a themed page sits in a box that turns the
-    reading face off (`package-themes.md`, "A page's theme"). Its full-width table
-    stays a native table, its code keeps the spans and colours its author gave it with
-    no clearance under the block, a plain block there stays uncoloured, and a comment
-    still anchors on a word inside it. The code block outside keeps the face."""
-    page = open_page(
+    """Unthemed pages keep native tables, author-coloured code and comments without
+    Leaf's code or prose faces. The `ui` theme keeps native tables, unstyled disclosures
+    and plain `<pre>` blocks while highlighting `<pre><code class="language-…">` and
+    giving `.reading-prose` regions editorial prose rules."""
+    unthemed = open_page(
         browser,
         serve(
             leaf_page(
-                "Face off",
-                '<section id="embedded" style="--lf-reading-face: initial">'
+                "Unthemed",
+                '<section id="embedded">'
                 '<table id="own-table" style="width:100%">'
                 "<tr><td>Short</td><td>Columns</td></tr></table>"
                 '<pre id="own-pre"><code class="language-yaml">'
                 '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
                 "</code></pre>"
                 '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
-                "</section>"
-                '<pre id="leaf-pre"><code class="language-yaml">key: value</code></pre>',
+                "</section>",
             ),
+            reading=False,
             anchored=[("own-token", "key")],
         ),
     )
-    expect(page.locator("#leaf-pre code")).to_have_attribute("data-lf-syntax", "yaml")
-    table = page.locator("#own-table")
-    assert table.evaluate("el => getComputedStyle(el).display") == "table"
-    token = page.locator("#own-token")
-    assert token.evaluate("el => getComputedStyle(el).color") == "rgb(160, 20, 80)"
-    own = page.locator("#own-pre")
-    assert own.evaluate("el => getComputedStyle(el, '::after').content") == "none"
-    assert page.locator("#own-pre code").get_attribute("data-lf-syntax") is None
-    assert page.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
-    assert page.evaluate(
+    assert unthemed.locator("#own-table").evaluate(
+        "el => getComputedStyle(el).display"
+    ) == "table"
+    assert unthemed.locator("#own-token").evaluate(
+        "el => getComputedStyle(el).color"
+    ) == "rgb(160, 20, 80)"
+    assert unthemed.locator("#own-pre").evaluate(
+        "el => getComputedStyle(el, '::after').content"
+    ) == "none"
+    assert unthemed.locator("#own-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
+    assert unthemed.evaluate(
         """() => [...(CSS.highlights.get('lf-mark') ?? [])].some((range) =>
           range.intersectsNode(document.querySelector('#own-token').firstChild))"""
     )
+
+    ui_page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "UI theme",
+                '<table id="ui-table" style="width:100%">'
+                "<tr><td>Short</td><td>Columns</td></tr></table>"
+                '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
+                '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
+                '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
+                '<article class="reading-prose">'
+                '<table id="prose-table"><tr><td>One</td><td>Two</td></tr></table>'
+                '<details id="prose-details"><summary>More</summary><p>Detail</p></details>'
+                "</article>",
+            ),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    expect(ui_page.locator("#ui-code code")).to_have_attribute("data-lf-syntax", "yaml")
+    assert ui_page.locator("#ui-table").evaluate(
+        "el => getComputedStyle(el).display"
+    ) == "table"
+    assert ui_page.locator("#ui-tree").evaluate(
+        "el => [getComputedStyle(el).marginTop, getComputedStyle(el).paddingTop]"
+    ) == ["0px", "0px"]
+    assert ui_page.locator("#ascii-pre").evaluate(
+        "el => getComputedStyle(el).whiteSpace"
+    ) == "pre"
+    assert ui_page.locator("#prose-table").evaluate(
+        "el => getComputedStyle(el).display"
+    ) == "block"
+    assert ui_page.locator("#prose-details").evaluate(
+        "el => getComputedStyle(el).paddingTop"
+    ) == "8px"
 
 
 def test_code_colouring_keeps_each_blocks_words_and_annotations(

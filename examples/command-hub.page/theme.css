@@ -27,10 +27,9 @@ lf-atlas-task:not(:defined)::before {
 lf-atlas-worker {
   margin-block: 0.75rem;
 }
-/* The shadow tree draws the same native disclosure face as the page. */
+/* The shadow tree draws its native disclosure in flow. */
 lf-atlas-worker::part(frame) {
   display: contents;
-  --lf-reading-face: 1;
 }
 /* Reserve the closed row while the interactive page upgrades. An offline
    document shows the remit in full. */

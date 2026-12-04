@@ -192,42 +192,21 @@ lf-option[recommended]::before {
     margin: 0 6px 2px 0;
   }
 }
-/* A title heads its card, or, at working density (`--lf-density`, base.css) in a card
- * at least 30rem wide, runs into its consequence on one row with the chips at its end.
- * A narrower card keeps the heading, since a row there broke the title around the
- * floated chips. The card is the container, so both conditions read the same box. */
-@container not (style(--lf-density: working) and (width >= 30rem)) {
-  @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :scope[label] {
-      /* What follows the title starts on its next line, whatever it is. The title's own
-       * margin would set a sentence holding an inline element or Markdown lower than a
-       * plain one, whose title the frame's trim takes for the card's last block. */
-      :is(&, & :where([data-lf-authored])) > strong {
-        display: block;
-        margin: 0;
-      }
-      /* A consequence the author set as its own paragraph starts where the sentence
-       * written after the title does. The paragraph's margin would set it lower, so
-       * those cards would read looser than their neighbours. */
-      :is(&, & :where([data-lf-authored])) > strong + p {
-        margin-block-start: 0;
-      }
+/* A title heads its card above its consequence. */
+@scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
+  :scope[label] {
+    /* What follows the title starts on its next line, whatever it is. The title's own
+     * margin would set a sentence holding an inline element or Markdown lower than a
+     * plain one, whose title the frame's trim takes for the card's last block. */
+    :is(&, & :where([data-lf-authored])) > strong {
+      display: block;
+      margin: 0;
     }
-  }
-}
-/* An option is of the titled form where it or an option beside it carries a label,
- * whether the options stand in the group or, once it draws, in its outlet. */
-@container style(--lf-density: working) and (width >= 30rem) {
-  @scope (lf-option) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
-    :where(lf-options, [data-lf-authored]):has(> lf-option:where([label]))
-      > lf-option:scope {
-      :is(&, & :where([data-lf-authored])) > strong {
-        margin-inline-end: 0.35em;
-      }
-      :is(&, & :where([data-lf-authored])) > .lf-tag {
-        float: inline-end;
-        margin: 0 0 0 6px;
-      }
+    /* A consequence the author set as its own paragraph starts where the sentence
+     * written after the title does. The paragraph's margin would set it lower, so
+     * those cards would read looser than their neighbours. */
+    :is(&, & :where([data-lf-authored])) > strong + p {
+      margin-block-start: 0;
     }
   }
 }

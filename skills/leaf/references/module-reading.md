@@ -141,15 +141,17 @@ source. Adopt the rendered `.lf-markdown-body` and repaint changing prose into i
 
 `langForPath(path)` names the registry `$languages` language a file name means, or
 undefined where the page's table has none. `dressCode(root)` colours
-each `pre > code` in `root` whose `language-…` class names a language and that wears
-the reading face, and typesets each formula, a `<code class="language-math">`
+each `pre > code` in `root` whose `language-…` class names a language and whose `<pre>`
+wears Leaf's code-block face (`ui`, `reading`, `.reading-prose`, or `.lf-markdown-body`),
+and typesets each formula, a `<code class="language-math">`
 (`page-authoring.md`, "Markup"), leaving a widget's data body to its module
-(`package-themes.md`, "A page's theme"). In a shadow tree, the face reaches only the
-Markdown Leaf renders there (`.lf-markdown-body`) and the markup the tree slots, which
-wears the page's face. Inline annotations keep their
+(`package-themes.md`, "A page's theme"). In a shadow tree, or inside a widget's
+generated subtree (`[data-lf-gen]`), rendered Markdown carries `.lf-markdown-body` so
+its code and prose wear Leaf's faces whatever theme the page takes; authored markup
+slotted via `[data-lf-authored]` wears the page's theme. Inline annotations keep their
 elements and text while tokens are added inside them; use literal newlines rather than
-`<br>`, whose blocks remain uncoloured. A block with its own colouring turns off the
-reading face as other content with its own design does.
+`<br>`, whose blocks remain uncoloured. A page with its own code colouring selects no
+bundled theme (`package-themes.md`, "A page's theme").
 
 A widget that draws each line of source in a box of its own, as an editor does, marks
 the box `data-lf-pre-line`. Leaf then indents the rows a long line wraps onto two

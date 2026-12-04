@@ -20,7 +20,7 @@ sample whose one direct child is a `template[data-sample]` is an isolated live p
 instead: the user operates a complete Leaf page inside the surrounding page. Give both
 the sample and the template stable ids, and put the sample page's content and styles
 directly in the template. The sample is a column page unless the template's `class`
-names another Layout, such as `class="layout-workspace density-working"`:
+names another Layout, such as `class="layout-workspace"`:
 
 ```html
 <lf-sample id="practice" label="practice release note">

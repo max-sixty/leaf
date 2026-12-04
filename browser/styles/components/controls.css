@@ -1308,7 +1308,8 @@ input[data-lf-voice="leaf"]::placeholder {
    A picture in markup wears it with the reading face (reading.css); a box that
    declares `.lf-media-frame` wears it on any page. */
 .lf-media-frame,
-.lf-picture[data-lf-frame] {
+.lf-picture[data-lf-frame],
+.lf-message-media img {
   border-radius: var(--lf-r);
   box-shadow:
     0 0 0 1px var(--lf-ring, var(--lf-border)),
@@ -1318,7 +1319,8 @@ input[data-lf-voice="leaf"]::placeholder {
    frame's focus ring outranks it. */
 @media (forced-colors: active) {
   .lf-media-frame,
-  .lf-picture[data-lf-frame] {
+  .lf-picture[data-lf-frame],
+  .lf-message-media img {
     outline: 1px solid CanvasText;
   }
 }

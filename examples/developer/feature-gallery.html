@@ -3268,9 +3268,23 @@ gallery/
               <template
                 id="bg-layout-page"
                 data-sample
-                class="layout-workspace density-working"
+                class="layout-workspace"
               >
                 <style>
+                  /* Compact workspace spacing inside the reading-themed gallery sample. */
+                  :root {
+                    --lf-page-pad-start: 28px;
+                    --lf-sp-1: 3px;
+                    --lf-sp-2: 6px;
+                    --lf-sp-3: 10px;
+                    --lf-sp-4: 14px;
+                    --lf-sp-5: 18px;
+                  }
+
+                  body {
+                    font: var(--lf-t-5) / 1.5 var(--lf-sans);
+                  }
+
                   /* The changes take the left column, and the evidence and the
                      follow-ups share the right, stacked below 720px wide. */
                   #bg-layout-regions {

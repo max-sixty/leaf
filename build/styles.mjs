@@ -106,7 +106,6 @@ export const styleEntries = [
             select: `select${PAGE_CONTROL}:is([multiple], :not([size]), [size="0"], [size="1"])`,
           },
         },
-        within: ["@container style(--lf-reading-face: 1)"],
       },
       {
         source: "browser/styles/components/controls.css",
@@ -116,13 +115,63 @@ export const styleEntries = [
             LEAF_ONTO_PAGE,
           ]),
         ),
-        within: ["@container style(--lf-reading-face: 1)"],
       },
     ],
   ],
 ];
 
+/** Rewrite `pre` type selectors in a code-face sheet to `pre:has(> code)` so `ui`
+ * pages style `<pre><code>` blocks without reformatting plain ASCII `<pre>` blocks.
+ * @param {string} css
+ * @param {string} filename */
+async function projectPreWithCode(css, filename) {
+  const { transform } = await import("lightningcss");
+  /** @type {any[]} */
+  let preWithCode = [];
+  transform({
+    filename,
+    code: Buffer.from("pre:has(> code) {}"),
+    visitor: {
+      Rule: {
+        style: (/** @type {any} */ rule) => void (preWithCode = rule.value.selectors[0]),
+      },
+    },
+  });
+  return transform({
+    filename,
+    code: Buffer.from(css),
+    visitor: {
+      Rule: {
+        style(/** @type {any} */ rule) {
+          let changed = false;
+          const selectors = rule.value.selectors.map((/** @type {any[]} */ selector) =>
+            selector.flatMap((part) => {
+              if (part.type === "type" && part.name === "pre") {
+                changed = true;
+                return structuredClone(preWithCode);
+              }
+              return [part];
+            }),
+          );
+          if (!changed) return;
+          return revived({ ...rule, value: { ...rule.value, selectors } });
+        },
+      },
+    },
+  })
+    .code.toString()
+    .trim();
+}
+
+/** Package-scoped theme face sheets built from the canonical kernel component sheets so
+ * each bundled theme package stays self-contained (`leaf.source.layer.stylesheet`
+ * forbids cross-package `@import`) while sharing one maintained source per rule. */
+const PAGE_SCOPE = ":root, [data-lf-authored]";
+const PROSE_SCOPE = ".reading-prose, .reading-prose [data-lf-authored]";
+const THEME_LIMIT = ".lf-chrome, [data-lf-gen]";
+
 export async function styleOutputs() {
+  const { readFile } = await import("node:fs/promises");
   const outputs = new Map();
   for (const [source, output, projections] of styleEntries)
     outputs.set(
@@ -131,6 +180,38 @@ export async function styleOutputs() {
         projections ? await regions(source, projections) : await sheet(source),
       ),
     );
+  const pageControlFace = await readFile(
+    resolve(root, "browser/styles/page-control-face.css"),
+    "utf8",
+  );
+  const pageControls = outputs.get("browser/styles/vendor/page-controls.css").toString("utf8");
+  const codeFace = await readFile(
+    resolve(root, "browser/styles/components/code-face.css"),
+    "utf8",
+  );
+  const proseFace = await readFile(
+    resolve(root, "browser/styles/components/prose-face.css"),
+    "utf8",
+  );
+  const uiCodeFace = await projectPreWithCode(
+    codeFace,
+    "browser/styles/components/code-face.css",
+  );
+  const header =
+    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */\n";
+  const scopedControls = `@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${pageControlFace}\n${pageControls}\n}\n`;
+  outputs.set(
+    "packages/ui/vendor/ui-faces.css",
+    Buffer.from(
+      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${uiCodeFace}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${proseFace}\n}\n}\n`,
+    ),
+  );
+  outputs.set(
+    "packages/reading/vendor/reading-faces.css",
+    Buffer.from(
+      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${proseFace}\n}\n}\n`,
+    ),
+  );
   return outputs;
 }
 
@@ -147,14 +228,13 @@ export async function styleOutputs() {
  * no face: a selector that requires one goes, `:not()` of one goes from the selector
  * it stands in, and a selector that names nothing in the map goes too. Every rule then
  * weighs nothing (`:where()`), as the library's own sheet stands in its lowest layer,
- * and the rules keep their source's order, which alone ranks them among themselves. A
- * projection's rules stand within the at-rules it names, outermost first. shadow.css
- * imports the results after the layer's defaults for every control, such as
+ * and the rules keep their source's order, which alone ranks them among themselves.
+ * shadow.css imports the results after the layer's defaults for every control, such as
  * `.lf-ui-face`'s ink, which they replace, and before controls.css, whose rules state
  * where Leaf departs from the library. A region that moves or goes fails the build
  * rather than shipping an empty sheet.
  * @typedef {Record<string, Record<string, string | null>>} Faces
- * @typedef {{ faces: Faces, source?: string, drops?: RegExp, within?: string[] }} Projection
+ * @typedef {{ faces: Faces, source?: string, drops?: RegExp }} Projection
  * @param {string} source
  * @param {Projection[]} projections */
 async function regions(source, projections) {
@@ -180,12 +260,10 @@ async function regions(source, projections) {
   };
   const sources = [...new Set(projections.map((p) => p.source ?? source))];
   let out = `/* Generated from ${sources.join(" and ")} by build/styles.mjs. */\n`;
-  for (const { faces, source: from = source, drops, within = [] } of projections) {
+  for (const { faces, source: from = source, drops } of projections) {
     const text = await readFile(resolve(root, from), "utf8");
-    let projected = "";
     for (const [name, select] of Object.entries(faces))
-      projected += `\n/* Region "${name}" */\n${region(text, from, name, select, drops)}\n`;
-    out += within.reduceRight((rules, at) => `\n${at} {${rules}}\n`, projected);
+      out += `\n/* Region "${name}" */\n${region(text, from, name, select, drops)}\n`;
   }
   return out;
 

@@ -1864,7 +1864,7 @@ export const TextDocument = Html.component({
                         .attr("srcdoc", source)
                     : h.div
                         .ref(PreviewDivRef)
-                        .class("lf-text-document-preview")
+                        .class("lf-text-document-preview lf-markdown-body")
                         .attrs(shown),
                 ),
               Tab(h)

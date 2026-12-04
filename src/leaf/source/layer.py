@@ -297,12 +297,15 @@ DOCUMENT_LAYERS = (PAGE_RESET_LAYER, *THEME_LAYERS, PAGE_BASE_LAYER, *PART_LAYER
 DOCUMENT_LAYER_ORDER = f"@layer {', '.join(DOCUMENT_LAYERS)};\n"
 
 # Text Leaf draws from markup, a thread's transcript and Markdown Leaf renders, wears
-# markup's reading face whatever the page's theme (styles/components/reading.css). In the
-# document that face stands in `lf-theme`, under the page's `base`, so the document also
-# reads it scoped to this text at the head of `lf-base` (`composed_sheets`): a
-# framework's reset there leaves a message's lists and code blocks as Leaf drew them,
-# and the page's markup still takes the reset.
+# Leaf's code and prose faces whatever the page's theme (styles/components/code-face.css,
+# prose-face.css). In the document that face stands scoped to this text at the head of
+# `lf-base` (`composed_sheets`): a framework's reset in `base` leaves a message's lists
+# and code blocks as Leaf drew them, while `:scope [data-lf-gen]` stops the face at any
+# nested widget internals without excluding a `.lf-markdown-body` container that carries
+# `data-lf-gen` itself.
 DRAWN_TEXT = ":where(.lf-thread-transcript, .lf-markdown-body)"
+DRAWN_SCOPE = f"{DRAWN_TEXT}, {DRAWN_TEXT} [data-lf-authored]"
+DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
 
 # tinycss2 currently decodes surrogate escapes to lone surrogates. CSS requires
 # U+FFFD instead; keep its serialization valid UTF-8 until its tokenizer is fixed.
@@ -563,25 +566,44 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
 
     if (leading := kernel / "styles/shadow-leading.css").is_file():
         shadow.insert(0, stylesheet(leading, kernel))
-    place(theme, "lf-theme", kernel, "styles/page-control-face.css")
     place(theme, "lf-theme", kernel, "styles/markup.css")
     place(theme, "lf-theme", kernel, "base.css")
-    if (face := kernel / "styles/components/reading.css").is_file():
+    drawn_faces = "".join(
+        stylesheet(source, kernel)
+        for name in ("styles/components/code-face.css", "styles/components/prose-face.css")
+        if (source := kernel / name).is_file()
+    )
+    drawn_controls = "".join(
+        stylesheet(source, kernel)
+        for name in ("styles/page-control-face.css", "styles/vendor/page-controls.css")
+        if (source := kernel / name).is_file()
+    )
+    if drawn_faces:
         parts.append(
-            f"@layer lf-base {{\n@scope ({DRAWN_TEXT}) {{\n"
-            f"{stylesheet(face, kernel)}}}\n}}\n"
+            f"@layer lf-base {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
+            f"{drawn_faces}}}\n}}\n}}\n"
+        )
+    if drawn_controls:
+        parts.append(
+            f"@layer lf-base {{\n@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
+            f"{drawn_controls}}}\n}}\n"
         )
     place(parts, "lf-base", kernel, "styles/control-face.css")
     place(parts, "lf-base", kernel, "styles/parts.css")
     place(parts, "lf-base", kernel, "elements.css")
     place(shadow, "lf-reset", kernel, "styles/control-face.css")
-    drawn = "".join(
-        stylesheet(source, kernel)
-        for name in ("styles/components/reading.css", "styles/vendor/page-controls.css")
-        if (source := kernel / name).is_file()
-    )
-    if drawn:
-        shadow.append(f"@layer lf-shadow {{\n@scope ({DRAWN_TEXT}) {{\n{drawn}}}\n}}\n")
+    if drawn_faces:
+        shadow.append(
+            f"@layer lf-shadow {{\n@layer lf-reading-face {{\n"
+            f"@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
+            f"{drawn_faces}}}\n}}\n}}\n"
+        )
+    if (shadow_controls := kernel / "styles/vendor/page-controls.css").is_file():
+        shadow.append(
+            f"@layer lf-shadow {{\n@scope ({DRAWN_SCOPE}) to ({DRAWN_LIMIT}) {{\n"
+            f"{stylesheet(shadow_controls, kernel)}}}\n}}\n"
+        )
     place(shadow, "lf-shadow", kernel, "shadow.css")
     for root in packages:
         place(theme, "lf-theme", root, "theme.css")
@@ -650,15 +672,37 @@ def portable_sheet(inputs: list[Path], tags: list[str]) -> bytes:
         if (tokens := kernel / name).is_file():
             place(stylesheet(tokens, kernel))
     if tags:
-        face = "".join(
-            stylesheet(kernel / name, kernel)
-            for name in ("styles/control-face.css", "styles/page-control-face.css")
-        )
+        tag_selector = f":where({', '.join(tags)})"
+        face = stylesheet(kernel / "styles/control-face.css", kernel)
         markup = "".join(
             stylesheet(kernel / name, kernel)
             for name in ("styles/markup.css", "styles/parts.css")
         )
-        place(f":where({', '.join(tags)}) {{\n{face}{markup}}}\n")
+        place(f"{tag_selector} {{\n{face}{markup}}}\n")
+        drawn_scope = f"{tag_selector} {DRAWN_TEXT}, {tag_selector} {DRAWN_TEXT} [data-lf-authored]"
+        drawn_faces = "".join(
+            stylesheet(source, kernel)
+            for name in (
+                "styles/components/code-face.css",
+                "styles/components/prose-face.css",
+            )
+            if (source := kernel / name).is_file()
+        )
+        drawn_controls = "".join(
+            stylesheet(source, kernel)
+            for name in (
+                "styles/page-control-face.css",
+                "styles/vendor/page-controls.css",
+            )
+            if (source := kernel / name).is_file()
+        )
+        if drawn_faces:
+            place(
+                f"@layer lf-reading-face {{\n@scope ({drawn_scope}) to ({DRAWN_LIMIT}) {{\n"
+                f"{drawn_faces}}}\n}}\n"
+            )
+        if drawn_controls:
+            place(f"@scope ({drawn_scope}) to ({DRAWN_LIMIT}) {{\n{drawn_controls}}}\n")
     for root in packages:
         if not (root / "widgets").is_dir():
             continue

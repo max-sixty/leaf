@@ -21,13 +21,16 @@ test("a playground reads its own fields and leaves quoted and generated fields a
   const host = await playground(
     "quoted-fields-drawing",
     `
-    <aside><input name="tone" value="quiet"></aside>
+    <aside><input name="tone" value="quiet">
+      <fieldset data-local><input type="radio" name="view-case" value="short" checked></fieldset>
+    </aside>
     <lf-sample data-lf-exhibit>
       <input name="tone" value="quoted"><input type="checkbox" name="quoted" checked>
     </lf-sample>
     <form><input name="case" value="small"></form>
     <div data-lf-gen="1"><input type="range" name="time" value="0"></div>
     <select name="speed" data-lf-gen="1"><option value="1">1</option></select>
+    <div data-local><input name="local-note" value="scratch"><output for="tone"></output></div>
     <lf-playground-output><output for="tone"></output>
       <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
         <input name="tone" value="quoted"><input name="inner-tone" value="independent">
@@ -180,6 +183,82 @@ test("a script's instruction reaches the output after the page's script moves it
     await settled();
     assert.equal(host.querySelector("lf-playground-output").textContent, "second");
     assert.equal(host.querySelector("#moved-buttons-after").textContent, "After");
+  } finally {
+    host.remove();
+  }
+});
+
+test("same-named button does not shadow a field, clearing instruction restores authored output, and candidate body works with Details", async () => {
+  const host = await playground(
+    "parsimony-fixes",
+    `
+    <aside>
+      <button type="button" name="tone" value="noise">Noise</button>
+      <label>Tone <input name="tone" value="calm"></label>
+      <label data-local>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label>
+    </aside>
+    <div id="cand-list">
+      <article id="cand-a">
+        <label><input type="radio" name="design" value="a" checked> A <div popover><p>Detail A</p></div></label>
+        <p id="cand-a-body">Body A</p>
+      </article>
+      <article id="cand-b">
+        <label><input type="radio" name="design" value="b"> B</label>
+        <p id="cand-b-body">Body B</p>
+      </article>
+      <article id="nested-fieldset-wrap">
+        <p id="outside-fieldset">Notes above fieldset</p>
+        <fieldset><legend>Mode</legend><label><input type="radio" name="mode" value="x"> X</label></fieldset>
+      </article>
+      <article><label><input type="radio" name="mode" value="y" checked> Y</label></article>
+    </div>
+    <lf-playground-output>Use <output for="tone"></output> on <output for="design"></output>.</lf-playground-output>`,
+  );
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    // #1: same-named <button> before <input> never overwrites field value.
+    const toneInput = host.querySelector('input[name="tone"]');
+    toneInput.value = "loud";
+    toneInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settled();
+    assert.equal(host.values.tone, "loud");
+    assert.equal(toneInput.value, "loud");
+
+    // #3: popover moved out of label[data-local] stays local, so its <output for> is not synced.
+    assert.equal(
+      host.querySelector('[data-lf-local] output[for="tone"]').textContent,
+      "stale",
+    );
+
+    // #2: clicking candidate body still selects radio when Details wraps its label.
+    host.querySelector("#cand-b-body").click();
+    await settled();
+    assert.equal(host.values.design, "b");
+    host.querySelector("#cand-a-body").click();
+    await settled();
+    assert.equal(host.values.design, "a");
+    // Clicking outside a descendant fieldset must not select a radio inside that fieldset.
+    host.querySelector("#outside-fieldset").click();
+    await settled();
+    assert.equal(host.values.mode, "y");
+
+    // #6: setting instruction to null restores authored template and live <output for> readings.
+    host.instruction = "Custom script instruction.";
+    await settled();
+    assert.equal(
+      host.querySelector("lf-playground-output").textContent,
+      "Custom script instruction.",
+    );
+    host.instruction = null;
+    await settled();
+    assert.equal(
+      host.querySelector("lf-playground-output").textContent,
+      "Use loud on a.",
+    );
+    assert.equal(
+      host.querySelector('lf-playground-output output[for="tone"]').textContent,
+      "loud",
+    );
   } finally {
     host.remove();
   }

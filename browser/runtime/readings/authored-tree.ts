@@ -169,8 +169,9 @@ export const Contents = Html.component({
   view: (h) => h.slots.content,
 });
 
-const Tree = Html.component({
-  name: "leaf/Tree",
+/** Leaf's root: the component a tree draws its source with. */
+export const LeafRoot = Html.component({
+  name: "leaf/Root",
   props: Schema.Struct({ nodes: Schema.Any }),
   model: Schema.Null,
   message: Schema.Never,
@@ -188,15 +189,24 @@ let trees = 0;
 /** A tree that draws `nodes` as `container`'s children, in place of what it held, and
  *  draws each later source `revise` gives it. `revise` returns once Effect UI has taken
  *  the source, which it draws in its flush, a microtask later; `close` takes the drawn
- *  nodes away. */
-export function mountTree(container: Element, nodes: readonly SourceNode[]) {
+ *  nodes away. `failed` hears that the tree could not draw, as where a script took a
+ *  node it drew out of its place. */
+export function mountTree(
+  container: Element,
+  nodes: readonly SourceNode[],
+  failed: (cause: unknown) => void = () => {},
+) {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   const root: Renderer.Root<null, never, { nodes: readonly SourceNode[] }> =
     Effect.runSync(
-      mountRoot(Tree, { nodes }, container, { key: `tree-${++trees}` }).pipe(
-        Scope.provide(scope),
-      ),
+      mountRoot(LeafRoot, { nodes }, container, {
+        key: `tree-${++trees}`,
+        fallback: (failure, h) => {
+          queueMicrotask(() => failed(failure.cause));
+          return h.span;
+        },
+      }).pipe(Scope.provide(scope)),
     );
   return {
     revise: (next: readonly SourceNode[]) => root.setProps({ nodes: next }),

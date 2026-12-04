@@ -55,6 +55,7 @@ import { hearPlacements, placedChildren } from "../base/widget-roots.js";
 import { pageLinks } from "./page-markdown.js";
 import { authoredParents } from "./projection/authored.js";
 import { captureCarry, restoreCarry } from "./carry.js";
+import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
 
 // ---------- the source ----------
@@ -314,7 +315,10 @@ export function mountPage(source         , pairs             ) {
   const body = document.body;
   const carry = captureCarry(body, source);
   const nodes = freshChildren(source);
-  const tree = mountTree(body, nodes);
+  // A tree that can't draw a revision, as where a page's script took a node it drew out
+  // of its place, is drawn afresh by reloading the page, which carries what the user was
+  // doing as any reload Leaf asks for does (records/history.js).
+  const tree = mountTree(body, nodes, () => reloadAt(new URL(location.href)));
   pairing = pairs;
   bind(source, body, pairs);
   restoreCarry(carry.records)();

@@ -791,7 +791,7 @@ export function createResponseSurface({
   // quote. It reads none of the context a capture reads around them, so a repaint
   // asking where `c` goes, and each surface asking whether `c` is live, capture nothing.
   const hasPageSelectionTarget = (get: AtomRead = readAtom) => {
-    if (!selectsPageWords(get)) return false;
+    get(selectionAtom);
     const selection = pageSelection();
     return selection !== null && rangeHoldsWords(pageRange(selection));
   };

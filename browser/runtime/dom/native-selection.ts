@@ -4,9 +4,7 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
-import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
-import { inputs } from "../base/inputs.js";
 import {
   composedParentNode,
   holdingElement,
@@ -184,55 +182,20 @@ function letterAt(node: Node, offset: number) {
   return letter;
 }
 
-// The page's selection as a fact a reading follows through `get`: it moves as a script
-// writes the selection through any of the platform's entry points for one, and on each
-// `selectionchange`, which the platform fires for the user's changes and a script's
-// alike only after the task that made them. So a reading a key asks in the task a script
-// selected words reads them as they stand. A change made otherwise, as an edit to a range
-// the selection holds or the removal of the nodes it spans, is heard at its
-// `selectionchange`, and so is the user's own; a key moves it as it goes down, before
-// any row reads it, since the browser runs a key's input ahead of the `selectionchange`
-// a gesture just before it queued, as a `c` pressed at once after a triple-click. The
-// wrap changes nothing a call does.
+// The page's selection is the browser's, so a reading asks the browser each time, and a
+// reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
+// The browser fires it a task after the change, so a reactive reading, such as the
+// painted keys, follows a change a task late; a press reads the selection as it stands.
 const selectionMoves = createStateAtom(0);
 export const selectionAtom = selectionMoves.atom;
-const moveSelection = () => void selectionMoves.set(selectionMoves.peek() + 1);
-document.addEventListener("selectionchange", moveSelection);
-inputs.observe((event) => event.type === "keydown" && moveSelection());
-const selectionWrites = window.Selection.prototype;
-for (const name of [
-  "addRange",
-  "collapse",
-  "collapseToEnd",
-  "collapseToStart",
-  "deleteFromDocument",
-  "empty",
-  "extend",
-  "modify",
-  "removeAllRanges",
-  "removeRange",
-  "selectAllChildren",
-  "setBaseAndExtent",
-  "setPosition",
-]) {
-  const write: unknown = Reflect.get(selectionWrites, name);
-  if (typeof write !== "function") continue;
-  Reflect.set(selectionWrites, name, function (this: Selection, ...args: unknown[]) {
-    try {
-      return Reflect.apply(write, this, args);
-    } finally {
-      moveSelection();
-    }
-  });
-}
-// Whether the page holds a selection that selects nothing, a caret. A reading through
-// `get` follows `collapsed`, which moves only as the answer flips, so a caret stepping
-// through typed words reads nothing again.
-const collapsed = Atom.make((get) => {
+document.addEventListener("selectionchange", () =>
+  selectionMoves.set(selectionMoves.peek() + 1),
+);
+// Whether the page holds a selection that selects nothing, a caret.
+export const selectionCollapsed = (get: AtomRead) => {
   get(selectionAtom);
   return Boolean(getSelection()?.isCollapsed);
-}).pipe(Atom.keepAlive);
-export const selectionCollapsed = (get: AtomRead) => get(collapsed);
+};
 
 // Whether `holdSelection` found no selection earlier in the script running now
 // (`holdSelection` says why it keeps this).

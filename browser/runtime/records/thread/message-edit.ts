@@ -116,7 +116,7 @@ import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey, fieldCaretAtom } from "../../dom/focus-targets.js";
+import { caretAtKey, fieldCaret } from "../../dom/focus-targets.js";
 import { focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -568,7 +568,7 @@ export class MessageEditor {
           // took it to the start of a first line; a held ↑'s repeats run no row. A
           // reading through `get` follows the field's words and caret.
           when: (get) => {
-            get(fieldCaretAtom);
+            fieldCaret(get, this.input);
             const [start, end] = caretAtKey(get, this.input) ?? [
               this.input.selectionStart,
               this.input.selectionEnd,

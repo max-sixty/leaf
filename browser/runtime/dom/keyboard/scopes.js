@@ -382,7 +382,7 @@ function commandsAt(get          , control                   )                  
     const source = ref.deref();
     if (!source) refs?.delete(ref);
     if (!source || (source instanceof Element && !source.isConnected)) continue;
-    for (const candidate of get(reflectionOf(source).atom).names.get(control) ?? []) {
+    for (const candidate of buttonNames(get, source).get(control) ?? []) {
       const { scope, row, entry } = candidate;
       if (
         projectedOnto(control, scope) ||

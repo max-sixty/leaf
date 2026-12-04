@@ -209,7 +209,7 @@ import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
-import { fieldCaretMoved } from "../../dom/focus-targets.js";
+import { fieldMoved } from "../../dom/focus-targets.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 import type { Box } from "../../base/box.js";
@@ -939,7 +939,7 @@ class LeafText extends HTMLElement {
         if (edited && !this.#nativeInput) this.#beforeEdit();
         const before = view.state.selection;
         view.update(transactions);
-        if (!edited && !view.state.selection.eq(before)) fieldCaretMoved();
+        if (!edited && !view.state.selection.eq(before)) fieldMoved(this);
         module.runOwnerSteps(transactions);
         this.#paintEmpty();
         this.#measureOverflow();
@@ -1173,7 +1173,7 @@ class LeafText extends HTMLElement {
     const storage = this.#content;
     if (storage.kind !== "view") {
       this.#content = { kind: "draft", draft: new Draft(text) };
-      fieldCaretMoved();
+      fieldMoved(this);
       if (!this.isConnected) return;
       this.#paintRest();
       this.#paintEmpty();
@@ -1208,7 +1208,7 @@ class LeafText extends HTMLElement {
     });
     const fresh = reset.state.update(module.startHistory());
     view.update([reset, fresh]);
-    fieldCaretMoved();
+    fieldMoved(this);
     if (composing) content.editContext = composing;
     this.#paintEmpty();
     this.#measureOverflow();
@@ -1244,6 +1244,7 @@ class LeafText extends HTMLElement {
       (draft) => {
         Object.assign(draft, { anchor, head });
         this.#paintRest();
+        fieldMoved(this);
       },
     );
   }

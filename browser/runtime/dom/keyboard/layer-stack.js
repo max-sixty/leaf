@@ -42,10 +42,10 @@
    stack: the dispatcher tiers no scope over it, its opening changes nothing a modal
    admits and expands no control its `source` names, and its closing hands nobody back.
 
-   Every read prunes first, and an entry whose surface no longer stands is removed
-   wherever it sits, so a dialog closed by script beneath another layer cannot linger as
-   a false floor. Modal entry dismisses auto and hint popovers through the platform
-   contract; a later opening joins as a new layer rather than preserving a hidden entry.
+   A read lists the entries whose surface stands now, as the browser has them, wherever
+   they sit, so a dialog closed by script beneath another layer cannot linger as a false
+   floor; the next opening drops the entries that no longer stand. Modal entry
+   dismisses auto and hint popovers through the platform contract; a later opening joins as a new layer rather than preserving a hidden entry.
    The platform spares the popovers a modal dialog stands in, reading that nesting from
    the tree where a popover's comes from its `source`. So a modal opened from a control
    in a popover joins it for that opening (`showNativeLayer`'s `source`): runtime
@@ -122,13 +122,11 @@ export function carryChromeStyles(layer         ) {
 
 
 
-
 let entries                = [];
 // Moves once a layer has opened or closed, so a reading of the layers through `get`
-// (`nativeLayers`, `nativeModes`) reads them again then, and reads the layer as it now
-// stands: at once where Leaf opens or closes the layer (`showModal`, `showPopover`,
-// `closeNativeLayer`), and otherwise as the task ends whose `beforetoggle` announced the
-// change before it happened.
+// (`nativeLayers`, `nativeModes`) reads them again then: at once where Leaf opens or
+// closes the layer (`showModal`, `showPopover`, `closeNativeLayer`), and otherwise at the
+// `toggle` or `close` the browser fires a task after the change.
 const layersMoved = createStateAtom(0);
 const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
 const watchedRoots = new WeakSet();
@@ -160,28 +158,20 @@ function pushNativeLayer(node             , source                 = null) {
   if (existing?.active()) return existing;
   prune();
   const holding = focused(readAtom);
-  // `beforetoggle` announces a declarative opening before :popover-open applies, and a
-  // reading made as its listener returns, in the microtask that follows, still finds the
-  // layer closed. The entry stands as opening until the task ends, when the native
-  // transition has completed, and the layers move again then.
+  // `beforetoggle` announces a declarative opening before :popover-open applies: the
+  // entry stands from then on and is listed once the browser has the layer open, so a
+  // press reads it as the browser has it, and a reading through `get` reads it again at
+  // the `toggle` that follows.
   const entry = {
     root: node,
-    opening: !isNativeLayer(node),
     get kind() {
       return nativeLayerKind(node);
     },
-    active() {
-      return this.opening || isNativeLayer(node);
-    },
+    active: () => isNativeLayer(node),
     fromNowhere: !holding || holding === document.body,
     opener: holding && holding !== document.body ? holding : null,
     source,
   };
-  if (entry.opening)
-    setTimeout(() => {
-      entry.opening = false;
-      moveLayers();
-    });
   entries.push(entry);
   return entry;
 }
@@ -199,7 +189,6 @@ function pushNativeLayer(node             , source                 = null) {
 function closing(event             ) {
   if (event.newState !== "closed") return;
   const entry = entries.find((candidate) => candidate.root === event.target);
-  if (entry) entry.opening = false;
   queueMicrotask(moveLayers);
   keepExpanded(entry?.source, false);
   if (entry?.kind === "popover")
@@ -221,10 +210,7 @@ HTMLDialogElement.prototype.showModal = function () {
   try {
     return nativeDialogShowModal.call(this);
   } finally {
-    if (entry) {
-      entry.opening = false;
-      moveLayers();
-    }
+    if (entry) moveLayers();
   }
 };
 
@@ -238,10 +224,7 @@ HTMLElement.prototype.showPopover = function (options) {
     if (entry && options?.source) entry.source = options.source;
   } finally {
     scripted = was;
-    if (entry) {
-      entry.opening = false;
-      moveLayers();
-    }
+    if (entry) moveLayers();
   }
 };
 
@@ -444,7 +427,6 @@ watchLayers(document);
 // The layers the browser is holding, bottom to top.
 export function nativeLayers(get           = readAtom) {
   get(layersMoved.atom);
-  prune();
   return entries.filter((entry) => entry.active());
 }
 

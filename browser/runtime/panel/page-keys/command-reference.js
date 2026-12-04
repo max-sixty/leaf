@@ -50,7 +50,6 @@
    opens it from where the user was before pressing it, and Escape returns to the row's
    door. */
 import {
-  Atom,
   Command as UiCommand,
   Component,
   Effect,
@@ -104,7 +103,7 @@ import {
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-import { blurFocused, fieldCaretAtom } from "../../dom/focus-targets.js";
+import { blurFocused, fieldCaret } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,
@@ -1299,27 +1298,21 @@ const openCommandReference = (
 const closeCommandReference = (restoreFocus = true) =>
   showCommandReference(false, restoreFocus, null, null);
 
-// Whether the search's words show a command of the catalog, ranked once for each change
-// of the words (`fieldCaretAtom`) or the catalog.
-const searchShows = Atom.make((get) => {
-  get(fieldCaretAtom);
-  const words =
-    commandReferenceDialog.querySelector                  (
-      ".lf-command-reference-search input",
-    )?.value ?? "";
-  return rankCatalog(get(catalog.atom), words).visibleCommands.length > 0;
-});
 // Whether ↑, ↓ and Enter have a command to choose or press where the user stands in
-// the reference: on one of its commands, or in its search while its words show one.
+// the reference: on one of its commands, or in its search while the words it holds show
+// a command of the catalog, read again as the words change (`fieldCaret`).
 const inReference = (get          ) => {
   if (!standing(get)) return false;
   if (focusedCommand(get) !== null) return true;
   const at = focused(get);
-  return (
-    at instanceof HTMLInputElement &&
-    at.matches(".lf-command-reference-search input") &&
-    get(searchShows)
-  );
+  if (
+    !(
+      at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
+    )
+  )
+    return false;
+  fieldCaret(get, at);
+  return rankCatalog(get(catalog.atom), at.value).visibleCommands.length > 0;
 };
 // ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
 const step = (by        ) =>

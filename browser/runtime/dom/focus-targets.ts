@@ -26,6 +26,8 @@
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   eachRenderedElement,
@@ -270,16 +272,34 @@ export const enteredInputCount = () => inputs.entered;
 // handler consumes it. Observation adds no binding and never claims the event.
 export const onUserInput: typeof inputs.observe = (read) => inputs.observe(read);
 
-// Where the words and caret of Leaf's text fields stand, as a fact a reading follows
-// through `get`. A field's closed root keeps its caret from the page's selection, which
-// stands at the field's edge (native-selection.js, `userCaret`), so no `selectionchange` reaches the page as
-// the caret moves inside it; the field says so itself whenever its selection or value
-// changes without an edit (annotations/composing/text-field.js). An edit of any field's
-// words moves it by the `input` the field fires.
-const fieldMoves = createStateAtom(0);
-export const fieldCaretAtom = fieldMoves.atom;
-export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
-document.addEventListener("input", fieldCaretMoved, true);
+// A field's words and caret are the browser's, so a reading asks the field each time,
+// and a reading through `get` follows that field's moves (`fieldCaret`), so typing in
+// one field reads no other field's readings again. An edit moves the field by the
+// `input` it fires. A field's closed root keeps its caret from the page's selection,
+// which stands at the field's edge (native-selection.js, `userCaret`), so no
+// `selectionchange` reaches the page as the caret moves inside it; leaf-text says so
+// itself as its selection or value changes without an edit
+// (annotations/composing/text-field.js, `fieldMoved`).
+const fieldMoves = new WeakMap<Element, Atom.Writable<number>>();
+function fieldMovesOf(field: Element) {
+  let moves = fieldMoves.get(field);
+  if (!moves) fieldMoves.set(field, (moves = Atom.make(0)));
+  return moves;
+}
+export function fieldMoved(field: Element) {
+  const moves = fieldMovesOf(field);
+  documentRuntime.registry.set(moves, documentRuntime.registry.get(moves) + 1);
+}
+export const fieldCaret = (get: AtomRead, field: Element) =>
+  void get(fieldMovesOf(field));
+document.addEventListener(
+  "input",
+  (event) => {
+    const [field] = event.composedPath();
+    if (isElement(field)) fieldMoved(field);
+  },
+  true,
+);
 
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,

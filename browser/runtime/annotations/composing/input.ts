@@ -619,39 +619,44 @@ export function wireInput(
   // A control of the box the user was on that a draw hid or took away hands them back
   // to the words (readings/effect-root.js, `mountChrome`).
   //
-  // What the box's rows read of it, each an atom of the box's own derived from the box
-  // as it stands: whether it holds no words, whether its microphone takes a press, and
-  // where its dictation stands. Every change to what they read asks for a paint (`ask`),
-  // which moves `boxMoved` then, so a press reads them as they stand rather than as the
-  // next paint draws them, and a reading that follows one wakes only when it changes. A
-  // box that goes leaves no node behind once nothing reads them.
+  // What the box's rows read of it, read from the box as it stands: whether it holds no
+  // words, whether its microphone takes a press, and where its dictation stands. A
+  // reading through `get` reads them again as the box moves: every change to what they
+  // read asks for a paint (`ask`), which moves `boxMoved` then. A box that goes leaves no
+  // node behind once nothing reads it.
   const boxMoved = Atom.make(0);
   const moveBox = () => {
     const { registry } = documentRuntime;
     registry.set(boxMoved, registry.get(boxMoved) + 1);
   };
   // Whether the corner shows the microphone, as the paint draws it.
-  const micShownWith = (writingNow: boolean, phase: string, hasWords: boolean) =>
+  const micShownWith = (
+    get: AtomRead,
+    writingNow: boolean,
+    phase: string,
+    hasWords: boolean,
+  ) =>
     offersDictation &&
-    !closed(readAtom) &&
+    !closed(get) &&
     (phase !== "idle" || (!hasWords && (cornerAtRest() || writingNow)));
-  const emptyAtom = Atom.make((get) => {
+  const boxEmpty = (get: AtomRead) => {
     get(boxMoved);
     return draftValue() === "";
-  });
-  const micAtom = Atom.make((get) => {
+  };
+  const micTakesPress = (get: AtomRead) => {
     get(boxMoved);
     const inputs = get(boxInputsAtom);
     const phase = dictationPhase();
     const writingNow = inputs.focusedHere || inputs.focusInBox || phase !== "idle";
     return (
-      micShownWith(writingNow, phase, hasContent(draftValue())) && !dictationHeld(get)
+      micShownWith(get, writingNow, phase, hasContent(draftValue())) &&
+      !dictationHeld(get)
     );
-  });
-  const phaseAtom = Atom.make((get) => {
+  };
+  const boxPhase = (get: AtomRead) => {
     get(boxMoved);
     return dictationPhase();
-  });
+  };
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
     const phase = dictationPhase();
@@ -736,7 +741,7 @@ export function wireInput(
     }
     const corner = cornerAtRest() || writingNow;
     if (writingNow && hasWords) ownWords = true;
-    const micShown = micShownWith(writingNow, phase, hasWords);
+    const micShown = micShownWith(readAtom, writingNow, phase, hasWords);
     const sendProps: SendProps = {
       label: sendLabel(),
       action: actionWord(),
@@ -844,7 +849,7 @@ export function wireInput(
   sync.closed = closed;
   sync.writing = writing;
   sync.writingAtom = writingAtom;
-  sync.emptyAtom = emptyAtom;
+  sync.empty = boxEmpty;
   sync.hasMedia = () => attachedMedia.length > 0;
   // The box takes up the draft it now stands on as it is, with a history of its own:
   // another draft, or this one as another tab left it. The caller's next paint shows
@@ -977,8 +982,8 @@ export function wireInput(
     dictateRow = {
       id: "text.dictate",
       keys: PRESS,
-      title: (get) => (get(phaseAtom) === "idle" ? "dictate" : "stop dictation"),
-      when: (get) => get(micAtom),
+      title: (get) => (boxPhase(get) === "idle" ? "dictate" : "stop dictation"),
+      when: micTakesPress,
       run: () => void activateDictation(),
     };
     return { at: mic, title: "Dictation", rows: [dictateRow] };

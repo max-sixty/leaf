@@ -171,16 +171,16 @@ test("a box's keys read whether it holds words, and whether its microphone takes
   await drawn();
   const dictates = () =>
     commandsWithin(readAtom, row).some(({ row }) => row.id === "text.dictate");
-  assert.equal(readAtom(sync.emptyAtom), false);
+  assert.equal(sync.empty(readAtom), false);
   assert.equal(dictates(), false);
   // Read before the paint the change asked for, as a key pressed at once is.
   input.value = "";
   input.dispatchEvent(new Event("input"));
-  assert.equal(readAtom(sync.emptyAtom), true);
+  assert.equal(sync.empty(readAtom), true);
   assert.equal(dictates(), true);
   input.value = "Words again";
   input.dispatchEvent(new Event("input"));
-  assert.equal(readAtom(sync.emptyAtom), false);
+  assert.equal(sync.empty(readAtom), false);
   assert.equal(dictates(), false);
 });
 

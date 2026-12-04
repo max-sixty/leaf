@@ -383,7 +383,7 @@ export function createSelectionComposer({
   const holdsContent = (draft                           ) =>
     Boolean(draft || pendingDrawing.read());
   const composerHolds = (get           = readAtom) =>
-    !get(syncComposer.emptyAtom) || Boolean(get(pendingDrawing.atom));
+    !syncComposer.empty(get) || Boolean(get(pendingDrawing.atom));
 
   // The composer's suggest-mode rendering — the offer of it, the button label and the
   // placeholder — derived from the current state in one place, so the four paths that

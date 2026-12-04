@@ -8,7 +8,15 @@
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, renameSync, watch, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  watch,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,8 +33,61 @@ const APP_ENDPOINT_FILE = `antigravity-app@${APP_ENDPOINT_SINCE}.json`;
 // row, so a stop writes nothing under `rows/` or `claims/`).
 const LIST_CACHE_MS = 2000;
 const QUIET_CACHE_MS = 10_000;
+const CODE_CHECK_MS = 2000;
 const _listCache = new Map();
 const _stateWatchers = new Map();
+
+/**
+ * Hash the sidecar's loaded Node backend modules (`*.mjs`) on disk. Returns
+ * `null` when the directory or a file is transiently unreadable (such as mid
+ * directory swap during a plugin upgrade or after uninstall) so callers never
+ * exit into a missing install.
+ */
+export function sidecarCodeFingerprint(dir = __dirname) {
+  try {
+    const files = readdirSync(dir)
+      .filter((name) => name.endsWith(".mjs"))
+      .sort();
+    if (files.length === 0) return null;
+    const hash = createHash("sha256");
+    for (const name of files) {
+      hash.update(name);
+      hash.update("\0");
+      hash.update(readFileSync(join(dir, name)));
+      hash.update("\0");
+    }
+    return hash.digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Return a throttled predicate that reports `true` once any `*.mjs` backend
+ * module on disk differs from startup, so the sidecar can exit for restart
+ * after an in-place plugin update (matching `LoadedCopy.replaced()` for Python
+ * processes).
+ */
+export function createCodeUpdateCheck({
+  dir = __dirname,
+  checkMs = CODE_CHECK_MS,
+  now = Date.now,
+} = {}) {
+  const initial = sidecarCodeFingerprint(dir);
+  let lastCheckedAt = now();
+  let updated = false;
+  return () => {
+    if (updated) return true;
+    if (!initial) return false;
+    const currentNow = now();
+    if (currentNow < lastCheckedAt + checkMs) return false;
+    lastCheckedAt = currentNow;
+    const current = sidecarCodeFingerprint(dir);
+    if (!current || current === initial) return false;
+    updated = true;
+    return true;
+  };
+}
 
 export function resolveStateHome(env = process.env) {
   const root = env.XDG_STATE_HOME || join(homedir(), ".local", "state");

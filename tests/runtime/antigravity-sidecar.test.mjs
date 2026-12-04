@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -16,9 +17,11 @@ import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
 
 import {
+  createCodeUpdateCheck,
   partitionPages,
   readSessionPages,
   resolveStateHome,
+  sidecarCodeFingerprint,
   writeAppEndpoint,
 } from "../../sidecars/leaf/state.mjs";
 
@@ -339,6 +342,62 @@ EOF
       process.chdir(originalCwd);
       rmSync(root, { recursive: true, force: true });
       rmSync(vanished, { recursive: true, force: true });
+    }
+  });
+
+  it("detects in-place plugin updates to backend *.mjs modules while ignoring identical swaps and missing dirs", () => {
+    const root = makeTempDir();
+    try {
+      const liveDir = join(root, "leaf");
+      const stagedDir = join(root, "staged");
+      const prevDir = join(root, "previous");
+      mkdirSync(liveDir);
+      writeFileSync(join(liveDir, "main.mjs"), "export const v = 1;\n");
+      writeFileSync(join(liveDir, "state.mjs"), "export const s = 1;\n");
+      writeFileSync(join(liveDir, "app.js"), "console.log(1);\n");
+
+      let clock = 1000;
+      const isUpdated = createCodeUpdateCheck({
+        dir: liveDir,
+        checkMs: 2000,
+        now: () => clock,
+      });
+
+      // Non-.mjs edits (served fresh on each request) do not trigger a backend restart.
+      writeFileSync(join(liveDir, "app.js"), "console.log(2);\n");
+      clock = 4000;
+      assert.equal(isUpdated(), false);
+
+      // Atomic directory swap with identical *.mjs bytes does not trigger a restart.
+      mkdirSync(stagedDir);
+      writeFileSync(join(stagedDir, "main.mjs"), "export const v = 1;\n");
+      writeFileSync(join(stagedDir, "state.mjs"), "export const s = 1;\n");
+      renameSync(liveDir, prevDir);
+      // Mid-swap absence returns null and never triggers an exit into a missing dir.
+      assert.equal(sidecarCodeFingerprint(liveDir), null);
+      clock = 7000;
+      assert.equal(isUpdated(), false);
+
+      renameSync(stagedDir, liveDir);
+      rmSync(prevDir, { recursive: true, force: true });
+      clock = 10_000;
+      assert.equal(isUpdated(), false);
+
+      // Atomic directory swap with updated state.mjs triggers once the throttle elapses and latches.
+      mkdirSync(stagedDir);
+      writeFileSync(join(stagedDir, "main.mjs"), "export const v = 1;\n");
+      writeFileSync(join(stagedDir, "state.mjs"), "export const s = 2;\n");
+      renameSync(liveDir, prevDir);
+      renameSync(stagedDir, liveDir);
+      rmSync(prevDir, { recursive: true, force: true });
+
+      clock = 11_000; // within checkMs
+      assert.equal(isUpdated(), false);
+      clock = 12_500; // past checkMs
+      assert.equal(isUpdated(), true);
+      assert.equal(isUpdated(), true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

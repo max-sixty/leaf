@@ -40,7 +40,7 @@
    to highlight, reports here so the agent hears of it, not only the console. On
    leaf.page a passive session reads the published page, so the Worker answers that
    report at the edge and logs it for the site's maintainers instead
-   (`worker/src/index.ts`, `pageFault`). A failed
+   (`worker/src/index.ts`, `recordPageFault`). A failed
    user-view observer stays silent: that context is optional and must not become agent
    work. Code running inside a sample's child page reports to the child's own
    disposable log, not the page that embeds it. */

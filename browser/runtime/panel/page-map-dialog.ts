@@ -33,8 +33,10 @@
    their reading position when there was none. Record actions navigate separately.
    The `close` event places nothing.
 
-   Up and Down walk its rows, Down or Enter in the search enters the list at the first
-   match, and a row's Enter is its own press. The view declares these keys on the nodes
+   Up and Down walk its rows, Down or Enter in the search enters or opens the first
+   match, Up on the first row and `/` anywhere in the map return to the search, Escape
+   clears a live search before closing the dialog, and a row's Enter is its own press.
+   The view declares these keys on the nodes
    it draws (dom/keyboard/scopes.ts, `DeclareKeys`), and the rows they reach are the
    ones the search shows, read from the groups rather than from the list as drawn. A
    finger opens the map on its first row rather than in the search, since focusing the
@@ -181,6 +183,7 @@ const PageMapMessage = UiSchema.TaggedEnum({
   },
   Searched: { query: Schema.String },
   ClearedSearch: {},
+  FocusedSearch: {},
   // Down or Enter in the search, on the first row it shows.
   SteppedIntoRows: {},
   // A key of the walk over the rows, from the row focus stands on, by its key.
@@ -311,10 +314,10 @@ const SearchField = Mount.makeStream(
 // its editor, before its typing, which keeps Down and Enter as caret and form keys that
 // do nothing in a one-line box. Down steps into the first row the search shows, and
 // Enter clicks it, so the command the row runs runs in the gesture the key began. The
-// first row isn't named as Enter's `control` (extending-leaf.md, "Commands and keyboard routes"), which
-// would give that row Enter as a shortcut of its own (`aria-keyshortcuts`). Escape
-// stays the dialog's.
-// The walk over the rows answers wherever else the user is in the map.
+// first row isn't named as Enter's `control` (extending-leaf.md, "Commands and keyboard routes"),
+// which would give that row Enter as a shortcut of its own (`aria-keyshortcuts`).
+// The map's own scope answers wherever else the user is in the dialog: the walk over the
+// rows, `/` to return to the search, and Escape to clear a live query before closing it.
 const searchKeys =
   (first: HTMLElement | null): DeclaredKeys<Msg> =>
   (field, send) => ({
@@ -342,16 +345,47 @@ const searchKeys =
       },
     ],
   });
-const MAP_KEYS: DeclaredKeys<Msg> = (body, send) => ({
-  at: body.parentElement ?? body,
-  title: "In the Page Map",
-  rows: walkKeys({
-    id: "map",
-    noun: "Entry",
-    plural: "entries",
-    step: (binding) => send(PageMapMessage.Walked({ binding, from: focusedStop() })),
-  }),
-});
+// The map's own scope on the dialog: the walk over the rows, `/` to return to search,
+// and Escape clearing a live query before closing the dialog. Both Escape rows share
+// one scope with mutually exclusive liveness so `escapeTakesAStep()` stays live across
+// the transition and a rapid second Escape closes the dialog without waiting a frame.
+const MAP_KEYS: DeclaredKeys<Msg> = (body, send) => {
+  const hasQuery = () =>
+    Boolean(body.querySelector<HTMLInputElement>(".lf-page-map-search input")?.value);
+  return {
+    at: body.parentElement ?? body,
+    title: "In the Page Map",
+    rows: [
+      ...walkKeys({
+        id: "map",
+        noun: "Entry",
+        plural: "entries",
+        step: (binding) =>
+          send(PageMapMessage.Walked({ binding, from: focusedStop() })),
+      }),
+      {
+        id: "map.search.focus",
+        keys: ["/"],
+        title: "find in Page Map",
+        run: () => send(PageMapMessage.FocusedSearch()),
+      },
+      {
+        id: "map.search.clear",
+        keys: ["Escape"],
+        title: "clear search",
+        when: hasQuery,
+        run: () => send(PageMapMessage.ClearedSearch()),
+      },
+      {
+        id: "map.close",
+        keys: ["Escape"],
+        title: "close Page Map",
+        when: () => !hasQuery(),
+        run: () => send(PageMapMessage.PressedClose()),
+      },
+    ],
+  };
+};
 
 // Each step of the walk lands on the row it names (`walk`), and the panel says where it
 // stands among the rows the search shows (`stops`) for as long as the walk stands, as
@@ -561,6 +595,7 @@ export const PageMap = Html.component({
     Searched: ($, { query }) => $.evolve({ query }),
     ClearedSearch: ($) =>
       $.evolve({ query: "" }).run(HtmlCommand.focus(SearchRef, noop)),
+    FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
     SteppedIntoRows: ($) => {
       const key = stopsOf($.props.groups, needle($.model.query))[0]?.key;
       return key === undefined
@@ -573,6 +608,8 @@ export const PageMap = Html.component({
       const stops = stopsOf($.props.groups, needle($.model.query)).map(
         ({ key }) => key,
       );
+      if (binding === "ArrowUp" && from !== null && from === stops[0])
+        return $.run(HtmlCommand.focus(SearchRef, noop));
       const key = walkTarget(stops, from, binding);
       return key === undefined
         ? $.model

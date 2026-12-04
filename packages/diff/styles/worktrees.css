@@ -252,7 +252,7 @@ lf-worktree dd {
   color: var(--lf-ink);
 }
 
-@container (max-width: 38rem) {
+@container (width <= 38rem) {
   lf-worktree,
   .lf-worktree-disclosure {
     display: block;

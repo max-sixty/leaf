@@ -219,9 +219,9 @@ def gesture_answers(
     return said
 
 
-def anchors_with_agent(threads: dict) -> list[tuple[dict, str]]:
+def anchors_with_agent(threads: dict) -> list[dict]:
     """The anchors of threads holding a turn the agent has not answered
-    (`events.owed_turns`), each paired with that newest owed turn's update id.
+    (`events.owed_turns`).
 
     An open obligation such a thread is about is the agent's turn rather than the user's:
     the user has said something about it and waits on the answer, so it leaves
@@ -237,11 +237,9 @@ def anchors_with_agent(threads: dict) -> list[tuple[dict, str]]:
     Which kind of thread does not enter into it: a seat's, a quote on the obligation's
     words, a design note, or one the agent opened that the user has answered."""
     return [
-        (anchor, f"update:{turns[-1]['id']}")
+        anchor
         for thread in threads.values()
-        if (turns := owed_turns(thread))
-        and (anchor := thread["anchor"])
-        and anchor.get("section")
+        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
     ]
 
 
@@ -338,42 +336,27 @@ def waiting_about(
     return about
 
 
-def _add_gate(record: dict, gate: str) -> None:
-    """Record an open gater (`update:<id>` or to-do id) on an open widget obligation
-    and hand its turn to the agent."""
-    if not is_open(record) or record["next_actor"] is None:
-        return
-    if gate not in record["gated_by"]:
-        record["gated_by"].append(gate)
-    if record["next_actor"] == "user":
-        record["next_actor"] = "agent"
-
-
-def discussed(
-    records: list[dict], anchors: list[tuple[dict, str]], within: dict
-) -> None:
-    """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent,
-    recording each thread's owed update id in `gated_by`."""
+def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
+    """Hand each open obligation discussed by `anchors` (`discussed_by`) to the agent."""
     about = discussed_by(records, within)
-    for anchor, gate in anchors:
+    for anchor in anchors:
         for record in about(anchor):
-            _add_gate(record, gate)
+            if record["next_actor"] == "user":
+                record["next_actor"] = "agent"
 
 
 def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
-    """Hand each open widget obligation explicitly named in an open to-do's `gates`
-    to the agent, recording each gating to-do id in `gated_by`."""
-    gaters: dict[str, list[str]] = {}
-    for todo in owed_todos:
-        for target in todo.get("gates") or ():
-            gaters.setdefault(target, []).append(todo["id"])
-    if not gaters:
+    """Hand each open widget obligation named in an open to-do's `gates` to the agent."""
+    gated = {target for todo in owed_todos for target in (todo.get("gates") or ())}
+    if not gated:
         return
     for record in records:
-        if record["source"]["kind"] != "widget":
-            continue
-        for todo_id in gaters.get(record["id"], ()):
-            _add_gate(record, todo_id)
+        if (
+            record["source"]["kind"] == "widget"
+            and record["id"] in gated
+            and record["next_actor"] == "user"
+        ):
+            record["next_actor"] = "agent"
 
 
 class _ObligationReducer:
@@ -494,7 +477,6 @@ class _ObligationReducer:
                     if has_content
                     else None,
                     "end": None,
-                    "gated_by": [],
                     **stands,
                 }
             )
@@ -514,19 +496,16 @@ def page_obligation_readings(
     settled_away: set[str] | None = None,
     revision: int | None = None,
     events: list | None = None,
-    owed_todos: Sequence[dict],
-) -> dict:
-    """Obligations in one document basis; a discussion or explicit to-do gate changes
-    attention, not answer: an obligation a thread with the agent is about
-    (`anchors_with_agent`), or that an open to-do names in `gates` (`apply_todo_gates`),
-    is the agent's with those gater ids in `gated_by`."""
+) -> list[dict]:
+    """Obligations in one document basis; a discussion changes attention, not answer:
+    an obligation a thread with the agent is about (`anchors_with_agent`) is the
+    agent's."""
     reducer = _ObligationReducer(
         sources, projection, byid, spk, registry, dropped, revision, events
     )
     records = reducer.inventory(settled_away or set())
     discussed(records, anchors_with_agent(threads), within)
-    apply_todo_gates(records, owed_todos)
-    return collection(records)
+    return records
 
 
 def thread_obligation_readings(
@@ -535,14 +514,12 @@ def thread_obligation_readings(
     threads: dict,
     *,
     reading: ThreadMarkupReading,
-    owed_todos: Sequence[dict],
-) -> dict:
+) -> list[dict]:
     """Message and thread widget obligations retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
-    that asks, or an open to-do naming the widget in `gates`, hands the obligation to
-    the agent until the agent answers that turn or closes the to-do, as on a page
-    obligation (`anchors_with_agent`, `apply_todo_gates`). That turn instead answers a
-    message obligation, whether it says words or an emoji."""
+    that asks hands the obligation to the agent until the agent answers that turn,
+    as a thread anchored on a page obligation does (`anchors_with_agent`). That turn
+    instead answers a message obligation, whether it says words or an emoji."""
     reducer = _ObligationReducer(
         obligation_sources(reading.structure, registry),
         reading.projection,
@@ -613,9 +590,8 @@ def thread_obligation_readings(
         # agent owes after it, such as one a user's edit up the thread opens, leaves it
         # theirs.
         elif not in_words and turn is not None and turn["seq"] > asked:
-            _add_gate(record, f"update:{turn['id']}")
-    apply_todo_gates(records, owed_todos)
-    return collection(records)
+            record["next_actor"] = "agent"
+    return records
 
 
 class ThreadAnswers:

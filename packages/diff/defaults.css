@@ -261,7 +261,7 @@ lf-call-diff {
   }
 }
 
-@container (max-width: 34rem) {
+@container (width <= 34rem) {
   .lf-call-tools {
     align-items: flex-start;
     flex-direction: column;

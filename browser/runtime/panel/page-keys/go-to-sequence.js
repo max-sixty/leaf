@@ -839,7 +839,6 @@ export function createGoToSequence({
       layer: goToHintLayer,
       read: visibleCandidates,
       kept: (candidate) => !targetFilter || targetFilter.matches(candidate),
-      prefix: () => [...sequencePrefix(), ...(targetFilter ? [targetFilter.key] : [])],
       identity: (candidate) => candidate.member,
       layout: (candidates) =>
         candidates.map((candidate) => ({
@@ -857,7 +856,7 @@ export function createGoToSequence({
         setGoToSequence(false);
         candidate.go();
       },
-      onMiss: bounceMiss,
+      onMiss: (key) => bounceMiss([...sequenceKeys(), key]),
       words: {
         describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
         all: "All go-to hints.",
@@ -1019,10 +1018,7 @@ export function createGoToSequence({
         // page key a target wears is answered as its code, spelled as its chip spells it,
         // and a hidden one reports the miss too.
         keys: () => [
-          ...new Set([
-            ...(atGoToTargets() ? GO_TO_HINT_KEYS : HINT_KEYS),
-            ...pageCodes,
-          ]),
+          ...new Set([...(hints.prefix() ? HINT_KEYS : GO_TO_HINT_KEYS), ...pageCodes]),
         ],
         label: "letters",
         sequenceSteps: () => [
@@ -1155,36 +1151,21 @@ export function createGoToSequence({
 
   const goToSequenceActive = () => goToActive;
 
-  // Whether `binding` could become a `pageCode` once the map is read, so `onGoToMiss`
-  // pays for a synchronous viewport scan only on fast page-keyed presses (`g /`, `g .`,
-  // `g 1`) rather than on every root miss (`g i`, `g Z`).
-  const mayWearPageKey = (binding        ) =>
-    Boolean(
-      pageKeys &&
-      wearable(binding) &&
-      ([...pageKeys.controls.values()].some((keys) => keys.includes(binding)) ||
-        [...pageKeys.commands.values()].some((keys) => keys.includes(binding))),
-    );
-
   function bounceMiss(steps                   ) {
     setGoToSequence(false);
     hints.reportMiss(steps);
   }
 
-  // Any unavailable or unbound Go-to character press — at the root, inside a filter, or
-  // mid-prefix — bounces out of Go-to without firing an unrelated page command and
-  // briefly names the attempted shortcut in the panel using standard keycaps. Reading the
-  // map on a potentially worn page key lets a fast press (`g /`, `g .`, `g 1`) typed
-  // before `armingDrawn` still land.
-  function onGoToMiss(binding        )          {
-    if (!pageCodes.includes(binding) && mayWearPageKey(binding)) hints.ready();
+  // Reading the map before checking `pageCodes` lets a fast page-keyed press (`g /`,
+  // `g .`, `g 1`) typed before `armingDrawn` still land.
+  function onGoToMiss(binding        ) {
+    hints.ready();
     const key = spell(binding);
     if (pageCodes.includes(binding)) {
       hints.type(key);
-      return true;
+      return;
     }
     bounceMiss([...sequenceKeys(), key]);
-    return true;
   }
 
   pageScope("go to", GO_TO_SCOPE);

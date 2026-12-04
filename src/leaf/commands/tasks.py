@@ -19,7 +19,7 @@ from leaf.log.event_log import new_event_id
 from leaf.records.event_contracts import append_admitted, append_all_admitted
 from leaf.records.plans import skipped_levels
 from leaf.records.revisioning import activate_source
-from leaf.records.todos import PAGE_SUBJECT, normalize_gates
+from leaf.records.todos import PAGE_SUBJECT
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_element, page_subject
 from leaf.source.passages import fitted
@@ -39,14 +39,14 @@ def cmd_create(
     """Create a to-do titled `title` on what `subject` names: a page widget, thread,
     any other element of the page by its id, or `page` for the page as a whole, in
     durable state `state` (default `waiting`, or `on_hold` when `waiting_on` is
-    given); the record. `gates`, when non-empty, names widget obligations (bare widget
-    id or `widget:<id>`) gated off On Me until this to-do ends. A thread attachment
+    given); the record. `gates`, when non-empty, names widget obligations (`widget:<id>`)
+    gated off On Me until this to-do ends. A thread attachment
     supplies discussion context without making a reply complete the task. A long title
     or wait is fitted (`thread.agent_title`, `passages.fitted`)."""
     effective_state = (
         state if state is not None else ("on_hold" if waiting_on is not None else None)
     )
-    gated_ids = normalize_gates(gates)
+    gated_ids = list(gates) if gates else None
     with PageTransaction(page_dir) as page:
         activate_source(page_dir, transaction=page)
         named = (
@@ -134,7 +134,7 @@ def cmd_status(
     - `done` / `failed` / `dropped`: end an open to-do (`todo_status`), with optional
       `text` as `detail`.
     """
-    gated_ids = normalize_gates(gates)
+    gated_ids = list(gates) if gates else None
     if gated_ids is not None and status not in {"active", "later", "on-hold"}:
         raise ValueError(f"status {status!r} does not take gates")
     with PageTransaction(page_dir) as page:

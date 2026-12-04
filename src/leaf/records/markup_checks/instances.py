@@ -55,7 +55,9 @@ _NATIVE_COMMANDS = frozenset(
     }
 )
 
-_GLOBAL_ATTRIBUTE = re.compile(r"class|style|title|lang|dir|aria-[a-z]+|data-(?!lf-).+")
+_GLOBAL_ATTRIBUTE = re.compile(
+    r"class|style|title|lang|dir|autofocus|aria-[a-z]+|data-(?!lf-).+"
+)
 
 
 def message_settlement_advice(parser, registry: dict) -> list[Finding]:

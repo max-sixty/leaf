@@ -64,6 +64,8 @@ import { claimsEsc, keys } from "../dom/keyboard/scopes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {
   type AtomRead,
   createStateAtom,
@@ -149,6 +151,9 @@ function reactionChip(
   chip.setAttribute("aria-pressed", "false");
   chip.dataset.lfEmoji = emoji;
   responseAction(chip, { glyph: emoji, label: emoji, collapse: true });
+  chip.addEventListener("click", () => {
+    if (savedReadingSettled(readAtom) && reactionAvailable(readAtom)) pressed(emoji);
+  });
   keys(chip, "On a reaction", [
     {
       // Each chip's scope is its own, so one stable id names its press on every chip.
@@ -158,7 +163,6 @@ function reactionChip(
       keys: [],
       control: chip,
       title: `toggle ${emoji} reaction`,
-      run: () => pressed(emoji),
     },
   ]);
   return chip;
@@ -237,6 +241,9 @@ export function createReactionController({
     };
   }
 
+  const reactionBarLiveAtom = Atom.make(
+    (get) => savedReadingSettled(get) && reactionAvailable(get),
+  );
   function buildReactBar(commands: ReactionCommands) {
     pageCommands = commands;
     const palette = el("span", "lf-react-palette");
@@ -244,6 +251,14 @@ export function createReactionController({
     palette.setAttribute("aria-label", "Reactions for this selection or element");
     for (const choice of emojiChoices(reactionEmoji(), []))
       palette.append(reactionChip(choice, (emoji) => reactHere(emoji, commands)));
+    documentRuntime.registry.subscribe(
+      reactionBarLiveAtom,
+      (available) => {
+        const disabled = available ? null : "true";
+        for (const chip of palette.children) keeps(chip, "aria-disabled", disabled);
+      },
+      { immediate: true },
+    );
     fabOptions.append(palette);
     syncResponseOptions();
   }

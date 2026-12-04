@@ -2,12 +2,9 @@
 
    A control the keyboard reaches names its shortcut from the row, never from a sentence
    written beside it: `control` is where a row, or one route of it, says which control it
-   duplicates. A key that presses a control another command owns, as `r` presses a
-   thread's Resolve, names the control with no `run` of its own: its press is the
-   control's activation (bindings.js, `commandRun`), so the button keeps one command and
-   the key is one more way to press it. A row that both names a button and runs a result
-   claims the button's activation, and two such claims on one button are refused
-   (scopes.js, `chosenCommand`).
+   duplicates. A key that presses a control names the control with no `run` of its own:
+   its press is the control's native activation (`bindings.js`, `commandRun`), while the
+   button's own view or owner handles clicks and disabled/`aria-disabled` state.
 
    A control says the keys that reach it from where the user is now, and no others: the
    bindings the dispatcher would answer here (dispatch.js, `availableCommandRoutes`), each
@@ -61,7 +58,12 @@ import {
   titleOf,
   word,
 } from "./bindings.js";
-import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispatch.js";
+import {
+  activeCommandBinding,
+  availableCommandRoutes,
+  escapeOutcome,
+  pressRuns,
+} from "./dispatch.js";
 import { ELEMENTS, pageScopes } from "./register.js";
 import {
   projectControlShortcuts,
@@ -211,7 +213,13 @@ function readReaching(get          ) {
         add(controls, control, binding);
       }
     }
-  return { available, controls, commands, badges };
+  return {
+    available,
+    controls,
+    commands,
+    badges,
+    escapeWinner: escapeOutcome(get),
+  };
 }
 
 /** That reading as the document now stands, as a press reads it: a surface about to take
@@ -247,6 +255,7 @@ let lastPainting           = {
   controls: new Map(),
   commands: new Map(),
   badges: new Map(),
+  escapeWinner: null,
 };
 const painting = Atom.make((get) => {
   try {
@@ -258,6 +267,7 @@ const painting = Atom.make((get) => {
 }).pipe(
   Atom.withEquality(
     (a          , b          ) =>
+      a.escapeWinner === b.escapeWinner &&
       sameKeys(a.controls, b.controls, listed) &&
       sameKeys(a.commands, b.commands, listed) &&
       sameKeys(a.badges, b.badges, listed) &&
@@ -286,18 +296,34 @@ export const controlKeys = (reaching          , control         )             =>
 // a control's reflection reads them here rather than asking the dispatcher, which may
 // be reading the register as it reflects.
 let shortcuts = new Map                 ();
-projectControlShortcuts((control) => shortcuts.get(control) ?? "");
+let escapeFocused                 = null;
+let escapeWinner                             = null;
+projectControlShortcuts(
+  (control) => shortcuts.get(control) ?? "",
+  (element, row) =>
+    element !== escapeFocused || escapeWinner === null || escapeWinner === row,
+);
 
 export function paintCoreControls(reading          ) {
   const was = shortcuts;
+  const prevFocused = escapeFocused;
+  const prevWinner = escapeWinner;
+  escapeFocused = focused(readAtom);
+  escapeWinner = reading.escapeWinner;
   shortcuts = new Map(
     [...reading.controls].map(([control, keys]) => [
       control,
       [...new Set(keys.flatMap(ariaBindings))].join(" "),
     ]),
   );
+  const changed = new Set         ();
   for (const control of new Set([...was.keys(), ...shortcuts.keys()]))
-    if (was.get(control) !== shortcuts.get(control)) reflectElementShortcuts(control);
+    if (was.get(control) !== shortcuts.get(control)) changed.add(control);
+  if (prevWinner !== escapeWinner || prevFocused !== escapeFocused) {
+    if (prevFocused?.isConnected) changed.add(prevFocused);
+    if (escapeFocused?.isConnected) changed.add(escapeFocused);
+  }
+  for (const control of changed) reflectElementShortcuts(control);
 }
 
 /** What a listener hears of the keys that would run `rows` if pressed now, each resolved

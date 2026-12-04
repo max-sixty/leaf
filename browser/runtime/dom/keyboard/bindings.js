@@ -37,9 +37,10 @@
      including on an exact editor scope. A route declares its own aliases when one row
      owns several results. No caller allocates or renumbers another widget's bindings.
    - `control` is the visible element activating the command (gating availability when
-     disconnected or disabled, and delegating clicks). `target` is a visible element the
-     command acts on or enters without gating availability when absent or claiming click
-     activation (such as `comment.create`'s current reply box); a row or route declares
+     disconnected or disabled, and receiving native clicks when the row declares no
+     `run`/`runKey`). `target` is a visible element the
+     command acts on or enters without gating availability when absent or clicking it
+     (such as `comment.create`'s current reply box); a row or route declares
      at most one of `control` and `target`, and `target` requires `run` or `runKey`.
      `decision: true` marks a
      command that starts, advances, answers, or revises an obligation; the role does not assign
@@ -50,24 +51,16 @@
      the widget's seat, null requests a corner badge, absence or a cell returning
      undefined requests none. A route
      inherits its row's seat only when its own field is undefined.
-   - `when` says whether the capability exists. An owned native button derives its
-     disabled state from this reading; a route may declare its own `when` for a sibling
-     control. Associated controls retain platform and ARIA constraints; owned buttons
-     retain their fieldset constraint and expose availability as ARIA output. When a destination surface is available
+   - `when` says whether the capability exists; a route may declare its own `when` for a
+     sibling control. A button's view or owner handles its clicks and disabled/`aria-disabled`
+     state (which Leaf reads alongside `when`), while margin contribution buttons project
+     availability through `controlAvailabilityOutput`. When a destination surface is available
      independently of its members, its row stays live and opens the surface even when the
      collection is empty. Member-dependent rows use the collection as their capability.
    - `at`, expressed by the current `userIn` predicate, says whether this press can act
      at the user's current position.
    - `run` performs one result. A run-less row names a press it does not make: the
      platform's own on a link, or one another scope's row already runs.
-   - `lands(from)` says where the user stands once the register has run the row for a
-     key, a reference pick or a click on its `control` (a margin entry's activation
-     keeps its own focus handling): `from` is the element the press came from (where
-     the user was for a key or a pick, the button for a click), and an element it
-     returns is put under the user as a move (`focusDestination(to, "move")`); null leaves them where
-     they are. It is called synchronously after the run, so it reads the state the
-     run left. A row that carries the user somewhere declares it rather than moving
-     focus in its own `run`.
    - `keep` is the step a close request, such as Android's back gesture, takes in
      place of `run`, on a row whose `run` throws away words the user wrote and hasn't
      sent, such as an editor's Discard: it closes the same way without losing them,
@@ -452,9 +445,9 @@ const controlOutputs
 
 
   = new WeakMap();
-// The owners painting `control`'s availability here: a wired button's command, and a
-// contribution that owns a command, which registers only then
-// (features/contribution-controls.js, `contributionOwnsCommand`).
+// The owners painting `control`'s availability here: a contribution that owns a
+// command, which registers only then (features/contribution-controls.js,
+// `contributionOwnsCommand`).
 export const availabilityOwners = (control         ) => [
   ...(controlOutputs.get(control)?.keys() ?? []),
 ];
@@ -479,12 +472,19 @@ function disabledByFieldset(control         ) {
   }
   return false;
 }
+const isNativeFormControl = (control         ) =>
+  control instanceof HTMLButtonElement ||
+  control instanceof HTMLInputElement ||
+  control instanceof HTMLSelectElement ||
+  control instanceof HTMLTextAreaElement ||
+  control instanceof HTMLFieldSetElement;
 function controlAvailable(control                            ) {
   if (!control?.isConnected) return false;
   const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
-    : control.matches(":disabled");
+    : control.matches(":disabled") ||
+      (isNativeFormControl(control) && disabledByFieldset(control));
   const ariaDisabled =
     !outputs.some((fields) => fields.ariaDisabled) &&
     control.getAttribute("aria-disabled") === "true";
@@ -874,8 +874,6 @@ export function checked                              (
       throw new TypeError(`leaf: ${row.id} cannot declare both control and target`);
     if (row.target !== undefined && !row.run && !row.runKey)
       throw new TypeError(`leaf: ${row.id} names a target without run or runKey`);
-    if (row.lands !== undefined && typeof row.lands !== "function")
-      throw new TypeError(`leaf: ${row.id} lands must be a function`);
     if (row.native && !row.run && !row.runKey)
       throw new Error(
         `leaf: row ${i} of ${where} leaves the native press to the platform but runs no result`,

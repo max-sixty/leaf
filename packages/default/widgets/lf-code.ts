@@ -181,7 +181,7 @@ const Props = Schema.Struct({
     (value): value is () => string => typeof value === "function",
   ),
   kept: widgetProps.kept,
-  authored: authoredProps.authored,
+  ...authoredProps,
 });
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),

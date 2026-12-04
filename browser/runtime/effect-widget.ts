@@ -32,7 +32,7 @@
 
    Trees of their own. A widget element no tree draws, as on a page without Leaf, in an
    agent's message, or one a script makes, connects with no seat among its children;
-   a microtask later it draws a tree of its own over them, from their source, and that
+   as it connects it draws a tree of its own over them, and that
    tree closes a microtask after the element leaves the document, unless it has come
    back. A move keeps it (`connectedMoveCallback`).
 
@@ -1279,7 +1279,7 @@ export function authoredChildren(element: Element): Node[] {
   if (!seat?.places) return own;
   // The children the seat draws where the author wrote them stand among the element's
   // own, in order; the rest stand where the view placed them.
-  const children = seat.source().children;
+  const children = seat.source.children;
   const placing = leftOf.get(element) ?? NONE_PLACED;
   const keys = new Set(placing.keys);
   const placed = placedChildren(element);
@@ -1339,7 +1339,7 @@ type SeatLink = {
   // Whether the component draws the author's children itself.
   readonly places: boolean;
   // The source the tree draws the element from now.
-  readonly source: () => SourceElement;
+  source: SourceElement;
   // `state` or a property moved.
   readonly changed: () => void;
   // Read the inputs again.
@@ -1408,7 +1408,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     if (name in HTMLElement.prototype || (DECLARED as readonly string[]).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
   // Whether the component draws the author's children itself (`authoredProps`).
-  const places = definition.props?.fields?.authored !== undefined;
+  const places = definition.props?.fields?.authored === authoredProps.authored;
   const keptNames = named.flatMap(([name, { kept }]) => (kept ? [name] : []));
   const child = component as unknown as (
     h: unknown,
@@ -1442,8 +1442,12 @@ export function defineWidget<Props extends object, Model, Msg>(
     message: SeatMessage,
     events: SeatEvent,
   }).make({
+    // The seat begins as it is made, so the widget draws in the draw that makes it.
     init: ($) => ({
-      given: null,
+      given: ($.props.element as InstanceType<typeof Widget>).begin(
+        $.props.box as Element,
+        $.props.source as SourceElement,
+      ),
       kept: keptNames.length
         ? keptMembers($.props.element as Element, keptNames)
         : undefined,
@@ -1461,7 +1465,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         (_context, controls) =>
           ($.props.element as InstanceType<typeof Widget>).seated(
             $.props.box as Element,
-            () => $.props.source as SourceElement,
+            $.props.source as SourceElement,
             (given) => controls.emit(SeatMessage.Gave({ given })),
           ),
       ),
@@ -1472,7 +1476,12 @@ export function defineWidget<Props extends object, Model, Msg>(
         undefined,
         () => ({
           close: () => {},
-          start: () => seatOf.get($.props.element as Element)?.reread(),
+          start: () => {
+            const link = seatOf.get($.props.element as Element);
+            if (!link || link.source === $.props.source) return;
+            link.source = $.props.source as SourceElement;
+            link.reread();
+          },
         }),
       ),
     ],
@@ -1760,14 +1769,10 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#hosted = !this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
-      if (this.#tree || this.#drawn()) return;
-      // A tree draws its elements' seats with them, so an element that connects with
-      // none is one no tree draws.
-      queueMicrotask(() => {
-        if (!this.isConnected || this.#tree || this.#drawn()) return;
-        this.#tree = mountOwnTree(this, sourceElement(this));
-        drewOwnTree(this);
-      });
+      // A tree draws an element's seat among its children before it puts the element
+      // in, so an element that connects with none is one no tree draws.
+      if (this.#tree || this.#drawn() || !this.isConnected) return;
+      this.#tree = mountOwnTree(this);
     }
 
     // With `moveBefore()`, a move calls only this, so the seat stays.
@@ -1798,10 +1803,44 @@ export function defineWidget<Props extends object, Model, Msg>(
       return !this.#hosted || given.state !== undefined;
     }
 
-    // The sets a seat gives its component: the element's `state` and properties, and
-    // what its inputs read, given as they move, keeping the user's place across each
-    // draw they start. Gives the seat what stands once it starts, and ends with it.
-    seated(box: Element, source: () => SourceElement, give: (given: Given) => void) {
+    // What a seat beginning and the seat standing follow of the element, until it ends:
+    // what it was last given, where it gives the next, and whether a seat's
+    // subscription has claimed it.
+    #seat: {
+      given: Given;
+      give: ((given: Given) => void) | null;
+      claimed: boolean;
+      end: () => void;
+    } | null = null;
+
+    // What a seat beginning is given: the sets as they stand and the first reading of
+    // the inputs, so the widget draws in the draw that makes the seat. The seat's
+    // subscription claims what this begins (`seated`).
+    begin(box: Element, source: SourceElement): Given {
+      const seat = this.#seat;
+      if (seat && !seat.claimed) return seat.given;
+      return this.#begin(box, source).given;
+    }
+
+    // The sets the seat's subscription gives as they move, from the seat `begin`
+    // began, or a new one where a subscription that started over ended it, and the
+    // seat's end.
+    seated(box: Element, source: SourceElement, give: (given: Given) => void) {
+      const seat =
+        this.#seat && !this.#seat.claimed ? this.#seat : this.#begin(box, source);
+      seat.claimed = true;
+      return {
+        start: () => {
+          seat.give = give;
+          give(seat.given);
+        },
+        close: () => seat.end(),
+      };
+    }
+
+    // Links the element to a new seat and reads its inputs.
+    #begin(box: Element, source: SourceElement) {
+      this.#seat?.end();
       this.#failed = false;
       this.#reported = false;
       const keeper = keepAcross(this, {
@@ -1819,20 +1858,22 @@ export function defineWidget<Props extends object, Model, Msg>(
         properties: this.#properties,
         inputs: inputsRead,
       });
-      let given = current();
       // Gives the seat the sets as they stand where they differ from those it holds,
       // announcing the draw they start, once the publication that made them has made
       // all it makes (base/batched.js).
       const offer = () =>
         owe(this, "props", () => {
+          const seat = this.#seat;
+          if (!seat) return;
           const next = current();
-          if (sameFields(next, given)) return;
-          given = next;
+          if (sameFields(next, seat.given)) return;
+          seat.given = next;
           // A draw the seat starts is the widget's next attempt, so a failure its
           // drawing reported goes, and one this draw meets stands again (Failure,
           // above).
           if (!this.#failed && next.inputs?.ok) this.#mended();
-          give(next);
+          if (!seat.give) return;
+          seat.give(next);
           this.#redraws();
         });
 
@@ -1875,6 +1916,8 @@ export function defineWidget<Props extends object, Model, Msg>(
           inputsRead = result;
           offer();
         };
+        // A subscription builds the atom before it listens, so its listener hears only
+        // the readings after the first.
         const unsubscribe = registry.subscribe(inputsAtom, read);
         unwatch = () => {
           ended = true;
@@ -1884,11 +1927,13 @@ export function defineWidget<Props extends object, Model, Msg>(
         const first = registry.get(inputsAtom);
         if (first.ok) inputsRead = first;
         else failSoft(this, first.error);
-        given = current();
       }
-      return {
-        start: () => give(given),
-        close: () => {
+      const seat = {
+        given: current(),
+        give: null as ((given: Given) => void) | null,
+        claimed: false,
+        end: () => {
+          if (this.#seat === seat) this.#seat = null;
           if (seatOf.get(this) === link) seatOf.delete(this);
           unwatch();
           keeper.cancel();
@@ -1903,6 +1948,8 @@ export function defineWidget<Props extends object, Model, Msg>(
           this.#emit = undefined;
         },
       };
+      this.#seat = seat;
+      return seat;
     }
 
     // `MemberSets` standing, or gone.
@@ -1995,7 +2042,6 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
   };
   Object.assign(Widget, statics);
-  customElements.define(tag, Widget);
 
   // A tree of the element's own, drawing its seat as the element's children in place of
   // what it held.
@@ -2010,14 +2056,50 @@ export function defineWidget<Props extends object, Model, Msg>(
     view: (h) =>
       Seat(h as never, { key: "own", props: { source: h.props.source } }) as never,
   });
-  const mountOwnTree = (element: HTMLElement, source: SourceElement) => {
+  // A tree of the element's own. A widget whose view draws none of the author's
+  // children leaves them where they stand, whoever drew them, as another widget's view
+  // draws the members of a tab strip it holds, and seats itself in a box put before
+  // them. One whose view places them draws them from their source, in place of what the
+  // element held, so the readings bound to those nodes are bound again
+  // (`drewOwnTree`).
+  const mountOwnTree = (element: InstanceType<typeof Widget>) => {
     const scope = Scope.makeUnsafe();
-    element.replaceChildren();
-    Effect.runSync(
-      mountRoot(OwnTree as never, { source }, element, {
-        key: `${tag}:${++trees}`,
-      }).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
-    );
-    return { close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
+    const source = sourceElement(element);
+    let box: HTMLElement | null = null;
+    if (places) {
+      element.replaceChildren();
+      Effect.runSync(
+        mountRoot(OwnTree as never, { source }, element, {
+          key: `${tag}:${++trees}`,
+        }).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
+      );
+      drewOwnTree(element);
+    } else {
+      const own = (box = document.createElement("div"));
+      own.setAttribute("data-lf-gen", "1");
+      own.setAttribute("data-lf-seat", "");
+      own.style.display = "contents";
+      own.style.setProperty("--lf-full-height", "inherit");
+      element.prepend(own);
+      drawsInto(own, element);
+      elementOf.set(own, element);
+      boxes.add(own);
+      Effect.runSync(
+        mountRoot(
+          SeatedWidget as never,
+          { element, box: own, source, placed: NONE_PLACED },
+          own,
+          { key: `${tag}:${++trees}` },
+        ).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
+      );
+    }
+    return {
+      close: () => {
+        void Effect.runFork(Scope.close(scope, Exit.void));
+        box?.remove();
+      },
+    };
   };
+  // Defined last: an element already in the document draws as the tag is defined.
+  customElements.define(tag, Widget);
 }

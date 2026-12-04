@@ -3548,16 +3548,16 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
         control: ActiveBtn,
       },
       {
-        id: "swap.fn-routes",
-        title: "Fn routes",
+        id: "swap.routes",
+        title: "Array routes",
         keys: ["y"],
-        routes: (get) => [
+        routes: [
           {
-            id: "swap.fn-route",
-            title: "Fn route",
+            id: "swap.route",
+            title: "Array route",
             binding: "y",
             control: ActiveBtn,
-            when: get(routeLive.atom),
+            when: (get) => get(routeLive.atom),
           },
         ],
       },
@@ -3719,81 +3719,48 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     btnA.focus();
     await nextPaint();
 
-    // Function-valued routes normalize boolean `when` and `Html.Ref` targets.
+    // Array routes normalize predicate `when` and `Html.Ref` targets.
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
     routeLive.set(true);
     await settled();
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), true);
     assert.deepEqual(clicked, ["a", "b", "b"]);
 
-    // Static route schema rejects `run` handlers (dispatch reads handlers on the row).
+    // Route schema rejects `run` handlers (dispatch reads handlers on the row).
     const prior = el.lfCommands;
     badRoute.set(true);
     await settled();
     assert.equal(el.lfCommands, prior);
     assert.equal(errors.length > 0, true);
 
-    // Function-valued routes also reject `run` and retire old watched selectors as
-    // their returned targets change.
+    // Non-array (function-valued) routes are rejected by bindDrawnScope.
     const { bindDrawnScope, drawnControls } =
       await import("/runtime/base/command-declaration.js");
     const host = document.createElement("div");
-    for (let i = 1; i <= 5; i++) {
-      const b = document.createElement("button");
-      b.className = `s${i}`;
-      host.append(b);
-    }
-    document.body.append(host);
-    let activeIdx = 1;
-    let returnBadRun = false;
     let tracked = null;
-    const makeControls = () => (tracked ??= drawnControls(host));
     try {
-      const bound = bindDrawnScope(
-        {
-          title: "Dynamic routes",
-          rows: [
+      assert.throws(
+        () =>
+          bindDrawnScope(
             {
-              id: "probe.dyn",
-              title: "Dynamic",
-              keys: ["d"],
-              routes: () =>
-                returnBadRun
-                  ? [{ id: "probe.dyn.bad", title: "Bad", run: () => {} }]
-                  : [
-                      {
-                        id: `probe.dyn.${activeIdx}`,
-                        title: "Step",
-                        control: `.s${activeIdx}`,
-                      },
-                    ],
+              title: "Bad dynamic routes",
+              rows: [
+                {
+                  id: "probe.dyn",
+                  title: "Dynamic",
+                  keys: ["d"],
+                  routes: /** @type {any} */ (() => []),
+                },
+              ],
             },
-          ],
-        },
-        host,
-        makeControls,
-        () => {},
+            host,
+            () => (tracked ??= drawnControls(host)),
+            () => {},
+          ),
+        /routes must be an array/,
       );
-      const routesFn = /** @type {(get: any) => any[]} */ (bound.rows[0].routes);
-      for (let i = 1; i <= 5; i++) {
-        activeIdx = i;
-        const list = routesFn((atom) => atom);
-        list[0].control(() => 0);
-      }
-      const queried = [];
-      const origQuery = host.querySelector.bind(host);
-      host.querySelector = (sel) => {
-        queried.push(sel);
-        return origQuery(sel);
-      };
-      host.setAttribute("aria-label", "changed");
-      await settled();
-      assert.deepEqual(queried, [".s5"]);
-      returnBadRun = true;
-      assert.throws(() => routesFn((atom) => atom), /run or runKey/);
     } finally {
       tracked?.stop();
-      host.remove();
     }
 
     // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape

@@ -127,40 +127,21 @@ export function sameDrawn(a         , b         )          {
   );
 }
 
-/** Mount-arg equivalence for drawn scopes: matches `sameDrawn`, except a scope holding an
- *  `Html.Ref` or function-valued `routes` always wakes the Mount on re-render so swapped
- *  refs between existing DOM nodes re-resolve without re-declaring the scope. */
-export function sameDrawnArgs(a         , b         )          {
-  if (isElementRef(a) || isElementRef(b)) return false;
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
-    return Object.is(a, b);
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameDrawnArgs(item, b[index]))
-    );
-  }
-  if (!isPlainObject(a) || !isPlainObject(b)) return Object.is(a, b);
-  const x = a                           ;
-  const y = b                           ;
-  const keys = Object.keys(x);
-  return (
-    keys.length === Object.keys(y).length &&
-    keys.every(
-      (key) =>
-        Object.hasOwn(y, key) &&
-        !(key === "routes" && typeof x[key] === "function") &&
-        sameDrawnArgs(x[key], y[key]),
-    )
-  );
+// Whether `value` contains an Effect UI `Html.Ref` whose DOM element may move on a
+// re-render without changing the declared scope data.
+function holdsElementRef(value         )          {
+  if (isElementRef(value)) return true;
+  if (value === null || typeof value !== "object") return false;
+  if (Array.isArray(value)) return value.some(holdsElementRef);
+  if (!isPlainObject(value)) return false;
+  return Object.values(value).some(holdsElementRef);
 }
 
-
-
-
-
+/** Mount-arg equivalence for drawn scopes: equal by `sameDrawn`, except a scope holding
+ *  an `Html.Ref` always wakes the Mount on re-render so swapped refs between existing DOM
+ *  nodes re-resolve without re-declaring the scope. */
+export const sameDrawnKeys = (a         , b         )          =>
+  !holdsElementRef(a) && !holdsElementRef(b) && sameDrawn(a, b);
 
 
 
@@ -211,9 +192,6 @@ export const drawnControls = (
 
 
    ();
-  const staticSelectors = new Set        ();
-  const staticRefs = new Set        ();
-  const slots = new Map                                                       ();
   const drawn = createStateAtom(0);
   const notifyMoved = () => {
     drawn.set(drawn.peek() + 1);
@@ -275,72 +253,28 @@ export const drawnControls = (
   };
   const changed = new MutationObserver(refresh);
   changed.observe(node, { childList: true, subtree: true, attributes: true });
-  const selectorUsed = (selector        ) => {
-    if (staticSelectors.has(selector)) return true;
-    for (const held of slots.values()) if (held.selectors.has(selector)) return true;
-    return false;
-  };
-  const refUsed = (key        ) => {
-    if (staticRefs.has(key)) return true;
-    for (const held of slots.values()) if (held.refs.has(key)) return true;
-    return false;
-  };
-  const readSelector = (selector        ) => (get          ) => {
-    get(drawn.atom);
-    const found = named.get(selector);
-    if (found?.isConnected && found.matches(selector) && node.contains(found))
-      return found;
-    const next = queryFirst(selector);
-    named.set(selector, next);
-    return next;
-  };
-  const readRef = (target                       ) => (get          ) => {
-    get(drawn.atom);
-    return lookupRef(target);
-  };
   return {
-    at: (selector        ) => {
-      staticSelectors.add(selector);
-      return readSelector(selector);
+    at: (selector        ) => (get          ) => {
+      get(drawn.atom);
+      const found = named.get(selector);
+      if (found?.isConnected && found.matches(selector) && node.contains(found))
+        return found;
+      const next = queryFirst(selector);
+      named.set(selector, next);
+      return next;
     },
     ref: (target                       ) => {
-      staticRefs.add(target.key);
       if (refs) lookupRef(target);
-      return readRef(target);
-    },
-    scoped:    (slot        , run                                    )    => {
-      const prev = slots.get(slot);
-      const next = { selectors: new Set        (), refs: new Set        () };
-      const handle                      = {
-        at: (selector) => {
-          next.selectors.add(selector);
-          return readSelector(selector);
-        },
-        ref: (target) => {
-          next.refs.add(target.key);
-          if (refs) lookupRef(target);
-          return readRef(target);
-        },
+      return (get          ) => {
+        get(drawn.atom);
+        return lookupRef(target);
       };
-      const result = run(handle);
-      slots.set(slot, next);
-      if (prev) {
-        for (const selector of prev.selectors)
-          if (!next.selectors.has(selector) && !selectorUsed(selector))
-            named.delete(selector);
-        for (const key of prev.refs)
-          if (!next.refs.has(key) && !refUsed(key)) refNodes.delete(key);
-      }
-      return result;
     },
     refreshRefs,
     stop: () => {
       changed.disconnect();
       named.clear();
       refNodes.clear();
-      staticSelectors.clear();
-      staticRefs.clear();
-      slots.clear();
       drawn.dispose();
     },
   };
@@ -352,7 +286,7 @@ const bindWhen = (when           )                                           =>
 const bindControlTarget = (
   target                    ,
   node         ,
-  controls                           ,
+  controls                                        ,
 )                                   => {
   if (typeof target === "string") {
     node.matches(target);
@@ -365,7 +299,7 @@ const bindControlTarget = (
 const bindBadgeTarget = (
   target                  ,
   node         ,
-  controls                           ,
+  controls                                        ,
 )                                               => {
   if (typeof target === "string") {
     node.matches(target);
@@ -375,19 +309,11 @@ const bindBadgeTarget = (
   return target;
 };
 
-const usesDynamicTarget = (route                 ) =>
-  typeof route.control === "string" ||
-  isElementRef(route.control) ||
-  typeof route.bindingBadge === "string" ||
-  isElementRef(route.bindingBadge);
-
 const bindRoute = (
   route                 ,
   node         ,
-  controls                           ,
-  validateRoute                           ,
+  controls                                        ,
 ) => {
-  validateRoute?.(route);
   if ("run" in route || "runKey" in route)
     throw new TypeError(
       `leaf: route ${route.id ?? "(unnamed)"} may not declare run or runKey`,
@@ -413,13 +339,12 @@ const bindRoute = (
 
 /** Bind a data-first drawn scope (`Contribute` or `DeclareKeys`) to `node`, translating
  *  boolean `when`, `message`, CSS selector strings, and `Html.Ref` targets on the scope,
- *  rows, and routes (both static arrays and `get => [...]` route cells). */
+ *  rows, and routes. */
 export function bindDrawnScope     (
   scope                      ,
   node         ,
   controls                                        ,
   send                        ,
-  validateRoute                           ,
 )
 
 
@@ -436,26 +361,10 @@ export function bindDrawnScope     (
         throw new TypeError(
           `leaf: ${row.id} names more than one of message, run and runKey`,
         );
+      if (routes !== undefined && !Array.isArray(routes))
+        throw new TypeError(`leaf: ${row.id} routes must be an array`);
       const boundRowWhen = bindWhen(when);
-      let boundRoutes          = routes;
-      if (Array.isArray(routes)) {
-        boundRoutes = routes.map((route) =>
-          bindRoute(route, node, controls, validateRoute),
-        );
-      } else if (typeof routes === "function") {
-        const slot = Symbol();
-        let tracked = false;
-        boundRoutes = (get          ) => {
-          const list = routes(get);
-          if (!tracked && !list.some(usesDynamicTarget)) {
-            return list.map((route) => bindRoute(route, node, controls, validateRoute));
-          }
-          tracked = true;
-          return controls().scoped(slot, (scoped) =>
-            list.map((route) => bindRoute(route, node, () => scoped, validateRoute)),
-          );
-        };
-      }
+      const boundRoutes = routes?.map((route) => bindRoute(route, node, controls));
       const bound                          = {
         ...row,
         ...(message !== undefined && { run: () => send(message) }),

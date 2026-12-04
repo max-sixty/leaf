@@ -44,7 +44,7 @@ import {
   bindDrawnScope,
   drawnControls,
   sameDrawn,
-  sameDrawnArgs,
+  sameDrawnKeys,
 
 
 
@@ -789,9 +789,18 @@ export function keys(
 export const DeclaredKeysSchema = strictRef(
   (value)                             => typeof value === "function",
 );
-const DrawnScopeSchema = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
-);
+
+
+
+
+
+const DeclareKeysArgsSchema = Schema.Struct({
+  declared: Schema.optional(DeclaredKeysSchema),
+  keys: Schema.optional(Schema.Any),
+}).annotate({
+  toEquivalence: () => (a                 , b                 ) =>
+    a.declared === b.declared && sameDrawnKeys(a.keys, b.keys),
+});
 
 /** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
  *  that does other work on its node stands its keys this way, since a node takes one
@@ -808,17 +817,12 @@ export function standKeys     (
   };
 }
 
-
-
-
-
-
 // A scope an Effect UI view declares: accepts either data-first `keys` (supporting
 // `message`, boolean `when`, CSS selectors, and `Html.Ref`) or a `declared` closure for
 // chrome surfaces that anchor the scope onto a separate element. Withdraws when removed.
 const DeclareKeysMount = Mount.makeStream(
   "DeclareKeys",
-  { args: { declared: Schema.optional(DeclaredKeysSchema), keys: DrawnScopeSchema } },
+  { args: DeclareKeysArgsSchema },
   (
     node             ,
     _args                 ,
@@ -887,16 +891,7 @@ const DeclareKeysMount = Mount.makeStream(
       }),
     ),
 );
-export const DeclareKeys = (             (
-  args
-
-                                                                   ,
-) =>
-  DeclareKeysMount(
-    args.keys && !sameDrawnArgs(args.keys, args.keys)
-      ? { keys: { ...args.keys } }
-      : args,
-  ))
+export const DeclareKeys = DeclareKeysMount
 
 
 

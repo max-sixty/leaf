@@ -492,7 +492,7 @@ import {
   drawnControls,
   isElementRef,
   sameDrawn,
-  sameDrawnArgs,
+  sameDrawnKeys,
 
 
 
@@ -511,10 +511,6 @@ import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
 import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
-
-
-
-
 
 
 
@@ -698,7 +694,7 @@ const DrawnRouteSchema = Schema.Struct({
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,
-  routes: Schema.optional(Schema.Union([Schema.Array(DrawnRouteSchema), FnSchema])),
+  routes: Schema.optional(Schema.Array(DrawnRouteSchema)),
   message: Schema.optional(Schema.Any),
   run: Schema.optional(FnSchema),
   runKey: Schema.optional(FnSchema),
@@ -712,9 +708,6 @@ const DrawnKeysSchema = Schema.Struct({
   claims: Schema.optional(FnSchema),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
-  onExcessProperty: "error",
-});
-const validateDrawnRoute = Schema.decodeUnknownSync(DrawnRouteSchema, {
   onExcessProperty: "error",
 });
 
@@ -742,16 +735,17 @@ const margined = new WeakSet         ();
 
 
 
-const DrawnKeysArg = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
-);
-const DrawnMarginArg = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawn }),
-);
+const ContributeArgsSchema = Schema.Struct({
+  keys: Schema.optional(Schema.Any),
+  margin: Schema.optional(Schema.Any),
+}).annotate({
+  toEquivalence: () => (a             , b             ) =>
+    sameDrawnKeys(a.keys, b.keys) && sameDrawn(a.margin, b.margin),
+});
 
 const ContributeMount = Mount.makeStream(
   "Contribute",
-  { args: { keys: DrawnKeysArg, margin: DrawnMarginArg } },
+  { args: ContributeArgsSchema },
   (
     node         ,
     args             ,
@@ -794,7 +788,6 @@ const ContributeMount = Mount.makeStream(
               node,
               controls,
               send,
-              validateDrawnRoute,
             )                                    ;
           } catch (error) {
             // Refused, the scope standing stays, and the next draw is read again.
@@ -923,15 +916,7 @@ const ContributeMount = Mount.makeStream(
  *  while they read the same, and a row holding a function made in the view states
  *  itself on every draw. A draw that leaves one out withdraws it, and both leave with
  *  the Mount. */
-export const Contribute = (     (args
-
-
- ) =>
-  ContributeMount(
-    args.keys && !sameDrawnArgs(args.keys, args.keys)
-      ? { ...args, keys: { ...args.keys } }
-      : args,
-  ))
+export const Contribute = ContributeMount
 
 
                                        ;

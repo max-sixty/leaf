@@ -44,7 +44,7 @@ import {
   bindDrawnScope,
   drawnControls,
   sameDrawn,
-  sameDrawnArgs,
+  sameDrawnKeys,
   type DrawnBadgeTarget,
   type DrawnControlTarget,
   type DrawnWhen,
@@ -756,7 +756,7 @@ export type DrawnCommandRow<Msg = never> = Omit<
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
-  routes?: Cell<readonly DrawnCommandRoute[]>;
+  routes?: readonly DrawnCommandRoute[];
 } & (
     | { message: Msg; run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
@@ -789,9 +789,18 @@ export type DeclaredKeys<Msg = never> = (
 export const DeclaredKeysSchema = strictRef(
   (value): value is DeclaredKeys<any> => typeof value === "function",
 );
-const DrawnScopeSchema = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
-);
+type DeclareKeysArgs = {
+  readonly declared?: DeclaredKeys<any> | undefined;
+  readonly keys?: DrawnScope<any> | undefined;
+};
+
+const DeclareKeysArgsSchema = Schema.Struct({
+  declared: Schema.optional(DeclaredKeysSchema),
+  keys: Schema.optional(Schema.Any),
+}).annotate({
+  toEquivalence: () => (a: DeclareKeysArgs, b: DeclareKeysArgs) =>
+    a.declared === b.declared && sameDrawnKeys(a.keys, b.keys),
+});
 
 /** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
  *  that does other work on its node stands its keys this way, since a node takes one
@@ -808,17 +817,12 @@ export function standKeys<Msg>(
   };
 }
 
-type DeclareKeysArgs = {
-  readonly declared?: DeclaredKeys<any> | undefined;
-  readonly keys?: DrawnScope<any> | undefined;
-};
-
 // A scope an Effect UI view declares: accepts either data-first `keys` (supporting
 // `message`, boolean `when`, CSS selectors, and `Html.Ref`) or a `declared` closure for
 // chrome surfaces that anchor the scope onto a separate element. Withdraws when removed.
 const DeclareKeysMount = Mount.makeStream(
   "DeclareKeys",
-  { args: { declared: Schema.optional(DeclaredKeysSchema), keys: DrawnScopeSchema } },
+  { args: DeclareKeysArgsSchema },
   (
     node: HTMLElement,
     _args: DeclareKeysArgs,
@@ -887,16 +891,7 @@ const DeclareKeysMount = Mount.makeStream(
       }),
     ),
 );
-export const DeclareKeys = (<Msg = never>(
-  args:
-    | { readonly declared: DeclaredKeys<Msg>; readonly keys?: never }
-    | { readonly keys: DrawnScope<Msg>; readonly declared?: never },
-) =>
-  DeclareKeysMount(
-    args.keys && !sameDrawnArgs(args.keys, args.keys)
-      ? { keys: { ...args.keys } }
-      : args,
-  )) as unknown as <Msg = never>(
+export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(
   args:
     | { readonly declared: DeclaredKeys<Msg>; readonly keys?: never }
     | { readonly keys: DrawnScope<Msg>; readonly declared?: never },

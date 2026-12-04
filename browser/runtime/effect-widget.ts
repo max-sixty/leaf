@@ -492,7 +492,7 @@ import {
   drawnControls,
   isElementRef,
   sameDrawn,
-  sameDrawnArgs,
+  sameDrawnKeys,
   type DrawnBadgeTarget,
   type DrawnControlTarget,
   type DrawnWhen,
@@ -512,11 +512,7 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
 import type { WidgetState } from "../types/domain.js";
-import type {
-  Cell,
-  ScopeOptions,
-  WidgetCommandFields,
-} from "./base/command-declaration.js";
+import type { ScopeOptions, WidgetCommandFields } from "./base/command-declaration.js";
 import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
 
 export {
@@ -646,7 +642,7 @@ export type DrawnRow<Msg> = Omit<
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
-  routes?: Cell<readonly DrawnRoute[]>;
+  routes?: readonly DrawnRoute[];
 } & (
     | { message: Msg; run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
@@ -698,7 +694,7 @@ const DrawnRouteSchema = Schema.Struct({
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,
-  routes: Schema.optional(Schema.Union([Schema.Array(DrawnRouteSchema), FnSchema])),
+  routes: Schema.optional(Schema.Array(DrawnRouteSchema)),
   message: Schema.optional(Schema.Any),
   run: Schema.optional(FnSchema),
   runKey: Schema.optional(FnSchema),
@@ -712,9 +708,6 @@ const DrawnKeysSchema = Schema.Struct({
   claims: Schema.optional(FnSchema),
 });
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
-  onExcessProperty: "error",
-});
-const validateDrawnRoute = Schema.decodeUnknownSync(DrawnRouteSchema, {
   onExcessProperty: "error",
 });
 
@@ -742,16 +735,17 @@ type Contributed = {
   keys?: DrawnKeys<unknown> | undefined;
   margin?: DrawnContribution<unknown> | undefined;
 };
-const DrawnKeysArg = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
-);
-const DrawnMarginArg = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawn }),
-);
+const ContributeArgsSchema = Schema.Struct({
+  keys: Schema.optional(Schema.Any),
+  margin: Schema.optional(Schema.Any),
+}).annotate({
+  toEquivalence: () => (a: Contributed, b: Contributed) =>
+    sameDrawnKeys(a.keys, b.keys) && sameDrawn(a.margin, b.margin),
+});
 
 const ContributeMount = Mount.makeStream(
   "Contribute",
-  { args: { keys: DrawnKeysArg, margin: DrawnMarginArg } },
+  { args: ContributeArgsSchema },
   (
     node: Element,
     args: Contributed,
@@ -794,7 +788,6 @@ const ContributeMount = Mount.makeStream(
               node,
               controls,
               send,
-              validateDrawnRoute,
             ) as unknown as Element["lfCommands"];
           } catch (error) {
             // Refused, the scope standing stays, and the next draw is read again.
@@ -923,15 +916,7 @@ const ContributeMount = Mount.makeStream(
  *  while they read the same, and a row holding a function made in the view states
  *  itself on every draw. A draw that leaves one out withdraws it, and both leave with
  *  the Mount. */
-export const Contribute = (<Msg>(args: {
-  readonly keys?: DrawnKeys<Msg> | undefined;
-  readonly margin?: DrawnContribution<Msg> | undefined;
-}) =>
-  ContributeMount(
-    args.keys && !sameDrawnArgs(args.keys, args.keys)
-      ? { ...args, keys: { ...args.keys } }
-      : args,
-  )) as unknown as <Msg>(args: {
+export const Contribute = ContributeMount as unknown as <Msg>(args: {
   readonly keys?: DrawnKeys<Msg> | undefined;
   readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>;

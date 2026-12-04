@@ -27,12 +27,13 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
-import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
+import { holdReplyCompositions } from "./replies.js";
 import { createPrimaryReader,                    } from "./primary-reader.js";
 import { seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
+  keptRepliesAtom,
   retainThreadSeats,
   surfaceContext,
 } from "./inline.js";
@@ -146,18 +147,19 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The replies being written, whose resolved threads the seats keep open, the comment
-  // box's draft, the box where it is open, the bar's target and the saved drafts, which
-  // placement and the seats read, claim the region as each moves. Of the page's words,
-  // placement reads its nodes, a script's change to which it settles itself
-  // (`hearPlaced`, below), and the document presented, which moves only in a pass that
-  // presents the whole document and so claims every region already (`presentDocument`).
+  // A reply ending in a thread a seat keeps open for it (inline.js, `keptRepliesAtom`),
+  // the comment box's draft, the box where it is open, the bar's target and the saved
+  // drafts, which placement and the seats read, claim the region as each moves. Of the
+  // page's words, placement reads its nodes, a script's change to which it settles
+  // itself (`hearPlaced`, below), and the document presented, which moves only in a pass
+  // that presents the whole document and so claims every region already
+  // (`presentDocument`).
   const readRegion = (get          ) => ({
     collection: get(threadCollectionAtom),
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
-    editing: get(replySessionsAtom),
+    keptReplies: get(keptRepliesAtom),
     draft: get(draftAtom),
     composing: get(composingAtom),
     actionAnchor: activeActionAnchor(get),
@@ -189,9 +191,9 @@ export function createThreadPresentation({
   )                               {
     const abort = new AbortController();
     const batch = beginThreadSeats();
-    const { collection, draft, composing, agent, ready, gestured, editing } = reading;
+    const { collection, draft, composing, agent, ready, gestured } = reading;
     const { threads } = collection;
-    const context = { agent, ready, gestured, editing };
+    const context = { agent, ready, gestured };
 
     return Effect.gen(function* () {
       read.begin();

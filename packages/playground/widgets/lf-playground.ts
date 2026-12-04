@@ -1777,15 +1777,13 @@ export const Playground = Html.component({
               .class("lf-playground-presets-label lf-label")
               .attr("id", presetsLabelId)
               .children("Presets"),
-            h.div
-              .class("lf-playground-presets-list")
-              .children(
-                outlet(
-                  h,
-                  h.span.class("lf-playground-presets-outlet"),
-                  presets.map(({ place }) => place),
-                ),
+            h.div.class("lf-playground-presets-list").children(
+              outlet(
+                h,
+                h.span.class("lf-playground-presets-outlet"),
+                presets.map(({ place }) => place),
               ),
+            ),
           );
     const controlsRegion = h.div
       .class("lf-playground-controls-region")
@@ -1913,9 +1911,7 @@ export const Playground = Html.component({
           .class("lf-playground-preview-body")
           .attr("data-lf-scroll", "preview")
           .onMount(show)
-          .children(
-            outlet(h, h.div.class("lf-playground-stage"), props.stage),
-          ),
+          .children(outlet(h, h.div.class("lf-playground-stage"), props.stage)),
       );
     // The rail holds the controls (aside, plus presets in toolbar mode) and the bar of
     // actions; a page that draws its own actions and writes no controls leaves it out.

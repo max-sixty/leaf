@@ -8,12 +8,7 @@
  * refuses it. The options an `add` creates are the group's record, so the group draws
  * them among its own children, after the author's (`addedOption`). */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import {
-  draft,
-  pageLinks,
-  whileConnected,
-  wireInput,
-} from "/runtime/widget-api.js";
+import { draft, pageLinks, whileConnected, wireInput } from "/runtime/widget-api.js";
 import { RecordAction, type Drawn } from "/runtime/effect-widget.js";
 import type { WidgetState } from "/runtime/effect-widget.js";
 import { offer } from "/runtime/lib/controls.js";

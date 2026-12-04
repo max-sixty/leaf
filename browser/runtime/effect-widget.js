@@ -1792,7 +1792,7 @@ export function defineWidget                                  (
                     })
                   : null,
               ),
-            arranges ? null : drawNodes(h, own),
+            ...(arranges ? [] : drawNodes(h, own)),
           ],
         },
       });

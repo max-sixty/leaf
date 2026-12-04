@@ -923,7 +923,15 @@ const ContributeMount = Mount.makeStream(
  *  while they read the same, and a row holding a function made in the view states
  *  itself on every draw. A draw that leaves one out withdraws it, and both leave with
  *  the Mount. */
-export const Contribute = ContributeMount as unknown as <Msg>(args: {
+export const Contribute = (<Msg>(args: {
+  readonly keys?: DrawnKeys<Msg> | undefined;
+  readonly margin?: DrawnContribution<Msg> | undefined;
+}) =>
+  ContributeMount(
+    args.keys && !sameDrawnArgs(args.keys, args.keys)
+      ? { ...args, keys: { ...args.keys } }
+      : args,
+  )) as unknown as <Msg>(args: {
   readonly keys?: DrawnKeys<Msg> | undefined;
   readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>;

@@ -3516,11 +3516,18 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
 });
 
 test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects route handlers, and respects Escape and custom disabled controls", async () => {
-  const { keys, reflectFirstScopes, reflectKeys, paintKeys } =
+  const { DeclareKeys, keys, reflectFirstScopes, reflectKeys, paintKeys } =
     await import("/runtime/dom/keyboard/scopes.js");
   const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
   const { paintCoreControls } = await import("/runtime/dom/keyboard/control-keys.js");
   const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  const { mountRepaint } = await import("/runtime/dom/repaint.js");
+  const { mountChrome } = await import("/runtime/readings/effect-root.js");
+
+  const nextPaint = () =>
+    new Promise((resolve) =>
+      window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
+    );
 
   const ActiveBtn = Html.ref("Swap.active", "button");
   const swapped = fact(false);
@@ -3529,12 +3536,38 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
   const clicked = [];
   const tag = `lf-test-swap-${++tags}`;
   const SwapMsg = UiSchema.TaggedEnum({ Clicked: { which: Schema.String } });
+  // Reused scope object across renders: swapping ActiveBtn must still refresh
+  // aria-keyshortcuts through the normal repaint path.
+  const reusedKeys = {
+    title: "Swap probe",
+    rows: [
+      {
+        id: "swap.act",
+        title: "Act",
+        keys: ["x"],
+        control: ActiveBtn,
+      },
+      {
+        id: "swap.fn-routes",
+        title: "Fn routes",
+        keys: ["y"],
+        routes: (get) => [
+          {
+            id: "swap.fn-route",
+            title: "Fn route",
+            binding: "y",
+            control: ActiveBtn,
+            when: get(routeLive.atom),
+          },
+        ],
+      },
+    ],
+  };
   const Swap = Html.component({
     name: "SwapProbe",
     props: Schema.Struct({
       ...widgetProps,
       swapped: Schema.Boolean,
-      routeLive: Schema.Boolean,
       badRoute: Schema.Boolean,
     }),
     model: Schema.Struct({}),
@@ -3551,41 +3584,27 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       h.div
         .onMount(
           Contribute({
-            keys: {
-              title: "Swap probe",
-              rows: [
-                {
-                  id: "swap.act",
-                  title: "Act",
-                  keys: ["x"],
-                  control: ActiveBtn,
-                },
-                {
-                  id: "swap.fn-routes",
-                  title: "Fn routes",
-                  keys: ["y"],
-                  routes: h.props.badRoute
-                    ? [
+            keys: h.props.badRoute
+              ? {
+                  title: "Swap probe",
+                  rows: [
+                    {
+                      id: "swap.bad-routes",
+                      title: "Bad routes",
+                      keys: ["y"],
+                      routes: [
                         {
-                          id: "swap.fn-route",
-                          title: "Fn route",
+                          id: "swap.bad-route",
+                          title: "Bad route",
                           binding: "y",
                           control: ActiveBtn,
                           run: () => {},
                         },
-                      ]
-                    : () => [
-                        {
-                          id: "swap.fn-route",
-                          title: "Fn route",
-                          binding: "y",
-                          control: ActiveBtn,
-                          when: h.props.routeLive,
-                        },
                       ],
-                },
-              ],
-            },
+                    },
+                  ],
+                }
+              : reusedKeys,
           }),
         )
         .children(
@@ -3602,7 +3621,6 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
   defineWidget(tag, Swap, {
     inputs: (_, { get }) => ({
       swapped: get(swapped.atom),
-      routeLive: get(routeLive.atom),
       badRoute: get(badRoute.atom),
     }),
   });
@@ -3614,39 +3632,92 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     errors.push(/** @type {ErrorEvent} */ (e).message);
   };
   el.addEventListener("error", onFail);
+  mountRepaint([reflectFirstScopes, paintCoreControls, reflectKeys]);
   try {
     await settled();
-    reflectFirstScopes();
     const [btnA, btnB] = [...el.querySelectorAll("button")];
     btnA.focus();
-    paintCoreControls();
-    reflectKeys();
+    await nextPaint();
     assert.equal(btnA.getAttribute("aria-keyshortcuts"), "x");
     assert.equal(btnB.getAttribute("aria-keyshortcuts"), null);
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(clicked, ["a"]);
 
-    // Swapping Html.Ref between two connected buttons updates dispatch AND notifies
-    // the keyboard so aria-keyshortcuts moves to btnB without any DOM mutation.
-    let commandsFired = 0;
-    const onCommands = () => commandsFired++;
-    el.addEventListener("lf-commands", onCommands);
+    // Swapping Html.Ref between two connected buttons while reusing the same `keys`
+    // object updates dispatch AND moves aria-keyshortcuts through normal repaint.
+    swapped.set(true);
+    await settled();
+    await nextPaint();
+    assert.equal(btnA.getAttribute("aria-keyshortcuts"), null);
+    assert.equal(btnB.getAttribute("aria-keyshortcuts"), "x");
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(clicked, ["a", "b"]);
+
+    // Reusing the same `keys` object on DeclareKeys also moves aria-keyshortcuts on ref swap.
+    const ChromeBtn = Html.ref("ChromeSwap.active", "button");
+    const chromeClicked = [];
+    const ChromeMsg = UiSchema.TaggedEnum({ Clicked: { which: Schema.String } });
+    const reusedChromeKeys = {
+      title: "Chrome swap",
+      rows: [
+        {
+          id: "chrome.swap",
+          title: "Chrome act",
+          keys: ["q"],
+          control: ChromeBtn,
+        },
+      ],
+    };
+    const ChromeSwap = Html.component({
+      name: "ChromeSwapProbe",
+      props: Schema.Struct({ swapped: Schema.Boolean }),
+      model: Schema.Struct({}),
+      message: ChromeMsg,
+    }).make({
+      init: () => ({}),
+      update: {
+        Clicked: ($, { which }) => {
+          chromeClicked.push(which);
+          return $.model;
+        },
+      },
+      view: (h) =>
+        h.div.onMount(DeclareKeys({ keys: reusedChromeKeys })).children(
+          (h.props.swapped ? h.button : h.button.ref(ChromeBtn))
+            .key("ca")
+            .on("click", ChromeMsg.Clicked({ which: "ca" }))
+            .children("CA"),
+          (h.props.swapped ? h.button.ref(ChromeBtn) : h.button)
+            .key("cb")
+            .on("click", ChromeMsg.Clicked({ which: "cb" }))
+            .children("CB"),
+        ),
+    });
+    const chromeHost = document.createElement("div");
+    document.body.append(chromeHost);
+    const chromeRoot = mountChrome(ChromeSwap, chromeHost);
     try {
-      swapped.set(true);
-      await settled();
-      assert.equal(commandsFired > 0, true);
-      paintCoreControls();
-      reflectKeys();
-      assert.equal(btnA.getAttribute("aria-keyshortcuts"), null);
-      assert.equal(btnB.getAttribute("aria-keyshortcuts"), "x");
+      await chromeRoot.draw({ swapped: false });
+      const [cBtnA, cBtnB] = [...chromeHost.querySelectorAll("button")];
+      cBtnA.focus();
+      await nextPaint();
+      assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), "q");
+      assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), null);
+      await chromeRoot.draw({ swapped: true });
+      await nextPaint();
+      assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), null);
+      assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), "q");
       assert.equal(
-        dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
+        dispatchKey(new window.KeyboardEvent("keydown", { key: "q" })),
         true,
       );
-      assert.deepEqual(clicked, ["a", "b"]);
+      assert.deepEqual(chromeClicked, ["cb"]);
     } finally {
-      el.removeEventListener("lf-commands", onCommands);
+      chromeRoot.close();
+      chromeHost.remove();
     }
+    btnA.focus();
+    await nextPaint();
 
     // Function-valued routes normalize boolean `when` and `Html.Ref` targets.
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
@@ -3800,6 +3871,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       fieldset.remove();
     }
   } finally {
+    mountRepaint([]);
     el.removeEventListener("error", onFail);
     el.remove();
   }

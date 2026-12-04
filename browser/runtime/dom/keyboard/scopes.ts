@@ -887,7 +887,16 @@ const DeclareKeysMount = Mount.makeStream(
       }),
     ),
 );
-export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(
+export const DeclareKeys = (<Msg = never>(
+  args:
+    | { readonly declared: DeclaredKeys<Msg>; readonly keys?: never }
+    | { readonly keys: DrawnScope<Msg>; readonly declared?: never },
+) =>
+  DeclareKeysMount(
+    args.keys && !sameDrawnArgs(args.keys, args.keys)
+      ? { keys: { ...args.keys } }
+      : args,
+  )) as unknown as <Msg = never>(
   args:
     | { readonly declared: DeclaredKeys<Msg>; readonly keys?: never }
     | { readonly keys: DrawnScope<Msg>; readonly declared?: never },

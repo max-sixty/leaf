@@ -887,7 +887,16 @@ const DeclareKeysMount = Mount.makeStream(
       }),
     ),
 );
-export const DeclareKeys = DeclareKeysMount
+export const DeclareKeys = (             (
+  args
+
+                                                                   ,
+) =>
+  DeclareKeysMount(
+    args.keys && !sameDrawnArgs(args.keys, args.keys)
+      ? { keys: { ...args.keys } }
+      : args,
+  ))
 
 
 

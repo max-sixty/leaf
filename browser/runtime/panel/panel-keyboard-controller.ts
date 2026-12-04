@@ -214,7 +214,6 @@ export function createPanelKeyboardController({
   refit,
 }: PanelKeyboardControllerOptions) {
   const shownView = (get: AtomRead) => getTrail(get).at(-1)?.view;
-  const menuSearching = (get: AtomRead) => shownView(get) === "menu";
   const versionsShown = (get: AtomRead) => shownView(get) === "versions";
   const threadsShown = (get: AtomRead) => shownView(get) === "threads";
   const onMeShown = (get: AtomRead) =>
@@ -233,42 +232,25 @@ export function createPanelKeyboardController({
   pageRung("floating panel", (get) => {
     const trail = getTrail(get);
     const top = trail.at(-1);
+    if (!top) return null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    if (
-      focused(get)?.matches(".lf-fp-search") ||
-      (top?.view === "threads" && threadsSearching(get)) ||
-      (top?.view === "menu" && getQuery(get))
-    )
-      return getQuery(get)
-        ? { root: host, title: "clear search", out: clearQuery }
-        : menuSearching(get)
-          ? {
-              root: host,
-              title: "close menu",
-              out: () => {
-                close();
-                focusDestination(leaf, "return");
-              },
-            }
-          : {
-              root: host,
-              title: "close search",
-              out: closeThreadSearch,
-            };
-    if (!top) return null;
+    if (top.view === "menu" || (top.view === "threads" && threadsSearching(get))) {
+      if (getQuery(get)) return { root: host, title: "clear search", out: clearQuery };
+      return top.view === "menu"
+        ? {
+            root: host,
+            title: "close menu",
+            out: () => {
+              close();
+              focusDestination(leaf, "return");
+            },
+          }
+        : { root: host, title: "close search", out: closeThreadSearch };
+    }
     if (trail.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };
-    if (top.view === "menu")
-      return {
-        root: host,
-        title: "close menu",
-        out: () => {
-          close();
-          focusDestination(leaf, "return");
-        },
-      };
     // An On item standing open folds back to its line before the view goes, where the
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.

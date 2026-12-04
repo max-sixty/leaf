@@ -53,15 +53,10 @@ function NAME_CHARACTER(binding        ) {
 
 // The platform's claim at one exact control. Dispatch and accessible shortcut
 // projection use this same reading; context aliases always stand behind it.
-// Floating-panel combobox options do not implement typeahead (typing goes into the
-// panel's search input), so focusing an option row keeps page/panel letter shortcuts
-// (`o`, `g`, `d`, `u`) alive.
 export function nativeClaimAt(control                ) {
   if (takesLetters(control)) return TEXT_ENTRY;
   const navigation = controlNavigationKeys(control);
-  const typesAhead = Boolean(
-    control?.matches(TYPES_AHEAD) && !control.closest(".lf-floating-panel"),
-  );
+  const typesAhead = Boolean(control?.matches(TYPES_AHEAD));
   return navigation.length || typesAhead
     ? (binding        ) =>
         (typesAhead && NAME_CHARACTER(binding)) ||

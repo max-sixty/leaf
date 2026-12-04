@@ -42,6 +42,7 @@ export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
 export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
+export const keepsFocus = { preventDefault: "always" }         ;
 
 /** Combobox option attributes shared across Menu and Threads rows. */
 export const optionAttrs = (

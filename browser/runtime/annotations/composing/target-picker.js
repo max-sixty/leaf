@@ -344,7 +344,7 @@ export function createTargetPicker({
   }
   // Whether a step from match `at` goes back past the first while the search runs.
   const stillFinding = (at        , direction      ) =>
-    pending.read() !== null && direction < 0 && at === 0;
+    pending.peek() !== null && direction < 0 && at === 0;
   function setPageSearch(on         ) {
     pickerMode.set(on ? "search" : "hints");
     searchPanel.present();
@@ -425,7 +425,7 @@ export function createTargetPicker({
   }
 
   function matchWalkPosition(query        ) {
-    const selected = matches.read()[active];
+    const selected = matches.peek()[active];
     if (!query || !selected || !matchIsRangeable(selected)) return null;
     // An open search owns its highlighted match. An accepted search owns a native
     // selection instead; leaving that selection retires both its readout and refresh.
@@ -433,7 +433,7 @@ export function createTargetPicker({
     return {
       target: matchIdentity(query, selected),
       position: active + 1,
-      total: matches.read().length,
+      total: matches.peek().length,
       qualifier: "",
     };
   }
@@ -661,7 +661,7 @@ export function createTargetPicker({
   // The active match's place, for a listener where the walk can't place the match it
   // landed on, as where the selection that should hold it holds other words.
   const matchPlace = () =>
-    walkPositionLabel("Match", active + 1, matches.read().length);
+    walkPositionLabel("Match", active + 1, matches.peek().length);
 
   function repeatSearch(direction      ) {
     const repetition = repeatedSearch;

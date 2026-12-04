@@ -1287,7 +1287,11 @@ export function createMarginProjection({
 
       = {},
   ) {
-    if (designModeActive() || !windowHoldsCard() || (threadsInPanel() && !asked))
+    if (
+      designModeActive() ||
+      !windowHoldsCard() ||
+      (threadsInPanel(readAtom) && !asked)
+    )
       return null;
     const previous = card.selection(readAtom);
     const disclosed =
@@ -1345,7 +1349,7 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    if (designModeActive() || !windowHoldsCard() || threadsInPanel()) {
+    if (designModeActive() || !windowHoldsCard() || threadsInPanel(readAtom)) {
       void openPageThread(id, { travel: false });
       return;
     }

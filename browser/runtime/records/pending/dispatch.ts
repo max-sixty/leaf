@@ -10,6 +10,7 @@
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { saidNow } from "../../state/presence.js";
 import { writeLaunchesAgent } from "../../transport/layer-client.js";
@@ -22,10 +23,11 @@ import type {
   createSemanticApplication,
 } from "../../state/semantic-application.js";
 import type { DeliveryHandle } from "./state.js";
+import { readAtom } from "../../base/state-atom.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
-export type UndoCandidate = ReturnType<
-  ReturnType<Application["selectWidget"]>["read"]
+export type UndoCandidate = Atom.Type<
+  ReturnType<Application["selectWidget"]>["atom"]
 >["actions"][string]["undo"][number];
 /** A widget's command, as its controller's `dispatch` takes it from the `lf-action` or
  * `lf-undo` the widget records with (`hearRecords`, host/widget-controller.js). Admission
@@ -87,7 +89,7 @@ export function createCommandDispatch() {
     startPost(event)?.answer ?? Promise.resolve(null);
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
     const { withdraw } = current();
-    const reading = applicationState.selectWidget(descriptor).read();
+    const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)

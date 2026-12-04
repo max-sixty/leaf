@@ -1,16 +1,16 @@
 /* Compiled from kept.ts by build/typescript.mjs; edit that file. */ /* Readings kept by what each was read from.
 
    `kept` keeps a reading of the state or the page, and `keptEach` one for each key, as
-   On Me keeps each item's seat. A reading holds one value, made again only where
-   something it was made from has moved: an argument it was given, compared by
-   identity and two lists by their items; a signal it read, the application state's
-   (`readPart`) and a widget module's own among them, since a reading is a `computed`;
-   a version it read; or a reading it read, so a reading made around another stands no
-   longer than the one inside it. It is never told what it reads, so it stays current
-   however its code changes. A key is an object held weakly, so a reading goes with the
-   record or element it is about, and nothing sweeps keys.
+   the fold keeps each record it makes. A reading holds one value, made again only where
+   something it was made from has moved: an argument it was given, compared by identity
+   and two lists by their items; a version it read; or a reading it read, so a reading
+   made around another stands no longer than the one inside it. It is never told what
+   it reads, so it stays current however its code changes. A key is an object held
+   weakly, so a reading goes with the record or element it is about, and nothing sweeps
+   keys. A reading follows nothing held in an atom: a reader that takes `get` passes
+   what it reads through `get` as an argument.
 
-   A fact outside any signal, such as the page's reading or the threads' placement, has
+   A fact no argument carries, such as the page's reading or the threads' placement, has
    a `version`: a count its owner moves when the fact changes, which a reader of the
    fact reads. A view drawn from such a fact isn't told when it moves, since Leaf draws
    a view of the page when the page is presented (`presentDocument`), not on each
@@ -39,8 +39,7 @@
    its old identity (base/snapshot.js, `share`). A make at module scope reads only
    its arguments, so a fold can't read more than it is kept by.
 
-   This module imports nothing but signals, so the pure folds can use it. */
-import { computed } from "/vendor/signals-core.js";
+   This module imports nothing, so the pure folds can use it. */
 
 
 
@@ -116,32 +115,33 @@ function stands(entry       )          {
   return true;
 }
 
-function entryOf                                          (
+const entryOf = (args                    )        => ({
+  args,
+  made: false,
+  value: undefined,
+  versions: null,
+  within: null,
+  catchUps: null,
+  fresh: false,
+  checked: moves,
+});
+
+// The entry's value, made the first time it is asked for, recording what it reads.
+function valueOf                                          (
+  entry       ,
   make                           ,
   key   ,
-  args   ,
-)        {
-  const entry        = {
-    args,
-    value: computed(() => {
-      // A signal it read moved: what it reads now is all it reads.
-      entry.versions = entry.within = entry.catchUps = null;
-      entry.fresh = false;
-      const outer = making;
-      making = entry;
-      try {
-        return make(key, ...args);
-      } finally {
-        making = outer;
-      }
-    }),
-    versions: null,
-    within: null,
-    catchUps: null,
-    fresh: false,
-    checked: moves,
-  };
-  return entry;
+)    {
+  if (entry.made) return entry.value     ;
+  const outer = making;
+  making = entry;
+  try {
+    entry.value = make(key, ...(entry.args     ));
+    entry.made = true;
+    return entry.value     ;
+  } finally {
+    making = outer;
+  }
 }
 
 function catchUp(entry       ) {
@@ -154,8 +154,8 @@ function catchUp(entry       ) {
 }
 
 /** A reader of what `make` makes of each key and the arguments it is read with, made
- * when the key is first asked for and kept while those arguments, every signal it read,
- * every version it read and every reading it read stand. A make that throws keeps
+ * when the key is first asked for and kept while those arguments, every version it read
+ * and every reading it read stand. A make that throws keeps
  * nothing, so it is made again, as is every reading made around it. */
 export function keptEach                                          (
   make                           ,
@@ -167,10 +167,10 @@ export function keptEach                                          (
       let entry = entries.get(key);
       if (entry) catchUp(entry);
       if (!entry || !sameArguments(entry.args, args) || !stands(entry))
-        entries.set(key, (entry = entryOf(make, key, args)));
+        entries.set(key, (entry = entryOf(args)));
       let value   ;
       try {
-        value = entry.value.value     ;
+        value = valueOf(entry, make, key);
       } catch (error) {
         // Made again when next asked for, as is a reading around it that caught the
         // throw.
@@ -183,8 +183,7 @@ export function keptEach                                          (
       if (making && making !== entry) {
         if (entry.fresh) making.fresh = true;
         // Only a reading a version can move stands no longer than its own inputs; any
-        // other changes only with its arguments or a signal, which the reading around it
-        // hears for itself.
+        // other changes only with its arguments, which the reading around it gave it.
         if (entry.versions || entry.within) (making.within ??= new Set()).add(entry);
         if (entry.catchUps)
           for (const each of entry.catchUps) (making.catchUps ??= new Set()).add(each);

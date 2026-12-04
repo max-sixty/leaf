@@ -704,7 +704,7 @@ export function createPanelThreadController({
         }
         if (
           thread.anchor &&
-          !threadsInPanel() &&
+          !threadsInPanel(readAtom) &&
           !(part === "message" && shown) &&
           !last
         )

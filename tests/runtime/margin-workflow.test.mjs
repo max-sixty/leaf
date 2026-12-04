@@ -138,7 +138,7 @@ test("a refused widget move without a projection coordinate does not break the a
   );
   applicationState.refuse(attempt);
   const pending = applicationState
-    .read()
+    .peek()
     .effective.workflows.find((item) => item.id === `rejected:${attempt}`);
   assert.equal(pending.coordinate, null);
   const inventory = createAnnotationInventory({

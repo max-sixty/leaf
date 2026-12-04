@@ -11,7 +11,6 @@
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime, type DocumentRuntime } from "./effect-runtime.js";
-import { untrackedRead } from "./state-atom.js";
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
@@ -47,13 +46,11 @@ export function createPresentationCoordinator({
       return record && !record.complete;
     });
   function notify(callback: () => void) {
-    untrackedRead(() => {
-      try {
-        callback();
-      } catch (reason) {
-        reportFailure(reason);
-      }
-    });
+    try {
+      callback();
+    } catch (reason) {
+      reportFailure(reason);
+    }
   }
   // Every change wakes the waiters, who each ask whether what they wait for is
   // presented now. Subscribers hear once for each pass, as the page is presented: the

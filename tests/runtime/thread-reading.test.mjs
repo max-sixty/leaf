@@ -427,7 +427,7 @@ test("superseding a blocked primary destination completes its prior navigation",
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   applicationState.identify(1);
   applicationState.captureDocument({
-    ...applicationState.read().document,
+    ...applicationState.peek().document,
     registry: {},
     authored: new Map(),
     descriptors: new Map(),

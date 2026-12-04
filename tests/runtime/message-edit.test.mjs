@@ -11,10 +11,11 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { noticeReading } from "/runtime/transport/notifications.js";
+import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 applicationState.setPhase("ready");
 
@@ -64,7 +65,7 @@ const undo = createUndo({
     visits.push(ctx);
   },
 });
-const takes = () => noticeReading();
+const takes = () => readAtom(noticeReadingAtom);
 
 async function discard(id, text, said = "Original words") {
   let landed = 0;

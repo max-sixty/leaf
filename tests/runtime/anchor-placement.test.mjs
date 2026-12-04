@@ -380,7 +380,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   /** @param {string | null} outcome */
   const decide = (outcome) =>
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       registry: {},
       descriptors: new Map(),
       authored: new Map([
@@ -442,7 +442,7 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     delete registry["lf-suggestion"];
     delete registry.$decisions;
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       authored: new Map(),
     });
     document.body.replaceChildren();

@@ -457,7 +457,7 @@ const pressComparison = (version: number | null) => {
 
 bindComparisonSelection({
   read: () => {
-    const state = comparisonState.read();
+    const state = comparisonState.peek();
     return { base: state.pendingBase ?? (state.on ? state.base : null), on: state.on };
   },
   atom: comparisonSelectionAtom,

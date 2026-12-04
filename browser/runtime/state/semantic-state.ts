@@ -55,9 +55,10 @@ export const applicationState = createSemanticApplication({
     for (const claim of publicationClaims) claim();
   },
 });
-export const readApplication = applicationState.read;
-// A selection of one part of the root, exposing both its Effect `atom` (in
-// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`. A part
+// The root, read once.
+export const readApplication = applicationState.peek;
+// A selection of one part of the root, its `atom` in `documentRuntime.registry`, which a
+// reader follows through `get` or reads once with `readAtom`. A part
 // is read for the page's life, by readers that read it once as often as by ones that
 // follow it, so it stays mounted: a reading once is then a look at its value rather
 // than a node built and dropped.

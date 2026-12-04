@@ -116,8 +116,6 @@ import { measure } from "../../lib/shown-box.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
-import { PRESS } from "../../lib/keys.js";
-
 import {
   createReplyView,
   replyIsEditing,
@@ -622,35 +620,16 @@ const REPLY_BOX = ".lf-thread-reply-box";
 const settlementProps = (
   model                 ,
   state                                            ,
-  settle                                            ,
+  settle                                          ,
 )                  => {
   const reopen = state.kind === "unresolve";
   return {
     reopen,
     label:
       reopen && model.resolvedBy ? `${model.resolvedBy} · ${state.label}` : state.label,
-    keys: reopen ? settle.reopen : settle.resolve,
+    press: reopen ? settle.reopen : settle.resolve,
   };
 };
-// The settlement's keys on its press, which settle the thread (`run`).
-const settlementKeys =
-  (reopen         , run            )               =>
-  (button) => {
-    const word = reopen ? "Reopen" : "Resolve";
-    return {
-      at: button,
-      title: `On a thread's ${word} button`,
-      rows: [
-        {
-          id: reopen ? "thread.reopen" : "thread.resolve",
-          keys: PRESS,
-          title: word.toLowerCase(),
-          control: button,
-          run,
-        },
-      ],
-    };
-  };
 
 // How many views this document has drawn, which names each view's quote for its Full
 // quote press (`#quoteId`). One thread can stand in two views at once, a margin card and
@@ -719,10 +698,10 @@ export class ThreadView {
   // Whether this opening offers Next unread, and whether that has been asked (header).
   #unreadSeat = false;
   #unreadAsked = false;
-  // The keys on the settlement's press, one declaration for each way it settles.
-  #settleKeys = {
-    resolve: settlementKeys(false, () => this.#settle(false)),
-    reopen: settlementKeys(true, () => this.#settle(true)),
+  // What the settlement's press does, one callback for each way it settles.
+  #settlePress = {
+    resolve: () => this.#settle(false),
+    reopen: () => this.#settle(true),
   };
 
   constructor(commands                , model                 ) {
@@ -1035,7 +1014,7 @@ export class ThreadView {
     // (tests/shift_watch.js).
     keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
     const settlement = model.settlement
-      ? settlementProps(model, model.settlement, this.#settleKeys)
+      ? settlementProps(model, model.settlement, this.#settlePress)
       : null;
     this.#reply ??= this.#createReply(model);
     // The words the thread is about, read with the rest of what this paint draws, and

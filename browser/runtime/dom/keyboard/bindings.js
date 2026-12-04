@@ -37,9 +37,10 @@
      including on an exact editor scope. A route declares its own aliases when one row
      owns several results. No caller allocates or renumbers another widget's bindings.
    - `control` is the visible element activating the command (gating availability when
-     disconnected or disabled, and delegating clicks). `target` is a visible element the
-     command acts on or enters without gating availability when absent or claiming click
-     activation (such as `comment.create`'s current reply box); a row or route declares
+     disconnected or disabled, and receiving native clicks when the row declares no
+     `run`/`runKey`). `target` is a visible element the
+     command acts on or enters without gating availability when absent or clicking it
+     (such as `comment.create`'s current reply box); a row or route declares
      at most one of `control` and `target`, and `target` requires `run` or `runKey`.
      `decision: true` marks a
      command that starts, advances, answers, or revises an obligation; the role does not assign
@@ -50,10 +51,10 @@
      the widget's seat, null requests a corner badge, absence or a cell returning
      undefined requests none. A route
      inherits its row's seat only when its own field is undefined.
-   - `when` says whether the capability exists. An owned native button derives its
-     disabled state from this reading; a route may declare its own `when` for a sibling
-     control. Associated controls retain platform and ARIA constraints; owned buttons
-     retain their fieldset constraint and expose availability as ARIA output. When a destination surface is available
+   - `when` says whether the capability exists; a route may declare its own `when` for a
+     sibling control. A button's view or owner handles its clicks and disabled/`aria-disabled`
+     state (which Leaf reads alongside `when`), while margin contribution buttons project
+     availability through `controlAvailabilityOutput`. When a destination surface is available
      independently of its members, its row stays live and opens the surface even when the
      collection is empty. Member-dependent rows use the collection as their capability.
    - `at`, expressed by the current `userIn` predicate, says whether this press can act
@@ -434,9 +435,9 @@ const controlOutputs
 
 
   = new WeakMap();
-// The owners painting `control`'s availability here: a wired button's command, and a
-// contribution that owns a command, which registers only then
-// (features/contribution-controls.js, `contributionOwnsCommand`).
+// The owners painting `control`'s availability here: a contribution that owns a
+// command, which registers only then (features/contribution-controls.js,
+// `contributionOwnsCommand`).
 export const availabilityOwners = (control         ) => [
   ...(controlOutputs.get(control)?.keys() ?? []),
 ];
@@ -466,7 +467,8 @@ function controlAvailable(control                            ) {
   const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
-    : control.matches(":disabled");
+    : control.matches(":disabled") ||
+      ("disabled" in control && disabledByFieldset(control));
   const ariaDisabled =
     !outputs.some((fields) => fields.ariaDisabled) &&
     control.getAttribute("aria-disabled") === "true";

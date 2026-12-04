@@ -163,6 +163,8 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
@@ -1787,6 +1789,20 @@ export function createResponseSurface({
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
   // second send (`fabHoldAt`), which Tab reaches past Send.
   // Project this alongside the input owner's submit scope rather than replacing it.
+  fabOptionsTrigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!fabOptionsAvailable(readAtom)) return;
+    composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
+      focus: "first",
+    });
+  });
+  documentRuntime.registry.subscribe(
+    Atom.make(fabOptionsAvailable),
+    (available) => {
+      keeps(fabOptionsTrigger, "aria-disabled", available ? null : "true");
+    },
+    { immediate: true },
+  );
   const composerOptions = commandScope("In the comment box", [
     {
       id: "comment.options",
@@ -1795,10 +1811,6 @@ export function createResponseSurface({
       title: "other responses",
       control: fabOptionsTrigger,
       when: fabOptionsAvailable,
-      run: () =>
-        composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
-          focus: "first",
-        }),
     },
   ]);
   projectCommandScope(fabInput, composerOptions, composerOptions);

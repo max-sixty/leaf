@@ -238,8 +238,6 @@ test("mixed routes and their context aliases retain each Decision's readiness", 
     for (const key of ["x", "1"]) {
       assert.equal(dispatchKey(press(key)), false, key);
     }
-    decision.click();
-    assert.deepEqual(runs, []);
     for (const key of ["y", "2"]) {
       assert.equal(dispatchKey(press(key)), true, key);
     }
@@ -250,8 +248,7 @@ test("mixed routes and their context aliases retain each Decision's readiness", 
     for (const key of ["x", "1"]) {
       assert.equal(dispatchKey(press(key)), true, key);
     }
-    decision.click();
-    assert.deepEqual(runs, ["y", "y", "x", "x", "x"]);
+    assert.deepEqual(runs, ["y", "y", "x", "x"]);
   } finally {
     applicationState.setPhase(phase);
     owner.remove();
@@ -301,152 +298,29 @@ test("quick shortcuts withdraw character routes while native commands and modifi
       modified.getAttribute("aria-keyshortcuts"),
       "Meta+a Control+a Alt+a Shift+ArrowLeft Enter Space",
     );
-    character.click();
-    modified.click();
-    assert.equal(runs, 2);
+    character.focus();
+    assert.equal(
+      dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true })),
+      false,
+    );
+    modified.focus();
+    assert.equal(
+      dispatchKey(
+        new window.KeyboardEvent("keydown", {
+          key: "a",
+          altKey: true,
+          cancelable: true,
+        }),
+      ),
+      true,
+    );
+    assert.equal(runs, 1);
     setQuickShortcuts(true);
     paintKeys();
     reflectKeys();
     assert.equal(character.getAttribute("aria-keyshortcuts"), "a Shift+a 1 ?");
   } finally {
     setQuickShortcuts(true);
-    owner.remove();
-  }
-});
-
-test("a command owns its native button across availability, replacement and reconnection", () => {
-  const owner = document.createElement("section");
-  let control = document.createElement("button");
-  owner.append(control);
-  document.body.append(owner);
-  let available = true;
-  let count = 0;
-  const scope = commandScope("Probe commands", [
-    {
-      id: "probe.apply",
-      title: "Apply",
-      keys: ["x"],
-      control: () => control,
-      when: () => available,
-      run: () => count++,
-    },
-  ]);
-  keys(owner, scope);
-  reflectFirstScopes();
-  control.click();
-  assert.equal(count, 1);
-  available = false;
-  paintKeys();
-  reflectKeys();
-  assert.equal(control.getAttribute("aria-disabled"), "true");
-  assert.equal(control.disabled, false);
-  control.click();
-  assert.equal(count, 1);
-  available = true;
-  paintKeys();
-  reflectKeys();
-  assert.equal(control.disabled, false);
-  const previous = control;
-  control = document.createElement("button");
-  previous.replaceWith(control);
-  paintKeys();
-  reflectKeys();
-  previous.click();
-  control.click();
-  assert.equal(count, 2);
-  owner.remove();
-  control.click();
-  assert.equal(count, 2);
-  document.body.append(owner);
-  keys(owner, scope);
-  reflectFirstScopes();
-  control.click();
-  assert.equal(count, 3);
-  available = false;
-  paintKeys();
-  reflectKeys();
-  assert.equal(control.getAttribute("aria-disabled"), "true");
-  assert.equal(control.disabled, false);
-  keys(owner, "Replacement", [
-    { id: "probe.other", title: "Other", keys: ["x"], run: () => (count += 10) },
-  ]);
-  reflectFirstScopes();
-  assert.equal(control.disabled, false);
-  assert.equal(control.getAttribute("aria-keyshortcuts"), null);
-  control.click();
-  assert.equal(count, 3);
-  owner.remove();
-});
-
-// A new thread card's Resolve, focused and pressed by a key in the same task, would do
-// nothing if only a paint wired it.
-test("a button declared on itself activates before its declaration is painted", () => {
-  const control = document.createElement("button");
-  document.body.append(control);
-  let count = 0;
-  keys(control, "Probe commands", [
-    { id: "probe.press", title: "Press", keys: ["Enter"], control, run: () => count++ },
-  ]);
-  control.click();
-  assert.equal(count, 1);
-  control.remove();
-});
-
-// A button standing in chrome can belong to a scope projected onto another element,
-// which a widget can stage after the page's last paint.
-test("a button a projected scope names activates before its declaration is painted", () => {
-  const owner = document.createElement("div");
-  const control = document.createElement("button");
-  document.body.append(owner, control);
-  let count = 0;
-  const scope = commandScope("Probe projection", [
-    {
-      id: "probe.projected-press",
-      title: "Press",
-      keys: [" "],
-      control,
-      run: () => count++,
-    },
-  ]);
-  projectCommandScope(owner, "probe", scope);
-  control.click();
-  assert.equal(count, 1);
-  projectCommandScope(owner, "probe", null);
-  owner.remove();
-  control.remove();
-});
-
-// A widget that withdraws its keys and repaints the whole register in the same task
-// would leave its button running the withdrawn command if the full paint read only the
-// elements still declaring, which the withdrawn one has already left.
-test("a withdrawn command leaves its button even when a full paint follows", () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  owner.append(control);
-  document.body.append(owner);
-  let count = 0;
-  owner.lfCommands = {
-    title: "Withdrawn",
-    rows: [
-      { id: "probe.withdrawn", title: "Act", keys: ["x"], control, run: () => count++ },
-    ],
-  };
-  owner.dispatchEvent(
-    new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-  );
-  reflectFirstScopes();
-  try {
-    control.click();
-    assert.equal(count, 1);
-    owner.lfCommands = null;
-    owner.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-    paintKeys();
-    reflectKeys();
-    control.click();
-    assert.equal(count, 1);
-  } finally {
     owner.remove();
   }
 });
@@ -557,46 +431,6 @@ test("a child assigned to a slot by hand stands inside that slot", () => {
   }
 });
 
-// A route and the key it binds can move with the owner's state. The button presses the
-// route its command names now, as its shortcut says, and a control named by a computed
-// value moves with it.
-test("a button runs the route and control its command names now", () => {
-  const owner = document.createElement("section");
-  const [first, second] = [0, 1].map(() => document.createElement("button"));
-  owner.append(first, second);
-  document.body.append(owner);
-  const key = createStateAtom("x");
-  const control = createStateAtom(first);
-  const pressed = [];
-  keys(owner, "Moving", [
-    {
-      id: "probe.moving",
-      title: "Act",
-      keys: (get) => [get(key.atom)],
-      routes: (get) => [
-        { id: "probe.moving-route", title: "Act", binding: get(key.atom) },
-      ],
-      control: (get) => get(control.atom),
-      runKey: (binding) => pressed.push(binding),
-    },
-  ]);
-  reflectFirstScopes();
-  try {
-    first.click();
-    key.set("y");
-    reflectKeys();
-    first.click();
-    assert.deepEqual(pressed, ["x", "y"]);
-    control.set(second);
-    reflectKeys();
-    second.click();
-    first.click();
-    assert.deepEqual(pressed, ["x", "y", "y"]);
-  } finally {
-    owner.remove();
-  }
-});
-
 // A gesture says which command it ran once its run has ended, in the words the command
 // had as it started, since its run may change them: a command that travels says so, and
 // a click carries no key.
@@ -610,6 +444,10 @@ test("a click on a command's control says the command ran, in the words it start
     heard.push(/** @type {CustomEvent} */ (event).detail);
   document.addEventListener("lf-command-invoked", hear);
   let there = false;
+  button.addEventListener("click", () => {
+    there = true;
+    heard.push("ran");
+  });
   keys(owner, "Travelling", [
     {
       id: "probe.travel",
@@ -617,10 +455,6 @@ test("a click on a command's control says the command ran, in the words it start
       keys: ["t"],
       travels: true,
       control: button,
-      run: () => {
-        there = true;
-        heard.push("ran");
-      },
     },
   ]);
   reflectFirstScopes();
@@ -641,15 +475,12 @@ test("a click on a command's control says the command ran, in the words it start
   }
 });
 
-// A command run through another, as by a key that presses a button another row runs or
-// by a row whose run presses it, as the command reference runs the command it lists, is
+// A command run through another, as the command reference runs the command it lists, is
 // one gesture: it says once that the inner command ran, under the key the user pressed,
 // and that it travelled where any step does.
 test("a key that runs a command through another says once that the inner one ran", () => {
   const owner = document.createElement("section");
   owner.tabIndex = -1;
-  const button = document.createElement("button");
-  owner.append(button);
   document.body.append(owner);
   const heard = [];
   const hear = (/** @type {Event} */ event) => {
@@ -662,16 +493,14 @@ test("a key that runs a command through another says once that the inner one ran
       id: "probe.inner",
       title: "Inner",
       keys: ["i"],
-      control: button,
       run: () => heard.push("ran"),
     },
-    { id: "probe.alias", title: "Alias", keys: ["a"], control: button },
     {
       id: "probe.outer",
       title: "Outer",
       keys: ["u"],
       travels: true,
-      run: () => button.click(),
+      run: () => executeCommand("probe.inner"),
     },
   ]);
   reflectFirstScopes();
@@ -679,9 +508,8 @@ test("a key that runs a command through another says once that the inner one ran
     dispatchKey(new window.KeyboardEvent("keydown", { key, cancelable: true }));
   try {
     owner.focus();
-    press("a");
     press("u");
-    assert.deepEqual(heard, ["ran", "probe.inner a", "ran", "probe.inner u travels"]);
+    assert.deepEqual(heard, ["ran", "probe.inner u travels"]);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
@@ -789,84 +617,6 @@ test("a pointer press on a view-handled button emits travels, skips guarded taps
   }
 });
 
-// A key that only presses a button makes the button's press, which decides whether
-// its command runs and says so: a press the command refuses neither runs nor says it
-// ran, and one it takes runs whatever the button last painted.
-test("a key on a button whose command is unavailable neither runs nor says it ran", () => {
-  const owner = document.createElement("section");
-  owner.tabIndex = -1;
-  const button = document.createElement("button");
-  owner.append(button);
-  document.body.append(owner);
-  const heard = [];
-  const hear = (/** @type {Event} */ event) =>
-    heard.push(/** @type {CustomEvent} */ (event).detail.id);
-  document.addEventListener("lf-command-invoked", hear);
-  let live = true;
-  keys(owner, "Refused", [
-    {
-      id: "probe.own",
-      title: "Own",
-      keys: ["o"],
-      control: button,
-      when: () => live,
-      run: () => heard.push("ran"),
-    },
-    { id: "probe.alias", title: "Alias", keys: ["a"], control: button },
-  ]);
-  reflectFirstScopes();
-  const press = () =>
-    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
-  try {
-    owner.focus();
-    live = false;
-    press();
-    assert.deepEqual(heard, []);
-    reflectFirstScopes();
-    live = true;
-    press();
-    assert.deepEqual(heard, ["ran", "probe.own"]);
-  } finally {
-    document.removeEventListener("lf-command-invoked", hear);
-    owner.remove();
-  }
-});
-
-// A button declared and pressed by its key in one task, before any paint, runs and says
-// so, as a click on it would.
-test("a key that presses a newly declared button runs its command before any paint", () => {
-  const owner = document.createElement("section");
-  owner.tabIndex = -1;
-  const button = document.createElement("button");
-  owner.append(button);
-  document.body.append(owner);
-  reflectFirstScopes();
-  const heard = [];
-  const hear = (/** @type {Event} */ event) => {
-    const { id, binding } = /** @type {CustomEvent} */ (event).detail;
-    heard.push(`${id} ${binding}`);
-  };
-  document.addEventListener("lf-command-invoked", hear);
-  try {
-    owner.focus();
-    keys(owner, "Fresh", [
-      {
-        id: "probe.fresh",
-        title: "Fresh",
-        keys: ["f"],
-        control: button,
-        run: () => heard.push("ran"),
-      },
-      { id: "probe.fresh-key", title: "Press", keys: ["a"], control: button },
-    ]);
-    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
-    assert.deepEqual(heard, ["ran", "probe.fresh a"]);
-  } finally {
-    document.removeEventListener("lf-command-invoked", hear);
-    owner.remove();
-  }
-});
-
 // The record names the key the user pressed, and none where they pressed none, as a
 // pick from the command reference runs a command without its key.
 test("a command run from the reference names no key", () => {
@@ -894,70 +644,6 @@ test("a command run from the reference names no key", () => {
   }
 });
 
-// A section naming a button outside it, then taken out of the page, leaves the button as
-// it found it: neither the section's unavailable command nor its refusal stays on it,
-// though no paint reaches the button.
-test("a button outside a removed owner lets the owner's command go", async () => {
-  const parent = document.createElement("div");
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  parent.append(owner);
-  document.body.append(parent, control);
-  keys(owner, "Beside", [
-    {
-      id: "probe.beside",
-      title: "Act",
-      keys: ["x"],
-      control,
-      when: () => false,
-      run: () => {},
-    },
-  ]);
-  reflectFirstScopes();
-  try {
-    assert.equal(control.getAttribute("aria-disabled"), "true");
-    owner.remove();
-    // The page reads the departure as it reads any mutation, after the script.
-    await new Promise((resolve) => setTimeout(resolve));
-    control.focus();
-    reflectKeys();
-    assert.equal(control.getAttribute("aria-disabled"), null);
-  } finally {
-    parent.remove();
-    control.remove();
-  }
-});
-
-// A declaration replaced in the same task as the press answers that press: the press
-// reads the reading the replacement bumped, not one the frame has yet to take.
-test("a press runs the command declared in its own task", () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  owner.append(control);
-  document.body.append(owner);
-  const pressed = [];
-  /** @param {string} name */
-  const declare = (name) =>
-    keys(owner, "Replaced", [
-      {
-        id: "probe.replaced",
-        title: "Act",
-        keys: ["x"],
-        control,
-        run: () => pressed.push(name),
-      },
-    ]);
-  declare("first");
-  reflectFirstScopes();
-  try {
-    declare("second");
-    control.click();
-    assert.deepEqual(pressed, ["second"]);
-  } finally {
-    owner.remove();
-  }
-});
-
 // A widget may keep its controls in a closed shadow tree it makes a stage, which no host
 // answers through `shadowRoot`: the climb out of it reaches the host, and so does the
 // walk down, whether the scope was declared before or after it entered the tree.
@@ -981,38 +667,6 @@ test("a scope inside a closed stage stands inside its host", () => {
     );
   } finally {
     host.remove();
-  }
-});
-
-// A source inside a closed stage naming a button outside it leaves the button as it
-// found it once its host leaves the page.
-test("a button outside a closed stage lets go when the stage's host leaves", async () => {
-  const host = document.createElement("div");
-  const tree = adoptShadowStage(host.attachShadow({ mode: "closed" }));
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  tree.append(owner);
-  document.body.append(host, control);
-  keys(owner, "Staged", [
-    {
-      id: "probe.staged",
-      title: "Act",
-      keys: ["x"],
-      control,
-      when: () => false,
-      run: () => {},
-    },
-  ]);
-  reflectFirstScopes();
-  try {
-    assert.equal(control.getAttribute("aria-disabled"), "true");
-    host.remove();
-    await new Promise((resolve) => setTimeout(resolve));
-    reflectFirstScopes();
-    reflectKeys();
-    assert.equal(control.getAttribute("aria-disabled"), null);
-  } finally {
-    control.remove();
   }
 });
 
@@ -1061,142 +715,6 @@ test("a moved control costs its source's size, not a read per sibling button", (
   assert.ok(large <= 5 * small, `${small} reads at 16 buttons, ${large} at 64`);
 });
 
-// A button whose command waits on its owner's state is held while it waits, and answers
-// once the state lets it, whatever repaints the page meanwhile.
-test("a button whose command starts unavailable answers once it is available", () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  control.disabled = true;
-  document.body.append(owner, control);
-  const ready = signal(false);
-  let count = 0;
-  keys(owner, "Waiting", [
-    {
-      id: "probe.waiting",
-      title: "Act",
-      keys: ["x"],
-      control,
-      when: () => ready.value,
-      run: () => count++,
-    },
-  ]);
-  reflectFirstScopes();
-  try {
-    assert.equal(control.getAttribute("aria-disabled"), "true");
-    ready.value = true;
-    paintKeys();
-    reflectFirstScopes();
-    reflectKeys();
-    assert.equal(control.disabled, false);
-    assert.equal(control.getAttribute("aria-disabled"), null);
-    control.click();
-    assert.equal(count, 1);
-  } finally {
-    owner.remove();
-    control.remove();
-  }
-});
-
-// A declaration replaced by another naming the same button through a computed control
-// leaves the button describing and running the new command.
-test("a replaced declaration naming the same button through a getter reads the new one", () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  owner.append(control);
-  document.body.append(owner);
-  const pressed = [];
-  /** @param {string} id @param {boolean} available */
-  const declare = (id, available) =>
-    keys(owner, "Replaced", [
-      {
-        id,
-        title: "Act",
-        keys: ["x"],
-        control: () => control,
-        when: () => available,
-        run: () => pressed.push(id),
-      },
-    ]);
-  declare("probe.old", false);
-  reflectFirstScopes();
-  try {
-    assert.equal(control.getAttribute("aria-disabled"), "true");
-    declare("probe.new", true);
-    reflectFirstScopes();
-    reflectKeys();
-    assert.equal(control.getAttribute("aria-disabled"), null);
-    control.click();
-    assert.deepEqual(pressed, ["probe.new"]);
-  } finally {
-    owner.remove();
-  }
-});
-
-// A declaration whose control is a query over its own subtree is read again when a
-// renderer inside it repaints, so the button the render put there answers.
-test("a press runs a command whose control moved onto it in the same task", () => {
-  const owner = document.createElement("section");
-  const first = document.createElement("button");
-  const second = document.createElement("button");
-  const other = document.createElement("section");
-  document.body.append(owner, first, second, other);
-  // Another command holds the second button, so it is wired before the move.
-  keys(other, "Other", [
-    {
-      id: "probe.other",
-      title: "Other",
-      control: second,
-      when: () => false,
-      run: () => {},
-    },
-  ]);
-  const target = createStateAtom(first);
-  let count = 0;
-  keys(owner, "Moving", [
-    {
-      id: "probe.moving",
-      title: "Act",
-      keys: ["x"],
-      control: (get) => get(target.atom),
-      run: () => count++,
-    },
-  ]);
-  reflectFirstScopes();
-  reflectKeys();
-  try {
-    // A press in the same task reads the move.
-    target.set(second);
-    second.click();
-    assert.equal(count, 1);
-  } finally {
-    owner.remove();
-    first.remove();
-    second.remove();
-    other.remove();
-  }
-});
-test("a press runs the command of an owner put back in the same task", async () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  document.body.append(owner, control);
-  let count = 0;
-  keys(owner, "Returning", [
-    { id: "probe.returning", title: "Act", keys: ["x"], control, run: () => count++ },
-  ]);
-  reflectFirstScopes();
-  reflectKeys();
-  try {
-    owner.remove();
-    await new Promise((resolve) => setTimeout(resolve));
-    reflectKeys();
-    document.body.append(owner);
-    control.click();
-    assert.equal(count, 1);
-  } finally {
-    owner.remove();
-    control.remove();
-  }
-});
 test("an owner that has left the page is not held by its keys", async () => {
   setFlagsFromString("--expose-gc");
   const collect = runInNewContext("gc");
@@ -1218,32 +736,6 @@ test("an owner that has left the page is not held by its keys", async () => {
     collect();
   }
   assert.equal(ref.deref(), undefined);
-});
-test("a press from an arrival's callback finds an owner put back in the same batch", async () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  document.body.append(owner, control);
-  let count = 0;
-  keys(owner, "Returning", [
-    { id: "probe.batch", title: "Act", keys: ["x"], control, run: () => count++ },
-  ]);
-  reflectFirstScopes();
-  reflectKeys();
-  const presser = document.createElement("div");
-  watchOwner(presser, { connect: () => control.click() });
-  try {
-    owner.remove();
-    await new Promise((resolve) => setTimeout(resolve));
-    reflectKeys();
-    // One batch puts both back, and the presser's arrival is delivered first.
-    document.body.append(presser, owner);
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(count, 1);
-  } finally {
-    presser.remove();
-    owner.remove();
-    control.remove();
-  }
 });
 test("a press costs the same after an insertion however many stages stand", () => {
   /** @param {number} size */
@@ -1356,25 +848,6 @@ test("a painter projecting an equal command every frame asks for no next frame",
     mountRepaint([]);
     projectCommandScope(control, projector, null);
     control.remove();
-  }
-});
-test("a button declared before its scope was placed answers once it is", async () => {
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  owner.append(control);
-  keys(owner, "Early", [
-    { id: "probe.early", title: "Act", control, when: () => false, run: () => {} },
-  ]);
-  reflectFirstScopes();
-  reflectKeys();
-  document.body.append(owner);
-  try {
-    await new Promise((resolve) => setTimeout(resolve));
-    reflectFirstScopes();
-    reflectKeys();
-    assert.equal(control.getAttribute("aria-disabled"), "true");
-  } finally {
-    owner.remove();
   }
 });
 test("a widget saying its commands changed reads only its own", () => {
@@ -1704,126 +1177,6 @@ test("a control lookup during contribution normalization waits for the complete 
   }
 });
 
-test("a shared button selects its live state and context-only routes retain their argument", () => {
-  const owner = document.createElement("section");
-  const button = document.createElement("button");
-  owner.append(button);
-  document.body.append(owner);
-  let open = false;
-  const result = [];
-  keys(owner, "Changing control", [
-    {
-      id: "probe.open",
-      title: "Open",
-      keys: ["x"],
-      control: button,
-      when: () => !open,
-      run: () => {
-        result.push("open");
-        open = true;
-        paintKeys();
-      },
-    },
-    {
-      id: "probe.close",
-      title: "Close",
-      keys: ["x"],
-      control: button,
-      when: () => open,
-      run: () => {
-        result.push("close");
-        open = false;
-        paintKeys();
-      },
-    },
-  ]);
-  reflectFirstScopes();
-  button.click();
-  reflectKeys();
-  button.click();
-  assert.deepEqual(result, ["open", "close"]);
-  const second = document.createElement("button");
-  owner.append(second);
-  keys(owner, "Context-only routes", [
-    {
-      id: "probe.route",
-      title: "Route",
-      keys: [],
-      routes: [
-        { id: "probe.first", title: "First", contextKeys: ["1"], control: button },
-        { id: "probe.second", title: "Second", contextKeys: ["2"], control: second },
-      ],
-      runKey: (binding) => result.push(binding),
-    },
-  ]);
-  reflectFirstScopes();
-  button.click();
-  second.click();
-  assert.deepEqual(result, ["open", "close", "1", "2"]);
-  owner.remove();
-});
-
-// Getter controls are claimed at reflection, so their previous attributes must not
-// leave a projected command one reading behind its native source.
-test("a getter button and its contribution agree on their first and replacement readings", async () => {
-  const { live } = await import("../../browser/runtime/dom/keyboard/bindings.js");
-  const { registerContribution } =
-    await import("../../browser/runtime/features/contributions.js");
-  const { contributionEntry } =
-    await import("../../browser/runtime/features/contribution-controls.js");
-  const owner = document.createElement("section");
-  let source = document.createElement("button");
-  source.disabled = true;
-  owner.append(source);
-  document.body.append(owner);
-  let runs = 0;
-  const row = {
-    id: "probe.getter-reading",
-    title: "Apply",
-    control: () => source,
-    run: () => runs++,
-  };
-  const scope = commandScope("Getter source", [row]);
-  keys(owner, scope);
-  const registration = registerContribution({
-    key: "getter-reading-probe",
-    target: owner,
-    read: () => ({
-      entries: [
-        contributionEntry({
-          key: "apply",
-          icon: "check",
-          label: "Apply",
-          activation: row.id,
-          scope,
-        }),
-      ],
-    }),
-  });
-  try {
-    const available = () => {
-      assert.equal(live(readAtom, row), true);
-      assert.equal(source.disabled, false);
-      assert.equal(registration.entry("apply").disabled, false);
-      assert.equal(registration.activate("apply"), true);
-    };
-    reflectFirstScopes();
-    available();
-    const previous = source;
-    source = document.createElement("button");
-    source.disabled = true;
-    source.setAttribute("aria-disabled", "true");
-    previous.replaceWith(source);
-    paintKeys();
-    reflectKeys();
-    available();
-    assert.equal(runs, 2);
-  } finally {
-    registration.unregister();
-    owner.remove();
-  }
-});
-
 test("source constraints and derived disabled output share one availability reading", async () => {
   const { live } = await import("../../browser/runtime/dom/keyboard/bindings.js");
   const { registerContribution, contributionEntries } =
@@ -1882,11 +1235,12 @@ test("source constraints and derived disabled output share one availability read
     assert.equal(projection.getAttribute("aria-disabled"), "true");
     assert.equal(registration.activate("apply"), false);
   };
-  // Owned attributes are presentation, not a second source of command availability.
+  // Source button's own ARIA disabled state refuses the command.
   source.setAttribute("aria-disabled", "true");
+  refused();
+  source.removeAttribute("aria-disabled");
   refresh();
   assert.equal(live(readAtom, row), true);
-  assert.equal(source.getAttribute("aria-disabled"), null);
   const input = document.createElement("input");
   owner.append(input);
   row.control = input;
@@ -2090,72 +1444,6 @@ test("the command reference retains unavailable command identities", async () =>
     ),
     ["probe.leave"],
   );
-});
-
-test("page command scopes share native activation and hand removed controls back", async () => {
-  const { pageScope } = await import("../../browser/runtime/dom/keyboard/register.js");
-  const control = document.createElement("button");
-  document.body.append(control);
-  let available = true;
-  let runs = 0;
-  const remove = pageScope("thread", {
-    rows: [
-      {
-        id: "probe.page",
-        title: "Apply page action",
-        keys: ["x"],
-        touch: false,
-        control,
-        when: () => available,
-        run: () => runs++,
-      },
-    ],
-  });
-  reflectFirstScopes();
-  control.click();
-  assert.equal(runs, 1);
-  available = false;
-  paintKeys();
-  reflectKeys();
-  assert.equal(control.getAttribute("aria-disabled"), "true");
-  assert.equal(control.disabled, false);
-  remove();
-  reflectKeys();
-  assert.equal(control.disabled, false);
-  control.click();
-  assert.equal(runs, 1);
-  control.remove();
-});
-
-test("a projected scope withdrawal preserves a native control's pending handback", async () => {
-  const { projectCommandScope } =
-    await import("../../browser/runtime/dom/keyboard/scopes.js");
-  const owner = document.createElement("section");
-  const control = document.createElement("button");
-  owner.append(control);
-  document.body.append(owner);
-  keys(owner, "Temporary action", [
-    {
-      id: "probe.temporary",
-      title: "Temporary",
-      keys: ["x"],
-      control,
-      when: () => false,
-      run: () => {},
-    },
-  ]);
-  reflectFirstScopes();
-  assert.equal(control.getAttribute("aria-disabled"), "true");
-  assert.equal(control.disabled, false);
-  const projection = commandScope("Projected keys", [
-    { id: "probe.projected-only", title: "Project", keys: ["y"], run: () => {} },
-  ]);
-  projectCommandScope(control, "probe", projection);
-  keys(owner, "Empty", []);
-  projectCommandScope(control, "probe", null);
-  reflectKeys();
-  assert.equal(control.disabled, false);
-  owner.remove();
 });
 
 test("a disappearing projected command refuses instead of becoming a generic action", async () => {
@@ -3041,8 +2329,6 @@ test("a row's control selector names for its availability the control each draw 
                 title: "Held",
                 keys: ["Alt+h"],
                 control: ".held",
-                when: false,
-                message: { _tag: "Went", step: 0 },
               },
             ],
           },
@@ -3052,6 +2338,8 @@ test("a row's control selector names for its availability the control each draw 
         h.button
           .key(`held-${String(props.target)}-${model.step}`)
           .class("held")
+          .attr("aria-disabled", model.step % 2 === 0 ? "true" : undefined)
+          .on("click", { _tag: "Went", step: model.step + 1 })
           .children("Held"),
         h.button
           .class("bump")
@@ -3062,21 +2350,21 @@ test("a row's control selector names for its availability the control each draw 
   const held = () => /** @type {HTMLElement} */ (el.querySelector(".held"));
   try {
     reflectKeys();
-    assert.equal(held().getAttribute("aria-disabled"), "true");
+    assert.equal(el.getAttribute("aria-keyshortcuts"), null);
     // A set's draw replaces the control.
     let before = held();
     el.target = "set";
     await settle();
     reflectKeys();
     assert.notEqual(held(), before);
-    assert.equal(held().getAttribute("aria-disabled"), "true");
-    // So does a draw the component's own message starts.
+    assert.equal(el.getAttribute("aria-keyshortcuts"), null);
+    // So does a draw the component's own message starts, flipping availability.
     before = held();
     /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
     await settle();
     reflectKeys();
     assert.notEqual(held(), before);
-    assert.equal(held().getAttribute("aria-disabled"), "true");
+    assert.equal(el.getAttribute("aria-keyshortcuts"), "Alt+h");
   } finally {
     el.remove();
   }
@@ -3183,94 +2471,6 @@ test("Contribute compares a node by itself and withdraws only the scope it state
     assert.equal(el.lfCommands, other);
   } finally {
     el.remove();
-  }
-});
-
-test("a button a row names by selector answers its first click, before any frame", async () => {
-  const { Contribute } = await import("/runtime/effect-widget.js");
-  const { el } = await keysWidget((h, model) =>
-    h.div
-      .onMount(
-        Contribute({
-          keys: {
-            title: "Pressing",
-            rows: [
-              {
-                id: "keys.press",
-                title: "Press",
-                keys: ["Alt+p"],
-                control: ".press",
-                message: { _tag: "Went", step: model.step + 1 },
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        h.button.class("press").children("Press"),
-        h.output.children(String(model.step)),
-      ),
-  );
-  try {
-    /** @type {HTMLElement} */ (el.querySelector(".press")).click();
-    await settle();
-    assert.equal(el.querySelector("output")?.textContent, "1");
-  } finally {
-    el.remove();
-  }
-});
-
-test("a declaration whose control can't be read is refused before it touches a button", () => {
-  const owner = document.createElement("section");
-  const button = owner.appendChild(document.createElement("button"));
-  button.disabled = true;
-  document.body.append(owner);
-  const say = () =>
-    owner.dispatchEvent(
-      new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-    );
-  /** @type {unknown[]} */
-  const failures = [];
-  owner.addEventListener("error", (event) => {
-    failures.push(event);
-    event.stopPropagation();
-  });
-  try {
-    owner.lfCommands = {
-      title: "Standing",
-      rows: [{ id: "refuse.standing", title: "Stand", keys: ["Alt+8"], run: () => {} }],
-    };
-    say();
-    owner.lfCommands = {
-      title: "Refused",
-      rows: [
-        {
-          id: "refuse.button",
-          title: "Button",
-          keys: ["Alt+7"],
-          control: () => button,
-          run: () => {},
-        },
-        {
-          id: "refuse.broken",
-          title: "Broken",
-          keys: ["Alt+6"],
-          control: () => {
-            throw new Error("no control");
-          },
-          run: () => {},
-        },
-      ],
-    };
-    say();
-    assert.equal(failures.length, 1);
-    assert.deepEqual(
-      commandsWithin(readAtom, owner).map(({ row }) => row.id),
-      ["refuse.standing"],
-    );
-    assert.equal(button.disabled, true);
-  } finally {
-    owner.remove();
   }
 });
 

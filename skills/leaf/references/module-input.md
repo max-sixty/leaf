@@ -64,6 +64,10 @@ Mount creates its own scope. A margin entry's key sends the entry's message
 or imperative mounts) sets `lfCommands` and dispatches `lf-commands` directly:
 
 ```javascript
+passButton.addEventListener("click", () => {
+  if (passButton.getAttribute("aria-disabled") === "true") return;
+  classify("pass");
+});
 const actions = {
   title: "In a classifier",
   rows: [
@@ -76,7 +80,6 @@ const actions = {
       control: passButton,
       bindingBadge: passHint,
       when: canClassify,
-      run: () => classify("pass"),
     },
   ],
 };
@@ -116,16 +119,15 @@ classifier.dispatchEvent(
   or a computed field again when what it read through `get` moves; re-render `Contribute`
   or re-dispatch `lf-commands` when what it reads from the widget's own nodes or local
   variables changes.
-- **Native button wiring**: each button press has one route—the button's own click or its
-  row's `run`/`runKey`/`message`, never both. Where a view handles its button's click
-  (`.on("click", message)`), the row naming it as `control` declares nothing to run so its
-  keys press the button; the view sets `aria-disabled` while unavailable (which Leaf reads
-  as the row's availability) and keeps the click from acting then. Where a row names a
-  native `<button>` with `run`, `runKey` (passed the row's first key on click), or
-  `message`, Leaf runs it for both click and key—omit a separate click handler, don't call
-  `control.click()`, and put all guards in `when` (Leaf sets `aria-disabled` and blocks
-  clicks while keeping focus). Other controls and native inputs keep their own pointer and
-  editing handlers.
+- **Native button wiring**: the view or widget owns its `<button>` clicks and
+  `aria-disabled`/`disabled` state—Leaf never intercepts native button clicks or rewrites
+  their disabled attributes. Where a view handles its button's click
+  (`.on("click", message)` or a DOM `click` listener), declare the row with `control` and
+  no `run`/`runKey`/`message` so keys, hints, and the command reference click the button
+  natively, and set `aria-disabled="true"` (with a guard in the click handler) while
+  unavailable so Leaf reads that availability and keeps the button focusable. Use `run`,
+  `runKey`, or `message` only for commands without a native button (or with `target`
+  instead of `control`).
 - **Back-keep**: Android's back gesture invokes Escape; on a
   row whose Escape discards unsent text, also declare `keep` so back closes the editor
   while saving or preserving the draft instead of discarding it. Move focus after a

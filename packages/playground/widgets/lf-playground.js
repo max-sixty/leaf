@@ -1053,6 +1053,7 @@ const Show = Mount.makeStream(
   {
     args: {
       interactive: Schema.Boolean,
+      choosable: Schema.Boolean,
       fields: Schema.Array(Field),
       submitWords: Schema.String,
       submitRoom: Schema.String,
@@ -1068,6 +1069,8 @@ const Show = Mount.makeStream(
       Effect.gen(function* () {
         const host = playgroundOf(node);
         const { interactive } = args;
+        let currentChoosable = args.choosable;
+        let pageSubmitButton                           = null;
         // The words of the page's own submission, which say what pressing it does.
         const face = document.createElement("span");
         face.setAttribute("data-lf-gen", "1");
@@ -1086,6 +1089,7 @@ const Show = Mount.makeStream(
             if (Object.keys(args.unsent).length)
               Queue.offerUnsafe(queue, Message.Paused());
             const { submit, reset } = pageButtons(host);
+            pageSubmitButton = interactive ? submit : null;
             const controls = fieldControls(host);
             const disabled = interactive
               ? []
@@ -1095,10 +1099,29 @@ const Show = Mount.makeStream(
             // the view's own submission says.
             const decorated = interactive ? submit : null;
             const authored = decorated ? [...decorated.childNodes] : [];
+            const submitBaseline = decorated
+              ? {
+                  disabled: decorated.disabled,
+                  ariaDisabled: decorated.getAttribute("aria-disabled"),
+                }
+              : null;
             if (decorated) {
               decorated.replaceChildren(face);
               decorated.dataset.lfRoom = args.submitRoom;
+              if (decorated.disabled) decorated.disabled = false;
             }
+            const onSubmit = (event            ) => {
+              if (event.defaultPrevented || event.button !== 0) return;
+              event.preventDefault();
+              if (currentChoosable) Queue.offerUnsafe(queue, Message.Chose());
+            };
+            const onReset = (event            ) => {
+              if (event.defaultPrevented || event.button !== 0) return;
+              event.preventDefault();
+              Queue.offerUnsafe(queue, Message.Reset());
+            };
+            if (interactive && submit) submit.addEventListener("click", onSubmit);
+            if (interactive && reset) reset.addEventListener("click", onReset);
             const marks = interactive
               ? ([
                   [submit, "submit"],
@@ -1109,11 +1132,18 @@ const Show = Mount.makeStream(
             for (const control of disabled) control.toggleAttribute("disabled", true);
             for (const button of hidden) if (button) button.hidden = true;
             return () => {
+              if (interactive && submit) submit.removeEventListener("click", onSubmit);
+              if (interactive && reset) reset.removeEventListener("click", onReset);
+              pageSubmitButton = null;
               for (const [button] of marks) keeps(button, ACTION, null);
               for (const control of disabled)
                 control.toggleAttribute("disabled", false);
               for (const button of hidden) if (button) button.hidden = false;
               if (!decorated) return;
+              if (submitBaseline) {
+                decorated.disabled = submitBaseline.disabled;
+                keeps(decorated, "aria-disabled", submitBaseline.ariaDisabled);
+              }
               decorated.replaceChildren(...authored);
               delete decorated.dataset.lfRoom;
             };
@@ -1126,6 +1156,9 @@ const Show = Mount.makeStream(
         );
         let said                = null;
         const draw = (next             ) => {
+          currentChoosable = next.choosable;
+          if (pageSubmitButton)
+            keeps(pageSubmitButton, "aria-disabled", next.choosable ? null : "true");
           unsentOf.set(
             host,
             host.isConnected ? next.unsent : { ...unsentOf.get(host), ...next.unsent },
@@ -1685,6 +1718,7 @@ export const Playground = Html.component({
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
       interactive,
+      choosable,
       fields,
       submitWords,
       submitRoom,
@@ -1834,23 +1868,16 @@ export const Playground = Html.component({
     };
     const reset = { id: "playground.reset", keys: ["Alt+0"], title: "reset controls" };
     const rows                  = [
-      // A key presses the view's own submission and Reset; a page's own buttons are
-      // Leaf's to press, and with no Reset of the page's the key resets the controls.
+      // Each button hears its own press (the view's `.on("click")` or `Show` on the
+      // page's own buttons); with no Reset button of the page's, the key sends Reset.
       pageSubmit
-        ? {
-            ...choice,
-            control: `[${ACTION}="submit"]`,
-            when: choosable,
-            message: Message.Chose(),
-          }
+        ? { ...choice, control: `[${ACTION}="submit"]`, when: choosable }
         : { ...choice, control: `${ACTIONS} > .lf-playground-submit` },
       !pageSubmit
         ? { ...reset, control: `${ACTIONS} > .lf-playground-reset` }
-        : {
-            ...reset,
-            message: Message.Reset(),
-            ...(pageReset ? { control: `[${ACTION}="reset"]` } : {}),
-          },
+        : pageReset
+          ? { ...reset, control: `[${ACTION}="reset"]` }
+          : { ...reset, message: Message.Reset() },
     ];
     return h.form
       .ref(SplitRef)

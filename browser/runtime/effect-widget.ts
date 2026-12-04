@@ -222,6 +222,7 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import { invalidate, invalidation, type AtomRead } from "./base/state-atom.js";
 import {
   drawsInto,
+  drewOwnTree,
   holdsAuthored,
   placeChildren,
   placedChildren,
@@ -268,10 +269,12 @@ export const widgetProps = {
 
 const isSource = (value: unknown): value is readonly SourceNode[] => Array.isArray(value);
 
-/** The prop of a component that draws the author's children itself, with `authored`
- *  or `outlet`: their source, as the tree draws it. Its props Schema spreads it. */
+/** The props of a component that draws the author's children itself, with `authored`
+ *  or `outlet`: their source, as the tree draws it, and which of them its seat has left
+ *  for the view to draw (Placing, below). Its props Schema spreads them. */
 export const authoredProps = {
   authored: Schema.optional(strictRef<readonly SourceNode[]>(isSource)),
+  placing: Schema.optional(Schema.Any),
 };
 
 /** The element a seat seats and the box its view draws in, which Leaf's own Mounts read
@@ -300,6 +303,10 @@ type Inputs<Props> = Props extends unknown
 
 // The options of a widget whose component takes `Props` and hears `Msg`.
 type WidgetOptions<Props, Msg> = {
+  // The widget's own code moves its author's children, as a board moves its cards
+  // between its columns, so the seat puts them in the element as they were served, and
+  // in afresh where a revision changes them (`Arranged`).
+  arranges?: boolean;
   statics?: Record<string, unknown>;
   inputs: (
     element: HTMLElement,
@@ -786,21 +793,18 @@ const Placements = Html.component({
 });
 
 // The author's children a view draws in one place, with what it states on each.
+// It reports the children its place draws, `places`, and draws those its seat has left
+// to it, `nodes`, so a child stands in one place at a time.
 const AuthoredContent = Html.component({
   name: "leaf/AuthoredContent",
-  props: Schema.Struct({ nodes: Schema.Any, all: Schema.Boolean }),
+  props: Schema.Struct({ nodes: Schema.Any, places: Schema.Any }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     placed: {
       owner: Placements,
       optional: true,
-      report: (_model, props): Placing => ({
-        keys: (props.nodes as readonly SourceNode[]).flatMap((node) =>
-          typeof node === "string" ? [] : [node.key],
-        ),
-        all: props.all,
-      }),
+      report: (_model, props): Placing => props.places as Placing,
     },
   },
 }).make({
@@ -819,6 +823,10 @@ const AuthoredContent = Html.component({
 
 const authoredOf = (h: { props: unknown }) =>
   ((h.props as { authored?: readonly SourceNode[] }).authored ?? []) as readonly SourceNode[];
+// Which of the author's children the seat has left for the view to draw. Off a seat,
+// as in a Story, the view draws them all.
+const placingOf = (h: { props: unknown }): Placing =>
+  ((h.props as { placing?: Placing }).placing ?? { keys: [], all: true }) as Placing;
 
 /** Where a view places the children the author wrote in its widget, as a shadow root's
  *  `<slot>` showed them: `authored(h, states)` is an element the view places, and the
@@ -859,10 +867,23 @@ function place<Msg, E>(
 ): E {
   const nodes = authoredOf(h);
   const kept = places.filter((place) => nodes[place] !== undefined);
-  const placed = [
-    ...kept.map((place) => nodes[place]!),
+  const placing = placingOf(h);
+  const left = new Set(placing.keys);
+  const released = kept.filter((place) => {
+    const node = nodes[place]!;
+    return placing.all || (typeof node !== "string" && left.has(node.key));
+  });
+  const drawn = [
+    ...released.map((place) => nodes[place]!),
     ...(states.more ?? []).map(sourceOfDrawn),
   ].map((node) => stated(node, states));
+  const reported: Placing = {
+    keys: kept.flatMap((place) => {
+      const node = nodes[place]!;
+      return typeof node === "string" ? [] : [node.key];
+    }),
+    all,
+  };
   const holder = element as unknown as {
     attr: (name: string, value: string) => typeof holder;
     onMount: (issued: unknown) => typeof holder;
@@ -870,12 +891,12 @@ function place<Msg, E>(
   };
   return holder
     .attr(AUTHORED, "")
-    .onMount(HoldAuthored({ places: kept }))
+    .onMount(HoldAuthored({ places: released }))
     .children(
-      placed.length
+      kept.length || drawn.length
         ? AuthoredContent(h as never, {
             key: `authored:${kept[0] ?? "more"}`,
-            props: { nodes: placed, all },
+            props: { nodes: drawn, places: reported },
           })
         : null,
     );
@@ -1186,26 +1207,40 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
   );
 }
 
-// The author's children of an element a seat draws, as served, in a document no page
-// holds: what `authoredChildren` gives a widget's inputs before its view has placed
-// them.
+// The author's children of an element a seat draws, as served: parsed from their
+// markup, in a document no page holds for what `authoredChildren` gives a widget's
+// inputs before its view has placed them, or in `into` for a widget that arranges them.
 const served = new WeakMap<readonly SourceNode[], Node[]>();
-const servedNodes = (nodes: readonly SourceNode[]) => {
-  let built = served.get(nodes);
+const servedNodes = (nodes: readonly SourceNode[], into?: Document) => {
+  const built = into ? undefined : served.get(nodes);
   if (built) return built;
-  const doc = document.implementation.createHTMLDocument("");
-  const make = (node: SourceNode): Node => {
-    if (typeof node === "string") return doc.createTextNode(node);
-    const element = doc.createElement(node.tag);
-    for (const [name, value] of Object.entries(node.attrs))
-      element.setAttribute(name, value);
-    if (node.markup !== undefined) element.innerHTML = node.markup;
-    else for (const child of node.children) element.append(make(child));
-    return element;
-  };
-  built = nodes.map(make);
-  served.set(nodes, built);
-  return built;
+  const doc = into ?? document.implementation.createHTMLDocument("");
+  const template = doc.createElement("template");
+  template.innerHTML = nodes.map(markupOf).join("");
+  const parsed = [...template.content.childNodes];
+  if (!into) served.set(nodes, parsed);
+  return parsed;
+};
+const escapeText = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const VOID = new Set(
+  "area base br col embed hr img input link meta source track wbr".split(" "),
+);
+const RAW = new Set(["script", "style"]);
+const markupOf = (node: SourceNode): string => {
+  if (typeof node === "string") return escapeText(node);
+  const attrs = Object.entries(node.attrs)
+    .map(([name, value]) => ` ${name}="${escapeText(value).replace(/"/g, "&quot;")}"`)
+    .join("");
+  if (VOID.has(node.tag)) return `<${node.tag}${attrs}>`;
+  const inner =
+    node.markup ??
+    node.children
+      .map((child) =>
+        RAW.has(node.tag) && typeof child === "string" ? child : markupOf(child),
+      )
+      .join("");
+  return `<${node.tag}${attrs}>${inner}</${node.tag}>`;
 };
 
 /** The child nodes the author wrote in `element`, in the order they wrote them: where
@@ -1222,7 +1257,7 @@ export function authoredChildren(element: Element): Node[] {
   // The children the seat draws where the author wrote them stand among the element's
   // own, in order; the rest stand where the view placed them.
   const children = seat.source().children;
-  const placing = placingOf.get(element) ?? NONE_PLACED;
+  const placing = leftOf.get(element) ?? NONE_PLACED;
   const keys = new Set(placing.keys);
   const placed = placedChildren(element);
   const served = servedNodes(children);
@@ -1236,7 +1271,7 @@ export function authoredChildren(element: Element): Node[] {
 
 // Which of the author's children each element's seat last drew in its view's places
 // rather than among the element's own children.
-const placingOf = new WeakMap<Element, Placing>();
+const leftOf = new WeakMap<Element, Placing>();
 const NONE_PLACED: Placing = { keys: [], all: false };
 
 /** State `declarations` on the widget whose seat drew `node`, until the returned
@@ -1327,7 +1362,9 @@ export function defineWidget<Props extends object, Model, Msg>(
     Html.Elements,
     unknown
   >,
-  ...[{ statics, inputs, properties = [], members = {} } = {}]: Options<Props, Msg>
+  ...[
+    { arranges = false, statics, inputs, properties = [], members = {} } = {},
+  ]: Options<Props, Msg>
 ) {
   const named = Object.entries(members);
   // A widget with members stands the `Members` owner over its component, which reports
@@ -1376,6 +1413,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       element: Schema.Any,
       box: Schema.Any,
       source: Schema.Any,
+      placed: Schema.Any,
     }),
     model: Schema.Struct({ given: Schema.Any, kept: Schema.Any }),
     message: SeatMessage,
@@ -1425,7 +1463,10 @@ export function defineWidget<Props extends object, Model, Msg>(
         ...given.properties,
         state: given.state,
         ...(keptNames.length > 0 && { kept: model.kept }),
-        ...(places && { authored: (h.props.source as SourceElement).children }),
+        ...(places && {
+          authored: (h.props.source as SourceElement).children,
+          placing: h.props.placed,
+        }),
       };
       const options = {
         props,
@@ -1483,7 +1524,7 @@ export function defineWidget<Props extends object, Model, Msg>(
   // since they may read the children it moved.
   const SeatBox = Mount.makeStream(
     "leaf/SeatBox",
-    { args: { placed: Schema.Any } },
+    { args: { placed: Schema.Any, source: Schema.Any } },
     (box: HTMLElement, _args, changes) =>
       Stream.callback<typeof SeatMessage.Type>((queue) =>
         Effect.gen(function* () {
@@ -1493,10 +1534,26 @@ export function defineWidget<Props extends object, Model, Msg>(
           elementOf.set(box, element);
           boxes.add(box);
           Queue.offerUnsafe(queue, SeatMessage.Hosted({ element, box }));
-          yield* Stream.runForEach(changes, ({ placed }) =>
+          // The author's children of a widget that arranges them, as served, which
+          // its code then moves where it will.
+          let arranged: readonly Node[] = [];
+          let from: unknown = null;
+          yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
-              if (placingOf.get(element) === placed) return;
-              placingOf.set(element, placed as Placing);
+              for (const node of arranged) node.parentNode?.removeChild(node);
+            }),
+          );
+          yield* Stream.runForEach(changes, ({ placed, source }) =>
+            Effect.sync(() => {
+              if (source && source !== from) {
+                from = source;
+                for (const node of arranged) node.parentNode?.removeChild(node);
+                arranged = servedNodes((source as SourceElement).children, document);
+                element.append(...arranged);
+                seatOf.get(element)?.reread();
+              }
+              if (leftOf.get(element) === placed) return;
+              leftOf.set(element, placed as Placing);
               seatOf.get(element)?.reread();
             }),
           );
@@ -1539,19 +1596,24 @@ export function defineWidget<Props extends object, Model, Msg>(
                 "--lf-full-height": "inherit",
                 ...(placed.all && FRAME_CLAIMS),
               })
-              .onMount(SeatBox({ placed }) as never)
+              .onMount(SeatBox({ placed, source: arranges ? source : null }) as never)
               .children(
                 model.element
                   ? (SeatedWidget as unknown as SeatChild)(h, {
                       key: "seated",
-                      props: { element: model.element, box: model.box, source },
+                      props: {
+                        element: model.element,
+                        box: model.box,
+                        source,
+                        placed,
+                      },
                       onEmit: {
                         Placed: (placing: Placing) => SeatMessage.Placed(placing),
                       },
                     })
                   : null,
               ),
-            ...drawNodes(h as never, own),
+            ...(arranges ? [] : drawNodes(h as never, own)),
           ] as never,
         },
       });
@@ -1681,6 +1743,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       queueMicrotask(() => {
         if (!this.isConnected || this.#tree || this.#drawn()) return;
         this.#tree = mountOwnTree(this, sourceElement(this));
+        drewOwnTree(this);
       });
     }
 

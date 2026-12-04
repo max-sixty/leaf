@@ -257,7 +257,15 @@ function bind(source: Node, live: Node, pairs: SourcePairs) {
 
 hearPlacements((widget) => {
   const source = sourceOf.get(widget);
-  if (pairing && source && widget.isConnected) bind(source, widget, pairing);
+  if (pairing && source && widget.isConnected) return bind(source, widget, pairing);
+  // A widget in a tree of its own, as in an agent's message, holds what its view placed
+  // as the page's widgets do.
+  const placed = [...(placedChildren(widget)?.values() ?? [])].filter(
+    (node): node is Element => node instanceof Element,
+  );
+  for (const node of placed) authoredParents.set(node, widget);
+  if (upgrades(widget.localName) && !declarationFor(widget)?.verbatim)
+    fencePassageParts(widget, placed);
 });
 
 /** Whether drawing the revision whose body is `after` in place of the one whose body

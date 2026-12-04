@@ -21,7 +21,8 @@ import {
   readApplication,
   whenApplicationPresented,
 } from "../state/semantic-state.js";
-import { stageAuthoredStates } from "./projection/authored.js";
+import { rememberAuthoredParents, stageAuthoredStates } from "./projection/authored.js";
+import { hearOwnTrees } from "../base/widget-roots.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 import { fencePassageParts } from "../readings/passages.js";
 import { mountPage, runPageScripts } from "./leaf-root.js";
@@ -74,6 +75,13 @@ export function rememberPassageParts(
       fencePassageParts(live, [...root.children].map(original));
     }
 }
+
+// A widget no tree drew, as in an agent's message, draws its children in a tree of its
+// own, in place of the ones its message held, so they hold the readings those did.
+hearOwnTrees((widget) => {
+  rememberAuthoredParents(widget);
+  rememberPassageParts(widget);
+});
 
 // The one import-on-demand door: a page loads the modules its own markup uses and no
 // others. The vocabulary is the layer's and the page is one document in it, so

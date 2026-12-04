@@ -311,8 +311,8 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         const box = (el) => el.getBoundingClientRect();
         const strip = document.querySelector('#tabs > [data-lf-gen] .lf-tabstrip');
         const diff = document.querySelector('lf-diff');
-        const head = diff.shadowRoot.querySelector('.lf-diff-file > details > summary');
-        const row = [...diff.shadowRoot.querySelectorAll('[data-line]')][150];
+        const head = diff.querySelector('.lf-diff-file > details > summary');
+        const row = [...diff.querySelectorAll('[data-line]')][150];
         row.scrollIntoView({block: 'start', behavior: 'instant'});
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         // The header's stated height, `--lf-diff-head-h` as its block size resolves it.
@@ -346,11 +346,11 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
     focus_in = """async (id) => {
         const page = document.scrollingElement;
         const diff = document.getElementById(id);
-        const row = [...diff.shadowRoot.querySelectorAll('[data-line]')][150];
+        const row = [...diff.querySelectorAll('[data-line]')][150];
         row.scrollIntoView({block: 'start', behavior: 'instant'});
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const controls = {
-            file: diff.shadowRoot.querySelector('.lf-diff-file > details > summary'),
+            file: diff.querySelector('.lf-diff-file > details > summary'),
         };
         if (id === 'patch')
             controls.tab = document.querySelector(
@@ -371,7 +371,7 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         # Scrolled partly past above it.
         page.evaluate(
             """async () => {
-            const root = document.getElementById('wide').shadowRoot;
+            const root = document.getElementById('wide');
             const code = root.querySelector('.lf-text-scroller');
             document.scrollingElement.scrollTop += code.getBoundingClientRect().top - 60;
             await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -382,9 +382,8 @@ def test_sticky_headers_stack_so_a_diff_in_a_tab_pins_under_the_strip(
         rendered(page)
         code = page.evaluate(
             """() => {
-            const root = document.getElementById('wide').shadowRoot;
-            const head = root.querySelector('.lf-diff-file > details > summary');
-            const focused = root.activeElement;
+            const head = document.querySelector('#wide .lf-diff-file > details > summary');
+            const focused = document.activeElement;
             return {scroller: focused?.classList.contains('lf-text-scroller'),
                     top: focused?.getBoundingClientRect().top,
                     head: head.getBoundingClientRect().bottom};

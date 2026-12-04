@@ -261,10 +261,9 @@ test("a diff draws no thread outlets off Leaf, where no threads or composer stan
   document.body.append(el);
   try {
     await settled();
-    const root = /** @type {ShadowRoot} */ (el.shadowRoot);
-    const head = root.querySelector('[data-lf-datum=\'["b.py","file"]\']');
+    const head = el.querySelector('[data-lf-datum=\'["b.py","file"]\']');
     assert.ok(head);
-    assert.deepEqual([...root.querySelectorAll("[data-lf-thread-datum]")], []);
+    assert.deepEqual([...el.querySelectorAll("[data-lf-thread-datum]")], []);
   } finally {
     el.remove();
   }
@@ -278,10 +277,10 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
   el.setAttribute("collapsed", "");
   el.value = patch("a.py") + patch("b.py");
   const file = (/** @type {string} */ path) =>
-    el.shadowRoot?.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
+    el.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
   const field = () =>
     /** @type {HTMLInputElement | null | undefined} */ (
-      el.shadowRoot?.querySelector(".lf-diff-search input")
+      el.querySelector(".lf-diff-search input")
     );
   document.body.append(el);
   try {

@@ -607,13 +607,11 @@ first = "on the block's own colour"
 second = "on the band"
 </code></pre></lf-code>"""
 
-# The same reading, in a shadow tree. lf-diff renders the page's words into one, so its
-# spans are in no document.querySelectorAll. The fault page changes only its number color,
-# so that color's finding and the population assertion prove the probe crossed the root.
-# The token is what goes back rather than a rule: a custom property inherits through the
-# boundary where a selector does not, which is both why this reaches the spans and why a
-# project's own palette reaches them too, gate or no gate.
-SHADOWED_DIFF_BODY = """<lf-diff id="{id}"><pre>
+# The same reading, in the spans a diff draws. The fault page changes only its number
+# color, so that color's finding and the population assertion prove the probe read the
+# diff. The token is what goes back rather than a rule, which is also how a project's
+# own palette reaches the diff's spans, gate or no gate.
+CODE_DIFF_BODY = """<lf-diff id="{id}"><pre>
 diff --git a/gateway/limits.py b/gateway/limits.py
 --- a/gateway/limits.py
 +++ b/gateway/limits.py
@@ -623,9 +621,9 @@ diff --git a/gateway/limits.py b/gateway/limits.py
 +    # the ceiling doubles per approval
 +    return "over" if approvals > 12 else limit
 </pre></lf-diff>"""
-SHADOWED_DIFF = SHADOWED_DIFF_BODY.format(id="shadowed") + "\n</main>"
+CODE_DIFF = CODE_DIFF_BODY.format(id="code-diff") + "\n</main>"
 
-# Palette overrides cross native theme spans and shadow boundaries. A comment using
+# Palette overrides reach native theme spans and a diff's spans. A comment using
 # the surrounding ink is a valid theme choice; faint keywords, tinted strings and a
 # dark diff's numbers still need contrast findings. The later function name has the
 # same native style and background as its earlier readable control but inherits faint
@@ -633,7 +631,7 @@ SHADOWED_DIFF = SHADOWED_DIFF_BODY.format(id="shadowed") + "\n</main>"
 CODE_FAULT_PAGE = LONG_PAGE.replace(
     "</head>",
     """<style>
-#shadowed { --lf-syn-number: #1c1b18; }
+#code-diff { --lf-syn-number: #1c1b18; }
 @media (prefers-color-scheme: light) {
   #snippet { --lf-syn-comment: var(--lf-code-ink); }
   #snippet { --lf-syn-keyword: #8b8577; }
@@ -647,14 +645,14 @@ CODE_FAULT_PAGE = LONG_PAGE.replace(
     CODE_BLOCK
     + CODE_BLOCK.replace('id="snippet"', 'id="snippet-faint-name"')
     + TINTED_CODE
-    + SHADOWED_DIFF_BODY.format(id="shadowed")
+    + CODE_DIFF_BODY.format(id="code-diff")
     + "\n</main>",
 )
 
 # The shipped dark comment ink must clear the add-line tint behind it.
 CODE_CONTROL_PAGE = LONG_PAGE.replace(
     "</main>",
-    CODE_BLOCK + SHADOWED_DIFF_BODY.format(id="default-shadow") + "\n</main>",
+    CODE_BLOCK + CODE_DIFF_BODY.format(id="default-diff") + "\n</main>",
 )
 # Two sets, because pointing at a control and pressing it are different questions.
 #

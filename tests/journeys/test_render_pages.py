@@ -562,8 +562,7 @@ diff --git a/feeders/mount.py b/feeders/mount.py
         return [id, {width: Math.round(box.width), left: Math.round(box.left)}];
       }))"""
     scrolled = """() => {
-      const text = document.getElementById('patch').shadowRoot
-        .querySelector('code.lf-text-scroller');
+      const text = document.querySelector('#patch code.lf-text-scroller');
       return text.scrollWidth - text.clientWidth;
     }"""
     for source, cap in (

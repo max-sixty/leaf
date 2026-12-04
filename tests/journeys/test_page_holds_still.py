@@ -257,8 +257,8 @@ def tall_dial_page(serve):
 
 
 def dial_diff_page(serve):
-    """The dial's page with a diff after the impact's gist: Skim folds it behind that
-    gist, and the diff draws its lines in its own shadow tree."""
+    """The dial's page with a diff after the impact's gist, which Skim folds behind
+    that gist."""
     patch = f'<lf-diff id="impact-patch"><pre>{diff_rows(0)}</pre></lf-diff>'
     return dial_page(serve, impact=patch)
 
@@ -768,27 +768,20 @@ def put_gutter_focus(page, built):
 
 
 def put_gutter_pointer(page, built):
-    """The pointer resting on a line's Comment, in the diff's open shadow root."""
+    """The pointer resting on a line's Comment."""
     comment = to_gutter(page)
     page.locator(GUTTER).first.locator("xpath=..").hover()
     comment.hover()
 
 
-# That line, found inside the diff's shadow root.
-GUTTER_LINE = f"""() => {{
-  const deep = (root) => root.querySelector({json.dumps(GUTTER)})
-    ?? [...root.querySelectorAll('*')].map(n => n.shadowRoot && deep(n.shadowRoot))
-      .find(Boolean) ?? null;
-  return deep(document);
-}}"""
+# That line.
+GUTTER_LINE = f"() => document.querySelector({json.dumps(GUTTER)})"
 
-# That Comment, found inside the diff's shadow root.
-GUTTER_COMMENT = f"""() => {{
-  const deep = (root) => root.querySelector({json.dumps(GUTTER)})
-    ?? [...root.querySelectorAll('*')].map(n => n.shadowRoot && deep(n.shadowRoot))
-      .find(Boolean) ?? null;
-  return deep(document)?.parentElement.querySelector({json.dumps(COMMENT)}) ?? null;
-}}"""
+# That line's Comment.
+GUTTER_COMMENT = (
+    f"() => document.querySelector({json.dumps(GUTTER)})"
+    f"?.parentElement.querySelector({json.dumps(COMMENT)}) ?? null"
+)
 
 
 def put_dial(motion, at=900 * 0.25 - 10):
@@ -1214,7 +1207,7 @@ PLACES = [
         {"grammar pending": None},
     ),
     Place(
-        "shadow-pointer", "diff", put_gutter_pointer, GUTTER_COMMENT, {"lines above": 5}
+        "gutter-pointer", "diff", put_gutter_pointer, GUTTER_COMMENT, {"lines above": 5}
     ),
     Place(
         "dial",
@@ -1884,7 +1877,6 @@ REVISION_LANDING_AGE = (
 )
 ON_SCREEN = "the paragraph read moves 67.4px down under the paragraph the revision adds"
 REMOVES = "the paragraph read moves 67.4px up into the paragraph the revision takes out"
-DELETIONS = "the diff's Comment moves 100px down as five deletions join above it"
 DIFF_READING = (
     "the diff line read moves 100px down as five deletions join above it, nothing "
     "focused: anchoring holds the first block in view, above the rows"
@@ -1915,8 +1907,6 @@ MOVES_ON_MAIN = {
     ),
     "reading-page-revision-removes-chromium": REMOVES,
     "reading-page-revision-removes-firefox": REMOVES,
-    "shadow-pointer-deletions-chromium": DELETIONS,
-    "shadow-pointer-deletions-firefox": DELETIONS,
     "dial-grown-after-glide-chromium": GROWN_AFTER_GLIDE,
     "dial-grown-after-glide-firefox": GROWN_AFTER_GLIDE,
 }

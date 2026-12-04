@@ -717,7 +717,7 @@ def test_a_comment_on_words_across_diff_lines_stays_on_them(browser, serve):
     start, end = page.locator("#patch").evaluate(
         """(diff, [first, last]) => [[first, "reach", 0], [last, "it points to.", 1]].map(
           ([key, word, after]) => {
-            const text = diff.shadowRoot.querySelector(`[data-lf-datum='${key}']`);
+            const text = diff.querySelector(`[data-lf-datum='${key}']`);
             const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
             for (let node = walk.nextNode(); node; node = walk.nextNode()) {
               const at = node.data.indexOf(word);
@@ -1561,10 +1561,10 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
           // their address lookup rather than leaving lf-diff's retained rows stale.
           const elementsFor = source.lfElementsFor.bind(source);
           source.lfElementsFor = key => elementsFor(key).flatMap(original =>
-            [...source.shadowRoot.querySelectorAll('[data-lf-datum]')].filter(
+            [...source.querySelectorAll('[data-lf-datum]')].filter(
               row => row.dataset.lfDatum === original.dataset.lfDatum));
           source.parentElement.addEventListener('beforematch', () => {
-            const row = source.shadowRoot.querySelector(
+            const row = source.querySelector(
               `[data-lf-datum='["app.py","new",2]']`);
             if (!row) return;
             if (revealed) {

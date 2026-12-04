@@ -1,5 +1,5 @@
 /* Inline command hints are a projection of the dispatcher's exact reachable bindings,
- * the one reading every control's keys come from (dom/keyboard/control-keys.js, `reachingNow`).
+ * the one reading every control's keys come from (dom/keyboard/control-keys.js, `painting`).
  *
  * A row or route opts in through `bindingBadge`: an Element lends a widget-positioned
  * face; null requests a runtime corner chip; undefined (or a cell returning undefined)
@@ -31,7 +31,7 @@ import {
   spell,
   word,
 } from "../../dom/keyboard/bindings.js";
-import { reachingNow } from "../../dom/keyboard/control-keys.js";
+import { paintedReaching } from "../../dom/keyboard/control-keys.js";
 import {
   keySequenceModel,
   neutralSteps,
@@ -79,7 +79,7 @@ const boundRoute = (route: CommandRoute): route is CommandRoute & { binding: str
 // Expand the reachable bindings that ask for a face, retaining the original command
 // behind any contextual alias. A control has one face even when local and contextual
 // routes both reach it.
-function hintRoutes(available: ReturnType<typeof reachingNow>["available"]) {
+function hintRoutes(available: ReturnType<typeof paintedReaching>["available"]) {
   const gathered: {
     original: Command;
     id: string;
@@ -158,7 +158,7 @@ function hintRoutes(available: ReturnType<typeof reachingNow>["available"]) {
  * still counted, so a preview leaves its key unsaid there too. */
 export const drawnKeys = (control: Element): string[] =>
   advertisesKeys(readAtom)
-    ? hintRoutes(reachingNow().available)
+    ? hintRoutes(paintedReaching().available)
         .filter((route) => route.control === control)
         .map(({ binding }) => spell(binding))
     : [];
@@ -244,7 +244,7 @@ export function createCommandHints({
   function paint() {
     // Read afresh, since the painters before this one may have moved what is live, and
     // the frame's accessible shortcuts read the same (dom/keyboard/control-keys.js).
-    const { available } = reachingNow();
+    const { available } = paintedReaching();
     // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
     const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];

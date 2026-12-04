@@ -26,13 +26,16 @@
    pressed, and `aria-keyshortcuts` has no syntax for one; the whole sequence stays in the
    command reference and the page's controls (`commandSteps`).
 
-   The reading (`reachingNow`) is made each time it is read, since it reads the
-   document around where the user is, which no atom holds, and asks each row's
-   predicates as they stand (bindings.js). The frame's command hints read it (readings/key-badges/command-hints.js), and
-   `paintCoreControls` reflects each control whose keys moved since the last frame and
-   moves the keys a view reading a command's keys follows through `get`
-   (`keysPainted`). The frame is asked for again whenever what its reading read through
-   `get` moves (`followed`), since no element's reflection follows the page's own rows. A reflection between frames reads the frame's keys, never the
+   What the frame paints is one reading (`painting`), which follows through `get` what
+   the rows it reaches read and asks for the frame whenever it moves, since no element's
+   reflection follows the page's own rows; it moves only as what it paints does. The
+   frame reads it once: the command hints (readings/key-badges/command-hints.js), a
+   preview's keys and `paintCoreControls`, which reflects each control whose keys moved
+   since the last frame. A reading the browser holds, as the page selection, moves the
+   reading at the browser's event, a task after the change, so the painted keys follow
+   it that late; a press never reads them, but asks each row's predicates as they stand
+   (dispatch.js). Go-to, about to take the keyboard, reads them as they stand too
+   (`reachingNow`). A reflection between frames reads the frame's keys, never the
    dispatcher, which may be reading the register as it reflects. The pass runs in the fixed chrome's frame, so
    every attribute it writes goes through `keeps` and says nothing where the control
    already says it. Restated shortcut metadata is news to whatever is reading the page —
@@ -70,7 +73,7 @@ import { focused } from "../focus.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 /** The page's commands that open a scope (`opens`, bindings.js), each with that scope:
@@ -149,14 +152,12 @@ export function commandBindingsNow(id        ) {
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
 /** Those keys as a view reads them through `get`: one reading for each command, which
- * follows each atom it reads, and each frame that paints the keys (`keysPainted`), which
- * reads what the reading finds in the document, as the scopes around where the user is
- * or a control's `disabled`. The reading moves only as the keys do, so a frame that
- * finds the keys it found wakes no view. */
+ * follows each atom it reads and the painted reading (`painting`), and moves only as
+ * the keys do, so a frame that finds the keys it found wakes no view. */
 export const commandKeysNowWith = (get          , id        ) => get(commandKeysOf(id));
 const commandKeysOf = Atom.family((id        ) =>
   Atom.make((get) => {
-    get(keysPainted.atom);
+    get(painting);
     return bindingsNow(get, id).map(spell);
   }).pipe(
     Atom.withEquality(
@@ -198,37 +199,18 @@ function readReaching(get          ) {
   return { available, controls, commands };
 }
 
-/** That reading, as the document now stands. A reflection that asks it follows none of
- * the page's rows, and `paintCoreControls` reflects what moved. The painters of one
- * repaint pass share one reading, made by the first that asks (dom/repaint.js,
- * `repaintPass`), since the pass's own reflection of the register runs before them. */
-let passReading                                             = null;
+/** That reading, as the document now stands. */
 export function reachingNow() {
-  const pass = repaintPass();
-  if (pass && passReading?.pass === pass) return passReading.reading;
   settleKeys();
-  const reading = readReaching(readAtom);
-  passReading = pass ? { pass, reading } : null;
-  return reading;
+  return readReaching(readAtom);
 }
-// Moved each time a frame paints the keys, once it has painted them, which a reading of
-// a command's keys follows (`commandKeysNowWith`).
-const keysPainted = createStateAtom(0);
-
-export const controlKeys = (control         )             =>
-  (reachingNow().controls.get(control) ?? []).map((binding) => [spell(binding)]);
-// Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
-// a control's reflection reads them here rather than asking the dispatcher, which may
-// be reading the register as it reflects.
-let painted = new Map                 ();
-projectControlShortcuts((control) => painted.get(control) ?? "");
-
-// What the frame paints asks for the frame that paints it again whenever what it read
-// through `get` moves, since no other reading follows the page's rows as a whole: a row
-// of the page's own, as Escape's let-go, flips as the page selection or a preview does,
-// and no element's reflection reads it. The reading is followed from the first frame
-// that paints the keys.
-const sameKeys =    (a                  , b                  ) =>
+// The reading the frame paints, kept between the moves of what it read, and moving only
+// as what it paints does: each control's and each command's keys, and the rows the
+// hints route. Each repaint pass reads it again once, as the state it reads that no atom
+// holds stands then, such as a package's own, and its painters share that reading. A
+// row whose predicate throws is reported, and the frame keeps painting what it last
+// painted.
+const sameKeys =    (a                                         , b          ) =>
   a.size === b.size &&
   [...a].every(([key, keys]) => {
     const other = b.get(key);
@@ -236,30 +218,81 @@ const sameKeys =    (a                  , b                  ) =>
       other?.length === keys.length && keys.every((each, at) => each === other[at])
     );
   });
-const followed = Atom.make((get) => readReaching(get)).pipe(
+let lastPainting           = {
+  available: new Map(),
+  controls: new Map(),
+  commands: new Map(),
+};
+const painting = Atom.make((get) => {
+  try {
+    lastPainting = readReaching(get);
+  } catch (error) {
+    reportError(error);
+  }
+  return lastPainting;
+}).pipe(
   Atom.withEquality(
     (a          , b          ) =>
-      sameKeys(a.controls, b.controls) && sameKeys(a.commands, b.commands),
+      sameKeys(a.controls, b.controls) &&
+      sameKeys(a.commands, b.commands) &&
+      sameKeys(
+        new Map([...a.available].map(([row, keys]) => [row, [...keys]])),
+        new Map([...b.available].map(([row, keys]) => [row, [...keys]])),
+      ),
   ),
 );
-let following = false;
+// The registry the reading is followed in, the repaint pass that last read it again, and
+// the pass that last painted it. A move heard in a pass before that pass paints is
+// painted by it.
+let followedIn                                         = null;
+let readIn = 0;
+let paintedIn = 0;
+let rereading = false;
+function painted() {
+  const { registry } = documentRuntime;
+  if (followedIn !== registry) {
+    followedIn = registry;
+    registry.subscribe(painting, () => {
+      const pass = repaintPass();
+      if (!rereading && (!pass || paintedIn === pass)) repaint();
+    });
+  }
+  settleKeys();
+  const pass = repaintPass();
+  if (!pass || readIn !== pass) {
+    readIn = pass;
+    rereading = true;
+    try {
+      registry.refresh(painting);
+    } finally {
+      rereading = false;
+    }
+  }
+  return registry.get(painting);
+}
+/** The reading the frame paints (`painting`). */
+export const paintedReaching = () => painted();
+
+export const controlKeys = (control         )             =>
+  (painted().controls.get(control) ?? []).map((binding) => [spell(binding)]);
+// Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
+// a control's reflection reads them here rather than asking the dispatcher, which may
+// be reading the register as it reflects.
+let shortcuts = new Map                 ();
+projectControlShortcuts((control) => shortcuts.get(control) ?? "");
 
 export function paintCoreControls() {
-  if (!following) {
-    following = true;
-    documentRuntime.registry.subscribe(followed, () => repaint());
-  }
-  const reading = reachingNow();
-  const was = painted;
-  painted = new Map(
+  paintedIn = repaintPass();
+  const reading = painted();
+  const was = shortcuts;
+  shortcuts = new Map(
     [...reading.controls].map(([control, keys]) => [
       control,
       [...new Set(keys.flatMap(ariaBindings))].join(" "),
     ]),
   );
-  for (const control of new Set([...was.keys(), ...painted.keys()]))
-    if (was.get(control) !== painted.get(control)) reflectElementShortcuts(control);
-  keysPainted.set(keysPainted.peek() + 1);
+  for (const control of new Set([...was.keys(), ...shortcuts.keys()]))
+    if (was.get(control) !== shortcuts.get(control)) reflectElementShortcuts(control);
 }
 
 /** What a listener hears of the keys that would run `rows` if pressed now, each resolved

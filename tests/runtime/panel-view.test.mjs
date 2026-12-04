@@ -51,22 +51,25 @@ const baseProps = (overrides = {}) => ({
 const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
-    const walkModel = panelWalkModel(props.stage);
+    const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listed = walkModel.stops.length > 0;
+    const hasTabs = (props.controls?.tabs.length ?? 0) > 0;
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
-        ? walkModel.stops
+        ? panelWalkModel(props.stage).stops
         : props.searchMode === "threads" && props.stage?.body.kind === "threads"
           ? [
               ...props.stage.body.props.drafts.map((d) => d.key),
               ...props.stage.body.props.open.map((t) => t.key),
             ]
           : [];
+    const activeKey =
+      listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(
       PanelKeys({
         listed,
-        tabs: (props.controls?.tabs.length ?? 0) > 0,
+        tabs: hasTabs,
         comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
       }),
     );
@@ -84,7 +87,8 @@ const scene = (props, steps) =>
       PanelSearchField({
         listSearching,
         hasStops: optionKeys.length > 0,
-        activeKey: null,
+        activeKey,
+        canTurnTabs: listSearching && hasTabs && props.query === "",
       }),
     );
     if (props.stage !== null) {
@@ -731,11 +735,9 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
 test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and folded items", () => {
   story(
     baseProps({
-      searchMode: "menu",
-      query: "ver",
       stage: {
-        openingKey: "m-1",
-        route: "menu",
+        openingKey: "g-1",
+        route: "group",
         threadId: null,
         rises: false,
         body: {
@@ -1316,19 +1318,42 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
     assert.equal(input?.getAttribute("aria-haspopup"), "listbox");
     assert.deepEqual(input.ariaControlsElements, [listbox]);
     assert.equal(rows[0].getAttribute("role"), "option");
-    assert.equal(rows[0].getAttribute("aria-selected"), "false");
-    assert.equal(input.ariaActiveDescendantElement, null);
-
-    input.focus();
-    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(rows[0].getAttribute("aria-selected"), "true");
     assert.equal(rows[1].getAttribute("aria-selected"), "false");
     assert.equal(input.ariaActiveDescendantElement, rows[0]);
+    assert.deepEqual(
+      rows.map((row) => row.getAttribute("tabindex")),
+      ["-1", "-1"],
+    );
 
-    input.blur();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(rows[0].getAttribute("aria-selected"), "false");
-    assert.equal(input.ariaActiveDescendantElement, null);
+    // Newly mounted combobox options after a search narrows and re-expands keep tabindex="-1".
+    await root.draw(
+      baseProps({
+        searchMode: "threads",
+        query: "zzz",
+        stage: threadsStage("t-live", [], true),
+      }),
+    );
+    await root.draw(
+      baseProps({
+        searchMode: "threads",
+        query: "eval",
+        stage: threadsStage(
+          "t-live",
+          [
+            ["t-1", "Eval lean"],
+            ["t-3", "Eval fresh"],
+          ],
+          true,
+        ),
+      }),
+    );
+    assert.deepEqual(
+      [...host.querySelectorAll(".lf-fp-thread")].map((row) =>
+        row.getAttribute("tabindex"),
+      ),
+      ["-1", "-1"],
+    );
 
     await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
     assert.equal(input?.getAttribute("role"), null);

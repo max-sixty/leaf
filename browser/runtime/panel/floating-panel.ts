@@ -830,6 +830,12 @@ export function createFloatingPanel({
         : state.searching && showing({ view: "threads" }, state)
           ? "threads"
           : "";
+  const isListSearch = (search: SearchMode = activeSearch()) =>
+    search === "menu" || search === "threads";
+  // A combobox search view (`menu`, or `threads` while searching) lands desktop focus in
+  // its search input and leaves touch on the view so the soft keyboard waits for a tap.
+  const comboboxLanding = (view: HTMLElement | null = shownView()) =>
+    !coarsePointer.matches ? searchInput : view;
   const isFolded = (state: PanelUiState = store.peek()) =>
     prefs().rest === "mark" && !state.trail.at(-1) && !activeSearch(state);
   // The search field survives a change of scope. Focus it after the new name and
@@ -1295,7 +1301,9 @@ export function createFloatingPanel({
             (left && rowKey(node) === panelRouteKey(left)) ||
             (thread && rowOf(node, thread.id)),
         );
-      const at = row ?? (left || place ? view : leaveReply ? leaf : null);
+      const at = isListSearch()
+        ? comboboxLanding(view)
+        : (row ?? (left || place ? view : leaveReply ? leaf : null));
       if (at) still.handoff(() => focusDestination(at, "return"));
       return Promise.resolve(drawn).then(() => {
         if (!still() || shownView() !== view) return;
@@ -1506,6 +1514,11 @@ export function createFloatingPanel({
       });
       return;
     }
+    if (isListSearch()) {
+      const target = comboboxLanding(view);
+      if (target) focusDestination(target, "move");
+      return;
+    }
     const rows = listRows();
     const stoodRow = rows.find((row) => rowOf(row, stoodIn));
     const declared = viewOf(route).at;
@@ -1661,7 +1674,12 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => isInPanelList(readAtom, host, () => listRows().length > 0),
+    inList: () =>
+      !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
+    landJoined: (row) => {
+      const target = isListSearch() ? comboboxLanding() : row;
+      if (target) focusDestination(target, "move");
+    },
     threadRows: () => threadRows(),
   });
 
@@ -1695,7 +1713,11 @@ export function createFloatingPanel({
   const placeOf = (): ListPlace | null => {
     const view = shownView();
     if (!view) return null;
-    const at = focused(readAtom);
+    const focusedNode = focused(readAtom);
+    const at =
+      focusedNode === searchInput && isListSearch()
+        ? searchInput.ariaActiveDescendantElement
+        : focusedNode;
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
@@ -2109,12 +2131,10 @@ export function createFloatingPanel({
   // The leaf unfolds a folded panel, and otherwise opens the On view on the tab its
   // marks point at (`leafOpens`), or puts the view away where it stands, a view it leads
   // to included. `o` presses it (`LEAF`), so on a folded panel `o` unfolds it as a
-  // click or Enter on the leaf does; Go-to's doors open their view over the fold. A key
-  // lands on the tab's first row, as every
-  // key that opens a list does (`focusView`), so ← and → go on to the other tabs from
-  // there, and `/` reaches the menu's search. A mouse's press on the menu puts
-  // the caret in its search, so the words the user types narrow it; a finger reads the
-  // menu first, as it reads a thread before the keyboard rises (`focusView`).
+  // click or Enter on the leaf does; Go-to's doors open their view over the fold. Menu
+  // opens into its combobox search on desktop (where empty ← and → turn the other tabs,
+  // and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
+  // first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
     if (host.dataset.lfRest === "mark") {
       prefs().setRest("row");
@@ -2133,9 +2153,6 @@ export function createFloatingPanel({
     else if (opens === "threads") {
       refit();
       open({ view: "threads" });
-    } else if (pressLed() && !coarsePointer.matches) {
-      open({ view: "menu" }, { focus: false });
-      focusSearch();
     } else {
       open({ view: "menu" });
     }

@@ -21,6 +21,7 @@ import {
 import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
+  keepsFocus,
   ListboxRef,
   ObserveFeedbackFnSchema,
   optionAttrs,
@@ -343,19 +344,18 @@ export const menuView = <Msg>(
           )
       : null,
   ];
-  return h.div
-    .class("lf-fp-menu")
-    .children(
-      statusEl,
-      emptyEl,
-      combobox
-        ? h.div
-            .key("options")
-            .ref(ListboxRef)
-            .class("lf-fp-menu-rows")
-            .attr("role", "listbox")
-            .attr("aria-label", "Menu")
-            .children(rowNodes)
-        : rowNodes,
-    );
+  return h.div.class("lf-fp-menu").children(
+    statusEl,
+    emptyEl,
+    combobox
+      ? h.div
+          .key("options")
+          .ref(ListboxRef)
+          .class("lf-fp-menu-rows")
+          .attr("role", "listbox")
+          .attr("aria-label", "Menu")
+          .on("mousedown", () => undefined, keepsFocus)
+          .children(rowNodes)
+      : rowNodes,
+  );
 };

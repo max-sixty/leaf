@@ -27,7 +27,6 @@ import { runtime } from "../state/context.js";
 import {
   elementById,
   findEach,
-  GENERATED,
   quoteFrom,
   readsElement,
   textNodesUnder,
@@ -78,7 +77,7 @@ import {
   comparisonChanges,
   toggleChangeCard,
 } from "./version.js";
-import { inChrome } from "../base/ui-marks.js";
+import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type { AnnotationItem, MarginEntry, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";

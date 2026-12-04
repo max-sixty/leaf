@@ -7,6 +7,7 @@
    whole section, the preview names the section and On Me says where that section
    stands: the preview says what a place is, On Me where it is, and they agree wherever
    a place has no name of its own. */
+import { generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
   ownNamingWith,
@@ -18,7 +19,6 @@ import {
   authoredScope,
   documentOutline,
   followWords,
-  generatedOver,
   headed,
   HEADING,
   headingRank,

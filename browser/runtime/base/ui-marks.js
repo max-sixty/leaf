@@ -3,7 +3,7 @@
    answered here, from the marks Leaf's chrome wears, where dom/geometry.js and the passage
    readings both ask it and neither imports the other for it. The climb itself is the
    library's (lib/shadow-tree.js). */
-import { closestAcross, isElement, overIn } from "../lib/shadow-tree.js";
+import { closestAcross, holdingElement, isElement, overIn, upFrom } from "../lib/shadow-tree.js";
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
@@ -63,9 +63,8 @@ export const inChrome = (node             ) =>
 export const SAID = "[data-lf-said]";
 // An outlet a widget's view drew for the author's nodes inside the box it draws in,
 // which is generated: what the outlet holds stays the author's for every reading, as a
-// node of the page outside the box is. The adapter's `Outlet` marks it
-// (effect-widget.js), and the generated climb stops at it (readings/passages.js,
-// `generatedOver`).
+// node of the page outside the box is. `authored` and `outlet` mark it
+// (effect-widget.js), and the generated climb stops at it (`generatedOver`).
 export const AUTHORED = "data-lf-authored";
 // The pair `uiInside` weighs, the nearer deciding. The passage walk reads the same pair one
 // element at a time on its way down (readings/passages.js, `chromeMark`).
@@ -105,3 +104,55 @@ export const markedOver = (
 };
 export const inUi = (node                         ) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);
+
+// What the author didn't write: Leaf's chrome, and every node a widget or the runtime
+// drew, a widget's seat box and all it holds among them (effect-widget.js).
+export const GENERATED = ".lf-ui, [data-lf-gen]";
+// A message's body: what the runtime renders from its writer's Markdown, any HTML an
+// agent wrote in it included.
+export const MESSAGE_BODY = ".lf-msg-body";
+
+// The widget a reading belongs to. `.lf-ui` says the runtime built this rather than the
+// author, and a reading rooted at the document takes that straight: everything the layer
+// holds is the layer's, which is the whole of what the anchor pass and the authored
+// reading need. Inside a widget it is a different sentence, and the widget is where it changes.
+//
+// A widget riding a message stands inside the floating panel, so the panel is `.lf-ui`
+// over every word it says — and read straight, a question an agent asked in a reply says
+// nothing whatever. That silence does not read as one: it reads as an empty slot, so the
+// group would name its options by their ids in the accessibility tree, On Me would name
+// the question by its id, and every widget reading its own words in a message would get
+// "" and fall back to something else.
+//
+// So chrome between the words and their widget is that widget's own apparatus, and chrome
+// above the widget is somebody else's. Rooting the search at the element handed in says
+// almost the same thing and is wrong in one case that matters: a reading can start
+// *inside* generated chrome, and everything generated over it would read as authored.
+//
+// A message is the other frame. Its body, what the runtime renders from its writer's
+// words, is a document of its own (`authoredScope`) standing
+// inside the chrome that draws the message, so the body frames a reading there as a
+// widget does, and the words read as their writer's: a heading in a reply names what
+// follows it there. The version diff compares versions' sources (features/version.js,
+// `paintedSource`) and reads no message: reading every block on the live page, a
+// conversation's paragraphs among them, it would take a reader's comments for the page's
+// words.
+export const frameOf = (node             ) => {
+  for (let a = isElement(node) ? node : upFrom(node); a; a = upFrom(a))
+    if (a.localName.startsWith("lf-") || a.matches(MESSAGE_BODY)) return a;
+  return null;
+};
+// The generated element `el` stands in, within `frame`: the nearest one marked
+// generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
+// (`AUTHORED`), which keeps the author's words what they are.
+export const generatedOver = (el         , frame                            ) =>
+  markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
+
+/** Whether the author wrote `node`, within the frame it stands in, rather than Leaf or
+ *  a widget drawing it. Every widget draws in the page's document, beside what the
+ *  author wrote, so a reader that takes the page's own blocks, headings or disclosures
+ *  from the document asks this of each. */
+export const authorWrote = (node      ) => {
+  const el = holdingElement(node);
+  return el !== null && !generatedOver(el, frameOf(el));
+};

@@ -156,3 +156,36 @@ test("a widget no tree draws draws in a tree of its own and keeps the author's c
     shout.remove();
   }
 });
+
+// Every widget draws in the page's document, so a reader that takes the author's blocks
+// from it, such as Copy on a code block or a heading's link, asks whose each one is.
+defineWidget(
+  "x-tree-listing",
+  component("Listing", { ...authoredProps }, (h) =>
+    h.div.children(h.pre.class("drawn").children(h.code.children("drawn")), authored(h)),
+  ),
+  {},
+);
+
+test("a block a widget draws is not the author's, and one its outlet places is", async () => {
+  const { authorWrote } = await import("/runtime/base/ui-marks.js");
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf(
+      '<pre id="page"><code>page</code></pre><x-tree-listing><pre id="placed"><code>placed</code></pre></x-tree-listing>',
+    ),
+  );
+  try {
+    await settled();
+    const block = (selector) => /** @type {Element} */ (body.querySelector(selector));
+    assert.equal(authorWrote(block("#page")), true);
+    assert.equal(authorWrote(block("#placed")), true);
+    assert.equal(authorWrote(block("pre.drawn")), false);
+    assert.equal(authorWrote(block("pre.drawn code").firstChild), false);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});

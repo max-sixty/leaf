@@ -38,6 +38,7 @@
 import { answerCloseRequest, escapeTakesAStep } from "./dispatch.js";
 import { nativeLayers, watchLayerChanges } from "./layer-stack.js";
 import { repaint } from "../repaint.js";
+import { readAtom } from "../../base/state-atom.js";
 
 let watcher: CloseWatcher | null = null;
 // The native layers standing when the watcher was made. One opened since stands above
@@ -48,7 +49,7 @@ watchLayerChanges(() => repaint());
 export function paintCloseRequests() {
   // Safari lacks CloseWatcher.
   if (!("CloseWatcher" in window)) return;
-  const step = escapeTakesAStep();
+  const step = escapeTakesAStep(readAtom);
   const top = nativeLayers().at(-1);
   const coveredOver = Boolean(watcher) && top !== undefined && !under.includes(top);
   if (step === Boolean(watcher) && !coveredOver) return;

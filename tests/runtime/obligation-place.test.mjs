@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { effect } from "/vendor/signals-core.js";
-import { mirrored } from "/runtime/base/state-atom.js";
+import { mirrored, readAtom } from "/runtime/base/state-atom.js";
 import {
   obligationsByRegion,
   obligationPlace,
@@ -113,7 +113,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
     }));
     applicationState.adopt(servedState({ browser: { views: { 1: { obligations } } } }));
     const button = document.querySelector("#w3 button");
-    assert.equal(obligationAt(button)?.id, "widget:w3");
+    assert.equal(obligationAt(readAtom, button)?.id, "widget:w3");
     const set = Map.prototype.set;
     let count = 0;
     Map.prototype.set = function (...entry) {
@@ -121,7 +121,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
       return set.apply(this, entry);
     };
     try {
-      assert.equal(obligationAt(button)?.id, "widget:w3");
+      assert.equal(obligationAt(readAtom, button)?.id, "widget:w3");
     } finally {
       Map.prototype.set = set;
     }

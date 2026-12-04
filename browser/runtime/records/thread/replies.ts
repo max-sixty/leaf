@@ -169,10 +169,13 @@ function openSession(context: string, session: Session) {
 function closeSession(context: string) {
   if (compositions.delete(context)) sessions.set(new Set(compositions.keys()));
 }
-const views: Set<{ composition: Composition; binding: Binding }> = new Set();
+// The views holding a row each, set as a view takes a row or gives it up, which a row's
+// key that reads what the view holding it offers follows (`message.edit.last`).
+type View = { composition: Composition; binding: Binding };
+const views = createStateAtom<ReadonlySet<View>>(new Set());
 const available = (composition: Composition | null | undefined) =>
   !!composition &&
-  [...views].some((view) => view.composition === composition) &&
+  [...views.peek()].some((view) => view.composition === composition) &&
   composition.controls.input.isConnected;
 function adopt(context: string, composition: Composition) {
   const session = compositions.get(context);
@@ -373,7 +376,7 @@ function parkRow(row: HTMLDivElement) {
 export function releaseReplies(surface: Element) {
   for (const { owner } of compositions.values()) {
     if (!owner?.binding || !surface.contains(owner.row)) continue;
-    const shown = [...views].find(
+    const shown = [...views.peek()].find(
       ({ composition: view }) =>
         view.context === owner.context && view !== owner && drawn(view.controls.input),
     );
@@ -444,7 +447,7 @@ function wireReply(
   let composition: Composition | undefined;
   const box = () => composition?.binding?.box ?? options;
   const read = (cell: Cell<string> | null) =>
-    typeof cell === "function" ? cell() : cell;
+    typeof cell === "function" ? cell(readAtom) : cell;
   const sync = commands.wireInput(input, {
     hint: () => read(box().hint) ?? "",
     hintParts: () => box().hintParts?.() ?? null,
@@ -452,7 +455,7 @@ function wireReply(
     enters: () => box().enters(),
     accessibleName: () => read(box().accessibleName) ?? "",
     busy: () => box().busy(),
-    closed: () => box().closed(),
+    closed: (get) => box().closed(get),
     cornerAtRest: () => box().cornerAtRest(),
     sends: "send",
     sendClass: "lf-thread-send",
@@ -483,8 +486,12 @@ function wireReply(
         id: "message.edit.last",
         keys: ["ArrowUp"],
         title: "edit last message",
-        when: () =>
-          !sync.value() && Boolean(composition?.binding?.editLast?.available()),
+        when: (get) => {
+          get(views.atom);
+          return (
+            sync.empty(get) && Boolean(composition?.binding?.editLast?.available(get))
+          );
+        },
         run: () => composition?.binding?.editLast?.open(),
       },
     ],
@@ -556,7 +563,7 @@ function attach(composition: Composition, binding: Binding) {
     land();
   };
   const attached = { composition, binding };
-  views.add(attached);
+  views.set(new Set([...views.peek(), attached]));
   const begin = () => beginIn(composition);
   // A row taken again catches up with words another view or tab wrote meanwhile. The
   // same words are left alone, with their caret and undo history (records/drafts.js, `sync.load`).
@@ -583,9 +590,9 @@ function attach(composition: Composition, binding: Binding) {
     if (!handingOn) sync.cancelDictation();
     stopMirror();
     controls.input.removeEventListener("pointerdown", begin);
-    views.delete(attached);
     composition.binding = null;
     composition.send = null;
+    views.set(new Set([...views.peek()].filter((view) => view !== attached)));
   };
 }
 

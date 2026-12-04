@@ -313,10 +313,11 @@ const dialMembers = {
   at: { set: (/** @type {number} */ at) => DialMessage.Set({ at }) },
 };
 
-test("a member set before the element connects reaches its root, and draws before lf-commands", async () => {
+test("a member set before the element connects reaches its root, and draws before it says its layout", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Dial, { members: dialMembers });
   const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  el.lfParts = { read: () => [] };
   el.at = 3;
   /** @type {PromiseLike<unknown>[]} */
   const pending = [];
@@ -325,7 +326,7 @@ test("a member set before the element connects reaches its root, and draws befor
   el.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
-  el.addEventListener("lf-commands", () => announced.push(shown(el)));
+  el.addEventListener("lf-layout", () => announced.push(shown(el)));
   document.body.append(el);
   try {
     assert.equal(pending.length, 1);
@@ -350,8 +351,9 @@ test("a set that changes no prop's value, or reaches a failed root, starts no dr
   /** @type {string[]} */
   const said = [];
   for (const each of [el, broken])
-    for (const name of ["pending-task", "lf-commands"])
-      each.addEventListener(name, () => said.push(`${each.localName} ${name}`));
+    each.addEventListener("pending-task", () =>
+      said.push(`${each.localName} pending-task`),
+    );
   document.body.append(el, broken);
   const reading = { decide: { value: "hold" } };
   el.state = reading;
@@ -458,10 +460,11 @@ test("a member whose update fails the root says that draw, and a set after it sa
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Faulty, { members: dialMembers });
   const el = /** @type {HTMLElement & {at: number}} */ (document.createElement(tag));
+  el.lfParts = { read: () => [] };
   el.addEventListener("error", () => {});
   /** @type {string[]} */
   const said = [];
-  for (const name of ["pending-task", "lf-commands"])
+  for (const name of ["pending-task", "lf-layout"])
     el.addEventListener(name, () => said.push(name));
   document.body.append(el);
   try {
@@ -471,7 +474,7 @@ test("a member whose update fails the root says that draw, and a set after it sa
     el.at = -1;
     el.at = 3;
     await settled();
-    assert.deepEqual(said, ["pending-task", "lf-commands"]);
+    assert.deepEqual(said, ["pending-task", "lf-layout"]);
     assert.equal(shown(el), undefined);
     said.length = 0;
     el.at = 2;
@@ -1698,6 +1701,7 @@ function tally(/** @type {string[]} */ items) {
     document.createElement(tag)
   );
   el.state = { items };
+  el.lfParts = { read: () => [] };
   document.body.append(el);
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
@@ -1707,7 +1711,7 @@ function tally(/** @type {string[]} */ items) {
     [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
   /** @type {string[]} */
   const said = [];
-  el.addEventListener("lf-commands", () => said.push(`commands ${drawn()}`));
+  el.addEventListener("lf-layout", () => said.push(`layout ${drawn()}`));
   el.addEventListener("pending-task", (event) => {
     said.push("pending-task");
     /** @type {any} */ (event).complete.then(() => said.push(`settled ${drawn()}`));
@@ -1736,7 +1740,7 @@ test("sets before their draws are said hold the user's place and say the draws o
     assert.deepEqual(said, [
       "pending-task",
       "pending-task",
-      "commands a,c",
+      "layout a,c",
       "settled a,c",
       "settled a,c",
     ]);
@@ -1781,7 +1785,7 @@ const Stepping = Html.component({
         Contribute({
           keys: {
             title: "Here",
-            rows: [{ id: "first", title: "First step", when: model.step > 0 }],
+            rows: [{ id: "step.first", title: "First step", when: model.step > 0 }],
           },
         }),
       )
@@ -1789,28 +1793,28 @@ const Stepping = Html.component({
 });
 
 test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
+  const { scopesAt } = await import("/runtime/dom/keyboard/scopes.js");
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Stepping, { shadow: true });
   const el = document.createElement(tag);
-  /** @type {unknown[]} */
-  const said = [];
-  // What the element says of its keys, apart from its own draws (`within`).
-  el.addEventListener("lf-commands", (event) => {
-    if (!event.detail?.within) said.push(el.lfCommands?.rows[0].when?.());
-  });
+  const standing = () => scopesAt(el).some((scope) => scope.title === "Here");
   document.body.append(el);
   const drawn = () => new Promise((resolve) => setTimeout(resolve));
   await drawn();
   // On the view's own node, they stand for the whole widget, on its element.
-  assert.equal(el.lfCommands?.title, "Here");
-  assert.deepEqual(said, [false]);
+  const first = el.lfCommands;
+  assert.equal(first?.title, "Here");
+  assert.equal(first?.rows[0].when?.(), false);
+  assert.equal(standing(), true);
   el.shadowRoot?.querySelector("button")?.click();
   await drawn();
-  assert.deepEqual(said, [false, true]);
+  const second = el.lfCommands;
+  assert.notEqual(second, first);
+  assert.equal(second?.rows[0].when?.(), true);
   // A draw that writes the same rows states nothing.
   el.shadowRoot?.querySelector("button")?.click();
   await drawn();
-  assert.deepEqual(said, [false, true]);
+  assert.equal(el.lfCommands, second);
   el.remove();
   await drawn();
   assert.equal(el.lfCommands, null);
@@ -2341,14 +2345,15 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
   }
 });
 
-test("a surviving redraw that finishes while detached announces commands on reconnect", async () => {
+test("a surviving redraw that finishes while detached says its layout on reconnect", async () => {
   const el = widget();
+  el.lfParts = { read: () => [] };
   /** @type {(string | null | undefined)[]} */
   const announced = [];
   const hear = (/** @type {Event} */ event) => {
     if (event.composedPath()[0] === el) announced.push(shown(el));
   };
-  document.addEventListener("lf-commands", hear);
+  document.addEventListener("lf-layout", hear);
   try {
     document.body.append(el);
     assert.deepEqual(announced, ["none"]);
@@ -2359,12 +2364,12 @@ test("a surviving redraw that finishes while detached announces commands on reco
     assert.equal(shown(el), "updated");
     assert.deepEqual(announced, ["none", "updated"]);
   } finally {
-    document.removeEventListener("lf-commands", hear);
+    document.removeEventListener("lf-layout", hear);
     el.remove();
   }
 });
 
-test("a widget removed and queued for reattachment during first draw announces commands once it survives", async () => {
+test("a widget removed and queued for reattachment during first draw says its layout once it survives", async () => {
   let runs = 0;
   const tag = `lf-effect-${++tags}`;
   const Reattach = Mount.make("ReattachOnFirst", {}, (node) =>
@@ -2393,19 +2398,20 @@ test("a widget removed and queued for reattachment during first draw announces c
   });
   defineWidget(tag, Surviving);
   const el = document.createElement(tag);
-  let commands = 0;
+  el.lfParts = { read: () => [] };
+  let layouts = 0;
   const hear = (/** @type {Event} */ event) => {
-    if (event.composedPath()[0] === el) commands += 1;
+    if (event.composedPath()[0] === el) layouts += 1;
   };
-  document.addEventListener("lf-commands", hear);
+  document.addEventListener("lf-layout", hear);
   try {
     document.body.append(el);
     await settled();
     assert.equal(runs, 1);
     assert.equal(shown(el), "live");
-    assert.equal(commands, 1);
+    assert.equal(layouts, 1);
   } finally {
-    document.removeEventListener("lf-commands", hear);
+    document.removeEventListener("lf-layout", hear);
     el.remove();
   }
 });

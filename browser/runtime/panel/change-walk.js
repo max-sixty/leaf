@@ -27,14 +27,15 @@
    change is marked where it stands, and its margin entry and Page Map row reach it with
    a tap. */
 import {
-  comparisonBase,
+  comparisonBaseAtom,
   comparisonChanges,
   comparisonChangesAtom,
   endComparison,
-  selectedBase,
+  selectedBaseAtom,
 
 } from "../features/version.js";
 import { removalProxy } from "../features/margin-bars.js";
+import { readAtom } from "../base/state-atom.js";
 import { pageRung, pageScope } from "../dom/keyboard/register.js";
 import { cycledRow,           } from "../dom/keyboard/bindings.js";
 import {
@@ -69,7 +70,7 @@ const currentChange = (list                   , origin = currentLocationOrigin()
 // panel's field says while it stands, "5 changes since v2" (field-controller.ts,
 // `standing`), so the field says the walk's place alone, "1 of 5".
 const changeQualifier = () => {
-  const base = comparisonBase();
+  const base = readAtom(comparisonBaseAtom);
   return base ? `since ${base.name}` : "";
 };
 const position = () => {
@@ -117,11 +118,11 @@ export function createChangeWalk() {
   pageScope("comparison mode", {
     title: "In Comparison mode",
     says: "Changes",
-    at: () => selectedBase() !== null,
+    at: (get) => get(selectedBaseAtom) !== null,
     rows: [
       {
         id: "change.walk",
-        ready: () => selectedBase() === comparisonBase(),
+        ready: (get) => get(selectedBaseAtom) === get(comparisonBaseAtom),
         touch: false,
         keys: CHANGE_WALK_KEYS,
         routes: [
@@ -147,8 +148,8 @@ export function createChangeWalk() {
       },
     ],
   });
-  pageRung("comparison mode", () =>
-    selectedBase() !== null
+  pageRung("comparison mode", (get) =>
+    get(selectedBaseAtom) !== null
       ? {
           title: "hide changes",
           out: () => endComparison(),

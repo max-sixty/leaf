@@ -8,7 +8,12 @@ import {
   createDocumentRuntime,
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import {
+  createStateAtom,
+  following,
+  invalidate,
+  invalidation,
+} from "/runtime/base/state-atom.js";
 import {
   PAGE_CONTROL_RANK,
   readPageControls,
@@ -308,14 +313,15 @@ test("createStateAtom exposes a read-only Effect Atom synchronized with Preact r
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
-test("createStateAtom.dispose releases its backing node and set survives runtime.close()", async (t) => {
+test("createStateAtom.dispose releases its nodes and set survives runtime.close()", async (t) => {
   const runtime = createDocumentRuntime();
   t.after(() => runtime.close());
 
   const before = runtime.registry.getNodes().size;
   const state = createStateAtom("open", { registry: runtime.registry });
   assert.equal(state.peek(), "open");
-  assert.equal(runtime.registry.getNodes().size, before + 1);
+  // The read-only atom stays mounted, and the value it reads with it.
+  assert.equal(runtime.registry.getNodes().size, before + 2);
 
   state.set("updated");
   assert.equal(state.peek(), "updated");
@@ -336,6 +342,45 @@ test("createStateAtom.dispose releases its backing node and set survives runtime
   state.dispose();
   await removed.promise;
   assert.equal(runtime.registry.getNodes().size, before);
+});
+
+test("an invalidation moved inside a Preact effect subscribes it to no signal its readings read", (t) => {
+  const moved = invalidation();
+  const unrelated = signal(0);
+  const reading = Atom.make((get) => {
+    get(moved);
+    return unrelated.value;
+  });
+  const follow = following(null, reading, () => {});
+  const trigger = signal(0);
+  let outerRuns = 0;
+  const stop = effect(() => {
+    void trigger.value;
+    outerRuns += 1;
+    invalidate(moved);
+  });
+  t.after(() => {
+    stop();
+    follow.stop();
+  });
+  unrelated.value = 1;
+  assert.equal(outerRuns, 1);
+});
+
+test("a subscription is followed again once a reset of its registry took it away", (t) => {
+  const runtime = createDocumentRuntime();
+  t.after(() => runtime.close());
+  const source = Atom.make(0);
+  const heard = [];
+  const listen = (value) => heard.push(value);
+  let held = following(null, source, listen, runtime.registry);
+  assert.equal(following(held, source, listen, runtime.registry), held);
+  runtime.registry.set(source, 1);
+  runtime.close();
+  held = following(held, source, listen, runtime.registry);
+  runtime.registry.set(source, 2);
+  assert.deepEqual(heard, [1, 2]);
+  held.stop();
 });
 
 // A script that presents the document several times, as the mounts of a page of widgets

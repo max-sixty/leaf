@@ -259,7 +259,6 @@ import { leavesRowsWith } from "../host/live-leaves.js";
 
 
 
-import { paintKeysWithin } from "../dom/keyboard/scopes.js";
 import { pageControls, readPageControls } from "../base/page-controls.js";
 import { readPlace,                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
@@ -569,7 +568,8 @@ export function createFloatingPanel({
     const peek = initial ? null : peekProps(folded, get);
     // A stance's ✕ in the row has the stance's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
-    const stanceName = exit && !search ? stanceWords(innermostStance()?.scope) : null;
+    const stanceName =
+      exit && !search ? stanceWords(get, innermostStance(get)?.scope) : null;
     const mode                        = search
       ? { kind: "search", scope: search }
       : stanceName
@@ -945,7 +945,7 @@ export function createFloatingPanel({
         action: null,
       };
     if (top && menuSearching()) return null;
-    if (!search && !innermostStance()) return null;
+    if (!search && !innermostStance(get)) return null;
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };
@@ -987,7 +987,7 @@ export function createFloatingPanel({
   // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
   const versionsCommands = createVersionsCommands({
     shownView: () => shownView(),
-    versionsShown: () => showing({ view: "versions" }),
+    versionsShown: (get) => showing({ view: "versions" }, get(store.atom)),
     putAwayThen,
     showVersion: (entry) => showVersion(entry),
   });
@@ -1021,11 +1021,11 @@ export function createFloatingPanel({
       ],
     },
     thread: {
-      title: (route) => threadTitle(route.thread),
+      title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
       nominate: (route, collection, parts) => nominateThread(route, collection, parts),
     },
     queue: {
-      title: () => tabLabel(getQueueTab()),
+      title: (_route, get) => tabLabel(get(store.atom).queueTab, get(agentAtom)),
       quiet: () => true,
       nominate: (_route, collection, parts) => nominateAsked(collection, parts),
     },
@@ -1053,11 +1053,8 @@ export function createFloatingPanel({
   const viewOf =                               (
     route             ,
   )                         => VIEWS[route.view];
-  const titleOf = (route            , get           = readAtom) => {
-    if (route.view === "thread") return threadTitle(route.thread, get(threadStateAtom));
-    if (route.view === "queue") return tabLabel(getQueueTab(), get(agentAtom));
-    return viewOf(route).title(route);
-  };
+  const titleOf = (route            , get           = readAtom) =>
+    viewOf(route).title(route, get);
   // The views the menu's rows open, in the order they lead it.
   const OWN_VIEWS = Object.values(VIEWS).flatMap((view) =>
     view.row ? [view.row] : [],
@@ -1579,8 +1576,8 @@ export function createFloatingPanel({
     whenCommitted,
   });
 
-  // Synchronously reflect panel route/tab transitions into opening state, keyboard
-  // scopes (`scopes.ts`), and in-flight thread presentation superseding.
+  // Synchronously reflect panel route/tab transitions into opening state and in-flight
+  // thread presentation superseding.
   let observedState = store.peek();
   registry.subscribe(store.atom, (next) => {
     const prev = observedState;
@@ -1588,9 +1585,6 @@ export function createFloatingPanel({
     if (next.openingId !== opening.id) {
       opening = createOpening(next.openingId);
       clearLandingKeys();
-    }
-    if (next.trail !== prev.trail || next.queueTab !== prev.queueTab) {
-      paintKeysWithin(host);
     }
     const prevNom = panelNominationKey(prev);
     const nextNom = panelNominationKey(next);
@@ -1667,7 +1661,7 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => isInPanelList(host),
+    inList: () => isInPanelList(readAtom, host, () => listRows().length > 0),
     threadRows: () => threadRows(),
   });
 
@@ -2104,7 +2098,7 @@ export function createFloatingPanel({
     const leaveReply = pendingLeaveReply;
     pendingLeaveReply = false;
     if (leaveReply && !top?.thread && !activeSearch()) focusDestination(leaf, "return");
-    paintKeysWithin(host);
+    versionsCommands.noteDrawn();
     syncRoom();
     holdRoom({ fit: false });
     if (deferHeightCount === 0) playPendingHeight();
@@ -2177,7 +2171,7 @@ export function createFloatingPanel({
     reading                                        ,
     get           = readAtom,
   )                            {
-    if (stanceHolds() || errorsWaiting(reading, get)) return "menu";
+    if (stanceHolds(get) || errorsWaiting(reading, get)) return "menu";
     if (get(onUserCountAtom)) return "you";
     return newCount(get) || keptDrafts(get) ? "threads" : "menu";
   }
@@ -2272,17 +2266,17 @@ export function createFloatingPanel({
     onMeLists: onMe.lists,
     views: VIEWS,
     viewOf,
-    getTrail,
-    getOpenItem: () => store.peek().openItem,
-    getQuery: () => store.peek().query,
+    getTrail: (get) => get(store.trailAtom),
+    getOpenItem: (get) => get(store.atom).openItem,
+    getQuery: (get) => get(store.atom).query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
       refit();
       paint();
       if (focused(readAtom) !== searchInput) focusDestination(searchInput, "return");
     },
-    threadsSearching: () => store.peek().searching,
-    getQueueTab,
+    threadsSearching: (get) => get(store.atom).searching,
+    getQueueTab: (get) => get(store.atom).queueTab,
     open,
     openOnList,
     back,
@@ -2290,8 +2284,16 @@ export function createFloatingPanel({
     setRest,
     foldItem,
     closeThreadSearch,
-    leafOpensNow: () =>
-      leafOpens(fieldReading(getTrail().at(-1)?.thread ?? null, fieldInput())),
+    leafOpensNow: (get) =>
+      leafOpens(
+        fieldReading(
+          get(store.trailAtom).at(-1)?.thread ?? null,
+          fieldInput(),
+          null,
+          get,
+        ),
+        get,
+      ),
     refit,
   });
 
@@ -2358,7 +2360,7 @@ export function createFloatingPanel({
     // draws it. Go-to, itself a stance, leaves these controls out of its map
     // (page-keys/go-to-sequence.js), since each would only end it.
     heldByStance: (element         ) =>
-      stanceHolds() &&
+      stanceHolds(readAtom) &&
       !activeSearch() &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press") !== null,

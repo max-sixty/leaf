@@ -83,11 +83,11 @@ def expect_walk_position(page, text):
 # (a parameterized command's route rather than its row, `page.down` rather than
 # `page.move`), with the keys that reach it: the reading the bottom key line painted.
 OFFERED_ROUTES = """async () => {
-  const {availableCommandRoutes, commandEntries} = await window.__lfCheckApi();
+  const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
   const offered = {};
-  for (const [row, bindings] of availableCommandRoutes())
-    for (const entry of commandEntries(row, [...bindings]))
-      (offered[entry.id] ??= []).push(entry.binding);
+  for (const bindings of availableCommandRoutes(readAtom).values())
+    for (const entries of bindings.values())
+      for (const entry of entries) (offered[entry.id] ??= []).push(entry.binding);
   return offered;
 }"""
 

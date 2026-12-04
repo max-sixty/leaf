@@ -145,7 +145,7 @@ export function createSinceSeen({
           // at, this one. While Versions stands, its `v` compares whichever version
           // the user is on, so the press names no command and shows no keys there.
           get command() {
-            return versionsShown() ? null : "panel.floating.versions.compare";
+            return versionsShown(readAtom) ? null : "panel.floating.versions.compare";
           },
           run: () => showComparison(revisionBase(since)),
           stands: holds,

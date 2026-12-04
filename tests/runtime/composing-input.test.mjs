@@ -18,6 +18,8 @@ import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { commandsWithin } from "/runtime/dom/keyboard/scopes.js";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -117,17 +119,35 @@ test("focus, contextual hints and errors leave unrelated composition readings al
 test("a box whose words cover its placeholder lends its own corner the key that enters them", (t) => {
   const { input, field, sync } = composer(t);
   const frame = field.querySelector("div.lf-compose-field");
-  assert.deepEqual(coveredBox(input), {
+  assert.deepEqual(coveredBox(readAtom, input), {
     frame,
     key: frame?.querySelector(":scope > .lf-compose-key"),
   });
   // In the words, the key is a letter typed.
   focusDestination(input, "move");
-  assert.equal(coveredBox(input), null);
+  assert.equal(coveredBox(readAtom, input), null);
   input.blur();
   // An empty box says the key in its placeholder.
   sync.load("");
-  assert.equal(coveredBox(input), null);
+  assert.equal(coveredBox(readAtom, input), null);
+});
+
+test("a reading of a box's cover through get follows a draft it loads", async (t) => {
+  const { input, sync } = composer(t);
+  sync.load("");
+  await Promise.resolve();
+  const cover = Atom.make((get) => coveredBox(get, input)?.key ?? null);
+  const stop = documentRuntime.registry.mount(cover);
+  t.after(stop);
+  assert.equal(documentRuntime.registry.get(cover), null);
+  // A draft arriving while the user is elsewhere covers the placeholder.
+  sync.load("Kept words");
+  await Promise.resolve();
+  assert.equal(
+    documentRuntime.registry.get(cover),
+    coveredBox(readAtom, input)?.key ?? null,
+  );
+  assert.notEqual(documentRuntime.registry.get(cover), null);
 });
 
 test("dictation and send trade the same field seat as its draft changes", async (t) => {
@@ -157,6 +177,29 @@ test("dictation and send trade the same field seat as its draft changes", async 
     field.querySelector(".lf-compose-field").hasAttribute("data-lf-words"),
     true,
   );
+});
+
+test("a box's keys read whether it holds words, and whether its microphone takes a press, in the task that changes them", async (t) => {
+  const previous = globalThis.SpeechRecognition;
+  globalThis.SpeechRecognition = class {};
+  t.after(() => {
+    globalThis.SpeechRecognition = previous;
+  });
+  const { row, input, sync } = composer(t);
+  await drawn();
+  const dictates = () =>
+    commandsWithin(readAtom, row).some(({ row }) => row.id === "text.dictate");
+  assert.equal(sync.empty(readAtom), false);
+  assert.equal(dictates(), false);
+  // Read before the paint the change asked for, as a key pressed at once is.
+  input.value = "";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(sync.empty(readAtom), true);
+  assert.equal(dictates(), true);
+  input.value = "Words again";
+  input.dispatchEvent(new Event("input"));
+  assert.equal(sync.empty(readAtom), false);
+  assert.equal(dictates(), false);
 });
 
 test("a rewrite's generated save control shares its action row with retained discard, and turns to Delete once emptied", async (t) => {

@@ -10,7 +10,13 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -31,7 +37,7 @@ import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
 import { cycledRow } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
-import { keys, paintKeys } from "../../dom/keyboard/scopes.js";
+import { keys } from "../../dom/keyboard/scopes.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import { seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
@@ -117,7 +123,7 @@ export function createMarginRoving({
   // reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
   // the rows only once the observer reports, after the focus move read its keys.
   const nearRows: Set<HTMLElement> = new Set();
-  const drawnMargin = createStateAtom(0);
+  const drawnMargin = invalidation();
   const watchNear = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -125,7 +131,7 @@ export function createMarginRoving({
         if (isIntersecting) nearRows.add(row);
         else nearRows.delete(row);
       }
-      drawnMargin.set(drawnMargin.peek() + 1);
+      invalidate(drawnMargin);
       scheduleRoving();
     },
     { root: document, rootMargin: "100% 0px" },
@@ -372,7 +378,8 @@ export function createMarginRoving({
     }
   });
 
-  let marginKeysAvailable = false;
+  // Whether the margin holds entries, the scope's `when`, which it reads through `get`.
+  const marginKeysAvailable = createStateAtom(false);
   // The margin's keys are one scope on the projection, which holds every cluster in every
   // lane (margin-carriers.js, `laneFor`), so a press on any entry or marker reaches them and
   // nothing between the cluster and the projection declares keys of its own. Its
@@ -385,9 +392,9 @@ export function createMarginRoving({
       keys: ["ArrowLeft", "ArrowRight"],
       title: "move through margin entries",
       repeat: true,
-      when: () => {
-        drawnMargin.read();
-        const active = focused(readAtom);
+      when: (get: AtomRead) => {
+        get(drawnMargin);
+        const active = focused(get);
         return (
           active !== null &&
           active.matches(".lf-margin-entry") &&
@@ -408,10 +415,10 @@ export function createMarginRoving({
       scroll: false,
     }).map((row) => ({
       ...row,
-      when: () => {
-        drawnMargin.read();
+      when: (get: AtomRead) => {
+        get(drawnMargin);
         return (
-          Boolean(focused(readAtom)?.matches(".lf-margin-marker")) &&
+          Boolean(focused(get)?.matches(".lf-margin-marker")) &&
           visibleRows().length > 0
         );
       },
@@ -419,7 +426,7 @@ export function createMarginRoving({
     // Tab from the entry a card hangs from enters the card (thread-preview.js).
     ...openerKeys,
   ];
-  keys(nav, "In the margin", marginKeys, () => marginKeysAvailable);
+  keys(nav, "In the margin", marginKeys, (get) => get(marginKeysAvailable.atom));
 
   function observeMarker(marker: HTMLElement) {
     // Out of the Tab order until the rail's stop reaches it (`holdTabStop`).
@@ -450,17 +457,14 @@ export function createMarginRoving({
   function reconcile(hasEntries: boolean) {
     if (rowsChanged || focusedRow() !== rovedRow) {
       rowsChanged = false;
-      drawnMargin.set(drawnMargin.peek() + 1);
+      invalidate(drawnMargin);
       scheduleRoving();
     }
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
     // Repeating live geometry in the scope's `when` forced a layout per location when
     // paintKeys reflected it.
-    if (marginKeysAvailable !== hasEntries) {
-      marginKeysAvailable = hasEntries;
-      paintKeys();
-    }
+    marginKeysAvailable.set(hasEntries);
   }
 
   function mount() {

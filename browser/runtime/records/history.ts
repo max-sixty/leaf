@@ -263,7 +263,7 @@ export type ThreadClaim = (
 // user selected them, inside an open shadow tree too, and with the same working end
 // wherever the platform reports which end that is.
 export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
-  const place = placeOf(focus);
+  const place = placeOf(readAtom, focus);
   const selection = getSelection();
   const held = selection && drawnEnds(selection);
   const ends: [HeldSelectionEnd, HeldSelectionEnd] | null = held && [

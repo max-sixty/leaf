@@ -13,7 +13,7 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { documentChanged, documentChangesAtom } from "../state/semantic-state.js";
-import type { AtomRead } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { keptEach, version } from "../state/kept.js";
 import type { Version } from "../state/kept.js";
 import {
@@ -111,10 +111,11 @@ export type AimOptions = {
 // Every route that mints an anchor starts after the shown document's widgets and
 // selectable words have settled. Private history can still be loading: the gesture
 // names the revision and coordinate the user actually saw. The entry owns the writer.
-let anchoringReady = false;
-export const anchoringIsReady = () => anchoringReady;
+// A key that waits on it reads it through `get`, so the key follows it.
+const anchoringReady = createStateAtom(false);
+export const anchoringIsReady = (get: AtomRead = readAtom) => get(anchoringReady.atom);
 export function setAnchoringReady(ready: boolean) {
-  anchoringReady = ready;
+  anchoringReady.set(ready);
 }
 
 // Which element an anchor names, asked in one place: the element a quoteless anchor

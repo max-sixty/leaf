@@ -85,10 +85,11 @@ const {
   loadDraft,
   composerCtx,
   composerPayload,
-  draftsReading,
+  draftsAtom,
   saveDraft,
   tellDraft,
 } = await import("/runtime/records/drafts.js");
+const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
   captureDraftEditing,
   closeDraft,
@@ -422,7 +423,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    assert.equal(resume.command.when(), true);
+    assert.equal(resume.command.when(readAtom), true);
   } finally {
     offPrefix();
     offStatic();
@@ -527,14 +528,14 @@ test("a comment draft's words leave the drafts list as it stood, and its drawing
       }),
     );
   save("Words", [[0, 0, 1, 1]]);
-  const listed = draftsReading();
+  const listed = readAtom(draftsAtom);
   save("Words, more of them", [[0, 0, 1, 1]]);
-  assert.equal(draftsReading(), listed);
+  assert.equal(readAtom(draftsAtom), listed);
   save("Words, more of them", [
     [0, 0, 1, 1],
     [1, 1, 2, 2],
   ]);
-  const drawn = draftsReading();
+  const drawn = readAtom(draftsAtom);
   assert.notEqual(drawn, listed);
   save(
     "Words, more of them",
@@ -544,7 +545,7 @@ test("a comment draft's words leave the drafts list as it stood, and its drawing
     ],
     { section: "ink-list-moved" },
   );
-  assert.notEqual(draftsReading(), drawn);
+  assert.notEqual(readAtom(draftsAtom), drawn);
 });
 
 test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT cleanly", async () => {
@@ -576,7 +577,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     assert.ok(firstCtx && isSavedPageDraft(firstCtx));
     assert.equal(loadDraft(PAGE_DRAFT), null);
     assert.equal(field.value, "");
-    const listed = draftsReading().find((d) => d.context === firstCtx);
+    const listed = readAtom(draftsAtom).find((d) => d.context === firstCtx);
     assert.equal(listed?.part, "page");
 
     const release = held;
@@ -599,7 +600,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     assert.equal(loadDraft(PAGE_DRAFT)?.held, undefined);
     assert.equal(field.value, "First general thought");
     assert.equal(loadDraft(firstCtx), null);
-    const parked = draftsReading().find(
+    const parked = readAtom(draftsAtom).find(
       (d) =>
         isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
     );
@@ -611,7 +612,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     assert.equal(server.get(parked.context)?.held, "Refused reply on panel");
   } finally {
     clearDraft(PAGE_DRAFT);
-    for (const draft of draftsReading())
+    for (const draft of readAtom(draftsAtom))
       if (isSavedPageDraft(draft.context)) clearDraft(draft.context);
     off();
     field.remove();

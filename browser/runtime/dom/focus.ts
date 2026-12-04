@@ -319,20 +319,7 @@ const standing = createStateAtom<Element | null>(deepFocus());
 function locationMoved() {
   tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
 }
-// The keyboard's Preact readings follow `standing` through its mirror; `focused` reads
-// it while `followingFocus` runs.
-export const focusRevision = () => standing.read();
-let following = 0;
-export function followingFocus<T>(read: () => T): T {
-  following += 1;
-  try {
-    return read();
-  } finally {
-    following -= 1;
-  }
-}
 export const focused = (get: AtomRead, tree: Node | null = null) => {
-  if (following) focusRevision();
   const at = get(standing.atom);
   return tree ? hostIn(at, tree) : at;
 };

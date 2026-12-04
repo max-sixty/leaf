@@ -176,8 +176,16 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { createStateAtom, mirrored, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+  mirrored,
+  readAtom,
+} from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
@@ -199,7 +207,6 @@ import { registerReadingRegion } from "../../readings/reading-regions.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
-import { paintKeysWithin } from "../../dom/keyboard/scopes.js";
 import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -348,9 +355,13 @@ export function createThreadPreview({
     shownThread.set(previewSession?.item.thread.id ?? null);
   };
   // The entry the card hangs from changes as the card opens, closes or moves to another
-  // entry, which a row asking whether the user is on that entry reads through this
-  // revision, as it reads where the user is through dom/focus.js's (`onOpener`).
-  const cardRevision = createStateAtom(0);
+  // entry, and what the card holds once it is built, which a row asking whether the user
+  // is on that entry, or what stops the card holds, reads through this revision, as it
+  // reads where the user is through dom/focus.js's (`onOpener`, `atCardEdge`).
+  const cardRevision = invalidation();
+  // Whether the open card stands away from what it discusses, scrolled past its place,
+  // which what the card accompanies reads through `get` (`accompanied`).
+  const cardAway = createStateAtom(false);
   const { targetFor, entryPoint, entryPlace } = inventory;
   // The card is the margin's, as the cluster it hangs from is, rather than a layer over
   // the page: a top-layer popover made every press on the page a light dismissal and
@@ -500,11 +511,11 @@ export function createThreadPreview({
     previewSession?.control?.checkVisibility() ? previewSession.control : null;
   // Whether the user is on the entry the card hangs from, which the margin's keys ask
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
-  // opens, closes or moves while focus stays where it is.
-  const onOpener = () => {
-    cardRevision.read();
+  // opens, closes, moves or is built while focus stays where it is.
+  const onOpener = (get          ) => {
+    get(cardRevision);
     const target = opener();
-    return Boolean(target) && focused(readAtom) === target;
+    return Boolean(target) && focused(get) === target;
   };
   // The stops in `root` before (-1) or after (1) `at`, in the browser's order.
   const stopsBeside = (root         , at         , side        ) =>
@@ -514,8 +525,9 @@ export function createThreadPreview({
         !renderedUnder(at, stop) &&
         Math.sign(renderedOrder(stop, at)) === side,
     );
-  const atCardEdge = (side        ) => {
-    const at = focused(readAtom);
+  const atCardEdge = (get          , side        ) => {
+    get(cardRevision);
+    const at = focused(get);
     return (
       at !== null && Boolean(opener()) && stopsBeside(preview, at, side).length === 0
     );
@@ -527,7 +539,7 @@ export function createThreadPreview({
       title: "back to the margin entry",
       repeat: true,
       runFromCommandReference: false,
-      when: () => atCardEdge(-1),
+      when: (get) => atCardEdge(get, -1),
       run: () => {
         const target = opener();
         if (target) focusDestination(target, "step");
@@ -540,7 +552,7 @@ export function createThreadPreview({
       native: true,
       repeat: true,
       runFromCommandReference: false,
-      when: () => atCardEdge(1),
+      when: (get) => atCardEdge(get, 1),
       run: () => {
         const target = opener();
         if (target) focusDestination(target, "return");
@@ -555,7 +567,7 @@ export function createThreadPreview({
       title: "into the thread card",
       repeat: true,
       runFromCommandReference: false,
-      when: () => onOpener() && tabStops(preview).length > 0,
+      when: (get          ) => onOpener(get) && tabStops(preview).length > 0,
       run: () => {
         const [target] = tabStops(preview);
         if (target) focusDestination(target, "step");
@@ -568,8 +580,8 @@ export function createThreadPreview({
       native: true,
       repeat: true,
       runFromCommandReference: false,
-      when: () => {
-        const target = onOpener() ? opener() : null;
+      when: (get          ) => {
+        const target = onOpener(get) ? opener() : null;
         return (
           target !== null && under(stopsBeside(chromeRoot, target, -1).at(-1), preview)
         );
@@ -707,6 +719,7 @@ export function createThreadPreview({
     session.positionFrame = 0;
     session.side.forget();
     session.away = false;
+    if (session === previewSession) cardAway.set(false);
   }
   function retirePreviewSession(switching = false) {
     carry.placed();
@@ -723,7 +736,7 @@ export function createThreadPreview({
     previewSession = null;
     if (!switching) {
       syncShownThread();
-      cardRevision.set(cardRevision.peek() + 1);
+      invalidate(cardRevision);
     }
   }
 
@@ -739,7 +752,9 @@ export function createThreadPreview({
     const typing = typesText(at);
     const words = closestAcross(at, ".lf-thread-reply")?.querySelector(TEXT_FIELD);
     const writing =
-      typing && Boolean(words && "value" in words && words.value) && !errorOver(words);
+      typing &&
+      Boolean(words && "value" in words && words.value) &&
+      !errorOver(mirrored, words);
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);
@@ -963,6 +978,7 @@ export function createThreadPreview({
         preview.style.visibility = "hidden";
       }
       session.away = true;
+      cardAway.set(true);
       void floatingUi().then((ui) => stillCurrent() && watch(ui));
       return false;
     }
@@ -1143,6 +1159,7 @@ export function createThreadPreview({
         session.withheldFocus = null;
         const card = placementDriver.clientBox(position);
         session.away = card.bottom <= boundary.top || card.top >= boundary.bottom;
+        cardAway.set(session.away);
         // Leaving with what it is about, the card passes under the chrome, which stacks
         // over it, and a reading region it stands in cuts it at the region's edge as it
         // cuts the words, as does the edge of a block its row has crossed (`cut`). An
@@ -1195,7 +1212,7 @@ export function createThreadPreview({
     if (!session) return;
     forgetThreadPreviewPlacement(session);
     session.control = button;
-    cardRevision.set(cardRevision.peek() + 1);
+    invalidate(cardRevision);
     if (carry && button) focusDestination(button, "return");
   }
 
@@ -1257,9 +1274,10 @@ export function createThreadPreview({
         followed: false,
       };
       previewSession = session;
+      cardAway.set(session.away);
     } finally {
       syncShownThread();
-      cardRevision.set(cardRevision.peek() + 1);
+      invalidate(cardRevision);
     }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than
@@ -1348,6 +1366,8 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
+    // The keys that ask what the card holds read it as built.
+    invalidate(cardRevision);
   }
 
   function stepPreviewThread(step        ) {
@@ -1508,6 +1528,7 @@ export function createThreadPreview({
             disclosed,
           });
     Object.assign(session, { entry, accompanies, forced, disclosed, preparing: true });
+    invalidate(cardRevision);
     let preparedControl                ;
     try {
       preparedControl = prepare ? prepare() : control;
@@ -1524,9 +1545,7 @@ export function createThreadPreview({
     keeps(preview, "inert", null);
     openLayer(preview);
     buildThreadCard(entry, choice, session, selected.id);
-    const positioned = placedThreadPreview(session);
-    paintKeysWithin(preview);
-    return positioned;
+    return placedThreadPreview(session);
   }
 
   function refresh(
@@ -1566,9 +1585,6 @@ export function createThreadPreview({
       shownBody = null;
       setChildren(previewList, []);
       if (shown) pruneThreadSeat(shown);
-      // Rows the card held can no longer read whether its reply box is shown.
-      // Hiding after the fade is later than the focus move that closed the card.
-      paintKeysWithin(preview);
     };
     const fade = preview.hidden
       ? null
@@ -1632,6 +1648,7 @@ export function createThreadPreview({
     // The thread the open card shows, published in `documentRuntime.registry`, which
     // the entry's thread address follows (records/thread/address.js).
     shownThreadAtom,
+    cardRevisionAtom: cardRevision                     ,
     selection,
     show,
     refresh,
@@ -1640,8 +1657,8 @@ export function createThreadPreview({
     focusTarget,
     openerKeys,
     thread: () => previewList.querySelector(".lf-page-thread"),
-    accompanied: () =>
-      previewSession && !previewSession.away
+    accompanied: (get          ) =>
+      get(shownThreadAtom) !== null && !get(cardAway.atom)
         ? previewList.querySelector(".lf-page-thread")
         : null,
     // Whether the user is in the card's reply box.

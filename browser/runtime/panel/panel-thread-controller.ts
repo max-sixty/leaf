@@ -28,7 +28,7 @@ import { obligationPlace, readObligations } from "../records/obligations/place.j
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { mirrored, readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import type {
   NominationParts,
@@ -438,7 +438,7 @@ export function createPanelThreadController({
       const id = under(node, stage)
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
-      const record = id ? readObligations().byId.get(id) : null;
+      const record = id ? readObligations(mirrored).byId.get(id) : null;
       return record ? obligationPlace(record).node : null;
     },
     { beside: true },

@@ -26,9 +26,9 @@ import {
   captured,
   focusTargetAt,
 } from "../../readings/anchor-resolution.js";
-import { placeOf } from "../../records/current-target.js";
+import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
 import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
@@ -36,9 +36,10 @@ import { inChrome } from "../../base/ui-marks.js";
 
 // The innermost question group holding `node` (`obligationPlace`'s context), or null
 // where none does or `node` is in one of that group's answer widgets.
-function groupHolding(node: Element) {
-  const grouped = readObligations()
-    .all.map((item) => obligationPlace(item))
+function groupHolding(get: AtomRead, node: Element) {
+  const all = readObligations(get).all;
+  const grouped = obligationsAround(all, node)
+    .map((item) => obligationPlace(item, all))
     .filter(
       ({ source, context }) =>
         source && context && context !== source && under(node, context),
@@ -57,22 +58,22 @@ function groupHolding(node: Element) {
 export function createCurrentTarget({
   currentLocationIn,
 }: {
-  currentLocationIn: () => Element | null;
+  currentLocationIn: (get: AtomRead) => Element | null;
 }) {
-  function heldTarget() {
-    const held = focused(readAtom);
+  function heldTarget(get: AtomRead) {
+    const held = focused(get);
     if (!held || held === document.body) return null;
-    if (inChrome(held) && heldThread()) return null;
-    const place = placeOf(held);
+    if (inChrome(held) && heldThread(get)) return null;
+    const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;
     if (place !== held) return aimTargetAt(place);
-    const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn() : null;
+    const working = held.matches(OBLIGATION_CONTROL) ? currentLocationIn(get) : null;
     if (working) return aimTargetAt(working);
     const aim = focusTargetAt(held);
     if (!aim || aim.anchor.datum || aim.anchor.visual || aim.element === held)
       return aim;
-    const group = groupHolding(held);
+    const group = groupHolding(get, held);
     return group ? aimTargetAt(group) : aim;
   }
-  return () => captured(heldTarget());
+  return (get: AtomRead) => captured(heldTarget(get));
 }

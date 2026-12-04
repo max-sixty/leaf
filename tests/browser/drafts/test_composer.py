@@ -106,6 +106,39 @@ def test_a_single_space_is_message_content_in_every_composer(browser, serve):
         assert message["text"] == " ", box
 
 
+def test_a_caret_moving_in_a_comment_field_moves_what_keys_read_of_it(browser, serve):
+    """A caret moving inside a text field, whose closed root keeps it from the page's
+    selection, still moves what a key's reading of the field follows, so a key that
+    waits on the caret's place, as message editing's ↑ waits on the start, follows the
+    caret with no key pressed."""
+    page = open_page(
+        browser,
+        serve(leaf_page("Caret", '<h1>Caret</h1>\n<p id="first">A paragraph.</p>')),
+    )
+    field = page.locator(".lf-fab-input")
+    page.locator("#first").click(modifiers=["Alt"])
+    write(field, "abc def")
+    # A reading that follows the field's caret through `get`, counting each time it is
+    # read again.
+    field.evaluate("""async (field) => {
+      const { fieldCaret } = await window.__lfCheckApi();
+      const { Atom } = await import("/vendor/effect-ui.js");
+      const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+      window.caretReads = 0;
+      const reading = Atom.make((get) => {
+        fieldCaret(get, field);
+        return ++window.caretReads;
+      });
+      window.stopCaretReads = documentRuntime.registry.mount(reading);
+    }""")
+    moves = "() => window.caretReads"
+    typed = page.evaluate(moves)
+    page.keyboard.press("ArrowLeft")
+    stepped = page.evaluate(moves)
+    page.keyboard.press("Home")
+    assert typed < stepped < page.evaluate(moves)
+
+
 def test_words_typed_over_formatted_words_replace_them_in_firefox(
     firefox_browser, serve
 ):

@@ -4,6 +4,8 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
+import { invalidate, invalidation,               } from "../base/state-atom.js";
+
 import {
   composedParentNode,
   holdingElement,
@@ -180,6 +182,19 @@ function letterAt(node      , offset        ) {
   letter.setEnd(node, from + 1);
   return letter;
 }
+
+// The page's selection is the browser's, so a reading asks the browser each time, and a
+// reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
+// The browser fires it a task after the change, so a reactive reading, such as the
+// painted keys, follows a change a task late; a press reads the selection as it stands.
+const selectionMoves = invalidation();
+export const selectionAtom                    = selectionMoves;
+document.addEventListener("selectionchange", () => invalidate(selectionMoves));
+// Whether the page holds a selection that selects nothing, a caret.
+export const selectionCollapsed = (get          ) => {
+  get(selectionAtom);
+  return Boolean(getSelection()?.isCollapsed);
+};
 
 // Whether `holdSelection` found no selection earlier in the script running now
 // (`holdSelection` says why it keeps this).

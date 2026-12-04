@@ -37,14 +37,14 @@
    paired with `d` in whichever reading region the user is in. */
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { layoutWindow, presented, seenRect, watchRoom } from "../../dom/geometry.js";
 import { intersect, hasArea } from "../../lib/rect.js";
 import { recordInteraction } from "../../transport/interaction-log.js";
 import { sessionIsActive } from "../../transport/layer-client.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
-import { readThreads } from "./state.js";
+import { readThreads, threadCollectionAtom } from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
 import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
@@ -190,18 +190,18 @@ export function createReadTracking({
   // Unread in what the page has presented and still unread in the current reading: a
   // version this tab is marking read, or another tab or update already did, is not
   // offered again.
-  const actionableUnread = () => {
+  const actionableUnread = (get          ) => {
     const live = new Set(
-      unreadIn(readThreads().threads).map(({ item }) => keyOf(item)),
+      unreadIn(get(threadCollectionAtom).threads).map(({ item }) => keyOf(item)),
     );
-    return unreadIn(committedThreads.read()).filter(({ item }) =>
+    return unreadIn(get(committedThreads.atom)).filter(({ item }) =>
       live.has(keyOf(item)),
     );
   };
 
   // The first unread message on the page, or in the thread keyed `thread`.
   function firstUnread(thread                = null) {
-    const target = actionableUnread()
+    const target = actionableUnread(readAtom)
       .filter((each) => thread === null || each.thread.key === thread)
       .sort((a, b) => Number(moved(a.message).seq) - Number(moved(b.message).seq))[0];
     return target
@@ -216,7 +216,7 @@ export function createReadTracking({
     title: "first unread",
     touch: false,
     travels: true,
-    when: () => actionableUnread().length > 0,
+    when: (get) => actionableUnread(get).length > 0,
     run: () => {
       leavePageModes();
       void firstUnread();
@@ -227,7 +227,7 @@ export function createReadTracking({
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = new Map(
-      (threadsPresented ? actionableUnread() : []).map(({ item }) => [
+      (threadsPresented ? actionableUnread(readAtom) : []).map(({ item }) => [
         item.message,
         item,
       ]),

@@ -34,7 +34,13 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  getLastLocation,
+  onCurrentLocation,
+} from "../dom/focus.js";
+import { drawn, focusLost } from "../dom/focus-targets.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   DeclareKeys,
@@ -622,13 +628,22 @@ export const PanelWalk = Mount.make(
           ? [...viewEl.querySelectorAll<HTMLElement>("[data-lf-walk-key]")]
           : [];
       };
+      // A draw that removed the stop row with the user on it left their focus on the
+      // body. The panel's hold puts them on a neighbouring row once the draw commits,
+      // and `onCurrentLocation` roves the stop there, so the walk leaves the stop to
+      // that landing rather than lending it to a row the user won't land on.
+      const droppedFromStop = () => {
+        if (stopKey === undefined || !focusLost()) return false;
+        const last = getLastLocation();
+        return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
+      };
       const syncRove = (
         landingKeys: readonly string[],
         defaultAtKey: string | null,
       ) => {
         const listed = roveElements();
         if (!listed.length) return;
-        const stop =
+        const kept =
           (landingKeys.length
             ? listed.find((el) => {
                 const key = el.dataset.lfKey;
@@ -638,7 +653,10 @@ export const PanelWalk = Mount.make(
           listed.find((el) => el === focused()) ??
           (stopKey !== undefined
             ? listed.find((el) => el.dataset.lfWalkKey === stopKey)
-            : undefined) ??
+            : undefined);
+        if (!kept && droppedFromStop()) return;
+        const stop =
+          kept ??
           (defaultAtKey !== null
             ? listed.find((el) => el.dataset.lfWalkKey === defaultAtKey)
             : undefined) ??

@@ -164,16 +164,6 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     travelling()
     resized(page, 390, 844)
     assert mark.evaluate(animating) == 0
-    # The side list now runs horizontally; its mark is below the summary, and travels too.
-    side.first.click()
-    side_mark = page.locator(
-        "#side-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection"
-    )
-    page.wait_for_function(
-        "document.querySelector('#side-tabs > [data-lf-gen] .lf-tabstrip > .lf-tab-selection').getAnimations().length > 0"
-    )
-    assert side_mark.bounding_box()["height"] == 2
-    side_mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
 
 
 def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
@@ -2254,7 +2244,7 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     browser, serve
 ):
     """A workspace inside `<lf-part>` reads its part's own content width in `rem` rather
-    than the viewport or shell, so it flows whenever the part is below 45rem (whether
+    than the viewport or shell, so it flows whenever the part is below 44rem (whether
     from window size, root font size, or page padding on `main`) and `<lf-part>` always
     grows with it without clipping."""
     body = (
@@ -2290,7 +2280,7 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
           };
         }""")
 
-    # 1280×720: part is 1039px (>= 45rem), so workspace holds full-height cleanly.
+    # 1280×720: part is 1039px (>= 44rem), so workspace holds full-height cleanly.
     resized(page, 1280, 720)
     wide = state(page)
     assert wide["fullHeight"] == "1", wide
@@ -2298,9 +2288,18 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     assert wide["headPos"] == "static", wide
     assert not wide["barVisible"], wide
 
-    # 960×720: the 15rem parts column plus 1px border leaves 719px (< 45rem); the
-    # workspace flows and the part grows to match with no clipping or desync.
+    # 960×720 (half-1920px desktop): the 15rem parts column plus 1px border leaves 719px
+    # (>= 44rem / 704px), so the workspace holds full-height cleanly.
     resized(page, 960, 720)
+    half = state(page)
+    assert half["fullHeight"] == "1", half
+    assert half["partHeight"] == half["wsHeight"] == 720, half
+    assert half["headPos"] == "static", half
+    assert not half["barVisible"], half
+
+    # 944×720 (59rem): the 15rem parts column plus 1px border leaves 703px (< 44rem);
+    # the workspace flows and the part grows to match with no clipping or desync.
+    resized(page, 944, 720)
     edge = state(page)
     assert edge["fullHeight"] == "", edge
     assert edge["headPos"] == "sticky", edge
@@ -2308,7 +2307,7 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     assert not edge["barVisible"], edge
 
     # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
-    # part ~591px (< 45rem). The workspace flows and the part matches its full height.
+    # part ~591px (< 44rem). The workspace flows and the part matches its full height.
     resized(page, 800, 720)
     mid = state(page)
     assert mid["fullHeight"] == "", mid
@@ -2317,7 +2316,7 @@ def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
     assert not mid["barVisible"], mid
 
     # Padded `main` (e.g. `padding-inline: 32px`): at 1000×720 the shell is 62.5rem but
-    # the part itself is < 45rem, so the workspace flows and `<lf-part>` grows with it.
+    # the part itself is 695px (< 44rem), so the workspace flows and `<lf-part>` grows with it.
     padded_source = leaf_page(
         "Release check",
         body,

@@ -444,11 +444,16 @@ let stepping                       = null;
 // Focus coming out of a dialog or popover that no longer stands is that layer handing it
 // back as it closes, whether the platform or the layer's owner moves it. A nonmodal
 // dialog closing hands focus back too, so a dialog stands while it is `open`, modal or
-// not, and a popover while it is a native layer.
+// not, and a popover while it is a native layer. A closed layer is hidden, or still
+// fading out of the top layer (`overlay`). A closed popover the page draws in flow, as
+// a list drawn as a rail in a wide box and opened as a drawer in a thin one, is no
+// layer there, and Tab out of it is a step.
 const leftClosedLayer = (left         ) => {
   const layer = isElement(left) ? left.closest("dialog, [popover]") : null;
   return (
-    layer !== null && !((isHTML(layer, "dialog") && layer.open) || isNativeLayer(layer))
+    layer !== null &&
+    !((isHTML(layer, "dialog") && layer.open) || isNativeLayer(layer)) &&
+    (!drawn(layer) || getComputedStyle(layer).getPropertyValue("overlay") === "auto")
   );
 };
 const cause = (node                , left          = null)                 =>

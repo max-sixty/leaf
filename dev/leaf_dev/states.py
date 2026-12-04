@@ -263,6 +263,15 @@ def side_tab_drawer(page: Page) -> None:
     scroll_settled(page)
 
 
+def parts_thin_drawer(page: Page) -> None:
+    """A thin-width page of parts' sticky bar with its vertical overlay drawer open."""
+    toggle = page.locator("#parts-cases > [data-lf-gen] .lf-tabbar-toggle")
+    expect(toggle).to_be_visible()
+    toggle.click()
+    expect(page.locator("#parts-cases > [data-lf-gen] .lf-tabstrip")).to_be_visible()
+    scroll_settled(page)
+
+
 def boxed_tab_pressed_while_pinned(page: Page) -> None:
     """A boxed set's tab pressed while its strip is pinned over a tall panel, which
     opens the new panel at its start."""
@@ -4307,6 +4316,12 @@ STATES = (
         "side-tab-drawer",
         "alert-review",
         side_tab_drawer,
+        window=Window((603, 800)),
+    ),
+    State(
+        "parts-thin-drawer",
+        "review-parts",
+        parts_thin_drawer,
         window=Window((603, 800)),
     ),
     State("boxed-tab-pinned-press", "pr-walkthrough", boxed_tab_pressed_while_pinned),

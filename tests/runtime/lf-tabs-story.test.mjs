@@ -167,7 +167,6 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
       TabsMessage.ResizedStrip({
         vertical: true,
         holds: true,
-        over: false,
         thin: false,
         show: true,
       }),
@@ -179,9 +178,8 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
         travel: s.model.travel,
         vertical: s.model.vertical,
         holds: s.model.holds,
-        over: s.model.over,
       },
-      { travel: false, vertical: true, holds: true, over: false },
+      { travel: false, vertical: true, holds: true },
     );
   }));
 
@@ -256,7 +254,6 @@ test("a thin side list's popover drawer opens, steps, closes on pick/Tab/reveal/
         TabsMessage.ResizedStrip({
           vertical: true,
           holds: true,
-          over: false,
           thin: false,
           show: false,
         }),
@@ -265,6 +262,26 @@ test("a thin side list's popover drawer opens, steps, closes on pick/Tab/reveal/
         .resolve(HideDrawer, Component.noop);
     },
     { side: true },
+  ));
+
+test("a root page of parts closes its thin drawer when widened back to a side rail", () =>
+  tell(
+    (s) => {
+      s.send(TabsMessage.DrawerChanged({ open: true }))
+        .expectExact(FocusDrawer.make({ id: "one" }))
+        .resolve(FocusDrawer, Component.noop);
+      s.send(
+        TabsMessage.ResizedStrip({
+          vertical: true,
+          holds: true,
+          thin: false,
+          show: false,
+        }),
+      )
+        .expectExact(HideDrawer.make({ restoreFocus: false }))
+        .resolve(HideDrawer, Component.noop);
+    },
+    { parts: true, root: true, flow: true },
   ));
 
 test("a press naming no panel the set holds opens nothing", () =>

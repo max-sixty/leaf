@@ -3278,13 +3278,13 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
 
     resized(page, 390, 800)
     stacked = page.evaluate(
-        """() => ['#title', '#parts > [data-lf-gen] [role=tablist]', '#work'].map(selector => {
+        """() => ['#title', '#parts > [data-lf-gen] .lf-tabbar', '#work'].map(selector => {
           const box = document.querySelector(selector).getBoundingClientRect();
           return [Math.round(box.top), Math.round(box.bottom), Math.round(box.width)];
         })"""
     )
-    (title, strip, view) = stacked
-    assert title[1] <= strip[0] and strip[1] <= view[0], stacked
+    (title, bar, view) = stacked
+    assert title[1] <= bar[0] and bar[1] <= view[0], stacked
     assert view[2] == 390, stacked
     assert root_overflow(page) == 0
 

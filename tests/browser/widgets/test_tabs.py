@@ -1680,43 +1680,80 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
         box = last.bounding_box()
         assert 0 <= box["y"] and box["y"] + box["height"] <= 300, box
 
-    with subtests.test("a phone keeps it stuck and each part's place"):
-        # On a phone the list of parts is a row over the open part, and it sticks there
-        # as page tabs' strip does: the reader reaches another part from deep in this
-        # one, the part they leave keeps their place, and a link lands below the row
-        # rather than under it.
+    with subtests.test(
+        "a thin window keeps the bar stuck, drawer reachable, and each part's place"
+    ):
+        # Below 44rem the list collapses to a sticky bar with a popover drawer over the
+        # open part: the reader reaches another part from deep in this one, the part they
+        # leave keeps their place, a link lands below the sticky bar, and widening back
+        # past 44rem closes an open drawer cleanly.
         resized(page, 390, 800)
+        bar = page.locator("#root-parts > [data-lf-gen] .lf-tabbar")
+        toggle = bar.locator(".lf-tabbar-toggle")
 
         def settled():
             scroll_settled(page)
             return page.evaluate("scrollY")
 
-        def press(tab):
-            # Locator.click would scroll the stuck row's tab to where the row stands in
-            # flow first.
-            box = tab.bounding_box()
+        def pick_from_drawer(tab):
+            toggle.click()
+            expect(strip).to_be_visible()
+            tab.click()
+            expect(strip).to_be_hidden()
+
+        def click_stuck(el):
+            # Locator.click scrolls a stuck bar back to where it stands in flow first.
+            box = el.bounding_box()
             page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
-        evidence.click()
-        expect(evidence).to_have_attribute("aria-selected", "true")
+        pick_from_drawer(evidence)
+        expect(bar.locator(".lf-tabbar-label")).to_have_text("Evidence")
+        expect(page.locator("#evidence-part")).to_be_visible()
         page.evaluate("scrollTo({top: 1000, behavior: 'instant'})")
         read = settled()
         assert read == 1000
-        row = strip.bounding_box()
+        row = bar.bounding_box()
         assert 0 <= row["y"] < 40, row
-        press(plan)
-        expect(plan).to_have_attribute("aria-selected", "true")
+        # Stepper switches parts while scrolled without opening the drawer.
+        click_stuck(bar.get_by_role("button", name="Previous tab"))
+        expect(bar.locator(".lf-tabbar-label")).to_have_text("Plan")
+        expect(page.locator("#plan-part")).to_be_visible()
         settled()
-        press(evidence)
-        expect(evidence).to_have_attribute("aria-selected", "true")
+        click_stuck(bar.get_by_role("button", name="Next tab"))
+        expect(bar.locator(".lf-tabbar-label")).to_have_text("Evidence")
+        expect(page.locator("#evidence-part")).to_be_visible()
         assert settled() == pytest.approx(read, abs=2)
 
         page.evaluate("location.hash = 'part-plan-rollback'")
-        expect(plan).to_have_attribute("aria-selected", "true")
+        expect(bar.locator(".lf-tabbar-label")).to_have_text("Plan")
+        expect(page.locator("#plan-part")).to_be_visible()
         settled()
-        row = strip.bounding_box()
+        row = bar.bounding_box()
         heading = page.locator("#part-plan-rollback h2").bounding_box()
         assert heading["y"] >= row["y"] + row["height"] - 1, (heading, row)
+
+        # Widening back above 44rem while the drawer is open closes the popover, clears
+        # the root header inset, and restores the fixed left column clear of the part.
+        toggle.click()
+        expect(strip).to_be_visible()
+        resized(page, 1000, 800)
+        expect(bar).to_be_hidden()
+        expect(strip).to_be_visible()
+        expect(plan).to_have_attribute("aria-selected", "true")
+        assert strip.evaluate("el => !el.matches(':popover-open')")
+        assert (
+            page.evaluate(
+                "() => getComputedStyle(document.documentElement)"
+                ".getPropertyValue('--lf-root-headers').trim()"
+            )
+            == ""
+        )
+        strip_box = strip.bounding_box()
+        part_box = page.locator("#plan-part").bounding_box()
+        assert strip_box["x"] + strip_box["width"] <= part_box["x"] + 1, (
+            strip_box,
+            part_box,
+        )
 
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
@@ -1725,8 +1762,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     of the name's line while one waits on them, whose turn it is once they comment on
     it, a check with the answer's words once they answer it through its widget, and On
     Me's symbol again when an undo reopens it. A part that asks nothing reserves no
-    line, one that asks keeps its line either way, so an answer moves no row, and on a
-    phone the row over the open part names each part alone."""
+    line, one that asks keeps its line either way, so an answer moves no row, and below
+    44rem the sticky bar and its popover drawer keep the On Me marks and answer lines."""
 
     def part(key):
         return (
@@ -1809,13 +1846,19 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     )
     assert row("reopened").bounding_box()["height"] == height
 
+    # Below 44rem the bar marks the active part's On Me state, and opening the popover
+    # drawer keeps the vertical list with every part's answer line and On Me mark visible.
     resized(page, 390, 800)
-    expect(page.locator("#parts > [data-lf-gen] .lf-tabstrip")).to_have_css(
-        "flex-direction", "row"
-    )
-    for key in ("untouched", "answered", "sent", "reopened"):
-        expect(mark(key)).to_be_hidden()
-    expect(on_me("untouched")).to_be_hidden()
+    bar = page.locator("#parts > [data-lf-gen] .lf-tabbar")
+    expect(bar).to_be_visible()
+    expect(bar.locator(".lf-tabbar-on-me")).to_be_visible()
+    bar.locator(".lf-tabbar-toggle").click()
+    strip = page.locator("#parts > [data-lf-gen] .lf-tabstrip")
+    expect(strip).to_be_visible()
+    expect(strip).to_have_css("flex-direction", "column")
+    expect(mark("answered")).to_be_visible()
+    expect(mark("sent")).to_be_visible()
+    expect(on_me("untouched")).to_be_visible()
 
 
 @pytest.mark.parametrize("route", ["pointer", "keyboard", "touch"])

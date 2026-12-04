@@ -106,8 +106,19 @@ const standGesture = (ctx        , current             ) => {
     // A later edit of their own has a fresh attempt and is not this generation, and
     // keeps the box.
     if (activeDraftRecord(ctx)?.attempt !== current.attempt) return;
+    if (covered.has(current.attempt)) return;
     tellDraft(ctx, current.text);
   };
+};
+
+// The gestures the server refused. Their words come back in the step that raises the
+// refusal's error over their box (`keepRefusedWords`), not at their answer, so no
+// reading sees them in a focused box with no error over them. A reading that did would
+// take them for words the user is typing (annotations/annotation-overlay/
+// thread-preview.js, `keptLine`). Delivery names each one before answering it.
+const covered = new Set        ();
+export const coverRefusal = (attempt        ) => {
+  covered.add(attempt);
 };
 
 // An action the sender waits on: a widget edit, an added option. Its dispatch paints the
@@ -254,8 +265,9 @@ export function giveBackWords(
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's
-// own answer has returned its words (`standGesture`) and any owner has reopened its box
-// for them.
+// own answer has run (`standGesture`) and any owner has reopened its box for them. The
+// words of each gesture delivery covered (`coverRefusal`) come back to their box here,
+// in the step that raises the error over them.
 //
 // A thread this tab opened goes with its first message, and with it the box under it,
 // whose draft keys by that message's attempt (`reply:<attempt>`), whether its words were
@@ -299,6 +311,13 @@ export function keepRefusedWords(attempts                   ) {
     );
     return ctx === undefined ? [] : [ctx];
   });
+  for (const attempt of attempts) {
+    if (!covered.delete(attempt)) continue;
+    const ctx = returned.find(
+      (context) => activeDraftRecord(context)?.attempt === attempt,
+    );
+    if (ctx !== undefined) tellDraft(ctx, activeDraftRecord(ctx)?.text ?? null);
+  }
   const hidden = returned.filter((ctx) => !shownIn(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at
   // the start of the box the send emptied.

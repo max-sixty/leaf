@@ -55,6 +55,7 @@ import { hearPlacements, placedChildren } from "../base/widget-roots.js";
 import { pageLinks } from "./page-markdown.js";
 import { authoredParents } from "./projection/authored.js";
 import { captureCarry, restoreCarry } from "./carry.js";
+import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
 
 // ---------- the source ----------
@@ -314,7 +315,10 @@ export function mountPage(source         , pairs             ) {
   const body = document.body;
   const carry = captureCarry(body, source);
   const nodes = freshChildren(source);
-  const tree = mountTree(body, nodes);
+  // A tree that can't draw a revision, as where a page's script took a node it drew out
+  // of its place, is drawn afresh by reloading the page, which carries what the user was
+  // doing as any reload Leaf asks for does (records/history.js).
+  const tree = mountTree(body, nodes, () => reloadAt(new URL(location.href)));
   pairing = pairs;
   bind(source, body, pairs);
   restoreCarry(carry.records)();
@@ -379,11 +383,13 @@ export async function runPageScripts() {
       if (name !== "type" && name !== "data-lf-type") live.setAttribute(name, value);
     if (drawn.dataset.lfType) live.type = drawn.dataset.lfType;
     live.text = drawn.text;
-    // An external or module script runs after insertion; wait for it, so order holds.
-    const ran =
-      live.src || live.type === "module"
-        ? new Promise((done) => (live.onload = live.onerror = done))
-        : null;
+    // A script from a file, as delivery makes every classic one, runs after insertion
+    // and says so (`load`, or `error`), so the next waits for it and order holds. An
+    // inline module says nothing as it runs, so it runs as a module always does, once
+    // what it imports has loaded.
+    const ran = live.src
+      ? new Promise((done) => (live.onload = live.onerror = done))
+      : null;
     drawn.before(live);
     await ran;
     live.remove();

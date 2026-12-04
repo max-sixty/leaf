@@ -185,6 +185,38 @@ test("a plain data widget the markup binds to nothing is set its written <pre>",
   element.remove();
 });
 
+// A widget says `lf-connect` as the tree puts it in, so Leaf sets its body as it
+// connects, which finds the `<pre>`'s words only where the tree drew them first.
+test("a data widget a tree draws is set the <pre> its source wrote", async () => {
+  const { Html, Schema, UiSchema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
+  const { mountTree, sourceChildren } = await import("/runtime/readings/authored-tree.js");
+  const { tag } = bound({ content: "data" });
+  const Body = Html.component({
+    name: "Body",
+    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Unknown) }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.output.children(String(h.props.value ?? "")),
+  });
+  defineWidget(tag, Body, { properties: ["value"] });
+  const source = document.implementation.createHTMLDocument("");
+  source.body.innerHTML = `<${tag}><pre>**Fixed** &lt;now&gt;\n</pre></${tag}>`;
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tree = mountTree(container, sourceChildren(source.body.childNodes));
+  try {
+    await settled();
+    assert.equal(container.querySelector(`${tag} output`)?.textContent, "**Fixed** <now>\n");
+  } finally {
+    tree.close();
+    container.remove();
+  }
+});
+
 test("the page shows a delivery only once the drawing its setter announced is in", async () => {
   const { tag, accept, element: make } = bound();
   await accept("p1", { builds: "first" });

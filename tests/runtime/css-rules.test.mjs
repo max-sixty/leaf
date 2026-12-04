@@ -452,7 +452,7 @@ test("responsive-query enforces rem/em units, range syntax, and container querie
   );
 });
 
-test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", () => {
+test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and responsive-query", () => {
   const repoRoot = file("");
   const htmlFiles = [];
   const walk = (dir) => {
@@ -474,10 +474,11 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", (
     if (styles.length === 0) continue;
     checked++;
     const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");
-    for (const msg of reports("no-rounded-side-edge", styles.join("\n"), {
-      filename: `${htmlFile}.css`,
-    })) {
-      findings.push(`${rel}: ${msg}`);
+    const cssText = styles.join("\n");
+    for (const rule of ["no-rounded-side-edge", "responsive-query"]) {
+      for (const msg of reports(rule, cssText, { filename: `${htmlFile}.css` })) {
+        findings.push(`${rel} (${rule}): ${msg}`);
+      }
     }
   }
   assert.ok(checked > 0, "expected authored HTML pages with inline <style> blocks");

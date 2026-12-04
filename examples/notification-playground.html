@@ -215,7 +215,7 @@
         border-color: color-mix(in srgb, var(--lf-danger) 55%, var(--lf-border));
       }
 
-      @container (max-width: 32rem) {
+      @container (width <= 32rem) {
         /* Stacked, the formats are no longer lanes, and each keeps its own height. */
         notification-simulator .notification-demo-candidates {
           grid-template-columns: minmax(0, 1fr);

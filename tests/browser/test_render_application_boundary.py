@@ -2557,9 +2557,8 @@ def test_primary_parts_keep_identity_and_nomination_order_through_admission(
     }""")
     page.keyboard.press("F8")
     rendered(page)
-    order = """node => [...node.querySelector('.reader').children]
-      .flatMap(slot => slot.assignedElements())
-      .map(part => part.querySelector('.lf-msg').dataset.lfEvent)"""
+    order = """node => [...node.querySelector('.reader').querySelectorAll('.lf-msg')]
+      .map(message => message.dataset.lfEvent)"""
     workspace = page.locator("#workspace")
     assert workspace.evaluate(order) == ["channel-question", "opening", "answer"]
     page.keyboard.press("F9")

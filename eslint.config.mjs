@@ -2045,7 +2045,7 @@ export default [
         "error",
         {
           // The owner of every focus event.
-          "browser/runtime/dom/focus.js": ["focus", "focusin", "focusout"],
+          "browser/runtime/dom/focus.js": ["focus", "blur", "focusin", "focusout"],
           // Records the raw events of a session for the interaction log, the one
           // exception that is not one element's or one subtree's own question: it is a
           // recorder of events, and does not read the current location from them.

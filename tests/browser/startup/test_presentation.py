@@ -166,7 +166,6 @@ def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(
     )
     document_page = open_page(browser, document_url)
     expect(document_page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
-    document_page.close()
 
 
 def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve):

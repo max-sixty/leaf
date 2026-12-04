@@ -181,7 +181,8 @@ Style its blocks by their classes or ids, or as `.layout-track > p`.
 
 `<main class="layout-workspace">` fills the window behind Leaf's floating panel, and the reader
 works in its regions rather than scrolling the page. The panel starts folded to the leaf
-in the corner so it clears the regions' feet. The `header` and `footer` take
+in the corner until the reader unfolds it, and the reader's choice then holds on every
+page, so the row may stand over the regions' feet. The `header` and `footer` take
 their content's height and the body takes the rest. Keep shared context concise enough
 to leave the working regions usable; place region-specific explanation with its subject.
 

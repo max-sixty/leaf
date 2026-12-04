@@ -1315,8 +1315,7 @@ export function authoredChildren(element         )         {
   const served = servedNodes(children);
   let next = 0;
   return children.map((node, at) => {
-    const drawnHere =
-      !placing.all && (typeof node === "string" || !keys.has(node.key));
+    const drawnHere = !placing.all && !keys.has(placeKey(node, at));
     return (drawnHere ? own[next++] : placed?.get(at)) ?? served[at] ;
   });
 }
@@ -1609,7 +1608,9 @@ export function defineWidget                                  (
   // since they may read the children it moved.
   const SeatBox = Mount.makeStream(
     "leaf/SeatBox",
-    { args: { placed: Schema.Any, source: Schema.Any } },
+    // Before the commit's other work, so what reads the author's children reads which
+    // of them the view places as the draw that moved them lands (`authoredChildren`).
+    { args: { placed: Schema.Any, source: Schema.Any }, beforeCommit: true },
     (box             , _args, changes) =>
       Stream.callback                         ((queue) =>
         Effect.gen(function* () {
@@ -2009,9 +2010,11 @@ export function defineWidget                                  (
         reread = () => {
           if (!ended) registry.refresh(inputsAtom);
         };
+        // A reading the element makes once the tree took it out, before its seat ends,
+        // reads an element that stands nowhere, so its failure is no one's.
         const read = (result             ) => {
           if (ended) return;
-          if (!result.ok) return failSoft(this, result.error);
+          if (!result.ok) return this.isConnected && failSoft(this, result.error);
           inputsRead = result;
           offer();
         };

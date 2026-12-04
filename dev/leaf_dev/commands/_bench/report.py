@@ -120,16 +120,16 @@ def exponent(
     grows by less than `floor` is what the page does on its own clock
     (`COUNT_FLOORS`), so a count with such a step doesn't grow.
 
-    A page's `script` is what its own timing repeats: a run's timing can add a pass
-    of the page's work, or a tick of a timer, at one size and not the next, which
-    jolts the steps. 531, 787, 1,555 and 4,115 runs over 32-256, linear work that
-    took a pass more at 32 and 256 than at 64 and 128, read k = 1.6 from the steps.
-    So script's k is also no more than the count's own growth gives,
-    log(c_last / c_first) over log(n_last / n_first): 1.0 there. A pass more at most
-    doubles a count, which raises that by at most 0.33 over 32-256, so linear script
-    stays below SUPERLINEAR and constant script below GROWING. A fixed part holds the
-    count's own growth below k, so a walk shows in the script of a function of its
-    own, whose count the walk makes (`steepest`)."""
+    With `script`, the count is of the page's script, which a run's timing can
+    repeat: one pass more of the page's work, or one more tick of a timer, at one size
+    and not the next jolts the steps. 531, 787, 1,555 and 4,115 runs over 32-256,
+    linear work that took a pass more at 32 and 256 than at 64 and 128, read k = 1.6
+    from the steps. So a script count's k is also no more than its own growth gives,
+    log(c_last / c_first) over log(n_last / n_first), which reads 1.0 there. A pass
+    more at most doubles a count, which raises that by at most 0.33 over 32-256, so
+    linear script stays below SUPERLINEAR and constant script below GROWING. A fixed
+    part holds a count's own growth below k too, so a span's script shows a walk
+    through the function that walks, whose runs are mostly the walk's (`steepest`)."""
     steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
     if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
         return None
@@ -249,7 +249,7 @@ def steepest(slopes: dict, fits: dict, measure: str) -> None:
     in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
     as its steepest function's hottest block once the page is large enough for that
     function to outweigh the rest: 49,000 blocks per section plus 175 per section
-    squared, which at 256 sections adds as much again, fits 1.2 over 32-256, and its
+    squared, which at 256 sections adds as much again, fits 1.3 over 32-256, and its
     quadratic part 2.0."""
     for span, rows in fits.items():
         reading = f"{span} {measure}"

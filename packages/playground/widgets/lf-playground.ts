@@ -1079,7 +1079,6 @@ const Show = Mount.makeStream(
               keeps(slot, "data-lf-gen", "1");
               slot.toggleAttribute("data-lf-said", true);
             }
-            host.classList.toggle("lf-rendered", true);
             // Edits from before this root, a closed root's or the fields' own as the
             // page loaded, end no gesture it will see: they record as it first draws,
             // where the page can record them, and otherwise once it can.
@@ -1121,7 +1120,6 @@ const Show = Mount.makeStream(
           (restore) =>
             Effect.sync(() => {
               restore();
-              host.classList.toggle("lf-rendered", false);
             }),
         );
         let said: string | null = null;

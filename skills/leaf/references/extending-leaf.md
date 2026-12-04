@@ -279,11 +279,10 @@ label a return `"move"`). Focusing never scrolls.
   controls/carets move intact). **Write NO manual focus-restoration code** (`focusDestination`,
   `.focus()`, nearest-row math, or row tracking) for moves or removals leaving rows. Place focus
   explicitly only when no row remains, or on local message-only draws via `HtmlCommand.focus`.
-- **Native popovers and dialogs**: use `<dialog>` (`showModal`/`close`) or `[popover]` (class
-  `lf-popover`, trigger via `popovertarget` or `showPopover({ source })` + `aria-expanded="false"`,
-  close via `hidePopover()`). Because Safari/Firefox on macOS don't focus clicked buttons inside
-  popovers, **always call `focusDestination(opener, "return")`** when a choice closes a popover
-  or dialog (from a Command or Mount).
+- **Native popovers and dialogs**: use `<dialog>` (`showModal`/`close`) or `[popover]` (`lf-popover`,
+  `popovertarget` or `showPopover({ source })` + `aria-expanded="false"`, `hidePopover()`). Leaf's
+  layer stack syncs `aria-expanded` and returns focus on Escape or `popovertarget` toggles; call
+  `focusDestination(opener, "return")` on choice or scripted closes.
 - **Input & preview helpers**: `data-lf-carry`, `--lf-focus-box` + `data-lf-control-focus-visible`
   (no `:has()`), `retainUserIntent`, `aimedAt`, `onCurrentLocation`, `onPress`, `onPressAway`,
   `onUserInput`, `leaf-text` + `wireInput` + `draft`, `leafEditorView`. Customize previews via

@@ -763,7 +763,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
     child.get_by_role("button", name="Back to Threads").click()
     expect(threads).to_be_visible()
     child.get_by_role("button", name="Find a thread or message", exact=True).click()
-    search = child.get_by_role("searchbox", name="Search threads")
+    search = child.get_by_role("combobox", name="Search threads")
     assert search.bounding_box()["width"] > 0
     search.fill("schedule")
     expect(child.locator(".lf-fp-thread")).to_have_count(1)

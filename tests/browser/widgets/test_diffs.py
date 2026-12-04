@@ -2576,3 +2576,81 @@ def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
     page.locator("h1").click()
     summary.click()
     page.wait_for_function("() => window.__lfFoldTransitions.includes('rotate')")
+
+
+def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
+    """Clicking a code line in a diff whose lines do not overflow focuses its file
+    entry without painting a focus ring, so `]`, `[`, `}`, `{`, and `/` keep working
+    from that file while sequential Tab order into the shadow tree stays intact."""
+    two_files = (
+        "diff --git a/alpha.py b/alpha.py\n"
+        "--- a/alpha.py\n"
+        "+++ b/alpha.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " a = 1\n"
+        "-b = 2\n"
+        "+b = 3\n"
+        "diff --git a/beta.py b/beta.py\n"
+        "--- a/beta.py\n"
+        "+++ b/beta.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " x = 1\n"
+        "-y = 2\n"
+        "+y = 3\n"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Two files",
+                f'<h1>Two files</h1><button id="before">Before</button>'
+                f'<lf-diff id="patch"><pre>{two_files}</pre></lf-diff>',
+            ),
+            packages=("diff",),
+        ),
+    )
+    page.wait_for_function(
+        "() => document.querySelector('#patch.lf-rendered') !== null"
+    )
+    alpha_file = page.locator('#patch .lf-diff-file[data-lf-path="alpha.py"]')
+    beta_file = page.locator('#patch .lf-diff-file[data-lf-path="beta.py"]')
+    # Narrow lines do not overflow horizontally, so the scrollport lends no Tab stop.
+    assert (
+        alpha_file.locator("code.lf-text-scroller").evaluate(
+            "el => el.scrollWidth <= el.clientWidth && !el.hasAttribute('tabindex')"
+        )
+        is True
+    )
+    alpha_file.locator("div[data-lf-line]").first.click()
+    expect(alpha_file).to_be_focused()
+    expect(alpha_file).not_to_have_attribute("data-lf-focus-visible", "")
+    page.keyboard.press("}")
+    expect(beta_file.locator("summary")).to_be_focused()
+    beta_file.locator("div[data-lf-line]").first.click()
+    expect(beta_file).to_be_focused()
+    page.keyboard.press("]")
+    expect(beta_file.locator("[data-lf-hunk-head]").first).to_be_focused()
+    beta_file.locator("div[data-lf-line]").first.click()
+    page.keyboard.press("[")
+    expect(alpha_file.locator("[data-lf-hunk-head]").first).to_be_focused()
+    beta_file.locator("div[data-lf-line]").first.click()
+    page.keyboard.press("{")
+    expect(alpha_file.locator("summary")).to_be_focused()
+    alpha_file.locator("div[data-lf-line]").first.click()
+    page.keyboard.press("/")
+    expect(page.locator("#patch .lf-search-input")).to_be_focused()
+    # Dragging across a diff line still selects its text.
+    ends = page.evaluate("""() => {
+      const root = document.querySelector('#patch').shadowRoot;
+      const line = root.querySelector('[data-lf-path="alpha.py"] div[data-lf-line]');
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const box = range.getBoundingClientRect();
+      return [[box.left, box.top + box.height / 2], [box.right, box.top + box.height / 2]];
+    }""")
+    select(page, *ends)
+    assert "a = 1" in page.evaluate("() => getSelection().toString()")
+    # Sequential Tab from before the diff still enters its shadow controls.
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#patch .lf-search-input")).to_be_focused()

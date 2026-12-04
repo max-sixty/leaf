@@ -37,6 +37,8 @@ export const menuRow =      (
 
 
 
+
+
 export const CopyMenuRow =      (
   h             ,
   {
@@ -46,6 +48,8 @@ export const CopyMenuRow =      (
     copies,
     disabled,
     title,
+    combobox = false,
+    selected = false,
     onCopy,
     onError,
   }                         ,
@@ -53,6 +57,15 @@ export const CopyMenuRow =      (
   menuRow(h, `Copy ${label}`, actionSvg(h, "copy", "lf-fp-copy-icon"))
     .key(key)
     .ref(PanelRowRef.at(key))
+    .attr("role", combobox ? "option" : undefined)
+    .attr(
+      "aria-selected",
+      combobox && !disabled ? (selected ? "true" : "false") : undefined,
+    )
+    .attr(
+      "data-lf-selected",
+      combobox && !disabled ? (selected ? "true" : "false") : undefined,
+    )
     .attr("data-lf-walk-key", disabled ? undefined : key)
     .attr("data-lf-row", row)
     .disabled(disabled)

@@ -8,7 +8,7 @@ import pytest
 from interact_support import append_command
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
-from render_cases_layout import SHOT_SRC, SHOTS
+from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     clocked,
     displayed,
@@ -1715,7 +1715,8 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"section": "sent-ask"})
     expect(mark("sent")).to_have_text("On Claude")
-    expect(mark("sent")).to_have_attribute("data-lf-obligations", "open")
+    expect(mark("sent")).to_have_attribute("data-lf-obligations", "agent")
+    expect(mark("sent")).to_have_css("color", token_colour(page, "--lf-accent"))
     expect(on_me("sent")).to_be_hidden()
     expect(row("sent")).to_have_accessible_name("Sent On Claude")
     expect(row("sent")).to_have_accessible_description("")

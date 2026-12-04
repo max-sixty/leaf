@@ -7,6 +7,7 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
+from render_cases_layout import token_colour
 from render_harness import (
     PANEL,
     PREVIEW,
@@ -548,7 +549,10 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     first, second = page.locator("#first-decision"), page.locator("#second-decision")
     expect(words).to_have_text("2 left to answer")
     count = page.locator("#left .lf-tally-count")
-    waiting_color = count.evaluate("node => getComputedStyle(node).color")
+    user_color = token_colour(page, "--lf-ok-ink")
+    agent_color = token_colour(page, "--lf-accent")
+    settled_color = token_colour(page, "--lf-ink-2")
+    expect(count).to_have_css("color", user_color)
     # Where the count chip stands on the page, which changing counts leave alone.
     tally_box = (
         "node => { const r = node.getBoundingClientRect();"
@@ -619,20 +623,20 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
         page.locator("#first-decision .lf-pick").first.click()
     round_trip(page)
     expect(words).to_have_text("All 2 answered")
-    expect(count).not_to_have_css("color", waiting_color)
+    expect(count).to_have_css("color", settled_color)
     expect(button).to_have_count(0)
     with sending(page, "undo the first decision's answer"):
         page.keyboard.press("ControlOrMeta+z")
     round_trip(page)
     expect(words).to_have_text("1 left to answer")
-    expect(count).to_have_css("color", waiting_color)
+    expect(count).to_have_css("color", user_color)
     expect(button).to_be_enabled()
     # A comment on the open obligation hands it to the agent until a reply: the tally and
     # the item's row say so rather than calling it the user's to answer, and Next On Me
     # hides while nothing waits on the user.
     panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
     expect(words).to_have_text("1 on Claude")
-    expect(count).to_have_css("color", waiting_color)
+    expect(count).to_have_css("color", agent_color)
     expect(page.locator("#queue .lf-tab-answer").first).to_have_text("On Claude")
     expect(button).to_have_count(0)
     assert count.evaluate(tally_box) == box

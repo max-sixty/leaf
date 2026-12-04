@@ -1970,8 +1970,9 @@ const responsiveQueryRule = {
 //   `:has()` names no element, as `:not(…)` or `*` alone doesn't. Firefox tests a
 //   subject against every element the rule's ancestors admit, and such a compound lets
 //   any written element be one the `:has()` reads. Where the `:has()` names an element
-//   in every compound, only a write of such an element can change its answer, so an
-//   unnamed subject asking it restyles far less, and this rule leaves it alone.
+//   in every compound, most writes can't change its answer (one inserted between two
+//   siblings it names still can), so an unnamed subject asking it restyles far less,
+//   and this rule leaves it alone.
 // Name the element at no weight where the rule's weight matters, as
 // `:scope:where(lf-options):has(…)` does, or have the element's owner paint the fact on
 // it, as delivery paints which of a box's children are panes (`data-lf-panes`,

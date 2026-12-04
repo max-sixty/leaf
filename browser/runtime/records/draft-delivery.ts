@@ -282,7 +282,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
     openedFrom.delete(attempt);
     const under = replyContext(attempt);
     const box = activeDraftRecord(under);
-    if (from === undefined || !box || !holdReply(from, box.text)) continue;
+    if (from === undefined || !box || !holdReply(from, box.text, box.attempt)) continue;
     const resumed = currentWritingPlace()?.context === under;
     clearDraft(under);
     if (resumed)

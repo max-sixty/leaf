@@ -62,8 +62,6 @@ const scene = (props, steps) =>
               ...props.stage.body.props.open.map((t) => t.key),
             ]
           : [];
-    const activeKey =
-      listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
     s.expectMount(
       PanelWalk({
@@ -79,7 +77,7 @@ const scene = (props, steps) =>
       PanelSearchField({
         listSearching,
         hasStops: optionKeys.length > 0,
-        activeKey,
+        activeKey: null,
       }),
     );
     if (props.stage !== null) {
@@ -1311,9 +1309,19 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
     assert.equal(input?.getAttribute("aria-haspopup"), "listbox");
     assert.deepEqual(input.ariaControlsElements, [listbox]);
     assert.equal(rows[0].getAttribute("role"), "option");
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(input.ariaActiveDescendantElement, null);
+
+    input.focus();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(rows[0].getAttribute("aria-selected"), "true");
     assert.equal(rows[1].getAttribute("aria-selected"), "false");
     assert.equal(input.ariaActiveDescendantElement, rows[0]);
+
+    input.blur();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(rows[0].getAttribute("aria-selected"), "false");
+    assert.equal(input.ariaActiveDescendantElement, null);
 
     await root.draw(baseProps({ searchMode: "page", query: "eval", stage: null }));
     assert.equal(input?.getAttribute("role"), null);

@@ -5094,9 +5094,10 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
     # Escape from a focused filtered menu row clears the search and returns focus to
-    # the input before closing the menu.
+    # the input before closing the menu; focusing a row clears combobox aria-selected.
     menu.locator(".lf-fp-item").last.focus()
     expect(menu.locator(".lf-fp-item").last).to_be_focused()
+    expect(menu.locator("[aria-selected='true']")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(search).to_be_focused()
     expect(search).to_have_value("")

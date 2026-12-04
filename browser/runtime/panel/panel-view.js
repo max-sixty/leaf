@@ -312,12 +312,14 @@ const SearchSelection = Schema.Struct({
 const FloatingPanelModel = Schema.Struct({
   walk: Schema.NullOr(WalkStep),
   searchSelection: Schema.NullOr(SearchSelection),
+  searchFocused: Schema.Boolean,
 });
 
 
 const FloatingPanelMessage = UiSchema.TaggedEnum({
   Emit: { event: FloatingPanelEvents },
   UpdatedQuery: { value: Schema.String },
+  ChangedSearchFocus: { focused: Schema.Boolean },
   Walked: { binding: Schema.String, from: Schema.NullOr(Schema.String) },
   SwitchedVersionColumn: {
     direction: Schema.Literals(["back", "forward"]),
@@ -728,6 +730,13 @@ export const PanelSearchField = Mount.makeStream(
               const el = input.ariaActiveDescendantElement;
               return el instanceof HTMLElement && el.isConnected ? el : null;
             };
+            const onFocus = () =>
+              send(FloatingPanelMessage.ChangedSearchFocus({ focused: true }));
+            const onBlur = () =>
+              send(FloatingPanelMessage.ChangedSearchFocus({ focused: false }));
+            input.addEventListener("focus", onFocus);
+            input.addEventListener("blur", onBlur);
+            if (focused() === input) onFocus();
             const withdraw = standKeys(
               input,
               () => ({
@@ -765,6 +774,8 @@ export const PanelSearchField = Mount.makeStream(
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 withdraw();
+                input.removeEventListener("focus", onFocus);
+                input.removeEventListener("blur", onBlur);
                 input.ariaActiveDescendantElement = null;
                 input.ariaControlsElements = null;
               }),
@@ -1085,13 +1096,20 @@ export const FloatingPanelView = Html.component({
   message: FloatingPanelMessage,
   events: FloatingPanelEvents,
 }).make({
-  init: () => ({ walk: null, searchSelection: null }),
+  init: () => ({ walk: null, searchSelection: null, searchFocused: false }),
   update: {
     Emit: ($, { event }) => $.emit(event),
     UpdatedQuery: ($, { value }) =>
       $.evolve({ searchSelection: null }).emit(
         FloatingPanelEvents.UpdatedQuery({ value }),
       ),
+    ChangedSearchFocus: ($, { focused: searchFocused }) =>
+      $.model.searchFocused === searchFocused
+        ? $.model
+        : $.evolve({
+            searchFocused,
+            ...(searchFocused ? {} : { searchSelection: null }),
+          }),
     Walked: ($, { binding, from }) => {
       const { stops, versionFor } = panelWalkModel($.props.stage);
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
@@ -1176,7 +1194,9 @@ export const FloatingPanelView = Html.component({
     const listSearching = isListSearch(searchMode);
     const pageSearching = searchMode === "page";
     const optionKeys = searchOptionKeys(stage, searchMode);
-    const activeKey = activeSearchKey(props, model, optionKeys);
+    const activeKey = model.searchFocused
+      ? activeSearchKey(props, model, optionKeys)
+      : null;
     const field = h.input
       .ref(SearchRef)
       .attr("type", "search")

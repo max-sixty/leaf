@@ -35,6 +35,13 @@ export type KeyPart = { readonly keys: readonly string[] };
 export type WordPart = string | Said | KeyPart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 export type Words = WordPart | readonly WordPart[];
+/** How long ago a moment was, said by `voice`, or else as the interface's own words. A
+ * reading that says it, as a margin item's line may (features/margin-model.js), is worded
+ * where it is read, at the clock as it stands then (state/presence.js, `agedAt`), so
+ * what holds it never follows the clock. */
+export type AgePart = { readonly age: string; readonly voice: Voice | null };
+/** Words that may say an age. */
+export type AgedWords = WordPart | AgePart | readonly (WordPart | AgePart)[];
 
 export const saidBy = (voice: Voice, text: string): Said =>
   Object.freeze({ text, voice });
@@ -42,10 +49,22 @@ export const agentSays = (text: string) => saidBy("agent", text);
 export const leafSays = (text: string) => saidBy("leaf", text);
 export const keyWords = (keys: readonly string[]): KeyPart =>
   Object.freeze({ keys: Object.freeze([...keys]) });
+export const ageOf = (ts: string, voice: Voice | null = null): AgePart =>
+  Object.freeze({ age: ts, voice });
 
 const isWordList = (words: Words): words is readonly WordPart[] => Array.isArray(words);
 export const runOf = (words: Words): readonly WordPart[] =>
   isWordList(words) ? words : [words];
+const isAgedList = (words: AgedWords): words is readonly (WordPart | AgePart)[] =>
+  Array.isArray(words);
+export const agedRunOf = (words: AgedWords): readonly (WordPart | AgePart)[] =>
+  isAgedList(words) ? words : [words];
+/** The words less any age they say, for a seat set once that can't keep one current,
+ * such as an accessible name. */
+export const ageless = (words: AgedWords): readonly WordPart[] =>
+  agedRunOf(words).filter(
+    (part): part is WordPart => typeof part === "string" || !("age" in part),
+  );
 
 /** The words as one line reads them, for a title, the live region or a native
  * placeholder. */

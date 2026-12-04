@@ -994,6 +994,7 @@ function createApplication({
     fabAnchor,
   });
   reactions = createReactionController({
+    watchMargin: annotations.watch,
     marginEntryChoices: overlay?.marginEntryChoices,
     marginEntryContextContains: overlay?.marginEntryContextContains,
     openMarginEntryOptions: overlay?.openMarginEntryOptions,

@@ -33,7 +33,7 @@ import {
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import { threadAttention } from "../records/thread/workflow.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { ageless, leafSays, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
   ContributionModel,
@@ -42,7 +42,7 @@ import type {
   OwnedEntry,
 } from "../base/contribution-model.js";
 import type { Workflow } from "../../types/domain.js";
-import type { Words } from "../base/voice.js";
+import type { AgedWords, Words } from "../base/voice.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 
 export type Offer = ContributionModel;
@@ -64,7 +64,9 @@ type AnnotationBase = {
   subject?: string;
   userAttention?: UserAttention | null;
   unread?: number;
-  context?: Words | null;
+  // The item's line, which may say how long ago something was, worded where it is
+  // read (base/voice.js, `AgePart`).
+  context?: AgedWords | null;
   mapContext?: Words | null;
   words?: Words;
   atWork?: boolean;
@@ -385,7 +387,9 @@ export function threadMarks(thread: ThreadRecord, agent: string) {
 // A reading of one item says that item's own line, as a thread's says its word or its
 // unread count (`threadMarks`); an aggregate says the turn it owes the user, else what
 // its threads hold unread. Each line is said by whoever says it (base/voice.js).
-export function readingContext(choice: ReadingChoice | null | undefined) {
+export function readingContext(
+  choice: ReadingChoice | null | undefined,
+): AgedWords | null {
   const items = choice?.items ?? [];
   const attention = userAttention(items);
   if (attention) return attention.word;
@@ -400,7 +404,7 @@ export function readingContext(choice: ReadingChoice | null | undefined) {
 export const spokenContext = (choice: ReadingChoice | null | undefined) => {
   const items = choice?.items ?? [];
   return choice?.kind === "comment" || awaitingUser(items) || unreadIn(items)
-    ? wordsText(readingContext(choice) ?? "") || null
+    ? wordsText(ageless(readingContext(choice) ?? "")) || null
     : null;
 };
 

@@ -89,9 +89,7 @@ import {
 import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
-import { threadList } from "../records/thread/state.js";
-import { inventoryReading } from "../features/annotation-inventory.js";
-import { sameFields } from "../base/snapshot.js";
+import { threadList, threadStateAtom } from "../records/thread/state.js";
 import { raiseError } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 import type { Anchor } from "../../types/domain.js";
@@ -99,6 +97,7 @@ import type { createResponseSurface } from "./composing/surface.js";
 import type { createMarginProjection } from "./annotation-overlay/margin-projection.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
+import type { createAnnotationInventory } from "../features/annotation-inventory.js";
 import type { createCurrentTarget } from "./composing/current-target.js";
 import type { Scope } from "../dom/keyboard/bindings.js";
 import type { Thread } from "../records/thread/placement.js";
@@ -193,6 +192,7 @@ type ReactionResponseSurface = Pick<
 >;
 
 export function createReactionController({
+  watchMargin,
   marginEntryChoices,
   marginEntryContextContains,
   openMarginEntryOptions,
@@ -200,6 +200,7 @@ export function createReactionController({
   response,
   currentTarget,
 }: {
+  watchMargin: ReturnType<typeof createAnnotationInventory>["watch"];
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
   openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
@@ -663,23 +664,24 @@ export function createReactionController({
     document.addEventListener("lf-margin-entry-options-closed", () => {
       if (reactArmed.peek() && reactSurface.peek() === marginSurface) setReact(false);
     });
-    // The margin's entries are drawn from the inventory's reading
-    // (features/annotation-inventory.js, `inventoryReading`), so a change to it may retire
-    // or move the offer's target, and a reaction put on or taken back, in this tab or
-    // another, changes which of the bar's chips stand pressed. This reads the margin's
-    // nodes, which no reading follows, so it follows that reading itself.
-    const margin = Atom.make(inventoryReading).pipe(Atom.withEquality(sameFields));
+    // Each collection of the margin's entries (features/annotation-inventory.js,
+    // `watch`) may retire or move the offer's target, which this reads from the
+    // margin's nodes.
+    watchMargin(() => {
+      if (
+        reactArmed.peek() &&
+        reactSurface.peek() === marginSurface &&
+        (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
+      )
+        setReact(false);
+      else if (reactArmed.peek() && reactSurface.peek() === marginSurface)
+        marginOffer?.update();
+    });
+    // A reaction put on or taken back, in this tab or another, changes the threads,
+    // which say which of the bar's chips stand pressed.
     documentRuntime.registry.subscribe(
-      margin,
+      threadStateAtom,
       () => {
-        if (
-          reactArmed.peek() &&
-          reactSurface.peek() === marginSurface &&
-          (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
-        )
-          setReact(false);
-        else if (reactArmed.peek() && reactSurface.peek() === marginSurface)
-          marginOffer?.update();
         if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
       },
       { immediate: true },

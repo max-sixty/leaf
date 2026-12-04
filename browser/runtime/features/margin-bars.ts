@@ -69,11 +69,13 @@
    change in the target's size place it again. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { readAtom } from "../base/state-atom.js";
 import {
   CHANGE_CARD,
   changeRedline,
   changeSince,
   closeChangeCard,
+  comparingWith,
   comparisonChangesAtom,
   openedChangeAtom,
   toggleChangeCard,
@@ -234,7 +236,7 @@ const tracedExtent = (change: Change, rect: Box): Box =>
 // The open change's card: a head saying what the change did between which versions,
 // then one line a block.
 function cardFor(change: Change) {
-  const redline = changeRedline(change);
+  const redline = changeRedline(change, comparingWith(readAtom));
   if (!redline) return null;
   const card = el("div", "lf-ui lf-change-card");
   card.id = CHANGE_CARD;
@@ -425,7 +427,11 @@ export function createMarginBars(
           keeps(node, "data-lf-for", change.at.id || null);
           node.dataset.lfGap = change.gap ?? "";
           gaps.set(change, node);
-          const proxy = offerAction("proxy", "lf-change-gap", changeSince(change));
+          const proxy = offerAction(
+            "proxy",
+            "lf-change-gap",
+            changeSince(change, comparingWith(readAtom)),
+          );
           proxy.tabIndex = -1;
           keeps(proxy, "aria-controls", CHANGE_CARD);
           keeps(proxy, "aria-expanded", "false");

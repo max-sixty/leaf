@@ -78,7 +78,13 @@ import {
   preloadWidgets,
   rememberPassageParts,
 } from "../records/widget-loader.js";
-import { LIVE_ROOT, PAGE_ROOT, layerRoot, runtime } from "../state/context.js";
+import {
+  LIVE_ROOT,
+  PAGE_ROOT,
+  layerRoot,
+  runtime,
+  runtimeAtoms,
+} from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { documentChangesAtom, readApplication } from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
@@ -111,13 +117,13 @@ import {
 import {
   bindComparisonSelection,
   bindVersionsShown,
-  currentVersionToken,
   paintPicker,
   revisionBase,
   stamped,
   versionPicker,
   versionsAtom,
   versionsOffered,
+  versionToken,
 } from "./version-picker.js";
 
 
@@ -245,39 +251,40 @@ export function changeAccount(change        ) {
   return formatChangeAccount(change, diffPaired, diffWordsOf);
 }
 
+/** What a change's words and card say of the comparison: the version the page is
+ * compared with, the change whose card stands open, and the stamp of the version shown,
+ * as a reader through `get` reads them (`comparingWith`), or as a reading that holds
+ * them passes them (features/annotation-inventory.js, `inventoryReading`). */
+
+
+
+
+
+export const comparingWith = (get          )            => ({
+  base: get(comparisonBaseAtom),
+  opened: get(openedChangeAtom),
+  stamp: get(runtimeAtoms.currentStamp),
+});
+
 /** What a change did and since which version: "1 paragraph removed since v1". */
-export function changeSince(change        ) {
-  const { on, base: compared } = comparisonState.read();
-  const base = on ? compared : null;
-  return `${changeAccount(change)}${base ? ` since ${base.name}` : ""}`;
-}
+export const changeSince = (change        , { base }           ) =>
+  `${changeAccount(change)}${base ? ` since ${base.name}` : ""}`;
 
 /** What a change's card reads, or null where it has nothing to show. */
-export function changeRedline(change        ) {
-  const state = comparisonState.read();
-  const base = state.on ? state.base : null;
+export function changeRedline(change        , { base, stamp }           ) {
   if (!base) return null;
-  return buildChangeRedline(
-    change,
-    base,
-    currentVersionToken(),
-    diffPaired,
-    diffWordsOf,
-  );
+  return buildChangeRedline(change, base, versionToken(stamp), diffPaired, diffWordsOf);
 }
 
 /** The card the change's margin entry discloses, or null where it has nothing to show. */
-export const changeCard = (change        ) => {
-  const state = comparisonState.read();
-  const base = state.on ? state.base : null;
-  return base && hasChangeWords(change, diffWordsOf)
+export const changeCard = (change        , { base, opened, stamp }           ) =>
+  base && hasChangeWords(change, diffWordsOf)
     ? {
         id: CHANGE_CARD,
-        open: state.opened === change,
-        offer: `${base.name} → ${currentVersionToken()}`,
+        open: opened === change,
+        offer: `${base.name} → ${versionToken(stamp)}`,
       }
     : null;
-};
 
 /** The change whose card stands open, or null. */
 export const openedChange = (get          ) => {
@@ -291,7 +298,7 @@ export const CHANGE_CARD = "lf-change-card";
 /** Open the change's card, or close it where it stands open: the press, and the sentence
  * to say about it. Opening one card closes any other. */
 export function toggleChangeCard(change        ) {
-  if (!changeCard(change)) return null;
+  if (!changeCard(change, comparingWith(readAtom))) return null;
   const current = comparisonState.peek();
   const opened = current.opened === change ? null : change;
   comparisonState.set(Object.freeze({ ...current, opened }));

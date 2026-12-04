@@ -771,7 +771,6 @@ export function createMarginProjection({
         // A lone receipt's label is its workflow's word, said by whoever says it; a
         // group's is its kind's name.
         voice: face.voice ?? null,
-        context: line,
         behavior,
         rank: "reading",
         state: readingState(choice),
@@ -781,6 +780,7 @@ export function createMarginProjection({
       {
         writesRelation: false,
         writesSeat,
+        line,
         unread: unreadIn(items) > 0,
         unreadOnUser: unreadOnUser(items),
         receipt: workflowReceipt(readAtom, items),

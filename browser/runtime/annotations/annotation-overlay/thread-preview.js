@@ -343,37 +343,41 @@ export function createThreadPreview({
 
 
  ) {
+  // The open card's session, else null.
+  let open                 = null;
+  const current = () => open;
   // What the open card shows, one value each time that changes (`reselect`): it opens,
   // closes, moves to another entry or thread, or hangs from another control. A row
   // asking whether the user is on the entry the card hangs from reads it through `get`
-  // (`onOpener`, `atCardEdge`), as it reads where the user is.
+  // (`onOpener`, `atCardEdge`), as it reads where the user is, and asks the card's own
+  // nodes, such as its tab stops, so it is published once the card is built
+  // (`buildThreadCard`), and never while the card is hidden for its session to be made.
   const showing = createStateAtom              (null, { equals: sameFields });
-  // The open card's session, else null.
-  const current = () => showing.peek()?.session ?? null;
   // What the open card shows, else null.
   const selection = (get          )                   => get(showing.atom);
-  const publish = (session                ) =>
+  const publish = () =>
     showing.set(
-      session &&
+      open &&
         Object.freeze({
-          session,
-          entry: session.entry,
-          choice: session.choice,
-          item: session.item,
-          threadItem: session.threadItem,
-          control: session.control,
-          accompanies: session.accompanies,
-          forced: session.forced,
-          disclosed: session.disclosed,
+          session: open,
+          entry: open.entry,
+          choice: open.choice,
+          item: open.item,
+          threadItem: open.threadItem,
+          control: open.control,
+          accompanies: open.accompanies,
+          forced: open.forced,
+          disclosed: open.disclosed,
         }),
     );
-  // Changes what `session` shows, and where it is the open card's, what the card shows.
+  // Changes what `session` shows, and where it is the open card's and the card stands
+  // shown, what the card shows.
   const reselect = (
     session         ,
     selected                                                ,
   ) => {
     Object.assign(session, selected);
-    if (session === current()) publish(session);
+    if (session === open && !preview.hidden) publish();
   };
   // The thread the open card shows.
   const shownThreadAtom = Atom.make((get) => get(showing.atom)?.item.thread.id ?? null);
@@ -750,8 +754,12 @@ export function createThreadPreview({
     session.stopRegion?.();
     session.end?.stop();
     preview.style.removeProperty("visibility");
-    // A selection switching to another publishes the next as it is made (`select`).
-    if (!switching) publish(null);
+    // A selection switching to another publishes the next once its card is shown
+    // (`reselect`).
+    if (!switching) {
+      open = null;
+      publish();
+    }
   }
 
   // The line a card on `side` keeps still now (the header's rule): the edge it is
@@ -1285,7 +1293,8 @@ export function createThreadPreview({
       };
       cardAway.set(session.away);
     } finally {
-      publish(session);
+      open = session;
+      if (!session) publish();
     }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than
@@ -1324,7 +1333,7 @@ export function createThreadPreview({
       arriving && standing.threadItem !== selected.id
         ? select({ ...standing, entry, choice, item: selected })
         : standing;
-    reselect(session, { entry, choice, item: selected });
+    Object.assign(session, { entry, choice, item: selected });
     session.reading = session.transcript && {
       input: inputCount(),
       scroll: session.transcript.scrollTop,
@@ -1373,6 +1382,7 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
+    if (session === open) publish();
   }
 
   function stepPreviewThread(step        ) {
@@ -1513,7 +1523,7 @@ export function createThreadPreview({
             forced,
             disclosed,
           });
-    reselect(session, { entry, accompanies, forced, disclosed });
+    Object.assign(session, { entry, accompanies, forced, disclosed });
     session.preparing = true;
     let preparedControl                ;
     try {

@@ -8,7 +8,8 @@ import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
-import { agentSays, linesOf, saidBy } from "../base/voice.js";
+import { agentSays, linesOf, saidBy,                } from "../base/voice.js";
+import { agedAt, clockNow } from "../state/presence.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
@@ -306,13 +307,19 @@ function paintAgentDescription(control         ) {
   );
 }
 
+// The line each of the margin's readings says (`presentContributionReading`), which
+// may say an age, worded as the preview reads it.
+const readingLines = new WeakMap                    ();
+
 // What an entry says when pointed at (annotations/preview.js): its label, the context its
-// projection gives it, and what its title says beyond the label, such as an agent's work
-// on it, each word said by whoever says it. A finger holding the entry reads the same.
-// It is about the passage it stands beside, which it leaves in view.
+// projection gives it, or a reading's line, and what its title says beyond the label,
+// such as an agent's work on it, each word said by whoever says it, and each age at the
+// clock the preview reads (`agedAt`). A finger holding the entry reads the same. It is
+// about the passage it stands beside, which it leaves in view.
 function entryPreview(             ) {
   const record = records.get(this);
   if (!record) return null;
+  const line = readingLines.get(this) ?? record.context;
   const label = visibleContributionEntryLabel(record);
   const reading = agentWorkflowDescriptions.get(this);
   // A part the label already says, as a Delivered receipt's stage word does, is
@@ -331,7 +338,7 @@ function entryPreview(             ) {
     about: closestAcross(this, "[data-lf-margin-for]")?.lfTarget ?? null,
     detail: [
       // A context of several lines says each on its own (base/voice.js, `linesOf`).
-      ...(record.context ? linesOf(record.context) : []),
+      ...(line ? linesOf(agedAt(line, clockNow())) : []),
       more.length ? more : null,
     ],
   };
@@ -608,7 +615,11 @@ export function presentContributionEntry(
 export function presentContributionReading(
   control             ,
   offered                             ,
-  options
+  {
+    line = null,
+    ...options
+  }
+
 
 
 
@@ -616,6 +627,8 @@ export function presentContributionReading(
 
     = {},
 ) {
+  if (line) readingLines.set(control, line);
+  else readingLines.delete(control);
   return presentFace(control, offered, options);
 }
 

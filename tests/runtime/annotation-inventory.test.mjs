@@ -390,13 +390,17 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   }
 });
 
-// A row says how long ago its workflow was last heard of (`agentWorkflowFace`), so the
-// reading the margin follows holds those ages, which a tick moves only where it moves
-// one's words.
-test("the inventory's reading follows the clock only as far as the ages its rows say", async (t) => {
+// A row says how long ago its workflow was last heard of (`agentWorkflowFace`) by its
+// moment, which its preview words as it reads it (base/voice.js, `AgePart`), so no tick
+// moves the reading the margin follows, and the preview says the age at its own clock.
+test("a row's age is worded as its preview reads it, and no tick moves the reading", async (t) => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { sameFields } = await import("/runtime/base/snapshot.js");
   const { tickClock } = await import("/runtime/state/presence.js");
+  const { ageOf, agentSays, wordsText } = await import("/runtime/base/voice.js");
+  const { presentContributionReading } =
+    await import("/runtime/features/contribution-controls.js");
   const base = Date.parse("2026-11-16T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   const ts = new Date(base - 10_000).toISOString();
@@ -408,17 +412,24 @@ test("the inventory's reading follows the clock only as far as the ages its rows
       throw reason;
     });
   };
-  const said = [];
+  let readings = 0;
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => inventoryReading(get).ages),
-    (ages) => said.push(ages[ts]),
+    Atom.make(inventoryReading).pipe(Atom.withEquality(sameFields)),
+    () => readings++,
     { immediate: true },
   );
+  const control = document.createElement("button");
+  presentContributionReading(
+    control,
+    { key: "work", icon: "check", label: "On it" },
+    { line: [ageOf(ts), " · ", agentSays("Preparing an update")] },
+  );
+  const line = () => wordsText(control.lfPreview("pointer").detail[0]);
   try {
-    await tick(20_000);
-    assert.deepEqual(said, ["just now"], "a tick that leaves the words claims nothing");
-    await tick(40_000);
-    assert.deepEqual(said, ["just now", "1m ago"]);
+    assert.equal(line(), "just now · Preparing an update");
+    await tick(60_000);
+    assert.equal(line(), "1m ago · Preparing an update");
+    assert.equal(readings, 1, "a tick moves no reading of the margin's");
   } finally {
     stop();
     applicationState.adopt(servedState());

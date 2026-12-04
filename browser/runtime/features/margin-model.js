@@ -33,7 +33,9 @@ import {
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import { threadAttention } from "../records/thread/workflow.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { ageless, leafSays, wordsText } from "../base/voice.js";
+
+
 
 
 
@@ -385,7 +387,9 @@ export function threadMarks(thread              , agent        ) {
 // A reading of one item says that item's own line, as a thread's says its word or its
 // unread count (`threadMarks`); an aggregate says the turn it owes the user, else what
 // its threads hold unread. Each line is said by whoever says it (base/voice.js).
-export function readingContext(choice                                  ) {
+export function readingContext(
+  choice                                  ,
+)                   {
   const items = choice?.items ?? [];
   const attention = userAttention(items);
   if (attention) return attention.word;
@@ -400,7 +404,7 @@ export function readingContext(choice                                  ) {
 export const spokenContext = (choice                                  ) => {
   const items = choice?.items ?? [];
   return choice?.kind === "comment" || awaitingUser(items) || unreadIn(items)
-    ? wordsText(readingContext(choice) ?? "") || null
+    ? wordsText(ageless(readingContext(choice) ?? "")) || null
     : null;
 };
 

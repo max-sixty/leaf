@@ -117,7 +117,7 @@ export const threadPlace = (get          , t           , placedAt          ) => 
 export const placedThread = anchorPlacement.placedAt;
 export const savedDraftPlace = anchorPlacement.savedAt;
 export const pendingPlacement = anchorPlacement.pendingAt;
-export const placementsWith = anchorPlacement.placementsWith;
+export const followPlacements = anchorPlacement.followPlacements;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed

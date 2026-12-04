@@ -239,7 +239,7 @@ const pendingAnchor = createStateAtom               (null, { equals: alike });
 const pendingAbout = createStateAtom                 (null);
 const pendingDrawing = createStateAtom                     (null, { equals: alike });
 export const composerOpenAtom = boxOpen.atom;
-export const composerAbout = pendingAbout.peek;
+export const composerAbout = (get          ) => get(pendingAbout.atom);
 export const composerDraft = (get          )              => ({
   open: get(boxOpen.atom),
   anchor: get(pendingAnchor.atom),

@@ -10,8 +10,8 @@
    keys. A reading follows nothing held in an atom: a reader that takes `get` passes
    what it reads through `get` as an argument.
 
-   A fact no argument carries, such as the page's reading or the threads' placement, has
-   a `version`: a count its owner moves when the fact changes, which a reader of the
+   A fact no argument carries, such as the page's reading or a widget's layout, has a
+   `version`: a count its owner moves when the fact changes, which a reader of the
    fact reads. A view drawn from such a fact isn't told when it moves, since Leaf draws
    a view of the page when the page is presented (`presentDocument`), not on each
    change the page hears, as on each frame a widget redraws a counter. So a reading
@@ -20,17 +20,17 @@
    count it was last checked at stands without asking anything, so reading a kept value
    costs a lookup while nothing moved.
 
-   The browser tells the page's watcher of a change a microtask late, and placement
-   settles only when asked, so their versions move only when their owners catch up.
-   Such a version names its catch-up, and a reading that read one, itself or through a
-   reading inside it, runs that catch-up when read from outside any other reading,
-   before it is checked: a reading read inside another was caught up with it. Leaf
-   can't take the changes once for a batch of reads instead, since a write after that
-   in the same task would go unheard. A reading that read no such version, as the
-   publication's fold reads none, catches nothing up. What the page's watcher doesn't
-   hear, such as a datum's source or a role making a press, is read beside what
-   announces its change, the document presented or a widget's layout changing
-   (readings/anchor-resolution.js, `currentDatums`, `claimsVisualGesture`).
+   The browser tells the page's watcher of a change a microtask late, so the page's
+   reading moves only when its owner catches up. Such a version names its catch-up, and
+   a reading that read one, itself or through a reading inside it, runs that catch-up
+   when read from outside any other reading, before it is checked: a reading read
+   inside another was caught up with it. Leaf can't take the changes once for a batch of
+   reads instead, since a write after that in the same task would go unheard. A reading
+   that read no such version, as the publication's fold reads none, catches nothing up.
+   What the page's watcher doesn't hear, such as a datum's source or a role making a
+   press, is read beside what announces its change, the document presented or a
+   widget's layout changing (readings/anchor-resolution.js, `currentDatums`,
+   `claimsVisualGesture`).
 
    The publication's fold keeps each record it makes this way, keyed by the served
    record it is made from, so a publication about one thing makes only that thing's

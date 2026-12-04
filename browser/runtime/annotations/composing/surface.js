@@ -346,7 +346,7 @@ export function createResponseSurface({
   // on the widget's own target.
   const fabHold = createStateAtom               (null);
   const fabHoldAt = (get           = readAtom) =>
-    seatOf({ anchor: get(fabAnchor.atom), about: composerAbout() })
+    seatOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
       ? get(fabHold.atom)
       : null;
   const presentFab = () => {
@@ -593,7 +593,7 @@ export function createResponseSurface({
     );
     composer.syncResponseOptions(anchor);
     if (!anchor) return;
-    const label = anchorLabel(anchor, composerAbout()).replace(/^§\s*/, "");
+    const label = anchorLabel(anchor, composerAbout(readAtom)).replace(/^§\s*/, "");
     keeps(fabBar, "aria-label", label ? `Respond to ${label}` : "Respond");
     keeps(fabInput, "aria-label", label ? `Comment on ${label}` : "Comment");
     paintBarReactions(anchor);

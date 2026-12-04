@@ -145,12 +145,12 @@ theme reaches as `lf-tag [part~="name"]`.
 
 Custom properties come in four kinds:
 
-| Kind                 | Owner and use                                                                                                                                                                           |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Theme tokens         | Set by themes/pages on root or subtrees; read by rules (`package-themes.md`, "Theme tokens"). Root-stepped tokens don't re-step on subtrees. |
+| Kind                 | Owner and use                                                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Theme tokens         | Set by themes/pages on root or subtrees; read by rules (`package-themes.md`, "Theme tokens"). Root-stepped tokens don't re-step on subtrees.           |
 | Facts about a box    | Set by enclosing boxes/Layouts (`--lf-full-height` in `package-themes.md`, "A theme change"; measured anchor geometry; Layout facts below). Read only. |
-| Declarations to Leaf | Set by rules on their own box for Leaf to read (`--lf-block-frame`, `--lf-holds-edge` in `package-themes.md`, "A theme change").                                                        |
-| Vendor bridges       | Adapter mappings to dependency properties (`--diffs-*`, `--plot-background`). Override the Leaf token instead.                                                                          |
+| Declarations to Leaf | Set by rules on their own box for Leaf to read (`--lf-block-frame`, `--lf-holds-edge` in `package-themes.md`, "A theme change").                       |
+| Vendor bridges       | Adapter mappings to dependency properties (`--diffs-*`, `--plot-background`). Override the Leaf token instead.                                         |
 
 Layout box facts (read via style queries or `var()`; `--lf-layout-box` does not inherit;
 `body` is size container `lf-shell`, queried with `@container lf-shell (width < 640px)`):

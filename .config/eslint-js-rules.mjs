@@ -21,11 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Tokenizer } from "parse5";
-import {
-  LAYOUT_CLASSES,
-  coinedClasses,
-  leaksPackageTag,
-} from "./eslint-css-rules.mjs";
+import { LAYOUT_CLASSES, coinedClasses, leaksPackageTag } from "./eslint-css-rules.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const relPosix = (file) =>

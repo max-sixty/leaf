@@ -21,6 +21,7 @@ from render_cases_interaction import (
     SUGGESTION_PAGE,
     THREAD_OBLIGATIONS,
     live_url,
+    panel_comment,
 )
 from render_cases_layout import (
     MARK,
@@ -1672,39 +1673,72 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     Leaf's code or prose faces. The `ui` theme keeps native tables, unstyled disclosures
     and plain `<pre>` blocks while highlighting `<pre><code class="language-…">` and
     giving `.reading-prose` regions editorial prose rules."""
-    unthemed = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Unthemed",
-                '<section id="embedded">'
-                '<table id="own-table" style="width:100%">'
-                "<tr><td>Short</td><td>Columns</td></tr></table>"
-                '<pre id="own-pre"><code class="language-yaml">'
-                '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
-                "</code></pre>"
-                '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
-                "</section>",
-            ),
-            reading=False,
-            anchored=[("own-token", "key")],
+    unthemed_url = serve(
+        leaf_page(
+            "Unthemed",
+            '<section id="embedded">'
+            '<table id="own-table" style="width:100%">'
+            "<tr><td>Short</td><td>Columns</td></tr></table>"
+            '<pre id="own-pre"><code class="language-yaml">'
+            '<span id="own-token" style="color:rgb(160, 20, 80)">key</span>: value'
+            "</code></pre>"
+            '<pre id="plain-pre"><code class="language-yaml">key: value</code></pre>'
+            "</section>",
         ),
+        reading=False,
+        anchored=[("own-token", "key")],
     )
-    assert unthemed.locator("#own-table").evaluate(
-        "el => getComputedStyle(el).display"
-    ) == "table"
-    assert unthemed.locator("#own-token").evaluate(
-        "el => getComputedStyle(el).color"
-    ) == "rgb(160, 20, 80)"
-    assert unthemed.locator("#own-pre").evaluate(
-        "el => getComputedStyle(el, '::after').content"
-    ) == "none"
+    msg_thread = panel_comment(
+        serve.page_dir,
+        "Check this snippet:\n\n```js\nconst value = 1;\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+        author="agent",
+    )
+    unthemed = open_page(browser, unthemed_url)
+    assert (
+        unthemed.locator("#own-table").evaluate("el => getComputedStyle(el).display")
+        == "table"
+    )
+    assert (
+        unthemed.locator("#own-token").evaluate("el => getComputedStyle(el).color")
+        == "rgb(160, 20, 80)"
+    )
+    assert (
+        unthemed.locator("#own-pre").evaluate(
+            "el => getComputedStyle(el, '::after').content"
+        )
+        == "none"
+    )
     assert unthemed.locator("#own-pre code").get_attribute("data-lf-syntax") is None
     assert unthemed.locator("#plain-pre code").get_attribute("data-lf-syntax") is None
     assert unthemed.evaluate(
         """() => [...(CSS.highlights.get('lf-mark') ?? [])].some((range) =>
           range.intersectsNode(document.querySelector('#own-token').firstChild))"""
     )
+    open_panel_thread(unthemed, msg_thread)
+    msg_code = unthemed.locator(
+        '.lf-fp-view[data-lf-route="thread"] .lf-msg-body pre code'
+    )
+    expect(msg_code).to_have_attribute("data-lf-syntax", "javascript")
+    msg_reading = unthemed.evaluate(
+        """() => {
+          const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
+          const pre = body.querySelector('pre');
+          const s = getComputedStyle(pre);
+          const table = body.querySelector('table');
+          return {
+            codeBlock: s.getPropertyValue('--lf-code-block').trim(),
+            whiteSpace: s.whiteSpace,
+            backgroundColor: s.backgroundColor,
+            tokens: pre.querySelectorAll('code span').length,
+            tableDisplay: getComputedStyle(table).display,
+          };
+        }"""
+    )
+    assert msg_reading["codeBlock"] == "1", msg_reading
+    assert msg_reading["whiteSpace"] == "pre-wrap", msg_reading
+    assert msg_reading["backgroundColor"] != "rgba(0, 0, 0, 0)", msg_reading
+    assert msg_reading["tokens"] > 0, msg_reading
+    assert msg_reading["tableDisplay"] == "block", msg_reading
 
     ui_page = open_page(
         browser,
@@ -1726,21 +1760,27 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
         ),
     )
     expect(ui_page.locator("#ui-code code")).to_have_attribute("data-lf-syntax", "yaml")
-    assert ui_page.locator("#ui-table").evaluate(
-        "el => getComputedStyle(el).display"
-    ) == "table"
+    assert (
+        ui_page.locator("#ui-table").evaluate("el => getComputedStyle(el).display")
+        == "table"
+    )
     assert ui_page.locator("#ui-tree").evaluate(
         "el => [getComputedStyle(el).marginTop, getComputedStyle(el).paddingTop]"
     ) == ["0px", "0px"]
-    assert ui_page.locator("#ascii-pre").evaluate(
-        "el => getComputedStyle(el).whiteSpace"
-    ) == "pre"
-    assert ui_page.locator("#prose-table").evaluate(
-        "el => getComputedStyle(el).display"
-    ) == "block"
-    assert ui_page.locator("#prose-details").evaluate(
-        "el => getComputedStyle(el).paddingTop"
-    ) == "8px"
+    assert (
+        ui_page.locator("#ascii-pre").evaluate("el => getComputedStyle(el).whiteSpace")
+        == "pre"
+    )
+    assert (
+        ui_page.locator("#prose-table").evaluate("el => getComputedStyle(el).display")
+        == "block"
+    )
+    assert (
+        ui_page.locator("#prose-details").evaluate(
+            "el => getComputedStyle(el).paddingTop"
+        )
+        == "8px"
+    )
 
 
 def test_code_colouring_keeps_each_blocks_words_and_annotations(

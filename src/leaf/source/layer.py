@@ -296,14 +296,15 @@ SHADOW_LAYERS = (
 DOCUMENT_LAYERS = (PAGE_RESET_LAYER, *THEME_LAYERS, PAGE_BASE_LAYER, *PART_LAYERS)
 DOCUMENT_LAYER_ORDER = f"@layer {', '.join(DOCUMENT_LAYERS)};\n"
 
-# Text Leaf draws from markup, a thread's transcript and Markdown Leaf renders, wears
-# Leaf's code and prose faces whatever the page's theme (styles/components/code-face.css,
-# prose-face.css). In the document that face stands scoped to this text at the head of
-# `lf-base` (`composed_sheets`): a framework's reset in `base` leaves a message's lists
-# and code blocks as Leaf drew them, while `:scope [data-lf-gen]` stops the face at any
-# nested widget internals without excluding a `.lf-markdown-body` container that carries
-# `data-lf-gen` itself.
-DRAWN_TEXT = ":where(.lf-thread-transcript, .lf-markdown-body)"
+# Text Leaf draws from markup — message bodies, thread summary bodies, and rendered
+# Markdown — wears Leaf's code and prose faces whatever the page's theme
+# (styles/components/code-face.css, prose-face.css). In the document that face stands
+# scoped to these containers at the head of `lf-base` (`composed_sheets`): a framework's
+# reset in `base` leaves a message's lists and code blocks as Leaf drew them, while
+# `:scope [data-lf-gen]` stops the face at nested widget internals without matching the
+# message row (`.lf-msg[data-lf-gen]`, above `.lf-msg-body`) or a `.lf-markdown-body`
+# container that carries `data-lf-gen` itself.
+DRAWN_TEXT = ":where(.lf-msg-body, .lf-summary-text, .lf-markdown-body)"
 DRAWN_SCOPE = f"{DRAWN_TEXT}, {DRAWN_TEXT} [data-lf-authored]"
 DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]"
 
@@ -570,7 +571,10 @@ def composed_sheets(inputs: list[Path]) -> dict[str, bytes]:
     place(theme, "lf-theme", kernel, "base.css")
     drawn_faces = "".join(
         stylesheet(source, kernel)
-        for name in ("styles/components/code-face.css", "styles/components/prose-face.css")
+        for name in (
+            "styles/components/code-face.css",
+            "styles/components/prose-face.css",
+        )
         if (source := kernel / name).is_file()
     )
     drawn_controls = "".join(

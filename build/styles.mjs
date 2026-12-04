@@ -133,7 +133,8 @@ async function projectPreWithCode(css, filename) {
     code: Buffer.from("pre:has(> code) {}"),
     visitor: {
       Rule: {
-        style: (/** @type {any} */ rule) => void (preWithCode = rule.value.selectors[0]),
+        style: (/** @type {any} */ rule) =>
+          void (preWithCode = rule.value.selectors[0]),
       },
     },
   });
@@ -184,7 +185,9 @@ export async function styleOutputs() {
     resolve(root, "browser/styles/page-control-face.css"),
     "utf8",
   );
-  const pageControls = outputs.get("browser/styles/vendor/page-controls.css").toString("utf8");
+  const pageControls = outputs
+    .get("browser/styles/vendor/page-controls.css")
+    .toString("utf8");
   const codeFace = await readFile(
     resolve(root, "browser/styles/components/code-face.css"),
     "utf8",

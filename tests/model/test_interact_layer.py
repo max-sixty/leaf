@@ -4745,8 +4745,8 @@ def bundled_script_metadata(script: Path) -> dict:
 
 def test_the_suite_pins_every_bundled_script_dependency():
     """A bundled script's header declares its dependencies and ships no lock, so
-    they follow the tree's dependency policy, a floor and no cap (AGENTS.md, "The
-    install runs this tree"), and the dev group repeats each one: `uv.lock` then pins
+    they follow the tree's dependency policy, a floor and no cap (`src/AGENTS.md`,
+    "Packaging"), and the dev group repeats each one: `uv.lock` then pins
     what the suite runs the script against, and the suite needs no network to run it.
     """
     pyproject = (PLUGIN_ROOT / "pyproject.toml").read_text()

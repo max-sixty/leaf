@@ -217,18 +217,23 @@ browser dependencies in Leaf's build pipeline and ship the built assets.
 ## Repository map
 
 The repository root is the plugin root harnesses install (`.claude-plugin/`,
-`.agents/plugins/`, `package.json` `pi` key); `skills/leaf/` is the shipped skill for
-page/package authors, and `.claude/skills/developing-leaf/` is the maintainer workflow
-(load `/developing-leaf` for any work on Leaf itself). Read an area's `AGENTS.md`
-before changing or reviewing it: `src/`, `browser/`, `browser/runtime/`,
-`browser/runtime/dom/keyboard/`, `packages/`, `tests/`, `examples/`, `dev/`, `build/`
-(plus `worker/README.md` for `leaf.page`).
+`.agents/plugins/`, `package.json` `pi` key); `bin/leaf` is its launcher, `hooks/`
+registers `leaf hook` per harness, `sidecars/` holds Antigravity's Desktop sidecar,
+`skills/leaf/` is the shipped skill for page/package authors, and
+`.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
+for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
+it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
+`packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
+`worker/README.md` for `leaf.page`).
 
 `docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
 `notes/` holds research, plans for designs not yet built, and `notes/TODO.md`; work
 being built on a branch keeps its contract in its own code, not a note, and once a
 design lands its contract moves beside the code and its note is deleted. Keep tool
-config under `.config/` unless a tool requires a root file.
+config under `.config/` unless a tool requires a root file. Keep tracked binary or
+large files out of the repository apart from generated `vendor/` bundles; publish new
+images to `max-sixty/leaf-assets` as part of the change without separate approval
+(`dev/leaf_dev/leaf_assets.py` covers pin conflicts).
 
 ### Where instructions live
 
@@ -288,6 +293,12 @@ widget meaning onto events so later readers use those fields directly, and event
 dependencies by declared ids rather than prose words. Derive each page fact once and
 share readings (`event_facts.py`) rather than storing second copies.
 
+A passage, the text a comment points at, is a list of `{node, start, end}` segments;
+`says` is visible text and `wrote` is authored text. Every anchor an agent gives a
+section resolves, to its words or to its element. When a quoted passage appears more
+than once and no surrounding context picks one copy, the comment stands on its section
+or in Threads rather than taking a copy by its order or offset.
+
 ### Read what the page states
 
 Take every fact about a page from declared HTML structure, standard attributes, Leaf
@@ -304,8 +315,9 @@ they read declared facts from each tag's registry declaration, which is that tag
 complete schema, so a new content widget needs only its own package's files. Leaf's own
 instructions (`skills/leaf/`, `browser/registry.json`, `kernel-registry.json`) name
 forms or declared facts rather than package widget tags, naming a package widget only
-as an example (`/developing-leaf`, "Keep authoring a page fast"). Packages, tests and
-`leaf-dev` may name the widgets they compose or exercise.
+as an example (`.claude/skills/developing-leaf/references/instruction-changes.md`,
+"Keep authoring a page fast"). Packages, tests and `leaf-dev` may name the widgets they
+compose or exercise.
 
 ### Keep the package interface small
 

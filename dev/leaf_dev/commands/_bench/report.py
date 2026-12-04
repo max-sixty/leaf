@@ -282,7 +282,9 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     sizes = sorted({r.size for r in records}, key=lambda n: n or 0)
     least = lowest(((r.size, r.arm), r.readings) for r in records)
     for r in records:
-        least[r.size, r.arm]["elements"] = r.elements
+        # Only the CPU pass counts the elements, and it may take fewer rounds.
+        kept = least[r.size, r.arm]
+        kept["elements"] = max(kept.get("elements", 0), r.elements)
     spans = ["elements", "load", *INPUTS]
     readings = sorted(
         dict.fromkeys(r for values in least.values() for r in values),

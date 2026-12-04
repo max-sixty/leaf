@@ -96,9 +96,11 @@ const draftsSchema = Schema.Struct({
     store: Schema.String,
     version: Schema.Finite,
     drafts: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Unknown)),
+    cancelled: Schema.optionalKey(Schema.Record(Schema.String, Schema.Literal(true))),
   }),
 });
 type PageDrafts = typeof draftsSchema.Type;
+type StoredDrafts = ServedDraftsAnswer & Pick<PageDrafts["drafts"], "cancelled">;
 const strictOptions = { onExcessProperty: "error" } as const;
 const decodeDigest = Schema.decodeUnknownSync(digest);
 const decodePageDrafts = Schema.decodeUnknownSync(draftsSchema, strictOptions);
@@ -326,7 +328,7 @@ export class PageStore {
   /** Take a page's drafts store where the one held is the one it `replaces`, and
    * answer with the store held once it has: the one saved, or the one that turned
    * it away. */
-  saveDrafts(value: PageDrafts, manifest: WebsitePages): ServedDraftsAnswer | null {
+  saveDrafts(value: PageDrafts, manifest: WebsitePages): StoredDrafts | null {
     this.checkRoot(value.root, manifest);
     const held = this.drafts(value.root, manifest);
     const replaces = value.replaces;
@@ -342,10 +344,10 @@ export class PageStore {
       manifest.drafts_format,
       JSON.stringify(value.drafts),
     );
-    return value.drafts as ServedDraftsAnswer;
+    return value.drafts as StoredDrafts;
   }
 
-  private drafts(root: string, manifest: WebsitePages): ServedDraftsAnswer | null {
+  private drafts(root: string, manifest: WebsitePages): StoredDrafts | null {
     const rows = this.storage.sql
       .exec<{ drafts: string }>(
         "SELECT drafts FROM leaf_drafts WHERE root = ? AND format = ?",
@@ -353,7 +355,7 @@ export class PageStore {
         manifest.drafts_format,
       )
       .toArray();
-    return rows.length ? (JSON.parse(rows[0].drafts) as ServedDraftsAnswer) : null;
+    return rows.length ? (JSON.parse(rows[0].drafts) as StoredDrafts) : null;
   }
 
   records(manifest: WebsitePages): Response {
@@ -482,8 +484,10 @@ export class PageStore {
       path === "api/drafts" || path === "api/news" ? this.drafts(root, manifest) : null;
     if (drafts !== null) headers.delete("Content-Length");
     if (request.method === "HEAD") return new Response(null, { headers });
-    if (drafts !== null && path === "api/drafts")
-      return Response.json(drafts, { headers });
+    if (drafts !== null && path === "api/drafts") {
+      const { store, version, drafts: active } = drafts;
+      return Response.json({ store, version, drafts: active }, { headers });
+    }
     const body = this.body(JSON.parse(response.chunks));
     if (drafts !== null) {
       const news = (await new Response(body).json()) as ServedNewsAnswer;

@@ -553,7 +553,7 @@
      em box, a mask so it takes the colour drawn through it. A shape rather than the
      character, since SF Mono, the face's monospace on a Mac, has no ↪. */
   --lf-wrap-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -1556 1233 2048'%3E%3Cpath transform='scale(1 -1)' d='M365 643H946L786 803L876 893L1167 602V520L876 229L786 319L946 479H325Q294 479 246 500Q188 526 151 564Q107 610 87 660Q66 713 66 769Q66 829 88 881Q110 934 152 974Q197 1017 246 1038Q295 1059 357 1059V895Q332 895 309 885Q283 874 267 858Q249 840 239 817Q230 796 230 769Q230 744 240 720Q250 697 267 680Q286 662 309 653Q335 643 365 643Z'/%3E%3C/svg%3E");
-  /* A neutral chip's ground, which inline code and a settled choice stand on too.
+  /* A neutral chip's ground, which inline code and neutral controls stand on too.
      Inline code stands on it rather than on the white code canvas: GitHub's #f6f8fa
      over the reading theme's ivory is 1.01:1, so the chip would vanish and its side
      padding read as double spaces around every span. */
@@ -768,20 +768,30 @@
       oklch(from var(--lf-ok) 0.44 0.163 calc(h + 3))
     )
   );
-  --lf-ok-wash: color-mix(in srgb, var(--lf-ok-tint) 52%, var(--lf-paper));
+  /* The lighter green ground behind the user's marks and given answers (a picked
+     lf-option, a chosen panel answer, a pressed Done, a reaction in force, and a
+     user-turn margin entry): blended toward paper in light so it stays lighter than
+     --lf-chip, and lifted from --lf-card in dark so it stands clearly above cards and
+     the panel. */
+  --lf-ok-wash: light-dark(
+    color-mix(in srgb, var(--lf-ok-tint) 52%, var(--lf-paper)),
+    color-mix(in oklab, var(--lf-card) 86%, var(--lf-ok))
+  );
   --lf-ok-ink: light-dark(#2f6b40, #97cca3);
   /* Leaf's own marks wear the theme's roles rather than tokens of their own, so a
      theme recolours a mark by setting its role. Colour carries one distinction on a
-     mark: whose it is. Green (--lf-ok) is the user's, where they are, what waits on
-     them, and what they picked in an option group: focus, the location ring, the aim,
-     the contents' current section, a thread in their turn, an unread dot on what waits
-     on them, what is On me with its count, and a picked lf-option, with --lf-ok-ink
-     for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and what
-     is going on: a thread's marker, the agent at work on the leaf, the bar beside a
-     block and a plan's progress, and an unread dot for other agent news. Ink records
-     what changed or is settled: what changed since the version compared wears
-     --lf-muted, and finished controls (Done, Reopen, panel answers) wear --lf-ink-2,
-     with --lf-ink words on a --lf-chip ground. Trouble wears --lf-warn and --lf-danger.
+     mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
+     them, and what they chose or gave: focus, the location ring, the aim, the
+     contents' current section, a thread in their turn, an unread dot on what waits on
+     them, what is On me with its count, and a user's given answer (a picked lf-option,
+     a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
+     for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
+     interface's own state: a thread's marker, the agent at work on the leaf, the bar
+     beside a block, a plan's progress, an unread dot for other agent news, and active
+     UI toggles and current rows (with --lf-accent-tint for their ground). Ink records
+     what changed or is archived: what changed since the version compared wears
+     --lf-muted, and a resolved thread's Reopen disc wears --lf-ink-2 on --lf-chip.
+     Trouble wears --lf-warn and --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
      green for what asks alone, which put the user's place and the agent's in one blue.

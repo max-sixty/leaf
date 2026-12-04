@@ -537,7 +537,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
   ),
   :where(:scope button[aria-pressed="true"]) {
     border-color: var(--lf-accent);
-    background: var(--lf-chip);
+    background: var(--lf-accent-tint);
     color: var(--lf-accent);
     font: var(--lf-font-heading);
   }

@@ -411,11 +411,9 @@
    * (`leaf-css/selector-subject-key`). Inside
    * `:not()`, as in the reset below, the flows weigh their heaviest kind, a class's
    * weight, as the column does, so the reset doesn't outweigh the room the column
-   * states for itself (`:is(main, …).layout-column`, above). The exceptions name each
-   * Layout class rather than reading `layout-` off the class attribute, since the
-   * `:has()` rules below read them through `&` (`css/selector-complexity`,
-   * `eslint.config.mjs`). A flow says it is one (`--lf-flow`), which the render check reads rather
-   * than the selector (`containedSpace`). */
+   * states for itself (`:is(main, …).layout-column`, above). A flow says it is one
+   * (`--lf-flow`), which the render check reads rather than the selector
+   * (`containedSpace`). */
   @property --lf-flow {
     syntax: "<integer>";
     inherits: false;
@@ -424,14 +422,7 @@
   :not(
       .layout-column,
       :is(section, article, details):where(
-        :not(
-          .layout-column,
-          .layout-sidebar,
-          .layout-workspace,
-          .layout-track,
-          .layout-tiles,
-          [data-lf-space]
-        )
+        :not([class^="layout-"], [class*=" layout-"], [data-lf-space])
       ),
       [data-lf-flow]
     )
@@ -453,36 +444,9 @@
     --lf-free-left: var(--lf-free-end);
     --lf-free-right: var(--lf-free-start);
   }
-  section:where(
-    :not(
-      .layout-column,
-      .layout-sidebar,
-      .layout-workspace,
-      .layout-track,
-      .layout-tiles,
-      [data-lf-space]
-    )
-  ),
-  article:where(
-    :not(
-      .layout-column,
-      .layout-sidebar,
-      .layout-workspace,
-      .layout-track,
-      .layout-tiles,
-      [data-lf-space]
-    )
-  ),
-  details:where(
-    :not(
-      .layout-column,
-      .layout-sidebar,
-      .layout-workspace,
-      .layout-track,
-      .layout-tiles,
-      [data-lf-space]
-    )
-  ),
+  section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
+  article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
+  details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
   [data-lf-flow] {
     --lf-flow: 1;
     &:where(section):dir(ltr),
@@ -557,14 +521,7 @@
     .layout-column,
     :is(
       :is(section, article, details):where(
-        :not(
-          .layout-column,
-          .layout-sidebar,
-          .layout-workspace,
-          .layout-track,
-          .layout-tiles,
-          [data-lf-space]
-        )
+        :not([class^="layout-"], [class*=" layout-"], [data-lf-space])
       ),
       [data-lf-flow]
     )
@@ -572,14 +529,7 @@
     > :not(
       .layout-column,
       :is(section, article, details):where(
-        :not(
-          .layout-column,
-          .layout-sidebar,
-          .layout-workspace,
-          .layout-track,
-          .layout-tiles,
-          [data-lf-space]
-        )
+        :not([class^="layout-"], [class*=" layout-"], [data-lf-space])
       ),
       [data-lf-flow]
     ) {
@@ -644,36 +594,9 @@
          * where it stands directly in a flow, so a flow counts its own children and
          * those of the flows standing in it, and not a block a plain wrapper keeps in
          * the column. */
-        > section:where(
-            :not(
-              .layout-column,
-              .layout-sidebar,
-              .layout-workspace,
-              .layout-track,
-              .layout-tiles,
-              [data-lf-space]
-            )
-          ),
-        > article:where(
-            :not(
-              .layout-column,
-              .layout-sidebar,
-              .layout-workspace,
-              .layout-track,
-              .layout-tiles,
-              [data-lf-space]
-            )
-          ),
-        > details:where(
-            :not(
-              .layout-column,
-              .layout-sidebar,
-              .layout-workspace,
-              .layout-track,
-              .layout-tiles,
-              [data-lf-space]
-            )
-          ),
+        > section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
+        > article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
+        > details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > [data-lf-flow] {
           --lf-wide-reach: 0px;
           --lf-reach-start: 0px;

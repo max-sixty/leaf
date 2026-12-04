@@ -623,7 +623,7 @@ test("swapPageDraft preserves held refused replies on the parked copy without le
   const parkCtx = "page:parked-held-reply";
   saveDraft(savedCtx, "Saved general thought");
   saveDraft(PAGE_DRAFT, "Unsent failed comment");
-  assert.equal(holdReply(PAGE_DRAFT, "Refused reply on panel"), true);
+  assert.equal(holdReply(PAGE_DRAFT, "Refused reply on panel", "returned-reply"), true);
   await writesSettled();
 
   const swapped = swapPageDraft(savedCtx, PAGE_DRAFT, parkCtx);

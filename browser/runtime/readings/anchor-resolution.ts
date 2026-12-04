@@ -75,7 +75,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { PRESSABLE } from "../dom/widget-elements.js";
+import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
   accessibleName,
@@ -85,6 +85,7 @@ import {
 } from "./addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import type { Anchor } from "../../types/domain.js";
+import type { UserIntent } from "../dom/user-intent.js";
 import type {
   ElementTarget,
   PassageTarget,
@@ -244,17 +245,21 @@ export const addressedFocus = (source: Element, key: string) =>
 // a visual's `lfParts.reveal` promises; a lazy datum answers with its hydration promise. Every
 // travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`) and a
 // module's `Navigate` datum alike, so neither route reaches a part the other
-// cannot.
-export function revealAddressed(source: Element, key: string) {
+// cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
+// widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
+// that draws a part only into its box, as a recording draws a capture, would never
+// answer.
+export function revealAddressed(source: Element, key: string, intent: UserIntent) {
+  reveal(source, intent);
   if (revealVisualPart(source, key)) return null;
   return source.lfRevealDatum?.(key) ?? null;
 }
 
 // The same for each part of a widget an anchor names: its visual part, or each datum,
 // the one a passage across data starts in (`from`) as well as `datum`.
-export function revealAnchor(source: Element, anchor: Anchor) {
+export function revealAnchor(source: Element, anchor: Anchor, intent: UserIntent) {
   const asked = [anchor.visual, anchor.from, anchor.datum].flatMap((key) =>
-    key ? [revealAddressed(source, key)] : [],
+    key ? [revealAddressed(source, key, intent)] : [],
   );
   return asked.some((hydration) => hydration?.then) ? Promise.all(asked) : null;
 }

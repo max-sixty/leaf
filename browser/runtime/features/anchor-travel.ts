@@ -12,9 +12,12 @@
  * route says where it lands, what takes focus and how to scroll; `arrive` then does
  * the reveal, clearing, painting, focus and scrolling, and no route does them itself.
  * When the reveal replaces a visible view, the destination lands at once instead of
- * scrolling from the old view's position. A destination inside a box the browser
- * skips while it is out of view (`content-visibility: auto`), such as a run of a long
- * text document's lines, also lands at once, since a glide across such a series draws
+ * scrolling from the old view's position. A widget's part is the exception: what hides
+ * the widget opens before the widget draws the part, since a widget in a view not shown
+ * has no box to draw it in (`revealAddressed`), so that arrival scrolls from where the
+ * opened view stands. A destination inside a box the browser skips while it is out of
+ * view (`content-visibility: auto`), such as a run of a long text document's lines,
+ * also lands at once, since a glide across such a series draws
  * each box it passes, which took over two seconds on a long text. The box holding the
  * destination is drawn for the jump (`drawForLanding`), so the landing doesn't depend
  * on how well the box's estimated size matches its drawn one.
@@ -332,7 +335,7 @@ export function createAnchorTravel({
       there: (readable) => Boolean(destination && readable(destination.where)),
     });
     if (source && datum) {
-      const hydration = revealAnchor(source, anchor);
+      const hydration = revealAnchor(source, anchor, mayArrive);
       if (hydration?.then) await hydration;
       if (!mayArrive() || sectionOf(anchor) !== source) return false;
     }
@@ -478,7 +481,9 @@ export function createAnchorTravel({
     return async () => {
       const address = fragmentAddress(url.hash);
       const drawing =
-        address?.key == null ? null : revealAddressed(address.element, address.key);
+        address?.key == null
+          ? null
+          : revealAddressed(address.element, address.key, mayArrive);
       if (drawing?.then) await drawing;
       if (!mayArrive()) return false;
       const landed = await arrive(
@@ -529,7 +534,7 @@ export function createAnchorTravel({
 
     // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
     // make the key reachable before interpreting DOM presence.
-    const hydration = revealAddressed(source, key);
+    const hydration = revealAddressed(source, key, mayArrive);
     if (hydration?.then) await hydration;
     if (!mayArrive()) return false;
     source = referencedProjection(owner, attribute);
@@ -600,7 +605,7 @@ export function createAnchorTravel({
     const anchor = threadNamed(id)?.anchor;
     if (!anchor?.visual && !anchor?.datum) return mayArrive();
     const source = sectionOf(anchor);
-    const hydration = source && revealAnchor(source, anchor);
+    const hydration = source && revealAnchor(source, anchor, mayArrive);
     if (hydration?.then) await hydration;
     if (!mayArrive() || sectionOf(anchor) !== source) return false;
     await refreshThread();

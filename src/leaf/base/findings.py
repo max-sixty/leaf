@@ -2567,11 +2567,8 @@ _TEXT = {
         " news they would want to stop and read"
     ),
     "decision-returned-to-on-me": lambda at, v: (
-        f"{v['decisions']} returned to On Me; if that decision waits on to-do"
-        f" {v['todo']!r}, `{v['command']}` gates it off On Me until the to-do ends"
-        if v["count"] == 1
-        else f"{v['decisions']} returned to On Me; if any wait on to-do"
-        f" {v['todo']!r}, `{v['command']}` gates them off On Me until the to-do ends"
+        f"{v['decisions']} returned to On Me; to gate on to-do {v['todo']!r} until it"
+        f" ends, run `{v['command']}`"
     ),
     "untitled-thread": _refuses(
         _TITLED,

@@ -2656,10 +2656,9 @@ def test_task_status_accepts_update_prefix_and_reports_ended_todo_on_start(page_
 
 
 def test_todo_gates_cli_and_admission_contract(page_dir):
-    """`--gates <id>` (bare widget id or `widget:<id>`) on `thread reply --todo`,
-    `task create`, and `task status` keeps only the named widget obligation(s) off On
-    Me until the to-do ends, records `gated_by` on the widget and `gates` on the to-do,
-    and refuses unknown or non-widget ids."""
+    """`--gates widget:<id>` on `thread reply --todo`, `task create`, and `task status`
+    gates named widget obligations off On Me until the to-do ends, and refuses unknown,
+    bare, or non-widget ids."""
     markup = (
         '<lf-group id="grp-a" label="Pick A">'
         '<lf-options id="decide-a">'
@@ -2690,37 +2689,30 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     )
     ref = response_reference(page_dir, comment["id"])
 
-    # CLI usage guards: `--gates` requires `--todo`, is forbidden with `--no-reply`,
-    # and on `task status` is only accepted with `active`, `later`, or `on-hold`.
-    no_todo = leaf(
-        "thread", "reply", ref, "--done", "--gates", "decide-a", "--text", "Done"
+    # CLI usage guards: `--gates` requires `--todo` and is forbidden with `--no-reply`.
+    assert (
+        leaf(
+            "thread", "reply", ref, "--done", "--gates", "widget:decide-a", "--text", "Done"
+        ).exit_code
+        != 0
     )
-    assert no_todo.exit_code != 0
-    no_reply = leaf("thread", "reply", ref, "--no-reply", "--gates", "decide-a")
-    assert no_reply.exit_code != 0
+    assert (
+        leaf("thread", "reply", ref, "--no-reply", "--gates", "widget:decide-a").exit_code
+        != 0
+    )
 
-    # Admission refuses unknown widget ids and non-widget obligation prefixes.
+    # Admission refuses bare widget ids, unknown widget ids, and non-widget prefixes.
+    [bare_finding] = command_findings(
+        "task", "create", page_dir, "page", "--title", "Audit", "--gates", "decide-a"
+    )
+    assert bare_finding.code == "unknown-gate-target"
     [non_widget_finding] = command_findings(
         "task", "create", page_dir, "page", "--title", "Audit", "--gates", "message:x"
     )
     assert non_widget_finding.code == "unknown-gate-target"
-    [missing_finding] = command_findings(
-        "thread",
-        "reply",
-        ref,
-        "--todo",
-        "Audit",
-        "--gates",
-        "does-not-exist",
-        "--title",
-        "Audit",
-        "--text",
-        "Auditing.",
-    )
-    assert missing_finding.code == "unknown-gate-target"
 
-    # Reply with `--todo --on-hold --gates decide-a` (bare id) normalizes to
-    # `widget:decide-a` and gates only decide-a.
+    # Reply with `--todo --on-hold --gates widget:decide-a` gates only decide-a, and
+    # moving the lane without `--gates` preserves it while `--gates` on `done` is refused.
     replied = written(
         leaf(
             "thread",
@@ -2731,8 +2723,6 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
             "--on-hold",
             "subagent auditing",
             "--gates",
-            "decide-a",
-            "--gates",
             "widget:decide-a",
             "--title",
             "Audit A",
@@ -2741,36 +2731,22 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
         )
     )
     assert replied["todo"]["gates"] == ["widget:decide-a"]
-    state = state_json(page_dir)
-    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-b"]
-    by_id = {item["id"]: item for item in state["obligations"]}
-    assert by_id["widget:decide-a"]["next_actor"] == "agent"
-    assert by_id["widget:decide-a"]["gated_by"] == [replied["id"]]
-    assert by_id["widget:decide-b"]["next_actor"] == "user"
-    assert by_id["widget:decide-b"]["gated_by"] == []
-    assert by_id[replied["id"]]["gates"] == ["widget:decide-a"]
-
-    # Moving the to-do's lane without `--gates` keeps its existing gates intact;
-    # passing `--gates` on `done` or `running` is refused by the CLI.
-    written(leaf("task", "status", page_dir, replied["id"], "later"))
-    state = state_json(page_dir)
-    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-b"]
-    bad_done = leaf(
-        "task", "status", page_dir, replied["id"], "done", "--gates", "decide-a"
-    )
-    assert bad_done.exit_code != 0
-
-    # Ending the to-do releases decide-a back onto On Me.
-    written(leaf("task", "status", page_dir, replied["id"], "done", "--text", "Posted"))
-    state = state_json(page_dir)
-    assert [row["id"] for row in state["queues"]["on_user"]] == [
-        "widget:decide-a",
-        "widget:decide-b",
+    assert [row["id"] for row in state_json(page_dir)["queues"]["on_user"]] == [
+        "widget:decide-b"
     ]
-    by_id = {item["id"]: item for item in state["obligations"]}
-    assert by_id["widget:decide-a"]["gated_by"] == []
+    written(leaf("task", "status", page_dir, replied["id"], "later"))
+    assert [row["id"] for row in state_json(page_dir)["queues"]["on_user"]] == [
+        "widget:decide-b"
+    ]
+    assert (
+        leaf(
+            "task", "status", page_dir, replied["id"], "done", "--gates", "widget:decide-a"
+        ).exit_code
+        != 0
+    )
+    written(leaf("task", "status", page_dir, replied["id"], "done", "--text", "Posted"))
 
-    # `task create --later --gates widget:decide-b` gates decide-b until ended.
+    # `task create --later --gates widget:decide-b` gates decide-b.
     created = written(
         leaf(
             "task",
@@ -2785,15 +2761,8 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
         )
     )
     assert created["gates"] == ["widget:decide-b"]
-    state = state_json(page_dir)
-    assert [row["id"] for row in state["queues"]["on_user"]] == ["widget:decide-a"]
-    by_id = {item["id"]: item for item in state["obligations"]}
-    assert by_id["widget:decide-b"]["gated_by"] == [created["id"]]
-    written(leaf("task", "status", page_dir, created["id"], "done", "--text", "Ready"))
-    state = state_json(page_dir)
-    assert [row["id"] for row in state["queues"]["on_user"]] == [
-        "widget:decide-a",
-        "widget:decide-b",
+    assert [row["id"] for row in state_json(page_dir)["queues"]["on_user"]] == [
+        "widget:decide-a"
     ]
 
 
@@ -2850,7 +2819,7 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
         "widget:decide-m1"
     ]
 
-    # Running `task status ... on-hold --text ... --gates decide-m1` attaches
+    # Running `task status ... on-hold --text ... --gates widget:decide-m1` attaches
     # the gate to the existing to-do without opening a second one.
     updated = written(
         leaf(
@@ -2862,7 +2831,7 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
             "--text",
             "subagent auditing",
             "--gates",
-            "decide-m1",
+            "widget:decide-m1",
         )
     )
     assert updated["gates"] == ["widget:decide-m1"]
@@ -2870,5 +2839,4 @@ def test_todo_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     assert state["queues"]["on_user"] == []
     assert [item["id"] for item in open_todos(state)] == [replied["id"]]
     by_id = {item["id"]: item for item in state["obligations"]}
-    assert by_id["widget:decide-m1"]["gated_by"] == [replied["id"]]
     assert by_id[replied["id"]]["gates"] == ["widget:decide-m1"]

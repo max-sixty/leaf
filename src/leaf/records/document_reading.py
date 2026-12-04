@@ -7,7 +7,6 @@ reading stores no derived state. What earlier versions asked comes from the log
 (`SourceReading.decided_passages`).
 """
 
-from collections.abc import Sequence
 from typing import NamedTuple
 
 from leaf.log.obligations import page_obligation_readings
@@ -26,9 +25,7 @@ class DocumentReading(NamedTuple):
     floors: dict
 
 
-def read_document(
-    page: PageReading, threads: dict, owed_todos: Sequence[dict]
-) -> DocumentReading:
+def read_document(page: PageReading, threads: dict) -> DocumentReading:
     """Resolve a document's durable state and its user's outstanding obligations.
 
     `spoken` retains authored words because retractions and action ownership are
@@ -55,7 +52,6 @@ def read_document(
         settled_away=set(passages.gone),
         revision=revision,
         events=events,
-        owed_todos=owed_todos,
     )
     return DocumentReading(
         document=document,

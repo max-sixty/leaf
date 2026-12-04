@@ -23,7 +23,11 @@ from typing import NamedTuple
 
 from leaf.base.page_memory import memo
 from leaf.log.events import build_threads
-from leaf.log.obligations import collection, thread_obligation_readings
+from leaf.log.obligations import (
+    apply_todo_gates,
+    collection,
+    thread_obligation_readings,
+)
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
@@ -94,22 +98,21 @@ class WorkReading:
             self.registry,
             self.threads,
             reading=self.thread,
-            owed_todos=self.log.owed,
         )
 
     @cached_property
     def all_obligations(self) -> dict:
-        return collection(
-            [
-                *(self.document.items["all"] if self.document is not None else []),
-                *self.thread_obligations["all"],
-            ]
-        )
+        records = [
+            *(self.document.items["all"] if self.document is not None else []),
+            *self.thread_obligations["all"],
+        ]
+        apply_todo_gates(records, self.log.owed)
+        return collection(records)
 
     @cached_property
     def document(self):
         return (
-            read_document(self.page, self.threads, self.log.owed)
+            read_document(self.page, self.threads)
             if self.page is not None
             else None
         )

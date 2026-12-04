@@ -1632,7 +1632,7 @@ def thread_create(
     "--gates",
     metavar="WIDGET",
     multiple=True,
-    help="with --todo: keep this widget decision (<id> or widget:<id>) off On Me "
+    help="with --todo: keep this widget decision (widget:<id>) off On Me "
     "until the to-do ends; repeatable",
 )
 @click.option("--ephemeral", is_flag=True, help="one-line progress, without answering")
@@ -1850,7 +1850,7 @@ def task() -> None:
     "--gates",
     metavar="WIDGET",
     multiple=True,
-    help="keep this widget decision (<id> or widget:<id>) off On Me until this to-do "
+    help="keep this widget decision (widget:<id>) off On Me until this to-do "
     "ends; repeatable",
 )
 def task_create(
@@ -1905,8 +1905,8 @@ def task_create(
     "--gates",
     metavar="WIDGET",
     multiple=True,
-    help="with active, later, or on-hold: set the widget decisions (<id> or "
-    "widget:<id>) gated off On Me while this to-do is open; repeatable",
+    help="with active, later, or on-hold: set the widget decisions (widget:<id>) "
+    "gated off On Me while this to-do is open; repeatable",
 )
 def task_status(
     page_dir: Path,

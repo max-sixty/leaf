@@ -346,19 +346,6 @@ def _reduce_todos(
     return list(todos.values()), states, progress_seqs
 
 
-def normalize_gates(gates: Sequence[str] | None) -> list[str] | None:
-    """Normalize widget gate targets from CLI or caller input into deduplicated
-    `widget:<id>` ids."""
-    if not gates:
-        return None
-    return list(
-        dict.fromkeys(
-            target if target.startswith("widget:") else f"widget:{target}"
-            for target in gates
-        )
-    )
-
-
 def _gates_error(gates: list[str] | None, items) -> Finding | None:
     """Every id in `gates` must name a widget obligation on the page or in a thread."""
     if not gates:

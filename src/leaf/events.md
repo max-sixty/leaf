@@ -412,8 +412,7 @@ that obligation to the agent, still open, until the agent answers that turn
 the same, so an obligation the user has commented on leaves their On Me list while the
 reply owed to the comment stands on the agent's, through the user's resolve
 (`obligations.anchors_with_agent`). Once the agent replies, the obligation returns to On
-Me unless an open to-do names it in `gates` (`obligations.apply_todo_gates`,
-`gated_by` in `state.schema.json`). A question asked in words (`obligation: true`)
+Me unless an open to-do names it in `gates` (`obligations.apply_todo_gates`). A question asked in words (`obligation: true`)
 is answered by that message instead, words or a reaction, along with every open
 question before it. That answer doesn't resolve the thread, and a `resolve` by either
 side ends every question asked before it, however the thread

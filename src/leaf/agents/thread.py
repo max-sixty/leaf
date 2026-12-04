@@ -49,7 +49,7 @@ from leaf.records.authored_checks.source import (
     source_advice,
 )
 from leaf.records.event_contracts import append_admitted, append_all_admitted
-from leaf.records.todos import TodoReading, normalize_gates
+from leaf.records.todos import TodoReading
 from leaf.records.transaction import PageTransaction
 from leaf.records.work import page_subject
 from leaf.source.anchor_capture import Drawing, capture_anchor, drawn_part
@@ -562,7 +562,7 @@ class _Obligation(NamedTuple):
     in_hand: str | None
     # What the command notes beside the reply once it is in.
     advice: tuple[Finding, ...] = ()
-    # Widget obligation ids gated by `update:<responds>` before this reply.
+    # Widget obligation ids on the agent before this reply.
     gated_decisions: tuple[str, ...] = ()
 
 
@@ -657,7 +657,7 @@ def post_reply(
     that to-do on its thread, under the reply's own id (`todos.todo_reading`), so
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`todos`), fitted to `wait_limit`.
-    ``gates`` names widget obligation ids (`<id>` or `widget:<id>`) gated off On Me
+    ``gates`` names widget obligation ids (`widget:<id>`) gated off On Me
     until the to-do ends.
 
     ``title`` names the thread where it has no title yet. ``choices_owed`` makes the
@@ -684,7 +684,7 @@ def post_reply(
         if todo_state is not None
         else ("on_hold" if todo is not None and waiting_on is not None else None)
     )
-    gated_ids = normalize_gates(gates)
+    gated_ids = list(gates) if gates else None
     todo_spec = {
         field: value
         for field, value in (
@@ -789,7 +789,6 @@ def post_reply(
                     "decision-returned-to-on-me",
                     values={
                         "decisions": ", ".join(returned),
-                        "count": len(returned),
                         "todo": record["id"],
                         "command": _gate_command(page_dir, record, returned),
                     },
@@ -1005,8 +1004,7 @@ def _resolve_obligation(
         tuple(
             item["id"]
             for item in work.durable.all_obligations["all"]
-            if item["source"]["kind"] == "widget"
-            and f"update:{answers}" in item["gated_by"]
+            if item["source"]["kind"] == "widget" and item["next_actor"] == "agent"
         )
         if answers is not None
         else ()

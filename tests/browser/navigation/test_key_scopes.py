@@ -2469,27 +2469,37 @@ def test_a_page_element_named_host_leaves_the_keyboard_climb_at_the_document(
     panel_settled(page, open=False)
 
 
-def test_a_command_button_owns_activation_and_the_native_form_default(browser, serve):
-    """A command's pointer/native-key press and shortcut perform one semantic result."""
+def test_a_command_control_button_follows_click_key_and_fieldset_availability(
+    browser, serve
+):
+    """A view-owned button's pointer, native-key, and shortcut presses share one handler."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate(
         """async () => {
           const form = document.createElement('form');
           const button = document.createElement('button');
+          button.type = 'button';
           button.id = 'command-form-button';
           button.textContent = 'Apply command';
           form.append(button);
           document.querySelector('main').prepend(form);
-          window.commandForm = {runs: 0, submits: 0, available: true,
+          window.commandForm = {runs: 0, submits: 0,
+            setAvailable: available => {
+              if (available) button.removeAttribute('aria-disabled');
+              else button.setAttribute('aria-disabled', 'true');
+              form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            },
             invalidate: () => form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }))};
           form.addEventListener('submit', event => {
             event.preventDefault();
             window.commandForm.submits++;
           });
+          button.addEventListener('click', () => {
+            if (button.getAttribute('aria-disabled') === 'true') return;
+            window.commandForm.runs++;
+          });
           form.lfCommands = { title: 'In the command form', rows: [{
             id: 'test.apply-form', keys: ['x'], title: 'Apply command', control: button,
-            when: () => window.commandForm.available,
-            run: () => window.commandForm.runs++,
           }] };
           form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
         }"""
@@ -2505,16 +2515,16 @@ def test_a_command_button_owns_activation_and_the_native_form_default(browser, s
     page.keyboard.press("x")
     assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [4, 0]
     expect(button).to_have_attribute("aria-keyshortcuts", "x")
-    page.evaluate("() => {commandForm.available = false; commandForm.invalidate();}")
+    page.evaluate("() => commandForm.setAvailable(false)")
     expect(button).to_be_disabled()
     page.keyboard.press("x")
     assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [4, 0]
-    page.evaluate("() => {commandForm.available = true; commandForm.invalidate();}")
+    page.evaluate("() => commandForm.setAvailable(true)")
     expect(button).to_be_enabled()
     button.click()
     assert page.evaluate("() => [commandForm.runs, commandForm.submits]") == [5, 0]
-    # The platform exempts the first legend in a disabled fieldset. Command-owned
-    # disabled output must follow that constraint without trapping its previous paint.
+    # The platform exempts the first legend in a disabled fieldset. Command availability
+    # follows that native constraint without mutating the button's attributes.
     page.evaluate(
         """() => {
           const fieldset = document.createElement('fieldset');
@@ -2527,6 +2537,8 @@ def test_a_command_button_owns_activation_and_the_native_form_default(browser, s
         }"""
     )
     expect(button).to_be_disabled()
+    page.keyboard.press("x")
+    assert page.evaluate("() => commandForm.runs") == 5
     page.evaluate(
         """() => {
           commandForm.legend.append(document.querySelector('#command-form-button'));
@@ -2541,17 +2553,17 @@ def test_a_command_button_owns_activation_and_the_native_form_default(browser, s
           document.querySelector('fieldset').disabled = false;
           const one = document.querySelector('#command-form-button');
           const two = document.createElement('button');
+          two.type = 'button';
           two.id = 'command-form-second';
           two.textContent = 'Second route';
           one.form.append(two);
           commandForm.routes = [];
-          commandForm.firstRouteAvailable = false;
+          one.setAttribute('aria-disabled', 'true');
+          two.addEventListener('click', () => commandForm.routes.push('2'));
           one.form.lfCommands = { title: 'Routed form', rows: [{
             id: 'test.form-routes', keys: ['1', '2'], title: 'Apply route', control: one,
-            routes: [{id: 'test.form-one', title: 'First', binding: '1',
-              when: () => commandForm.firstRouteAvailable},
+            routes: [{id: 'test.form-one', title: 'First', binding: '1'},
               {id: 'test.form-two', title: 'Second', binding: '2', control: two}],
-            runKey: binding => commandForm.routes.push(binding),
           }] };
           one.form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
           commandForm.invalidate();
@@ -2563,19 +2575,6 @@ def test_a_command_button_owns_activation_and_the_native_form_default(browser, s
     page.keyboard.press("1")
     page.keyboard.press("2")
     assert page.evaluate("() => commandForm.routes") == ["2", "2"]
-    # A stale enabled native seat still consumes the command's form default when
-    # genuine ARIA availability refuses its activation.
-    page.evaluate(
-        """() => {
-          const one = document.querySelector('#command-form-button');
-          one.disabled = false;
-          one.click();
-        }"""
-    )
-    assert page.evaluate("() => [commandForm.routes, commandForm.submits]") == [
-        ["2", "2"],
-        0,
-    ]
 
 
 def test_native_layer_transitions_change_state_without_rewriting_reflected_attributes(

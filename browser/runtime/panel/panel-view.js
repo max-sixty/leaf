@@ -47,7 +47,12 @@ import {
 import { drawn, focusLost } from "../dom/focus-targets.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
-import { DeclareKeys,                    standKeys } from "../dom/keyboard/scopes.js";
+import {
+  DeclareKeys,
+
+
+  standKeys,
+} from "../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import { noop, SameNode, strictRef } from "../lib/effect-helpers.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
@@ -484,11 +489,7 @@ const focusedWalkKey = (get          , within         )                => {
 // The caret in the field is the innermost thing open, so while a view is open Escape
 // leaves the field first and leaves the view standing; the next Escape puts the view
 // away. Mounted on `.lf-fp-editors` only while a view stands open.
-export const EDITOR_LEAVE_KEYS                                     = (
-  editors,
-  send,
-) => ({
-  at: editors,
+export const EDITOR_LEAVE_KEYS                                   = {
   title: "In the comment field",
   rows: [
     {
@@ -496,10 +497,10 @@ export const EDITOR_LEAVE_KEYS                                     = (
       keys: ["Escape"],
       description: "The view above stays open",
       title: "leave field",
-      run: () => send(FloatingPanelMessage.LeftField()),
+      message: FloatingPanelMessage.LeftField(),
     },
   ],
-});
+};
 
 // What the panel's own scope reads of the drawn view: whether the open view lists a
 // stop, whether the On tabs stand, and the stops that switch between a version and its
@@ -1381,7 +1382,7 @@ export const FloatingPanelView = Html.component({
                   .class("lf-fp-field")
                   .children(
                     stage !== null
-                      ? editors.onMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }))
+                      ? editors.onMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }))
                       : editors,
                     h.div
                       .class(

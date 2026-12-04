@@ -48,10 +48,12 @@ On another author's pull request, Tend is the independent review for
 package-interface growth that `AGENTS.md` ("Growing the package interface") lets a
 review settle. When it clears the bar, name what was added and why nothing smaller
 works in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
-otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
-self`), self-review is not independent: hold any package-interface growth for the
-maintainer with a `COMMENT`, assign the maintainer, and neither push a removal fix
-nor merge.
+otherwise withhold approval (`COMMENT`). Name an addition once: a later approval on
+the same pull request whose push adds no interface takes the empty body, and one
+whose push grows the interface again names only that growth. On Tend's own pull
+requests (`author: self`), self-review is not independent: hold any package-interface
+growth for the maintainer with a `COMMENT`, assign the maintainer, and neither push a
+removal fix nor merge.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the

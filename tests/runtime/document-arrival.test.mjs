@@ -251,4 +251,31 @@ test("offline export keeps fragment aiming and thread URL arrival, disables onli
   );
   assert.equal(offlineReload.aimsFragment, false);
   assert.deepEqual(offlineReload.thread, { kind: "restored", id: "m2" });
+  assert.equal(offlineReload.landsAutofocus(false, 5), false);
+});
+
+test("landsAutofocus holds only for fresh unaddressed arrivals", () => {
+  const freshPlain = resolveDocumentArrival(baseInput());
+  assert.equal(freshPlain.landsAutofocus(false, 5), true);
+  assert.equal(freshPlain.landsAutofocus(true, 5), false);
+  assert.equal(freshPlain.landsAutofocus(false, 5, true), false);
+
+  const freshWithThread = resolveDocumentArrival(baseInput({ threadId: "m1" }));
+  assert.equal(freshWithThread.landsAutofocus(false, 5), false);
+
+  const freshSavedView = resolveDocumentArrival(
+    baseInput({ hasSavedView: true, savedViewRevision: 4 }),
+  );
+  assert.equal(freshSavedView.landsAutofocus(false, 5), false);
+  assert.equal(freshSavedView.landsAutofocus(false, 4), true);
+
+  const reloadPlain = resolveDocumentArrival(baseInput({ navigation: "reload" }));
+  assert.equal(reloadPlain.landsAutofocus(false, 5), false);
+
+  const traversePlain = resolveDocumentArrival(baseInput({ navigation: "traverse" }));
+  assert.equal(traversePlain.landsAutofocus(false, 5), false);
+
+  const offlinePlain = resolveDocumentArrival(baseInput({ offline: true }));
+  assert.equal(offlinePlain.landsAutofocus(false, 5), true);
+  assert.equal(offlinePlain.landsAutofocus(true, 5), false);
 });

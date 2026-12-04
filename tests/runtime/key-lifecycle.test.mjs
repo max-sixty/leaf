@@ -1,13 +1,11 @@
-/* What the register's readings hold and let go of as declarations, buttons and the
-   preference they read move: a button Leaf runs follows its command across leaving and
-   returning, and is handed back once nothing runs its press; a scope refused on its
-   first reading leaves no reading behind, and one that replaces another the same
-   moment stands validated; a projection outside a frame asks for the frame that paints
-   it, and a key pass asks for no frame of its own; a reading that moves and moves back
-   within a task writes nothing; the keys a control and a command say
-   follow the preference and a control's `disabled`, as a view reading them through
-   `get` does; asking for keys keeps nothing; and a press and a frame ask a scope's
-   predicates as they stand, whatever they read, with no mark. */
+/* What the register's readings hold and let go of as declarations and the
+   preference they read move: a scope refused on its first reading leaves no reading
+   behind, and one that replaces another the same moment stands validated; a key pass
+   asks for no frame of its own; a reading that moves and moves back within a task
+   writes nothing; the keys a control and a command say follow the preference and a
+   control's `disabled`, as a view reading them through `get` does; asking for keys
+   keeps nothing; and a press and a frame ask a scope's predicates as they stand,
+   whatever they read, with no mark. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -47,10 +45,6 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const frame = () => new Promise((resolve) => nextRender(resolve));
 // The registry's nodes.
 const readings = () => registry.getNodes().size;
-const offered = (button) => ({
-  disabled: button.disabled,
-  ariaDisabled: button.getAttribute("aria-disabled"),
-});
 // A section holding a button, in the page.
 function placed() {
   const owner = document.createElement("section");
@@ -59,64 +53,6 @@ function placed() {
   document.body.append(owner);
   return { owner, button };
 }
-
-test("a button Leaf runs follows its command after it leaves the page and returns", async () => {
-  const flag = createStateAtom(true);
-  const { owner, button } = placed();
-  keys(owner, "Returning", [
-    {
-      id: "probe.returning",
-      title: "Act",
-      keys: ["F2"],
-      control: button,
-      when: (get) => get(flag.atom),
-      run: () => {},
-    },
-  ]);
-  try {
-    reflectFirstScopes();
-    reflectKeys();
-    assert.equal(button.getAttribute("aria-disabled"), null);
-    button.remove();
-    await settled();
-    owner.append(button);
-    await settled();
-    reflectKeys();
-    flag.set(false);
-    reflectKeys();
-    assert.equal(button.getAttribute("aria-disabled"), "true");
-  } finally {
-    owner.remove();
-    flag.dispose();
-  }
-});
-
-test("a button whose row comes to name no key it runs gets its own attributes back", () => {
-  const hasKey = createStateAtom(true);
-  const { owner, button } = placed();
-  button.disabled = true;
-  keys(owner, "Keyed", [
-    {
-      id: "probe.keyed",
-      title: "Act",
-      keys: (get) => (get(hasKey.atom) ? ["k"] : []),
-      control: button,
-      when: () => false,
-      runKey: () => {},
-    },
-  ]);
-  try {
-    reflectFirstScopes();
-    reflectKeys();
-    assert.deepEqual(offered(button), { disabled: false, ariaDisabled: "true" });
-    hasKey.set(false);
-    reflectKeys();
-    assert.deepEqual(offered(button), { disabled: true, ariaDisabled: null });
-  } finally {
-    owner.remove();
-    hasKey.dispose();
-  }
-});
 
 test("a scope refused on its first reading in place of a valid one leaves no reading behind", async () => {
   // Settle the nodes a first reflection makes for the page as a whole.
@@ -225,37 +161,6 @@ test("a valid scope that says what the one it replaced said stands validated", (
   }
 });
 
-test("a projection that hands a disabled button to Leaf asks for the frame that paints it", async (t) => {
-  mountRepaint([reflectFirstScopes, reflectKeys]);
-  t.after(() => mountRepaint([]));
-  const { owner, button } = placed();
-  button.disabled = true;
-  const projector = Symbol("probe");
-  try {
-    await frame();
-    projectCommandScope(
-      owner,
-      projector,
-      commandScope("Projected", [
-        {
-          id: "probe.projected",
-          title: "Act",
-          keys: ["F6"],
-          control: button,
-          when: () => false,
-          run: () => {},
-        },
-      ]),
-    );
-    await frame();
-    await frame();
-    assert.deepEqual(offered(button), { disabled: false, ariaDisabled: "true" });
-  } finally {
-    projectCommandScope(owner, projector, null);
-    owner.remove();
-  }
-});
-
 test("withdrawing from a control no projector gave a scope keeps no reading", () => {
   const control = document.createElement("button");
   document.body.append(control);
@@ -290,7 +195,6 @@ test("painting a control's keys asks for no second frame", async (t) => {
       keys: ["p"],
       control: button,
       when: (get) => get(flag.atom),
-      run: () => {},
     },
   ]);
   keys(button, "Own", [{ id: "probe.own", title: "Own", keys: ["F7"], run: () => {} }]);
@@ -323,7 +227,6 @@ test("a reading that moves and moves back within a task writes nothing", async (
       keys: ["F8"],
       control: button,
       when: (get) => get(flag.atom),
-      run: () => {},
     },
   ]);
   for (let turn = 0; turn < 3; turn++) await frame();
@@ -432,7 +335,6 @@ test("a contribution's availability follows a widget's own state at the next key
         title: "Act",
         keys: ["F7"],
         control: sibling.button,
-        run: () => {},
       },
     ]);
     reflectFirstScopes();
@@ -442,66 +344,6 @@ test("a contribution's availability follows a widget's own state at the next key
     sibling.owner.remove();
   } finally {
     offered.unregister();
-    owner.remove();
-  }
-});
-
-test("projecting a scope onto an enabled button outside a frame paints its availability", async (t) => {
-  mountRepaint([reflectFirstScopes, reflectKeys]);
-  t.after(() => mountRepaint([]));
-  const { owner, button } = placed();
-  const projector = Symbol("probe");
-  try {
-    await frame();
-    projectCommandScope(
-      owner,
-      projector,
-      commandScope("Projected", [
-        {
-          id: "probe.off",
-          title: "Act",
-          keys: ["F5"],
-          control: button,
-          when: () => false,
-          run: () => {},
-        },
-      ]),
-    );
-    for (let turn = 0; turn < 3; turn++) await frame();
-    assert.equal(button.getAttribute("aria-disabled"), "true");
-    projectCommandScope(owner, projector, null);
-    for (let turn = 0; turn < 3; turn++) await frame();
-    assert.equal(button.getAttribute("aria-disabled"), null);
-  } finally {
-    owner.remove();
-  }
-});
-
-test("a button whose availability flips in a key pass costs one frame", async (t) => {
-  let available = true;
-  let frames = 0;
-  mountRepaint([() => frames++, reflectFirstScopes, reflectKeys]);
-  t.after(() => mountRepaint([]));
-  const { owner, button } = placed();
-  keys(owner, "Flipping", [
-    {
-      id: "probe.flip",
-      title: "Act",
-      keys: ["F4"],
-      control: button,
-      when: () => available,
-      run: () => {},
-    },
-  ]);
-  try {
-    for (let turn = 0; turn < 3; turn++) await frame();
-    frames = 0;
-    available = false;
-    paintKeys();
-    for (let turn = 0; turn < 4; turn++) await frame();
-    assert.equal(button.getAttribute("aria-disabled"), "true");
-    assert.equal(frames, 1);
-  } finally {
     owner.remove();
   }
 });
@@ -517,7 +359,6 @@ test("a read of the painted keys keeps its value where nothing it paints moved, 
       keys: ["F6"],
       control: button,
       when: () => live,
-      run: () => {},
     },
   ]);
   const seen = [];

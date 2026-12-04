@@ -574,13 +574,13 @@ function pressNews(node             , open                      ) {
     const landing = open();
     if (currentLocation && landing) focusThread(landing, "move");
   };
+  node.addEventListener("click", show);
   keys(node, "On news waiting in a thread", [
     {
       id: "thread.news",
       keys: PRESS,
       title: "show what is waiting",
       control: node,
-      run: show,
     },
   ]);
 }

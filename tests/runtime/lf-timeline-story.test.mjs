@@ -4,8 +4,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { Announce } from "/runtime/effect-widget.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import {
   Timeline,
   TimelineMessage,
@@ -88,6 +89,23 @@ test("A timeline with no step keeps the time the tab holds", () => {
   tell((s) => assert.equal(timeOf(s.model, { ...props, reading }), undefined), {
     ...props,
     reading,
+  });
+});
+
+test("Stepping while focused on a step row focuses the destination row via HtmlCommand.focus", () => {
+  tell((s) => {
+    s.send(TimelineMessage.FocusedStep({ step: 0 })).expectNone();
+    const step = s.send(TimelineMessage.PressedStepControl({ step: 2 }));
+    assert.equal(step.pending.length, 2);
+    assert.equal(step.pending[0].command.name, "leaf/Announce");
+    assert.equal(step.pending[1].command.name, "HtmlCommand.focus");
+    assert.equal(step.pending[1].command.args.ref.key, "Timeline.step[2]");
+    step.resolve(Announce, Component.noop);
+    step.resolve(HtmlCommand.Focus, noop);
+    s.send(TimelineMessage.BlurredStep({ step: 0 })).expectNone();
+    s.send(TimelineMessage.PressedStepControl({ step: 0 }))
+      .expectExact(Announce.make({ words: "Step 1 of 3. Job A: Reads" }))
+      .resolve(Announce, Component.noop);
   });
 });
 

@@ -14,8 +14,10 @@ settled, and emits two readings of them, each the one home of its facts:
     `leaf thread reply <answer.ref>`.
   - `{"kind": "markup", "action": <action>}` — a page action that is part of its
     widget's answered obligation and the authored markup does not yet record, answered
-    by a stamped version that writes it in. An option the user added stays in the log,
-    so a version that takes in a pick of it need not write it into the markup.
+    by a stamped version that writes it in. `activity` adds `holds`, what that
+    version's markup must hold where the unit's verbs declare record forms
+    (`PageSettlement.record`). An option the user added stays in the log, so a version
+    that takes in a pick of it need not write it into the markup.
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
   counts, the Stop hook, `leaf page close`, the On lists and thread attention — reads
@@ -217,6 +219,52 @@ class PageSettlement:
             and self._newest_after[later] > source["revision"]
         )
 
+    def reading(self, coordinate: tuple, source: dict, spec: dict):
+        """What the markup shows at an action's coordinate, what it must show to
+        record the action, and whether the user added any unit the action names:
+        `recorded_state`'s pair with an attribute record's added units set aside, or
+        NO_RECORD for a verb with no record form.
+
+        An option the user added stands in its group from the log, where the user put
+        it, and no version has to write it in. So a pick naming one names an element
+        the markup need not hold: the markup records the authored part of the pick,
+        and a later version's note takes in the part only the log holds."""
+        reading = recorded_state(
+            coordinate,
+            source,
+            spec,
+            self.markup,
+            self.page.projection,
+            self.placements,
+        )
+        if reading is NO_RECORD:
+            return NO_RECORD
+        shown, left = reading
+        if spec["record"]["kind"] != "attribute":
+            return shown, left, False
+        added = self.added.get(coordinate[0], set())
+        return (
+            shown,
+            [identity for identity in left if identity not in added],
+            any(identity in added for identity in left),
+        )
+
+    def record(self, coordinate: tuple, source: dict, spec: dict) -> dict | None:
+        """What a stamped version's markup must hold to record one page action: its
+        verb's `record` form on the action's unit, with `on`, the ids an attribute
+        record marks among the unit's own members and no others, or `value`, the
+        value a value record's attribute holds; None for a verb with no record form,
+        which a later version's note answers (`page_action_unsettled`)."""
+        if not spec.get("record"):
+            return None
+        _shown, left, _logged = self.reading(coordinate, source, spec)
+        record = {**spec["record"], "unit": coordinate[1]}
+        if record["kind"] == "attribute":
+            return record | {"on": left}
+        if record["kind"] == "value":
+            return record | {"value": left}
+        return record
+
 
 def page_action_unsettled(
     coordinate: tuple,
@@ -234,37 +282,20 @@ def page_action_unsettled(
     that owed nothing, which that version has taken in whether or not its markup
     records it. The version must follow the action in the log and supersede the
     revision it was made on; a note stamped over the very revision the user
-    acted on was written before the action reached anyone.
-
-    An option the user added stands in its group from the log, where the user put
-    it, and no version has to write it in. So a pick naming one names an element
-    the markup need not hold: the markup records the authored part of the pick, and
-    a later version's note takes in the part only the log holds.
+    acted on was written before the action reached anyone. A pick of an option the
+    user added also waits for that note (`PageSettlement.reading`).
     """
     widget, unit, _verb = coordinate
-    page = settlement.page
     byid = settlement.markup[0]
     if widget not in byid or (
         (spec.get("record") or spec.get("creates")) and unit not in byid
     ):
         return False
-    reading = recorded_state(
-        coordinate,
-        source,
-        spec,
-        settlement.markup,
-        page.projection,
-        settlement.placements,
-    )
+    reading = settlement.reading(coordinate, source, spec)
     versioned = settlement.versioned(source)
     if reading is NO_RECORD:
         return not versioned
-    shown, left = reading
-    logged = False
-    if spec["record"]["kind"] == "attribute":
-        added = settlement.added.get(widget, set())
-        logged = any(identity in added for identity in left)
-        left = [identity for identity in left if identity not in added]
+    shown, left, logged = reading
     recorded = shown == left
     if owed:
         return not recorded or (logged and not versioned)
@@ -395,10 +426,13 @@ def handed_over(
         *,
         obligation: str | None,
         covering: list[dict],
+        holds: list[dict] | None = None,
     ) -> dict:
         """One update's workflow. `covering` are the starts that take it in hand, from
         which `activity.in_hand` tells whether a start holds it now: the one holding
-        it, and in a thread every start on an input the thread's one reply answers."""
+        it, and in a thread every start on an input the thread's one reply answers.
+        `holds` is what a version's markup must hold to answer an owed page action
+        (`PageSettlement.record`)."""
         delivery = deliveries.get(source["id"], {})
         opened = delivery.get("opened")
         queued = delivery.get("queued")
@@ -419,6 +453,7 @@ def handed_over(
             "delivery_session": pickup.get("session") if pickup else None,
             "delivery_turn": pickup.get("turn") if pickup else None,
             "receipt_refs": refs.get(source["id"], {}),
+            "holds": holds,
             "detail": start["text"] if start else None,
             "detail_seq": start["seq"] if start else None,
             "agent": start.get("agent") if start else None,
@@ -484,11 +519,18 @@ def handed_over(
     # settles an action and which operation answers an owed one.
     page_settlement: PageSettlement | None = None
 
+    # What a version's markup must hold to answer each owed page unit, by widget and
+    # unit: each verb on a unit settles by its own record, so a version taking in the
+    # Done after a pick still marks the pick.
+    holds: dict[tuple[str, str], list[dict]] = {}
+
     def page_action(coordinate: tuple, source: dict, spec: dict, owed: bool):
         nonlocal page_settlement
         assert page is not None
         if page_settlement is None:
             page_settlement = PageSettlement(page)
+        if owed and (record := page_settlement.record(coordinate, source, spec)):
+            holds.setdefault((source["widget"], coordinate[1]), []).append(record)
         return page_action_unsettled(
             coordinate, source, spec, page_settlement, owed=owed
         )
@@ -647,6 +689,7 @@ def handed_over(
                     covering=[held]
                     if (held := holding(source, target, delivered_at(source)))
                     else [],
+                    holds=holds.get(key),
                 )
             )
 

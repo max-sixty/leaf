@@ -957,9 +957,9 @@ _TEXT = {
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
         + "; to let it break out with the words around it staying on the column, write"
-        " each unframed wrapper as a section, article or details, which hands the"
-        " page's room on, or drop it; to widen a frame around it, put data-width on"
-        " the frame"
+        " each unframed wrapper in the page's markup as a section, article or details"
+        " without a layout- class, which hands the page's room on, or drop it; to widen"
+        " a frame around it, put data-width on the frame"
     ),
     "words-off-column": lambda at, v: (
         f"{at} reaches past the column's start edge and takes its words with it, so"
@@ -2247,8 +2247,10 @@ _TEXT = {
     "update-status": _refuses(
         _NAMES,
         lambda at, v: (
-            f"{v['item']!r} is a user update you owe an answer to, not a to-do; answer"
-            " it with `leaf thread reply` or `leaf page stamp`, or mark it running with"
+            f"{v['item']!r} is a user update, not a to-do; the reply or stamped"
+            " version that takes it in settles it, as its `answer` under"
+            " `activity.obligations` in `leaf page state <page>` says where it owes"
+            " one. Or mark it running with"
             f' `leaf task status <page> {v["item"]} running --text "<what you are doing>"`'
         ),
     ),
@@ -2498,6 +2500,9 @@ _TEXT = {
         _VERSION_ANSWERS,
         lambda at, v: (
             f"response {v['reference']!r} requires {v['answer']}, not a reply"
+            if v["answer"]
+            else f"response {v['reference']!r} is answered by a stamped version, not"
+            " a reply, and nothing is owed for it now"
         ),
     ),
     "title-fitted": lambda at, v: (

@@ -26,6 +26,7 @@ agent-facing state, takes this one answer.
 from collections import Counter
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from html import escape
 from pathlib import Path
 from typing import NamedTuple
 
@@ -88,10 +89,11 @@ def _dropped(ts: str | None, ended: datetime | None) -> bool:
     return bool(written and ended and written <= ended)
 
 
-def _receipt_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
-    """Take each workflow's `receipt_refs` off it, and return, by input, what its
-    receipts give an answer owed to it: the `ref` recorded under the page's current
-    claim (`workflows`, `receipt_refs`), or nothing.
+def _answer_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
+    """Take each workflow's `holds` and `receipt_refs` off it, and return, by input,
+    what they give an answer owed to it: `holds`, what a stamped version's markup must
+    hold (`workflows.PageSettlement.record`), and the `ref` recorded under the page's
+    current claim (`workflows`, `receipt_refs`), each where there is one.
 
     A reference authorizes only the claim its delivery was captured under, and
     `post_reply` refuses it once another session claims the page, so a ref
@@ -99,24 +101,53 @@ def _receipt_bindings(workflows: list[dict], present: dict) -> dict[str, dict]:
     the new owner again (`delivery.deliverable`), whose receipt records its ref."""
     bindings = {}
     for item in workflows:
+        holds = item.pop("holds", None)
         usable = item.pop("receipt_refs", {}).get(present.get("claim_session"))
-        bindings[item["input"]] = {"ref": usable} if usable is not None else {}
+        bindings[item["input"]] = ({"holds": holds} if holds else {}) | (
+            {"ref": usable} if usable is not None else {}
+        )
     return bindings
 
 
 def answer_command(answer: dict, page_dir: Path) -> str:
     """The one operation that writes an answer on the page at `page_dir`, as every
-    refusal and reminder naming an owed update says it."""
-    if answer["kind"] != "reply":
-        return f"a stamped version whose markup records action {answer['action']}"
-    return reply_command(answer, page_dir)
+    refusal and reminder naming an owed update says it. A markup answer says what the
+    version's markup must hold, so the agent can write it without looking up the
+    widget's record form. A version stamped from the very revision the user acted on
+    answers nothing (`workflows.page_action_unsettled`), so the answer names the
+    revision the stamp must follow."""
+    if answer["kind"] == "reply":
+        return reply_command(answer, page_dir)
+    stamped = (
+        f"a version stamped after action {answer['action']}, from a revision newer"
+        " than the one the user acted on"
+    )
+    if "holds" not in answer:
+        return stamped
+    return f"{stamped}, its markup holding {' and '.join(map(_held, answer['holds']))}"
+
+
+def _held(record: dict) -> str:
+    """One record form a version's markup must hold, in words."""
+    unit = f"`{record['unit']}`"
+    if record["kind"] == "value":
+        if record["value"] is None:
+            return f"no `{record['attr']}` on {unit}"
+        return f'`{record["attr"]}="{escape(str(record["value"]))}"` on {unit}'
+    if record["kind"] != "attribute":
+        return f"{unit}'s {record['kind']} as the user left it"
+    members = f"among {unit}'s own members"
+    if not record["on"]:
+        return f"`{record['attr']}` on none {members}"
+    on = ", ".join(f"`{identity}`" for identity in record["on"])
+    return f"`{record['attr']}` on exactly {on} {members}"
 
 
 def reply_command(answer: dict, page_dir: Path) -> str:
     """The `leaf thread reply` that answers a reply `answer`.
 
     It names the exact `ref` its update's receipt recorded where the page's owner can
-    still use it (`_receipt_bindings`). An update the owner holds no ref for, as one
+    still use it (`_answer_bindings`). An update the owner holds no ref for, as one
     the page has not received or one another session received before the page
     changed hands, is deliverable (`delivery.deliverable`). Minting a ref here would
     deliver the page's whole pending batch and mark its other input Delivered
@@ -664,10 +695,10 @@ def canonical_activity(
     `obligations` are the answers the agent owes: for each update record whose next
     actor is the agent, the workflow of the input it names, carrying the record's id as
     `obligation`, whether a harness queue holds it (`queued`) and, as `answer`, the
-    operation that answers it (`obligations.response_address`) with what its receipts
-    give it (`_receipt_bindings`). `on_it` are the
-    waiting turns a progress message of the agent's came after
-    (`work_state.lined`).
+    operation that answers it (`obligations.response_address`) with what its workflow
+    gives it: the markup a stamped version must hold, and its receipt's `ref`
+    (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
+    agent's came after (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `unseen` where no turn has
     taken its update in and nothing is at work on it, so one a line fork's line stands
@@ -726,7 +757,7 @@ def canonical_activity(
         on_it=on_it,
     )
     todos, todo_aging = _stand_todos(log.owed, present, now, held=held, turn=turn)
-    bindings = _receipt_bindings(workflows, present)
+    bindings = _answer_bindings(workflows, present)
 
     def owed_answer(item: dict) -> dict:
         return {

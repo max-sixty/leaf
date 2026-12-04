@@ -3353,3 +3353,516 @@ test("a change made in the task that removes the element is kept, before it leav
     restore();
   }
 });
+
+test("Contribute translates scope when, route controls/badges/when, Html.Ref targets, earlier-sibling insertions, and rejects chrome-only fields", async () => {
+  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { sameDrawn } = await import("/runtime/base/command-declaration.js");
+  const { reflectFirstScopes, paintKeys } =
+    await import("/runtime/dom/keyboard/scopes.js");
+  const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
+  const { controlKeys, paintCoreControls, paintedReaching } =
+    await import("/runtime/dom/keyboard/control-keys.js");
+
+  const ActionBtn = Html.ref("Probe.action", "button");
+  const BadgeSeat = Html.ref("Probe.badge", "span");
+  const RowRef = Html.ref("Probe.row", "button");
+  // Derived Row.at(id) refs with matching keys compare equal in sameDrawn.
+  assert.equal(
+    sameDrawn({ control: RowRef.at("a") }, { control: RowRef.at("a") }),
+    true,
+  );
+  assert.equal(
+    sameDrawn({ control: RowRef.at("a") }, { control: RowRef.at("b") }),
+    false,
+  );
+
+  const ProbeMsg = UiSchema.TaggedEnum({ FiredRef: {} });
+  const scopeLive = fact(false);
+  const prepended = fact(false);
+  const badField = fact(false);
+  const fired = [];
+  const Probe = Html.component({
+    name: "ContributeContractProbe",
+    props: Schema.Struct({
+      ...widgetProps,
+      scopeLive: Schema.Boolean,
+      prepended: Schema.Boolean,
+      badField: Schema.Boolean,
+    }),
+    model: Schema.Struct({}),
+    message: ProbeMsg,
+  }).make({
+    init: () => ({}),
+    update: {
+      FiredRef: ($) => {
+        fired.push("ref");
+        return $.model;
+      },
+    },
+    view: (h) =>
+      h.div
+        .onMount(
+          Contribute({
+            keys: {
+              title: "Probe",
+              when: h.props.scopeLive,
+              rows: [
+                {
+                  id: "probe.ref-action",
+                  title: "Ref action",
+                  keys: ["x"],
+                  control: ActionBtn,
+                  bindingBadge: BadgeSeat,
+                  ...(h.props.badField ? { /** @type {any} */ touch: false } : {}),
+                },
+                {
+                  id: "probe.routed",
+                  title: "Routed",
+                  keys: ["r"],
+                  routes: [
+                    {
+                      id: "probe.routed.one",
+                      title: "Route one",
+                      binding: "r",
+                      when: true,
+                      control: ".target-btn",
+                      bindingBadge: ".target-badge",
+                    },
+                  ],
+                },
+              ],
+            },
+          }),
+        )
+        .children(
+          h.button
+            .ref(ActionBtn)
+            .on("click", ProbeMsg.FiredRef())
+            .children("Act", h.span.ref(BadgeSeat)),
+          h.props.prepended
+            ? h.button.key("first").class("target-btn").children("First")
+            : null,
+          h.button.key("second").class("target-btn").children("Second"),
+          h.span.class("target-badge"),
+        ),
+  });
+
+  const tag = `lf-contribute-probe-${++tags}`;
+  defineWidget(tag, Probe, {
+    inputs: (_, { get }) => ({
+      scopeLive: get(scopeLive.atom),
+      prepended: get(prepended.atom),
+      badField: get(badField.atom),
+    }),
+  });
+  const el = /** @type {any} */ (document.createElement(tag));
+  document.body.append(el);
+  const errors = [];
+  const onFail = (/** @type {Event} */ e) => {
+    e.stopPropagation();
+    errors.push(/** @type {ErrorEvent} */ (e).message);
+  };
+  el.addEventListener("error", onFail);
+  try {
+    await settled();
+    reflectFirstScopes();
+    paintKeys();
+    paintCoreControls(paintedReaching());
+
+    const refBtn = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
+    refBtn.focus();
+    // Scope starts with `when: false` — neither key runs or advertises.
+    assert.equal(el.lfCommands.when(readAtom), false);
+    assert.deepEqual(controlKeys(paintedReaching(), refBtn), []);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), false);
+
+    // Flip scope `when: true` — translates boolean without throwing and activates ref + route.
+    scopeLive.set(true);
+    await settled();
+    reflectFirstScopes();
+    paintKeys();
+    const after = paintedReaching();
+    paintCoreControls(after);
+    assert.equal(el.lfCommands.when(readAtom), true);
+    assert.deepEqual(controlKeys(after, refBtn), [["x"]]);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(fired, ["ref"]);
+
+    // Route `control` and `bindingBadge` selector strings resolve to elements, not raw strings.
+    const route = el.lfCommands.rows[1].routes[0];
+    assert.equal(typeof route.when, "function");
+    assert.equal(route.when(readAtom), true);
+    const secondBtn = el.querySelectorAll(".target-btn")[0];
+    assert.equal(route.control(readAtom), secondBtn);
+    assert.equal(route.bindingBadge(readAtom), el.querySelector(".target-badge"));
+
+    // Prepending an earlier matching sibling updates drawnControls instead of staying pinned.
+    prepended.set(true);
+    await settled();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const firstBtn = el.querySelectorAll(".target-btn")[0];
+    assert.notEqual(firstBtn, secondBtn);
+    assert.equal(el.lfCommands.rows[1].routes[0].control(readAtom), firstBtn);
+
+    // Schema rejects chrome-only excess fields (e.g. `touch: false`) and keeps prior scope.
+    const priorScope = el.lfCommands;
+    badField.set(true);
+    await settled();
+    assert.equal(el.lfCommands, priorScope);
+    assert.equal(errors.length > 0, true);
+  } finally {
+    el.removeEventListener("error", onFail);
+    el.remove();
+  }
+});
+
+test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects route handlers, and respects Escape and custom disabled controls", async () => {
+  const { DeclareKeys, keys, reflectFirstScopes, reflectKeys, paintKeys } =
+    await import("/runtime/dom/keyboard/scopes.js");
+  const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
+  const { paintCoreControls, paintedReaching } =
+    await import("/runtime/dom/keyboard/control-keys.js");
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  const { mountRepaint } = await import("/runtime/dom/repaint.js");
+  const { mountChrome } = await import("/runtime/readings/effect-root.js");
+
+  const nextPaint = () =>
+    new Promise((resolve) =>
+      window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)),
+    );
+
+  const ActiveBtn = Html.ref("Swap.active", "button");
+  const swapped = fact(false);
+  const routeLive = fact(false);
+  const badRoute = fact(false);
+  const clicked = [];
+  const tag = `lf-test-swap-${++tags}`;
+  const SwapMsg = UiSchema.TaggedEnum({ Clicked: { which: Schema.String } });
+  // Reused scope object across renders: swapping ActiveBtn must still refresh
+  // aria-keyshortcuts through the normal repaint path.
+  const reusedKeys = {
+    title: "Swap probe",
+    rows: [
+      {
+        id: "swap.act",
+        title: "Act",
+        keys: ["x"],
+        control: ActiveBtn,
+      },
+      {
+        id: "swap.routes",
+        title: "Array routes",
+        keys: ["y"],
+        routes: [
+          {
+            id: "swap.route",
+            title: "Array route",
+            binding: "y",
+            control: ActiveBtn,
+            when: (get) => get(routeLive.atom),
+          },
+        ],
+      },
+    ],
+  };
+  const Swap = Html.component({
+    name: "SwapProbe",
+    props: Schema.Struct({
+      ...widgetProps,
+      swapped: Schema.Boolean,
+      badRoute: Schema.Boolean,
+    }),
+    model: Schema.Struct({}),
+    message: SwapMsg,
+  }).make({
+    init: () => ({}),
+    update: {
+      Clicked: ($, { which }) => {
+        clicked.push(which);
+        return $.model;
+      },
+    },
+    view: (h) =>
+      h.div
+        .onMount(
+          Contribute({
+            keys: h.props.badRoute
+              ? {
+                  title: "Swap probe",
+                  rows: [
+                    {
+                      id: "swap.bad-routes",
+                      title: "Bad routes",
+                      keys: ["y"],
+                      routes: [
+                        {
+                          id: "swap.bad-route",
+                          title: "Bad route",
+                          binding: "y",
+                          control: ActiveBtn,
+                          run: () => {},
+                        },
+                      ],
+                    },
+                  ],
+                }
+              : reusedKeys,
+          }),
+        )
+        .children(
+          (h.props.swapped ? h.button : h.button.ref(ActiveBtn))
+            .key("a")
+            .on("click", SwapMsg.Clicked({ which: "a" }))
+            .children("A"),
+          (h.props.swapped ? h.button.ref(ActiveBtn) : h.button)
+            .key("b")
+            .on("click", SwapMsg.Clicked({ which: "b" }))
+            .children("B"),
+        ),
+  });
+  defineWidget(tag, Swap, {
+    inputs: (_, { get }) => ({
+      swapped: get(swapped.atom),
+      badRoute: get(badRoute.atom),
+    }),
+  });
+  const el = /** @type {any} */ (document.createElement(tag));
+  document.body.append(el);
+  const errors = [];
+  const onFail = (/** @type {Event} */ e) => {
+    e.stopPropagation();
+    errors.push(/** @type {ErrorEvent} */ (e).message);
+  };
+  el.addEventListener("error", onFail);
+  mountRepaint([
+    reflectFirstScopes,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
+  try {
+    await settled();
+    const [btnA, btnB] = [...el.querySelectorAll("button")];
+    btnA.focus();
+    await nextPaint();
+    assert.equal(btnA.getAttribute("aria-keyshortcuts"), "x");
+    assert.equal(btnB.getAttribute("aria-keyshortcuts"), null);
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(clicked, ["a"]);
+
+    // Swapping Html.Ref between two connected buttons while reusing the same `keys`
+    // object updates dispatch AND moves aria-keyshortcuts through normal repaint.
+    swapped.set(true);
+    await settled();
+    await nextPaint();
+    assert.equal(btnA.getAttribute("aria-keyshortcuts"), null);
+    assert.equal(btnB.getAttribute("aria-keyshortcuts"), "x");
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(clicked, ["a", "b"]);
+
+    // Reusing the same `keys` object on DeclareKeys also moves aria-keyshortcuts on ref swap.
+    const ChromeBtn = Html.ref("ChromeSwap.active", "button");
+    const chromeClicked = [];
+    const ChromeMsg = UiSchema.TaggedEnum({ Clicked: { which: Schema.String } });
+    const reusedChromeKeys = {
+      title: "Chrome swap",
+      rows: [
+        {
+          id: "chrome.swap",
+          title: "Chrome act",
+          keys: ["q"],
+          control: ChromeBtn,
+        },
+      ],
+    };
+    const ChromeSwap = Html.component({
+      name: "ChromeSwapProbe",
+      props: Schema.Struct({ swapped: Schema.Boolean }),
+      model: Schema.Struct({}),
+      message: ChromeMsg,
+    }).make({
+      init: () => ({}),
+      update: {
+        Clicked: ($, { which }) => {
+          chromeClicked.push(which);
+          return $.model;
+        },
+      },
+      view: (h) =>
+        h.div.onMount(DeclareKeys({ keys: reusedChromeKeys })).children(
+          (h.props.swapped ? h.button : h.button.ref(ChromeBtn))
+            .key("ca")
+            .on("click", ChromeMsg.Clicked({ which: "ca" }))
+            .children("CA"),
+          (h.props.swapped ? h.button.ref(ChromeBtn) : h.button)
+            .key("cb")
+            .on("click", ChromeMsg.Clicked({ which: "cb" }))
+            .children("CB"),
+        ),
+    });
+    const chromeHost = document.createElement("div");
+    document.body.append(chromeHost);
+    const chromeRoot = mountChrome(ChromeSwap, chromeHost);
+    try {
+      await chromeRoot.draw({ swapped: false });
+      const [cBtnA, cBtnB] = [...chromeHost.querySelectorAll("button")];
+      cBtnA.focus();
+      await nextPaint();
+      assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), "q");
+      assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), null);
+      await chromeRoot.draw({ swapped: true });
+      await nextPaint();
+      assert.equal(cBtnA.getAttribute("aria-keyshortcuts"), null);
+      assert.equal(cBtnB.getAttribute("aria-keyshortcuts"), "q");
+      assert.equal(
+        dispatchKey(new window.KeyboardEvent("keydown", { key: "q" })),
+        true,
+      );
+      assert.deepEqual(chromeClicked, ["cb"]);
+    } finally {
+      chromeRoot.close();
+      chromeHost.remove();
+    }
+    btnA.focus();
+    await nextPaint();
+
+    // Array routes normalize predicate `when` and `Html.Ref` targets.
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
+    routeLive.set(true);
+    await settled();
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), true);
+    assert.deepEqual(clicked, ["a", "b", "b"]);
+
+    // Route schema rejects `run` handlers (dispatch reads handlers on the row).
+    const prior = el.lfCommands;
+    badRoute.set(true);
+    await settled();
+    assert.equal(el.lfCommands, prior);
+    assert.equal(errors.length > 0, true);
+
+    // Non-array (function-valued) routes are rejected by bindDrawnScope.
+    const { bindDrawnScope, drawnControls } =
+      await import("/runtime/base/command-declaration.js");
+    const host = document.createElement("div");
+    let tracked = null;
+    try {
+      assert.throws(
+        () =>
+          bindDrawnScope(
+            {
+              title: "Bad dynamic routes",
+              rows: [
+                {
+                  id: "probe.dyn",
+                  title: "Dynamic",
+                  keys: ["d"],
+                  routes: /** @type {any} */ (() => []),
+                },
+              ],
+            },
+            host,
+            () => (tracked ??= drawnControls(host)),
+            () => {},
+          ),
+        /routes must be an array/,
+      );
+    } finally {
+      tracked?.stop();
+    }
+
+    // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape
+    // wins OR when an inner Escape scope is pending unread input, including when focus
+    // moves to a second Escape-declaring control while the same Escape row keeps winning.
+    const escBtn = document.createElement("button");
+    const escBtn2 = document.createElement("button");
+    document.body.append(escBtn, escBtn2);
+    keys(escBtn, "Local escape", [
+      { id: "probe.local-esc", title: "Local", keys: ["Escape"], run: () => {} },
+    ]);
+    keys(escBtn2, "Local escape 2", [
+      { id: "probe.local-esc-2", title: "Local 2", keys: ["Escape"], run: () => {} },
+    ]);
+    let previewOpen = false;
+    let previewReady = true;
+    const removePreview = pageScope("preview", {
+      when: () => previewOpen,
+      ready: () => previewReady,
+      escape: "inner",
+      rows: [
+        {
+          id: "probe.preview-esc",
+          title: "Close preview",
+          keys: ["Escape"],
+          touch: false,
+          run: () => {},
+        },
+      ],
+    });
+    try {
+      escBtn.focus();
+      reflectFirstScopes();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
+      previewOpen = true;
+      paintKeys();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
+      // Moving focus to a second control while the same preview Escape still wins
+      // still withholds Escape from the newly focused control even though `painting`
+      // keeps the previous reading.
+      escBtn2.focus();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      assert.equal(escBtn2.getAttribute("aria-keyshortcuts"), null);
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
+      escBtn.focus();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      // Pending inner Escape scope also withholds Escape from the focused control.
+      previewReady = false;
+      paintKeys();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
+    } finally {
+      removePreview();
+      escBtn.remove();
+      escBtn2.remove();
+    }
+
+    // A non-form custom element exposing `disabled = false` inside a disabled fieldset stays live.
+    const fieldset = document.createElement("fieldset");
+    fieldset.disabled = true;
+    const custom = /** @type {any} */ (document.createElement("div"));
+    custom.tabIndex = 0;
+    custom.disabled = false;
+    let customRan = 0;
+    fieldset.append(custom);
+    document.body.append(fieldset);
+    keys(custom, "Custom", [
+      {
+        id: "probe.custom-disabled",
+        title: "Custom",
+        keys: ["z"],
+        control: custom,
+        run: () => customRan++,
+      },
+    ]);
+    try {
+      reflectFirstScopes();
+      custom.focus();
+      assert.equal(
+        dispatchKey(new window.KeyboardEvent("keydown", { key: "z" })),
+        true,
+      );
+      assert.equal(customRan, 1);
+    } finally {
+      fieldset.remove();
+    }
+  } finally {
+    mountRepaint([]);
+    el.removeEventListener("error", onFail);
+    el.remove();
+  }
+});

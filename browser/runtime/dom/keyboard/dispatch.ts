@@ -79,10 +79,11 @@
    dismissal; only a declared invoker (`popovertarget`, `commandfor`) is spared, so a
    control whose second press puts its layer away declares itself the invoker.
 
-   A declared native button's click and keyboard route invoke the same semantic `run`.
-   Native inputs and links retain their platform activation. Arrival may focus or reveal
-   a control before activation. Modality checks belong only to gesture guards before
-   activation, such as refusing the mouseup that ends a text-selection drag. */
+   A declared native button owns its click and disabled/`aria-disabled` state; a
+   keyboard route naming it as `control` (with no `run`/`runKey`) invokes its native
+   click. Native inputs and links retain their platform activation. Arrival may focus or
+   reveal a control before activation. Modality checks belong only to gesture guards
+   before activation, such as refusing the mouseup that ends a text-selection drag. */
 import {
   answers,
   bindings,
@@ -132,6 +133,7 @@ type Scope = import("./bindings.js").Scope & {
 type Invocation = {
   id: string;
   row: Command;
+  declaredRow: Command;
   entry: CommandEntry;
   binding: string | undefined;
   run: (key?: string) => unknown;
@@ -425,7 +427,7 @@ const shadow = (get: AtomRead, quick: boolean = quickShortcuts(get)) => {
 const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
   const made: Invocation = {
     ...fields,
-    run: (key) => invoke(made, run, focused(readAtom), { key }),
+    run: (key) => invoke(made, run, { key }),
   };
   return made;
 };
@@ -434,6 +436,7 @@ function referencedInvocation(
   get: AtomRead,
   reference: CommandReference | null,
   binding: string | undefined,
+  declaredRow: Command,
 ): Invocation | null {
   if (!reference) return null;
   const current = referencedCommandEntry(get, reference);
@@ -445,6 +448,7 @@ function referencedInvocation(
         {
           id: reference.id,
           row: reference.row,
+          declaredRow,
           entry: current,
           binding,
           native: false,
@@ -464,7 +468,7 @@ function entryInvocation(
   recovered: Element | null = null,
 ): Invocation | null {
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(get, reference, binding);
+  if (reference) return referencedInvocation(get, reference, binding, row);
   const nativeControl = recovered ?? word(get, current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
@@ -472,6 +476,7 @@ function entryInvocation(
         {
           id: current.id,
           row,
+          declaredRow: row,
           entry: current,
           binding,
           native: Boolean(row.native),
@@ -557,13 +562,13 @@ function resolveKey(
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
 // taking it goes through the row's `keep` where it declares one (bindings.js).
-const invocationNow = (
+const matchNow = (
   get: AtomRead,
   binding: string,
   all: Stacks = stacks(get),
-): Invocation | null => {
+): Invocation | typeof INPUT_PENDING | null => {
   const { key, mods } = parsed(binding);
-  const matched = resolveKey(
+  return resolveKey(
     get,
     new window.KeyboardEvent("keydown", {
       key,
@@ -573,12 +578,27 @@ const invocationNow = (
     }),
     all,
   );
+};
+const invocationNow = (
+  get: AtomRead,
+  binding: string,
+  all: Stacks = stacks(get),
+): Invocation | null => {
+  const matched = matchNow(get, binding, all);
   return matched && matched !== INPUT_PENDING ? matched : null;
 };
 /** The step Escape would take now, or null: what a surface that names Escape's step
  * reads, as the floating panel's Close says `esc` only while Escape takes the stance
  * off. */
 export const escapeInvocation = (get: AtomRead) => invocationNow(get, "Escape");
+/** The declared row that Escape would run now, `"pending"` while an inner Escape scope
+ *  is waiting on unread input (so nothing behind it runs), or `null` when nothing takes
+ *  Escape. */
+export const escapeOutcome = (get: AtomRead): Command | "pending" | null => {
+  const matched = matchNow(get, "Escape");
+  if (matched === INPUT_PENDING) return "pending";
+  return matched?.declaredRow ?? null;
+};
 /** Whether Escape takes a step now, which the platform's close request asks in each
  * frame (close-requests.js). */
 export const escapeTakesAStep = (get: AtomRead) => Boolean(escapeInvocation(get));
@@ -592,7 +612,7 @@ export function answerCloseRequest() {
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
-  if (keep) invoke(matched, keep, focused(readAtom), { title: "keep" });
+  if (keep) invoke(matched, keep, { title: "keep" });
   else matched.run();
 }
 
@@ -719,12 +739,21 @@ export function availableCommandRoutes(
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get, quick);
+  // Physical Escape runs only the winning row in escape order (`invocationNow`),
+  // never an outer scope's live Escape behind it. Command-reference enumeration
+  // (`commands: true`) keeps every live Escape command executable by id.
+  let escapeWinner: Invocation | null | undefined;
+  const winsEscape = (row: Command) => {
+    if (escapeWinner === undefined) escapeWinner = invocationNow(get, "Escape", all);
+    return escapeWinner?.declaredRow === row;
+  };
   for (const scope of all.press) {
     for (const row of scope.rows) {
       const reachable = allBindings(get, row).length
         ? reachableBindings(get, row, scope, nearer, unclaimedEscape, commands, quick)
         : [undefined];
-      for (const binding of reachable)
+      for (const binding of reachable) {
+        if (!commands && binding === "Escape" && !winsEscape(row)) continue;
         for (const entry of commandEntries(
           get,
           row,
@@ -736,6 +765,7 @@ export function availableCommandRoutes(
           reached.set(binding, [...(reached.get(binding) ?? []), entry]);
           routes.set(row, reached);
         }
+      }
     }
     nearer.past(scope);
   }

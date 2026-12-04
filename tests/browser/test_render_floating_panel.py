@@ -2039,6 +2039,23 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.keyboard.press("/")
     expect(search).to_be_focused()
     expect(page.locator(".lf-page-search")).to_be_hidden()
+    page.evaluate("""() => {
+      window.__gaps = []; let prev = null; let prevValue = null; let n = 0;
+      const f = () => {
+        n++;
+        const all = [...document.querySelectorAll('input.lf-fp-search')];
+        const s = all.find((x) => x.checkVisibility()) ?? all[0] ?? null;
+        const rows = document.querySelectorAll('.lf-fp-view[data-lf-route=threads] [role=option]').length;
+        const held = prevValue;
+        if (held && (!s || !s.checkVisibility() || s !== prev || s.value !== held))
+          window.__gaps.push({n, held, now: s?.value ?? null, same: s === prev,
+            connected: prev.isConnected, vis: s ? s.checkVisibility() : null,
+            count: all.length, rows, active: document.activeElement?.className ?? null});
+        prev = s; prevValue = s?.value ?? null;
+        if (!window.__stopGaps) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    }""")
     page.keyboard.type("about the room")
     expect(rows).to_have_count(12)
     # Focus stays in the combobox while typing and arrowing; typing auto-highlights the
@@ -2068,6 +2085,10 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
+    page.evaluate("() => { window.__stopGaps = true; }")
+    gaps = page.evaluate("() => window.__gaps")
+    print("GAPS", gaps)
+    assert not [g for g in gaps if not g["same"] or not g["vis"]], gaps
     expect(rows).to_have_count(15)
     expect(view.locator("[aria-selected='true']")).to_have_count(0)
     # Escape from a focused match row closes Threads' search before closing Threads.

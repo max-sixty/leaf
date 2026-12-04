@@ -724,3 +724,41 @@ test("a withdrawal whose reading of the element throws is reported, and stands",
     owner.remove();
   }
 });
+
+test("a frame that painted the keys paints them again when a page row it read moves, which no element reflects", async () => {
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  const open = createStateAtom(true);
+  const remove = pageScope("thread", {
+    at: (get) => get(open.atom),
+    rows: [
+      {
+        id: "probe.followed",
+        title: "Act",
+        keys: ["F11"],
+        touch: false,
+        run: () => {},
+      },
+    ],
+  });
+  let paints = 0;
+  mountRepaint([
+    () => {
+      paints += 1;
+      paintCoreControls();
+    },
+  ]);
+  try {
+    paintKeys();
+    await frame();
+    assert.equal(reachingNow().commands.has("probe.followed"), true);
+    const before = paints;
+    open.set(false);
+    await frame();
+    await frame();
+    assert.ok(paints > before, "the row's move asked for a frame");
+  } finally {
+    mountRepaint([]);
+    remove();
+    open.dispose();
+  }
+});

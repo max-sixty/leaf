@@ -30,8 +30,9 @@
    document around where the user is, which no atom holds, and asks each row's
    predicates as they stand (bindings.js). The frame's command hints read it (readings/key-badges/command-hints.js), and
    `paintCoreControls` reflects each control whose keys moved since the last frame and
-   publishes the frame's reading (`framed`), which a view reading a command's keys
-   through `get` follows. A reflection between frames reads the frame's keys, never the
+   moves the keys a view reading a command's keys follows through `get`
+   (`keysPainted`). The frame is asked for again whenever what its reading read through
+   `get` moves (`followed`), since no element's reflection follows the page's own rows. A reflection between frames reads the frame's keys, never the
    dispatcher, which may be reading the register as it reflects. The pass runs in the fixed chrome's frame, so
    every attribute it writes goes through `keeps` and says nothing where the control
    already says it. Restated shortcut metadata is news to whatever is reading the page —
@@ -66,7 +67,8 @@ import {
 } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
-import { repaintPass } from "../repaint.js";
+import { repaint, repaintPass } from "../repaint.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Command, Scope } from "./bindings.js";
@@ -221,7 +223,32 @@ export const controlKeys = (control: Element): string[][] =>
 let painted = new Map<Element, string>();
 projectControlShortcuts((control) => painted.get(control) ?? "");
 
+// What the frame paints asks for the frame that paints it again whenever what it read
+// through `get` moves, since no other reading follows the page's rows as a whole: a row
+// of the page's own, as Escape's let-go, flips as the page selection or a preview does,
+// and no element's reflection reads it. The reading is followed from the first frame
+// that paints the keys.
+const sameKeys = <K>(a: Map<K, string[]>, b: Map<K, string[]>) =>
+  a.size === b.size &&
+  [...a].every(([key, keys]) => {
+    const other = b.get(key);
+    return (
+      other?.length === keys.length && keys.every((each, at) => each === other[at])
+    );
+  });
+const followed = Atom.make((get) => readReaching(get)).pipe(
+  Atom.withEquality(
+    (a: Reaching, b: Reaching) =>
+      sameKeys(a.controls, b.controls) && sameKeys(a.commands, b.commands),
+  ),
+);
+let following = false;
+
 export function paintCoreControls() {
+  if (!following) {
+    following = true;
+    documentRuntime.registry.subscribe(followed, () => repaint());
+  }
   const reading = reachingNow();
   const was = painted;
   painted = new Map(

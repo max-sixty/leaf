@@ -136,6 +136,7 @@ import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
 import { mirrored, type AtomRead } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
+import { reportPageError } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
@@ -230,8 +231,9 @@ export function createThreadDestinations({
   preview?: ThreadPreview | null;
 }) {
   // The primary reader's open under way, one at a time, and the thread it opens, which
-  // goes nowhere else until the user has landed in it (`returnToPage`).
-  let activeOpen: { abort: AbortController; key: string } | null = null;
+  // goes nowhere else until the user has landed in it (`returnToPage`); `held` says a
+  // return waited for the open, which the open's end asks again.
+  let activeOpen: { abort: AbortController; key: string; held: boolean } | null = null;
   let returning = false;
   let returnAgain = false;
   // The keys of the threads the primary was handed as the last resort (`request.last`),
@@ -418,10 +420,14 @@ export function createThreadDestinations({
     ) {
       activeOpen?.abort.abort();
       const abort = new AbortController();
-      const open = { abort, key: thread.key };
+      const open = { abort, key: thread.key, held: false };
       activeOpen = open;
       const ended = () => {
         if (activeOpen === open) activeOpen = null;
+        if (open.held)
+          void returnToPage().catch((error) =>
+            reportPageError(error, "Returning a thread to the page failed"),
+          );
       };
       const cancelled = aborted(abort.signal);
       const whileCurrent = <T>(work: T | PromiseLike<T>) =>
@@ -444,7 +450,13 @@ export function createThreadDestinations({
       const holds = selected.reader
         .destination(thread.key, { part: "thread" })
         ?.checkVisibility();
-      const result = selected.open(thread.key, request);
+      let result: ReturnType<OpenPrimary>;
+      try {
+        result = selected.open(thread.key, request);
+      } catch (error) {
+        ended();
+        throw error;
+      }
       // Decline is synchronous, leaving `lastResort` and any standing primary view
       // unchanged, so the page's drawing opens in the gesture's own task (`onPage`),
       // and a fallback to `last` transitions directly.
@@ -745,8 +757,11 @@ export function createThreadDestinations({
         for (const key of [...lastResort]) {
           const thread = threadNamed(key);
           // A thread the primary is still opening goes back once the user has landed
-          // in it, at a pass after that.
-          if (activeOpen?.key === key) continue;
+          // in it, as the open ends.
+          if (activeOpen?.key === key) {
+            activeOpen.held = true;
+            continue;
+          }
           // A view the user has put away holds nothing to give back.
           const drawing = selected.reader.destination(key, { part: "thread" });
           if (!thread || !drawing?.checkVisibility()) {

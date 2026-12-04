@@ -646,10 +646,16 @@ test("a declining returnToPage does not abort an in-flight primary route", async
 });
 
 // A primary that takes a thread as the last resort, its view shown once `opening`
-// resolves, or at once where there is none, and drawn once `updating` resolves; and a
-// page that draws the thread once `pageDraws()` says so. The returned `pageRequests` are
-// the primary's notices that the page took a thread.
-function lastResortRouter({ opening = null, updating = Promise.resolve(), pageDraws }) {
+// resolves, or at once where there is none, and drawn once `updating` resolves, which
+// throws as it is asked while `throwing()` says so; and a page that draws the thread
+// once `pageDraws()` says so. The returned `pageRequests` are the primary's notices
+// that the page took a thread.
+function lastResortRouter({
+  opening = null,
+  updating = Promise.resolve(),
+  throwing = () => false,
+  pageDraws,
+}) {
   const workspace = document.createElement("section");
   const view = document.createElement("div");
   const card = document.createElement("article");
@@ -663,6 +669,7 @@ function lastResortRouter({ opening = null, updating = Promise.resolve(), pageDr
     open: (_key, request) => {
       if (request.page) pageRequests.push(request);
       if (!request.last) return false;
+      if (throwing()) throw new Error("the reader failed");
       if (!opening) {
         shown = true;
         return undefined;
@@ -728,7 +735,7 @@ test("a thread pass during the primary's last-resort open leaves the thread to r
 
 // A pass while the primary is still opening a thread it shows at once, as the floating
 // panel does, leaves the thread there though the page could draw it now: the user lands
-// where they asked to go, and a pass after that gives the thread back to the page.
+// where they asked to go, and the open's end then gives the thread back to the page.
 test("a thread pass during the primary's last-resort open waits for the user to land", async () => {
   const { readThreads } = await import("/runtime/records/thread/state.js");
   const thread = readThreads().threads[0];
@@ -747,6 +754,34 @@ test("a thread pass during the primary's last-resort open waits for the user to 
     assert.deepEqual(pageRequests, []);
     updating.resolve();
     assert.equal(await opened, view);
+    await afterTask();
+    assert.deepEqual(
+      pageRequests.map(({ page }) => page),
+      [true],
+    );
+  } finally {
+    end();
+  }
+});
+
+// A primary that throws as it is asked to open a thread it already holds as the last
+// resort leaves no open under way, so the next pass gives the thread back.
+test("a primary that throws as it opens a thread leaves it to return to the page", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  assert.equal(thread.resolved, null);
+  let throwing = false;
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    throwing: () => throwing,
+    pageDraws: () => pageDraws,
+  });
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    throwing = true;
+    await assert.rejects(router.openPageThread(thread.id, { focus: false }));
+    throwing = false;
+    pageDraws = true;
     await router.returnToPage();
     assert.deepEqual(
       pageRequests.map(({ page }) => page),

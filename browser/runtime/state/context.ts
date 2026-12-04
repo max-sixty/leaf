@@ -148,6 +148,7 @@ const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
 const phasePart = selectPart((root) => root.phase);
+const documentPart = selectPart((root) => root.document);
 
 export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
@@ -164,6 +165,7 @@ export const runtimeAtoms = Object.freeze({
   undo: undoPart.atom,
   unresolved: unresolvedPart.atom,
   phase: phasePart.atom,
+  document: documentPart.atom,
 });
 
 const part = {

@@ -210,6 +210,66 @@ test("a presentation refresh started for one preview does not refresh a replacem
   assert.equal(b.reads(), 1);
 });
 
+// A task that publishes and then presents the document asks one pass of the page. The
+// standing preview reads its target again once, after that pass has painted, not once
+// against the page as it stood and again after.
+test("a standing preview reads again once for a publication and the presentation its task asks", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = makeTarget(t, "PresOnce", makeBox(20, 160));
+  t.after(resetPreviewState);
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+
+  a.target.dispatchEvent(pointerEvent("pointerover", { x: 30, y: 170 }));
+  t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  assert.equal(a.reads(), 1);
+
+  applicationState.release(new Set());
+  void presentDocument();
+  // A frame the page draws before the pass has painted reads what the preview asked for
+  // by then.
+  for (let hop = 0; hop < 5; hop++) await Promise.resolve();
+  await flushFrames();
+  await whenDocumentPresented();
+  for (let turn = 0; turn < 2; turn++) {
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+    await flushFrames();
+  }
+  assert.equal(a.reads(), 2);
+});
+
+// A renderer that draws a region of its own, as a page root would, resolves its claim
+// after its own commit. A publication that claims nothing presents the page as it seals,
+// and the renderer claims its region in the same task; the standing preview reads its
+// target again once that commit is on the page, and not before.
+test("a standing preview reads again only once a renderer's own region has committed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const a = makeTarget(t, "RootOnce", makeBox(300, 300));
+  t.after(resetPreviewState);
+  const { applicationPresented, attachApplicationPresentation } =
+    await import("/runtime/state/semantic-state.js");
+  a.target.dispatchEvent(pointerEvent("pointerover", { x: 310, y: 310 }));
+  t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
+  assert.equal(a.reads(), 1);
+
+  applicationState.setHostAvailable(!applicationState.read().hostAvailable);
+  assert.equal(applicationPresented(), true, "the publication claimed nothing");
+  const root = attachApplicationPresentation("page:root");
+  t.after(() => root.disconnect());
+  const commit = root.present();
+  for (let turn = 0; turn < 2; turn++) {
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+    await flushFrames();
+  }
+  assert.equal(a.reads(), 1, "the root has not committed");
+  commit.resolve();
+  await commit.ready;
+  for (let turn = 0; turn < 2; turn++) {
+    await new Promise((resolve) => globalThis.setImmediate(resolve));
+    await flushFrames();
+  }
+  assert.equal(a.reads(), 2);
+});
+
 test("touch hold cancels touchend only after arming and reading a preview", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const a = makeTarget(t, "TouchTarget", makeBox(40, 280));

@@ -178,7 +178,6 @@ export interface PanelKeyboardControllerOptions {
   getQuery: (get: AtomRead) => string;
   clearQuery: () => void;
   threadsSearching: (get: AtomRead) => boolean;
-  clearMenuSearch: () => void;
   getQueueTab: (get: AtomRead) => "you" | "agent";
   open: (route: PanelRoute) => unknown;
   openOnList: (tab: "you" | "agent") => void;
@@ -203,7 +202,6 @@ export function createPanelKeyboardController({
   getQuery,
   clearQuery,
   threadsSearching,
-  clearMenuSearch,
   getQueueTab,
   open,
   openOnList,
@@ -233,19 +231,18 @@ export function createPanelKeyboardController({
   // (`panel.floating.leave`); with nothing open, the page's own foot of the ladder takes
   // the user from the panel back onto the page.
   pageRung("floating panel", (get) => {
+    const trail = getTrail(get);
+    const top = trail.at(-1);
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    if (focused(get)?.matches(".lf-fp-search"))
+    if (
+      focused(get)?.matches(".lf-fp-search") ||
+      (top?.view === "threads" && threadsSearching(get)) ||
+      (top?.view === "menu" && getQuery(get))
+    )
       return getQuery(get)
-        ? {
-            root: host,
-            title: "clear search",
-            out: () => {
-              clearQuery();
-              refit();
-            },
-          }
+        ? { root: host, title: "clear search", out: clearQuery }
         : menuSearching(get)
           ? {
               root: host,
@@ -260,13 +257,7 @@ export function createPanelKeyboardController({
               title: "close search",
               out: closeThreadSearch,
             };
-    const trail = getTrail(get);
-    const top = trail.at(-1);
     if (!top) return null;
-    if (top.view === "threads" && threadsSearching(get))
-      return { root: host, title: "close search", out: closeThreadSearch };
-    if (top.view === "menu" && getQuery(get).trim())
-      return { root: host, title: "clear search", out: clearMenuSearch };
     if (trail.at(-2)?.view === "menu")
       return { root: host, title: "back to menu", out: back };
     if (top.view === "menu")

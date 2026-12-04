@@ -1315,7 +1315,7 @@ AVAILABLE_COMMANDS = """async () => {
     const reached = {};
     for (const [row, keys] of availableCommandRoutes(readAtom))
       reached[row.id] = [...new Set([...(reached[row.id] ?? []),
-        ...[...keys].filter((key) => typeof key === 'string')])].sort();
+        ...[...keys.keys()].filter((key) => typeof key === 'string')])].sort();
     return reached;
   };
   return window.__lfAvailableCommands();

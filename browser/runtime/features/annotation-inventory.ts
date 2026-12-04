@@ -530,7 +530,7 @@ export function createAnnotationInventory({
   // A resolved thread leaves the margin, unless a reply is being written in it: saved
   // words and an editing session are distinct, and only an active session keeps it.
   const threadHasDiscussion = (thread: ThreadRecord) =>
-    !thread.resolved || replyIsEditing(threadKey(thread));
+    !thread.resolved || replyIsEditing(mirrored, threadKey(thread));
 
   // A command's subject does not depend on whether an overlay or exact widget seat
   // has realized its discussion. Attachment place and pointed row share the same

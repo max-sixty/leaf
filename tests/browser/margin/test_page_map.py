@@ -752,8 +752,41 @@ def test_the_page_map_search_filters_in_place_and_walks_its_rows(
     expect(rows.nth(2)).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(rows.nth(1)).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(rows.nth(0)).to_be_focused()
+    # ArrowUp past the first row and `/` from any row return to the search input.
+    page.keyboard.press("ArrowUp")
+    expect(search).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    expect(rows.nth(1)).to_be_focused()
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    # Inside the search input, `/` types literally, and Escape clears a live query
+    # before a second Escape closes the dialog.
+    page.keyboard.type("/")
+    expect(search).to_have_value("/")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    search.fill("Map note 12")
+    rendered(page)
+    page.keyboard.press("ArrowDown")
+    expect(dialog.locator("button.lf-page-map-action:visible").first).to_be_focused()
+    # First Escape clears the live query; an immediate second Escape closes the dialog
+    # without waiting for a repaint frame to retire Leaf's CloseWatcher.
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    expect(search).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
     assert page.evaluate("() => document.scrollingElement.scrollTop") == before
 
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    expect(search).to_be_focused()
     search.fill("Map note 12")
     search.focus()
     page.keyboard.press("Enter")
@@ -1135,6 +1168,14 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
     marker = page.locator(f'[data-lf-margin-for="{left}"] > .lf-margin-marker')
     expect(marker).not_to_be_focused()
     assert not re.search(place, marker.get_attribute("aria-label")), left
+    # So does focus moving from the entry straight to another control.
+    marker.focus()
+    expect(marker).to_have_attribute("aria-label", re.compile(place))
+    page.keyboard.press("Tab")
+    expect(marker).not_to_be_focused()
+    expect(page.locator(":focus")).not_to_have_count(0)
+    expect(marker).not_to_have_attribute("aria-label", re.compile(place))
+    page.locator("main h1").click()
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     expect(page.locator(".lf-page-map-group h3", has_text=subject)).to_have_count(1)

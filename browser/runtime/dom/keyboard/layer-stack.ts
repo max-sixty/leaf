@@ -42,10 +42,13 @@
    stack: the dispatcher tiers no scope over it, its opening changes nothing a modal
    admits and expands no control its `source` names, and its closing hands nobody back.
 
-   Every read prunes first, and an entry whose surface no longer stands is removed
-   wherever it sits, so a dialog closed by script beneath another layer cannot linger as
-   a false floor. Modal entry dismisses auto and hint popovers through the platform
-   contract; a later opening joins as a new layer rather than preserving a hidden entry.
+   A read lists the entries whose surface stands now, as the browser has them, wherever
+   they sit, so a dialog closed by script beneath another layer cannot linger as a false
+   floor, and changes nothing. The stack lets go of a closed layer as the browser's
+   `toggle` or `close` says it closed, a task after the close, and of a layer taken out of
+   the document, which the browser closes with no event, at the change that took it
+   out. Modal entry
+   dismisses auto and hint popovers through the platform contract; a later opening joins as a new layer rather than preserving a hidden entry.
    The platform spares the popovers a modal dialog stands in, reading that nesting from
    the tree where a popover's comes from its `source`. So a modal opened from a control
    in a popover joins it for that opening (`showNativeLayer`'s `source`): runtime
@@ -82,7 +85,12 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -111,7 +119,6 @@ export function carryChromeStyles(layer: Element) {
 
 type NativeLayer = {
   root: HTMLElement;
-  opening: boolean;
   readonly kind: ReturnType<typeof nativeLayerKind>;
   active: () => boolean;
   fromNowhere: boolean;
@@ -125,12 +132,11 @@ type ModalHome = {
 };
 let entries: NativeLayer[] = [];
 // Moves once a layer has opened or closed, so a reading of the layers through `get`
-// (`nativeLayers`, `nativeModes`) reads them again then, and reads the layer as it now
-// stands: at once where Leaf opens or closes the layer (`showModal`, `showPopover`,
-// `closeNativeLayer`), and otherwise as the task ends whose `beforetoggle` announced the
-// change before it happened.
-const layersMoved = createStateAtom(0);
-const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
+// (`nativeLayers`, `nativeModes`) reads them again then: at once where Leaf opens or
+// closes the layer (`showModal`, `showPopover`, `closeNativeLayer`), and otherwise at the
+// `toggle` or `close` the browser fires a task after the change.
+const layersMoved = invalidation();
+const moveLayers = () => invalidate(layersMoved);
 const watchedRoots = new WeakSet();
 const nativeDialogShowModal = HTMLDialogElement.prototype.showModal;
 const nativePopoverShow = HTMLElement.prototype.showPopover;
@@ -146,6 +152,31 @@ function keepExpanded(control: Element | null | undefined, open: boolean) {
 
 function prune() {
   entries = entries.filter((entry) => entry.active());
+  if (!entries.length) unwatchRemoval();
+}
+// A layer that left the document, let go of as it leaves: while the stack holds a layer,
+// it watches the tree each layer stands in, as a web component's own shadow root, which
+// no other watch of Leaf's reaches, and the document, which a shadow tree leaves with
+// its host. One still opening stands in the document, not yet open, and stays.
+const removalWatches = new Map<Node, MutationObserver>();
+function watchRemoval(layer: Element) {
+  for (const root of new Set([layer.getRootNode(), document])) {
+    if (removalWatches.has(root)) continue;
+    const watch = new MutationObserver(leftDocument);
+    watch.observe(root, { childList: true, subtree: true });
+    removalWatches.set(root, watch);
+  }
+}
+function unwatchRemoval() {
+  for (const watch of removalWatches.values()) watch.disconnect();
+  removalWatches.clear();
+}
+function leftDocument() {
+  const standing = entries.filter((entry) => entry.root.isConnected);
+  if (standing.length === entries.length) return;
+  entries = standing;
+  if (!entries.length) unwatchRemoval();
+  moveLayers();
 }
 
 // An open entry is left alone wherever it sits, and not merely where it is already on
@@ -160,27 +191,22 @@ function pushNativeLayer(node: HTMLElement, source: Element | null = null) {
   if (existing?.active()) return existing;
   prune();
   const holding = focused(readAtom);
-  // `beforetoggle` announces a declarative opening before :popover-open applies.
-  // A synchronous layer read in that interval must not prune its new entry; the
-  // native transition has completed by the next microtask.
+  // `beforetoggle` announces a declarative opening before :popover-open applies: the
+  // entry stands from then on and is listed once the browser has the layer open, so a
+  // press reads it as the browser has it, and a reading through `get` reads it again at
+  // the `toggle` that follows.
   const entry = {
     root: node,
-    opening: !isNativeLayer(node),
     get kind() {
       return nativeLayerKind(node);
     },
-    active() {
-      return this.opening || isNativeLayer(node);
-    },
+    active: () => isNativeLayer(node),
     fromNowhere: !holding || holding === document.body,
     opener: holding && holding !== document.body ? holding : null,
     source,
   };
-  if (entry.opening)
-    queueMicrotask(() => {
-      entry.opening = false;
-    });
   entries.push(entry);
+  watchRemoval(node);
   return entry;
 }
 
@@ -197,7 +223,6 @@ function pushNativeLayer(node: HTMLElement, source: Element | null = null) {
 function closing(event: ToggleEvent) {
   if (event.newState !== "closed") return;
   const entry = entries.find((candidate) => candidate.root === event.target);
-  if (entry) entry.opening = false;
   queueMicrotask(moveLayers);
   keepExpanded(entry?.source, false);
   if (entry?.kind === "popover")
@@ -219,10 +244,7 @@ HTMLDialogElement.prototype.showModal = function () {
   try {
     return nativeDialogShowModal.call(this);
   } finally {
-    if (entry) {
-      entry.opening = false;
-      moveLayers();
-    }
+    if (entry) moveLayers();
   }
 };
 
@@ -236,10 +258,7 @@ HTMLElement.prototype.showPopover = function (options) {
     if (entry && options?.source) entry.source = options.source;
   } finally {
     scripted = was;
-    if (entry) {
-      entry.opening = false;
-      moveLayers();
-    }
+    if (entry) moveLayers();
   }
 };
 
@@ -390,9 +409,15 @@ const changed = (event: ToggleEvent) => {
     isHint(event.target)
   )
     return;
+  prune();
   moveLayers();
   for (const listener of changeListeners) listener(event);
 };
+// A dialog's `close`, which an engine that fires no `toggle` for a dialog still fires.
+function closed() {
+  prune();
+  moveLayers();
+}
 
 export function watchLayers(root: {
   addEventListener(
@@ -427,22 +452,19 @@ export function watchLayers(root: {
       keepExpanded(source, true);
     }
     pushNativeLayer(event.target, source);
-    queueMicrotask(moveLayers);
   };
   root.addEventListener("beforetoggle", opened, true);
   root.addEventListener("beforetoggle", closing, true);
   root.addEventListener("toggle", opened, true);
   root.addEventListener("toggle", changed, true);
-  // An engine that fires no toggle for a dialog still fires its `close`.
-  root.addEventListener("close", moveLayers, true);
+  root.addEventListener("close", closed, true);
 }
 
 watchLayers(document);
 
 // The layers the browser is holding, bottom to top.
 export function nativeLayers(get: AtomRead = readAtom) {
-  get(layersMoved.atom);
-  prune();
+  get(layersMoved);
   return entries.filter((entry) => entry.active());
 }
 

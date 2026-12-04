@@ -2818,8 +2818,9 @@ gallery/
                   and the workspace each take the room beside the list, which stays put.
                 </li>
                 <li>
-                  Narrow the window to a phone's width: the title scrolls away and the
-                  list becomes a row that sticks over the part.
+                  Narrow the window below <code>44rem</code>: the title scrolls away and
+                  the list collapses to a sticky bar with steppers and a drawer over the
+                  part.
                 </li>
               </ul>
               <lf-sample id="bg-parts-sample" label="page of parts" window>
@@ -3293,7 +3294,7 @@ gallery/
                     grid-row: span 2;
                   }
 
-                  @media (width < 720px) {
+                  @container (width < 44rem) {
                     #bg-layout-regions {
                       grid-template-columns: minmax(0, 1fr);
                     }

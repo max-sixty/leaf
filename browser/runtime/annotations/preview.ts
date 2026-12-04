@@ -270,7 +270,10 @@ import { userCaret } from "../dom/native-selection.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { notice } from "../transport/notifications.js";
 import { offlineInteractive } from "../state/context.js";
-import { watchPresentation, whenDocumentPresented } from "../state/semantic-state.js";
+import {
+  watchPresentation,
+  whenApplicationPresented,
+} from "../state/semantic-state.js";
 import { plainPress } from "../lib/keys.js";
 import { isElement, isNativeLayer, renderedUnder, under } from "../lib/shadow-tree.js";
 import { PREVIEW, PREVIEW_ENDED } from "../lib/widget-events.js";
@@ -313,7 +316,6 @@ type Shown = {
   stop: () => void;
   placed: Placed | null;
   decide: PendingDecide | null;
-  refreshing: boolean;
   surface: SurfaceAttachment | null;
   described: {
     el: Element;
@@ -688,7 +690,6 @@ function show(
     stop: () => {},
     placed: keptPlaced,
     decide: null,
-    refreshing: false,
     surface: sameSurface && standing ? standing.surface : null,
     described: null,
   };
@@ -1369,18 +1370,18 @@ export function mountPreviews(chrome: HTMLElement) {
   seated = chrome;
   // The face stands for the page's life, drawn empty until a preview shows.
   mountFace({ reading: null, fit: held });
-  // Once for each new presentation, a revision's included, after it has painted, and
-  // never for a pointer's move.
+  // Once for each pass that presents the page, a revision's included, after every region
+  // it claimed has painted, and never for a pointer's move. A pass the same task opens
+  // after it is waited for too, and only the latest wait reads, so a publication and the
+  // presentation its task asks read once.
+  let asked = 0;
   const presented = () => {
     const record = shown;
-    if (!record || record.refreshing) return;
-    record.refreshing = true;
-    void whenDocumentPresented()
-      .catch(() => {})
-      .then(() => {
-        record.refreshing = false;
-        if (shown === record) decide(true);
-      });
+    if (!record) return;
+    const ask = ++asked;
+    void whenApplicationPresented().then(() => {
+      if (ask === asked && shown === record) decide(true);
+    });
   };
   watchPresentation(presented);
   window.addEventListener("resize", () => decide(true), { passive: true });

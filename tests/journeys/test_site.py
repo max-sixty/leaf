@@ -691,7 +691,7 @@ def test_every_published_page_keeps_its_canonical_page_record(site):
         # (`runtime_selection`).
         for sub in ("media", "revisions"):
             assert list((page_dir / sub).iterdir()), f"{source.name}: {sub}/ is empty"
-        assert declared(page_dir)["state"] == "idle"
+        assert declared(page_dir)["state"] == "closed"
         assert not stored_file(page_dir / "service.json").exists()
         assert not stored_file(page_dir / "preview.json").exists()
         assert not (page_dir / "versions").exists()

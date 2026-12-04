@@ -2,6 +2,7 @@
    `.config/eslint-css-rules.mjs`. */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -9,7 +10,6 @@ import { fileURLToPath } from "node:url";
 import {
   coinedClasses,
   cssRules,
-  LAYOUT_CLASSES,
   leaksPackageTag,
 } from "../../.config/eslint-css-rules.mjs";
 import { cssRuleReports } from "./lint-rule.mjs";
@@ -328,17 +328,6 @@ test("has-typed-subject, no-has-focus, and has-sibling-rare-subject guard Chromi
   );
 });
 
-// A flow's exceptions name the Layouts one by one (layouts.css), so a new Layout joins
-// each list, or a section carrying it would hand its room on as a flow.
-test("each flow's exceptions name every Layout class", () => {
-  const text = fs.readFileSync(file("browser/layouts.css"), "utf8");
-  const lists = [...text.matchAll(/:not\(([^()]*\[data-lf-space\][^()]*)\)/g)];
-  assert.ok(lists.length > 0);
-  for (const [, list] of lists) {
-    assert.deepEqual(new Set(list.match(/layout-[a-z-]+/g)), LAYOUT_CLASSES);
-  }
-});
-
 test("selector-subject-key refuses unkeyed list subjects and unanchored general siblings", () => {
   assert.deepEqual(
     reports("selector-subject-key", ".list > .lead ~ span { color: inherit; }"),
@@ -411,18 +400,82 @@ test("kernel-no-package-tag, kernel-no-coined-class, and layout-style-isolation 
   );
 });
 
-test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", () => {
+test("responsive-query enforces rem/em units, range syntax, and container queries in widgets/Layouts", () => {
+  const good = `
+    @media screen and (height >= 30rem) { .a { color: inherit; } }
+    @media screen and (width <= 40rem) { .a { color: inherit; } }
+    @media (hover: hover) and (pointer: fine) { .a { color: inherit; } }
+    @container lf-shell (width >= 44rem) { .a { color: inherit; } }
+    @container (width >= calc(9.5em + 1rem + 20em)) { .a { color: inherit; } }
+    @container (30rem <= inline-size <= 60rem) { .a { color: inherit; } }
+    @container style(--lf-full-height: 1) { .a { color: inherit; } }
+  `;
+  assert.deepEqual(reports("responsive-query", good, { filename: kernelSheet }), []);
+
+  const badUnitsAndPrefix = `
+    @media screen and (max-width: 640px) { .a { color: inherit; } }
+    @media screen and (width <= 640px) { .a { color: inherit; } }
+    @container (min-width: 43.5rem) { .a { color: inherit; } }
+    @container (width >= calc(9.5em + 16px + 20em)) { .a { color: inherit; } }
+    @media screen and (height >= 480px) { .a { color: inherit; } }
+    @container (width <= 50vw) { .a { color: inherit; } }
+  `;
+  // max-width: 640px reports both legacy prefix and px unit (2); the other 5 report 1 each.
+  assert.equal(
+    reports("responsive-query", badUnitsAndPrefix, { filename: kernelSheet }).length,
+    7,
+  );
+
+  // With disallowMediaWidth: viewport height and device features stay allowed,
+  // while viewport width / inline-size @media queries are refused.
+  const widgetGood = `
+    @media screen and (height >= 30rem) { .a { color: inherit; } }
+    @media (hover: hover) and (pointer: fine) and (height >= 30rem) { .a { color: inherit; } }
+    @container (width <= 36rem) { .a { color: inherit; } }
+  `;
+  assert.deepEqual(
+    reports("responsive-query", widgetGood, {
+      options: [{ disallowMediaWidth: true }],
+    }),
+    [],
+  );
+
+  const widgetBad = `
+    @media (width <= 36rem) { .a { color: inherit; } }
+    @media screen and (inline-size >= 45rem) { .a { color: inherit; } }
+    @media (30rem <= width <= 60rem) { .a { color: inherit; } }
+  `;
+  assert.equal(
+    reports("responsive-query", widgetBad, {
+      options: [{ disallowMediaWidth: true }],
+    }).length,
+    3,
+  );
+});
+
+test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and responsive-query", () => {
   const repoRoot = file("");
-  const htmlFiles = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".html")) htmlFiles.push(full);
-    }
-  };
-  walk(path.join(repoRoot, "docs"));
-  walk(path.join(repoRoot, "examples"));
+  // The authored pages are the ones git doesn't ignore: `leaf-dev` builds pages such as
+  // `examples/corpus.html` beside them, which aren't authored.
+  const htmlFiles = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      "docs",
+      "examples",
+    ],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(
+      (name) => name.endsWith(".html") && fs.existsSync(path.join(repoRoot, name)),
+    )
+    .map((name) => path.join(repoRoot, name));
   const findings = [];
   let checked = 0;
   for (const htmlFile of htmlFiles.sort()) {
@@ -433,10 +486,11 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", (
     if (styles.length === 0) continue;
     checked++;
     const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");
-    for (const msg of reports("no-rounded-side-edge", styles.join("\n"), {
-      filename: `${htmlFile}.css`,
-    })) {
-      findings.push(`${rel}: ${msg}`);
+    const cssText = styles.join("\n");
+    for (const rule of ["no-rounded-side-edge", "responsive-query"]) {
+      for (const msg of reports(rule, cssText, { filename: `${htmlFile}.css` })) {
+        findings.push(`${rel} (${rule}): ${msg}`);
+      }
     }
   }
   assert.ok(checked > 0, "expected authored HTML pages with inline <style> blocks");

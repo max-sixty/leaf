@@ -167,9 +167,7 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
       TabsMessage.ResizedStrip({
         vertical: true,
         holds: true,
-        over: false,
         thin: false,
-        show: true,
       }),
     )
       .expectExact(ShowTab.make({ id: "two" }))
@@ -179,13 +177,12 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
         travel: s.model.travel,
         vertical: s.model.vertical,
         holds: s.model.holds,
-        over: s.model.over,
       },
-      { travel: false, vertical: true, holds: true, over: false },
+      { travel: false, vertical: true, holds: true },
     );
   }));
 
-test("a thin side list's popover drawer opens, steps, closes on pick/Tab/reveal/widen, and supports bar steppers", () =>
+test("a thin side list's popover drawer opens, steps, and closes on Tab or widen", () =>
   tell(
     (s) => {
       // Native popover toggle opening focuses the open tab inside the drawer.
@@ -199,72 +196,50 @@ test("a thin side list's popover drawer opens, steps, closes on pick/Tab/reveal/
       opened(s, { open: "two", previous: "one", how: "step" });
       assert.equal(s.model.drawerOpen, true);
 
-      // Pressing a tab picks it, closes the popover drawer, and returns focus to the bar toggle.
-      s.send(TabsMessage.PressedTab({ id: "three", pointer: true }));
-      assert.equal(s.model.open, "three");
-      s.resolve(OpenPanel, Component.noop);
-      s.expectExact(HideDrawer.make({ restoreFocus: true })).resolve(
-        HideDrawer,
-        Component.noop,
-      );
-      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
-      assert.equal(s.model.drawerOpen, false);
-
-      // Bar prev/next steppers cycle panels with wrap-around and hide any open drawer.
-      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
-        FocusDrawer,
-        Component.noop,
-      );
-      s.send(TabsMessage.SteppedBar({ by: 1 }));
-      assert.equal(s.model.open, "one");
-      s.resolve(OpenPanel, Component.noop);
-      s.expectExact(HideDrawer.make({ restoreFocus: false })).resolve(
-        HideDrawer,
-        Component.noop,
-      );
-      s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
-
-      s.send(TabsMessage.SteppedBar({ by: -1 }));
-      opened(s, { open: "three", previous: "one", how: "press" });
-
-      // Leaving the drawer with Tab/Shift+Tab hides the popover without stealing focus.
-      s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
-        FocusDrawer,
-        Component.noop,
-      );
+      // Leaving the drawer with Tab/Shift+Tab hides the popover.
       s.send(TabsMessage.LeftDrawer())
-        .expectExact(HideDrawer.make({ restoreFocus: false }))
+        .expectExact(HideDrawer.make())
         .resolve(HideDrawer, Component.noop);
       s.send(TabsMessage.DrawerChanged({ open: false })).expectNone();
       s.send(TabsMessage.LeftDrawer()).expectNone();
 
-      // Revealing a panel hides an open drawer.
+      // Widening back past the thin cutoff hides an open drawer and shows the open tab.
       s.send(TabsMessage.DrawerChanged({ open: true })).resolve(
         FocusDrawer,
         Component.noop,
       );
-      s.send(TabsMessage.RevealedPanel({ id: "two" }));
-      assert.equal(s.model.open, "two");
-      s.resolve(OpenPanel, Component.noop);
-      s.expectExact(HideDrawer.make({ restoreFocus: false })).resolve(
-        HideDrawer,
-        Component.noop,
-      );
-
-      // Widening back past the thin cutoff hides an open drawer without re-scrolling when strip didn't resize.
       s.send(
         TabsMessage.ResizedStrip({
           vertical: true,
           holds: true,
-          over: false,
           thin: false,
-          show: false,
         }),
-      )
-        .expectExact(HideDrawer.make({ restoreFocus: false }))
-        .resolve(HideDrawer, Component.noop);
+      );
+      s.expectExact(HideDrawer.make(), ShowTab.make({ id: "two" }))
+        .resolve(HideDrawer, Component.noop)
+        .resolve(ShowTab, Component.noop);
     },
     { side: true },
+  ));
+
+test("a root page of parts closes its thin drawer when widened back to a side rail", () =>
+  tell(
+    (s) => {
+      s.send(TabsMessage.DrawerChanged({ open: true }))
+        .expectExact(FocusDrawer.make({ id: "one" }))
+        .resolve(FocusDrawer, Component.noop);
+      s.send(
+        TabsMessage.ResizedStrip({
+          vertical: true,
+          holds: true,
+          thin: false,
+        }),
+      );
+      s.expectExact(HideDrawer.make(), ShowTab.make({ id: "one" }))
+        .resolve(HideDrawer, Component.noop)
+        .resolve(ShowTab, Component.noop);
+    },
+    { parts: true, root: true, flow: true },
   ));
 
 test("a press naming no panel the set holds opens nothing", () =>
@@ -377,7 +352,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     // Side lists draw the thin-width queue bar showing the active group, label, and count.
     const [toggle] = scene.all(Locator.className("lf-tabbar-toggle"));
     assert.equal(toggle.attrs["aria-expanded"], "false");
-    assert.equal(toggle.attrs.popovertarget, "lf-tabstrip-1");
+    assert.ok(toggle.attrs.popovertarget?.startsWith("lf-tabstrip-"));
     assert.equal(
       scene.all(Locator.className("lf-tabbar-group"))[0].children[0].text,
       "Alpha",

@@ -88,6 +88,7 @@ import {
   createStateAtom,
   mirrored,
   readAtom,
+  type StateAtom,
 } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
@@ -168,7 +169,7 @@ import { anchorLabel, draftLine, draftWords } from "../../records/thread/message
 import { landInThread } from "../../records/thread/landing.js";
 import { seatHold } from "../../records/thread/surfaces.js";
 import { reactionEmoji } from "../../state/registry.js";
-import { alike, composerCtx, draftsAtom } from "../../records/drafts.js";
+import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -239,6 +240,11 @@ type ResponseOptions = Pick<
   responseHome: HTMLElement;
   revealResponseHome?: (() => unknown) | null;
   createPlacement?: typeof createFloatingResponsePlacement | null | undefined;
+  // What the comment box's bar answers, a state atom since its rows' availability reads
+  // it (dom/keyboard/scopes.js), and so do the page's threads, which outline a target
+  // the bar stands on and seat an open box in a widget (`fabAnchorAt`). The bar stood
+  // again on the same target compares by content (`alike`), so it changes nothing.
+  fabAnchor: StateAtom<Anchor | null>;
 };
 
 export function createResponseSurface({
@@ -266,16 +272,12 @@ export function createResponseSurface({
   createComment,
   drawingEdits,
   createPlacement = null,
+  fabAnchor,
 }: ResponseOptions) {
   const hasOtherResponses = (anchor: Anchor | null) =>
     reactionEmoji().length > 0 || Boolean(anchor?.quote && !designModeActive());
 
   // ---------- selection → comment ----------
-  // What the comment box's bar answers, a state atom since its rows' availability reads
-  // it (dom/keyboard/scopes.js), and so do the page's threads, which outline a target
-  // the bar stands on and seat an open box in a widget (`fabAnchorAt`). The bar stood
-  // again on the same target compares by content (`alike`), so it changes nothing.
-  const fabAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
   // The target `c` would open the box beside, while the box rests there (`restFab`),
   // and the face it shows there, mounted the first time it rests.
   let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
@@ -795,7 +797,7 @@ export function createResponseSurface({
   // quote. It reads none of the context a capture reads around them, so a repaint
   // asking where `c` goes, and each surface asking whether `c` is live, capture nothing.
   const hasPageSelectionTarget = (get: AtomRead = readAtom) => {
-    if (!selectsPageWords(get)) return false;
+    get(selectionAtom);
     const selection = pageSelection();
     return selection !== null && rangeHoldsWords(pageRange(selection));
   };
@@ -1765,7 +1767,7 @@ export function createResponseSurface({
     target: (get) => commentDestination(get).box,
     bindingBadge: (get) => {
       const { box, onWords } = commentDestination(get);
-      return onWords ? coveredBox(box)?.key : undefined;
+      return onWords ? coveredBox(get, box)?.key : undefined;
     },
     // A selection made before the anchor pass has run can't be quoted yet, and commenting
     // on the page instead is not what the user asked for — so the press waits, and the
@@ -1881,7 +1883,6 @@ export function createResponseSurface({
     hasPageSelectionTarget,
     updateFab,
     fabAnchorAt,
-    fabAnchorAtom: fabAnchor.atom,
     seatFab,
     restoreFab,
     finishPlacement,

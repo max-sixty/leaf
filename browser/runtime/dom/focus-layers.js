@@ -76,29 +76,33 @@ export function closeLayer(
   const landingAround = landingLayer;
   landingLayer = false;
   try {
-    withoutFocusIn(close);
-  } finally {
-    landingLayer = landingAround;
-    closing -= 1;
-    // The outermost close takes what an inner one deferred, whether or not it threw,
-    // so no landing outlives the act it belonged to.
-    if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
-  }
-  if (closing) {
-    if (land) deferredLanding ??= land;
-    return;
-  }
-  const landing = land || deferred;
-  if (landing) {
-    const outer = landingLayer;
-    landingLayer = true;
     try {
-      landing();
+      withoutFocusIn(close);
     } finally {
-      landingLayer = outer;
+      landingLayer = landingAround;
+      closing -= 1;
+      // The outermost close takes what an inner one deferred, whether or not it threw,
+      // so no landing outlives the act it belonged to.
+      if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
     }
+    if (closing) {
+      if (land) deferredLanding ??= land;
+      return;
+    }
+    const landing = land || deferred;
+    if (landing) {
+      const outer = landingLayer;
+      landingLayer = true;
+      try {
+        landing();
+      } finally {
+        landingLayer = outer;
+      }
+    }
+  } finally {
+    // A close or a landing that throws has still left the user somewhere.
+    if (!closing) publishReturn(deepFocus());
   }
-  publishReturn(deepFocus());
 }
 
 // Landing the user in the document. One act at both ends of the ladder, and for every
@@ -196,18 +200,24 @@ export function landAtReading(from                 = null) {
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.
   let landedAt          = document.body;
-  withoutFocusEvents(() => {
-    const landed = block?.isConnected ? focusDestination(block, "move") : null;
-    if (landed) {
-      nativeFocusTarget(landed).blur();
-      landedAt = block ;
-    } else releaseFocus();
-    // A page an open modal holds inert takes no focus, so the landing above moved nothing.
-    held?.blur();
-  });
-  publishReadingLanding(() => {
-    for (const read of landingReaders) read(landedAt);
-  });
+  try {
+    withoutFocusEvents(() => {
+      const landed = block?.isConnected ? focusDestination(block, "move") : null;
+      if (landed) {
+        nativeFocusTarget(landed).blur();
+        landedAt = block ;
+      } else releaseFocus();
+      // A page an open modal holds inert takes no focus, so the landing above moved
+      // nothing.
+      held?.blur();
+    });
+  } finally {
+    // A landing that throws still moves the readings to where it left the user, as a
+    // close that throws does (`closeLayer`).
+    publishReadingLanding(() => {
+      for (const read of landingReaders) read(landedAt);
+    });
+  }
 }
 
 // Handing the user back when a layer closes with them inside it. The closer names where,

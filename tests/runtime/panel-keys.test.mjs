@@ -1,7 +1,7 @@
 /* The floating panel's own keys follow what its view drew through `get`: as a draw
    commits, the scopes its view stands read the facts that draw gave them, whether the
-   open view lists a stop, which stop leads the menu, and whether the menu's search holds
-   words, so no key waits for a paint of the keys to read the panel again. */
+   open view lists a stop and which match its search names, so no key waits for a paint
+   of the keys to read the panel again. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -104,19 +104,22 @@ async function panel(props) {
   };
 }
 
-test("the menu's search offers its keys as its words and rows are drawn", async () => {
+test("the menu's search offers its keys as its matches are drawn", async () => {
   const view = await panel(menu(["versions"]));
   try {
     const search = () => view.keysOf("input.lf-fp-search");
-    assert.ok(search().includes("ArrowDown"));
-    assert.ok(!search().includes("Enter"), "no words to press the first row for");
+    view.host.querySelector("input.lf-fp-search").focus();
+    await settled();
+    reflectKeys();
+    assert.ok(search().includes("ArrowDown") && search().includes("ArrowUp"));
+    assert.ok(!search().includes("Enter"), "no words name a match to open");
     await view.draw(menu(["versions"], "ver"));
     assert.ok(search().includes("Enter"));
     await view.draw(menu([], "zzz"));
     assert.deepEqual(
-      search().filter((key) => key === "Enter" || key === "ArrowDown"),
+      search().filter((key) => ["Enter", "ArrowDown", "ArrowUp"].includes(key)),
       [],
-      "no row to step into or press",
+      "no match to choose or open",
     );
   } finally {
     view.close();

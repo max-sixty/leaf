@@ -14,6 +14,7 @@ import {
 import {
   controlKeys,
   paintCoreControls,
+  paintedReaching,
   saying,
 } from "../../browser/runtime/dom/keyboard/control-keys.js";
 import { liveEl } from "../../browser/runtime/transport/notifications.js";
@@ -1542,7 +1543,7 @@ test("a scroll's end paints the hints at rest after a paint made while it moved,
   mountRepaint([
     () => {
       paints += 1;
-      hints.paint();
+      hints.paint(paintedReaching());
     },
   ]);
   hints.mount();
@@ -1593,7 +1594,7 @@ test("a lent hint inside a button keeps its out-of-flow seat after withdrawal", 
     presentedControl: (control) => control,
   });
   try {
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.classList.contains("lf-binding-seat"), true);
     assert.equal(badge.classList.contains("lf-key-badge"), true);
     hints.destroy();
@@ -1676,7 +1677,7 @@ test("a face shows over its control or the box that holds it, and is withheld ov
     presentedControl: (control) => control,
   });
   try {
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.deepEqual(
       [cardFace, rowFace, strayFace].map((face) =>
         face.hasAttribute("data-lf-binding-badge"),
@@ -1744,18 +1745,18 @@ test("a row with target stays live when absent, maps its mounted target, and ski
     current.set(target);
     const mounted = readReaching();
     assert.deepEqual(mounted.controls.get(target), ["c"]);
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
 
     // Returning the badge element lends it the key.
     showBadge = true;
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), true);
     assert.equal(badge.textContent, "c");
 
     // Switching back to undefined restores the badge.
     showBadge = false;
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
   } finally {
     hints.destroy();
@@ -2781,9 +2782,10 @@ test("nested Escape scopes advertise Escape only on the winning button", () => {
   reflectKeys();
   try {
     innerBtn.focus();
-    paintCoreControls();
-    assert.deepEqual(controlKeys(innerBtn), [["esc"]]);
-    assert.deepEqual(controlKeys(outerBtn), []);
+    const first = paintedReaching();
+    paintCoreControls(first);
+    assert.deepEqual(controlKeys(first, innerBtn), [["esc"]]);
+    assert.deepEqual(controlKeys(first, outerBtn), []);
     assert.equal(innerBtn.getAttribute("aria-keyshortcuts"), "Escape");
     assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), null);
     const refIds = [...availableCommandRoutes(readAtom, { commands: true }).keys()].map(
@@ -2794,9 +2796,10 @@ test("nested Escape scopes advertise Escape only on the winning button", () => {
     // Once the inner Escape is unavailable, the outer button wins Escape.
     innerLive = false;
     paintKeys();
-    paintCoreControls();
-    assert.deepEqual(controlKeys(innerBtn), []);
-    assert.deepEqual(controlKeys(outerBtn), [["esc"]]);
+    const second = paintedReaching();
+    paintCoreControls(second);
+    assert.deepEqual(controlKeys(second, innerBtn), []);
+    assert.deepEqual(controlKeys(second, outerBtn), [["esc"]]);
     assert.equal(innerBtn.getAttribute("aria-keyshortcuts"), null);
     assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), "Escape");
   } finally {

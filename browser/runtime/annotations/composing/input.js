@@ -119,7 +119,13 @@ import {
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
@@ -198,8 +204,9 @@ export const takesNoWords = (
 // `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
 // `text.enter`'s instead (below).
 export const coveredBox = (
+  get          ,
   ta                                                              ,
-) => ta?.[INPUT_DRAFT]?.covered() ?? null;
+) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
 // Whether an error stands at a box, which says it there on the cover its frame draws;
 // the panel's dot marks only those that stand nowhere. A box that stops showing the
 // words passes its errors, so a standing one is always on screen.
@@ -212,9 +219,6 @@ export const standsAtItsBox = (error             ) => {
 // Publish those two values; each field reads them with its other reactive inputs.
 const hintedBox = createStateAtom                (null);
 const hintLabel = createStateAtom("");
-// Module-level revision bumped only when a box's dictation state flips, so external
-// `writesIn` readers react without mounting a per-box state atom in the registry.
-const dictatingRevision = createStateAtom(0);
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -348,7 +352,6 @@ export function wireInput(
   let stopDictationRevision                      = null;
   const dictationPhase = () =>
     loadingDictation ? "starting" : (dictation?.phase ?? "idle");
-  let isDictating = false;
   const boxInputsAtom = Atom.make((get) => {
     get(documentHoldsKeysAtom);
     return {
@@ -360,13 +363,15 @@ export function wireInput(
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
   // `writingAtom` derives from the boolean focus atoms so unrelated focus moves elsewhere
-  // on the page do not invalidate callers reading `writesInWith`.
-  const writingAtom                     = Atom.make((get) => {
-    get(dictatingRevision.atom);
-    return get(focusedHereAtom) || get(focusInBoxAtom) || isDictating;
-  });
+  // on the page do not invalidate callers reading `writesInWith`, and follows this box's
+  // dictation through its own moves (`boxMoved`).
+  const writingAtom                     = Atom.make(
+    (get) => get(focusedHereAtom) || get(focusInBoxAtom) || boxPhase(get) !== "idle",
+  );
   const writing = () =>
-    focused(readAtom) === ta || currentLocationIn(readAtom, seat) || isDictating;
+    focused(readAtom) === ta ||
+    currentLocationIn(readAtom, seat) ||
+    dictationPhase() !== "idle";
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -450,8 +455,9 @@ export function wireInput(
     shelfSeen = null;
   };
   hydrate(ta.value);
-  // Whether the box's words are the user's own: those it was made holding, or ones
-  // they wrote in it since it was last empty, not ones loaded into it empty.
+  // Whether the box's words are the user's own: those it was made holding, or ones it
+  // held while they wrote in it since it was last empty; words loaded while they weren't
+  // writing there are not.
   let ownWords = hasContent(draftValue());
   // Keep the full native placeholder, but paint a copy so only the key can use mono.
   // The accessible name stays independent of that changing hint. The send button's
@@ -618,39 +624,40 @@ export function wireInput(
   // A control of the box the user was on that a draw hid or took away hands them back
   // to the words (readings/effect-root.js, `mountChrome`).
   //
-  // What the box's rows read of it, each an atom of the box's own derived from the box
-  // as it stands: whether it holds no words, whether its microphone takes a press, and
-  // where its dictation stands. Every change to what they read asks for a paint (`ask`),
-  // which moves `boxMoved` then, so a press reads them as they stand rather than as the
-  // next paint draws them, and a reading that follows one wakes only when it changes. A
-  // box that goes leaves no node behind once nothing reads them.
-  const boxMoved = Atom.make(0);
-  const moveBox = () => {
-    const { registry } = documentRuntime;
-    registry.set(boxMoved, registry.get(boxMoved) + 1);
-  };
+  // What the box's rows read of it, read from the box as it stands: whether it holds no
+  // words, whether its microphone takes a press, and where its dictation stands. A
+  // reading through `get` reads them again as the box moves: every change to what they
+  // read asks for a paint (`ask`), which moves `boxMoved` then. A box that goes leaves no
+  // node behind once nothing reads it.
+  const boxMoved = invalidation();
   // Whether the corner shows the microphone, as the paint draws it.
-  const micShownWith = (writingNow         , phase        , hasWords         ) =>
+  const micShownWith = (
+    get          ,
+    writingNow         ,
+    phase        ,
+    hasWords         ,
+  ) =>
     offersDictation &&
-    !closed(readAtom) &&
+    !closed(get) &&
     (phase !== "idle" || (!hasWords && (cornerAtRest() || writingNow)));
-  const emptyAtom = Atom.make((get) => {
+  const boxEmpty = (get          ) => {
     get(boxMoved);
     return draftValue() === "";
-  });
-  const micAtom = Atom.make((get) => {
+  };
+  const micTakesPress = (get          ) => {
     get(boxMoved);
     const inputs = get(boxInputsAtom);
     const phase = dictationPhase();
     const writingNow = inputs.focusedHere || inputs.focusInBox || phase !== "idle";
     return (
-      micShownWith(writingNow, phase, hasContent(draftValue())) && !dictationHeld(get)
+      micShownWith(get, writingNow, phase, hasContent(draftValue())) &&
+      !dictationHeld(get)
     );
-  });
-  const phaseAtom = Atom.make((get) => {
+  };
+  const boxPhase = (get          ) => {
     get(boxMoved);
     return dictationPhase();
-  });
+  };
   const paint = () => {
     const inputs = documentRuntime.registry.get(boxInputsAtom);
     const phase = dictationPhase();
@@ -734,7 +741,8 @@ export function wireInput(
       else watchError.unobserve(ta);
     }
     const corner = cornerAtRest() || writingNow;
-    const micShown = micShownWith(writingNow, phase, hasWords);
+    if (writingNow && hasWords) ownWords = true;
+    const micShown = micShownWith(readAtom, writingNow, phase, hasWords);
     const sendProps            = {
       label: sendLabel(),
       action: actionWord(),
@@ -805,18 +813,13 @@ export function wireInput(
     }
   };
   const ask = () => {
-    moveBox();
+    invalidate(boxMoved);
     if (asked || !connected) return;
     asked = true;
     queueMicrotask(repaint);
   };
   const refresh = () => {
-    const nextDictating = dictationPhase() !== "idle";
-    if (nextDictating !== isDictating) {
-      isDictating = nextDictating;
-      dictatingRevision.set(dictatingRevision.peek() + 1);
-    }
-    if (!nextDictating) {
+    if (dictationPhase() === "idle") {
       stopDictationRevision?.();
       stopDictationRevision = null;
     }
@@ -842,7 +845,7 @@ export function wireInput(
   sync.closed = closed;
   sync.writing = writing;
   sync.writingAtom = writingAtom;
-  sync.emptyAtom = emptyAtom;
+  sync.empty = boxEmpty;
   sync.hasMedia = () => attachedMedia.length > 0;
   // The box takes up the draft it now stands on as it is, with a history of its own:
   // another draft, or this one as another tab left it. The caller's next paint shows
@@ -864,10 +867,6 @@ export function wireInput(
     if (!value) ownWords = false;
     refresh();
   };
-  sync.own = () => {
-    ownWords = hasContent(draftValue());
-    refresh();
-  };
   // The frame's nodes as its latest draw left them, read when asked, since the frame
   // draws them again as the box comes back, and one that failed to draw has none. The
   // frame is the seat, which stands where the editor stood.
@@ -876,9 +875,9 @@ export function wireInput(
       ":scope > leaf-composition-field > .lf-compose-field",
     );
   sync.composition = () => ({ field: drawnField(), frame: seat });
-  sync.covered = () => {
-    const field =
-      focused(readAtom) !== ta && hasContent(draftValue()) ? drawnField() : null;
+  sync.covered = (get) => {
+    get(boxMoved);
+    const field = focused(get) !== ta && hasContent(draftValue()) ? drawnField() : null;
     const key = field?.querySelector             (":scope > .lf-compose-key");
     return field && key ? { frame: field, key } : null;
   };
@@ -979,8 +978,8 @@ export function wireInput(
     dictateRow = {
       id: "text.dictate",
       keys: PRESS,
-      title: (get) => (get(phaseAtom) === "idle" ? "dictate" : "stop dictation"),
-      when: (get) => get(micAtom),
+      title: (get) => (boxPhase(get) === "idle" ? "dictate" : "stop dictation"),
+      when: micTakesPress,
       run: () => void activateDictation(),
     };
     return { at: mic, title: "Dictation", rows: [dictateRow] };
@@ -1193,8 +1192,9 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
-    moveBox();
     repaint();
+    // The readings of the box read the field its paint has drawn, and read it gone.
+    invalidate(boxMoved);
     return () => {
       connected = false;
       following?.();
@@ -1213,6 +1213,7 @@ export function wireInput(
       watchError.disconnect();
       watchedError = false;
       passErrorsAt(ta);
+      invalidate(boxMoved);
     };
   });
   if (!frame && lasting) paint();

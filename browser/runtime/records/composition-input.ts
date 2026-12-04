@@ -75,15 +75,15 @@ export type InputSync = {
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string) => void;
-  own?: () => void;
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
   writing: () => boolean;
   writingAtom: Atom.Atom<boolean>;
   // Whether the box holds no words, read through `get`.
-  emptyAtom: Atom.Atom<boolean>;
-  covered: () => { frame: HTMLElement; key: HTMLElement } | null;
+  empty: (get: AtomRead) => boolean;
+  // The box's frame and its key while its words cover its placeholder, read through `get`.
+  covered: (get: AtomRead) => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;
 export {};

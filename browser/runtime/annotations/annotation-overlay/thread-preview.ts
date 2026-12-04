@@ -9,7 +9,7 @@
    Margin disclosure remains the margin's; selection records only whether a walk
    opened a cluster so its end can return that disclosure.
 
-   The card opens only on a window wider than a phone's 640px breakpoint: on a narrower
+   The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
    one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
    nothing here places a card for a phone-width window.
 
@@ -179,10 +179,13 @@ import {
 import {
   type AtomRead,
   createStateAtom,
+  invalidate,
+  invalidation,
   mirrored,
   readAtom,
 } from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
@@ -355,7 +358,7 @@ export function createThreadPreview({
   // entry, and what the card holds once it is built, which a row asking whether the user
   // is on that entry, or what stops the card holds, reads through this revision, as it
   // reads where the user is through dom/focus.js's (`onOpener`, `atCardEdge`).
-  const cardRevision = createStateAtom(0);
+  const cardRevision = invalidation();
   // Whether the open card stands away from what it discusses, scrolled past its place,
   // which what the card accompanies reads through `get` (`accompanied`).
   const cardAway = createStateAtom(false);
@@ -510,7 +513,7 @@ export function createThreadPreview({
   // (`openerKeys`). Reading `cardRevision` keeps their reflection current as the card
   // opens, closes, moves or is built while focus stays where it is.
   const onOpener = (get: AtomRead) => {
-    get(cardRevision.atom);
+    get(cardRevision);
     const target = opener();
     return Boolean(target) && focused(get) === target;
   };
@@ -523,7 +526,7 @@ export function createThreadPreview({
         Math.sign(renderedOrder(stop, at)) === side,
     );
   const atCardEdge = (get: AtomRead, side: number) => {
-    get(cardRevision.atom);
+    get(cardRevision);
     const at = focused(get);
     return (
       at !== null && Boolean(opener()) && stopsBeside(preview, at, side).length === 0
@@ -733,7 +736,7 @@ export function createThreadPreview({
     previewSession = null;
     if (!switching) {
       syncShownThread();
-      cardRevision.set(cardRevision.peek() + 1);
+      invalidate(cardRevision);
     }
   }
 
@@ -785,7 +788,7 @@ export function createThreadPreview({
     const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
     return line !== "top"
       ? !inReply
-      : inReply && replyIsEditing(threadKey(session.item.thread));
+      : inReply && replyIsEditing(mirrored, threadKey(session.item.thread));
   }
 
   // Placement supplies the outer bounds; the native tracks share them between
@@ -1209,7 +1212,7 @@ export function createThreadPreview({
     if (!session) return;
     forgetThreadPreviewPlacement(session);
     session.control = button;
-    cardRevision.set(cardRevision.peek() + 1);
+    invalidate(cardRevision);
     if (carry && button) focusDestination(button, "return");
   }
 
@@ -1274,7 +1277,7 @@ export function createThreadPreview({
       cardAway.set(session.away);
     } finally {
       syncShownThread();
-      cardRevision.set(cardRevision.peek() + 1);
+      invalidate(cardRevision);
     }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than
@@ -1363,6 +1366,8 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
+    // The keys that ask what the card holds read it as built.
+    invalidate(cardRevision);
   }
 
   function stepPreviewThread(step: number) {
@@ -1523,6 +1528,7 @@ export function createThreadPreview({
             disclosed,
           });
     Object.assign(session, { entry, accompanies, forced, disclosed, preparing: true });
+    invalidate(cardRevision);
     let preparedControl: Element | null;
     try {
       preparedControl = prepare ? prepare() : control;
@@ -1539,10 +1545,7 @@ export function createThreadPreview({
     keeps(preview, "inert", null);
     openLayer(preview);
     buildThreadCard(entry, choice, session, selected.id);
-    const positioned = placedThreadPreview(session);
-    // The keys that ask what the card holds read it as built.
-    cardRevision.set(cardRevision.peek() + 1);
-    return positioned;
+    return placedThreadPreview(session);
   }
 
   function refresh(
@@ -1645,7 +1648,7 @@ export function createThreadPreview({
     // The thread the open card shows, published in `documentRuntime.registry`, which
     // the entry's thread address follows (records/thread/address.js).
     shownThreadAtom,
-    cardRevisionAtom: cardRevision.atom,
+    cardRevisionAtom: cardRevision as Atom.Atom<number>,
     selection,
     show,
     refresh,

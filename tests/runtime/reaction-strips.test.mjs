@@ -51,7 +51,7 @@ function reply({ liked = false } = {}) {
   const alone = new MessageAlone(box, {
     read: { observeMessage: () => () => {} },
     reply: { wireInput: () => {}, actions: {} },
-    edit: {},
+    edit: { drawn: () => {} },
     showTodo: () => {},
     reaction: {
       registerSurface: (_surface, picker) => {
@@ -62,7 +62,7 @@ function reply({ liked = false } = {}) {
       pressed: () => order.push("news"),
     },
   });
-  alone.present(messageReading(message, { workflows: [] }), null);
+  alone.present(messageReading(message, { agent: "the agent", workflows: [] }), null);
   return { alone, box, order, registered };
 }
 

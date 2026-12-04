@@ -31,7 +31,7 @@
    else an enclosing one's), never those of a target inside it: a thread on an obligation's
    options shows from the options, not from the obligation (`threadEntryAt`).
 
-   The card stands on windows wider than a phone's 640px breakpoint
+   The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
    and only while the user hasn't chosen the floating panel for threads
    (records/thread/threads-in-panel.js), but for a route to the card itself, as Back to an entry
@@ -45,9 +45,9 @@
    taking the user to the passage itself. A card open as a narrowing window crosses that
    floor goes there too (`yieldPreview`), and a widening one gives the thread back to a
    card under the cards choice (destination.js, `returnToPage`). The user chose keeping
-   cards down to 640px (so desktop sidecars and split windows keep submitted comments
+   cards down to 40rem (so desktop sidecars and split windows keep submitted comments
    beside their targets without jumping into the bottom panel) over requiring room for the
-   margin rail, while keeping the bottom panel at phone widths (`<= 640px`). Keeping cards
+   margin rail, while keeping the bottom panel at phone widths (`<= 40rem`). Keeping cards
    from 641px to 957px means a tall card placed above or below a full-width target can
    shift back over its target's top border and pin when vertical room runs out. On a
    phone, the panel's cost is that it covers most of the
@@ -172,6 +172,8 @@ import {
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -340,12 +342,16 @@ export function createMarginProjection({
   }
   // The markers focus came to or left in this script, named once it ends, where focus
   // stands then: focus passing through a marker on its way elsewhere, as a dialog hands
-  // it back to its opener before the dialog's choice moves it on, renames nothing.
+  // it back to its opener before the dialog's choice moves it on, renames nothing. The
+  // margin hears focus come and go as a reading of where the user is (`focusedMarker`),
+  // which moves once a move has ended, rather than at a marker's own `focus` and `blur`,
+  // which a move between two nodes passes before the user stands anywhere.
   const focusCrossed            = new Set();
   function nameFocusCrossed() {
     for (const host of focusCrossed) if (host.isConnected) nameMarker(host);
     focusCrossed.clear();
   }
+  const focusedMarker = Atom.make((get) => roving.focusedRow(get));
   function crossedByFocus(host      ) {
     focusCrossed.add(host);
     afterScript(nameFocusCrossed);
@@ -364,7 +370,6 @@ export function createMarginProjection({
     const selected = card.selection();
     return selected?.disclosed ? selected.entry.key : null;
   };
-  let expandedOptionsKey                = null;
   // Whether an entry's pin stands folded is the layout's answer (`standsFolded`); the
   // gesture that opens any options opens a folded one.
   const folded = (entry       ) => {
@@ -383,15 +388,22 @@ export function createMarginProjection({
       renderAnnotations.refresh();
     });
   };
-  // An explicit mode can focus one contribution inside the target's existing cluster.
-  // The rail then shows that owner's complete control set without spending margin entries on
-  // readings in force or unrelated actions; Page Map still reads the whole entry.
-  let expandedOptionsOwner                = null;
-  // Which entry's options stand open and the hosts and entries a render drew, which
-  // Escape's steps over the margin read (`optionsRung`, `keyboardRung`). Each change to
-  // them says so, so those steps follow them through `get`.
-  const marginRevision = createStateAtom(0);
-  const marginMoved = () => marginRevision.set(marginRevision.peek() + 1);
+  // Which entry's options stand open (`key`), and the one contribution an explicit mode
+  // focuses inside the target's existing cluster (`owner`): the rail then shows that
+  // owner's complete control set without spending margin entries on readings in force or
+  // unrelated actions; Page Map still reads the whole entry. Escape's step over the
+  // margin reads it through `get` (`optionsRung`).
+  const optionsOpen = createStateAtom                                              (
+    { key: null, owner: null },
+    { equals: (a, b) => a.key === b.key && a.owner === b.owner },
+  );
+  const openKey = () => optionsOpen.peek().key;
+  const openOwner = () => optionsOpen.peek().owner;
+  // The entry each cluster hangs from, by its key, as the last render drew them, which
+  // Escape's steps over the margin read through `get` (`optionsRung`, `keyboardRung`).
+  const drawnEntries = createStateAtom                            (new Map(), {
+    equals: (a, b) => a.size === b.size && [...a].every(([key, e]) => b.get(key) === e),
+  });
   let hoveredHost                 = null;
   // The control under the pointer in that cluster.
   let hoveredControl                 = null;
@@ -484,8 +496,8 @@ export function createMarginProjection({
       fold: {
         able: () =>
           canFold(row.lfEntry, {
-            expandedKey: expandedOptionsKey,
-            expandedOwner: expandedOptionsOwner,
+            expandedKey: openKey(),
+            expandedOwner: openOwner(),
           }),
         // How many controls the pin shows opened: its options and the toggle.
         controls: () => {
@@ -500,8 +512,8 @@ export function createMarginProjection({
         // unfolded face shows its peers inline, so a row this pass folds reads it open.
         open: () =>
           clusterProjection(row.lfEntry, {
-            expandedKey: expandedOptionsKey,
-            expandedOwner: expandedOptionsOwner,
+            expandedKey: openKey(),
+            expandedOwner: openOwner(),
             folded: true,
           }).optionsOpen,
         // Told from inside the layout pass, which has already seated the row at its new
@@ -567,15 +579,13 @@ export function createMarginProjection({
 
       = {},
   ) {
-    const previousKey = expandedOptionsKey;
-    const previousOwner = expandedOptionsOwner;
+    const previousKey = openKey();
+    const previousOwner = openOwner();
     const nextKey = open ? (entry?.key ?? null) : null;
     const nextOwner = open ? owner : null;
-    if (previousKey === nextKey && expandedOptionsOwner === nextOwner) return;
+    if (previousKey === nextKey && openOwner() === nextOwner) return;
     if (card.selection()?.entry && !preservePreview) closePreview();
-    expandedOptionsKey = nextKey;
-    expandedOptionsOwner = nextOwner;
-    marginMoved();
+    optionsOpen.set({ key: nextKey, owner: nextOwner });
     const paint = () => {
       // Folding is closing a layer (dom/focus-layers.js, `closeLayer`): the refresh moves no one, and
       // a closer that names a landing, as the fold's own Escape does, puts the user there.
@@ -634,14 +644,14 @@ export function createMarginProjection({
     // A preview can own this entry's disclosure. Closing it may retire that fold,
     // so read the state to restore only after the preview has let it go.
     if (card.selection()?.entry) closePreview();
-    const alreadyOpen = expandedOptionsKey === entry.key;
-    const previousOwner = alreadyOpen ? expandedOptionsOwner : null;
+    const alreadyOpen = openKey() === entry.key;
+    const previousOwner = alreadyOpen ? openOwner() : null;
     setOptionsOpen(entry, true, { owner });
     // The caller borrows this disclosure. Its release restores a fold already open
     // on this entry, or closes the fold it opened. A later gesture can take ownership
     // or move to another entry; releasing this borrow must leave that gesture alone.
     return () => {
-      if (expandedOptionsKey !== entry.key || expandedOptionsOwner !== owner) return;
+      if (openKey() !== entry.key || openOwner() !== owner) return;
       setOptionsOpen(alreadyOpen ? entry : null, alreadyOpen, {
         owner: previousOwner,
       });
@@ -693,8 +703,8 @@ export function createMarginProjection({
     hosts,
     openerKeys: card.openerKeys,
     expandedOptions: () => ({
-      key: expandedOptionsKey,
-      owner: expandedOptionsOwner,
+      key: openKey(),
+      owner: openOwner(),
     }),
     setOptionsOpen,
     inRetainedContext,
@@ -719,9 +729,7 @@ export function createMarginProjection({
         focusDestination(holding.lfTarget, "return");
       if (previewOpen()) closePreview();
       awaitingRow = null;
-      expandedOptionsKey = null;
-      expandedOptionsOwner = null;
-      marginMoved();
+      optionsOpen.set({ key: null, owner: null });
     }
     roving.clearReveal();
     roving.noteRowsChanged();
@@ -871,16 +879,13 @@ export function createMarginProjection({
   function activateContributionControl(
     activation                                                  ,
   ) {
-    const consumesFocusedOwner =
-      expandedOptionsKey && expandedOptionsOwner === activation.offered.key;
+    const consumesFocusedOwner = openKey() && openOwner() === activation.offered.key;
     const activated = activateSharedContribution(activation);
     // A disclosed contributor is a route to an action, not a mode that survives that
     // action. Its next immutable reading decides whether the resulting controls remain
     // open.
     if (activated && consumesFocusedOwner) {
-      expandedOptionsKey = null;
-      expandedOptionsOwner = null;
-      marginMoved();
+      optionsOpen.set({ key: null, owner: null });
       renderAnnotations.refresh();
     }
   }
@@ -940,10 +945,8 @@ export function createMarginProjection({
   }
 
   function unfoldOpenThreadOwner(entry       ) {
-    const previousOwner = expandedOptionsOwner;
-    expandedOptionsKey = entry.key;
-    expandedOptionsOwner = null;
-    marginMoved();
+    const previousOwner = openOwner();
+    optionsOpen.set({ key: entry.key, owner: null });
     renderAnnotations.refresh();
     if (previousOwner === "responses")
       document.dispatchEvent(new CustomEvent("lf-margin-entry-options-closed"));
@@ -987,10 +990,8 @@ export function createMarginProjection({
     );
     for (const key of readingMarginEntries.keys())
       if (!liveReadingKeys.has(key)) readingMarginEntries.delete(key);
-    if (expandedOptionsKey && !liveHosts.has(expandedOptionsKey)) {
-      expandedOptionsKey = null;
-      expandedOptionsOwner = null;
-    }
+    const open = openKey();
+    if (open && !liveHosts.has(open)) optionsOpen.set({ key: null, owner: null });
     for (const [key, host] of hosts)
       if (!liveHosts.has(key)) {
         unregisterMarginRow(host);
@@ -1031,7 +1032,7 @@ export function createMarginProjection({
         host = created;
         created.lfEntry = entry;
         created.more.onclick = () => {
-          const open = expandedOptionsKey !== created.lfEntry.key;
+          const open = openKey() !== created.lfEntry.key;
           setOptionsOpen(created.lfEntry, open, {
             focusOption: open ? "first" : null,
           });
@@ -1057,7 +1058,7 @@ export function createMarginProjection({
         created.addEventListener(
           "click",
           (event) => {
-            if (!expandedOptionsKey || entryEngaged(created.lfEntry)) return;
+            if (!openKey() || entryEngaged(created.lfEntry)) return;
             const primary =
               event.target instanceof Element
                 ? event.target.closest("[data-lf-margin-entry-primary]")
@@ -1068,8 +1069,6 @@ export function createMarginProjection({
           { capture: true },
         );
         roving.observeMarker(created.marker);
-        created.marker.addEventListener("focus", () => crossedByFocus(created));
-        created.marker.addEventListener("blur", () => crossedByFocus(created));
         hosts.set(entry.key, created);
       }
       const { marker, more } = host;
@@ -1081,8 +1080,7 @@ export function createMarginProjection({
       host.lfEntry = entry;
       host.lfTarget = targetFor(entry);
       marker.lfEntry = entry;
-      const expanded =
-        expandedOptionsKey === entry.key && (expandedOptionsOwner ?? true);
+      const expanded = openKey() === entry.key && (openOwner() ?? true);
       const forced = forcedKey === entry.key;
       const isFolded = folded(entry);
       const drawn = drawnFrom.get(host);
@@ -1110,26 +1108,23 @@ export function createMarginProjection({
         restore: holdFocus(host, { key: "data-lf-margin-entry-identity" }),
       };
       const projection = clusterProjection(entry, {
-        expandedKey: expandedOptionsKey,
-        expandedOwner: expandedOptionsOwner,
+        expandedKey: openKey(),
+        expandedOwner: openOwner(),
         forcedInlineKey: forcedKey,
         folded: isFolded,
       });
-      if (!projection.hasOptions && expandedOptionsKey === entry.key) {
-        expandedOptionsKey = null;
-        expandedOptionsOwner = null;
+      if (!projection.hasOptions && openKey() === entry.key) {
+        optionsOpen.set({ key: null, owner: null });
       }
       presentCluster(host, marker, more, entry, projection, focus);
     });
     walkLength = walked;
-    marginMoved();
+    drawnEntries.set(new Map([...hosts].map(([key, host]) => [key, host.lfEntry])));
     // Each drawn cluster's marker takes its new face once every row has reconciled, so
     // focus a paint hands to a marker moves after the clusters that read it.
     for (const host of drawnHosts)
       paintMarker(host.marker, host.lfEntry, Boolean(host.primary), {
-        suppressed: Boolean(
-          focusedOfferOf(host.lfEntry, expandedOptionsKey, expandedOptionsOwner),
-        ),
+        suppressed: Boolean(focusedOfferOf(host.lfEntry, openKey(), openOwner())),
         accessibleLabel: spokenName(host),
       });
     keepsHidden(nav, pageInventory.length === 0);
@@ -1151,7 +1146,7 @@ export function createMarginProjection({
           !away &&
           !selected.accompanies &&
           !owner.checkVisibility() &&
-          expandedOptionsKey !== fresh.key &&
+          openKey() !== fresh.key &&
           !hosts.get(fresh.key)?.more.hidden
         ) {
           transferThreadFocus = threadOwnerHeld;
@@ -1296,7 +1291,7 @@ export function createMarginProjection({
     const previous = card.selection();
     const disclosed =
       (previous?.disclosed && previous.entry.key === entry.key) ||
-      (forced && !control?.checkVisibility() && expandedOptionsKey !== entry.key);
+      (forced && !control?.checkVisibility() && openKey() !== entry.key);
     const positioned = card.show({
       entry,
       choice,
@@ -1308,7 +1303,7 @@ export function createMarginProjection({
       disclosed,
       prepare: () => {
         retirePreviewDisclosure(previous, entry);
-        if (disclosed && expandedOptionsKey !== entry.key)
+        if (disclosed && openKey() !== entry.key)
           setOptionsOpen(entry, true, { preservePreview: true });
         else if (forced && !control?.checkVisibility()) renderAnnotations.refresh();
         return accompanies ? control : threadMarginEntry(entry);
@@ -1442,7 +1437,7 @@ export function createMarginProjection({
     if (
       previous?.disclosed &&
       previous.entry.key !== next?.key &&
-      expandedOptionsKey === previous.entry.key
+      openKey() === previous.entry.key
     )
       setOptionsOpen(null, false, { preservePreview: true });
   }
@@ -1481,8 +1476,8 @@ export function createMarginProjection({
     const entry = card.selection()?.control?.lfEntry;
     return Boolean(
       entry &&
-      expandedOptionsKey === entry.key &&
-      expandedOptionsKey !== forcedInlineOptionsKey() &&
+      openKey() === entry.key &&
+      openKey() !== forcedInlineOptionsKey() &&
       optionsRung(readAtom),
     );
   };
@@ -1496,7 +1491,7 @@ export function createMarginProjection({
       : undefined;
   };
   function keyboardRung(get          , { atFocus = true } = {}) {
-    get(marginRevision.atom);
+    get(drawnEntries.atom);
     get(card.shownThreadAtom);
     get(card.cardRevisionAtom);
     const active = focused(get);
@@ -1558,15 +1553,15 @@ export function createMarginProjection({
   // being on instead of first pretending to close controls that remain open by
   // contract.
   function optionsRung(get          ) {
-    get(marginRevision.atom);
     get(card.shownThreadAtom);
     get(card.cardRevisionAtom);
-    const key = expandedOptionsKey;
+    const { key } = get(optionsOpen.atom);
+    const entry = key === null ? undefined : get(drawnEntries.atom).get(key);
     const host = key === null ? undefined : hosts.get(key);
-    if (!host?.lfEntry || host.lfEntry.key !== expandedOptionsKey) return null;
-    if (entryEngaged(host.lfEntry)) return null;
+    if (!entry || !host) return null;
+    if (entryEngaged(entry)) return null;
     // A cluster the walk unfolded to hang the card from is the card's, and folds with it.
-    if (expandedOptionsKey === forcedInlineOptionsKey()) return null;
+    if (key === forcedInlineOptionsKey()) return null;
     return {
       root: host,
       title: "close options",
@@ -1603,8 +1598,7 @@ export function createMarginProjection({
     entry       ,
     { focusMap = true }                         = {},
   ) {
-    if (expandedOptionsKey && expandedOptionsKey !== entry.key)
-      setOptionsOpen(entry, false);
+    if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
     const landsOnTarget = focusMap && !entryHasMarginHost(entry);
     // A Page Map-only location has no margin entry to receive the handoff. Reveal its
     // target first, then lend that authored element a programmatic tab stop so keyboard
@@ -1630,8 +1624,7 @@ export function createMarginProjection({
   function openThreadChoice(entry       , button         ) {
     const choice = threadReading(entry);
     if (!choice) return;
-    if (expandedOptionsKey && expandedOptionsKey !== entry.key)
-      setOptionsOpen(entry, false);
+    if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
     togglePinned(entry, choice, button);
   }
 
@@ -1809,8 +1802,8 @@ export function createMarginProjection({
       return;
     }
     const state = {
-      expandedKey: expandedOptionsKey,
-      expandedOwner: expandedOptionsOwner,
+      expandedKey: openKey(),
+      expandedOwner: openOwner(),
     };
     const place = active && !host && byKeyboard() && arrivalOf(readAtom, active);
     const entry = place
@@ -1822,10 +1815,10 @@ export function createMarginProjection({
         )
       : null;
     if (entry?.key === currentLocationUnfolded) return;
-    if (currentLocationUnfolded && expandedOptionsKey === currentLocationUnfolded)
+    if (currentLocationUnfolded && openKey() === currentLocationUnfolded)
       setOptionsOpen(null, false, { preservePreview: true });
     currentLocationUnfolded = null;
-    if (!entry || expandedOptionsKey === entry.key) return;
+    if (!entry || openKey() === entry.key) return;
     setOptionsOpen(entry, true, { preservePreview: true });
     currentLocationUnfolded = entry.key;
   }
@@ -2052,6 +2045,14 @@ export function createMarginProjection({
     });
     mountMarginLayer(toolbar, nav);
     card.mount(() => closePreview(landOnEntry));
+    let onMarker                     = null;
+    documentRuntime.registry.subscribe(focusedMarker, (row) => {
+      for (const marker of [onMarker, row]) {
+        const host = marker?.lfEntry && hosts.get(marker.lfEntry.key);
+        if (host?.marker === marker) crossedByFocus(host);
+      }
+      onMarker = row;
+    });
     document.addEventListener("lf-margin-layout", () => {
       roving.noteRowsChanged();
       accompanyShownRow();
@@ -2068,8 +2069,10 @@ export function createMarginProjection({
     // them: whatever a press becomes, it is still the user's attention moving. A press
     // away from the card, or from the cluster whose options stand unfolded, puts it away.
     onPressAway(pressedAway, () => closePreview());
-    const unfolded = () =>
-      expandedOptionsKey === null ? null : (hosts.get(expandedOptionsKey) ?? null);
+    const unfolded = () => {
+      const key = openKey();
+      return key === null ? null : (hosts.get(key) ?? null);
+    };
     onPressAway(
       (path) => {
         const host = unfolded();
@@ -2089,8 +2092,7 @@ export function createMarginProjection({
     pageMapActive: () =>
       roving.availableRows().some((row) => row === focused(readAtom)),
     releaseForMap: (entry       ) => {
-      if (expandedOptionsKey && expandedOptionsKey !== entry.key)
-        setOptionsOpen(entry, false);
+      if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
       closePreview();
     },
     mapFocusTarget: (entry              ) => {

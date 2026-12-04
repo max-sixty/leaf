@@ -2760,6 +2760,12 @@ def test_trace_overview_shows_every_row_and_preserves_page_scrolling(browser, se
         )
         timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
         timeline.scroll_into_view_if_needed()
+        # The panel's floating field stands over the window's foot, and the root's
+        # scroll padding leaves that band to it, so a timeline the browser counts as
+        # in view can still end under the field. Scroll on until it ends above.
+        timeline.evaluate("""node => scrollBy(0, Math.max(0,
+          node.getBoundingClientRect().bottom
+          - document.querySelector('.lf-fp-field').getBoundingClientRect().top))""")
         marks = widget.locator(
             ".lf-trace-moment-pin, .lf-trace-input-label, .lf-trace-bar"
         )

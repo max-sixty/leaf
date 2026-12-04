@@ -39,7 +39,12 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import {
+  following,
+  readAtom,
+
+
+} from "../../base/state-atom.js";
 import {
   bindDrawnScope,
   drawnControls,
@@ -156,7 +161,7 @@ function reflectionOf(source         ) {
       atom: Atom.make((get) => readingOf(get, source)).pipe(
         Atom.withEquality(sameReading),
       ),
-      stop: null,
+      follow: null,
     };
     reflections.set(source, reflection);
   }
@@ -241,16 +246,16 @@ function reflect(source         , readAgain = true) {
 }
 function follow(source         , reflection            ) {
   if (stands(source)) {
-    reflection.stop ??= registry.subscribe(reflection.atom, (reading) => {
+    reflection.follow = following(reflection.follow, reflection.atom, (reading) => {
       if (reflected === source) return;
       if (reflecting) return apply(source, reading);
       movedSources.add(source);
       availabilityDirty = true;
       if (!keyPass) repaint();
     });
-  } else if (reflection.stop) {
-    reflection.stop();
-    reflection.stop = null;
+  } else if (reflection.follow) {
+    reflection.follow.stop();
+    reflection.follow = null;
   }
 }
 // Write a source's reading out: the element's keys. A refusal is reported, and a first
@@ -1095,7 +1100,7 @@ export function projectControlShortcuts(
 // An element heard while it stands is read again (`reflect`), in the pass that asks, so
 // it asks for no frame of its own; any other has its keys read once.
 export function reflectElementShortcuts(element         ) {
-  if (reflections.get(element)?.stop) return reflectReported(element);
+  if (reflections.get(element)?.follow) return reflectReported(element);
   try {
     keeps(
       element,

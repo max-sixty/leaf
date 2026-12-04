@@ -2377,20 +2377,19 @@ export default [
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/has-typed-subject": "error",
       "leaf-css/no-has-focus": "error",
-      // Firefox can't file an attribute selector on `class` under a class name. So a
-      // `:has()` that reads one, such as `[class^="layout-"]`, directly or through a
-      // nested rule's `&`, is asked again on every class change below it, and Firefox
-      // restyles everything its anchors hold. Name the classes instead.
-      "css/selector-complexity": ["error", { disallowAttributes: ["class"] }],
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
+      "leaf-css/responsive-query": "error",
     },
   },
   {
-    // Plot names its legend's class after the chart, so only the suffix is known, and a
-    // `[class…]` selector costs nothing extra outside a `:has()`.
-    files: ["packages/default/styles/chart.css"],
-    rules: { "css/selector-complexity": "off" },
+    // Widgets and Layouts adapt to the box that holds them rather than the viewport's
+    // width (`browser/AGENTS.md`, `extending-leaf.md`). Viewport height `@media` stays
+    // allowed because `inline-size` containers cannot answer height queries.
+    files: ["browser/layouts.css", "packages/*/**/*.css"],
+    rules: {
+      "leaf-css/responsive-query": ["error", { disallowMediaWidth: true }],
+    },
   },
   {
     // Sheets that own theme colour definitions and raw palette tokens.
@@ -2468,13 +2467,15 @@ export default [
     },
   },
   {
-    // Authored site and example stylesheets follow the no-rounded-side-edge rule too.
+    // Authored site and example stylesheets follow the no-rounded-side-edge and
+    // responsive-query rules too.
     files: ["docs/**/*.css", "examples/**/*.css"],
     plugins: { css, "leaf-css": cssPlugin },
     language: "css/css",
     languageOptions: cssLanguageOptions,
     rules: {
       "leaf-css/no-rounded-side-edge": "error",
+      "leaf-css/responsive-query": "error",
     },
   },
 ];

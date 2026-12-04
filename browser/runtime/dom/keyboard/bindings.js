@@ -142,11 +142,15 @@
    as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
    of the document is followed at the next press or frame, and its writer can ask for
    that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
-import { Atom } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 
 
 
@@ -346,15 +350,12 @@ export const routedCommand = (route                                 ) =>
 // The preference as a fact every reader reads through `get`, press and reaction alike:
 // Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
 // (`lf-keyboard-preference`), and this reads it from there as a reading asks.
-const preferenceMoves = createStateAtom(0);
-document.addEventListener("lf-keyboard-preference", () =>
-  preferenceMoves.set(preferenceMoves.peek() + 1),
-);
-const quick = Atom.make((get) => {
-  get(preferenceMoves.atom);
+const preferenceMoves = invalidation();
+document.addEventListener("lf-keyboard-preference", () => invalidate(preferenceMoves));
+export const quickShortcuts = (get           = readAtom) => {
+  get(preferenceMoves);
   return window.lfKeyboard.quick;
-});
-export const quickShortcuts = (get           = readAtom) => get(quick);
+};
 export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);
 export const isCharacterBinding = (binding        ) => {
   const { key, mods } = parsed(binding);

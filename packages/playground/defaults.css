@@ -145,7 +145,7 @@ lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
     }
   }
 
-  @container lf-playground (min-width: 43.5rem) {
+  @container lf-playground (width >= 43.5rem) {
     &:has(> .lf-playground-rail > .lf-playground-controls-region) {
       grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
     }
@@ -199,7 +199,7 @@ lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
     /* Outside an outer vertical scroller (`--lf-track-scroll-behavior: flow`, state.css),
        stick the rail below the page's sticky headers and bound it to the window while a
        taller stage scrolls past, resetting the header offsets for what the rail holds. */
-    @media screen and (min-height: 480px) {
+    @media screen and (height >= 30rem) {
       @container not style(--lf-track-scroll-behavior: flow) {
         & > .lf-playground-rail:has(> .lf-playground-controls-region) {
           position: sticky;
@@ -337,7 +337,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
         grid-auto-rows: max-content;
       }
 
-      @container lf-playground (min-width: 43.5rem) {
+      @container lf-playground (width >= 43.5rem) {
         & > .lf-playground-rail:has(> .lf-playground-controls-region) {
           align-self: stretch;
           grid-template-rows: minmax(12rem, 1fr);
@@ -537,7 +537,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
   ),
   :where(:scope button[aria-pressed="true"]) {
     border-color: var(--lf-accent);
-    background: var(--lf-chip);
+    background: var(--lf-accent-tint);
     color: var(--lf-accent);
     font: var(--lf-font-heading);
   }
@@ -735,7 +735,7 @@ lf-playground legend:has(> .lf-playground-detail:popover-open) {
   font: var(--lf-font-widget);
 }
 
-@container lf-playground (min-width: 43.5rem) {
+@container lf-playground (width >= 43.5rem) {
   lf-playground:not([controls="toolbar"])
     > *
     > .lf-playground-split

@@ -518,9 +518,9 @@ KEYBOARD_REGISTER = """async () => {
     const scopeIdentity = scope => scope.identity ?? scope;
     const running = (options) => {
         const ids = new Set();
-        for (const [row, keys] of availableCommandRoutes(readAtom, options))
-            for (const key of keys)
-                for (const {id} of commandEntries(readAtom, row, [key])) ids.add(id);
+        for (const keys of availableCommandRoutes(readAtom, options).values())
+            for (const entries of keys.values())
+                for (const {id} of entries) ids.add(id);
         return ids;
     };
     const declared = (rows) => rows.flatMap((row) => commandPresentations(readAtom,

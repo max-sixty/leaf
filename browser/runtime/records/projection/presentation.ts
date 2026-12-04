@@ -11,10 +11,9 @@ import { authoredStatesAtom } from "./authored.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import {
   applicationState,
-  projectionRegionsPresented,
   regionPresenter,
   selectPart,
-  watchPresentation,
+  whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
 import { decisionFor } from "../../state/registry.js";
 import { addressableAt } from "../thread/messages.js";
@@ -99,7 +98,7 @@ export function createProjectionPresentation() {
   // but `presentDocument`, which a caller that changed the document calls. If painting
   // throws, the region stays unpainted and the error reaches the application's error
   // boundary; the next claim tries the current state again. The coverage stamp below
-  // follows presentation (`watchPresentation`) rather than this region.
+  // waits for the regions its coverage needs rather than for this region.
   const originPaint = {
     restated: keepsOnEach(PAGE_PAINT_ATTRIBUTE.restated),
     user: keepsOnEach(PAGE_PAINT_ATTRIBUTE.userOverride),
@@ -122,44 +121,31 @@ export function createProjectionPresentation() {
   // document readiness belongs to the presentation coordinator, whose document:patch
   // region holds the installation, rather than to erasing and restoring this count.
   // The fold keeps the coverage records while no event joins the log (`state/kept.js`), so
-  // once the stamp covers them a presentation that moves no widget event, such as a
-  // thread's repaint, returns without walking the log again.
-  let stamped: unknown = null;
-  const coverage = () => {
-    const root = applicationState.peek();
-    const records = root.effective.coverage;
-    if (
-      records === stamped ||
-      root.phase === "waiting" ||
-      root.authoritative === null ||
-      !projectionRegionsPresented([])
-    )
-      return;
-    const projection = root.effective.projection;
-    const ready = records.every((record) => {
-      if (record.coordinate === null) return true;
+  // a presentation that moves no widget event, such as a thread's repaint, waits for
+  // nothing and walks no log.
+  const covered = selectPart((root) =>
+    root.phase === "waiting" || root.authoritative === null
+      ? null
+      : root.effective.coverage,
+  );
+  let latest: unknown = null;
+  covered.subscribe((records) => {
+    latest = records;
+    if (records === null) return;
+    const projection = applicationState.peek().effective.projection;
+    const widgets = records.flatMap((record) => {
+      if (record.coordinate === null) return [];
       const e = record.event;
       const target = projection.classified.get(e.kind === "undo" ? e.undoes : e.id);
-      return (
-        !target ||
-        target.terminal ||
-        projectionRegionsPresented(record.coordinate.slice(0, 1))
-      );
+      return !target || target.terminal ? [] : record.coordinate.slice(0, 1);
     });
-    if (!ready) return;
-    keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
-    stamped = records;
-  };
-  let coverageQueued = false;
-  const updateCoverage = () => {
-    if (coverageQueued) return;
-    coverageQueued = true;
-    queueMicrotask(() => {
-      coverageQueued = false;
-      coverage();
-    });
-  };
-  watchPresentation(updateCoverage);
+    void whenProjectionRegionsPresented(widgets, () => latest === records).then(
+      (outcome) => {
+        if (outcome === "presented")
+          keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
+      },
+    );
+  });
 }
 
 export function shallowSigs(root: Element) {

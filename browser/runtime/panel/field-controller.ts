@@ -28,7 +28,7 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { currentLocationIn, focused } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
@@ -36,7 +36,7 @@ import {
   spell,
   titleOf as rowTitle,
 } from "../dom/keyboard/bindings.js";
-import { commandKeysNowWith } from "../dom/keyboard/control-keys.js";
+import { commandKeysNow, commandKeysNowWith } from "../dom/keyboard/control-keys.js";
 import {
   escapeInvocation,
   innermostStance,
@@ -53,6 +53,7 @@ import { sectionsInView } from "../readings/reading-place.js";
 import type { BoxPress, Hint, HintView } from "../records/composition-input.js";
 import {
   draftsAtom,
+  latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
@@ -61,7 +62,7 @@ import {
 } from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft, popPageDraft } from "../records/draft-resume.js";
+import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
 import { RESOLVED } from "../records/thread/workflow.js";
@@ -111,12 +112,17 @@ const REOPEN_THREAD: FieldPress = {
   command: "thread.resolution.reopen",
 };
 
-// The keys that would make the press's command (control-keys.js, `commandKeysNowWith`),
-// read through `get` by the field's reading and once (`readAtom`) at each ask of a box.
-// The field's end shows the press with them, and shows no press without them, as on a
-// touchscreen or with the caret in a box.
-const pressKeys = (get: AtomRead, press: FieldPress) =>
-  press.command === null ? [] : commandKeysNowWith(get, press.command);
+// The keys that would make the press's command: through `get` for a reading of the field
+// that follows it (control-keys.js, `commandKeysNowWith`), and as they stand
+// (`commandKeysNow`) for a press or a preview, which reads the field once, with no `get`,
+// and for each ask of a box. The field's end shows the press with them, and shows no
+// press without them, as on a touchscreen or with the caret in a box.
+const pressKeys = (press: FieldPress, get?: AtomRead) =>
+  press.command === null
+    ? []
+    : get
+      ? commandKeysNowWith(get, press.command)
+      : commandKeysNow(press.command);
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
 // `pressReading` reads it (annotations/composing/input.js, `BoxPress`): its action's
@@ -129,7 +135,7 @@ const pressKeys = (get: AtomRead, press: FieldPress) =>
 export const pressReading = (press: FieldPress): BoxPress => ({
   word: actionName(press.action),
   get keys() {
-    return pressKeys(readAtom, press);
+    return pressKeys(press);
   },
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
 });
@@ -146,20 +152,21 @@ const NO_STANDING: ReadonlySet<string> = new Set();
 // end shows it only with a key that would make it now (control-keys.js,
 // `commandKeysNowWith`), so never on a touchscreen. A walk over its list says its place
 // alone; the folded leaf's peek and a thread's field say none.
-function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
-  const notice = get(noticeReadingAtom);
-  const { goTo, walk } = get(statusContextAtom);
+function passingFacts(says: ReadonlySet<string>, get?: AtomRead) {
+  const read = get ?? readAtom;
+  const notice = read(noticeReadingAtom);
+  const { goTo, walk } = read(statusContextAtom);
   let offers = false;
   if (notice.press !== null) {
-    get(documentHoldsKeysAtom);
-    if (notice.about !== null && says.has(notice.about)) focused(get);
-    offers = pressKeys(get, notice.press).length > 0;
+    read(documentHoldsKeysAtom);
+    if (notice.about !== null && says.has(notice.about)) focused(read);
+    offers = pressKeys(notice.press, get).length > 0;
   }
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
     goTo,
-    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
+    step: walk && read(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
@@ -167,7 +174,7 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
 // hears it (`passingFacts`), on the page, as field-readings.js orders it
 // (`passingWords`), or null. The user asked that whatever is not anchored to the page
 // stand at the panel rather than against the window.
-export function passing(get: AtomRead = readAtom) {
+export function passing(get?: AtomRead) {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
 }
 
@@ -211,6 +218,7 @@ export interface FieldControllerOptions {
   paint: () => Promise<void>;
   whenCommitted: () => Promise<void>;
   focusPageField: (source?: unknown) => void;
+  resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   onReplySent: (key: string) => void;
 }
 
@@ -233,6 +241,7 @@ export function createFieldController({
   paint,
   whenCommitted,
   focusPageField,
+  resumeDraft,
   onReplySent,
 }: FieldControllerOptions) {
   // The errors the field can say now, newest first (transport/errors.js): about
@@ -417,9 +426,7 @@ export function createFieldController({
   const reopenPress = (): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(readAtom, host)
-        ? pressKeys(readAtom, REOPEN_THREAD)
-        : [];
+      return currentLocationIn(readAtom, host) ? pressKeys(REOPEN_THREAD) : [];
     },
     run: () => {
       if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)
@@ -435,22 +442,23 @@ export function createFieldController({
     key: string | null,
     input: Element | null,
     drawn: DrawnThread | null = null,
-    get: AtomRead = readAtom,
+    get?: AtomRead,
   ) {
-    const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
+    const read = get ?? readAtom;
+    const thread = key ? threadByKey(key, read(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    const error = fieldError(get);
+    const error = fieldError(read);
     return readField({
       thread: !page,
-      keys: advertisesKeys(get),
-      writing: writesInWith(get, input),
+      keys: advertisesKeys(read),
+      writing: writesInWith(read, input),
       error: error && {
         message: error.message,
-        press: error.press?.stands(get) ? pressReading(error.press) : null,
+        press: error.press?.stands(read) ? pressReading(error.press) : null,
       },
       selected: page && selectedWords ? excerptWords(selectedWords.quote, 60) : null,
       notice: notice && {
@@ -460,12 +468,12 @@ export function createFieldController({
       },
       goTo,
       step,
-      still: stanceStands(get),
-      standing: () => (page ? standing(get) : []),
+      still: stanceStands(read),
+      standing: () => (page ? standing(read) : []),
       destination: () => whereTo(drawn ?? thread),
-      status: () => getStatus(get).summaryParts,
-      close: () => stanceClose(get),
-      pagePress: () => pagePress(get),
+      status: () => getStatus(read).summaryParts,
+      close: () => stanceClose(read),
+      pagePress: () => pagePress(read),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
   }
@@ -615,31 +623,27 @@ export function createFieldController({
           id: "comment.page.draft",
           touch: false,
           keys: ["Mod+s"],
-          title: (get) => (get(sync.emptyAtom) ? "restore draft" : "save draft"),
+          title: (get) => (sync.empty(get) ? "restore draft" : "save draft"),
           when: (get) => !stanceHolds(get),
           run: () => {
             if (errorOver(readAtom, input)) {
               passErrorsAt(input);
               return;
             }
-            const raw = sync.value();
-            if (raw.trim()) {
-              sync.cancelDictation();
-              if (!parkPageDraft(raw, readCaret(input))) return;
+            if (sync.value().trim()) {
+              if (!parkPageDraft(readCaret(input))) return;
               noticeDraftKept();
               letGo(host);
               retype();
-              void paint();
               return;
             }
-            const popped = popPageDraft();
-            if (!popped) {
+            const saved = latestSavedPageDraft();
+            if (!saved) {
               notice("No saved drafts");
               return;
             }
-            focusDestination(input, "move", { caret: popped.selection });
+            void resumeDraft(saved, { travel: false });
             retype();
-            void paint();
           },
         },
       ],

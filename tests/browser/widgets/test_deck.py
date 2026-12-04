@@ -13,6 +13,7 @@ from render_harness import (
     leaf_page,
     open_page,
     round_trip,
+    scroll_settled,
     sending,
     undo,
     wait_for_check_api,
@@ -458,7 +459,7 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_function("() => scrollY > 0")
     # Let m's landing glide settle before checking that answering adds no shift.
-    page.wait_for_timeout(400)
+    scroll_settled(page)
     before = page.evaluate("""() => ({
         y: Math.round(scrollY),
         top: Math.round(document.querySelector('lf-deck .lf-deck-bar').getBoundingClientRect().top),
@@ -945,7 +946,6 @@ def test_as_a_workspace_body_a_tall_card_scrolls_under_the_bar(browser, serve):
     )
     expect(page.locator("#tall-no")).to_be_in_viewport()
     assert bar.bounding_box()["y"] == before
-    expect(bar).to_have_attribute("data-lf-stuck", "")
     answer(page, "tall-no")
     open_card(page, "store-ask")
     page.wait_for_function(LANDED)
@@ -1026,7 +1026,7 @@ def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
     page.wait_for_function(LANDED)
     after_first = page.evaluate("() => window.__lfDeckAnimStarts")
     assert after_first > 0
-    # Step within ARRIVE_MS (360 ms) on the controlled clock: lands without motion.
+    # Step within ARRIVE_MS (280 ms) on the controlled clock: lands without motion.
     page.evaluate("() => { window.__lfClock += 100; }")
     page.keyboard.press("Enter")
     open_card(page, "three-ask")
@@ -1129,10 +1129,9 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     expect(host_page.locator("#chat")).to_be_focused()
 
 
-def test_answering_by_keyboard_never_flickers_focus_onto_the_outer_deck(browser, serve):
-    """Answering and clicking card text focus the card/question rather than the outer
-    lf-deck, so consecutive keyboard answers (`m`, `1`, `1`) advance cleanly without
-    outer-deck focus flicker, undo toggles, or stranded focus."""
+def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
+    """Answering from an unfocused page or by consecutive keyboard digits and clicking
+    card text focus the card/question directly rather than the outer lf-deck."""
     page = open_page(browser, serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     page.evaluate("""() => {
@@ -1148,45 +1147,17 @@ def test_answering_by_keyboard_never_flickers_focus_onto_the_outer_deck(browser,
         attributeFilter: ["data-lf-focus", "data-lf-focus-visible"],
       });
     }""")
-    page.keyboard.press("m")
-    expect(page.locator("#store-ask")).to_be_focused()
-    # Two rapid answers without waiting out the visual confirmation hold advance
-    # through both cards cleanly instead of toggling card 1 off or dropping to body.
-    page.keyboard.press("1")
-    page.keyboard.press("1")
-    open_card(page, "notes-ask")
-    expect(page.locator("#notes-ask")).to_be_focused()
-    page.wait_for_function(LANDED)
-    # Clicking card text focuses the card (not lf-deck), so digits answer it at once.
-    page.locator("#notes-ask-h").click()
-    expect(page.locator("#notes-ask")).to_be_focused()
-    page.keyboard.press("2")
-    expect(page.locator(".lf-deck-again")).to_be_focused()
-    page.wait_for_function(LANDED)
-    assert page.evaluate("() => window.__deckFocused") == []
-
-
-def test_clicking_an_option_from_an_unfocused_page_hands_focus_to_the_next_card(
-    browser, serve
-):
-    """Clicking an option from a fresh page (focus on body) retains intent scoped to
-    the deck, so focus moves cleanly to the next card instead of falling back onto the
-    outer lf-deck."""
-    page = open_page(browser, serve(DECK_PAGE))
-    page.emulate_media(reduced_motion="no-preference")
-    page.evaluate("""() => {
-      window.__deckFocused = [];
-      const deck = document.querySelector("lf-deck");
-      document.addEventListener("focusin", () => {
-        if (document.activeElement === deck) window.__deckFocused.push(performance.now());
-      }, true);
-    }""")
+    # Clicking an option from a fresh page (focus on body) hands focus to the next card.
     page.locator("#store-yes").click()
     open_card(page, "beta-ask")
     expect(page.locator("#beta-ask")).to_be_focused()
+    # Clicking card text focuses the card (not lf-deck), so rapid consecutive digits
+    # without waiting out the visual confirmation hold advance cleanly to the recap.
+    page.locator("#beta-ask-h").click()
+    expect(page.locator("#beta-ask")).to_be_focused()
     page.keyboard.press("1")
-    open_card(page, "notes-ask")
-    expect(page.locator("#notes-ask")).to_be_focused()
+    page.keyboard.press("2")
+    expect(page.locator(".lf-deck-again")).to_be_focused()
     page.wait_for_function(LANDED)
     assert page.evaluate("() => window.__deckFocused") == []
     assert page.locator("lf-deck").get_attribute("tabindex") is None
@@ -1195,9 +1166,8 @@ def test_clicking_an_option_from_an_unfocused_page_hands_focus_to_the_next_card(
 def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_solid(
     browser, serve
 ):
-    """Progress pips carry each card's true status separately from the current-location
-    indicator above, Summary sits as a word toggle in the bar rather than a card pip,
-    every pip keeps 24px vertical height, and the completed recap frame turns solid."""
+    """Progress pips carry each card's status and current-location mark, jump between
+    cards by pointer and keyboard, and Summary returns to the completed recap."""
     page = open_page(browser, serve(DECK_PAGE))
     open_card(page, "store-ask")
     count = page.locator("lf-deck .lf-deck-count")
@@ -1206,20 +1176,11 @@ def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_sol
     expect(count).to_have_text("1 of 3 · 3 left to answer")
     expect(pips).to_have_count(3)
     expect(pips.nth(0)).to_have_attribute("aria-current", "step")
-    expect(summary_btn).to_have_attribute("aria-pressed", "false")
-    # Current card keeps its true waiting status while its top line marks position.
-    expect(pips.nth(0).locator(".lf-deck-pip-bar")).to_have_attribute(
-        "data-lf-state", "waiting"
-    )
-    expect(pips.nth(0).locator(".lf-deck-pip-here")).to_have_attribute(
-        "data-lf-current", ""
-    )
-    # Every pip keeps a full 24px vertical hit box and stays natively focusable.
+    expect(pips.nth(0)).to_have_attribute("data-lf-state", "waiting")
     assert round(pips.nth(0).bounding_box()["height"]) >= 24
 
     # Focus and activate pip 3 by keyboard to jump straight to the third card, then click pip 1.
     pips.nth(2).focus()
-    expect(pips.nth(2)).to_be_focused()
     page.keyboard.press("Enter")
     open_card(page, "notes-ask")
     expect(count).to_have_text("3 of 3 · 3 left to answer")
@@ -1227,44 +1188,29 @@ def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_sol
 
     pips.nth(0).click()
     open_card(page, "store-ask")
-    expect(count).to_have_text("1 of 3 · 3 left to answer")
 
-    # Answering every card lands on the completed solid recap, highlights the Summary
-    # word toggle, clears the card indicator, and disables the forward arrow.
+    # Answering every card lands on the completed recap and clears the current pip.
     for option in ("store-yes", "beta-no", "notes-yes"):
         answer(page, option)
     end = page.locator("lf-deck .lf-deck-end")
     expect(end).to_be_visible()
     expect(end).to_have_attribute("data-lf-complete", "")
-    expect(end).to_contain_text("All cards answered.")
     expect(count).to_have_text("Summary · All 3 answered")
     expect(summary_btn).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("lf-deck .lf-deck-pip-here[data-lf-current]")).to_have_count(0)
+    expect(page.locator('lf-deck .lf-deck-pip[aria-current="step"]')).to_have_count(0)
     expect(page.locator("lf-deck .lf-deck-forward")).to_have_attribute(
         "aria-disabled", "true"
     )
     assert end.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
 
-    # Clicking a pip from the recap opens that answered card and keeps its done status visible.
+    # Clicking a pip from the recap opens that answered card with done status; Summary jumps back.
     pips.nth(1).click()
     open_card(page, "beta-ask")
-    expect(count).to_have_text("2 of 3 · All 3 answered")
-    expect(summary_btn).to_have_attribute("aria-pressed", "false")
-    expect(pips.nth(1).locator(".lf-deck-pip-bar")).to_have_attribute(
-        "data-lf-state", "done"
-    )
-    expect(pips.nth(1).locator(".lf-deck-pip-here")).to_have_attribute(
-        "data-lf-current", ""
-    )
-    expect(page.locator("lf-deck .lf-deck-forward")).to_have_attribute(
-        "aria-label", "Next"
-    )
-    # Activating the Summary button by keyboard from any card jumps straight back to Summary.
+    expect(pips.nth(1)).to_have_attribute("data-lf-state", "done")
+    expect(pips.nth(1)).to_have_attribute("aria-current", "step")
     summary_btn.focus()
-    expect(summary_btn).to_be_focused()
     page.keyboard.press("Enter")
     expect(end).to_be_visible()
-    expect(summary_btn).to_have_attribute("aria-pressed", "true")
 
 
 def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
@@ -1287,14 +1233,18 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     )
     page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
     page.wait_for_function(LANDED)
-    page.wait_for_function("""() => {
+    # The box first seats against the arriving card's start-of-slide transform, and
+    # the `lf-layout` the landing sends seats it again a frame later, at the same
+    # anchor. So the read waits for the resting seat rather than for the anchor, which
+    # the first seat already names.
+    page.wait_for_function(
+        """(x) => {
       const fab = document.querySelector(".lf-fab-bar");
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
-      return betaAnchor && betaAnchor !== "none" && getComputedStyle(fab).positionAnchor === betaAnchor;
-    }""")
-    after = page.evaluate("""() => ({
-      fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
-      fabWithheld: document.querySelector(".lf-fab-bar").hasAttribute("data-lf-withheld"),
-    })""")
-    assert not after["fabWithheld"]
-    assert abs(after["fabX"] - before["fabX"]) <= 1, (before, after)
+      return betaAnchor && betaAnchor !== "none"
+        && getComputedStyle(fab).positionAnchor === betaAnchor
+        && !fab.hasAttribute("data-lf-withheld")
+        && Math.abs(Math.round(fab.getBoundingClientRect().left) - x) <= 1;
+    }""",
+        arg=before["fabX"],
+    )

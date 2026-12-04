@@ -56,7 +56,7 @@
       .package-card:is(:hover, [data-lf-focus]) {
         border-color: var(--lf-accent);
       }
-      @media (max-width: 640px) {
+      @media (width <= 40rem) {
         .package-catalog {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -295,7 +295,7 @@
       .reference-entry:target h4 code {
         color: var(--lf-accent);
       }
-      @media screen and (max-width: 640px) {
+      @media screen and (width <= 40rem) {
         .reference-index {
           column-gap: var(--lf-sp-3);
         }
@@ -373,7 +373,7 @@
         opacity: 0.6;
       }
 
-      @media (max-width: 760px) {
+      @media (width <= 47.5rem) {
         .panels {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -799,8 +799,8 @@ flowchart TD
                     Full viewport height; panes scroll independently
                     <lf-gloss class="note-cue"
                       >Small window<span popover
-                        >Fills viewport at ≥ 720×480px; below that, panes expand and the
-                        page scrolls.</span
+                        >Fills viewport at ≥ 44rem wide and 30rem tall; below that,
+                        panes expand and the page scrolls.</span
                       ></lf-gloss
                     >
                   </td>
@@ -1611,7 +1611,7 @@ flowchart TD
                   </g>
                 </svg>
                 <figcaption id="cap-workspace-flows">
-                  <strong>A small window</strong> Below 720px wide or 480px tall, the
+                  <strong>A small window</strong> Below 44rem wide or 30rem tall, the
                   panes take their natural height and the page scrolls.
                 </figcaption>
               </figure>
@@ -1635,7 +1635,7 @@ flowchart TD
 
 &lt;style&gt;
   #regions { display: grid; grid-template-columns: 1fr 2fr; }
-  @media (width &lt; 720px) { #regions { grid-template-columns: 1fr; } }
+  @container (width &lt; 44rem) { #regions { grid-template-columns: 1fr; } }
 &lt;/style&gt;</code></pre>
             </details>
             <p id="workspace-examples">

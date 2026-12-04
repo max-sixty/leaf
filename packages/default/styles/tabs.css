@@ -100,14 +100,14 @@ lf-tabs[data-lf-views] > lf-tab {
 }
 /* The open tab's mark follows the strip's flow (`--lf-tabstrip-flow`), the one fact
  * that also lays the strip out, so every strip, whichever widget writes it, marks its
- * open name the same way where it runs the same way. Along a row, as page tabs, a box's
- * strip and a phone's list of parts run, the open name stands on a 2px rule. Down a
- * column, a queue's list or a page's list of parts, its names are a list's rows, and
- * the open one paints its square face instead; that fill alone barely parts from the
- * strip's ground, in the dark scheme least, so its contour carries the state. Either
- * mark stays within the box every name reserves, so neither changes any control's
- * measure. One mark belongs to the name, or the tab's foot where it has lines under
- * its name (below). It can travel without moving the name or its focus ring. */
+ * open name the same way where it runs the same way. Along a row, as page tabs and a
+ * box's strip run, the open name stands on a 2px rule. Down a column, a queue's list or
+ * a page's list of parts (beside its panel or in its thin-width drawer), its names are a
+ * list's rows, and the open one paints its square face instead; that fill alone barely
+ * parts from the strip's ground, in the dark scheme least, so its contour carries the
+ * state. Either mark stays within the box every name reserves, so neither changes any
+ * control's measure. Along a row, the mark belongs to the name and travels without
+ * moving the name or its focus ring. */
 .lf-tabstrip .lf-tab-btn > .lf-tab-name {
   position: relative;
   display: inline-block;
@@ -213,23 +213,23 @@ lf-tabs[data-lf-views] > lf-tab {
 .lf-tab-matches::before {
   content: attr(data-lf-tab-matches) / "";
 }
-/* A side list's strip is a column beside the item from 44rem up, and below that a
- * top-layer popover drawer anchored to its queue bar (`.lf-tabbar`): under the bar, or
- * over it where the window has no room below. Where neither side holds the drawer's
- * full height, the `-fit` fallbacks clamp it to the room there is. */
+/* A side list's or page of parts' strip is a column beside the open panel from 44rem
+ * up, and below that a top-layer popover drawer anchored to its bar (`.lf-tabbar`):
+ * under the bar, or over it where the window has no room below. Where neither side holds
+ * the drawer's full height, the `-fit` fallbacks clamp it to the room there is. */
 @position-try --lf-tabstrip-above {
   position-area: block-start span-inline-end;
-  margin: var(--lf-landing-room) 0 4px;
-  max-block-size: min(32rem, max(12rem, calc(100% - var(--lf-landing-room) - 4px)));
+  margin-block: var(--lf-landing-room) 4px;
+  max-block-size: min(40rem, max(12rem, calc(100% - var(--lf-landing-room) - 4px)));
 }
 @position-try --lf-tabstrip-below-fit {
   position-area: block-end span-inline-end;
-  margin: 4px 0 5rem;
+  margin-block: 4px 5rem;
   max-block-size: calc(100% - 5rem - 4px);
 }
 @position-try --lf-tabstrip-above-fit {
   position-area: block-start span-inline-end;
-  margin: var(--lf-landing-room) 0 4px;
+  margin-block: var(--lf-landing-room) 4px;
   max-block-size: calc(100% - var(--lf-landing-room) - 4px);
 }
 /* One panel at a time is the whole of what the strip's handler does, so it is
@@ -376,10 +376,12 @@ lf-tabs[data-lf-views] > lf-tab {
         var(--lf-tabstrip-h) + var(--lf-tab-context-h) + var(--lf-tab-outcome-h)
       );
     }
-    lf-tabs[list="side"]:has(> lf-tab[summary]) {
+    lf-tabs[list="side"]:has(> lf-tab[summary]),
+    lf-parts:has(> lf-part[summary]) {
       --lf-tab-context-h: calc(var(--lf-t-working-label) * var(--lf-ui-lh));
     }
-    lf-tabs[list="side"]:has(> lf-tab [data-lf-awaits]) {
+    lf-tabs[list="side"]:has(> lf-tab [data-lf-awaits]),
+    lf-parts:has(> lf-part [data-lf-awaits]) {
       --lf-tab-outcome-h: calc(var(--lf-t-6) * var(--lf-ui-lh));
     }
     lf-tabs[list="side"][data-lf-views] {
@@ -393,8 +395,150 @@ lf-tabs[data-lf-views] > lf-tab {
       grid-row: 1;
       min-block-size: 0;
     }
+    /* Both a side list and a page of parts render `.lf-tabstrip` as a dual-mode native
+     * popover: in-flow / fixed rail from 44rem up, top-layer drawer below 44rem. Clear
+     * the UA `[popover]` box defaults here so desktop rail rules only state rail geometry. */
+    .lf-tabstrip[popover] {
+      inset: auto;
+      margin: 0;
+      width: auto;
+      height: auto;
+      color: inherit;
+      border: 0;
+    }
     .lf-tabbar {
       display: none;
+      align-items: center;
+      gap: 4px;
+      min-block-size: var(--lf-tabstrip-h);
+      padding: 4px 6px;
+      box-sizing: border-box;
+      anchor-name: --lf-tabbar;
+      --lf-ground: var(--lf-field);
+      background: var(--lf-ground);
+      border-bottom: 1px solid var(--lf-border);
+      z-index: 2;
+    }
+    .lf-tabbar-toggle {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
+      padding: 4px 8px;
+      font: var(--lf-font-ui);
+      text-align: start;
+    }
+    .lf-tabbar-icon,
+    .lf-tabbar-chevron {
+      flex: none;
+      inline-size: 16px;
+      block-size: 16px;
+      color: var(--lf-muted);
+    }
+    .lf-tabbar-icon:dir(rtl) {
+      scale: -1 1;
+    }
+    .lf-tabbar-chevron {
+      inline-size: 14px;
+      block-size: 14px;
+      transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
+    }
+    .lf-tabbar-toggle[aria-expanded="true"] > .lf-tabbar-chevron {
+      rotate: 180deg;
+      color: var(--lf-ink);
+    }
+    .lf-tabbar-group {
+      flex: none;
+      max-inline-size: 30%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: var(--lf-font-heading);
+      color: var(--lf-muted);
+    }
+    .lf-tabbar-sep {
+      flex: none;
+      color: var(--lf-muted);
+    }
+    @container (width < 30rem) {
+      .lf-tabbar-group,
+      .lf-tabbar-sep {
+        display: none;
+      }
+    }
+    .lf-tabbar-label {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+      color: var(--lf-ink);
+    }
+    .lf-tabbar-on-me {
+      flex: none;
+      display: inline-flex;
+      color: var(--lf-ok);
+      & > svg {
+        inline-size: 14px;
+        block-size: 14px;
+      }
+    }
+    .lf-tabbar-count {
+      flex: none;
+      margin-inline-start: auto;
+      font: var(--lf-font-small);
+      color: var(--lf-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .lf-tabbar-steps {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .lf-tabbar-steps:dir(rtl) svg {
+      scale: -1 1;
+    }
+    :is(lf-tabs[list="side"], lf-parts)[data-lf-views]
+      > [data-lf-gen]
+      .lf-tabstrip[popover]:popover-open {
+      display: flex;
+      position: fixed;
+      position-anchor: --lf-tabbar;
+      position-area: block-end span-inline-end;
+      position-visibility: var(--lf-anchor-visible);
+      position-try-fallbacks:
+        --lf-tabstrip-above, --lf-tabstrip-below-fit, --lf-tabstrip-above-fit;
+      inset: auto;
+      align-self: normal;
+      margin-block: 4px 5rem;
+      margin-inline: 0;
+      inline-size: min(18rem, calc(anchor-size(width) * 0.85));
+      max-block-size: min(40rem, max(12rem, calc(100% - 5rem - 4px)));
+      padding: 8px;
+      gap: 0;
+      overflow: hidden auto;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
+      scroll-padding-inline: 0;
+      scroll-padding-block: var(--lf-tab-row-h);
+      --lf-tabstrip-flow: column;
+      --lf-ground: var(--lf-field);
+      background: var(--lf-ground);
+      border: 1px solid var(--lf-border);
+      border-radius: var(--lf-r);
+      box-shadow: var(--lf-raise-2);
+      --lf-top: 0px;
+      --lf-top-covered: 0px;
+      --lf-head-inset: initial;
+      --lf-holds-height: 1;
+    }
+    :is(lf-tabs[list="side"], lf-parts)[data-lf-views]
+      > [data-lf-gen]
+      .lf-tabstrip[popover]:popover-open::backdrop {
+      background: var(--lf-shade);
     }
     lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
       grid-column: 1;
@@ -402,12 +546,6 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-flow: column;
       --lf-tabstrip-bg: var(--lf-field);
       position: static;
-      inset: auto;
-      margin: 0;
-      width: auto;
-      height: auto;
-      color: inherit;
-      border: 0;
       gap: 0;
       /* No press stands at a column's edge, so a landing keeps clear of none, and a run
        * from its heading to a tab, as wide as the column, fits it (lf-tabs.js,
@@ -467,15 +605,10 @@ lf-tabs[data-lf-views] > lf-tab {
       }
     }
     /* A list that runs down beside its panels (`data-lf-down`, lf-tabs.js), a side
-     * list's or a page's parts', draws each row as below. A row is its name, then its
-     * diff count, with the summary on a line under them.
-     * A tab with no count ends at its words. Such a tab's rule stands at its foot, a
-     * line of its own under its last line, so along a row it underlines the whole tab
-     * as a lone name's rule underlines the name, and takes the 2px the name gives up.
-     * The lines keep to the top of a tab the strip stretches, so the rule stays against
-     * the last of them. The keyboard rings the whole row, inside its edge, as a list's
-     * row is (base.css, "Where it stands"): round the name alone, the ring ran over
-     * the summary under it. */
+     * list's or a page's parts', draws each row as below: its name, then its diff or
+     * search chip and On Me mark, with the summary and answer lines under them. The
+     * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
+     * "Where it stands"): round the name alone, the ring ran over the summary under it. */
     .lf-tabstrip[data-lf-down] .lf-tab-btn {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto auto;
@@ -489,14 +622,6 @@ lf-tabs[data-lf-views] > lf-tab {
         & > .lf-tab-name {
           outline: none;
         }
-      }
-      & > .lf-tab-mark {
-        position: static;
-        grid-column: 1 / -1;
-        justify-self: stretch;
-      }
-      & > .lf-tab-name {
-        border-bottom: 0;
       }
       &:not(:has(> .lf-tab-on-me)) > .lf-tab-matches {
         margin-inline-end: 5px;
@@ -610,19 +735,9 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
         display: flex;
-        align-items: center;
-        gap: 4px;
         grid-column: 1 / -1;
         grid-row: 1;
-        min-block-size: var(--lf-tabstrip-h);
-        padding: 4px 6px;
-        box-sizing: border-box;
-        anchor-name: --lf-tabbar;
-        --lf-ground: var(--lf-field);
-        background: var(--lf-ground);
-        border-bottom: 1px solid var(--lf-border);
         border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
-        z-index: 2;
       }
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
@@ -633,125 +748,10 @@ lf-tabs[data-lf-views] > lf-tab {
           --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
         }
       }
-      .lf-tabbar-toggle {
-        flex: 1 1 0;
-        min-inline-size: 0;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
-        padding: 4px 8px;
-        font: var(--lf-font-ui);
-        text-align: start;
-      }
-      .lf-tabbar-icon,
-      .lf-tabbar-chevron {
-        flex: none;
-        inline-size: 16px;
-        block-size: 16px;
-        color: var(--lf-muted);
-      }
-      .lf-tabbar-icon:dir(rtl) {
-        scale: -1 1;
-      }
-      .lf-tabbar-chevron {
-        inline-size: 14px;
-        block-size: 14px;
-        transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-      }
-      .lf-tabbar-toggle[aria-expanded="true"] > .lf-tabbar-chevron {
-        rotate: 180deg;
-        color: var(--lf-ink);
-      }
-      .lf-tabbar-group {
-        flex: none;
-        max-inline-size: 30%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font: var(--lf-font-heading);
-        color: var(--lf-muted);
-      }
-      .lf-tabbar-sep {
-        flex: none;
-        color: var(--lf-muted);
-      }
-      @container (width < 30rem) {
-        .lf-tabbar-group,
-        .lf-tabbar-sep {
-          display: none;
-        }
-      }
-      .lf-tabbar-label {
-        min-inline-size: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-weight: 500;
-        color: var(--lf-ink);
-      }
-      .lf-tabbar-on-me {
-        flex: none;
-        display: inline-flex;
-        color: var(--lf-ok);
-        & > svg {
-          inline-size: 14px;
-          block-size: 14px;
-        }
-      }
-      .lf-tabbar-count {
-        flex: none;
-        margin-inline-start: auto;
-        font: var(--lf-font-small);
-        color: var(--lf-muted);
-        font-variant-numeric: tabular-nums;
-      }
-      .lf-tabbar-steps {
-        flex: none;
-        display: inline-flex;
-        align-items: center;
-        gap: 2px;
-      }
-      .lf-tabbar-steps:dir(rtl) svg {
-        scale: -1 1;
-      }
       lf-tabs[list="side"][data-lf-views]
         > [data-lf-gen]
         .lf-tabstrip[popover]:not(:popover-open) {
         display: none;
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip[popover]:popover-open {
-        display: flex;
-        position: fixed;
-        position-anchor: --lf-tabbar;
-        position-area: block-end span-inline-end;
-        position-visibility: var(--lf-anchor-visible);
-        position-try-fallbacks:
-          --lf-tabstrip-above, --lf-tabstrip-below-fit, --lf-tabstrip-above-fit;
-        inset: auto;
-        align-self: normal;
-        margin: 4px 0 5rem;
-        inline-size: min(18rem, calc(anchor-size(width) * 0.85));
-        max-block-size: min(32rem, max(12rem, calc(100% - 5rem - 4px)));
-        overflow: hidden auto;
-        overscroll-behavior: contain;
-        scroll-padding-block: var(--lf-tab-row-h);
-        --lf-ground: var(--lf-field);
-        background: var(--lf-ground);
-        border: 1px solid var(--lf-border);
-        border-radius: var(--lf-r);
-        box-shadow: var(--lf-raise-2);
-        --lf-top: 0px;
-        --lf-top-covered: 0px;
-        --lf-head-inset: initial;
-        --lf-holds-height: 1;
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip[popover]:popover-open::backdrop {
-        background: var(--lf-shade);
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-column: 1 / -1;
@@ -778,6 +778,9 @@ lf-tabs[data-lf-views] > lf-tab {
       /* Only the open panel stretches: a closed one kept for find-in-page
      * (`hidden="until-found"`) still has a box in the same cell, and stretched it would
      * stand over the open one and take its presses. */
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip:not(:popover-open),
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
@@ -791,15 +794,6 @@ lf-tabs[data-lf-views] > lf-tab {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab {
           grid-row: 1 / -1;
-        }
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-          align-self: stretch;
-          min-block-size: 0;
-          overflow: auto;
-          --lf-top: var(--lf-top-start);
-          overscroll-behavior: contain;
-          scrollbar-gutter: stable;
-          --lf-holds-height: 1;
         }
       }
     }
@@ -916,25 +910,22 @@ lf-tabs[data-lf-views] > lf-tab {
     }
 
     /* A page's parts (lf-parts.js). Where they stand in the page's `main` and it carries
-   * no Layout, the page lays them out (layouts.css, "A page of parts"): the list fixed in
-   * a column down the left, under the title, and the open part beside it, arranged by
-   * its own Layout; on a phone, the list a row sticking over the part. This sheet sets
-   * only how the list looks there. The holder draws no frame; its list stands on the
-   * page's ground under the page's title, and marks the open part as every strip marks
-   * its open tab, by the way it runs (above): a painted face in the column, a rule under
-   * the tab in a row. The open part is ruled off from the column. On a phone the row is
-   * a strip's, scrolled sideways. Placed anywhere else, as when the corpus embeds a page
-   * of parts or a `main` that carries a Layout holds them (`page check` advises
-   * against it, `parts-in-layout`), the list is a strip's row over the open part.
-   *
-   * The holder asks its `main` whether it carries a Layout (`--lf-layout-box`, which
-   * doesn't inherit), and tells what it holds by `--lf-parts-column`, this sheet's own,
-   * since a style query asks only an element's parent. So no rule here names a
-   * Layout.
-   *
-   * A part is a section of the page, not a box on it: like `main`, it trims its edges
-   * and draws nothing, and its Layout sets its padding. Its focus ring is a tab
-   * panel's (above). */
+     * no Layout, the page lays them out from 44rem up (layouts.css, "A page of parts"):
+     * the list fixed in a column down the left under the title, and the open part beside
+     * it, arranged by its own Layout. Below 44rem, the parts use the same sticky bar
+     * (`.lf-tabbar`) and top-layer popover drawer (`.lf-tabstrip[popover]`) as a side
+     * list, keeping every part's summary, answer and On Me mark in reach while giving the
+     * open part the full width. Placed anywhere else, as when the corpus embeds a page of
+     * parts or a `main` that carries a Layout holds them (`page check` advises against
+     * it, `parts-in-layout`), the list is a strip's row over the open part.
+     *
+     * The holder asks its `main` whether it carries a Layout (`--lf-layout-box`, which
+     * doesn't inherit), and tells what it holds by `--lf-parts-column`, this sheet's own,
+     * since a style query asks only an element's parent. So no rule here names a Layout.
+     *
+     * A part is a section of the page, not a box on it: like `main`, it trims its edges
+     * and draws nothing, and its Layout sets its padding. Its focus ring is a tab
+     * panel's (above). */
     lf-parts[data-lf-views] > lf-part {
       margin: 0;
       padding: 0;
@@ -946,8 +937,8 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-block-frame: trim;
     }
     /* A part not shown keeps its box in flow for find-in-page (`hidden="until-found"`), in
-   * the open part's cell, so it gives up the height of what it holds, as a workspace's
-   * window height, and takes no presses. */
+     * the open part's cell, so it gives up the height of what it holds, as a workspace's
+     * window height, and takes no presses. */
     lf-parts[data-lf-views] > lf-part[hidden] {
       block-size: 0;
       min-block-size: 0;
@@ -959,24 +950,18 @@ lf-tabs[data-lf-views] > lf-tab {
         :scope:is(lf-parts)[data-lf-views] {
           --lf-parts-column: 1;
         }
-        @container lf-shell (width < 640px) {
+        @container lf-shell (width < 44rem) {
           :scope:is(lf-parts) {
             --lf-tabs-top-outer: var(--lf-top);
           }
         }
       }
       @container style(--lf-parts-column: 1) {
-        :scope:is(lf-parts)[data-lf-views]::before {
-          content: none;
-        }
         :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
           --lf-tabstrip-flow: column;
           gap: 0;
-          /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
-          padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
-          border-bottom: 0;
-          border-radius: 0;
-          --lf-tabstrip-bg: var(--lf-paper);
+          scroll-padding-inline: 0;
+          scroll-padding-block: var(--lf-tab-row-h);
         }
         :scope:is(lf-parts)[data-lf-views]
           > [data-lf-gen]
@@ -984,38 +969,41 @@ lf-tabs[data-lf-views] > lf-tab {
           > .lf-tabstrip-scroll {
           display: none;
         }
-        :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]) {
-          border-inline-start: 1px solid var(--lf-rule);
-        }
-        /* On a phone the list is a row that sticks over the open part as the page tabs'
-         * strip does (layouts.css), a header of the root (lf-tabs.js, `#declareHeader`),
-         * so the reader reaches another part from anywhere in this one, and what sticks
-         * inside the part stacks under it. Its tabs are names alone, as theirs are, so it
-         * stays one line high over the part. */
-        @container lf-shell (width < 640px) {
-          :scope:is(lf-parts)[data-lf-views]:not(:has(> [data-lf-gen]))::before {
-            content: "";
-            grid-column: 1;
-            grid-row: auto;
+        @container lf-shell (width >= 44rem) {
+          :scope:is(lf-parts)[data-lf-views]::before {
+            content: none;
           }
+          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
+            /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
+            padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
+            border-bottom: 0;
+            border-radius: 0;
+            --lf-tabstrip-bg: var(--lf-paper);
+          }
+          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]) {
+            border-inline-start: 1px solid var(--lf-rule);
+          }
+        }
+        @container lf-shell (width < 44rem) {
           :scope:is(lf-parts) > lf-part {
             --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
           }
-          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
-            block-size: var(--lf-tabstrip-h);
-            --lf-tabstrip-flow: row;
-            gap: 2px;
-            padding: 8px var(--lf-tabstrip-pad) 0;
-            border-bottom: 1px solid var(--lf-border);
+          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabbar {
+            display: flex;
+            position: sticky;
+            top: var(--lf-top);
+            --lf-head-inset: 0px;
+            border-block-start: 1px solid var(--lf-border);
           }
           :scope:is(lf-parts)[data-lf-views]
             > [data-lf-gen]
-            .lf-tabstrip
-            :is(.lf-tab-summary, .lf-tab-answer, .lf-tab-on-me) {
+            .lf-tabstrip[popover]:not(:popover-open) {
             display: none;
           }
-          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]) {
-            border-inline-start: 0;
+          :scope:is(lf-parts)[data-lf-views]
+            > [data-lf-gen]
+            .lf-tabstrip[popover]:popover-open {
+            margin-inline: 6px;
           }
         }
       }

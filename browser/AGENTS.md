@@ -337,18 +337,17 @@ chrome. Prefer a class that names the targets, or a condition its owner sets on 
 styled element or its parent, such as a property a style query reads. The lints that
 catch these traps each say why in their comment: `leaf-css/selector-subject-key`,
 `leaf-css/has-typed-subject`, `leaf-css/has-sibling-rare-subject`,
-`leaf-css/no-has-focus` (`.config/eslint-css-rules.mjs`), and the stock
-`css/selector-complexity`, which refuses `[class…]` (`eslint.config.mjs`). No lint
-catches a `:has(> …)` asked again for each element a later compound tests, a focus mark
-read in a compound before a subject that names only a type, a `:has()` on the chrome
-root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit, a
-`::highlight()` rule that names no element, or a position counted from the end of every
-box's children; the sheets and comments that avoid them say why
-(`styles/components/prose-face.css`, the sticky row names; the `leaf-css/no-has-focus`
-and `leaf-css/has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
-`runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
-with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox
-with `--browser firefox`.
+`leaf-css/no-has-focus` (`.config/eslint-css-rules.mjs`). No lint catches a `:has(> …)`
+asked again for each element a later compound tests, a focus mark read in a compound
+before a subject that names only a type, a `:has()` on the chrome root, `body` or
+`html`, an explicit `inherit` of a property that doesn't inherit, a `::highlight()` rule
+that names no element, or a position counted from the end of every box's children; the
+sheets and comments that avoid them say why (`styles/components/prose-face.css`, the
+sticky row names; the `leaf-css/no-has-focus` and `leaf-css/has-typed-subject` comments;
+`layouts.css`, `--lf-prose-measure`; `runtime/marks.css`;
+`styles/components/rendered.css`). Count what each write restyles with
+`leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
+`--browser firefox`.
 
 ### Layouts, styles and controls
 
@@ -364,6 +363,14 @@ with `--browser firefox`.
   reader matches it with a style query; a width needs only a size query. A token a
   hand-written page with the same box wouldn't want describes a Layout, not a box.
   Checks: `leaf-css/layout-style-isolation`, `architecture/layout-style-isolation`.
+- **Responsive queries read the box in `rem` with range syntax.** Layouts and widgets
+  query their container (`@container`) rather than the viewport's width, and every
+  `@media` or `@container` size query uses font-relative units (`rem` or `em`) and range
+  syntax (`width >= 44rem`, `height >= 30rem`) so zoom, text size and nested shells stay
+  in step. Viewport width `@media` is reserved for root, chrome and document-face sheets
+  that stand outside a single component container (`:root`, `body`, chrome,
+  `prose-face.css`); viewport height `@media` stays allowed because `inline-size`
+  containers cannot answer height queries. Check: `leaf-css/responsive-query`.
 - **A control wears its role's face.** Code builds a control by its role (`offerAction`,
   `pressAttributes`, `actionPress`; the roles are `ACTION_FACES` in
   `runtime/lib/control-faces.js`) and never names a face's classes. Only the role's

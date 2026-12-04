@@ -144,12 +144,10 @@
  * Which child is at the edge is a question about the page's own blocks, and `:first-child`
  * is the DOM's answer to it. The two are the same only where no module has written
  * anything. A widget's drawn box is prepended to its children, a quiet word for a
- * screen reader is clipped and placed before an element's words, and an option's block
- * reference follows its words. Each of them would take the trim off the block the user
- * can actually see. So the start edge skips generated children, and the end edge skips them after a
- * widget's outlet (`data-lf-authored`), the box holding the author's blocks, which the
- * widget's controls follow. Elsewhere the end edge is the last child (rendered.css says
- * why).
+ * screen reader is placed before an element's words, and an option's block reference
+ * follows its words, and each would take the trim off the block the user sees. So the
+ * start edge skips generated children, as the end edge does in a widget's outlet
+ * (rendered.css).
  * The generated markers are the same pair the anchor pass reads (`GENERATED`, readings/passages.js),
  * because it is the same question: which of these words are the page's. That also
  * dissolves the sample's two arrangements into one, its "quoted ·" note being a
@@ -687,7 +685,7 @@ main {
   }
 }
 /* A phone's vertical rhythm is a fact about the device, so this asks the window. */
-@media screen and (max-width: 640px) {
+@media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
     --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));

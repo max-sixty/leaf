@@ -366,7 +366,7 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
 ):
     """The native host runs an unavailable or failing external launcher. A follower
     that cannot spawn, cannot start, or exits with an error says so in the
-    debug log, with its stderr, and the band offers a retry."""
+    transcript, with its stderr, and the band offers a retry."""
     launcher = tmp_path / "bin" / "leaf"
     if failure == "exit":
         launcher.parent.mkdir()
@@ -378,7 +378,7 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
         {"pluginRoot": str(tmp_path), "throwSpawn": failure == "spawn"},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
-    diagnostic = driven.debug.get(timeout=STATED_TIMEOUT)
+    diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "spawn":
         assert diagnostic == (
             "Leaf: the pages follower could not start: Error: host cannot spawn"
@@ -391,7 +391,6 @@ def test_a_failed_pages_follower_reports_its_diagnostics(
             "Leaf: the pages follower exited with code 255: launcher failed"
         )
     wait_for_pause(driven)
-    assert driven.diagnostics.empty()
     driven.quit()
 
 
@@ -528,21 +527,26 @@ def test_a_failed_hook_pauses_the_modules_launches_until_reload(
 ):
     """A hook whose launcher fails, is missing, as after Claude Code deleted the copy a
     session loaded, or prints what isn't a hook's output, pauses every launch the
-    module makes: the band says so, the diagnostic goes to the debug log, the
-    follower stays stopped, and the background watch beneath gets no running
-    module's mark. A manually typed `leaf` command still runs. Reloading tries the
-    launcher again, repaired."""
+    module makes: the band says so, the diagnostic goes to the transcript, its
+    traceback's error first, the follower stays stopped, and the background watch
+    beneath gets no running module's mark. A manually typed `leaf` command still
+    runs. Reloading tries the launcher again, repaired."""
     if failure == "exit":
-        recording_launcher(tmp_path, "echo 'broken automatic hook' >&2; exit 1\n")
+        recording_launcher(
+            tmp_path,
+            "printf 'Traceback (most recent call last):\\nTypeError: broken\\n' >&2\n"
+            "exit 1\n",
+        )
     elif failure == "garbled":
         recording_launcher(tmp_path, "echo 'not a hook output'\n")
     driven = ClaudeCode(spawn, "cc-hook-failure", {"pluginRoot": str(tmp_path)})
     prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
     driven.emit("classic.UserPromptSubmit", prompt)
-    diagnostic = driven.debug.get(timeout=STATED_TIMEOUT)
+    diagnostic = driven.diagnostics.get(timeout=STATED_TIMEOUT)
     if failure == "exit":
         assert diagnostic == (
-            "Leaf's UserPromptSubmit hook exited with code 1: broken automatic hook"
+            "Leaf's UserPromptSubmit hook exited with code 1: TypeError: broken\n"
+            "Traceback (most recent call last):\nTypeError: broken"
         )
     else:
         assert diagnostic.startswith("Leaf's UserPromptSubmit hook failed: "), (

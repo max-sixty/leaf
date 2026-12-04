@@ -47,7 +47,6 @@ import {
   draftHasContent,
   loadDraft,
   replyContext,
-  rewriteContext,
   saveDraft,
   tellDraft,
 } from "../drafts.js";
@@ -67,7 +66,7 @@ import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
 import { THREAD, SAY_ROW, threadPart } from "./selectors.js";
 import { el } from "../../lib/elements.js";
 import { offer } from "../../lib/controls.js";
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
@@ -157,26 +156,26 @@ type Session = {
 };
 const rowCompositions = new WeakMap<Element, Composition>();
 const compositions = new Map<string, Session>(); // context -> native session, with its current owner
-// Which threads have a session is a reading paints follow (`replyIsEditing`): a
+// The contexts that have a session, a reading paints follow (`replyIsEditing`): a
 // settled thread keeps its margin entry and its box while one stands, so a session's
 // start and end repaint them. Which view owns a session moves nothing here.
-const sessions = createStateAtom(0);
+const sessions = createStateAtom<ReadonlySet<string>>(new Set());
+export const replySessionsAtom = sessions.atom;
 function openSession(context: string, session: Session) {
   compositions.set(context, session);
-  sessions.set(sessions.peek() + 1);
+  if (!sessions.peek().has(context)) sessions.set(new Set(compositions.keys()));
   return session;
 }
 function closeSession(context: string) {
-  if (compositions.delete(context)) sessions.set(sessions.peek() + 1);
+  if (compositions.delete(context)) sessions.set(new Set(compositions.keys()));
 }
-const views: Set<{ composition: Composition; binding: Binding }> = new Set();
-// Moves as a view takes a row or gives it up, so a row's key that reads what the view
-// holding it offers reads it again (`message.edit.last`).
-const bindingsMoved = createStateAtom(0);
-const moveBindings = () => void bindingsMoved.set(bindingsMoved.peek() + 1);
+// The views holding a row each, set as a view takes a row or gives it up, which a row's
+// key that reads what the view holding it offers follows (`message.edit.last`).
+type View = { composition: Composition; binding: Binding };
+const views = createStateAtom<ReadonlySet<View>>(new Set());
 const available = (composition: Composition | null | undefined) =>
   !!composition &&
-  [...views].some((view) => view.composition === composition) &&
+  [...views.peek()].some((view) => view.composition === composition) &&
   composition.controls.input.isConnected;
 function adopt(context: string, composition: Composition) {
   const session = compositions.get(context);
@@ -278,12 +277,6 @@ export function holdReplyCompositions(
   };
 }
 
-// Whether the thread under `key` holds words the user has not sent: in its reply box,
-// or in a rewrite of one of its messages, `ids`, they closed without saving.
-export const threadHoldsDraft = (key: string, ids: readonly string[]) =>
-  draftHasContent(replyContext(key)) ||
-  ids.some((id) => draftHasContent(rewriteContext(id)));
-
 // Revision admission asks the owner about every native editing session, including
 // one the user left by Tab. Persisted words alone do not create a session.
 export const replyDraftsHold = (retains: (input: Element | undefined) => boolean) =>
@@ -383,7 +376,7 @@ function parkRow(row: HTMLDivElement) {
 export function releaseReplies(surface: Element) {
   for (const { owner } of compositions.values()) {
     if (!owner?.binding || !surface.contains(owner.row)) continue;
-    const shown = [...views].find(
+    const shown = [...views.peek()].find(
       ({ composition: view }) =>
         view.context === owner.context && view !== owner && drawn(view.controls.input),
     );
@@ -494,10 +487,9 @@ function wireReply(
         keys: ["ArrowUp"],
         title: "edit last message",
         when: (get) => {
-          get(bindingsMoved.atom);
+          get(views.atom);
           return (
-            get(sync.emptyAtom) &&
-            Boolean(composition?.binding?.editLast?.available(get))
+            sync.empty(get) && Boolean(composition?.binding?.editLast?.available(get))
           );
         },
         run: () => composition?.binding?.editLast?.open(),
@@ -557,7 +549,6 @@ onCurrentLocation((node, cause, left) => {
 function attach(composition: Composition, binding: Binding) {
   const { context, controls, sync } = composition;
   composition.binding = binding;
-  moveBindings();
   composition.send = (_text, raw, owns) => {
     const { actions, landSent, sending, sent } = binding;
     const land = sendLanding(controls.input);
@@ -572,7 +563,7 @@ function attach(composition: Composition, binding: Binding) {
     land();
   };
   const attached = { composition, binding };
-  views.add(attached);
+  views.set(new Set([...views.peek(), attached]));
   const begin = () => beginIn(composition);
   // A row taken again catches up with words another view or tab wrote meanwhile. The
   // same words are left alone, with their caret and undo history (records/drafts.js, `sync.load`).
@@ -599,10 +590,9 @@ function attach(composition: Composition, binding: Binding) {
     if (!handingOn) sync.cancelDictation();
     stopMirror();
     controls.input.removeEventListener("pointerdown", begin);
-    views.delete(attached);
     composition.binding = null;
     composition.send = null;
-    moveBindings();
+    views.set(new Set([...views.peek()].filter((view) => view !== attached)));
   };
 }
 
@@ -615,11 +605,13 @@ export const replyCompositionHasDraft = (node: Element | null) => {
 };
 
 // Editing belongs to the reply row's session, including Send and native Tab browsing.
-// Persisted words alone never reopen an editor after settlement or reload.
-export const replyIsEditing = (key: string) => {
-  sessions.read();
-  return compositions.has(replyContext(key));
-};
+// Persisted words alone never reopen an editor after settlement or reload. `editing` is
+// the contexts that have a session (`replySessionsAtom`), which a paint follows, so it
+// paints again as a session starts or ends.
+export const repliesTo = (editing: ReadonlySet<string>, key: string) =>
+  editing.has(replyContext(key));
+export const replyIsEditing = (get: AtomRead, key: string) =>
+  repliesTo(get(sessions.atom), key);
 
 // A live revision carries an actual editing session, under its draft subscription's
 // exact generation. A fresh document has not materialized its native owner yet: the

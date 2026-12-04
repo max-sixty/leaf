@@ -724,7 +724,7 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             lambda reading: (
                 reading is not None
                 and reading["passes"] >= 2
-                and reading["state"] == "waiting"
+                and reading["state"] == "open"
                 and not reading["enabled"]
             ),
             failure=lambda: (
@@ -738,7 +738,7 @@ raise SystemExit(adapter.run_adapter(os.environ["CODEX_PATH"]))
             lambda: files_model.read_json(checks),
             lambda reading: (
                 reading["passes"] >= waiting["passes"] + 2
-                and reading["state"] == "idle"
+                and reading["state"] == "closed"
             ),
             failure="the adapter never completed its idle-page reads",
         )

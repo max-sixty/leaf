@@ -79,7 +79,6 @@ import {
   readObligations,
 } from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
-import type { AnswerableObligation } from "../../state/obligations/source.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";
 import type { Arrive } from "../../dom/arrival-plan.js";
 import type { createThreadDestinations } from "../thread/destination.js";
@@ -116,7 +115,9 @@ export function createObligationView({
   // destination policy to select and present its current reader.
   //
   // An obligation a held turn carries has no node until its thread shows what it holds
-  // (held-news.js), and that release draws before `showHeld` returns.
+  // (held-news.js), which draws in the presentation after `showHeld` returns, so a
+  // widget's obligation still finding no node is materialized: the route to its message
+  // waits for that presentation (`materializeObligation`, records/thread/destination.js).
   const obligationNodes = (item: Obligation) => ({
     target: obligationNode(item),
     source: obligationSource(item),
@@ -523,22 +524,19 @@ export function createObligationView({
     readable: (node: Element) => boolean,
     within = false,
   ) {
-    if (within) {
-      return whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && top < band.bottom;
-      });
-    }
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
-        return !!band && shownBox(region).top >= band.top;
+        if (!band) return false;
+        const { top } = shownBox(region);
+        return top >= band.top && (!within || top < band.bottom);
       }) &&
-      readable(item) &&
-      readable(source) &&
-      actionsOf(record).every(({ control }) => readable(presentedControl(control)))
+      (within ||
+        (readable(item) &&
+          readable(source) &&
+          actionsOf(record).every(({ control }) =>
+            readable(presentedControl(control)),
+          )))
     );
   }
 
@@ -550,8 +548,8 @@ export function createObligationView({
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(
-    next: AnswerableObligation,
-    { from = null }: { from?: Element | null } = {},
+    next: Extract<Obligation, { source: { kind: "widget" } }>,
+    from: Element | null = null,
   ) {
     const mayArrive = retainUserIntent({
       available: () => hasObligation(readObligations(readAtom).all, next),
@@ -564,8 +562,7 @@ export function createObligationView({
     // arrival commits the departure.
     const departure = prepareNavigationStep();
     // A thread source must exist before the walk can arrive at it.
-    if (hasObligationSource(next, "widget") && next.thread)
-      await materializeObligation(next, next.message, mayArrive);
+    if (next.thread) await materializeObligation(next, next.message, mayArrive);
     // A thread obligation uses the same retained destination as every other thread
     // arrival. The selected reader may need to disclose a different conversation.
     const { target } = reachObligation(next);
@@ -671,12 +668,9 @@ export function createObligationView({
 
   // A widget's obligation, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(
-    next: AnswerableObligation,
-    options?: { from?: Element | null },
-  ) {
-    if (next.source.kind !== "widget") return Promise.resolve(false);
-    const ready = arriveAtRecordNow(next, options);
+  function arriveAtRecord(next: Obligation, from: Element | null = null) {
+    if (!hasObligationSource(next, "widget")) return Promise.resolve(false);
+    const ready = arriveAtRecordNow(next, from);
     void ready.catch(() => {});
     return ready;
   }

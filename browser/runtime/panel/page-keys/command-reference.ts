@@ -102,8 +102,8 @@ import {
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { blurFocused } from "../../dom/focus-targets.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { blurFocused, fieldCaret } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,
@@ -424,7 +424,7 @@ function captureCommandReferenceCatalog(): ReferenceCatalog {
   const available = (rowInfo: RowInfo, route: CommandRoute | null) => {
     const routes =
       commandRoutesAtOpen[quickShortcuts() ? "on" : "off"].get(rowInfo.row) ??
-      new Set();
+      new Map();
     const alternatives = route ? [route.binding] : rowInfo.rowBindings;
     return rowInfo.declared.length === 0
       ? routes.has(undefined)
@@ -1154,10 +1154,12 @@ let reference: ChromeView<Props, Msg> | null = null;
 // rows read through `get`.
 const standing = (get: AtomRead) =>
   nativeLayers(get).some(({ root }) => root === commandReferenceDialog);
-let catalog: ReferenceCatalog = EMPTY_CATALOG;
+// The catalog an opening captured, which the reference's keys read through `get`.
+const catalog = createStateAtom<ReferenceCatalog>(EMPTY_CATALOG);
 let commandReferenceReturn: Element | null = null;
 
-const present = () => reference?.draw({ catalog, quick: quickShortcuts() });
+const present = () =>
+  reference?.draw({ catalog: catalog.peek(), quick: quickShortcuts() });
 
 // What the component tells: a command picked, quick shortcuts toggled, or Close.
 function heard(event: Heard) {
@@ -1165,7 +1167,7 @@ function heard(event: Heard) {
   else if (event._tag === "RequestedClose") closeCommandReference();
   else {
     setQuickShortcuts(event.checked);
-    catalog = captureCommandReferenceCatalog();
+    catalog.set(captureCommandReferenceCatalog());
     void present();
     repaint();
   }
@@ -1236,7 +1238,7 @@ function showCommandReference(
       on: availableCommandRoutes(readAtom, { commands: true, quick: true }),
       off: availableCommandRoutes(readAtom, { commands: true, quick: false }),
     };
-    catalog = captureCommandReferenceCatalog();
+    catalog.set(captureCommandReferenceCatalog());
     void present();
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",
@@ -1297,9 +1299,8 @@ const closeCommandReference = (restoreFocus = true) =>
   showCommandReference(false, restoreFocus, null, null);
 
 // Whether ↑, ↓ and Enter have a command to choose or press where the user stands in
-// the reference: on one of its commands, or in its search while its words show one,
-// which the catalog is ranked against once for each change of the words.
-let ranked: { catalog: ReferenceCatalog; words: string; shows: boolean } | null = null;
+// the reference: on one of its commands, or in its search while the words it holds show
+// a command of the catalog, read again as the words change (`fieldCaret`).
 const inReference = (get: AtomRead) => {
   if (!standing(get)) return false;
   if (focusedCommand(get) !== null) return true;
@@ -1310,13 +1311,8 @@ const inReference = (get: AtomRead) => {
     )
   )
     return false;
-  if (ranked?.catalog !== catalog || ranked.words !== at.value)
-    ranked = {
-      catalog,
-      words: at.value,
-      shows: rankCatalog(catalog, at.value).visibleCommands.length > 0,
-    };
-  return ranked.shows;
+  fieldCaret(get, at);
+  return rankCatalog(get(catalog.atom), at.value).visibleCommands.length > 0;
 };
 // ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
 const step = (by: -1 | 1) =>

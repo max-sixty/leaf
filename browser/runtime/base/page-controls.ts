@@ -24,8 +24,8 @@
  * Each field may be a value or a function `(get: AtomRead) => T` read when the rows are
  * read, so an Effect atom reading them follows their state atoms.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
- * so with `pageControlsChanged`, which publishes that invalidation as a state atom. */
-import { type AtomRead, createStateAtom, readAtom } from "./state-atom.js";
+ * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
+import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
 import { afterScript } from "./rendering.js";
 import type { WorkingPlace } from "./held-place.js";
 
@@ -64,7 +64,7 @@ export type PageControlGroup = "page" | "navigate" | "annotate" | "keys" | "abou
 // each such copy also standing in the menu.
 const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
-const revision = createStateAtom(0);
+const revision = invalidation();
 
 type PageControlField<T> = T | ((get: AtomRead) => T);
 
@@ -113,7 +113,7 @@ export function readPageControls(
     exitOnly = false,
   }: { includeGroup?: boolean; exitOnly?: boolean } = {},
 ) {
-  get(revision.atom);
+  get(revision);
   return [...rows.values()]
     .filter((row) => !exitOnly || Boolean(row.exit))
     .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
@@ -147,5 +147,5 @@ export const pageControls = (options?: {
  * heard once, when it ends. */
 export const pageControlsChanged = () => afterScript(tell);
 function tell() {
-  revision.set(revision.peek() + 1);
+  invalidate(revision);
 }

@@ -2,12 +2,9 @@
 
    A control the keyboard reaches names its shortcut from the row, never from a sentence
    written beside it: `control` is where a row, or one route of it, says which control it
-   duplicates. A key that presses a control another command owns, as `r` presses a
-   thread's Resolve, names the control with no `run` of its own: its press is the
-   control's activation (bindings.js, `commandRun`), so the button keeps one command and
-   the key is one more way to press it. A row that both names a button and runs a result
-   claims the button's activation, and two such claims on one button are refused
-   (scopes.js, `chosenCommand`).
+   duplicates. A key that presses a control names the control with no `run` of its own:
+   its press is the control's native activation (`bindings.js`, `commandRun`), while the
+   button's own view or owner handles clicks and disabled/`aria-disabled` state.
 
    A control says the keys that reach it from where the user is now, and no others: the
    bindings the dispatcher would answer here (dispatch.js, `availableCommandRoutes`), each
@@ -26,13 +23,18 @@
    pressed, and `aria-keyshortcuts` has no syntax for one; the whole sequence stays in the
    command reference and the page's controls (`commandSteps`).
 
-   The reading (`reachingNow`) is made each time it is read, since it reads the
-   document around where the user is, which no atom holds, and asks each row's
-   predicates as they stand (bindings.js). The frame's command hints read it (readings/key-badges/command-hints.js), and
-   `paintCoreControls` reflects each control whose keys moved since the last frame and
-   publishes the frame's reading (`framed`), which a view reading a command's keys
-   through `get` follows. A reflection between frames reads the frame's keys, never the
-   dispatcher, which may be reading the register as it reflects. The pass runs in the fixed chrome's frame, so
+   What the frame paints is one reading (`painting`), which follows through `get` what
+   the rows it reaches read and asks for the frame whenever it moves, since no element's
+   reflection follows the page's own rows; it moves only as what it paints does. The
+   frame reads it once and hands it to the command hints
+   (readings/key-badges/command-hints.js) and to `paintCoreControls`, which reflects each
+   control whose keys moved since the last frame. A reading the browser holds, as the
+   page selection, moves the reading at the browser's event, a task after the change, so
+   the painted keys follow it that late. A press never reads them, but asks each row's
+   predicates as they stand (dispatch.js), and so does a read between frames, as a
+   preview's keys and Go-to's about to take the keyboard (`reachingNow`). A reflection
+   between frames reads the frame's keys, never the dispatcher, which may be reading the
+   register as it reflects. The pass runs in the fixed chrome's frame, so
    every attribute it writes goes through `keeps` and says nothing where the control
    already says it. Restated shortcut metadata is news to whatever is reading the page —
    the mutation stream a screen reader rebuilds its buffer from.
@@ -47,7 +49,6 @@ import {
   ariaBindings,
   bindings,
   commandElement,
-  commandEntries,
   declaredCommandAvailable,
   labelOf,
   live,
@@ -71,9 +72,15 @@ import {
 } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
-import { repaintPass } from "../repaint.js";
+import { repaint, repaintPass } from "../repaint.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  following,
+  readAtom,
+  type AtomRead,
+  type Following,
+} from "../../base/state-atom.js";
 import type { Command, Scope } from "./bindings.js";
 
 /** The page's commands that open a scope (`opens`, bindings.js), each with that scope:
@@ -152,14 +159,12 @@ export function commandBindingsNow(id: string) {
 /** Those bindings, each spelled as a key chip spells it. */
 export const commandKeysNow = (id: string) => commandBindingsNow(id).map(spell);
 /** Those keys as a view reads them through `get`: one reading for each command, which
- * follows each atom it reads, and each frame that paints the keys (`keysPainted`), which
- * reads what the reading finds in the document, as the scopes around where the user is
- * or a control's `disabled`. The reading moves only as the keys do, so a frame that
- * finds the keys it found wakes no view. */
+ * follows each atom it reads and the painted reading (`painting`), and moves only as
+ * the keys do, so a frame that finds the keys it found wakes no view. */
 export const commandKeysNowWith = (get: AtomRead, id: string) => get(commandKeysOf(id));
 const commandKeysOf = Atom.family((id: string) =>
   Atom.make((get) => {
-    get(keysPainted.atom);
+    get(painting);
     return bindingsNow(get, id).map(spell);
   }).pipe(
     Atom.withEquality(
@@ -182,78 +187,145 @@ function readReaching(get: AtomRead) {
   const activation = on && nativeActivationAt(on);
   const controls = new Map<Element, string[]>();
   const commands = new Map<string, string[]>();
+  // The badge each command's key is worn on, which the hints draw (`bindingBadge`).
+  const badges = new Map<string, unknown[]>();
   const add = <K>(map: Map<K, string[]>, key: K, binding: string) => {
     const keys = map.get(key) ?? [];
     if (!keys.includes(binding)) keys.push(binding);
     map.set(key, keys);
   };
   for (const [row, reached] of available)
-    for (const binding of reached) {
+    for (const [binding, entries] of reached) {
       if (binding === undefined) continue;
-      for (const { id, route } of commandEntries(get, row, [binding])) {
+      for (const { id, route } of entries) {
         add(commands, id, binding);
+        const badge =
+          route && route.bindingBadge !== undefined
+            ? route.bindingBadge
+            : row.bindingBadge;
+        badges.set(id, [
+          ...(badges.get(id) ?? []),
+          badge === undefined ? undefined : word(get, badge),
+        ]);
         const control = commandElement(get, row, route);
         if (!(control instanceof Element) || !control.isConnected) continue;
         if (control === on && activation?.(binding)) continue;
         add(controls, control, binding);
       }
     }
-  return { available, controls, commands };
+  return {
+    available,
+    controls,
+    commands,
+    badges,
+    escapeFocused: on,
+    escapeWinner: escapeOutcome(get),
+  };
 }
 type Reaching = ReturnType<typeof readReaching>;
-/** That reading, as the document now stands. A reflection that asks it follows none of
- * the page's rows, and `paintCoreControls` reflects what moved. The painters of one
- * repaint pass share one reading, made by the first that asks (dom/repaint.js,
- * `repaintPass`), since the pass's own reflection of the register runs before them. */
-let passReading: { pass: number; reading: Reaching } | null = null;
+/** That reading as the document now stands, as a press reads it: a surface about to take
+ * the keyboard, as Go-to is, or a preview of the keys a control takes. */
 export function reachingNow() {
-  const pass = repaintPass();
-  if (pass && passReading?.pass === pass) return passReading.reading;
   settleKeys();
-  const reading = readReaching(readAtom);
-  passReading = pass ? { pass, reading } : null;
-  return reading;
+  return readReaching(readAtom);
 }
-// Moved each time a frame paints the keys, once it has painted them, which a reading of
-// a command's keys follows (`commandKeysNowWith`).
-const keysPainted = createStateAtom(0);
-
-export const controlKeys = (control: Element): string[][] =>
-  (reachingNow().controls.get(control) ?? []).map((binding) => [spell(binding)]);
+// The reading the frame paints, kept between the moves of what it read, and moving only
+// as what it paints does: each control's and each command's keys, the badges they are
+// worn on and the rows the hints route. A move asks for the frame that paints it, unless
+// the pass running now is still to read it. The pass reads it again once, as the state
+// it reads that no atom holds stands then, such as a package's own, and hands it to each
+// painter of keys (application.js). A row whose predicate throws is reported, and the
+// frame keeps painting what it last painted.
+const sameList = (a: Iterable<unknown>, b: Iterable<unknown>) => {
+  const [mine, other] = [[...a], [...b]];
+  return other.length === mine.length && mine.every((each, at) => each === other[at]);
+};
+const sameKeys = <K, V>(
+  a: Map<K, V>,
+  b: Map<K, V>,
+  items: (value: V) => Iterable<unknown>,
+) =>
+  a.size === b.size &&
+  [...a].every(([key, value]) => {
+    const other = b.get(key);
+    return other !== undefined && sameList(items(value), items(other));
+  });
+const listed = (items: Iterable<unknown>) => items;
+let lastPainting: Reaching = {
+  available: new Map(),
+  controls: new Map(),
+  commands: new Map(),
+  badges: new Map(),
+  escapeFocused: null,
+  escapeWinner: null,
+};
+const painting = Atom.make((get) => {
+  try {
+    lastPainting = readReaching(get);
+  } catch (error) {
+    reportError(error);
+  }
+  return lastPainting;
+}).pipe(
+  Atom.withEquality(
+    (a: Reaching, b: Reaching) =>
+      a.escapeWinner === b.escapeWinner &&
+      sameKeys(a.controls, b.controls, listed) &&
+      sameKeys(a.commands, b.commands, listed) &&
+      sameKeys(a.badges, b.badges, listed) &&
+      sameKeys(a.available, b.available, (reached) => reached.keys()),
+  ),
+);
+// The subscription that asks for a frame as the reading moves between passes. A move in
+// a pass is the pass's to paint: nothing after its key-paint step moves what the reading
+// reads (application.js).
+let follow: Following | null = null;
+/** The reading the frame paints (`painting`), read again as the document now stands. A
+ * subscription made here has just read it. */
+export function paintedReaching() {
+  settleKeys();
+  const held = follow;
+  follow = following(held, painting, () => {
+    if (!repaintPass()) repaint();
+  });
+  if (follow === held) documentRuntime.registry.refresh(painting);
+  return documentRuntime.registry.get(painting);
+}
+/** The keys that press `control` in `reaching`, each as its chip spells it. */
+export const controlKeys = (reaching: Reaching, control: Element): string[][] =>
+  (reaching.controls.get(control) ?? []).map((binding) => [spell(binding)]);
 // Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
 // a control's reflection reads them here rather than asking the dispatcher, which may
 // be reading the register as it reflects.
-let painted = new Map<Element, string>();
+let shortcuts = new Map<Element, string>();
 let escapeFocused: Element | null = null;
 let escapeWinner: Command | "pending" | null = null;
 projectControlShortcuts(
-  (control) => painted.get(control) ?? "",
+  (control) => shortcuts.get(control) ?? "",
   (element, row) =>
     element !== escapeFocused || escapeWinner === null || escapeWinner === row,
 );
 
-export function paintCoreControls() {
-  const reading = reachingNow();
-  const was = painted;
+export function paintCoreControls(reading: Reaching) {
+  const was = shortcuts;
   const prevFocused = escapeFocused;
   const prevWinner = escapeWinner;
-  escapeFocused = focused(readAtom);
-  escapeWinner = escapeOutcome(readAtom);
-  painted = new Map(
+  escapeFocused = reading.escapeFocused;
+  escapeWinner = reading.escapeWinner;
+  shortcuts = new Map(
     [...reading.controls].map(([control, keys]) => [
       control,
       [...new Set(keys.flatMap(ariaBindings))].join(" "),
     ]),
   );
   const changed = new Set<Element>();
-  for (const control of new Set([...was.keys(), ...painted.keys()]))
-    if (was.get(control) !== painted.get(control)) changed.add(control);
+  for (const control of new Set([...was.keys(), ...shortcuts.keys()]))
+    if (was.get(control) !== shortcuts.get(control)) changed.add(control);
   if (prevWinner !== escapeWinner || prevFocused !== escapeFocused) {
     if (prevFocused?.isConnected) changed.add(prevFocused);
     if (escapeFocused?.isConnected) changed.add(escapeFocused);
   }
   for (const control of changed) reflectElementShortcuts(control);
-  keysPainted.set(keysPainted.peek() + 1);
 }
 
 /** What a listener hears of the keys that would run `rows` if pressed now, each resolved

@@ -1,11 +1,11 @@
 /* What the register's readings hold and let go of as declarations and the
-   preference they read move: a scope refused on its
-   first reading leaves no reading behind, and one that replaces another the same
-   moment stands validated; a key pass asks for no frame of its own; a reading that moves
-   and moves back within a task writes nothing; the keys a control and a command say
-   follow the preference and a control's `disabled`, as a view reading them through
-   `get` does; asking for keys keeps nothing; and a press and a frame ask a scope's
-   predicates as they stand, whatever they read, with no mark. */
+   preference they read move: a scope refused on its first reading leaves no reading
+   behind, and one that replaces another the same moment stands validated; a key pass
+   asks for no frame of its own; a reading that moves and moves back within a task
+   writes nothing; the keys a control and a command say follow the preference and a
+   control's `disabled`, as a view reading them through `get` does; asking for keys
+   keeps nothing; and a press and a frame ask a scope's predicates as they stand,
+   whatever they read, with no mark. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -23,6 +23,7 @@ import {
   commandKeysNowWith,
   controlKeys,
   paintCoreControls,
+  paintedReaching,
   reachingNow,
 } from "/runtime/dom/keyboard/control-keys.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
@@ -31,11 +32,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { nativeLayers } from "/runtime/dom/keyboard/layer-stack.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
 import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
-import {
-  caretAtKey,
-  fieldCaretAtom,
-  fieldCaretMoved,
-} from "/runtime/dom/focus-targets.js";
+import { caretAtKey, fieldCaret, fieldMoved } from "/runtime/dom/focus-targets.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
@@ -179,7 +176,12 @@ test("withdrawing from a control no projector gave a scope keeps no reading", ()
 test("painting a control's keys asks for no second frame", async (t) => {
   const flag = createStateAtom(false);
   let frames = 0;
-  mountRepaint([reflectFirstScopes, () => frames++, paintCoreControls, reflectKeys]);
+  mountRepaint([
+    reflectFirstScopes,
+    () => frames++,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
   const { owner, button } = placed();
   t.after(() => {
     mountRepaint([]);
@@ -193,7 +195,6 @@ test("painting a control's keys asks for no second frame", async (t) => {
       keys: ["p"],
       control: button,
       when: (get) => get(flag.atom),
-      run: () => {},
     },
   ]);
   keys(button, "Own", [{ id: "probe.own", title: "Own", keys: ["F7"], run: () => {} }]);
@@ -208,7 +209,11 @@ test("painting a control's keys asks for no second frame", async (t) => {
 
 test("a reading that moves and moves back within a task writes nothing", async (t) => {
   const flag = createStateAtom(true);
-  mountRepaint([reflectFirstScopes, paintCoreControls, reflectKeys]);
+  mountRepaint([
+    reflectFirstScopes,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
   const { owner, button } = placed();
   t.after(() => {
     mountRepaint([]);
@@ -222,7 +227,6 @@ test("a reading that moves and moves back within a task writes nothing", async (
       keys: ["F8"],
       control: button,
       when: (get) => get(flag.atom),
-      run: () => {},
     },
   ]);
   for (let turn = 0; turn < 3; turn++) await frame();
@@ -252,23 +256,34 @@ test("the keys a control and a command say follow the preference and the control
     reflectFirstScopes();
     reflectKeys();
     button.focus();
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(
-      [controlKeys(button), commandKeysNow("probe.quick"), registry.get(view)],
+      [
+        controlKeys(paintedReaching(), button),
+        commandKeysNow("probe.quick"),
+        registry.get(view),
+      ],
       [[["q"]], ["q"], ["q"]],
     );
     setQuickShortcuts(false);
     assert.deepEqual(
-      [controlKeys(button), commandKeysNow("probe.quick"), registry.get(view)],
+      [
+        controlKeys(paintedReaching(), button),
+        commandKeysNow("probe.quick"),
+        registry.get(view),
+      ],
       [[], [], []],
     );
     setQuickShortcuts(true);
     button.disabled = true;
     paintKeys();
     reflectKeys();
-    assert.deepEqual([controlKeys(button), commandKeysNow("probe.quick")], [[], []]);
+    assert.deepEqual(
+      [controlKeys(paintedReaching(), button), commandKeysNow("probe.quick")],
+      [[], []],
+    );
     // A view hears what the frame finds in the document once a frame paints it.
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(registry.get(view), []);
   } finally {
     stop();
@@ -320,7 +335,6 @@ test("a contribution's availability follows a widget's own state at the next key
         title: "Act",
         keys: ["F7"],
         control: sibling.button,
-        run: () => {},
       },
     ]);
     reflectFirstScopes();
@@ -334,18 +348,37 @@ test("a contribution's availability follows a widget's own state at the next key
   }
 });
 
-test("the painters of one pass share one reading of the keys", async (t) => {
+test("a read of the painted keys keeps its value where nothing it paints moved, and a press reads the keys as they stand", async (t) => {
+  const { owner, button } = placed();
+  // A package's own state, which no atom holds.
+  let live = true;
+  keys(owner, "Live", [
+    {
+      id: "probe.live",
+      title: "Live",
+      keys: ["F6"],
+      control: button,
+      when: () => live,
+    },
+  ]);
   const seen = [];
   mountRepaint([
     reflectFirstScopes,
-    () => seen.push(reachingNow()),
-    () => seen.push(reachingNow()),
+    () => seen.push(paintedReaching()),
+    () => seen.push(paintedReaching()),
   ]);
-  t.after(() => mountRepaint([]));
+  t.after(() => {
+    mountRepaint([]);
+    owner.remove();
+  });
+  button.focus();
   await frame();
   assert.equal(seen.length, 2);
   assert.equal(seen[0], seen[1]);
-  assert.notEqual(reachingNow(), seen[0]);
+  assert.equal(seen[0].commands.has("probe.live"), true);
+  live = false;
+  assert.equal(reachingNow().commands.has("probe.live"), false);
+  assert.equal(paintedReaching().commands.has("probe.live"), false);
 });
 
 test("asking for a command's keys keeps nothing", async () => {
@@ -389,7 +422,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
     open = false;
     press();
     assert.equal(reached(), false);
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(registry.get(view), []);
     open = true;
     press();
@@ -418,25 +451,15 @@ test("a reading of the layers through get reads a modal as it stands once it has
   assert.deepEqual(heard, [true]);
 });
 
-test("a reading of the page's selection follows a script's writes as they are made, and reads the selection once", (t) => {
+test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {
   const words = document.createElement("p");
   words.textContent = "hello world";
   document.body.append(words);
-  // The browser says `selectionchange` only after the task that wrote the selection.
-  const unheard = (event) => event.stopImmediatePropagation();
-  document.addEventListener("selectionchange", unheard, { capture: true });
-  const other = createStateAtom(0);
-  const reading = Atom.make((get) => {
-    get(other.atom);
-    return selectionCollapsed(get);
-  });
+  const reading = Atom.make((get) => selectionCollapsed(get));
   getSelection().removeAllRanges();
   const stop = registry.subscribe(reading, () => {});
-  const getSelectionOf = window.getSelection;
   t.after(() => {
-    window.getSelection = getSelectionOf;
     stop();
-    document.removeEventListener("selectionchange", unheard, { capture: true });
     getSelection().removeAllRanges();
     words.remove();
   });
@@ -444,18 +467,11 @@ test("a reading of the page's selection follows a script's writes as they are ma
   const range = document.createRange();
   range.selectNodeContents(words);
   getSelection().addRange(range);
+  // Before the browser says so, a press reads the words selected.
+  assert.equal(selectionCollapsed(readAtom), false);
+  assert.equal(selectsPageWords(readAtom), true);
+  document.dispatchEvent(new Event("selectionchange"));
   assert.equal(registry.get(reading), false);
-  // Read again for another reason, then let go of, before any `selectionchange`.
-  other.set(1);
-  getSelection().removeAllRanges();
-  assert.equal(registry.get(reading), true);
-  let reads = 0;
-  window.getSelection = () => {
-    reads += 1;
-    return getSelectionOf.call(window);
-  };
-  selectsPageWords(readAtom);
-  assert.equal(reads, 1);
 });
 
 test("a key reading a box's caret as the key went down reads it again once the key has gone", async (t) => {
@@ -470,8 +486,11 @@ test("a key reading a box's caret as the key went down reads it again once the k
       title: "Walk",
       keys: ["ArrowUp"],
       when: (get) => {
-        get(fieldCaretAtom);
-        const [start, end] = caretAtKey(box) ?? [box.selectionStart, box.selectionEnd];
+        fieldCaret(get, box);
+        const [start, end] = caretAtKey(get, box) ?? [
+          box.selectionStart,
+          box.selectionEnd,
+        ];
         return start === 0 && end === 0;
       },
       run: () => {},
@@ -485,10 +504,95 @@ test("a key reading a box's caret as the key went down reads it again once the k
     new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
   );
   box.setSelectionRange(0, 0);
-  fieldCaretMoved();
+  fieldMoved(box);
   await settled();
   reflectKeys();
   assert.equal(box.getAttribute("aria-keyshortcuts"), "ArrowUp");
+});
+
+test("a press reads a selection a gesture grew before its selectionchange", () => {
+  const words = document.createElement("p");
+  words.textContent = "Words on the page";
+  document.body.append(words);
+  const reading = Atom.make((get) => selectsPageWords(get));
+  const stop = registry.subscribe(reading, () => {});
+  try {
+    const range = document.createRange();
+    range.setStart(words.firstChild, 0);
+    range.collapse(true);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    assert.equal(registry.get(reading), false);
+    // The selection grows as a gesture grows it, whose selectionchange is still to come.
+    range.setEnd(words.firstChild, 5);
+    assert.equal(selectsPageWords(readAtom), true);
+  } finally {
+    stop();
+    getSelection().removeAllRanges();
+    words.remove();
+  }
+});
+
+test("a reading of a box's caret as a key went down follows the next key's caret", async (t) => {
+  const box = document.createElement("textarea");
+  box.value = "hello";
+  box.setSelectionRange(5, 5);
+  document.body.append(box);
+  t.after(() => box.remove());
+  const atStart = Atom.make((get) => {
+    fieldCaret(get, box);
+    const [start, end] = caretAtKey(get, box) ?? [box.selectionStart, box.selectionEnd];
+    return start === 0 && end === 0;
+  });
+  const stop = registry.subscribe(atStart, () => {});
+  const press = () =>
+    box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
+    );
+  try {
+    press();
+    // The box's own handling of the key moves its caret, and says so, while the key's
+    // caret still stands.
+    box.setSelectionRange(0, 0);
+    fieldMoved(box);
+    assert.equal(registry.get(atStart), false);
+    // The next key goes down before the first key's task ends, at the caret's new place.
+    press();
+    assert.equal(registry.get(atStart), true);
+  } finally {
+    stop();
+    await settled();
+  }
+});
+
+test("a field's moves wake only that field's readings, and cost nothing while none reads", async (t) => {
+  const [typed, read] = [
+    document.createElement("input"),
+    document.createElement("input"),
+  ];
+  document.body.append(typed, read);
+  t.after(() => [typed, read].forEach((box) => box.remove()));
+  await settled();
+  const before = readings();
+  fieldMoved(typed);
+  assert.equal(readings(), before);
+  let reads = 0;
+  const reading = Atom.make((get) => {
+    reads += 1;
+    return fieldCaret(get, read);
+  });
+  const stop = registry.subscribe(reading, () => {});
+  try {
+    registry.get(reading);
+    const after = reads;
+    fieldMoved(typed);
+    assert.equal(reads, after);
+    fieldMoved(read);
+    assert.equal(reads, after + 1);
+  } finally {
+    stop();
+  }
 });
 
 test("a frame that paints the keys it last painted wakes no view of a command's keys", () => {
@@ -499,10 +603,10 @@ test("a frame that paints the keys it last painted wakes no view of a command's 
   });
   const stop = registry.subscribe(view, () => {});
   try {
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     const after = reads;
-    paintCoreControls();
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
+    paintCoreControls(paintedReaching());
     assert.equal(reads, after);
   } finally {
     stop();
@@ -567,5 +671,43 @@ test("a withdrawal whose reading of the element throws is reported, and stands",
     throws = false;
     projectCommandScope(owner, projector, null);
     owner.remove();
+  }
+});
+
+test("a frame that painted the keys paints them again when a page row it read moves, which no element reflects", async () => {
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+  const open = createStateAtom(true);
+  const remove = pageScope("thread", {
+    at: (get) => get(open.atom),
+    rows: [
+      {
+        id: "probe.followed",
+        title: "Act",
+        keys: ["F11"],
+        touch: false,
+        run: () => {},
+      },
+    ],
+  });
+  let paints = 0;
+  mountRepaint([
+    () => {
+      paints += 1;
+      paintCoreControls(paintedReaching());
+    },
+  ]);
+  try {
+    paintKeys();
+    await frame();
+    assert.equal(paintedReaching().commands.has("probe.followed"), true);
+    const before = paints;
+    open.set(false);
+    await frame();
+    await frame();
+    assert.ok(paints > before, "the row's move asked for a frame");
+  } finally {
+    mountRepaint([]);
+    remove();
+    open.dispose();
   }
 });

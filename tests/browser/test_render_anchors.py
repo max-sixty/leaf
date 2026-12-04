@@ -83,6 +83,7 @@ from render_harness import (
     selection_field,
     sending,
     stamp_page,
+    suggestion_control,
     told,
     wait_for_revision,
     write,
@@ -835,6 +836,75 @@ def test_a_suggestion_decided_by_its_address_dismisses_a_current_selection(
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
     expect(page.locator(".lf-composer")).to_be_hidden()
     assert page.evaluate("getSelection().isCollapsed")
+
+
+@pytest.mark.parametrize(
+    ("decided", "undone"),
+    [
+        ("pressed", "pressed"),
+        ("told", "pressed"),
+        ("logged", "pressed"),
+        ("told", "told"),
+    ],
+)
+def test_a_thread_on_words_a_decision_retired_stands_on_them_again_once_undone(
+    browser, serve, decided, undone
+):
+    """A comment on a suggestion's old words leaves them once the user accepts the
+    change, which takes those words off the page, and stands on them again once the
+    decision is undone: its mark paints the words, and its head in the panel says
+    nothing of where they went. The accept is pressed, reaches the open page from the
+    log, or is in force as the page loads; the undo is pressed or reaches the page
+    from the log."""
+    quote = "Refill every feeder each morning."
+    url = serve(SUGGESTION_PAGE, anchored=(("replace", quote),))
+    [thread] = comment_ids(serve.page_dir)
+    accept = {
+        "kind": "action",
+        "author": "user",
+        "revision": 1,
+        "widget": "sug-refill",
+        "action": "decide",
+        "detail": {"outcome": "accept"},
+        "answered": True,
+    }
+    if decided == "logged":
+        accepted = append_command(serve.page_dir, accept)
+    page = open_page(browser, url)
+    marks = """() => [...(CSS.highlights.get('lf-mark') ?? [])]
+        .map(range => range.toString().trim()).filter(Boolean)"""
+    if decided != "logged":
+        page.wait_for_function(f"() => ({marks})().length > 0")
+        assert page.evaluate(marks) == [quote]
+    if decided == "pressed":
+        with sending(page, "accept sug-refill"):
+            suggestion_control(page, "sug-refill", "accept").click()
+    elif decided == "told":
+        accepted = append_command(serve.page_dir, accept)
+        told(page)
+    retired = page.locator("#sug-refill lf-old")
+    expect(retired).to_have_attribute("data-lf-retired", "")
+    rendered(page)
+    assert quote not in page.evaluate(marks)
+    head = thread_head(page, thread)
+    expect(head.locator(".lf-anchor-status")).to_have_count(1)
+
+    if undone == "pressed":
+        with sending(page, "undo sug-refill"):
+            suggestion_control(page, "sug-refill", "undo").click()
+    else:
+        undo = {
+            "kind": "undo",
+            "author": "user",
+            "undoes": accepted["id"],
+            "answered": False,
+        }
+        append_command(serve.page_dir, undo)
+        told(page)
+    expect(retired).not_to_have_attribute("data-lf-retired", re.compile(".*"))
+    rendered(page)
+    expect(head.locator(".lf-anchor-status")).to_have_count(0)
+    page.wait_for_function(f"q => ({marks})().includes(q)", arg=quote)
 
 
 def test_focusing_a_selected_comment_field_keeps_its_captured_passage(browser, serve):
@@ -5057,7 +5127,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Step past card-one (card-two waits on agent so forward lands on card-three).
+    # Forward steps in authored order, so two steps reach card three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-two")).to_be_visible()
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
 
@@ -5083,9 +5155,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # Stepping away withholds card one again.
     page.keyboard.press("Escape")
     page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
+    expect(page.locator("#card-two")).to_be_visible()
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
 
 def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(

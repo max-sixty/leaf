@@ -5,12 +5,16 @@
    for every textual/geometry view. It is an epoch presenter: the publication claims its
    region and the pass paints it, after the projection whose provenance words its
    passages resolve over. Its presentation ticket commits the thread surfaces
-   together with the primary reader's preparation. Surface
+   together with the primary reader's preparation, and stands until the widgets of the
+   messages that reader drew are presented, which no surface's drawing waits for. Surface
    callbacks nominate outlets during preparation; their seats, composer and ownership
-   commit together after every required member is ready. A value the paint reads,
-   such as the comment box's draft (`readDraft`), the bar's target or the clock, claims
-   the region again as it changes; a caller that must wait for a paint before it places
-   a thread claims it through `present`.
+   commit together after every required member is ready. The region's reading holds
+   everything of Leaf's the paint draws from (`readRegion`), so a change to any of it
+   claims the region, and the paint, before and after it waits for preparation, draws
+   from that reading alone. When each message was said its drawing follows itself
+   (transcript.js, `SaidTime`). A caller that must wait for a paint before it places a
+   thread claims it through `present`, and so does placement as it places a thread or
+   the comment box again after a script (anchor-placement.js, `hearPlaced`).
    The pass paints no other owner's region: what it decides about a thread reaches the
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
    surfaces.js `claimed`), so a commit that moves one has the margin
@@ -19,26 +23,33 @@
    may be a margin card, and runs independently: its selected route may itself need
    this renderer to finish. Its caret follows the actual returned editor; its failures
    reach the page's existing asynchronous error channel. */
-import { Cause, Effect } from "/vendor/effect-ui.js";
+import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
-import { readThreads, threadList } from "./state.js";
+import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
-import { holdReplyCompositions } from "./replies.js";
+import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader, type PrimaryRender } from "./primary-reader.js";
-import { prepareSurfaces, surfaceFocusTarget } from "./surfaces.js";
-import { beginThreadSeats, commitThreadSeats, retainThreadSeats } from "./inline.js";
-import { applicationPresenter } from "../../state/semantic-state.js";
-import { runtime } from "../../state/context.js";
-import { draftAnchor, draftsAtom } from "../drafts.js";
-import { mirrored } from "../../base/state-atom.js";
+import { sameSet, seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import {
+  beginThreadSeats,
+  commitThreadSeats,
+  retainThreadSeats,
+  surfaceContext,
+} from "./inline.js";
+import { regionPresenter, whenWidgetsPresented } from "../../state/semantic-state.js";
+import { sameFields } from "../../base/snapshot.js";
+import { runtimeAtoms } from "../../state/context.js";
+import { settlementsWith } from "../../readings/passages.js";
+import { alike, draftAnchor, draftsAtom, replyContext } from "../drafts.js";
+import { threadKey } from "../../state/thread/model.js";
 import {
   anchorPlacement,
   type PlacementReading,
   type ThreadDraft,
 } from "./anchor-placement.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type { Anchor } from "../../../types/domain.js";
-import type { Resume } from "../../state/semantic-state.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
 import type {
@@ -107,8 +118,8 @@ export function createThreadPresentation({
   };
   drawingPaint: { paint: () => unknown };
   pageGeometry: { pageShifted: () => unknown };
-  readDraft: () => ThreadDraft;
-  activeActionAnchor: () => Anchor | null;
+  readDraft: (get: AtomRead) => ThreadDraft;
+  activeActionAnchor: (get: AtomRead) => Anchor | null;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
@@ -120,80 +131,129 @@ export function createThreadPresentation({
 }) {
   let primary: PrimaryPresentation | null = null;
 
-  // The paint follows what it reads, before it waits for preparation and in the
-  // continuations it resumes after (`renderReading`).
-  //
+  // The comment box's draft, and the box where it is open, each one value while its
+  // parts stand as they were.
+  const draftAtom = Atom.make(readDraft).pipe(Atom.withEquality(sameFields));
+  const composingAtom = Atom.make(surfaceView.composition.active).pipe(
+    Atom.withEquality(sameFields),
+  );
+  // The saved comment drafts, each by its context, the words it is about, which
+  // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
+  // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
+  // is about no place on the page, so one starting or ending, as a reply's first words
+  // do, moves nothing here.
+  const savedAtom = Atom.make((get) =>
+    get(draftsAtom).flatMap((draft) => {
+      const anchor = draftAnchor(draft);
+      if (!anchor || draft.part !== "comment") return [];
+      const drawing = draft.payload?.drawing ?? null;
+      return [{ context: draft.context, anchor, drawing }];
+    }),
+  ).pipe(Atom.withEquality(alike));
+  // The replies being written in threads the log has resolved, by their contexts. Only a
+  // seat showing a thread resolved reads a reply, to keep the thread open while one
+  // stands in it (inline.js, `SeatContext`), so a reply starting or ending in an open
+  // thread leaves this as it was and claims no pass.
+  const editingAtom = Atom.make((get) => {
+    const sessions = get(replySessionsAtom);
+    const editing = new Set<string>();
+    if (sessions.size)
+      for (const thread of get(threadCollectionAtom).threads) {
+        const context = replyContext(threadKey(thread));
+        if (thread.resolved && sessions.has(context)) editing.add(context);
+      }
+    return editing as ReadonlySet<string>;
+  }).pipe(Atom.withEquality<ReadonlySet<string>>(sameSet));
+  // The region's reading, each field one value the paint draws from, so a reading that
+  // leaves every one as it was claims nothing (`regionPresenter`). A publication claims
+  // the region as it moves the threads and the page's phase, which the collection
+  // carries, the document shown and the settlements that take words off it, which
+  // placement reads, or a part of the surface context (inline.js, `surfaceContext`).
   // Before the page has read the log, an epoch with no thread draws the same line about
   // waiting, and repainting the margin and the anchors to say it again is work done
-  // ahead of the first paint the user is waiting on, so all of them read as one
-  // unchanging value. A thread the user starts in that window is drawn, and so is its
-  // removal, the refusal of the last send included. A caller that asks for the reading
-  // directly, through `present`, gets it: every phase owes a reading when asked.
-  const presenter = applicationPresenter({
+  // ahead of the first paint the user is waiting on; such epochs leave the collection as
+  // it was, so they claim nothing. A thread the user starts in that window is drawn, and
+  // so is its removal, the refusal of the last send included. A caller that asks for the
+  // reading directly, through `present`, gets it: every phase owes a reading when asked.
+  // The replies being written in resolved threads, by which a seat keeps a thread it
+  // shows resolved open (`editingAtom`), the comment box's draft, the box where it is open, the
+  // bar's target and the saved comment drafts, which placement and the seats read,
+  // claim the region as each moves. Of the page's words, placement reads its nodes, a
+  // script's change to which it settles itself (`hearPlaced`, below), and the document
+  // presented, which moves only in a pass that presents the whole document and so claims
+  // every region already (`presentDocument`).
+  const readRegion = (get: AtomRead) => ({
+    collection: get(threadCollectionAtom),
+    document: get(runtimeAtoms.document),
+    settled: settlementsWith(get),
+    ...surfaceContext(get),
+    editing: get(editingAtom),
+    draft: get(draftAtom),
+    composing: get(composingAtom),
+    actionAnchor: activeActionAnchor(get),
+    saved: get(savedAtom),
+  });
+  type Reading = ReturnType<typeof readRegion>;
+  const presenter = regionPresenter({
     region: "thread",
-    reading: () =>
-      runtime.statePhase === "waiting" && !threadList().length ? "waiting" : true,
-    // A pass reads the latest root. The time it shows is followed with the rest of what
-    // it reads, so a clock change claims another pass through the same presenter, whose
-    // pipeline interrupts any in-flight preparation fiber synchronously.
-    paint: (_value, current, resume) => renderReading(current, resume),
+    reading: readRegion,
+    paint: (reading, current) => renderReading(reading, current),
   });
 
   const present = () => presenter.present();
+  // A seat in a widget's outlet asks this presenter to draw it again.
+  const seatCommands = { ...surfaceView, repaint: present };
+  // Placement settles a script's change to the page after the script and says which
+  // threads, or the comment box, it placed again; where a seat stands by one of them,
+  // the seats are placed again.
+  anchorPlacement.hearPlaced((placed) => {
+    if (seatsStandBy(placed)) void present();
+  });
 
-  // Each synchronous stretch wrapped in `resume` joins the presenter's signal reads,
-  // of the publication and the clock. Interruption from a superseding claim or
-  // disconnect aborts preparation and cancels surface callbacks without touching the
-  // primary reader's live DOM; an actual failure cleans up and retains prior seats.
+  // Interruption from a superseding claim or disconnect aborts preparation and cancels
+  // surface callbacks without touching the primary reader's live DOM; an actual failure
+  // cleans up and retains prior seats.
   function renderReading(
+    reading: Reading,
     current: () => boolean,
-    resume: Resume,
   ): Effect.Effect<void, unknown> {
     const abort = new AbortController();
     const batch = beginThreadSeats();
+    const { collection, draft, composing, saved, agent, ready, gestured, editing } =
+      reading;
+    const { threads } = collection;
+    const context = { agent, ready, gestured, editing };
 
     return Effect.gen(function* () {
-      const [
-        restorePlace,
-        continueReplies,
-        readTargets,
-        commitSurfaces,
-        primaryPreparation,
-      ] = resume(() => {
-        read.begin();
-        // Where the user is on a thread, which this pass may take off the surface
-        // drawing it (records/thread/focus.js, `holdThreadPlace`).
-        const restore = holdThreadPlace(openThread, {
-          threadAt,
-          seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
-          travellingTo,
+      read.begin();
+      // Where the user is on a thread, which this pass may take off the surface
+      // drawing it (records/thread/focus.js, `holdThreadPlace`).
+      const restorePlace = holdThreadPlace(openThread, {
+        threadAt,
+        seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
+        travellingTo,
+      });
+      const continueReplies = holdReplyCompositions(threads, continueThread);
+      // Where each thread, the comment box's draft and the saved drafts stand on the
+      // page as it is now, which the seats are placed by.
+      const placeTargets = () => {
+        const anchors = anchorPlacement.read({
+          threads,
+          draft,
+          actionAnchor: reading.actionAnchor,
+          saved,
         });
-        const collection = readThreads();
-        const { threads } = collection;
-        const replies = holdReplyCompositions(threads, continueThread);
-        const targets = () => {
-          const anchors = anchorPlacement.read({
-            threads,
-            draft: readDraft(),
-            actionAnchor: activeActionAnchor(),
-            saved: mirrored(draftsAtom).flatMap((saved) => {
-              const anchor = draftAnchor(saved);
-              return anchor ? [{ context: saved.context, anchor }] : [];
-            }),
-          });
-          if (anchors) {
-            anchorPaint.paint(anchors);
-            anchorControls.render(anchors);
-          }
-          drawingPaint.paint();
-        };
-        targets();
-        const commitSeats = prepareSurfaces(collection, surfaceView);
-        const prepared = primary?.owner.isConnected
-          ? primary.reader.prepare(collection, abort.signal)
-          : null;
-        return [restore, replies, targets, commitSeats, prepared] as const;
-      })();
+        if (anchors) {
+          anchorPaint.paint(anchors);
+          anchorControls.render(anchors);
+        }
+        drawingPaint.paint();
+        return anchors;
+      };
+      placeTargets();
+      const primaryPreparation = primary?.owner.isConnected
+        ? primary.reader.prepare(context, collection, reading.document, abort.signal)
+        : null;
 
       const primaryCandidate =
         primaryPreparation && "then" in primaryPreparation
@@ -205,46 +265,54 @@ export function createThreadPresentation({
 
       if (!current()) return;
 
-      // Capture every core message age before yielding to a package.
-      // Their shared clock refreshes this whole presentation, including its outlets.
-      // Register the cohort's commit before yielding: its synchronous writes belong
-      // to this requested reading, while preparation and continuity remain separate.
-      yield* Effect.tryPromise({
-        try: () =>
-          // The reader paints after this stretch, so what it reads is its own.
-          Promise.resolve().then(() =>
-            current() && primaryCandidate?.current() ? primaryCandidate.paint() : null,
-          ),
-        catch: (error) => error,
-      });
+      // The primary reader draws its words before the seats draw theirs; the widgets of
+      // the messages it drew are presented after both (primary-reader.js, `paint`), so a
+      // seat showing what the user asked for waits on no widget the reader holds.
+      const readerWidgets = primaryCandidate?.current()
+        ? yield* Effect.tryPromise({
+            try: () => primaryCandidate.paint(),
+            catch: (error) => error,
+          })
+        : [];
 
-      resume(() => {
-        if (!current()) return;
-        // Preparation may materialize or retire targets without another publication.
-        // Preserve immediate semantic paint, then refresh the same directory and its
-        // retained decoration before any nominated surface actually moves.
-        readTargets();
-        commitSurfaces();
-        commitThreadSeats(batch);
-        surfaceView.composition.finishPlacement();
-        pageGeometry.pageShifted();
-        read.present();
-        // Continuity lands the user where the pass left their thread, a margin card
-        // included, so it starts once the margin has committed (`marginCommitted`)
-        // rather than when the whole pass settles. The margin's claim for what this
-        // commit moved lands when this stretch's batch ends, so its commit is read a
-        // microtask later. A margin owing no repaint has already committed; one that
-        // repaints commits in the pipeline pass that follows. Continuity may reveal a
-        // route needing this very presenter, and never joins the ticket it is completing.
-        // Once the user is placed, a thread the primary held as the last resort goes
-        // back to the page where the page now draws its place
-        // (records/thread/destination.js, `returnToPage`).
-        void Promise.resolve()
-          .then(marginCommitted)
-          .then(() => continueReplies(restorePlace))
-          .then(returnToPage)
-          .catch((error) => reportPageError(error, `Reply continuation failed`));
-      })();
+      if (!current()) return;
+      // Preparation may materialize or retire targets without another publication, so
+      // the seats stand where placement puts them once it has.
+      const placed = placeTargets();
+      const byThread = new Map(
+        placed?.readings.map(({ thread, placement }) => [thread.id, placement]),
+      );
+      seatThreads(
+        collection,
+        {
+          placedAt: (id) => byThread.get(id),
+          pending: placed?.draft.resolved ?? null,
+        },
+        composing,
+        context,
+        seatCommands,
+      );
+      commitThreadSeats(batch);
+      surfaceView.composition.finishPlacement();
+      pageGeometry.pageShifted();
+      read.present();
+      // Continuity lands the user where the pass left their thread, a margin card
+      // included, so it starts once the margin has committed (`marginCommitted`)
+      // rather than when the whole pass settles. The margin's claim for what this
+      // commit moved lands when this stretch's batch ends, so its commit is read a
+      // microtask later. A margin owing no repaint has already committed; one that
+      // repaints commits in the pipeline pass that follows. A claim that supersedes this
+      // pass before then, a write in its own commit included, ends it there, and the
+      // pass that supersedes it holds where the user is as this one left them.
+      // Continuity may reveal a route needing this very presenter, and never joins the
+      // ticket it is completing. Once the user is placed, a thread the primary held as
+      // the last resort goes back to the page where the page now draws its place
+      // (records/thread/destination.js, `returnToPage`).
+      yield* Effect.promise(() => Promise.resolve().then(marginCommitted));
+      void continueReplies(restorePlace)
+        .then(returnToPage)
+        .catch((error) => reportPageError(error, `Reply continuation failed`));
+      yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
     }).pipe(
       Effect.onError((cause) =>
         Effect.sync(() => {

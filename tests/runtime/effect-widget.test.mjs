@@ -3360,7 +3360,7 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
   const { reflectFirstScopes, paintKeys } =
     await import("/runtime/dom/keyboard/scopes.js");
   const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
-  const { controlKeys, paintCoreControls } =
+  const { controlKeys, paintCoreControls, paintedReaching } =
     await import("/runtime/dom/keyboard/control-keys.js");
 
   const ActionBtn = Html.ref("Probe.action", "button");
@@ -3467,13 +3467,13 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     await settled();
     reflectFirstScopes();
     paintKeys();
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
 
     const refBtn = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
     refBtn.focus();
     // Scope starts with `when: false` — neither key runs or advertises.
     assert.equal(el.lfCommands.when(readAtom), false);
-    assert.deepEqual(controlKeys(refBtn), []);
+    assert.deepEqual(controlKeys(paintedReaching(), refBtn), []);
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), false);
 
     // Flip scope `when: true` — translates boolean without throwing and activates ref + route.
@@ -3481,9 +3481,10 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     await settled();
     reflectFirstScopes();
     paintKeys();
-    paintCoreControls();
+    const after = paintedReaching();
+    paintCoreControls(after);
     assert.equal(el.lfCommands.when(readAtom), true);
-    assert.deepEqual(controlKeys(refBtn), [["x"]]);
+    assert.deepEqual(controlKeys(after, refBtn), [["x"]]);
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(fired, ["ref"]);
 
@@ -3519,7 +3520,8 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
   const { DeclareKeys, keys, reflectFirstScopes, reflectKeys, paintKeys } =
     await import("/runtime/dom/keyboard/scopes.js");
   const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
-  const { paintCoreControls } = await import("/runtime/dom/keyboard/control-keys.js");
+  const { paintCoreControls, paintedReaching } =
+    await import("/runtime/dom/keyboard/control-keys.js");
   const { pageScope } = await import("/runtime/dom/keyboard/register.js");
   const { mountRepaint } = await import("/runtime/dom/repaint.js");
   const { mountChrome } = await import("/runtime/readings/effect-root.js");
@@ -3632,7 +3634,11 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     errors.push(/** @type {ErrorEvent} */ (e).message);
   };
   el.addEventListener("error", onFail);
-  mountRepaint([reflectFirstScopes, paintCoreControls, reflectKeys]);
+  mountRepaint([
+    reflectFirstScopes,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
   try {
     await settled();
     const [btnA, btnB] = [...el.querySelectorAll("button")];
@@ -3789,18 +3795,18 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     try {
       escBtn.focus();
       reflectFirstScopes();
-      paintCoreControls();
+      paintCoreControls(paintedReaching());
       reflectKeys();
       assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
       previewOpen = true;
       paintKeys();
-      paintCoreControls();
+      paintCoreControls(paintedReaching());
       reflectKeys();
       assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
       // Pending inner Escape scope also withholds Escape from the focused control.
       previewReady = false;
       paintKeys();
-      paintCoreControls();
+      paintCoreControls(paintedReaching());
       reflectKeys();
       assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
     } finally {

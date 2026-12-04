@@ -282,7 +282,9 @@ def restore_page_claim(page_dir: Path, transition: ClaimTransition | None) -> No
 
 
 def owned_pages(session_id: str | None) -> list:
-    """Active pages owned by one session, or by every session when id is None."""
+    """Active pages owned by one session, or by every session when id is None. A
+    reader that must keep running for the rest, as a hook or a watch must, reads
+    each inside `refusals.reading_page()` and skips one it can't read."""
     pages = {
         Path(claim["page"])
         for claim in claim_records(session_id)

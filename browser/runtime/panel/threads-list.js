@@ -20,6 +20,8 @@ import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   AgeProps,
   BandedGroups,
+  ListboxRef,
+  optionAttrs,
   PanelAge,
   PanelRowRef,
   SaidPart,
@@ -99,9 +101,7 @@ const DraftRowView =      (
     .key(key)
     .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-draft"))
-    .attr("role", combobox ? "option" : undefined)
-    .attr("aria-selected", combobox ? (selected ? "true" : "false") : undefined)
-    .attr("data-lf-selected", combobox ? (selected ? "true" : "false") : undefined)
+    .attrs(optionAttrs(combobox, selected))
     .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-draft", context)
@@ -147,9 +147,7 @@ const ThreadRowView =      (
     .key(key)
     .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-thread"))
-    .attr("role", combobox ? "option" : undefined)
-    .attr("aria-selected", combobox ? (selected ? "true" : "false") : undefined)
-    .attr("data-lf-selected", combobox ? (selected ? "true" : "false") : undefined)
+    .attrs(optionAttrs(combobox, selected))
     .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-unread", unread ? "" : undefined)
@@ -305,55 +303,39 @@ export const threadsListView =      (
         .children(
           phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
         );
-  if (combobox) {
-    return h.div.class("lf-fp-list").children(
-      h.div
-        .key("options")
-        .class("lf-rows")
-        .attr("role", "listbox")
-        .attr("aria-label", "Threads")
-        .children(
-          BandedGroups(
-            h,
-            drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-            (draft) => renderDraft(draft, true),
-            undefined,
-            { listbox: true },
-          ),
-          BandedGroups(h, openGroups, (row) => renderThread(row, true), undefined, {
-            listbox: true,
-          }),
-        ),
-      emptyEl,
-      resolvedGroups.length
-        ? h.div
-            .key("resolved")
-            .class("lf-rows")
-            .children(
-              BandedGroups(
-                h,
-                resolvedGroups,
-                (row) => renderThread(row, false),
-                (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
-              ),
-            )
-        : null,
-      phaseEl,
+  const optionsBox = h.div
+    .key("options")
+    .class("lf-rows")
+    .attr("role", combobox ? "listbox" : undefined)
+    .attr("aria-label", combobox ? "Threads" : undefined)
+    .children(
+      BandedGroups(
+        h,
+        drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
+        (draft) => renderDraft(draft, combobox),
+        undefined,
+        { listbox: combobox },
+      ),
+      BandedGroups(h, openGroups, (row) => renderThread(row, combobox), undefined, {
+        listbox: combobox,
+      }),
     );
-  }
-  return h.div.class("lf-fp-list lf-rows").children(
-    BandedGroups(
-      h,
-      drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-      (draft) => renderDraft(draft, false),
-    ),
+  return h.div.class("lf-fp-list").children(
+    combobox ? optionsBox.ref(ListboxRef) : optionsBox,
     emptyEl,
-    BandedGroups(
-      h,
-      [...openGroups, ...resolvedGroups],
-      (row) => renderThread(row, false),
-      (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
-    ),
+    resolvedGroups.length
+      ? h.div
+          .key("resolved")
+          .class("lf-rows")
+          .children(
+            BandedGroups(
+              h,
+              resolvedGroups,
+              (row) => renderThread(row, false),
+              (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+            ),
+          )
+      : null,
     phaseEl,
   );
 };

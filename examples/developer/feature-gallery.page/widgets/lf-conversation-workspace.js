@@ -57,7 +57,7 @@ const styles = `@layer lf-base {
   .reader > div { margin-bottom:16px; }
   .compose input { flex:1; min-width:8rem; }
   .counts { color:var(--lf-muted); font-size:12px; font-variant-numeric:tabular-nums; }
-  @container (width < 500px) {
+  @container (width < 31.25rem) {
     .body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(14rem,1fr) minmax(0,1fr); gap:8px; }
     .index { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); }
     .group h4 { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

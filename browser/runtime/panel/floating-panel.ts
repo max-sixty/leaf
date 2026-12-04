@@ -816,18 +816,6 @@ export function createFloatingPanel({
       throw new Error("Floating panel template is missing its search input");
     return input;
   })();
-  // Clicking non-button space inside the framed search box (its scope chip, match count
-  // or inner padding) keeps or moves focus into the search input instead of blurring.
-  field.addEventListener("mousedown", (event) => {
-    if (event.button !== 0 || !activeSearch()) return;
-    if (
-      event.target === searchInput ||
-      (event.target instanceof Element && event.target.closest("button"))
-    )
-      return;
-    event.preventDefault();
-    if (focused(readAtom) !== searchInput) focusDestination(searchInput, "move");
-  });
   // While the menu stands the field is its search, so the leaf opens a list the user
   // narrows by typing (`menuFound`); Threads' search opens on `/` or its press. Both
   // take the same native input, each with its own words. The user chose the menu's
@@ -862,12 +850,6 @@ export function createFloatingPanel({
     const view = shownView();
     if (!view) throw new Error("Closing thread search requires its mounted view");
     focusDestination(view, "return");
-  }
-  function clearMenuSearch() {
-    store.dispatch({ _tag: "SetQuery", query: "" });
-    refit();
-    paint();
-    focusDestination(searchInput, "return");
   }
   // While the user writes, from the moment they open the field, Dictate, then Send,
   // stand in its one corner, and the first key moves nothing. The user chose this
@@ -925,15 +907,21 @@ export function createFloatingPanel({
     paint,
     whenCommitted,
     focusPageField,
+    resumeDraft,
     onReplySent: (key) => {
       // The user's turn lets go of the height a press held (`pressAt`).
       opening.room = null;
       opening.rewriting = false;
       setReplyLanding(key);
+      // The card's motion to its new height starts as the paint that changes it
+      // commits, before the browser can draw that height. Waiting for the
+      // presentation too would let a busy host draw one frame at the new height and
+      // then start the motion back from the old one.
       queueMicrotask(() => {
-        void Promise.all([paint(), present()]).then(() => {
+        void paint().then(() => {
           playPendingHeight({ includeSend: true });
         });
+        void present();
       });
     },
   });
@@ -2283,9 +2271,11 @@ export function createFloatingPanel({
     getQuery: (get) => get(store.atom).query,
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
+      refit();
+      paint();
+      if (focused(readAtom) !== searchInput) focusDestination(searchInput, "return");
     },
     threadsSearching: (get) => get(store.atom).searching,
-    clearMenuSearch,
     getQueueTab: (get) => get(store.atom).queueTab,
     open,
     openOnList,

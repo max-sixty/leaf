@@ -1131,6 +1131,21 @@ def test_a_thread_resolved_while_its_reply_is_written_keeps_the_user_on_it(
         open_panel_thread(page, root)
         settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
         expect(settle).to_have_accessible_name("Resolved by Codex · Reopen")
+        # Writing there has the margin keep an entry for the resolved thread, yet the
+        # thread stays in the panel through any later thread pass, until it reopens.
+        page.locator(PANEL_REPLY).click()
+        page.evaluate(
+            """async () => {
+              const api = await window.__lfCheckApi();
+              api.presentDocument();
+              await api.whenDocumentPresented();
+            }"""
+        )
+        rendered(page)
+        expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "thread")
+        expect(
+            page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+        ).to_have_count(0)
         with sending(page, "reopen the thread with the saved reply"):
             settle.click()
         round_trip(page)

@@ -1,5 +1,5 @@
 /* Compiled from command-hints.ts by build/typescript.mjs; edit that file. */ /* Inline command hints are a projection of the dispatcher's exact reachable bindings,
- * the one reading every control's keys come from (dom/keyboard/control-keys.js, `reachingNow`).
+ * the one reading every control's keys come from (dom/keyboard/control-keys.js, `painting`).
  *
  * A row or route opts in through `bindingBadge`: an Element lends a widget-positioned
  * face; null requests a runtime corner chip; undefined (or a cell returning undefined)
@@ -31,7 +31,7 @@ import {
   spell,
   word,
 } from "../../dom/keyboard/bindings.js";
-import { reachingNow } from "../../dom/keyboard/control-keys.js";
+import {                  } from "../../dom/keyboard/control-keys.js";
 import {
   keySequenceModel,
   neutralSteps,
@@ -79,7 +79,8 @@ const boundRoute = (route              )                                        
 // Expand the reachable bindings that ask for a face, retaining the original command
 // behind any contextual alias. A control has one face even when local and contextual
 // routes both reach it.
-function hintRoutes(available                                             ) {
+
+function hintRoutes(available                       ) {
   const gathered
 
 
@@ -156,9 +157,9 @@ function hintRoutes(available                                             ) {
  * preview shown on that move already counts them as its target's chips (annotations/preview.js).
  * A chip the paint withholds, for want of a free corner or while a scroll settles, is
  * still counted, so a preview leaves its key unsaid there too. */
-export const drawnKeys = (control         )           =>
+export const drawnKeys = (reaching          , control         )           =>
   advertisesKeys(readAtom)
-    ? hintRoutes(reachingNow().available)
+    ? hintRoutes(reaching.available)
         .filter((route) => route.control === control)
         .map(({ binding }) => spell(binding))
     : [];
@@ -241,10 +242,9 @@ export function createCommandHints({
   // The page scrolls under these projections on every frame, so a pass writes only what
   // changed (lib/keeps.js): a badge already worn keeps its face, and a chip
   // stands in the document plane, where the scroll carries it.
-  function paint() {
-    // Read afresh, since the painters before this one may have moved what is live, and
-    // the frame's accessible shortcuts read the same (dom/keyboard/control-keys.js).
-    const { available } = reachingNow();
+  // The frame's reading of the keys, which its accessible shortcuts paint too
+  // (dom/keyboard/control-keys.js, `paintedReaching`).
+  function paint({ available }          ) {
     // A touch screen gets the accessible shortcuts and no faces: a digit drawn where the
     // user has no keyboard names a press they cannot make (`advertisesKeys`).
     const visualRoutes = advertisesKeys(readAtom) ? hintRoutes(available) : [];

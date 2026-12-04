@@ -1176,7 +1176,7 @@ html[data-lf-draw-mode] {
     display: block;
   }
 
-  @media screen and (width <= 840px) {
+  @media screen and (width <= 52.5rem) {
     /* The sheet the Map opens in stands over the whole window and is sized to it, so
        its compact shape belongs to the window rather than to the rail: it asks the
        window, and this is the block that asks it. */

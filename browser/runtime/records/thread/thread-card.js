@@ -98,7 +98,6 @@ import { Atom } from "/vendor/effect-ui.js";
 import { nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { focusDestination, focused, currentLocationIn } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { share } from "../../base/snapshot.js";
 
 import { turns, threadKey } from "../../state/thread/model.js";
 import {
@@ -116,12 +115,7 @@ import { measure } from "../../lib/shown-box.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { setChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
-import {
-  createReplyView,
-  replyIsEditing,
-  dismissReply,
-  threadHoldsDraft,
-} from "./replies.js";
+import { createReplyView, dismissReply } from "./replies.js";
 import {
   glideBy,
   glideTo,
@@ -146,7 +140,6 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { agentName } from "../../state/semantic-state.js";
 import {
   createStateAtom,
   readAtom,
@@ -324,6 +317,7 @@ const words = (header             )                => {
 function workingMessage(
   thread              ,
   messages                           ,
+  agent        ,
 )                        {
   if (thread.resolved) return null;
   const pending = messages.filter((message) => message.progress);
@@ -383,7 +377,7 @@ function workingMessage(
               words: stopped.detail,
               position: stopped.detail_seq,
               live: false,
-              condition: workflowWord(stopped, agentName()),
+              condition: workflowWord(stopped, agent),
               agent: stopped.agent,
             }
           : stoppedTodo?.start
@@ -397,7 +391,7 @@ function workingMessage(
             : progressStep;
   if (!step || !step.words || (!pending.length && !step.live && !step.condition))
     return null;
-  const { words, position, live, condition, agent } = step;
+  const { words, position, live, condition, agent: speaker } = step;
   const agentMessage = messages.findLast((message) => message.author === "agent");
   // A workflow's detail is explicit agent work text linked to its exact input. A
   // to-do's line can be user-authored, so it supplies no reply visibility evidence.
@@ -420,7 +414,7 @@ function workingMessage(
         }
       : null;
   return Object.freeze({
-    who: work?.agent || progress?.by || agent || agentMessage?.by || "Agent",
+    who: work?.agent || progress?.by || speaker || agentMessage?.by || "Agent",
     position,
     timestamp,
     words: words.trim().replace(/\.$/, ""),
@@ -430,10 +424,13 @@ function workingMessage(
   });
 }
 
+// A thread as the surface `surface` draws it, from its record and `agent`, what the page
+// calls its agent.
 export function threadReading(
   thread              ,
   surface        ,
   commands                           ,
+  agent        ,
 )                {
   const resolved = Boolean(thread.resolved);
   // A settlement in flight has already flipped `resolved`, because what the page can
@@ -444,7 +441,7 @@ export function threadReading(
   const kind = resolved ? "unresolve" : "resolve";
   const word = resolved ? "Reopen" : "Resolve";
   const label = resolved ? word : "Resolve thread";
-  const attention = threadAttention(thread, agentName());
+  const attention = threadAttention(thread, agent);
   // An answer says what it leaves (a question, `--todo`); its head says so while that
   // stands: a question the user still owes words to, a to-do still open on the
   // thread, in the word every other surface gives that to-do (`todoWord`). The to-do
@@ -477,6 +474,7 @@ export function threadReading(
     )
     .map((message) =>
       messageReading(message, {
+        agent,
         // Where a message's widgets stand when several drawings show it (messages.js,
         // `HOLDS`).
         authoredRank:
@@ -507,11 +505,11 @@ export function threadReading(
     }),
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
-    working: workingMessage(thread, messages),
+    working: workingMessage(thread, messages, agent),
     // The thread this reads, and the same reading of another state of it: the one a
     // seat holding news draws, the thread as it drew it (held-news.js).
     source: thread,
-    reread: (held) => threadReading(held, surface, commands),
+    reread: (held) => threadReading(held, surface, commands, agent),
   });
 }
 
@@ -862,39 +860,6 @@ export class ThreadView {
     );
   }
 
-  // What a card draws from beyond its reading: whether a reply to it is being written
-  // and whether it holds a draft.
-  #outside(model                 ) {
-    return [
-      replyIsEditing(model.key),
-      threadHoldsDraft(
-        model.key,
-        model.messages.map(({ id }) => id),
-      ),
-    ];
-  }
-
-  // Whether `model` is the reading this card last drew, outside inputs included, so a
-  // pass that hands it over again need not draw it. The reading is rebuilt on every
-  // pass, so it is compared by content; its `reread` is a fresh closure over the same
-  // reading each time.
-  shows(model                 ) {
-    const prior = this.#received;
-    const drawnWith = this.#drawnWith;
-    if (!prior || !drawnWith) return false;
-    // A card holding news draws on every pass: what it shows then moves with time and
-    // the reader, not with its reading.
-    if (this.#model.news) return false;
-    const { reread: _priorReread, ...was } = prior;
-    const { reread: _reread, ...now } = model;
-    const outside = this.#outside(model);
-    return (
-      share(was, now) === was &&
-      outside.every((part, index) => part === drawnWith[index])
-    );
-  }
-
-  #drawnWith                            = null;
   // What a paint reads before the transcript's next commit, for the reads that follow
   // that commit (`#paint`).
   #placeRead = false;
@@ -918,7 +883,6 @@ export class ThreadView {
   #paint(model                 , _options = {}, published = false, placing = false) {
     const prior = this.#received ? this.#model : null;
     this.#received = model;
-    this.#drawnWith = this.#outside(model);
     // Where the container stands the thread's parts (`ViewOutlets`).
     const { [drawThreadHead]: drawHead, line, reply, scroller } = this.#outlets;
     // A margin card's head line, which the view draws with the thread's parts among
@@ -1028,9 +992,7 @@ export class ThreadView {
       this.#quoted.set(model.source);
       this.#quoteEffect ??= this.#followQuote();
     });
-    const unread = this.#unreadSeat
-      ? (threadNamed(model.key)?.unread.length ?? 0) > 0
-      : null;
+    const unread = this.#unreadSeat ? model.source.unread.length > 0 : null;
     drawHead?.({
       resolved: model.resolved,
       news: model.news ?? null,

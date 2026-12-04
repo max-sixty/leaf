@@ -25,7 +25,6 @@ import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resoluti
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { raiseError } from "../../transport/errors.js";
@@ -54,15 +53,13 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
-// Whether the page holds a selection of its words. A reading through `get` follows
-// `selecting`, which reads again as the selection moves (dom/native-selection.js,
-// `selectionAtom`) and moves only as the answer flips, so a caret stepping through typed
-// words reads no key again.
-const selecting = Atom.make((get) => {
+// Whether the page holds a selection of its words, as the browser has it now; a reading
+// through `get` reads it again as the selection moves (dom/native-selection.js,
+// `selectionAtom`).
+export const selectsPageWords = (get          ) => {
   get(selectionAtom);
   return pageSelection() !== null;
-});
-export const selectsPageWords = (get          ) => get(selecting);
+};
 
 export function createPassageSelection({
   restore,

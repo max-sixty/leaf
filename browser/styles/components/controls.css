@@ -114,24 +114,24 @@
     background: var(--lf-chip);
   }
 }
-/* A reaction the user added is an answer they gave, so it wears the settled colour, as
-   a chosen answer does (tokens.css, `--lf-ink-2`), and its border reads as given even
-   alone in the closed strip. Its ground deepens under the pointer as a neighbour's chip
-   rises. */
+/* A reaction the user added is an answer they gave, so it wears the user's green
+   wash and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
+   and its border reads as given even alone in the closed strip. Its ground deepens one
+   step to `--lf-ok-tint` under the pointer or focus. */
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"] {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 :is(
     .lf-reaction,
     .lf-response-face[aria-pressed]
   )[aria-pressed="true"][data-lf-focus-visible] {
-  background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+  background: var(--lf-ok-tint);
 }
 @media (hover: hover) {
   :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
-    background: color-mix(in srgb, var(--lf-ink-2) 20%, var(--lf-card));
+    background: var(--lf-ok-tint);
   }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
@@ -1029,15 +1029,15 @@ input[data-lf-voice="leaf"]::placeholder {
   background: none;
 }
 /* #region Face: Toggle */
-/* A toggle's selected face, a word's or a symbol's: a full accent border on the chip
-   ground. It is the faces' own state, so it stands here beside them; a disc, which
-   shows its state on its disc, such as Dictate listening, keeps its box clear (the
-   disc, below). */
+/* A toggle's selected face, a word's or a symbol's: a full accent border on the
+   accent's tint, matching pressed discs and `aria-current` rows. It is the faces' own
+   state, so it stands here beside them; a disc, which shows its state on its disc,
+   such as Dictate listening, keeps its box clear (the disc, below). */
 .lf-btn:is([aria-pressed="true"], [aria-checked="true"]),
 .lf-icon-action:is([aria-pressed="true"], [aria-checked="true"]) {
   border-color: var(--lf-accent);
   color: var(--lf-accent);
-  background: var(--lf-chip);
+  background: var(--lf-accent-tint);
 }
 /* A selection the page shows only in part (`data-lf-partial`), as Skim once the reader
    opens a gap it folded: the border steps back while the words keep the accent, since
@@ -1046,11 +1046,12 @@ input[data-lf-voice="leaf"]::placeholder {
   border-color: rgb(from var(--lf-accent) r g b / 40%);
 }
 /* A commit pressed, such as a multiple-choice question's Done once it is answered,
-   is marked settled, as a chosen answer is (below). */
+   wears the user's green wash and edge, as a chosen answer and a picked option do
+   (below). */
 .lf-btn.lf-commit[aria-pressed="true"] {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
@@ -1063,7 +1064,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (Dictate, Other responses), the accent for the composer's commit (Send), the full
    ink (Resolve), the settled tone for a thread settled (Reopen, drawn done at rest,
    so the press shows on hover as a deeper disc), and the danger tone for a dictation
-   that failed. Reopen's disc wears a chosen answer's edge on its tint. The tint is the
+   that failed. Reopen's disc wears a neutral hairline edge on its chip tint. The tint is the
    chip, which is also Resolve's disc under the pointer, so the edge is what keeps a
    hovered Resolve from looking already done. A press disabled keeps the quiet ink.
 
@@ -1193,8 +1194,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The answer face: one of the answers a question offers, as On Me's cards offer a
    decision's choices (panel/floating-panel.js). Each stands in a hairline frame in the ink,
    so the reader sees a set to pick from rather than presses that act, and the chosen
-   one is marked as the page marks its chosen option (lf-options), settled, with
-   a check before its words. It stands exactly a line tall (`--lf-line`), so the words
+   one wears the user's green wash and edge, as the page marks its chosen option
+   (lf-options), with a green check before its words. It stands exactly a line tall (`--lf-line`), so the words
    an answer leaves in its place move nothing beside it, and at least as wide as the
    floor, so the reach of an answer as short as "A" lies over no answer beside it.
    Its words wrap rather than running past their surface's edge. */
@@ -1222,12 +1223,13 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 .lf-answer[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
   color: var(--lf-ink);
 }
 .lf-answer[aria-pressed="true"]::before {
   content: "✓";
+  color: var(--lf-ok);
   margin-inline-end: 6px;
 }
 /* The gutter face: what makes a line's number in a code view's gutter a press that
@@ -1638,16 +1640,18 @@ input[data-lf-voice="leaf"]::placeholder {
   block-size: 14px;
 }
 [data-lf-place="pin"]
-  .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):is(
-    [data-lf-focus],
-    [aria-expanded="true"],
-    [data-lf-target-selected]
-  ) {
+  .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
+    button,
+    [role="button"]
+  ):is([data-lf-focus], [aria-expanded="true"], [data-lf-target-selected]) {
   border-color: var(--lf-border);
 }
 @media (hover: hover) {
   [data-lf-place="pin"]
-    .lf-margin-face:not([data-lf-behavior="status"]):is(button, [role="button"]):hover {
+    .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
+      button,
+      [role="button"]
+    ):hover {
     border-color: var(--lf-border);
   }
 }
@@ -1660,10 +1664,12 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-margin-face[data-lf-kinds="draft"] {
   --lf-entry-ink: var(--lf-muted);
 }
-/* An entry in force, such as a reaction the user left, stands on the chip, a pin's
-   included, so it follows the pin. */
+/* An entry in force, such as a reaction the user left, wears the user's green wash
+   and edge, a pin's included, matching the reaction in its message strip. Setting
+   `--lf-entry-tint` carries the wash through hover without fighting its selector. */
 .lf-margin-face[aria-pressed="true"] {
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  --lf-entry-tint: var(--lf-ok-wash);
 }
 /* Comment boxes, the response bar's field (`.lf-response-control`, response.css) and its
    choices share their frame and focus paint. Other uses of the editor plumbing, such

@@ -116,7 +116,7 @@ import { forgetWritingPlace, mirrorDraft, watchDraft } from "../draft-editors.js
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { caretAtKey, fieldCaretAtom } from "../../dom/focus-targets.js";
+import { caretAtKey, fieldCaret } from "../../dom/focus-targets.js";
 import { focusDestination } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -129,7 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
-import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
+import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
 import type { MessageHandle } from "./messages.js";
 import type { createThreadActions } from "./actions.js";
 import type { WireInput } from "../composition-input.js";
@@ -163,14 +163,6 @@ export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 const open: Map<string, { view: MessageHandle | null; thread: string }> = new Map();
 // Rewrites whose words are on their way to the log: neither open nor kept.
 const sending = new Set<string>();
-// Moves each time any reader draws a message (`messageDrawn`, called by
-// MessageHandle.present). Which of the user's messages can be rewritten is read off the
-// views a reader drew, so the reply box's ↑ row reads this to be reflected again
-// whenever a draw may have changed that (dom/keyboard/scopes.js), whichever reader drew.
-const drawn = createStateAtom(0);
-export const messageDrawn = () => {
-  drawn.set(drawn.peek() + 1);
-};
 
 // Whether `view` draws the editor for message `id`: the view holding it, or the first to
 // ask once no view does.
@@ -268,6 +260,11 @@ export function threadRewrites({
   home: (node?: Element) => Element;
   opening?: (id: string) => void;
 }) {
+  // Moves as a view of this thread draws its message (`edit.drawn`, called by
+  // MessageHandle.present). Which of the user's messages can be rewritten is read off
+  // the views the reader drew, so the reply box's ↑ row reads this to be reflected
+  // again whenever a draw in its thread may have changed that (dom/keyboard/scopes.js).
+  const drawn = invalidation();
   // The view of the user's latest words the reader draws, or the latest before message
   // `before`, which ↑ opens: from the empty reply box, or from the start of a rewrite
   // already open. A message with no words, such as a bare drawing, is passed over; none
@@ -320,10 +317,11 @@ export function threadRewrites({
       },
       reveal: (message: Element, caretLine: Element) =>
         revealEditor(message, caretLine),
+      drawn: () => invalidate(drawn),
     },
     editLast: {
       available: (get: AtomRead) => {
-        get(drawn.atom);
+        get(drawn);
         return Boolean(lastEditable());
       },
       open: () => lastEditable()?.openEdit({ walked: true }),
@@ -568,8 +566,8 @@ export class MessageEditor {
           // took it to the start of a first line; a held ↑'s repeats run no row. A
           // reading through `get` follows the field's words and caret.
           when: (get) => {
-            get(fieldCaretAtom);
-            const [start, end] = caretAtKey(this.input) ?? [
+            fieldCaret(get, this.input);
+            const [start, end] = caretAtKey(get, this.input) ?? [
               this.input.selectionStart,
               this.input.selectionEnd,
             ];

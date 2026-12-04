@@ -1,6 +1,9 @@
-/* Effect-native mutable state atom in the document's shared `AtomRegistry`, with
-   a temporary Preact-signal read mirror while legacy Preact readers migrate off
-   `signals-core`.
+/* Leaf's atoms in the document's shared `AtomRegistry`: the state atom, which holds a
+   value Leaf sets as a whole, and the invalidation (below), through which a reading
+   follows a fact it reads where it stands.
+
+   The state atom is Effect-native and mutable, with a temporary Preact-signal read
+   mirror while legacy Preact readers migrate off `signals-core`.
 
    Writes advance the Preact mirror before committing the Effect Atom inside nested
    Preact and Effect batches, so:
@@ -47,6 +50,28 @@ export const mirrored: AtomRead = <A>(atom: Atom.Atom<A>) => {
   return read() as A;
 };
 
+// Every write Leaf's code makes to the registry, a state atom's or an invalidation's,
+// which may run inside a Preact `effect` or `computed`: the write joins the batch it runs
+// in (batched.js), and the readings it rebuilds at once subscribe no Preact reader around
+// it to the signals they read.
+const write = (apply: () => void) => untracked(() => batched(apply));
+
+/** A subscription of `listener` to `atom`, kept as long as the registry holds what it
+ *  follows. A reset of the registry (`documentRuntime.close()`) takes every node and its
+ *  listeners away, so a follower hands back the subscription it holds where it would
+ *  follow, and gets it back while it stands, or else a new one. */
+export type Following = Readonly<{ node: unknown; stop: () => void }>;
+export function following<A>(
+  held: Following | null,
+  atom: Atom.Atom<A>,
+  listener: (value: A) => void,
+  registry: AtomRegistry.AtomRegistry = documentRuntime.registry,
+): Following {
+  if (held && registry.getNodes().get(atom) === held.node) return held;
+  const stop = registry.subscribe(atom, listener);
+  return { node: registry.getNodes().get(atom), stop };
+}
+
 export type StateAtom<T> = Readonly<{
   atom: Atom.Atom<T>;
   read: () => T;
@@ -70,15 +95,9 @@ export function createStateAtom<T>(
   // that reads it once looks at its value rather than building a node and dropping it.
   const readonlyAtom: Atom.Atom<T> = Atom.make((get) => get(writable));
   let disposed = false;
-  let mountedNode: unknown = null;
-  let unmount: (() => void) | null = null;
+  let mounted: Following | null = null;
   const ensureMounted = () => {
-    if (disposed) return;
-    const current = registry.getNodes().get(readonlyAtom);
-    if (current !== undefined && current === mountedNode) return;
-    unmount?.();
-    unmount = registry.mount(readonlyAtom);
-    mountedNode = registry.getNodes().get(readonlyAtom) ?? null;
+    if (!disposed) mounted = following(mounted, readonlyAtom, () => {}, registry);
   };
   ensureMounted();
   const mirror = signal(0);
@@ -96,15 +115,61 @@ export function createStateAtom<T>(
       if (equals(registry.get(writable), next)) return false;
       batch(() => {
         mirror.value = mirror.peek() + 1;
-        untracked(() => batched(() => registry.set(writable, next)));
+        write(() => registry.set(writable, next));
       });
       return true;
     },
     dispose: () => {
       disposed = true;
-      unmount?.();
-      unmount = null;
-      mountedNode = null;
+      mounted?.stop();
+      mounted = null;
     },
   });
+}
+
+/* Invalidations: how a reading through `get` follows a fact read where it stands rather
+   than held in an atom. Most are the browser's, such as the page's selection, a field's
+   words and caret, the layers it has open, or what changed beneath a node; a few are
+   structures Leaf changes in place, such as the key register's declarations.
+
+   Leaf keeps no copy of such a fact. A reading asks for it each time, after reading its
+   invalidation through `get`, as `(get) => { get(moved); return readDom(); }`, so a
+   press, which reads with `readAtom`, reads the fact as it stands, and a reading through
+   `get` reads it again whenever the invalidation moves. A reader that skips an unchanged
+   answer compares in its own atom.
+
+   An invalidation is an atom whose value means nothing. `invalidate` moves it only while
+   the registry holds its node, which it does while some reading follows it, and then in
+   one batch (batched.js). So a move that no reading follows allocates nothing and
+   schedules no eviction, however often its event fires, as `input` does on each
+   keystroke in a field nobody reads; a reading that starts later asks for the fact
+   anyway. A fact held for each node, such as a field's caret, takes an invalidation of
+   that node's own (`nodeInvalidations`), held weakly by the node, so a move in one node
+   wakes no reading of another. */
+export type Invalidation = Atom.Writable<number>;
+
+/** A new invalidation, which nothing follows until a reading reads it through `get`. */
+export const invalidation = (): Invalidation => Atom.make(0);
+
+/** Have every reading that follows `moved` read again. */
+export function invalidate(moved: Invalidation) {
+  const { registry } = documentRuntime;
+  if (registry.getNodes().has(moved)) write(() => registry.update(moved, (n) => n + 1));
+}
+
+/** An invalidation for each node: `of(node)` is the node's, made as a reading first
+ *  follows it, and `invalidate(node)` moves it where one was made. */
+export function nodeInvalidations<K extends object>() {
+  const made = new WeakMap<K, Invalidation>();
+  return {
+    of(node: K) {
+      let moved = made.get(node);
+      if (!moved) made.set(node, (moved = invalidation()));
+      return moved;
+    },
+    invalidate(node: K) {
+      const moved = made.get(node);
+      if (moved) invalidate(moved);
+    },
+  };
 }

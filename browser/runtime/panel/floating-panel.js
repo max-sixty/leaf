@@ -254,7 +254,7 @@ import {
 
 import { keeps } from "../lib/keeps.js";
 import { statusEntryAtom } from "./page-status.js";
-import { leavesRowsWith } from "../host/live-leaves.js";
+import { leavesRows } from "../host/live-leaves.js";
 
 
 
@@ -265,7 +265,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { threadHeadingWordsWith } from "../records/thread/messages.js";
+import { threadHeadingWords } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
@@ -1767,9 +1767,9 @@ export function createFloatingPanel({
 
   // ---------- All pages: the pages live on this machine ----------
   // Each page served on this machine now, this one first (`host/live-leaves.js`,
-  // `leavesRowsWith`), drawn by `pagesListView` (`panel/pages-list.ts`).
+  // `leavesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
   function pagesProps(get           = readAtom)                 {
-    return { rows: leavesRowsWith(get) };
+    return { rows: leavesRows(get) };
   }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
@@ -1782,7 +1782,7 @@ export function createFloatingPanel({
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
   // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
-  // way (`threadHeadingWordsWith` / `viewHeadingNodes`); and the facts the view states after
+  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
   // it. Then the view's presses, ended by its Close where the view has no tabs
   // (`closeAtFoot`).
   function headProps(
@@ -1808,7 +1808,7 @@ export function createFloatingPanel({
       threadHead: state.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
-      threadHeading: thread ? threadHeadingWordsWith(get, thread) : null,
+      threadHeading: thread ? threadHeadingWords(get, thread) : null,
       quiet: Boolean(view.quiet?.(top)),
       threadKey: thread?.key ?? null,
       onPage,

@@ -127,7 +127,7 @@ test("whether a box settled away is answered without reading the children of a b
     });
   }
   try {
-    assert.equal(settledAway(column), false);
+    assert.equal(settledAway(readAtom, column), false);
     assert.equal(reads, 0);
   } finally {
     column.remove();

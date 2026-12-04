@@ -73,8 +73,9 @@ customElements.define(
       root.append(this.#words);
     }
 
-    #paint() {
-      const words = `\ufeff${agoAt(this.#moment)}`;
+    // The words for the page's clock as it stands, `now`.
+    #paint(now        ) {
+      const words = `\ufeff${agoAt(this.#moment, now)}`;
       if (this.#words.data !== words) this.#words.data = words;
     }
 
@@ -84,13 +85,13 @@ customElements.define(
       moment               ,
     ) {
       this.#moment = moment;
-      if (this.#following) this.#paint();
+      if (this.#following) this.#paint(documentRuntime.registry.get(clockPulseAtom));
     }
 
     connectedCallback() {
       this.#following ??= documentRuntime.registry.subscribe(
         clockPulseAtom,
-        () => this.#paint(),
+        (now) => this.#paint(now),
         { immediate: true },
       );
     }

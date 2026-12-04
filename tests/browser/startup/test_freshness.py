@@ -480,29 +480,28 @@ def test_a_pending_offline_paint_does_not_block_a_recovery_read(browser, serve):
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate(
         """async () => {
-          const {clockValue} = await window.__lfCheckApi();
-          const {effect} = await window.__lfVendorImport('signals-core.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           window.probeVersion = 0;
           window.probePaints = 0;
+          // A drawing that follows the page's clock as far as what it shows, and never
+          // finishes.
           customElements.define('lf-pending-paint', class extends HTMLElement {
-            #stop = null;
+            #drawn = null;
+            #paint = () => {
+              if (this.#drawn === window.probeVersion) return;
+              this.#drawn = window.probeVersion;
+              window.probePaints += 1;
+              this.dispatchEvent(new PendingTaskEvent(new Promise(() => {})));
+            };
             connectedCallback() {
-              this.#stop = effect(() => {
-                clockValue(() => window.probeVersion);
-                window.probePaints += 1;
-                // A drawing that never finishes.
-                this.dispatchEvent(new PendingTaskEvent(new Promise(() => {})));
-              });
+              this.#paint();
+              document.addEventListener('lf-tick', this.#paint);
             }
             disconnectedCallback() {
-              this.#stop?.();
-              this.#stop = null;
+              document.removeEventListener('lf-tick', this.#paint);
             }
           });
-          const probe = document.createElement('lf-pending-paint');
-          document.body.append(probe);
-          await new Promise((resolve) => setTimeout(resolve));
+          document.body.append(document.createElement('lf-pending-paint'));
           window.probeVersion = 1;
         }"""
     )

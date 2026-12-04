@@ -4,6 +4,7 @@ import {
   presentContributionEntry,
   presentContributionReceipts,
 } from "../../browser/runtime/features/contribution-controls.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { servedState, servedWorkflow } from "../served.mjs";
 
 // Where a workflow stands (`standing.py`), with the line the agent last wrote on it.
@@ -119,7 +120,7 @@ test("an entry's face shows its icon or glyph and its badges, and writes only wh
 
 test("a refused widget move without a projection coordinate does not break the annotation inventory", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { createAnnotationInventory } =
+  const { createAnnotationInventory, inventoryReading } =
     await import("/runtime/features/annotation-inventory.js");
   applicationState.identify(1);
   const attempt = "margin-unprojected-move";
@@ -141,12 +142,11 @@ test("a refused widget move without a projection coordinate does not break the a
     .effective.workflows.find((item) => item.id === `rejected:${attempt}`);
   assert.equal(pending.coordinate, null);
   const inventory = createAnnotationInventory({
-    readObligations: () => ({ all: [], user: [] }),
     openThread: () => {},
     goToObligation: () => {},
   });
   try {
-    assert.doesNotThrow(() => inventory.collect());
+    assert.doesNotThrow(() => inventory.collect(inventoryReading(readAtom)));
   } finally {
     applicationState.release(new Set([attempt]));
   }

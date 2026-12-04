@@ -22,13 +22,13 @@ import { obligationsAtom, readObligations } from "../records/obligations/place.j
 
 import {
   messageReading,
-  threadHeadingWordsWith,
+  threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
-import { agoWith, clockTime, shortAgoWith } from "../state/presence.js";
+import { ago, clockTime, shortAgo } from "../state/presence.js";
 import { planAtom, queuesAtom,                 } from "../state/queue-api.js";
 import {
   carriesObligation,
@@ -118,7 +118,7 @@ const ageProps = (
   get           = readAtom,
 )           => ({
   datetime: ts,
-  text: long ? agoWith(get, ts) : shortAgoWith(get, ts),
+  text: long ? ago(get, ts) : shortAgo(get, ts),
 });
 
 // A step's face: where it stands, and for a done one how it ended.
@@ -630,7 +630,7 @@ export function createQueueController({
     const conversation = thread ?? carried[0]?.thread ?? null;
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
     const threadHeadingProp = (t                            )                   => {
-      const words = threadHeadingWordsWith(get, t);
+      const words = threadHeadingWords(get, t);
       return { kind: "thread", pending: words.pending, name: words.name };
     };
     const heading                   =
@@ -1001,9 +1001,7 @@ export function createQueueController({
       .filter((value)                  => Boolean(value))
       .toSorted()[0];
     const longest =
-      since && shortAgoWith(get, since) !== "now"
-        ? ageProps(since, undefined, get)
-        : null;
+      since && shortAgo(get, since) !== "now" ? ageProps(since, undefined, get) : null;
     const owed = [
       stalled.length ? `${stalled.length} stalled` : "",
       upNext.length ? `${upNext.length} up next` : "",

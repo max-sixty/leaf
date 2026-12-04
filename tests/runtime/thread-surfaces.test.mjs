@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { effect } from "/vendor/signals-core.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
-  claimed,
+  claimedThreadsAtom,
   composeThread,
   registerThreadSeat,
   releaseThreadSeats,
@@ -168,11 +168,11 @@ test("a mounted seat tracks its hold label and rescues the composer on release o
   }
 });
 
-test("a paint follows the threads a declarative seat claims and releases", async () => {
+test("a reading follows the threads a declarative seat claims and releases", async () => {
   // The margin lists a thread no seat draws (`features/annotation-inventory.js`), so its
-  // paint reads `claimed`. Nothing else tells it a commit seated or released a thread:
-  // the thread pass paints no region but its own, and the margin's presenter repaints
-  // when a reading its paint followed moves.
+  // reading reads the threads seats claim. Nothing else tells it a commit seated or
+  // released a thread: the thread pass paints no region but its own, and the margin's
+  // presenter repaints when its reading moves.
   const owner = document.createElement("section");
   owner.id = "rail";
   const thread = threadAbout("seated", owner.id);
@@ -183,7 +183,11 @@ test("a paint follows the threads a declarative seat claims and releases", async
   const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
   const placements = placedOn(owner, thread.id);
   const readings = [];
-  const stop = effect(() => readings.push(claimed(thread.id)));
+  const stop = documentRuntime.registry.subscribe(
+    claimedThreadsAtom,
+    (ids) => readings.push(ids.has(thread.id)),
+    { immediate: true },
+  );
   try {
     assert.deepEqual(readings, [false]);
     seatAll([thread], placements, commands);

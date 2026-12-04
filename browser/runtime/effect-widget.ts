@@ -636,44 +636,31 @@ export type DrawnKeys<Msg> = ScopeOptions & {
 };
 
 // The controls and badges a `Contribute`'s rows name by selector: for each, the first
-// element at or under `node` that it matches, read through `get`. Any draw may replace
-// one, whatever starts the draw, the component's own messages included, so the browser's
-// report of the changes beneath `node` (a MutationObserver) checks each selector again,
-// and `drawn` moves when one names another node: a reading of the rows follows the
-// controls they name and reads again only then. Leaf reads every row's control on each
-// reading of the scope, so a query per read would cost a scope of n rows n searches of
-// its n controls. The element found answers again while it still stands under `node` and
-// still matches; one that left or changed is searched for afresh.
+// element at or under `node` that it matches, found in the document at each reading, so
+// a press finds the control that stands. A reading through `get` follows `drawn`, which
+// moves with each change beneath `node` the browser reports (a MutationObserver): any
+// draw may replace a control or move what one says of its availability, whatever starts
+// the draw, the component's own messages included, and a selector may name any
+// attribute, as a playground's names the mark its Mount writes on the page's buttons.
+// A reader that skips an unchanged answer compares in its own atom.
 const drawnControls = (node: Element) => {
-  const named = new Map<string, Element | null>();
   const drawn = createStateAtom(0);
-  const find = (selector: string) => {
-    const found = named.get(selector);
-    if (found?.isConnected && found.matches(selector) && node.contains(found))
-      return found;
-    return node.matches(selector) ? node : node.querySelector(selector);
-  };
-  const changed = new MutationObserver(() => {
-    let moved = false;
-    for (const [selector, was] of named) {
-      const now = find(selector);
-      if (now === was) continue;
-      named.set(selector, now);
-      moved = true;
-    }
-    if (moved) drawn.set(drawn.peek() + 1);
-  });
-  changed.observe(node, { childList: true, subtree: true, attributes: true });
+  const changes = new MutationObserver(() => drawn.set(drawn.peek() + 1));
+  changes.observe(node, { childList: true, subtree: true, attributes: true });
   return {
     at: (selector: string) => (get: AtomRead) => {
       get(drawn.atom);
-      const found = find(selector);
-      named.set(selector, found);
-      return found;
+      return node.matches(selector) ? node : node.querySelector(selector);
     },
-    stop: () => changed.disconnect(),
+    stop: () => {
+      changes.disconnect();
+      drawn.dispose();
+    },
   };
 };
+// Whether a row names its control or badge by selector.
+const selects = ({ control, bindingBadge }: DrawnRow<unknown>) =>
+  typeof control === "string" || typeof bindingBadge === "string";
 
 // The rows Leaf reads, each bound to the node `Contribute` stands on, through `controls`,
 // and to the instance that sends its messages.
@@ -757,15 +744,20 @@ const ContributeMount = Mount.makeStream(
         // the keys it draws there answer wherever the user is in the widget.
         const at = elementOf.get(node.parentNode as Node) ?? node;
         let installed: Element["lfCommands"] = null;
-        // Watched once a row names a control by selector, until the Mount closes.
+        // Watched while the scope this Mount states names a control by selector.
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node));
+        const unwatch = () => {
+          watched?.stop();
+          watched = null;
+        };
         const say = () =>
           at.dispatchEvent(
             new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
           );
         // Withdraws the scope this Mount stated, and none another stated since.
         const withdrawKeys = () => {
+          unwatch();
           if (!installed || at.lfCommands !== installed) return;
           at.lfCommands = installed = null;
           say();
@@ -784,6 +776,7 @@ const ContributeMount = Mount.makeStream(
             reportFailure(at, error);
             return;
           }
+          if (!scope.rows.some(selects)) unwatch();
           at.lfCommands = installed;
           say();
         };
@@ -860,7 +853,6 @@ const ContributeMount = Mount.makeStream(
           Effect.sync(() => {
             withdrawKeys();
             withdrawMargin();
-            watched?.stop();
           }),
         );
         let stated: Contributed = {};

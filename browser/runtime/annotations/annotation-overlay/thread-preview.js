@@ -1314,6 +1314,7 @@ export function createThreadPreview({
         ? select({ ...current, entry, choice, item: selected })
         : current;
     Object.assign(session, { entry, choice, item: selected });
+    cardRevision.set(cardRevision.peek() + 1);
     syncShownThread();
     session.reading = session.transcript && {
       input: inputCount(),
@@ -1523,6 +1524,7 @@ export function createThreadPreview({
             disclosed,
           });
     Object.assign(session, { entry, accompanies, forced, disclosed, preparing: true });
+    cardRevision.set(cardRevision.peek() + 1);
     let preparedControl                ;
     try {
       preparedControl = prepare ? prepare() : control;

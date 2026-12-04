@@ -169,14 +169,13 @@ function openSession(context: string, session: Session) {
 function closeSession(context: string) {
   if (compositions.delete(context)) sessions.set(new Set(compositions.keys()));
 }
-const views: Set<{ composition: Composition; binding: Binding }> = new Set();
-// Moves as a view takes a row or gives it up, so a row's key that reads what the view
-// holding it offers reads it again (`message.edit.last`).
-const bindingsMoved = createStateAtom(0);
-const moveBindings = () => void bindingsMoved.set(bindingsMoved.peek() + 1);
+// The views holding a row each, set as a view takes a row or gives it up, which a row's
+// key that reads what the view holding it offers follows (`message.edit.last`).
+type View = { composition: Composition; binding: Binding };
+const views = createStateAtom<ReadonlySet<View>>(new Set());
 const available = (composition: Composition | null | undefined) =>
   !!composition &&
-  [...views].some((view) => view.composition === composition) &&
+  [...views.peek()].some((view) => view.composition === composition) &&
   composition.controls.input.isConnected;
 function adopt(context: string, composition: Composition) {
   const session = compositions.get(context);
@@ -377,7 +376,7 @@ function parkRow(row: HTMLDivElement) {
 export function releaseReplies(surface: Element) {
   for (const { owner } of compositions.values()) {
     if (!owner?.binding || !surface.contains(owner.row)) continue;
-    const shown = [...views].find(
+    const shown = [...views.peek()].find(
       ({ composition: view }) =>
         view.context === owner.context && view !== owner && drawn(view.controls.input),
     );
@@ -488,10 +487,9 @@ function wireReply(
         keys: ["ArrowUp"],
         title: "edit last message",
         when: (get) => {
-          get(bindingsMoved.atom);
+          get(views.atom);
           return (
-            get(sync.emptyAtom) &&
-            Boolean(composition?.binding?.editLast?.available(get))
+            sync.empty(get) && Boolean(composition?.binding?.editLast?.available(get))
           );
         },
         run: () => composition?.binding?.editLast?.open(),
@@ -551,7 +549,6 @@ onCurrentLocation((node, cause, left) => {
 function attach(composition: Composition, binding: Binding) {
   const { context, controls, sync } = composition;
   composition.binding = binding;
-  moveBindings();
   composition.send = (_text, raw, owns) => {
     const { actions, landSent, sending, sent } = binding;
     const land = sendLanding(controls.input);
@@ -566,7 +563,7 @@ function attach(composition: Composition, binding: Binding) {
     land();
   };
   const attached = { composition, binding };
-  views.add(attached);
+  views.set(new Set([...views.peek(), attached]));
   const begin = () => beginIn(composition);
   // A row taken again catches up with words another view or tab wrote meanwhile. The
   // same words are left alone, with their caret and undo history (records/drafts.js, `sync.load`).
@@ -593,10 +590,9 @@ function attach(composition: Composition, binding: Binding) {
     if (!handingOn) sync.cancelDictation();
     stopMirror();
     controls.input.removeEventListener("pointerdown", begin);
-    views.delete(attached);
     composition.binding = null;
     composition.send = null;
-    moveBindings();
+    views.set(new Set([...views.peek()].filter((view) => view !== attached)));
   };
 }
 

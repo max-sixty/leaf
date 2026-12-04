@@ -414,16 +414,28 @@ export const leavesUndrawn = (
   isHTML(holder, "details")
     ? !holder.open && !ownSummary(child)
     : style.display !== "contents" && /^(auto|hidden)$/.test(style.contentVisibility);
-export const skipper = (element: Element): Element | null => {
-  if (drawn(element)) return null;
+// The elements from `element` up that aren't drawn, and the nearest drawn box above them.
+const climb = (element: Element) => {
   const undrawn = [element];
   let box = renderedParent(element);
   while (box && !drawn(box)) {
     undrawn.push(box);
     box = renderedParent(box);
   }
+  return { box, top: undrawn.at(-1) as Element, undrawn };
+};
+// The drawn box that skips `element`, a box `content-visibility` or a closed disclosure
+// sets, asking no style of anything not drawn (`drawnElements`).
+const contentSkipper = (element: Element): Element | null => {
+  if (drawn(element)) return null;
+  const { box, top } = climb(element);
+  return box && leavesUndrawn(box, top) ? box : null;
+};
+export const skipper = (element: Element): Element | null => {
+  if (drawn(element)) return null;
+  const { box, top, undrawn } = climb(element);
   if (!box) return null;
-  if (leavesUndrawn(box, undrawn.at(-1) as Element)) return box;
+  if (leavesUndrawn(box, top)) return box;
   for (const at of undrawn.reverse()) {
     const { display } = getComputedStyle(at);
     if (display === "none") return at;
@@ -490,24 +502,22 @@ export function labelledBy(element: Element): Element[] {
 // own, under `display: contents` or a slot, is left out and what it holds is walked.
 //
 // Each child is asked whether it is drawn. The first of a box's children it doesn't
-// draw that holds an element or a tree of its own is also asked which box skips it
-// (`skipper`), and that answer holds for its siblings, since the climb starts from the
-// parent they share, unless it names the child itself, which `display: none` leaves
-// undrawn alone. A box under `content-visibility: hidden`, such as a fold
-// `hidden="until-found"`, skips everything it holds, so the rest go unasked. An `auto`
-// box on screen draws the children beside one that draws no box, so each child is asked
-// whether it is drawn, though nothing it holds is asked. A slotted child stands in its
-// slot rather than beside its siblings, and a closed disclosure draws its own summary,
-// the first among its children, wherever that stands among the children it skips, so
-// each of those asks for itself. A host draws no child that no slot takes. An undrawn
-// child that holds no element and no tree of its own, such as a widget's `<style>` or a
-// hidden badge, adds nothing to the walk however it draws, so it isn't asked its
-// `display`.
+// draw is also asked which box skips it (`contentSkipper`), and that answer holds for
+// its siblings, since the climb starts from the parent they share. A box under
+// `content-visibility: hidden`, such as a fold `hidden="until-found"`, skips everything
+// it holds, so the rest go unasked. An `auto` box on screen draws the children beside
+// one that draws no box, so each child is asked whether it is drawn, though nothing it
+// holds is asked. A slotted child stands in its slot rather than beside its siblings,
+// and a closed disclosure draws its own summary, the first among its children, wherever
+// that stands among the children it skips, so each of those asks for itself. A host
+// draws no child that no slot takes. An undrawn child that holds no element and no tree
+// of its own, such as a widget's `<style>` or a hidden badge, adds nothing to the walk
+// however it draws, so it isn't asked its `display`.
 //
 // One case goes unwalked: a `display: contents` child of an `auto` box on screen.
-// `skipper` names the box for any child of it that draws no box, on screen or not, and
-// telling such a child from a skipped line would mean asking each undrawn child its
-// `display`, which makes the browser style it.
+// `contentSkipper` names the box for any child of it that draws no box, on screen or
+// not, and telling such a child from a skipped line would mean asking each undrawn
+// child its `display`, which makes the browser style it.
 export function drawnElements(root: Element): Element[] {
   const found: Element[] = [];
   const holdsNothing = (element: Element) =>
@@ -523,17 +533,14 @@ export function drawnElements(root: Element): Element[] {
       }
       if (hosted && !child.assignedSlot) continue;
       if (child.assignedSlot || ownSummary(child)) {
-        if (holdsNothing(child) || skipper(child)) continue;
+        if (holdsNothing(child) || contentSkipper(child)) continue;
       } else {
-        if (holdsNothing(child)) continue;
         if (skipping === undefined) {
-          const box = skipper(child);
-          if (box === child) continue;
-          skipping = box;
+          skipping = contentSkipper(child);
           if (skipping && getComputedStyle(skipping).contentVisibility === "hidden")
             return;
         }
-        if (skipping) continue;
+        if (skipping || holdsNothing(child)) continue;
       }
       if (getComputedStyle(child).display === "contents") walk(child);
     }

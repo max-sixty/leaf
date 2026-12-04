@@ -10,7 +10,7 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -196,8 +196,8 @@ export function createMarginRoving({
   }
 
   // The row focus stands on, which the stop stays on while it does (`syncRoving`).
-  const focusedRow = () => {
-    const at = focused(readAtom);
+  const focusedRow = (get: AtomRead = readAtom) => {
+    const at = focused(get);
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;

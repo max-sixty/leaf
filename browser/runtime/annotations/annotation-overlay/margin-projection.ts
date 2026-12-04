@@ -172,6 +172,8 @@ import {
   currentLocationThreadId,
 } from "../../records/thread/focus.js";
 import { readAtom } from "../../base/state-atom.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
 
 import { claimed } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
@@ -340,12 +342,16 @@ export function createMarginProjection({
   }
   // The markers focus came to or left in this script, named once it ends, where focus
   // stands then: focus passing through a marker on its way elsewhere, as a dialog hands
-  // it back to its opener before the dialog's choice moves it on, renames nothing.
+  // it back to its opener before the dialog's choice moves it on, renames nothing. The
+  // margin hears focus come and go as a reading of where the user is (`focusedMarker`),
+  // which moves once a move has ended, rather than at a marker's own `focus` and `blur`,
+  // which a move between two nodes passes before the user stands anywhere.
   const focusCrossed: Set<Host> = new Set();
   function nameFocusCrossed() {
     for (const host of focusCrossed) if (host.isConnected) nameMarker(host);
     focusCrossed.clear();
   }
+  const focusedMarker = Atom.make((get) => roving.focusedRow(get));
   function crossedByFocus(host: Host) {
     focusCrossed.add(host);
     afterScript(nameFocusCrossed);
@@ -1059,8 +1065,6 @@ export function createMarginProjection({
           { capture: true },
         );
         roving.observeMarker(created.marker);
-        created.marker.addEventListener("focus", () => crossedByFocus(created));
-        created.marker.addEventListener("blur", () => crossedByFocus(created));
         hosts.set(entry.key, created);
       }
       const { marker, more } = host;
@@ -2035,6 +2039,14 @@ export function createMarginProjection({
     });
     mountMarginLayer(toolbar, nav);
     card.mount(() => closePreview(landOnEntry));
+    let onMarker: HTMLElement | null = null;
+    documentRuntime.registry.subscribe(focusedMarker, (row) => {
+      for (const marker of [onMarker, row]) {
+        const host = marker?.lfEntry && hosts.get(marker.lfEntry.key);
+        if (host?.marker === marker) crossedByFocus(host);
+      }
+      onMarker = row;
+    });
     document.addEventListener("lf-margin-layout", () => {
       roving.noteRowsChanged();
       accompanyShownRow();

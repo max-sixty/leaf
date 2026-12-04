@@ -20,10 +20,7 @@
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import {
-  deliveryReloading,
-  flushDeliveryReload,
-} from "../transport/layer-client.js";
+import { deliveryReloading, flushDeliveryReload } from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -143,10 +140,7 @@ const onceUnmasked = (attempt: string, then: () => void) => {
 export async function sendDraft<T>(
   ctx: string,
   owns: () => boolean,
-  send: (
-    attempt: string,
-    payload: DraftPayload | undefined,
-  ) => T | PromiseLike<T>,
+  send: (attempt: string, payload: DraftPayload | undefined) => T | PromiseLike<T>,
 ): Promise<T | null> {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
@@ -161,9 +155,7 @@ export async function sendDraft<T>(
   // The caller goes on once the words are back in their draft, as a box reopening on
   // them does (`sendMessage`).
   if (!sent)
-    await new Promise<void>((resolve) =>
-      onceUnmasked(current.attempt, resolve),
-    );
+    await new Promise<void>((resolve) => onceUnmasked(current.attempt, resolve));
   return sent;
 }
 
@@ -272,9 +264,7 @@ export function giveBackWords(
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
-    current && (current.text || field(current.payload, "drawing"))
-      ? current
-      : null;
+    current && (current.text || field(current.payload, "drawing")) ? current : null;
   const reply = under === null ? null : activeDraftRecord(under);
   const drawing = field(payload, "drawing");
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
@@ -289,11 +279,7 @@ export function giveBackWords(
   saveDraft(ctx, words, kept);
   tellDraft(ctx, words, kept);
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({
-    context: ctx,
-    selection: atEnd(ctx),
-    generation: randomId(),
-  });
+  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's
@@ -338,8 +324,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
     openedFrom.delete(attempt);
     const under = replyContext(attempt);
     const box = activeDraftRecord(under);
-    if (from === undefined || !box || !holdReply(from, box.text, box.attempt))
-      continue;
+    if (from === undefined || !box || !holdReply(from, box.text, box.attempt)) continue;
     const resumed = currentWritingPlace()?.context === under;
     clearDraft(under);
     if (resumed)
@@ -368,11 +353,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
   // reaches first, and the others stand behind it.
   for (const ctx of hidden.toReversed())
     if (currentWritingPlace()?.context !== ctx)
-      keepWritingPlace({
-        context: ctx,
-        selection: atEnd(ctx),
-        generation: randomId(),
-      });
+      keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
   const sentences = [
     hidden.length && "Draft kept",
     held && "Reply kept — it comes back once its comment is saved",
@@ -381,8 +362,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
   return {
     said: sentences.length ? sentences.join(". ") : null,
     field,
-    press:
-      hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
+    press: hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
   };
 }
 
@@ -404,9 +384,6 @@ export const draft = (ctx: string) => ({
   ) => watchDraft(ctx, callback, options),
   send: <T>(
     owns: () => boolean,
-    deliver: (
-      attempt: string,
-      payload: DraftPayload | undefined,
-    ) => T | PromiseLike<T>,
+    deliver: (attempt: string, payload: DraftPayload | undefined) => T | PromiseLike<T>,
   ) => sendDraft(ctx, owns, deliver),
 });

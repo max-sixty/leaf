@@ -589,7 +589,10 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     // Resuming firstCtx while PAGE_DRAFT holds unsent words and a held refused reply
     // parks PAGE_DRAFT with its held reply without leaking it onto the resumed draft.
     saveDraft(PAGE_DRAFT, "Unsent in box");
-    assert.equal(holdReply(PAGE_DRAFT, "Refused reply on panel", "returned-reply"), true);
+    assert.equal(
+      holdReply(PAGE_DRAFT, "Refused reply on panel", "returned-reply"),
+      true,
+    );
     await writesSettled();
     await resume.resumeDraft(firstCtx);
     assert.equal(loadDraft(PAGE_DRAFT)?.text, "First general thought");
@@ -597,7 +600,8 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     assert.equal(field.value, "First general thought");
     assert.equal(loadDraft(firstCtx), null);
     const parked = draftsReading().find(
-      (d) => isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
+      (d) =>
+        isSavedPageDraft(d.context) && loadDraft(d.context)?.text === "Unsent in box",
     );
     assert.ok(parked);
     assert.equal(loadDraft(parked.context)?.held, "Refused reply on panel");

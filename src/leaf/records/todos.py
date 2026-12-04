@@ -97,7 +97,6 @@ Experimental: to-dos and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal

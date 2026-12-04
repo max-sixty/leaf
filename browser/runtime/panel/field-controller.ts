@@ -62,10 +62,7 @@ import {
 } from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import {
-  parkPageDraft,
-  type createWritingResume,
-} from "../records/draft-resume.js";
+import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
 import { RESOLVED } from "../records/thread/workflow.js";

@@ -654,7 +654,11 @@ function stepPanelId(
   if (panels.length === 0) return undefined;
   const at = from === null ? -1 : panels.findIndex((panel) => panel.id === from);
   return panels[
-    at < 0 ? (by > 0 ? 0 : panels.length - 1) : (at + by + panels.length) % panels.length
+    at < 0
+      ? by > 0
+        ? 0
+        : panels.length - 1
+      : (at + by + panels.length) % panels.length
   ]?.id;
 }
 

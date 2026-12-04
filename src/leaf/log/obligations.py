@@ -239,9 +239,7 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     return [
         anchor
         for thread in threads.values()
-        if owed_turns(thread)
-        and (anchor := thread["anchor"])
-        and anchor.get("section")
+        if owed_turns(thread) and (anchor := thread["anchor"]) and anchor.get("section")
     ]
 
 
@@ -349,9 +347,7 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
 
 def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
     """Hand each open widget obligation named in an open to-do's `gates` to the agent."""
-    gated = {
-        target for todo in owed_todos for target in (todo.get("gates") or ())
-    }
+    gated = {target for todo in owed_todos for target in (todo.get("gates") or ())}
     if not gated:
         return
     for record in records:

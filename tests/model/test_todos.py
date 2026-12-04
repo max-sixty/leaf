@@ -2692,12 +2692,21 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     # CLI usage guards: `--gates` requires `--todo` and is forbidden with `--no-reply`.
     assert (
         leaf(
-            "thread", "reply", ref, "--done", "--gates", "widget:decide-a", "--text", "Done"
+            "thread",
+            "reply",
+            ref,
+            "--done",
+            "--gates",
+            "widget:decide-a",
+            "--text",
+            "Done",
         ).exit_code
         != 0
     )
     assert (
-        leaf("thread", "reply", ref, "--no-reply", "--gates", "widget:decide-a").exit_code
+        leaf(
+            "thread", "reply", ref, "--no-reply", "--gates", "widget:decide-a"
+        ).exit_code
         != 0
     )
 
@@ -2740,7 +2749,13 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
     ]
     assert (
         leaf(
-            "task", "status", page_dir, replied["id"], "done", "--gates", "widget:decide-a"
+            "task",
+            "status",
+            page_dir,
+            replied["id"],
+            "done",
+            "--gates",
+            "widget:decide-a",
         ).exit_code
         != 0
     )

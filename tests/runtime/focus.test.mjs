@@ -26,8 +26,13 @@ before.matches = (selector) =>
   selector !== ":focus-visible" && Element.prototype.matches.call(before, selector);
 document.body.append(before);
 before.focus();
-const { focusDestination, focused, onCurrentLocation, onFocusVisibility } =
-  await import("/runtime/dom/focus.js");
+const {
+  focusDestination,
+  focused,
+  inputInFrame,
+  onCurrentLocation,
+  onFocusVisibility,
+} = await import("/runtime/dom/focus.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
   await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
@@ -82,6 +87,17 @@ const click = (target) =>
     new window.MouseEvent("click", { bubbles: true, composed: true, cancelable: true }),
   );
 const settled = () => new Promise((resolve) => setTimeout(resolve));
+// Focus that a frame's own document takes, which reaches this one as no event.
+const unheard = (move) => {
+  const swallow = (event) => event.stopImmediatePropagation();
+  const types = ["focus", "blur", "focusin", "focusout"];
+  for (const type of types) window.addEventListener(type, swallow, true);
+  try {
+    move();
+  } finally {
+    for (const type of types) window.removeEventListener(type, swallow, true);
+  }
+};
 
 test("focus held before the runtime loaded wears its marks, and a pressed frame no ring", async () => {
   await settled();
@@ -708,6 +724,29 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   const restore = holdFocus(box, { key: "data-row", alike: false });
   assert.equal(restore(box), true);
   assert.equal(focused(readAtom), frame);
+});
+
+test("a user going back into a frame a change hid stands in the frame again", async () => {
+  const { box } = scene();
+  const frame = document.createElement("iframe");
+  box.append(frame);
+  frame.focus();
+  await settled();
+  // A change hides the frame, and focus falls to the body: a drop.
+  frame.style.display = "none";
+  frame.blur();
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  assert.deepEqual(heard.at(-1), [null, "drop"]);
+  // Shown again, the frame takes a press inside it, which reaches this document as no
+  // event; the frame's owner reports the press.
+  frame.style.display = "";
+  unheard(() => frame.focus());
+  heard.length = 0;
+  inputInFrame(frame, "pointerdown");
+  assert.equal(focused(readAtom), frame);
+  follows();
+  assert.deepEqual(heard, [[frame, "press"]]);
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {

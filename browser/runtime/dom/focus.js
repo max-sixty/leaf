@@ -437,6 +437,12 @@ export const onCurrentLocation = (read                ) => {
 let published                          = null;
 let departed = false;
 let readings = 0;
+// Whether the readers last heard the user is on `node`, nowhere included, and the user
+// hasn't left it since. After a drop, or a leaving that names an arrival, `published`
+// still names the node the next reading is told against, and that reading is news even
+// where it names the same node, as the user going back into a frame a change hid is.
+const stillPublished = (node                ) =>
+  !departed && node === (published?.deref() ?? null);
 
 // The press the user last made, as weak readings of the nodes under it, until a
 // key follows it. Remembering the input modality does not own the old markup.
@@ -615,7 +621,7 @@ function publish(node                , cause                      ) {
   const reading = ++readings;
   tell(syncKeyboardFocus);
   if (readings !== reading) return;
-  if (node === (published?.deref() ?? null) && !departed) return locationMoved();
+  if (stillPublished(node)) return locationMoved();
   departed = false;
   const left = published?.deref() ?? null;
   // A drop leaves the place where readers last heard the user was, so the next
@@ -635,8 +641,7 @@ function publish(node                , cause                      ) {
 // there, nowhere included, and the readers hear it as a return where the close left
 // the user on a node they hadn't heard of.
 export function publishReturn(at                ) {
-  if (!at || at === document.body || (at === published?.deref() && !departed))
-    return locationMoved();
+  if (!at || at === document.body || stillPublished(at)) return locationMoved();
   lastLocation = new WeakRef(at);
   publish(at, "return");
 }
@@ -715,7 +720,7 @@ export function watchCurrentLocationIn(root      ) {
 }
 function treeChanged() {
   const at = published?.deref();
-  if (at && !at.isConnected && !departed) readDeparture(at);
+  if (at && !at.isConnected && stillPublished(at)) readDeparture(at);
   if (standing.peek()?.isConnected === false) locationMoved();
   painter.queueFocusPaint();
 }
@@ -796,8 +801,7 @@ function reconcile(step                      , pressed                    ) {
   if (heldByLabel()) return;
   const deep = deepFocus();
   const at = deep === document.body ? null : deep;
-  const was = published?.deref() ?? null;
-  if (at === was || (!at && was?.localName !== "iframe")) return;
+  if (stillPublished(at) || (!at && published?.deref()?.localName !== "iframe")) return;
   placements += 1;
   lastLocation = at && new WeakRef(at);
   const input = { stepping, pressedPath };
@@ -822,7 +826,7 @@ export function inputInFrame(frame                   , type        ) {
   if (type === "keydown") pressedPath = null;
   else if (type === "pointerdown" || type === "touchstart")
     pressedPath = [new WeakRef(frame)];
-  if (published?.deref() === frame) painter.queueFocusPaint();
+  if (stillPublished(frame)) painter.queueFocusPaint();
   else reconcile(null, pressedPath);
 }
 

@@ -923,7 +923,7 @@ READINGS = """async () => {
       page: [raw, fences, segments.map(({ node, start, end }) => [node.data, start, end])],
       says: els.map((el) => passages.elementReading(readAtom, el, "says")),
       labels: els.map((el) => names.addressableLabel(el)),
-      away: els.map((el) => passages.settledAway(el)),
+      away: els.map((el) => passages.settledAway(readAtom, el)),
     });
   };
   const scoped = read();

@@ -791,8 +791,9 @@ export function createPageMapDialog({
   // when the entries change or the map opens, and a keystroke in the search, the
   // component's own, only filters them. Each derivation is a new list, compared as
   // itself, since comparing groups by value would walk the elements their entries hold.
-  // A thread's heading reads the page's claim, so it is read here, in the paint that
-  // follows what it reads, rather than in the view's later draw.
+  // A thread's heading reads the page's claim, so it is read here, in the margin's
+  // paint, whose reading follows the claim (application.js, `annotationReading`), rather
+  // than in the view's later draw.
   function deriveSheet() {
     const searchTextByKey = new Map(
       entries.map((entry) => {
@@ -816,7 +817,7 @@ export function createPageMapDialog({
     headings = new Map(
       [...actions.values()].flatMap((action) =>
         action.kind === "item" && action.item.thread
-          ? [[action.key, threadHeadingWords(action.item.thread)]]
+          ? [[action.key, threadHeadingWords(readAtom, action.item.thread)]]
           : [],
       ),
     );

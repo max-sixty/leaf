@@ -35,12 +35,7 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  mirrored,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -64,10 +59,7 @@ import { PRESENTATION } from "../../readings/presentation.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-import {
-  applicationPresenter,
-  documentChangesAtom,
-} from "../../state/semantic-state.js";
+import { regionPresenter, documentChangesAtom } from "../../state/semantic-state.js";
 import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -180,16 +172,15 @@ export function createObligationView({
       void syncObligations();
     }
   }
-  let mounted = false;
+  // Whether the view is mounted. The region paints only while it is.
+  const mounted = createStateAtom(false);
   // The page's current location paint (dom/repaint.js) reads the asks: which one the user is at,
   // and which keys each answers. A publication that changes them repaints it.
-  const presenter = applicationPresenter({
+  const presenter = regionPresenter({
     region: "obligations",
-    reading: () => (mounted ? true : null),
-    paint: () => {
-      readObligations(mirrored);
-      repaint();
-    },
+    reading: (get) =>
+      get(mounted.atom) ? { obligations: get(obligationsAtom) } : null,
+    paint: () => repaint(),
   });
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
@@ -676,19 +667,19 @@ export function createObligationView({
   }
 
   let stopContextScopes: (() => void) | null = null;
-  const actionsChanged = () => mounted && void syncObligations();
+  const actionsChanged = () => mounted.peek() && void syncObligations();
 
   function mount() {
-    if (mounted) return;
-    mounted = true;
+    if (mounted.peek()) return;
     stopContextScopes = contextScopes("While answering", obligationContext);
-    void syncObligations();
+    // The reading claims the region's first paint as the view mounts.
+    mounted.set(true);
     document.addEventListener(PRESENTATION, actionsChanged);
   }
 
   function destroy() {
-    if (mounted) {
-      mounted = false;
+    if (mounted.peek()) {
+      mounted.set(false);
       document.removeEventListener(PRESENTATION, actionsChanged);
     }
     stopContextScopes?.();

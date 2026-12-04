@@ -68,7 +68,6 @@ import {
   pageDocument,
   pageQueryAll,
   settledAway,
-  settledAwayWith,
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
@@ -423,7 +422,7 @@ export const ADDRESSABLE = '[id]:not(.lf-ui):not([id^="lf-"])';
 // Generated visual descendants are not authored addressables even when their renderer minted
 // ids. Only the registered visual-part route may turn them into durable coordinates.
 export function isAddressable(at: Element) {
-  if (!at.matches(ADDRESSABLE) || inChrome(at) || inUi(at) || settledAway(at))
+  if (!at.matches(ADDRESSABLE) || inChrome(at) || inUi(at) || settledAway(readAtom, at))
     return false;
   const visual = declaredVisualSelector();
   return !(visual && at.parentElement && closestAcross(at.parentElement, visual));
@@ -1201,7 +1200,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
     const section = sectionOf(anchor);
     // A missing declaration or provider detaches instead of silently widening a visual
     // part coordinate to the containing widget.
-    if (!section || settledAway(section)) return null;
+    if (!section || settledAway(readAtom, section)) return null;
     const found = visualPart(section, anchor.visual);
     if (found)
       return resolvedElement({
@@ -1228,7 +1227,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
 
   if (!anchor.quote) {
     const section = sectionOf(anchor);
-    if (!section || settledAway(section)) return null;
+    if (!section || settledAway(readAtom, section)) return null;
     const target = resolvedElement({
       element: section,
       surface: wholeVisualSurface(section),
@@ -1250,7 +1249,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
   // again: a revision rewrote them, or the agent quoted words the page draws twice or
   // not at all. A quote with no section has nowhere to stand.
   if (!first)
-    return section && !settledAway(section)
+    return section && !settledAway(readAtom, section)
       ? (quoteInData(anchor.quote, anchor, section) ?? {
           ...resolvedElement({
             element: section,
@@ -1333,7 +1332,7 @@ function elementNamedBy(
 export const elementNamed = (
   address: string | null | undefined,
   from: Node | null = null,
-) => elementNamedBy(settledAway, address, from);
+) => elementNamedBy((element) => settledAway(readAtom, element), address, from);
 // The element as a reader that takes `get` reads it: it is read from the page, so the
 // reader follows the page as it is presented (`presentDocument`), and what settled away
 // of each element it finds.
@@ -1343,5 +1342,5 @@ export const elementNamedWith = (
   from: Node | null = null,
 ) => {
   get(documentChangesAtom);
-  return elementNamedBy((element) => settledAwayWith(get, element), address, from);
+  return elementNamedBy((element) => settledAway(get, element), address, from);
 };

@@ -15,6 +15,7 @@ import {
   pageStatus,
   statusModel,
 } from "/runtime/state/activity-words.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`activity.py`): the agent at
@@ -50,7 +51,7 @@ const state = (activity) => ({
 });
 // The row's words and the disclosure's, for one activity reading.
 const said = (activity) => {
-  const { summary, explanation } = pageStatus(state(activity));
+  const { summary, explanation } = pageStatus(readAtom, state(activity));
   return [summary, explanation];
 };
 
@@ -75,7 +76,7 @@ test("authored activity detail retains its exact source only in the words that s
     detail: "checking the roof",
     detail_source: source,
   };
-  const reading = pageStatus(state(activity));
+  const reading = pageStatus(readAtom, state(activity));
   const model = statusModel(reading, NO_QUEUES, "Claude");
   assert.equal(model.summary, "checking the roof");
   assert.deepEqual(
@@ -83,7 +84,7 @@ test("authored activity detail retains its exact source only in the words that s
     [{ text: "checking the roof", voice: "agent", source }],
   );
   const stalled = statusModel(
-    pageStatus(state({ ...activity, ...QUIET })),
+    pageStatus(readAtom, state({ ...activity, ...QUIET })),
     NO_QUEUES,
     "Claude",
   );
@@ -100,7 +101,7 @@ test("authored activity detail retains its exact source only in the words that s
     [{ text: "checking the roof", voice: "agent", source }],
   );
   const generic = statusModel(
-    pageStatus(state({ ...activity, detail_source: null })),
+    pageStatus(readAtom, state({ ...activity, detail_source: null })),
     NO_QUEUES,
     "Claude",
   );
@@ -115,7 +116,7 @@ test("working with no sentence of the agent's says Working in Leaf's voice until
     said({ ...WORKING, detail: "", ts: minutesAgo(0), counts: { waiting } });
   for (const waiting of [1, 3, 0])
     assert.deepEqual(picked(waiting), ["Working", "Working (just now)"]);
-  const status = pageStatus(state({ ...WORKING, detail: "" }));
+  const status = pageStatus(readAtom, state({ ...WORKING, detail: "" }));
   assert.ok(
     [...status.summaryParts, ...status.explanationParts].every(
       (part) => part.voice === "leaf",
@@ -142,6 +143,7 @@ test("a step the transport watched names the work and stands beside the agent's 
 
 test("work waiting in the agent's own session says where it is answered, and is announced by it", () => {
   const status = pageStatus(
+    readAtom,
     state({
       ...TERMINAL,
       detail: "",
@@ -154,6 +156,7 @@ test("work waiting in the agent's own session says where it is answered, and is 
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
+      readAtom,
       state({
         ...TERMINAL,
         detail: "Writing the page",
@@ -163,7 +166,8 @@ test("work waiting in the agent's own session says where it is answered, and is 
     "Question waiting in the terminal — Writing the page",
   );
   assert.equal(
-    pageStatus(state({ ...WORKING, observed_kind: "working" })).actionableWork,
+    pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
+      .actionableWork,
     null,
   );
 });
@@ -175,7 +179,7 @@ test("listening says the agent awaits, with input on its way counted after", () 
     "Claude awaits. 1 response owed on updates awaiting delivery.",
   ]);
   // Before the server names its agent, the line names none.
-  const unnamed = pageStatus({ activity: servedActivity(LISTENING) });
+  const unnamed = pageStatus(readAtom, { activity: servedActivity(LISTENING) });
   assert.equal(unnamed.summary, "The agent awaits");
 });
 
@@ -221,7 +225,7 @@ test("each reading the user acts on differently has a kind of its own", () => {
     STRANDED,
     GONE,
     CLOSED,
-  ].map((reading) => pageStatus(state(reading)).kind);
+  ].map((reading) => pageStatus(readAtom, state(reading)).kind);
   assert.deepEqual(kinds, [
     "working",
     "working",
@@ -245,7 +249,7 @@ test("a page nobody holds, and a closed one, say so without the agent", () => {
 
 test("only words the agent wrote are in its voice", () => {
   const source = { event_id: "progress-1", item: "question-1" };
-  const status = (activity) => pageStatus(state(activity));
+  const status = (activity) => pageStatus(readAtom, state(activity));
   const line = { detail: "revising the plan", detail_source: source };
   // Who says each part of each wording.
   const voices = (reading) =>
@@ -301,7 +305,7 @@ test("only words the agent wrote are in its voice", () => {
 });
 
 test("an unreachable server reports itself in the blocked tone; a refused key and an unappliable state ask", () => {
-  assert.deepEqual(pageStatus(null, { reach: "unreachable" }), {
+  assert.deepEqual(pageStatus(readAtom, null, { reach: "unreachable" }), {
     kind: "unreachable",
     tone: "blocked",
     summary: "Lost the connection — reconnecting",
@@ -309,7 +313,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
       "Lost the connection — reconnecting. Keep this page open so changes made here go through.",
     adds: "",
   });
-  assert.deepEqual(pageStatus(null, { reach: "refused" }), {
+  assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
     summary: "This tab lost access — open the link again",
@@ -318,14 +322,17 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
     adds: "Keep this tab open so changes made here go through.",
     asks: true,
   });
-  assert.deepEqual(pageStatus(null, { reach: "faulted", fault: "KeyError: 'x'." }), {
-    kind: "faulted",
-    tone: "blocked",
-    summary: "Hit a problem — trying again",
-    explanation: "Hit a problem: KeyError: 'x'. Trying again.",
-    adds: "KeyError: 'x'. Trying again.",
-  });
-  assert.deepEqual(pageStatus(null, { reach: "broken" }), {
+  assert.deepEqual(
+    pageStatus(readAtom, null, { reach: "faulted", fault: "KeyError: 'x'." }),
+    {
+      kind: "faulted",
+      tone: "blocked",
+      summary: "Hit a problem — trying again",
+      explanation: "Hit a problem: KeyError: 'x'. Trying again.",
+      adds: "KeyError: 'x'. Trying again.",
+    },
+  );
+  assert.deepEqual(pageStatus(readAtom, null, { reach: "broken" }), {
     kind: "broken",
     tone: "blocked",
     summary: "Couldn't show the latest — reload",
@@ -337,7 +344,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 test("a status asks the user to act only where its words do", () => {
   const asks = (activity) =>
-    statusModel(pageStatus(state(activity)), NO_QUEUES, "Claude").asks;
+    statusModel(pageStatus(readAtom, state(activity)), NO_QUEUES, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
   assert.equal(asks({ ...TERMINAL, observed_kind: "awaiting_user" }), true);
@@ -351,7 +358,7 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks(GONE), false);
   // A server that went away reconnects by itself; a refused key waits on the user.
   const reached = (reach) =>
-    statusModel(pageStatus(null, { reach }), NO_QUEUES, "Claude").asks;
+    statusModel(pageStatus(readAtom, null, { reach }), NO_QUEUES, "Claude").asks;
   assert.equal(reached("unreachable"), false);
   assert.equal(reached("refused"), true);
 });
@@ -368,7 +375,7 @@ function publishedQueues(reading) {
 test("the explanation names what waits on each side", () => {
   const reading = servedReading("queues on both sides");
   const queues = publishedQueues(reading);
-  const status = pageStatus({
+  const status = pageStatus(readAtom, {
     ...reading,
     activity: servedActivity(LISTENING),
   });
@@ -389,7 +396,7 @@ test("the explanation names what waits on each side", () => {
   // A page with nothing waiting adds nothing, and an offline page counts nothing.
   assert.equal(statusModel(status, NO_QUEUES, "Agent").explanation, status.explanation);
   const offline = statusModel(
-    pageStatus(reading, { reach: "unreachable" }),
+    pageStatus(readAtom, reading, { reach: "unreachable" }),
     queues,
     reading.agent,
   );
@@ -405,7 +412,10 @@ test("a status joins its explanation only when read, counting the queues' items 
   // open to-do. The work is counted in the explanations joined and in the reads of each
   // item's kind.
   const reading = servedReading("queues on both sides");
-  const status = pageStatus({ ...reading, activity: servedActivity(LISTENING) });
+  const status = pageStatus(readAtom, {
+    ...reading,
+    activity: servedActivity(LISTENING),
+  });
   let joined = 0;
   let reads = 0;
   const watched = Object.defineProperty({ ...status }, "explanationParts", {
@@ -441,7 +451,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
   const reading = servedReading("queues on both sides");
   const queues = publishedQueues(reading);
   const adds = (activity, onBoth = NO_QUEUES) =>
-    statusModel(pageStatus(state(activity)), onBoth, "Claude").adds;
+    statusModel(pageStatus(readAtom, state(activity)), onBoth, "Claude").adds;
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   // Working restates the row; what follows the sentence is all it adds. What waits on
   // each side stands on the tabs beside the menu, so the menu's status leaves it out.
@@ -469,13 +479,17 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...AWAY, detail: "" }),
     "Updates are saved. They're picked up next turn.",
   );
-  assert.equal(pageStatus(null, { reach: "unreachable" }).adds, "");
+  assert.equal(pageStatus(readAtom, null, { reach: "unreachable" }).adds, "");
 });
 
 test("a hosted copy's agent is on call", () => {
   // The server names a hosted copy's agent after its publication.
   const published = (activity) =>
-    pageStatus({ ...state(activity), agent: "Agent", publication: { agent: "Agent" } });
+    pageStatus(readAtom, {
+      ...state(activity),
+      agent: "Agent",
+      publication: { agent: "Agent" },
+    });
   // A comment starts the agent, so whenever it isn't working it reads as listening,
   // whether no session holds the copy yet or one went quiet with a line of work it
   // never finished.
@@ -494,7 +508,7 @@ test("a hosted copy's agent is on call", () => {
 });
 
 test("a leaves row says each kind in a row's words, with the updates still waiting", () => {
-  const row = (activity) => leafRow(state(activity)).line;
+  const row = (activity) => leafRow(readAtom, state(activity)).line;
   assert.equal(row({ ...WORKING, detail: "recording the demo" }), "recording the demo");
   assert.equal(
     row({
@@ -515,7 +529,7 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
   );
   // Each part is in the voice of whoever said it.
   const voices = (activity) =>
-    leafRow(state(activity)).parts.map((part) => [part.text, part.voice]);
+    leafRow(readAtom, state(activity)).parts.map((part) => [part.text, part.voice]);
   assert.deepEqual(voices({ ...WORKING, detail: "recording the demo" }), [
     ["recording the demo", "agent"],
   ]);
@@ -541,11 +555,12 @@ test("a leaves row says each kind in a row's words, with the updates still waiti
   );
   assert.equal(row(GONE), "Not on this page right now");
   assert.equal(row(CLOSED), "Done with this page");
-  assert.equal(leafRow(state(QUIET)).tone, "away");
+  assert.equal(leafRow(readAtom, state(QUIET)).tone, "away");
 });
 
 test("the facts both seats share count what the agent owes apart from what waits", () => {
   const facts = activityFacts(
+    readAtom,
     state({ counts: { running: 1, waiting: 2, stalled: 1, unseen: 3 } }),
   );
   assert.deepEqual(facts.waiting, ["3 responses owed on updates awaiting delivery"]);

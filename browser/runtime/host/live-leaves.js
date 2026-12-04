@@ -20,10 +20,6 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 
 
 
-
-
-
-
 const NONE                      = Object.freeze([]);
 // The live neighbours, in title order; a closed one is not among them (presence.py).
 const neighbours = createStateAtom(NONE);
@@ -115,36 +111,32 @@ const onLines = (facts                            ) => facts.filter(Boolean).joi
 // neighbour. A neighbour's row is its page, keyed by `page_key`, and its link is wherever
 // that page is served now. A server restarted on another port keeps the row, and the
 // focus on it, where they were; only the destination changes.
-const listedPages = (
-  state                    ,
-  currentNeighbours                      = neighbours.read(),
-) =>
-  state === null
+const listedPages = (get          ) => {
+  const state = get(runtimeAtoms.state);
+  return state === null
     ? []
     : [
         { key: "self", href: null, title: authoredTitle(), entry: state },
-        ...currentNeighbours.map((entry) => ({
+        ...get(neighbours.atom).map((entry) => ({
           key: entry.page_key,
           href: entry.url,
           title: entry.title,
           entry,
         })),
       ];
+};
 
 // Each page the list holds, as a row says it: its tone and line in the shape of the
 // page's own status, and the whole account its hover gives.
-export const leavesRows = (
-  state                    ,
-  currentNeighbours                      = neighbours.read(),
-) =>
+export const leavesRows = (get          ) =>
   Object.freeze(
-    listedPages(state, currentNeighbours).map(({ key, href, title, entry }) => {
-      const { tone, line, parts } = leafRow(entry);
+    listedPages(get).map(({ key, href, title, entry }) => {
+      const { tone, line, parts } = leafRow(get, entry);
       // The rest of the canonical agent obligations the line summarizes, expanded for
       // the row's hover. A raw cursor count cannot say whether those words are queued,
       // opened in this turn, or still waiting for delivery; the line already says the
       // queued and pending ones.
-      const owed = activityFacts(entry).owed.join("; ");
+      const owed = activityFacts(get, entry).owed.join("; ");
       return Object.freeze({
         key,
         self: key === "self",
@@ -159,17 +151,13 @@ export const leavesRows = (
     }),
   );
 
-export const leavesRowsWith = (get          ) =>
-  leavesRows(get(runtimeAtoms.state), get(neighbours.atom));
-
 // The list's row among the page's controls counts the pages its press lists, this page
 // included, so one neighbour says two.
 registerPageControl({
   key: "leaves",
   rank: PAGE_CONTROL_RANK.leaves,
   label: "All pages",
-  value: (get) =>
-    String(listedPages(get(runtimeAtoms.state), get(neighbours.atom)).length),
+  value: (get) => String(listedPages(get).length),
   command: "navigation.panel.leaves",
   offered: leavesOffered,
   group: "navigate",

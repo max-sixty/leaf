@@ -463,8 +463,8 @@ export function createUndo({
     );
   };
   // ...and how long ago it was made, as one clause (the header).
-  const takes = (event: UndoEvent | Discard) =>
-    [said(event), ago(event.ts)].filter(Boolean).join(" ");
+  const takes = (get: AtomRead, event: UndoEvent | Discard) =>
+    [said(event), ago(get, event.ts)].filter(Boolean).join(" ");
 
   // The gesture ⌘Z would take on the list the page holds now.
   const head = (get: AtomRead) => {
@@ -534,7 +534,7 @@ export function createUndo({
       raiseError(WAIT);
       return null;
     }
-    const taken = takes(event);
+    const taken = takes(readAtom, event);
     const written = writtenIn(event);
     return post({ kind: "undo", undoes: event.id }).then((accepted) => {
       if (accepted) {
@@ -683,7 +683,7 @@ export function createUndo({
   // the route travels where it stood out of view, as for any undo.
   async function takeDiscard(held: Discard) {
     const intent = retainUserIntent();
-    const taken = takes(held);
+    const taken = takes(readAtom, held);
     discard.set(null);
     giveBackWords(held.ctx, held.text, held.payload);
     notice(`Undone: ${taken}`, { holds: true });
@@ -768,7 +768,7 @@ export function createUndo({
     // them.
     description: (get) => {
       const event = next(get);
-      return event ? `Undo: ${takes(event)}` : "Undo the latest update";
+      return event ? `Undo: ${takes(get, event)}` : "Undo the latest update";
     },
     title: "undo",
     touch: (get) => {
@@ -777,7 +777,7 @@ export function createUndo({
     },
     touchValue: (get) => {
       const event = next(get);
-      return event ? ago(event.ts) : "";
+      return event ? ago(get, event.ts) : "";
     },
     menu: "page",
     // Dead while the page holds a gesture no log read accounts for, other than an

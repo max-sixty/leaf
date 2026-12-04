@@ -26,7 +26,7 @@ import {
   leafSurface,
   pageDocument,
   pageReadingVersion,
-  settledAwayWith,
+  settledAway,
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentName, documentChangesAtom } from "../../state/semantic-state.js";
@@ -109,7 +109,7 @@ const pagePlace = (
   get          ,
   place                            ,
 )                 => {
-  const away = settledAwayWith(get, place);
+  const away = settledAway(get, place);
   return place?.isConnected && !leafSurface(place) && !away ? place : null;
 };
 
@@ -130,6 +130,7 @@ export const savedDraftPlace = anchorPlacement.savedAt;
 export const savedDraftPlaceWith = anchorPlacement.savedAtWith;
 export const pendingPlacement = anchorPlacement.pendingAt;
 export const pendingPlacementWith = anchorPlacement.pendingAtWith;
+export const placementsWith = anchorPlacement.placementsWith;
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed

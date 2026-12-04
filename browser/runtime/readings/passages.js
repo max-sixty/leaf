@@ -151,7 +151,7 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
-import { mirrored, untrackedRead,               } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -304,7 +304,6 @@ export function settlementsWith(get          ) {
   }
   return settled;
 }
-const settlements = () => settlementsWith(mirrored);
 /** Follows through `get` what the page's words are read from besides its nodes, which
  * the walk reads untracked: the page as it is presented (`presentDocument`) and the
  * settlements, which take words off the page. Each reader of words that takes `get`
@@ -321,9 +320,9 @@ export function followWords(get          ) {
 function retiredSlot(el         , holders              ) {
   const holder = upFrom(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
-  // Untracked by default, as `drainReading` reads it: the piece this slot stands in is
+  // Read once by default, as `drainReading` reads it: the piece this slot stands in is
   // forgotten when its holder's settlement moves.
-  const settlement = (holders ?? untrackedRead(settlements)).get(holder.id);
+  const settlement = (holders ?? settlementsWith(readAtom)).get(holder.id);
   return (
     settlement?.tag === holder.localName && settlement.retires.includes(el.localName)
   );
@@ -359,10 +358,10 @@ export function renderRetired(el         , outcome               ) {
 // surviving half would count as apparatus too: one accepted slot would empty it,
 // detaching the anchor a user put on it and taking the mark out from under a thread
 // still open, where the same suggestion on the page keeps both.
-export const settledAway = (el         ) => settledAwayWith(mirrored, el);
+//
 // Asked of no element, it reads the settlements and answers false, so a reader that
 // found nothing follows what would let it find something.
-export function settledAwayWith(get          , el                            ) {
+export function settledAway(get          , el                            ) {
   // A reader outside the walk follows the settlements it answers from.
   const holders = settlementsWith(get);
   if (!el) return false;
@@ -1204,12 +1203,7 @@ const saying = (el      , options             ) => {
   const segments = textNodesUnder(el, "says", null, options.format, options);
   return options.format === "lines" ? linesFrom(segments) : quoteFrom(segments);
 };
-export const says = (el      , options              = {}) => {
-  // A Preact reader of words follows the settlements, as `settledAway` does; the walk
-  // below reads them untracked.
-  settlements();
-  return saying(el, options);
-};
+export const says = (el      , options              = {}) => saying(el, options);
 /** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
  * it follows the page as it is presented (`presentDocument`) and the settlements, which
  * take words off the page. */
@@ -1426,7 +1420,7 @@ const namesSettlement = (record                ) => {
   const { target } = record;
   if (record.attributeName !== "id" || !isElement(target)) return false;
   const named = [target.id, record.oldValue];
-  return [settlements(), readingHolders].some((settled) =>
+  return [settlementsWith(readAtom), readingHolders].some((settled) =>
     named.some((id) => id !== null && settled?.get(id)?.tag === target.localName),
   );
 };
@@ -2177,9 +2171,9 @@ export function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
   const before = readingHolders;
-  // Read untracked: a reading kept as a `computed` depends on the pieces it read, which
+  // Read once: a reading kept as a `computed` depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
-  const holders = untrackedRead(settlements);
+  const holders = settlementsWith(readAtom);
   const moved =
     vocabulary === readingVocabulary && before && settledKey !== readingSettled
       ? movedHolders(before, holders)

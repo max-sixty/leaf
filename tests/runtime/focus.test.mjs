@@ -1200,6 +1200,23 @@ test("a hold's restore whose arrival fails drops the user, and is no newer word 
   assert.equal(focused(readAtom), fresh);
 });
 
+test("a close that throws still moves readings to where it left the user", () => {
+  const { first, other } = scene();
+  focusDestination(first, "move");
+  heard.length = 0;
+  assert.throws(
+    () =>
+      closeLayer(() => {
+        other.focus();
+        throw new Error("a close that fails");
+      }),
+    /a close that fails/,
+  );
+  assert.equal(focused(readAtom), other);
+  follows();
+  assert.deepEqual(heard, [[other, "return"]]);
+});
+
 test("what an owner keeps of a press lasts until the press is over, and no longer", async () => {
   const { box, other } = scene();
   const kept = pressRecords();

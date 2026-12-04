@@ -1616,11 +1616,15 @@
      list's columns too, so every line's title starts on one edge in every group. */
   .lf-fp-view:is([data-lf-route="queue"], [data-lf-route="threads"]) {
     padding-top: 0;
-    > :first-child:not(.lf-rows, .lf-fp-queue),
+    > :first-child:not(.lf-rows, .lf-fp-queue, .lf-fp-list),
     > .lf-fp-queue > :first-child:not(.lf-rows),
-    > .lf-rows > .lf-rows-empty:first-child {
+    > .lf-rows > .lf-rows-empty:first-child,
+    > .lf-fp-list > .lf-rows:empty + .lf-rows-empty {
       margin-block-start: 8px;
     }
+  }
+  .lf-fp-list > .lf-rows:not(:last-child):not(:empty) {
+    margin-block-end: 10px;
   }
   .lf-fp-on-item:not([data-lf-card]),
   .lf-fp-on-item > .lf-row {

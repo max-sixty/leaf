@@ -239,20 +239,19 @@ Never install `keydown` listeners for widget shortcuts, calculate focus/hint vis
 or renumber choices dynamically from enabled actions. Declare a scope (`{ title, rows, when?,
 ready?, escape? }`) via `Contribute({ keys })` (`/runtime/effect-widget.js`) on a drawn node
 (outermost covers whole widget; inner covers that sub-element), or set `element.lfCommands = scope`
+and dispatch a bubbling, composed `lf-commands` (a new object when rows or titles change).
 
-- dispatch bubbling, composed `lf-commands` (new object when rows/titles change).
-
-* **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
+- **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
   optional `contextKeys` (forwarded at named group, margin, and thread, e.g. `["1"]`, stable when
   disabled; `m`/`Shift+m` reserved for On Me), `decision: true` (needs `control`), `when`,
   `bindingBadge` (empty element/selector or `null` for corner badge), plus optional `control`,
   `description`, `routes`, `repeat`, `native`, `travels`, `lands(from)`, `keep`, `recommended`,
   `commits`.
-* **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
+- **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
   guarded `click` + `aria-disabled`), **or** give `run`/`runKey`/`message` + `when` and omit the
   click handler and disabled painter (never call `control.click()`). Refresh `Contribute` or
   re-dispatch `lf-commands` on widget-local state changes.
-* **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
+- **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
   and type-ahead ARIA widgets (`menu`, `tree`, `listbox`, `combobox`, `application`), handles
   disclosures (`details > summary`, `aria-expanded`; `.lf-disclosure-marker`), and routes
   `ThreadSeat` keys to the page. Spread `rowWalk(...)` or dispatch `lf-walk`. Build injected UI

@@ -323,7 +323,7 @@ const cardShown = (card: string) =>
 
 /** Ask the widget whose choice `card` shows to pick `value`, from a button the board
  *  makes and keeps out of the page, whose words name the move (`extending-leaf.md`,
- *  "Asking another widget to act"). */
+ *  "Coordination and server commands"). */
 export const AskOwner = Command.make(
   "AskOwner",
   {

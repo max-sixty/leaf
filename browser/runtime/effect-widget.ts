@@ -690,7 +690,7 @@ const bound = (
 const sameDrawn = (a: unknown, b: unknown) => share(a, b) === a;
 
 /** A margin contribution a view draws with `Contribute`: what extending-leaf.md,
- *  "Margin contributions", says a contribution reads, whose presses the view names as
+ *  "Threads, visual parts, and margin contributions", says a contribution reads, whose presses the view names as
  *  data. An entry's or a reading's `message` is a message of the component's own, which
  *  a press of it sends to the instance whose view drew it. */
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
@@ -1215,7 +1215,7 @@ export type HolderViews = {
 };
 
 /** Holder-scoped view control for a widget declaring `views` (`extending-leaf.md`,
- *  "State only this tab keeps"):
+ *  "Where a widget keeps its state"):
  *
  *  - `members` is a live getter returning the current direct, registry-matched authored
  *    children without mutating DOM. Read it inside `inputs` (which `defineWidget` re-runs

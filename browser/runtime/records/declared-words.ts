@@ -116,7 +116,7 @@ export function watchQuietWords() {
 // A pane (`reading-role: pane`) is one reading region: its body, the one child that is
 // neither its `header` nor its `footer`, is the region's box, and the pane its host,
 // so focus in the header counts as in the region (extending-leaf.md,
-// "Reading regions"). The pane's stylesheet finds the body the same way (elements.css).
+// "Reading regions, sticky headers, motion, and notices"). The pane's stylesheet finds the body the same way (elements.css).
 // These marks are the runtime's paint, which a revision's source leaves out
 // (features/version-patch.js, `authoredMarkup`), so they are written as a pane arrives rather
 // than delivered with the role: a body a revision brings in, or a pane in a message,

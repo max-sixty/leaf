@@ -5,7 +5,7 @@
 # tag's declaration, `bound: "end"`, which it reads before any module runs: the box opens
 # at its end before the page is presented, follows the newest line while the reader is
 # there, and is still following after a revision. `extending-leaf.md`,
-# "Scrolling", sends a widget's scrolling box to the key, and `page-layout.md`, "Bounds
+# "Bounded boxes, definite height, and container width", sends a widget's scrolling box to the key, and `page-layout.md`, "Bounds
 # and widths", says what each value does.
 description: widget-log-keeps-to-its-bound
 metadata:

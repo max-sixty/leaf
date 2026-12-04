@@ -156,9 +156,12 @@ function hintRoutes(available: ReturnType<typeof paintedReaching>["available"]) 
  * preview shown on that move already counts them as its target's chips (annotations/preview.js).
  * A chip the paint withholds, for want of a free corner or while a scroll settles, is
  * still counted, so a preview leaves its key unsaid there too. */
-export const drawnKeys = (control: Element): string[] =>
+export const drawnKeys = (
+  reaching: ReturnType<typeof paintedReaching>,
+  control: Element,
+): string[] =>
   advertisesKeys(readAtom)
-    ? hintRoutes(paintedReaching().available)
+    ? hintRoutes(reaching.available)
         .filter((route) => route.control === control)
         .map(({ binding }) => spell(binding))
     : [];

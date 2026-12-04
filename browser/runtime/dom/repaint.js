@@ -60,7 +60,7 @@ function requestFrame() {
   });
 }
 // The pass running now, numbered, or 0 between passes, so a reading the painters of one
-// pass share is made once in it (keyboard/control-keys.js, `reachingNow`).
+// pass share is made once in it (keyboard/control-keys.js, `paintedReaching`).
 let passes = 0;
 let pass = 0;
 export const repaintPass = () => pass;

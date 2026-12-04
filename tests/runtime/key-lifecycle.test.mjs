@@ -26,7 +26,6 @@ import {
   controlKeys,
   paintCoreControls,
   paintedReaching,
-  reachingNow,
 } from "/runtime/dom/keyboard/control-keys.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
@@ -346,19 +345,30 @@ test("the keys a control and a command say follow the preference and the control
     button.focus();
     paintCoreControls();
     assert.deepEqual(
-      [controlKeys(button), commandKeysNow("probe.quick"), registry.get(view)],
+      [
+        controlKeys(paintedReaching(), button),
+        commandKeysNow("probe.quick"),
+        registry.get(view),
+      ],
       [[["q"]], ["q"], ["q"]],
     );
     setQuickShortcuts(false);
     assert.deepEqual(
-      [controlKeys(button), commandKeysNow("probe.quick"), registry.get(view)],
+      [
+        controlKeys(paintedReaching(), button),
+        commandKeysNow("probe.quick"),
+        registry.get(view),
+      ],
       [[], [], []],
     );
     setQuickShortcuts(true);
     button.disabled = true;
     paintKeys();
     reflectKeys();
-    assert.deepEqual([controlKeys(button), commandKeysNow("probe.quick")], [[], []]);
+    assert.deepEqual(
+      [controlKeys(paintedReaching(), button), commandKeysNow("probe.quick")],
+      [[], []],
+    );
     // A view hears what the frame finds in the document once a frame paints it.
     paintCoreControls();
     assert.deepEqual(registry.get(view), []);
@@ -486,22 +496,37 @@ test("a button whose availability flips in a key pass costs one frame", async (t
   }
 });
 
-test("the painters of one pass read the one painted reading of the keys", async (t) => {
+test("the painters of one pass read the one painted reading of the keys, and a read between passes reads them as they stand", async (t) => {
+  const { owner, button } = placed();
+  // A package's own state, which no atom holds.
+  let live = true;
+  keys(owner, "Live", [
+    {
+      id: "probe.live",
+      title: "Live",
+      keys: ["F6"],
+      control: button,
+      when: () => live,
+      run: () => {},
+    },
+  ]);
   const seen = [];
   mountRepaint([
     reflectFirstScopes,
     () => seen.push(paintedReaching()),
     () => seen.push(paintedReaching()),
   ]);
-  t.after(() => mountRepaint([]));
+  t.after(() => {
+    mountRepaint([]);
+    owner.remove();
+  });
+  button.focus();
   await frame();
   assert.equal(seen.length, 2);
   assert.equal(seen[0], seen[1]);
-  assert.notEqual(
-    reachingNow(),
-    seen[0],
-    "a reading as the document stands is made afresh",
-  );
+  assert.equal(seen[0].commands.has("probe.live"), true);
+  live = false;
+  assert.equal(paintedReaching().commands.has("probe.live"), false);
 });
 
 test("asking for a command's keys keeps nothing", async () => {
@@ -533,7 +558,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
   });
   const press = () =>
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
-  const reached = () => reachingNow().commands.has("probe.placed");
+  const reached = () => paintedReaching().commands.has("probe.placed");
   // A view following the command's keys hears the state no atom holds from the frame.
   const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
   const stop = registry.mount(view);
@@ -793,7 +818,7 @@ test("a frame that painted the keys paints them again when a page row it read mo
   try {
     paintKeys();
     await frame();
-    assert.equal(reachingNow().commands.has("probe.followed"), true);
+    assert.equal(paintedReaching().commands.has("probe.followed"), true);
     const before = paints;
     open.set(false);
     await frame();

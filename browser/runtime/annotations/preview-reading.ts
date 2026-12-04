@@ -67,7 +67,7 @@
    press marker, which left out Leaf's own ranges and selects, since they wear an empty
    one. */
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
-import { controlKeys } from "../dom/keyboard/control-keys.js";
+import { controlKeys, paintedReaching } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -261,7 +261,10 @@ function faceOf(root: Element, skip: Element | null = null): Face | null {
 // shows the option chosen, not the rest. Its chips are its own and the keys the command
 // hints label it with, as Done's digit or a playground's commit's `1`. The words it cuts
 // and its quiet words are its own, the words a name from its content holds.
-function controlFace(control: Element): Face | null {
+function controlFace(
+  control: Element,
+  reaching: ReturnType<typeof paintedReaching>,
+): Face | null {
   const chosen =
     control instanceof HTMLSelectElement
       ? (control.selectedOptions[0]?.textContent ?? "")
@@ -295,7 +298,7 @@ function controlFace(control: Element): Face | null {
     partial: faces.some((face) => face.partial),
     cut: own.cut,
     quiet: own.quiet,
-    chips: [...own.chips, ...drawnKeys(control)],
+    chips: [...own.chips, ...drawnKeys(reaching, control)],
   };
 }
 // Whether `face` shows `line` whole, read apart or together. A line of marks with no
@@ -456,9 +459,11 @@ function readingOf(
     return beyondFace(lines(declared ?? null, { title }, exclude), () => faceOf(node));
   // A control holding more than a face, as a card a link wraps, is content that says
   // what it holds, so only a name its markup gives can preview over it.
-  const face = controlFace(node);
+  // One reading of the keys serves the chips the face draws and the keys that press it.
+  const reaching = paintedReaching();
+  const face = controlFace(node, reaching);
   const markup = markupName(node);
-  const keys = controlKeys(node);
+  const keys = controlKeys(reaching, node);
   // The module header's rule: a face that cuts none of a content name leaves unsaid only
   // its quiet words, which are the reading's name.
   const quiet = !markup && face && !face.cut ? face.quiet : "";

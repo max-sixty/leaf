@@ -2401,7 +2401,7 @@ test("a face shows over its control or the box that holds it, and is withheld ov
 test("a row with target stays live when absent, maps its mounted target, and skips an undefined bindingBadge", async () => {
   const { createCommandHints } =
     await import("../../browser/runtime/readings/key-badges/command-hints.js");
-  const { reachingNow: readReaching } =
+  const { paintedReaching: readReaching } =
     await import("../../browser/runtime/dom/keyboard/control-keys.js");
   const owner = document.createElement("section");
   const holder = document.createElement("div");

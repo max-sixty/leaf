@@ -139,7 +139,7 @@ import { generatedOver, inPage, pageQueryAll } from "../../readings/passages.js"
 import { readingRegionFor } from "../../readings/reading-regions.js";
 
 import { claimsEsc, invoke } from "../../dom/keyboard/scopes.js";
-import { reachingNow, saying } from "../../dom/keyboard/control-keys.js";
+import { paintedReaching, saying } from "../../dom/keyboard/control-keys.js";
 import { repaint } from "../../dom/repaint.js";
 import { landGlides } from "../../dom/scrolling.js";
 import { counted, labelWords } from "../../lib/words.js";
@@ -598,7 +598,7 @@ export function createGoToSequence({
   });
   // The keys that reach the page's controls and commands from where the user stood as
   // they pressed `g`, read before the sequence takes the keyboard; null while it rests.
-  let pageKeys: ReturnType<typeof reachingNow> | null = null;
+  let pageKeys: ReturnType<typeof paintedReaching> | null = null;
   // Whether a target may wear `binding`, a page key that reaches it: a key a chip
   // spells as one keycap, which the map answers as it answers a code's letter, and
   // which no row of the sequence's own declares, the map's apart.
@@ -895,7 +895,7 @@ export function createGoToSequence({
     // map typed after them would read the page (dom/scrolling.js, `landGlides`); stopped
     // where they stood, `g` pressed as `t` set off left the page short of the thread.
     if (on) landGlides();
-    if (on && !armed.peek()) pageKeys = reachingNow();
+    if (on && !armed.peek()) pageKeys = paintedReaching();
     armed.set(on);
     document.body.toggleAttribute(PAGE_PAINT_ATTRIBUTE.goto, on);
     targetFilter.set(null);

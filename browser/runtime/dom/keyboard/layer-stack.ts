@@ -83,7 +83,12 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -128,8 +133,8 @@ let entries: NativeLayer[] = [];
 // (`nativeLayers`, `nativeModes`) reads them again then: at once where Leaf opens or
 // closes the layer (`showModal`, `showPopover`, `closeNativeLayer`), and otherwise at the
 // `toggle` or `close` the browser fires a task after the change.
-const layersMoved = createStateAtom(0);
-const moveLayers = () => void layersMoved.set(layersMoved.peek() + 1);
+const layersMoved = invalidation();
+const moveLayers = () => invalidate(layersMoved);
 const watchedRoots = new WeakSet();
 const nativeDialogShowModal = HTMLDialogElement.prototype.showModal;
 const nativePopoverShow = HTMLElement.prototype.showPopover;
@@ -427,7 +432,7 @@ watchLayers(document);
 
 // The layers the browser is holding, bottom to top.
 export function nativeLayers(get: AtomRead = readAtom) {
-  get(layersMoved.atom);
+  get(layersMoved);
   // A layer taken out of the document, which the browser closes with no event, is let
   // go of here, so its nodes can be collected.
   entries = entries.filter((entry) => entry.root.isConnected);

@@ -498,7 +498,7 @@ import {
 import { sameFields, share } from "./base/snapshot.js";
 import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { createStateAtom, type AtomRead } from "./base/state-atom.js";
+import { invalidate, invalidation, type AtomRead } from "./base/state-atom.js";
 import { authoredHolder, drawsInto, holdsAuthored } from "./base/widget-roots.js";
 import type { Renderer } from "effect/ui";
 import type { WidgetState } from "../types/domain.js";
@@ -644,18 +644,15 @@ export type DrawnKeys<Msg> = ScopeOptions & {
 // attribute, as a playground's names the mark its Mount writes on the page's buttons.
 // A reader that skips an unchanged answer compares in its own atom.
 const drawnControls = (node: Element) => {
-  const drawn = createStateAtom(0);
-  const changes = new MutationObserver(() => drawn.set(drawn.peek() + 1));
+  const drawn = invalidation();
+  const changes = new MutationObserver(() => invalidate(drawn));
   changes.observe(node, { childList: true, subtree: true, attributes: true });
   return {
     at: (selector: string) => (get: AtomRead) => {
-      get(drawn.atom);
+      get(drawn);
       return node.matches(selector) ? node : node.querySelector(selector);
     },
-    stop: () => {
-      changes.disconnect();
-      drawn.dispose();
-    },
+    stop: () => changes.disconnect(),
   };
 };
 // Whether a row names its control or badge by selector.

@@ -25,9 +25,11 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import {                createStateAtom } from "../base/state-atom.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import {
+
+  createStateAtom,
+  nodeInvalidations,
+} from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   eachRenderedElement,
@@ -280,17 +282,9 @@ export const onUserInput                        = (read) => inputs.observe(read)
 // `selectionchange` reaches the page as the caret moves inside it; leaf-text says so
 // itself as its selection or value changes without an edit
 // (annotations/composing/text-field.js, `fieldMoved`).
-const fieldMoves = new WeakMap                                ();
-function fieldMovesOf(field         ) {
-  let moves = fieldMoves.get(field);
-  if (!moves) fieldMoves.set(field, (moves = Atom.make(0)));
-  return moves;
-}
-export function fieldMoved(field         ) {
-  const moves = fieldMovesOf(field);
-  documentRuntime.registry.set(moves, documentRuntime.registry.get(moves) + 1);
-}
-export const fieldCaret = (get          , field         ) => get(fieldMovesOf(field));
+const fieldMoves = nodeInvalidations         ();
+export const fieldMoved = (field         ) => fieldMoves.invalidate(field);
+export const fieldCaret = (get          , field         ) => get(fieldMoves.of(field));
 document.addEventListener(
   "input",
   (event) => {

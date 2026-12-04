@@ -129,7 +129,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { offer, offerAction } from "../../lib/controls.js";
 import { raiseError } from "../../transport/errors.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import { invalidate, invalidation,               } from "../../base/state-atom.js";
 
 
 
@@ -163,14 +163,6 @@ export const OPEN_MESSAGE_EDIT = "lf-open-message-edit";
 const open                                                              = new Map();
 // Rewrites whose words are on their way to the log: neither open nor kept.
 const sending = new Set        ();
-// Moves each time any reader draws a message (`messageDrawn`, called by
-// MessageHandle.present). Which of the user's messages can be rewritten is read off the
-// views a reader drew, so the reply box's ↑ row reads this to be reflected again
-// whenever a draw may have changed that (dom/keyboard/scopes.js), whichever reader drew.
-const drawn = createStateAtom(0);
-export const messageDrawn = () => {
-  drawn.set(drawn.peek() + 1);
-};
 
 // Whether `view` draws the editor for message `id`: the view holding it, or the first to
 // ask once no view does.
@@ -268,6 +260,11 @@ export function threadRewrites({
 
 
  ) {
+  // Moves as a view of this thread draws its message (`edit.drawn`, called by
+  // MessageHandle.present). Which of the user's messages can be rewritten is read off
+  // the views the reader drew, so the reply box's ↑ row reads this to be reflected
+  // again whenever a draw in its thread may have changed that (dom/keyboard/scopes.js).
+  const drawn = invalidation();
   // The view of the user's latest words the reader draws, or the latest before message
   // `before`, which ↑ opens: from the empty reply box, or from the start of a rewrite
   // already open. A message with no words, such as a bare drawing, is passed over; none
@@ -320,10 +317,11 @@ export function threadRewrites({
       },
       reveal: (message         , caretLine         ) =>
         revealEditor(message, caretLine),
+      drawn: () => invalidate(drawn),
     },
     editLast: {
       available: (get          ) => {
-        get(drawn.atom);
+        get(drawn);
         return Boolean(lastEditable());
       },
       open: () => lastEditable()?.openEdit({ walked: true }),

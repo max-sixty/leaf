@@ -23,13 +23,18 @@ import {
   descriptionOf,
 } from "./bindings.js";
 import { focused } from "../focus.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+  type AtomRead,
+} from "../../base/state-atom.js";
 import { watchCommandScopes } from "./scopes.js";
 import type { Command, Scope } from "./bindings.js";
 // Native activation reads declarations without assembling or validating the keyboard
 // during feature construction. Both element and page commands share one control owner.
 watchCommandScopes((get) => {
-  get(registered.atom);
+  get(registered);
   return [...[...scopes.values()].flat(), { rows: [...commands.values()] }];
 });
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -145,7 +150,7 @@ type Rung = {
 // The register's membership as a fact a reading follows through `get`: it moves as a
 // scope, a command or a step of Escape's ladder is declared or removed, so the stack and
 // the page's naming read it again then.
-const registered = createStateAtom(0);
+const registered = invalidation();
 const scopes = new Map<string, Scope[]>();
 const commands = new Map<string, Command>();
 const rungs: Map<string, ((get: AtomRead) => Rung | null)[]> = new Map();
@@ -169,14 +174,14 @@ export function pageScope(name: string, declaration: Scope) {
   scopes.set(name, declarations);
   resolved = null;
   validated = false;
-  registered.set(registered.peek() + 1);
+  invalidate(registered);
   return () => {
     const remaining = scopes.get(name)?.filter((item) => item !== declaration) ?? [];
     if (remaining.length) scopes.set(name, remaining);
     else scopes.delete(name);
     resolved = null;
     validated = false;
-    registered.set(registered.peek() + 1);
+    invalidate(registered);
   };
 }
 
@@ -188,7 +193,7 @@ export function pageCommand<T extends Command>(row: T): T {
   commands.set(row.id, row);
   resolved = null;
   validated = false;
-  registered.set(registered.peek() + 1);
+  invalidate(registered);
   return row;
 }
 
@@ -202,19 +207,19 @@ export function pageRung(name: string, reading: (get: AtomRead) => Rung | null) 
   const readings = rungs.get(name) ?? [];
   readings.push(reading);
   rungs.set(name, readings);
-  registered.set(registered.peek() + 1);
+  invalidate(registered);
   return () => {
     const remaining = rungs.get(name)?.filter((item) => item !== reading) ?? [];
     if (remaining.length) rungs.set(name, remaining);
     else rungs.delete(name);
-    registered.set(registered.peek() + 1);
+    invalidate(registered);
   };
 }
 
 // Resolve from current focus and state. The innermost containing surface takes priority;
 // RUNG_LADDER breaks ties within it and orders steps when focus is outside every surface.
 function rung(get: AtomRead) {
-  get(registered.atom);
+  get(registered);
   const steps = [];
   for (const name of RUNG_LADDER) {
     for (const reading of rungs.get(name) ?? []) {
@@ -289,7 +294,7 @@ function assemble() {
 // read of it, by which time every owner stands. The assembled stack is published before
 // that reading, because a row's key set may consult the register on its way to answering.
 export function pageScopes(get: AtomRead = readAtom): (Scope | typeof ELEMENTS)[] {
-  get(registered.atom);
+  get(registered);
   // Exports retain widget scopes and the native input claims the dispatcher places
   // among them. Page navigation and chrome have no surfaces in that document.
   if (offlineInteractive) return [ELEMENTS];

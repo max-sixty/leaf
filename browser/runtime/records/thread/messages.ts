@@ -37,7 +37,6 @@ import {
   MessageEditor,
   holdsMessageEdit,
   keptRewrite,
-  messageDrawn,
   noRewrite,
   releaseMessageEdit,
   watchRewrite,
@@ -973,9 +972,9 @@ export class MessageHandle implements PresentedMessage {
       this.#drawing.className = "lf-drawing-reference";
       this.#drawing.textContent = "Drawing comment";
     }
-    // Whether this message can be rewritten may have moved, which the reply box's ↑
-    // reads (`threadRewrites`).
-    messageDrawn();
+    // Whether this message can be rewritten may have moved, which its thread's reply
+    // box's ↑ reads (`threadRewrites`).
+    this.#commands.edit.drawn();
     return Object.freeze({
       ...model,
       kept,

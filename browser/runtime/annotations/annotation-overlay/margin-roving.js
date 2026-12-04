@@ -10,7 +10,13 @@
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
 
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
 import { paintedBox, standsWithheld } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
@@ -117,7 +123,7 @@ export function createMarginRoving({
   // reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
   // the rows only once the observer reports, after the focus move read its keys.
   const nearRows                   = new Set();
-  const drawnMargin = createStateAtom(0);
+  const drawnMargin = invalidation();
   const watchNear = new IntersectionObserver(
     (entries) => {
       for (const { target, isIntersecting } of entries) {
@@ -125,7 +131,7 @@ export function createMarginRoving({
         if (isIntersecting) nearRows.add(row);
         else nearRows.delete(row);
       }
-      drawnMargin.set(drawnMargin.peek() + 1);
+      invalidate(drawnMargin);
       scheduleRoving();
     },
     { root: document, rootMargin: "100% 0px" },
@@ -387,7 +393,7 @@ export function createMarginRoving({
       title: "move through margin entries",
       repeat: true,
       when: (get          ) => {
-        get(drawnMargin.atom);
+        get(drawnMargin);
         const active = focused(get);
         return (
           active !== null &&
@@ -410,7 +416,7 @@ export function createMarginRoving({
     }).map((row) => ({
       ...row,
       when: (get          ) => {
-        get(drawnMargin.atom);
+        get(drawnMargin);
         return (
           Boolean(focused(get)?.matches(".lf-margin-marker")) &&
           visibleRows().length > 0
@@ -451,7 +457,7 @@ export function createMarginRoving({
   function reconcile(hasEntries         ) {
     if (rowsChanged || focusedRow() !== rovedRow) {
       rowsChanged = false;
-      drawnMargin.set(drawnMargin.peek() + 1);
+      invalidate(drawnMargin);
       scheduleRoving();
     }
     // The margin's keys have the map's existence as their capability; each row already

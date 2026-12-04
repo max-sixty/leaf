@@ -119,7 +119,13 @@ import {
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {                createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
@@ -212,9 +218,6 @@ export const standsAtItsBox = (error             ) => {
 // Publish those two values; each field reads them with its other reactive inputs.
 const hintedBox = createStateAtom                (null);
 const hintLabel = createStateAtom("");
-// Module-level revision bumped only when a box's dictation state flips, so external
-// `writesIn` readers react without mounting a per-box state atom in the registry.
-const dictatingRevision = createStateAtom(0);
 // A box's press stands only while a key of its would make it
 // (dom/keyboard/control-keys.js, `commandKeysNow`), which the dispatcher decides from
 // focus and the keys' liveness rather than from anything a box reads, so this frame
@@ -348,7 +351,6 @@ export function wireInput(
   let stopDictationRevision                      = null;
   const dictationPhase = () =>
     loadingDictation ? "starting" : (dictation?.phase ?? "idle");
-  let isDictating = false;
   const boxInputsAtom = Atom.make((get) => {
     get(documentHoldsKeysAtom);
     return {
@@ -360,13 +362,15 @@ export function wireInput(
   });
   // The editor stands beside the seat where the frame failed to draw (`holdOut`).
   // `writingAtom` derives from the boolean focus atoms so unrelated focus moves elsewhere
-  // on the page do not invalidate callers reading `writesInWith`.
-  const writingAtom                     = Atom.make((get) => {
-    get(dictatingRevision.atom);
-    return get(focusedHereAtom) || get(focusInBoxAtom) || isDictating;
-  });
+  // on the page do not invalidate callers reading `writesInWith`, and follows this box's
+  // dictation through its own moves (`boxMoved`).
+  const writingAtom                     = Atom.make(
+    (get) => get(focusedHereAtom) || get(focusInBoxAtom) || boxPhase(get) !== "idle",
+  );
   const writing = () =>
-    focused(readAtom) === ta || currentLocationIn(readAtom, seat) || isDictating;
+    focused(readAtom) === ta ||
+    currentLocationIn(readAtom, seat) ||
+    dictationPhase() !== "idle";
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -624,11 +628,7 @@ export function wireInput(
   // reading through `get` reads them again as the box moves: every change to what they
   // read asks for a paint (`ask`), which moves `boxMoved` then. A box that goes leaves no
   // node behind once nothing reads it.
-  const boxMoved = Atom.make(0);
-  const moveBox = () => {
-    const { registry } = documentRuntime;
-    registry.set(boxMoved, registry.get(boxMoved) + 1);
-  };
+  const boxMoved = invalidation();
   // Whether the corner shows the microphone, as the paint draws it.
   const micShownWith = (
     get          ,
@@ -812,18 +812,13 @@ export function wireInput(
     }
   };
   const ask = () => {
-    moveBox();
+    invalidate(boxMoved);
     if (asked || !connected) return;
     asked = true;
     queueMicrotask(repaint);
   };
   const refresh = () => {
-    const nextDictating = dictationPhase() !== "idle";
-    if (nextDictating !== isDictating) {
-      isDictating = nextDictating;
-      dictatingRevision.set(dictatingRevision.peek() + 1);
-    }
-    if (!nextDictating) {
+    if (dictationPhase() === "idle") {
       stopDictationRevision?.();
       stopDictationRevision = null;
     }
@@ -1196,7 +1191,7 @@ export function wireInput(
     following = documentRuntime.registry.subscribe(boxInputsAtom, () => {
       if (!painting) ask();
     });
-    moveBox();
+    invalidate(boxMoved);
     repaint();
     return () => {
       connected = false;

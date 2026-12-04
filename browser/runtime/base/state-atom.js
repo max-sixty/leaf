@@ -1,6 +1,9 @@
-/* Compiled from state-atom.ts by build/typescript.mjs; edit that file. */ /* Effect-native mutable state atom in the document's shared `AtomRegistry`, with
-   a temporary Preact-signal read mirror while legacy Preact readers migrate off
-   `signals-core`.
+/* Compiled from state-atom.ts by build/typescript.mjs; edit that file. */ /* Leaf's atoms in the document's shared `AtomRegistry`: the state atom, which holds a
+   value Leaf sets as a whole, and the invalidation (below), through which a reading
+   follows a fact it reads where it stands.
+
+   The state atom is Effect-native and mutable, with a temporary Preact-signal read
+   mirror while legacy Preact readers migrate off `signals-core`.
 
    Writes advance the Preact mirror before committing the Effect Atom inside nested
    Preact and Effect batches, so:
@@ -107,4 +110,52 @@ export function createStateAtom   (
       mountedNode = null;
     },
   });
+}
+
+/* Invalidations: how a reading through `get` follows a fact read where it stands rather
+   than held in an atom. Most are the browser's, such as the page's selection, a field's
+   words and caret, the layers it has open, or what changed beneath a node; a few are
+   structures Leaf changes in place, such as the key register's declarations.
+
+   Leaf keeps no copy of such a fact. A reading asks for it each time, after reading its
+   invalidation through `get`, as `(get) => { get(moved); return readDom(); }`, so a
+   press, which reads with `readAtom`, reads the fact as it stands, and a reading through
+   `get` reads it again whenever the invalidation moves. A reader that skips an unchanged
+   answer compares in its own atom.
+
+   An invalidation is an atom whose value means nothing. `invalidate` moves it only while
+   the registry holds its node, which it does while some reading follows it, and then in
+   one batch (batched.js). So a move that no reading follows allocates nothing and
+   schedules no eviction, however often its event fires, as `input` does on each
+   keystroke in a field nobody reads; a reading that starts later asks for the fact
+   anyway. A fact held for each node, such as a field's caret, takes an invalidation of
+   that node's own (`nodeInvalidations`), held weakly by the node, so a move in one node
+   wakes no reading of another. */
+
+
+/** A new invalidation, which nothing follows until a reading reads it through `get`. */
+export const invalidation = ()               => Atom.make(0);
+
+/** Have every reading that follows `moved` read again. */
+export function invalidate(moved              ) {
+  const { registry } = documentRuntime;
+  if (registry.getNodes().has(moved))
+    batched(() => registry.update(moved, (n) => n + 1));
+}
+
+/** An invalidation for each node: `of(node)` is the node's, made as a reading first
+ *  follows it, and `invalidate(node)` moves it where one was made. */
+export function nodeInvalidations                  () {
+  const made = new WeakMap                 ();
+  return {
+    of(node   ) {
+      let moved = made.get(node);
+      if (!moved) made.set(node, (moved = invalidation()));
+      return moved;
+    },
+    invalidate(node   ) {
+      const moved = made.get(node);
+      if (moved) invalidate(moved);
+    },
+  };
 }

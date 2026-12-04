@@ -1647,7 +1647,7 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   const drawing = (name) => {
     const node = document.createElement("div");
     const handle = new MessageHandle(
-      { reply: {}, edit: {} },
+      { reply: {}, edit: { drawn: () => {} } },
       {
         redraw: () =>
           new Promise((landed) =>

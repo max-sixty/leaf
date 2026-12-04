@@ -36,9 +36,13 @@
    fetch it, mutate the accepted copy, or keep a hidden current-value map of their own.*/
 
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import { batched } from "../base/batched.js";
-import { untrackedRead, type AtomRead } from "../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  nodeInvalidations,
+  untrackedRead,
+  type AtomRead,
+} from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { runtime } from "../state/context.js";
 import {
@@ -82,7 +86,7 @@ const joined = new Set<string>();
 
 export async function notifyDataSubscribers() {
   const version = runtime.data.version;
-  bumpIfMounted(deliveries);
+  invalidate(deliveries);
   await whenApplicationRegionsPresented(
     [...joined],
     () => runtime.data.version === version,
@@ -105,22 +109,15 @@ const declaredInput = (element: Element, input: string) => {
   return declaration;
 };
 
-// Advance an element- or id-scoped revision counter only while a live reader holds it
-// in the registry, so unsubscribed or disconnected producers never allocate zombie nodes.
-const bumpIfMounted = (counter: Atom.Writable<number, number>) => {
-  if (!documentRuntime.registry.getNodes().has(counter)) return;
-  batched(() => documentRuntime.registry.update(counter, (n) => n + 1));
-};
-
 // A reader binds its producer by id. The id's counter moves when an element that may
 // hold an output arrives or leaves under it, so only the readers of that id resolve it
 // again, and a page of many producers loads without each arrival reaching every
 // reader. One watch covers every such tag, started by the first reader. An id's
 // counter lasts while a reader holds it. Each producer a reader has resolved has a
 // counter its `change` moves.
-const standingUnder = Atom.family((_id: string) => Atom.make(0));
+const standingUnder = Atom.family((_id: string) => invalidation());
 function moveStanding(element: Element) {
-  if (element.id) bumpIfMounted(standingUnder(element.id));
+  if (element.id) invalidate(standingUnder(element.id));
 }
 let producersWatched = "";
 function watchProducers() {
@@ -142,31 +139,27 @@ function watchProducers() {
     },
   });
 }
-const changes: WeakMap<Element, Atom.Writable<number, number>> = new WeakMap();
+const changes = nodeInvalidations<Element>();
+const heard = new WeakSet<Element>();
 function changeOf(producer: Element) {
-  let said = changes.get(producer);
-  if (!said) {
-    const moved = (said = Atom.make(0));
-    changes.set(producer, moved);
+  if (!heard.has(producer)) {
+    heard.add(producer);
     // A control inside the producer says `change` too; only the producer's own counts.
     producer.addEventListener("change", (event) => {
-      if (event.target === producer) bumpIfMounted(moved);
+      if (event.target === producer) changes.invalidate(producer);
     });
     // A widget's element holds no output until its class is defined, and the class
     // may dispatch no `change` for the first value it holds, as a form control
     // dispatches none.
     const tag = producer.localName;
     if (isElementName(tag) && !customElements.get(tag))
-      void customElements.whenDefined(tag).then(() => bumpIfMounted(moved));
+      void customElements.whenDefined(tag).then(() => changes.invalidate(producer));
   }
-  return said;
+  return changes.of(producer);
 }
 /** Have the readers of `element`'s outputs read them again, after a change the
  * element may have dispatched no `change` on itself to report. */
-export function heldMoved(element: Element) {
-  const said = changes.get(element);
-  if (said) bumpIfMounted(said);
-}
+export const heldMoved = (element: Element) => changes.invalidate(element);
 
 // The reading of one source, which moves only as state application delivers: the
 // accepted one claims the element's region inside the publication that accepts it, and
@@ -378,7 +371,7 @@ export function dataReader(
 
 // A renderer that draws data as it reads it holds the data version until its region
 // presents; its readers hear the delivery itself.
-const deliveries = Atom.make(0);
+const deliveries = invalidation();
 export function joinDataDelivery(region: string) {
   joined.add(region);
   return () => joined.delete(region);

@@ -87,7 +87,10 @@ selector of the state or, where none covers it, held in a state atom
 new Preact signal is added; an existing one stays until its readers move. Code that
 changes such a value publishes the state or sets the atom and calls no renderer. Code
 that needs the DOM a change leads to waits on the presentation promises
-`state/semantic-state.js` gives, and decides no renderer's order.
+`state/semantic-state.js` gives, and decides no renderer's order. A fact the browser
+holds, such as the selection or a field's caret, is kept in no atom: a reading asks the
+DOM for it after reading its invalidation through `get` (`base/state-atom.js`,
+"Invalidations"), so a press reads it as it stands.
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and live on their DOM node, so code that replaces a node carries them to its

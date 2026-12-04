@@ -51,7 +51,7 @@ function reply({ liked = false } = {}) {
   const alone = new MessageAlone(box, {
     read: { observeMessage: () => () => {} },
     reply: { wireInput: () => {}, actions: {} },
-    edit: {},
+    edit: { drawn: () => {} },
     showTodo: () => {},
     reaction: {
       registerSurface: (_surface, picker) => {

@@ -714,6 +714,32 @@ test("a reading of a box's caret as a key went down follows the next key's caret
   }
 });
 
+test("a field's moves wake only that field's readings, and cost nothing while none reads", async (t) => {
+  const [typed, read] = [document.createElement("input"), document.createElement("input")];
+  document.body.append(typed, read);
+  t.after(() => [typed, read].forEach((box) => box.remove()));
+  await settled();
+  const before = readings();
+  fieldMoved(typed);
+  assert.equal(readings(), before);
+  let reads = 0;
+  const reading = Atom.make((get) => {
+    reads += 1;
+    return fieldCaret(get, read);
+  });
+  const stop = registry.subscribe(reading, () => {});
+  try {
+    registry.get(reading);
+    const after = reads;
+    fieldMoved(typed);
+    assert.equal(reads, after);
+    fieldMoved(read);
+    assert.equal(reads, after + 1);
+  } finally {
+    stop();
+  }
+});
+
 test("a frame that paints the keys it last painted wakes no view of a command's keys", () => {
   let reads = 0;
   const view = Atom.make((get) => {

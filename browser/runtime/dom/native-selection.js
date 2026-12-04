@@ -4,7 +4,8 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
-import { createStateAtom,               } from "../base/state-atom.js";
+import { invalidate, invalidation,               } from "../base/state-atom.js";
+
 import {
   composedParentNode,
   holdingElement,
@@ -186,11 +187,9 @@ function letterAt(node      , offset        ) {
 // reading through `get` follows `selectionAtom`, which moves at each `selectionchange`.
 // The browser fires it a task after the change, so a reactive reading, such as the
 // painted keys, follows a change a task late; a press reads the selection as it stands.
-const selectionMoves = createStateAtom(0);
-export const selectionAtom = selectionMoves.atom;
-document.addEventListener("selectionchange", () =>
-  selectionMoves.set(selectionMoves.peek() + 1),
-);
+const selectionMoves = invalidation();
+export const selectionAtom                    = selectionMoves;
+document.addEventListener("selectionchange", () => invalidate(selectionMoves));
 // Whether the page holds a selection that selects nothing, a caret.
 export const selectionCollapsed = (get          ) => {
   get(selectionAtom);

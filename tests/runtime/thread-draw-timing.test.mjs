@@ -147,7 +147,7 @@ test("Resume writing answers none where the message can no longer be rewritten",
   const alone = new MessageAlone(box, {
     read: { observeMessage: () => () => {} },
     reply: { wireInput: () => {}, actions: {} },
-    edit: {},
+    edit: { drawn: () => {} },
     showTodo: () => {},
     reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
   });

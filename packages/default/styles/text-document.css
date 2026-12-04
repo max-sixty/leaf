@@ -71,6 +71,16 @@ lf-text-document .lf-text-document-listing > pre {
   tab-size: 2;
   word-break: break-word;
 }
+/* The listing scrolls sideways, so it keeps room under its last line for an overlay
+   scrollbar's track, as a code block does (code-face.css, `pre::after`). It keeps that
+   room itself because a theme's code face stops at the listing the module draws. */
+@media screen {
+  lf-text-document .lf-text-document-listing > pre::after {
+    content: "";
+    display: block;
+    block-size: var(--lf-text-scroll-clearance);
+  }
+}
 lf-text-document .lf-text-document-listing code {
   display: block;
   padding: 0;

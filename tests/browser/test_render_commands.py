@@ -1744,25 +1744,25 @@ def test_reduced_motion_is_the_page_s_to_answer(browser, serve):
 
 def test_a_code_block_no_reading_face_reaches_is_named(browser, serve):
     """On a page that takes no theme, a `language-…` block keeps its ink, since the
-    runtime colours a block's tokens only where it wears the reading face, and the
-    gate's reading names it so its author hears before a reader takes it for a broken
-    block. One inside a box that turns the face on is coloured and quiet, and so is a
-    block in a language Leaf doesn't colour."""
+    runtime colours a block's tokens only where a theme or Leaf-drawn text reaches it,
+    and the gate's reading names it so its author hears before a reader takes it for a
+    broken block. Leaf-rendered Markdown and `ui` pages colour their blocks and stay
+    quiet, and so does a block in a language Leaf doesn't colour."""
     block = '<pre id="{}"><code class="language-{}">{{"count": 3}}</code></pre>'
     url = serve(
         leaf_page(
             "Code",
             "<h1>Code</h1>"
             + block.format("plain", "json")
-            + '<div style="--lf-reading-face: 1">'
-            + block.format("faced", "json")
-            + "</div>"
+            + '<lf-text-document id="drawn" label="Example" preview="markdown"><pre>```json\n{"count": 3}\n```</pre></lf-text-document>'
             + block.format("unknown", "zzz"),
         ),
         reading=False,
     )
     page = open_page(browser, url)
-    expect(page.locator("#faced code")).to_have_attribute("data-lf-syntax", "json")
+    expect(page.locator("#drawn .lf-text-document-preview code")).to_have_attribute(
+        "data-lf-syntax", "json"
+    )
     found = render_checks_model.evaluate_probe(page, "uncolouredCode")
 
     assert found == [
@@ -1772,6 +1772,17 @@ def test_a_code_block_no_reading_face_reaches_is_named(browser, serve):
             "language": "json",
         }
     ], found
+
+    ui_page = open_page(
+        browser,
+        serve(
+            leaf_page("Code UI", "<h1>Code</h1>" + block.format("ui-json", "json")),
+            packages=("ui",),
+            reading=False,
+        ),
+    )
+    expect(ui_page.locator("#ui-json code")).to_have_attribute("data-lf-syntax", "json")
+    assert render_checks_model.evaluate_probe(ui_page, "uncolouredCode") == []
 
 
 def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):

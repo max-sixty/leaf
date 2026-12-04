@@ -13,7 +13,7 @@
  * drawing.css's, stand in a cascade layer of their own, `lf-idioms`, the first of
  * the tier this sheet composes into (`lf-base` in the document, above the page's
  * `base` layer and the theme's tier, `lf-shadow` in a declared tree, after
- * markup's reading face, because shadow.css imports this sheet after reading.css).
+ * markup's reading face, because shadow.css imports this sheet after code-face.css and prose-face.css).
  * Every other rule of the tier, whether a component's or a package's `defaults.css`,
  * outranks an idiom's whatever its weight, so a rule that dresses an idiom's element
  * weighs only what its purpose needs; a theme's `theme.css` doesn't. An idiom outranks
@@ -59,7 +59,7 @@
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
      body, looser, and in the ink the body isn't. In a page of parts' header
      (layouts.css, "A page of parts") it takes the size the face sets the prose around
-     it (reading.css), or the browser's without the face, since set larger it ran three
+     it (prose-face.css), or the browser's without the face, since set larger it ran three
      or four words to a line and left the list of parts a strip at the window's foot. */
   h1 + .lf-lede {
     margin-block-start: 12px;

@@ -1021,7 +1021,7 @@ class WebsiteCodexHarness:
                     and claim["id"] == thread_id
                     and claim["turn"] == turn["id"]
                 ):
-                    set_status(page, "waiting")
+                    set_status(page, "open")
                     advance_turn(thread_id, turn["id"], running=False)
         if activation.error:
             raise ValueError(activation.error)
@@ -1099,8 +1099,8 @@ class WebsiteCodexHarness:
     ) -> HostedTurn:
         started = time.monotonic()
         with PageTransaction(page_dir) as page:
-            if page.status["state"] == "idle":
-                set_status(page, "waiting")
+            if page.status["state"] == "closed":
+                set_status(page, "open")
         self._hold_waiter(page_dir, thread_id)
         prepared = prepare_codex_delivery(
             page_dir, website_harness(thread_id, process.pid)

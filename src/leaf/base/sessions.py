@@ -409,7 +409,7 @@ def turn_closed(record: dict | None, turn_id: str | None = None) -> TypeGuard[di
 
 
 def chat_exists(record: dict | None) -> bool:
-    """Whether the native chat source validated by its hooks still exists.
+    """Whether the validated native chat source still exists.
 
     The canonical session record owns the source path; lifetime stores only the
     kind of owner. Codex preserves that source across instance unloads, moves it
@@ -436,22 +436,21 @@ def new_session(session_id: str, lifetime: dict) -> dict:
 def ensure_session(session_id: str, lifetime: dict) -> dict:
     """Claim into the active generation, or create a new lifetime after ending.
 
-    Lifetime provenance is shared; native transcript evidence already published
-    by a prompt is retained when the first page establishes its lifetime.
+    A desktop Codex chat keeps its validated transcript when a new generation
+    takes over. The new generation starts a new turn.
     """
     with flocked(session_lock_path(session_id)):
         record = session_record(session_id)
-        if not session_live(record):
-            record = new_session(session_id, lifetime)
-            record.update(turn=secrets.token_hex(8), turn_opened=now_iso())
-        elif record["lifetime"] == lifetime:
-            return record
-        elif not record["lifetime"]:
-            record = {**record, "lifetime": lifetime}
-        else:
-            record = new_session(session_id, lifetime)
-            record.update(turn=secrets.token_hex(8), turn_opened=now_iso())
-        return write_session(record)
+        if session_live(record):
+            if record["lifetime"] == lifetime:
+                return record
+            if not record["lifetime"]:
+                return write_session({**record, "lifetime": lifetime})
+        next_record = new_session(session_id, lifetime)
+        if lifetime.get("chat") and record and "transcript_path" in record:
+            next_record["transcript_path"] = record["transcript_path"]
+        next_record.update(turn=secrets.token_hex(8), turn_opened=now_iso())
+        return write_session(next_record)
 
 
 def renew_turn(record: dict) -> dict:

@@ -691,12 +691,16 @@ _TEXT = {
         ' (shift_watch.js, "Unchanged frames")'
     ),
     "unchanged-write": lambda at, v: (
-        f"unchanged write: children of {placed(v['node'])}"
-        if v["what"] == "children"
-        else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        (
+            f"unchanged write: children of {placed(v['node'])}"
+            if v["what"] == "children"
+            else f"unchanged write: {v['what']} on {placed(v['node'])}"
+        )
+        + " (tests/write_watch.js says how to fix a writer)"
     ),
     "unmoved-scroll": lambda at, v: (
         f"unmoved scroll: {v['how']} on {placed(v['node'])}, from {' < '.join(v['by'])}"
+        " (tests/write_watch.js says how to fix a writer)"
     ),
     "words-left-screen": lambda at, v: (
         "typed words left the screen without a key or press:"
@@ -945,9 +949,9 @@ _TEXT = {
         " under @media (prefers-reduced-motion: reduce)"
     ),
     "uncoloured-code": lambda at, v: (
-        f"{at} declares {v['language']}, but no reading face reaches it, so Leaf"
-        " leaves its tokens uncoloured; to colour it, set --lf-reading-face: 1 on a"
-        " box around the <pre>, or select the reading package"
+        f"{at} declares {v['language']}, but no theme styling reaches it, so Leaf"
+        " leaves its tokens uncoloured; select the ui or reading package to colour"
+        " code blocks"
     ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "

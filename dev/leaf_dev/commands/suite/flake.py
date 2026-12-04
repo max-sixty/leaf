@@ -29,6 +29,14 @@ A load flake that a slower CI runner shows and this machine doesn't can need a s
 CPU rather than more copies: `--cpu-throttle RATE` passes the suite's own option, which
 slows every Chromium page the browser fixtures open (`tests/AGENTS.md`, "Races").
 
+A failure only CI's nightly macOS job (`test-macos`) shows reproduces on that job's
+runner, from any machine: dispatch `ci` on a branch with `flake` set to this command's
+arguments, and `test-macos` runs them in place of the suite. Push `main` or a merge base
+to a branch of its own for this, since a red `ci` run on `main` itself files a CI
+failure report.
+
+    gh workflow run ci --ref BRANCH -f flake="--workers 1 --load 4 'NODE_ID'"
+
 Prints each test's count per outcome, then every failure's message, grouped where
 copies agree. Each copy's output stays under `.tmp/flake/`, with the pictures of the
 pages its failing browser tests held (`tests/AGENTS.md`, "Failing tests"). Exits 0
@@ -89,7 +97,10 @@ RESULTS = ("passed", "failed", "error", "skipped", "not run")
     "--cpu-throttle",
     "throttle",
     type=click.FloatRange(min=1),
-    help="Slow every Chromium page the tests open this many times.",
+    help=(
+        "Slow every Chromium page the tests open this many times. One rate can miss"
+        " what another reproduces; try more than one, from 6 to 20."
+    ),
 )
 def flake(
     selection: tuple[str, ...],

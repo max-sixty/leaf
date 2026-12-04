@@ -389,11 +389,11 @@ _BATCH = object_schema(
         ),
     },
     {
-        "held": described(
+        "on_hold": described(
             "The agent's open to-dos on the page whose work waits on something it "
             "named (`todos`, `waiting_on`), each its `id`, the `text` naming the work "
             "and its `waiting_on`, so the input that ends a wait arrives beside it. A "
-            "`when` clause reads it on each of the batch's events as `held`. Absent "
+            "`when` clause reads it on each of the batch's events as `on_hold`. Absent "
             "where none waits.",
             {
                 "type": "array",
@@ -411,7 +411,7 @@ DELIVERY = Record(
         "(`references/conversation-loop.md`), in the state home's "
         "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
-        "and its batch's `held` as `held` (`registry.contract.event_clauses`).",
+        "and its batch's `on_hold` as `on_hold` (`registry.contract.event_clauses`).",
         object_schema(
             {
                 "id": described(
@@ -433,7 +433,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=71,
+    since=73,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -563,7 +563,7 @@ def batch_data(
     from it, by the page's work (`presence.read_work`), `work` where the caller has
     already read it. `whole` carries each thread whole
     (`thread_context.batch_threads`). The batch lists the page's to-dos that wait
-    on something (`held`) whatever its input, since Leaf reads nothing from a wait's
+    on something (`on_hold`) whatever its input, since Leaf reads nothing from a wait's
     words and so can't tell which input ends one."""
     from leaf.agents.presence import read_work
     from leaf.base.leases import lane_up
@@ -648,7 +648,7 @@ def batch_data(
         if _users_reply_in_a_thread(event) and event["id"] in settled:
             entry["settled"] = settled[event["id"]]
         captured.append(entry)
-    held = [
+    on_hold = [
         {"id": todo["id"], "text": todo["prompt"]["text"], "waiting_on": waits}
         for todo in work.durable.log.owed
         if (waits := todo["waiting_on"])
@@ -669,7 +669,7 @@ def batch_data(
         "page": str(page_dir),
         "claim": transaction.delivery_owner,
         "through_seq": max(event["seq"] for event in batch),
-        **({"held": held} if held else {}),
+        **({"on_hold": on_hold} if on_hold else {}),
         "threads": digests,
         "events": captured,
     }
@@ -731,7 +731,7 @@ def handled(
     page's `registry` declares.
 
     A clause's `when` reads the event, the answer it owes, its thread's digest
-    and the batch's `held`, so each event is told only its own case and the answer
+    and the batch's `on_hold`, so each event is told only its own case and the answer
     it owes."""
     from leaf.source.registry.contract import event_clauses
 
@@ -759,7 +759,11 @@ def handled(
             else {}
         )
         digest = next((digests[c] for c in event["threads"] if c in digests), None)
-        read = {**entry, **owed, **({"held": batch["held"]} if "held" in batch else {})}
+        read = {
+            **entry,
+            **owed,
+            **({"on_hold": batch["on_hold"]} if "on_hold" in batch else {}),
+        }
         if digest is not None:
             read["thread"] = digest
         clauses = event_clauses(read, registry)

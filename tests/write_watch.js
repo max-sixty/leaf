@@ -14,10 +14,19 @@
 // markers while updating real content, so comment-only restoration is not judged.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
-// (browser/runtime/AGENTS.md).
+// (browser/runtime/lib/keeps.js).
 //
 // Each finding is reported once per document: a writer that fires every frame would
 // otherwise bury the report under its own repetitions.
+//
+// Fix what it reports rather than consuming it. Fix a DOM writer with
+// `runtime/lib/keeps.js`. The runtime's scroll writes go through `setScroll`
+// (`runtime/dom/arrivals.js`), which never writes one that moves nothing, and a stop
+// goes through `stopWhereItStands`; a package's `scrollTo` that may name the position
+// its box holds asks `scrollMoves` first (`runtime/lib/scroll-range.js`). A write that
+// must restate, as a vendored component's does, joins `EXPECTED` or `EXPECTED_SCROLLS`
+// below with its reason; a test that reads the page by changing it and putting it back
+// does so inside `lfUnwatched`.
 //
 // While `window.lfWrites` is an array, every write is also appended to it, numbered by
 // `window.lfWriteStep`, for a test that reads what a gesture wrote (scroll_writes).

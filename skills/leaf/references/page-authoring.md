@@ -149,7 +149,7 @@ a glance doesn't scroll.
 Keep each relevant setting or status, its evidence and the reader's next action together
 in that window, and spend as little of it as the page allows on the title, the premise
 and supporting reading. By default that means a title and premise of a line or two,
-`density-working` on `main` (`page-layout.md`, "A workspace"), and the working surface
+`--package ui` (`extending-leaf.md`, "Cascade layers, sheets, and tokens"), and the working surface
 first, with supporting reading below it or in later parts. A workspace fills the window
 from the title's left edge; a dashboard whose detail the reader may read on down is
 usually a `layout-sidebar` page with its regions side by side, so they share the window
@@ -187,14 +187,16 @@ page of parts, whose column parts each take their own outline right after their 
 
 ## Style the page
 
-Leaf's reading theme, the `reading` package a page selects (the main skill's "Author
-the page"), styles semantic HTML (headings, prose,
-tables, code, controls) in both colour schemes, and Leaf draws its class idioms, such
+Leaf bundles two themes (the main skill's "Author the page"): `ui` for operational
+surfaces (neutral canvas, 14 px sans, compact working spacing, themed controls and
+`<pre><code>` blocks without editorial bare-tag leakage, plus `reading-prose` for
+opt-in narrative blocks) and `reading` for long-form writing (warm paper, 17 px serif,
+editorial headings, tables, figures, and disclosures). Leaf draws its class idioms, such
 as `.lf-callout`, on every page, so a page of ordinary content needs no CSS of its
 own: polish it through clearer content and hierarchy within that treatment. Where the
 task calls for a design of its own, such as an instrument, an arrangement, or a look
 the user asks for, write it in ordinary CSS. A page whose design is wholly its own, such as an existing site, a
-mockup or a page the user brings, selects no theme instead, leaving `reading` out of
+mockup or a page the user brings, selects no theme instead, leaving `ui` and `reading` out of
 its packages, so it starts from the browser's defaults, its tables, code blocks and
 controls included, and none of the theme shows through its rules; Leaf's widgets,
 idioms, threads and panel keep their own faces either way.
@@ -205,10 +207,6 @@ too wherever the theme's would show through. Wrapping elements the theme already
 styles in a card adds visual weight without meaning; give a card a grouping or
 interaction to express.
 
-On a themed page, wrap content that has its own design in a box that sets
-`--lf-reading-face: initial`. The reading face then stays out of the box, and the
-controls in it keep the browser's look, as on a page that selects no theme.
-
 Restyle the whole page through the theme's tokens on `:root` rather than rules on
 `body`, so Leaf's widgets, threads and panel follow the page. Three colours carry a
 palette: `--lf-paper` for the ground, `--lf-ink` for text and `--lf-accent` for
@@ -217,8 +215,8 @@ and the page's own rules read them too: `--lf-card`, `--lf-field`, `--lf-muted`,
 `--lf-rule` and `--lf-border`. The faces are `--lf-serif` for prose, `--lf-sans` for
 labels and controls and `--lf-mono` for code, and `--lf-r` sets every corner. A palette made for one
 scheme also sets `color-scheme: light` or `dark`, so the tokens it leaves alone take
-that scheme's values. `--lf-col` sets the reading column's width, and the spacing
-steps `--lf-sp-1` to `--lf-sp-5` tighten under `density-working`.
+that scheme's values. `--lf-col` sets the reading column's width, and `ui` sets tighter
+working spacing steps (`--lf-sp-1` to `--lf-sp-5`).
 
 The page is `body`. One `main` directly inside it holds the page's content, its title
 included, and carries its Layout. Site furniture around that content, such as a
@@ -318,9 +316,8 @@ language, such as a log, literal and uncoloured.
 Show source snippets as `<pre><code class="language-javascript">…</code></pre>`, and
 put the same block inside a code excerpt with numbered lines for a walkthrough. Name
 the actual language from `$languages.names` or a bundled grammar's alias, such as
-`language-js` and `language-sh`. Leaf colours a native block only where the reading
-face reaches it: the `reading` theme turns it on, and a page with no theme sets
-`--lf-reading-face: 1` on a box around the `<pre>`. Format example code with the language's usual indentation and line breaks,
+`language-js` and `language-sh`. Leaf colours a native `<pre><code class="language-…">` block on pages wearing the `ui`
+or `reading` theme, and inside Leaf-rendered Markdown and threads; on an unthemed page, author code blocks keep the author's own styling. Format example code with the language's usual indentation and line breaks,
 even where it reached you with several statements or fields packed onto a line, and keep
 it working when you reformat it. Quote source verbatim when quoting it.
 Data in a language Leaf colours, such as JSON a tool returned, goes in a code block

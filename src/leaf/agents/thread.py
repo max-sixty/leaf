@@ -569,12 +569,13 @@ class _Obligation(NamedTuple):
 def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
     """The `leaf task status` command that keeps `returned` off On Me under the to-do
     `record` opened, preserving any gates `record` already carries."""
-    lane = record.get("lane") or "active"
-    status = "on-hold" if lane == "on_hold" else lane
+    spec = record["todo"]
+    state = spec.get("state") or "waiting"
+    status = {"waiting": "active", "on_hold": "on-hold"}.get(state, state)
     parts = ["leaf", "task", "status", str(page_dir), record["id"], status]
     if status == "on-hold":
-        parts.extend(["--text", record["waiting_on"]])
-    for target in (*(record.get("gates") or ()), *returned):
+        parts.extend(["--text", spec["waiting_on"]])
+    for target in (*(spec.get("gates") or ()), *returned):
         parts.extend(["--gates", target])
     return shlex.join(parts)
 
@@ -594,7 +595,7 @@ def post_reply(
     failure: str | None = None,
     validate_source: bool = False,
     todo: str | None = None,
-    lane: str | None = None,
+    todo_state: str | None = None,
     waiting_on: str | None = None,
     gates: Sequence[str] | None = None,
     asks_back: bool = False,
@@ -676,19 +677,19 @@ def post_reply(
     runs under. A `Receipt`'s progress takes nothing in hand.
     """
     title = agent_title(title)
-    # The to-do's fields the reply carries. Admission refuses a blank one, a lane or
-    # wait with no to-do, or a wait with a non-on_hold lane.
-    effective_lane = (
-        lane
-        if lane is not None
+    # The to-do's fields the reply carries, nested under `todo`. Admission refuses a
+    # blank title, a state or wait with no title, or a wait with a non-on_hold state.
+    effective_state = (
+        todo_state
+        if todo_state is not None
         else ("on_hold" if todo is not None and waiting_on is not None else None)
     )
     gated_ids = normalize_gates(gates)
-    promise = {
+    todo_spec = {
         field: value
         for field, value in (
-            ("todo", agent_title(todo)),
-            ("lane", effective_lane),
+            ("title", agent_title(todo)),
+            ("state", effective_state),
             (
                 "waiting_on",
                 None if waiting_on is None else fitted(waiting_on, wait_limit()),
@@ -697,6 +698,7 @@ def post_reply(
         )
         if value is not None
     }
+    promise = {"todo": todo_spec} if todo_spec else {}
     if not no_reply and emoji is None:
         text = checked_text(page_dir, text, html=True)
         if check is not None and (markup := drawn_markup(text)):

@@ -2,19 +2,24 @@
 // watches read a callback's source when its work finishes, rather than guessing how
 // recently the user pressed. A timer created before that input stays passive even if
 // it runs while an input's other work is waiting. Native await continuations do not
-// call Promise.prototype.then. Their owner captures the callback that commits an
-// effect before awaiting, and invokes it afterwards. Leaf draft sends put words away
-// synchronously before awaiting delivery (records/drafts.js). A reactive element's update is
-// the exception the watch follows itself: Lit defers it behind a native await, and the
-// request that starts it names its cause (`adoptReactive`). The blur and focus a
-// press or key dispatches as its native default belong to that gesture.
+// call Promise.prototype.then, so code that commits a visible effect after an `await`
+// loses its input: its owner captures the callback that commits the effect before
+// awaiting (`lfInputWork.capture`), and invokes it afterwards. Leaf draft sends put
+// words away synchronously before awaiting delivery (records/drafts.js). A reactive
+// element's update is the exception the watch follows itself: Lit defers it behind a
+// native await, and the request that starts it names its cause (`adoptReactive`). The
+// blur and focus a press or key dispatches as its native default belong to that
+// gesture.
 // Native edit starts identify their field through DOM capture or EditContext's
 // attachment; a watch confirms the value that field's input commits.
 // Parent input bridges belong to the child document. Pagehide releases them before
 // its realm goes away; a back-forward cache return reconnects the same bridges.
 // Explicitly enrolled document ports carry the exact scheduling source between
-// instrumented browser realms, including opaque frames. Its private field is
-// removed before application listeners run. Unclassified ports retain native traffic.
+// instrumented browser realms, including opaque frames. A private channel between
+// documents, such as a live sample's `MessagePort`, is enrolled where each end sets
+// it as `lfDocumentPort` on its bootstrap script element before the first message
+// (`bootstrap.js`, `host/sample.js`). The port's private field is removed before
+// application listeners run. Unclassified ports retain native traffic.
 // The watch's own scheduling uses the saved platform methods and is never counted.
 (() => {
   "use strict";

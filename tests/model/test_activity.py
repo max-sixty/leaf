@@ -166,7 +166,7 @@ def test_direct_delivery_progress_does_not_become_page_activity(claimed, capsys)
     ended = activity_reading(claimed)
     assert ended["presence"] == "away"
     assert (ended["obligations"][0]["state"], ended["obligations"][0]["reason"]) == (
-        "blocked",
+        "stalled",
         "stopped",
     )
 
@@ -216,7 +216,7 @@ def _overdue(activity: dict) -> int:
     """How many owed updates have stalled with the agent to act, which only the
     user's nudge moves (`standing.STRANDED`)."""
     return sum(
-        item["state"] == "blocked" and item["reason"] in standing_model.STRANDED
+        item["state"] == "stalled" and item["reason"] in standing_model.STRANDED
         for item in activity["obligations"]
     )
 
@@ -267,7 +267,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     harness_says("waiting", pid=dead_pid)
     assert _activity_at(claimed)["state"] == "running"
     unrenewed = _activity_at(claimed, 16)
-    assert _standing(unrenewed["obligations"][0]) == ("blocked", "quiet")
+    assert _standing(unrenewed["obligations"][0]) == ("stalled", "quiet")
 
     # A dialog in the terminal is observed work the page announces, and holds the
     # turn on the user's answer there.
@@ -278,7 +278,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         waiting["reason"],
         waiting["next_actor"],
         waiting["observed_kind"],
-    ) == ("blocked", "terminal", "user", "awaiting_user")
+    ) == ("running", "terminal", "user", "awaiting_user")
 
     # Escape: the turn ended with no Stop hook, and the move it held reads Turn
     # ended at once, whether or not a command the turn ran goes on.
@@ -288,7 +288,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         assert claim_record is not None
         assert claim_record["turn_closed"] is None
         assert _standing(_activity_at(claimed)["obligations"][0]) == (
-            "blocked",
+            "stalled",
             "stopped",
         )
 
@@ -314,7 +314,7 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
     # A dialog over work the turn has started holds that work, too, on the user's
     # answer in the terminal.
     harness_says("waiting")
-    assert _standing(_activity_at(claimed)["obligations"][0]) == ("blocked", "terminal")
+    assert _standing(_activity_at(claimed)["obligations"][0]) == ("running", "terminal")
     harness_says("idle")
     ended = _activity_at(claimed)
     assert (
@@ -322,8 +322,8 @@ def test_claude_codes_own_record_adds_what_no_hook_sees(claimed, capsys, dead_pi
         ended["state"],
         ended["reason"],
         ended["next_actor"],
-    ) == ("away", "blocked", "stopped", "user")
-    assert _standing(ended["obligations"][0]) == ("blocked", "stopped")
+    ) == ("away", "stalled", "stopped", "user")
+    assert _standing(ended["obligations"][0]) == ("stalled", "stopped")
 
     # A status the harness has no word on is no reading at all.
     harness_says("compacting")
@@ -426,13 +426,13 @@ def test_a_coordinators_workers_keep_its_page_working(claimed, capsys):
         ended["state"],
         ended["reason"],
         ended["observed"],
-    ) == ("away", "blocked", "stopped", "")
+    ) == ("away", "stalled", "stopped", "")
 
     # Background work the session starts after that break carries no start the
     # break dropped.
     harness_says("busy")
     [owed] = _activity_at(claimed, 10)["obligations"]
-    assert (owed["state"], owed["reason"]) == ("blocked", "stopped")
+    assert (owed["state"], owed["reason"]) == ("stalled", "stopped")
 
 
 def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
@@ -475,7 +475,7 @@ def test_a_turn_claude_code_runs_reads_working_over_unstarted_to_dos(claimed):
                 running["state"],
                 running["detail"],
                 running["observed_kind"],
-                [todo["line"] for todo in running["todos"]],
+                [todo["start"] for todo in running["todos"]],
             ) == ("running", "", "working", [None])
 
         sessions_model.close_session_turn("s1")
@@ -527,7 +527,7 @@ def test_away_asks_for_a_nudge_only_once_input_is_overdue(claimed, capsys):
     assert (late["presence"], _overdue(late), late["state"], late["next_actor"]) == (
         "away",
         1,
-        "blocked",
+        "stalled",
         "user",
     )
 
@@ -557,7 +557,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
     now = datetime.now().astimezone()
     old = (now - timedelta(minutes=30)).isoformat()
     present = {
-        "status": {"state": "waiting", "ts": old},
+        "status": {"state": "open", "ts": old},
         "listening": True,
         "session_alive": True,
         "live_turn": {"state": "waiting", "since": old},
@@ -598,7 +598,7 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         updates=obligations_model.collection([]),
     )
     assert (waiting["state"], waiting["reason"], waiting["observed_kind"]) == (
-        "blocked",
+        "running",
         "terminal",
         activity_model.AWAITING_USER,
     )
@@ -620,7 +620,7 @@ def test_queued_input_does_not_hide_fresh_work(claimed):
     )
     # An owed answer counts once: no turn has taken this one in, so it is no second
     # answer among those waiting.
-    assert activity["counts"] == {"running": 0, "waiting": 0, "blocked": 0, "unseen": 1}
+    assert activity["counts"] == {"running": 0, "waiting": 0, "stalled": 0, "unseen": 1}
     [owed_move] = activity["obligations"]
     assert (owed_move["state"], owed_move["seen"], owed_move["queued"]) == (
         "waiting",
@@ -688,15 +688,15 @@ def test_unheld_activity_drops_interaction_claims_from_the_same_reading(
         item["input"]: (item["state"], item["reason"], item["seen"])
         for item in state["workflows"]
     } == {
-        comment["id"]: ("blocked", "undelivered", False),
-        followup["id"]: ("blocked", "undelivered", False),
+        comment["id"]: ("stalled", "undelivered", False),
+        followup["id"]: ("stalled", "undelivered", False),
     }
     # One answer is owed for the two, and its update hasn't stopped: it still awaits
     # delivery, and counts there alone.
     assert state["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 1,
     }
     assert all(
@@ -712,7 +712,7 @@ def test_idle_activity_refreshes_when_its_ownership_expires(page_dir, monkeypatc
     receipt; what lapses is whether the agent is believed there at all."""
     serving(page_dir, 1)
     started = datetime.now().astimezone()
-    declare(page_dir, "idle", ts=started.isoformat())
+    declare(page_dir, "closed", ts=started.isoformat())
 
     monkeypatch.setattr(
         read_context,
@@ -767,7 +767,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
 
     early = CliRunner().invoke(cli_model.cli, waiting)
     assert early.exit_code == 0, early.output
-    assert json.loads(early.stdout)["state"] == "waiting"
+    assert json.loads(early.stdout)["state"] == "open"
     [owed] = said(early.stdout)["findings"]
     assert owed["code"] == "page-open-owes"
     assert owed["text"] == (
@@ -792,7 +792,7 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert replied.exit_code == 0, replied.output
     settled = CliRunner().invoke(cli_model.cli, waiting)
     assert settled.stderr == ""
-    assert json.loads(settled.stdout)["state"] == "waiting"
+    assert json.loads(settled.stdout)["state"] == "open"
     snapshot.check(
         yaml_document(
             "Opening a page names unanswered work until the reply settles it.",
@@ -870,7 +870,7 @@ def test_a_process_free_publication_keeps_input_without_claimant_facts(claimed):
         captured = presence_model.presence(claimed, [comment], process=False)
         assert captured["cursor"] == live["cursor"]
         assert captured["pending"] == live["pending"] == 1
-        assert captured["status"] == {"state": "waiting"}
+        assert captured["status"] == {"state": "open"}
         assert captured["agent"] == schema_model.UNNAMED_AGENT
         assert not captured["listening"]
         for field in (
@@ -935,7 +935,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             claims_model.CLAIM.remove(claims_model.claim_path(d))
         declare_status(
             d,
-            "waiting" if state == "working" else state,
+            "open" if state == "working" else state,
             ts=ts.isoformat(timespec="seconds"),
         )
         if state == "working":
@@ -996,7 +996,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     assert (activity["state"], activity["detail"]) == ("running", "revising the plan")
     assert activity["counts"]["unseen"] == 0
     assert owed_moves() == [(False, True)]
-    _, activity = declare("waiting")
+    _, activity = declare("open")
     assert (activity["state"], activity["detail"]) == ("running", "")
     assert owed_moves() == [(False, True)]
 
@@ -1037,7 +1037,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
             activity["state"],
             activity["reason"],
             minutes_old(activity),
-        ) == ("here", "blocked", "quiet", 20)
+        ) == ("here", "stalled", "quiet", 20)
         assert activity["detail"] == "revising the plan"
 
         # The same silence reached by evidence rather than by the clock: the Stop hook
@@ -1052,7 +1052,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
                 activity["state"],
                 activity["reason"],
                 minutes_old(activity),
-            ) == ("here", "blocked", "stopped", 5)
+            ) == ("here", "stalled", "stopped", 5)
 
         # A turn that has only just ended holds it no longer: with no word from the
         # harness that work goes on, the page stops reading working at the ending.
@@ -1060,14 +1060,14 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         _, activity = declare(
             "working", "revising the plan", quiet_for=60, turn_ended=30
         )
-        assert (activity["state"], activity["reason"]) == ("blocked", "stopped")
+        assert (activity["state"], activity["reason"]) == ("stalled", "stopped")
         _, activity = declare(
             "working", "revising the plan", quiet_for=60, turn_ended=5 * 60
         )
         assert activity["state"] == "running"
 
         # Waiting on the user, with input on its way.
-        _, activity = declare("waiting")
+        _, activity = declare("open")
         assert (activity["presence"], activity["state"], activity["detail"]) == (
             "here",
             "waiting",
@@ -1080,7 +1080,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     # No watcher, but Claude checked in moments ago, so it is between turns; and with
     # nobody listening and the turn over, an update that has only just arrived still
     # reads away, since the session's next turn takes it.
-    _, activity = declare("waiting")
+    _, activity = declare("open")
     assert (activity["presence"], activity["state"], activity["next_actor"]) == (
         "away",
         "waiting",
@@ -1094,7 +1094,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["state"],
         activity["reason"],
         activity["next_actor"],
-    ) == ("away", "blocked", "stopped", "agent")
+    ) == ("away", "stalled", "stopped", "agent")
 
     # Once an update has waited past the pickup grace with nothing to carry it, the
     # remedy is the user's, dated since nobody has been there.
@@ -1118,7 +1118,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         activity["reason"],
         activity["next_actor"],
         minutes_old(activity),
-    ) == ("away", "blocked", "stopped", "user", 5)
+    ) == ("away", "stalled", "stopped", "user", 5)
     assert _overdue(activity_reading(d)) == 1
 
     # Claude's own status gets a far longer rope: with no turn closed, the same
@@ -1144,7 +1144,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
     agent, activity = declare("working", "revising the plan", agent="Codex")
     assert (agent, activity["state"]) == ("Codex", "running")
 
-    _, activity = declare("idle")
+    _, activity = declare("closed")
     assert activity["presence"] == "closed"
 
 
@@ -1203,7 +1203,7 @@ def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):
         activity["state"],
         activity["reason"],
         activity["next_actor"],
-    ) == ("blocked", "stopped", "user")
+    ) == ("stalled", "stopped", "user")
     assert datetime.fromisoformat(activity["ts"]) == datetime.fromisoformat(
         ended["turn_closed"]
     )

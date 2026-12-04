@@ -599,7 +599,7 @@ function localQueues(
   const sentIn = new Set(
     workflows.flatMap((workflow) =>
       workflow.local &&
-      workflow.state !== "blocked" &&
+      workflow.reason !== "handed_back" &&
       workflow.subject.kind === "thread"
         ? [workflow.thread]
         : [],
@@ -682,12 +682,12 @@ function localQueues(
 function localUpdates(workflows: readonly Workflow[]) {
   const newest: Map<string | null, Workflow> = new Map();
   for (const workflow of workflows)
-    if (workflow.local && workflow.state !== "blocked")
+    if (workflow.local && workflow.reason !== "handed_back")
       newest.set(workflow.thread, workflow);
   const records: ObligationRecord[] = [];
   const named = workflows.map((workflow): Workflow => {
     if (!workflow.local) return workflow;
-    const refused = workflow.state === "blocked";
+    const refused = workflow.reason === "handed_back";
     const owner = refused ? workflow : newest.get(workflow.thread)!;
     const id = `update:${owner.id}`;
     if (owner === workflow)
@@ -1109,8 +1109,8 @@ export function createSemanticApplication({
             ? coordinateOf(entry.projection.coordinate)
             : null,
         obligation: null,
-        state: rejected ? "blocked" : "waiting",
-        reason: rejected ? "failed" : null,
+        state: "waiting",
+        reason: rejected ? "handed_back" : null,
         seen: false,
         ts: turn?.ts ?? null,
         detail: null,

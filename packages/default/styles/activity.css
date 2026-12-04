@@ -6,9 +6,6 @@ lf-activity {
   display: block;
   margin: var(--lf-sp-3) 0;
   font: var(--lf-font-ui);
-  /* The feed it draws wears markup's reading face (`reading.css`) whatever theme the
-     page takes, its rows' spacing at working density included. */
-  --lf-reading-face: 1;
 }
 /* The feed's notice ("Show activity · 1 new") is an inline press on the feed's line
    (controls.css), across the feed and the aim floor tall, so its words changing move
@@ -69,7 +66,7 @@ lf-activity .lf-activity-what {
   color: var(--lf-ink-2);
 }
 /* A row's place: a widget it reached is a link, drawn as the page's links are
-   (reading.css), and a thread it reached a press among the line's words, the inline
+   (code-face.css), and a thread it reached a press among the line's words, the inline
    face (controls.css), which the feed only seats in its line. */
 lf-activity a[href].lf-activity-target {
   color: var(--lf-accent);

@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 10905
+  delivery_clauses_distinct_total_chars: 10908
   typical_event_clause_chars:
     comment_untitled: 1839
     reply_titled: 1856
@@ -261,11 +261,11 @@ delivery_clauses_index:
       - {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
     opening: 'The widget is in a thread message: continue the work the'
   c32:
-    chars: 431
+    chars: 434
     applies_to: [answering.reply, answering.markup]
     when:
-      - {"required": ["held"]}
-    opening: Your to-dos in the batch's `held` are on hold for what
+      - {"required": ["on_hold"]}
+    opening: Your to-dos in the batch's `on_hold` are on hold for
   c33:
     chars: 596
     applies_to: [answering.markup]

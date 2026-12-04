@@ -1,9 +1,28 @@
 # Packages
 
-`../skills/leaf/references/extending-leaf.md` owns the package contract, what a behavior
-module must do, the public browser API, and the interface goals other authors' packages get.
-`../browser/AGENTS.md` holds the browser-wide rules a module must keep, including "Leaf's
-interface", which binds the bundled packages, and "Renderers", which Effect UI widgets follow.
+`../skills/leaf/references/extending-leaf.md` owns the package contract, and
+`../browser/AGENTS.md` the browser-wide rules a bundled package keeps ("Leaf's
+interface", "Renderers").
+
+## The package interface
+
+A package leans on Leaf only through the package interface: the keys of an element
+declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
+packages declare, the public modules and the names each exports, and the styling names
+`$public-styling` in `kernel-registry.json` declares (and the idiom classes in
+`browser/registry.json`), with the rules for using all of these. The public modules are
+those `$public-modules` lists outside the library: Leaf's own (`widget-api.js`,
+`effect-widget.js`) and the dependencies Leaf serves (Effect UI). Another author's
+package has nothing else, so bundled widgets use nothing else.
+
+Where a name's work is to keep a look, first paint or behaviour exactly as it was,
+remove it and show what a user will see differently. A shift as a widget first draws on
+a loading page breaks no guarantee. Leaf keeps `SOUL.md` promises that hold on every
+widget, such as keeping focus on the control in use across redraws, in `defineWidget`
+or runtime code so widget authors write nothing for them. A row a widget moves to
+another parent is the exception: only the widget knows both places hold one row, so it
+writes such a row as a bound child. A helper name kept only for such a promise stays
+only until Leaf can keep the promise itself.
 
 ## A widget's need of Leaf
 
@@ -12,7 +31,7 @@ having each widget follow one more rule, is often the quickest way to finish a c
 So a change that finds a widget needing something of Leaf asks:
 
 - **Whether it is a need.** A look matched exactly and a final box before the module
-  draws are wants (root `AGENTS.md`, "Keep the package interface small"). A widget
+  draws are wants ("The package interface", above). A widget
   meets one with its own stylesheet and the library, or goes without.
 - **Whether the widget needs Leaf for this at all.** HTML, CSS and the browser's own
   APIs add nothing to the interface. Neither does shared web code that keeps none of
@@ -57,7 +76,6 @@ Each capability a package leans on Leaf for takes one form:
 | Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Commands and keyboard routes"                        |
 | A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"                  |
 
-Standard HTML, CSS, and browser APIs belong to the platform, not Leaf's interface, and
-nor does `/runtime/lib/` (shared web code). Scroll and sticky-header custom properties
-are under "Reading regions, sticky headers, motion, and notices", and resolved-thread
-parts under "Threads, visual parts, and margin contributions".
+Scroll and sticky-header custom properties are under "Reading regions, sticky
+headers, motion, and notices", and resolved-thread parts under "Threads, visual parts,
+and margin contributions".

@@ -285,7 +285,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
 
     # Publishing a closed row flips restarting back to False (closed != starting).
     append_carried_log_record(
-        fresh, {"kind": "status", "author": "agent", "state": "idle", "text": "Done"}
+        fresh, {"kind": "status", "author": "agent", "state": "closed"}
     )
     server_id = read_record(fresh / "service.json")["server_id"]
     RowPublisher(fresh, server_id).refresh()

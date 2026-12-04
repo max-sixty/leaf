@@ -47,12 +47,12 @@ envelope field; key semantics:
   on a thread message or edit anchored in or sent by a widget holds the user's
   unsubmitted widget work (such as playground settings) as it stood when they wrote;
   page state may already hold later work.
-- `answer` / `elided` / `held`: `answer` names the owed response (`kind: "reply"` via
+- `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
   `leaf thread reply <answer.ref>`, or `kind: "markup"` via the stamped revision
   `handling` names — a reply does not replace a markup answer; events without `answer`
   owe nothing). Long or `resolve`-only thread digests omit middle or settled messages
   and report `elided`; read the full thread with `leaf page state <page> <message>`
-  (paginated with `--after`). `held` lists your `on_hold` to-dos; when a batch ends what
+  (paginated with `--after`). `on_hold` lists your `on_hold` to-dos; when a batch ends what
   one waits on, start it with `leaf task status <page> <id> running --text "<work>"`
   even if the event owes no answer. `leaf page state` prints these event fields except
   `waiting`, `settled`, `answer`, and `handling` after compaction.
@@ -301,10 +301,12 @@ from events. A row names its obligation or to-do by `id`, and in `also` the othe
 obligations the user answers at the same place: an answer of yours in a thread about a
 widget's question rides on that widget's row. An obligation's record in
 `obligations` holds its `prompt`, its `answer` once given, its `next_actor` and where
-it stands: `state` is `waiting`, `running`, `blocked` or `done`, `reason` says why a
-blocked one is, such as `stopped` once the turn that had it ended, and `outcome` how a
-done one ended. A widget's obligation takes its answer from the widget's state. A to-do is a record there too (`source.kind` `todo`), its title as `prompt.text` and
-the start in force on it as `line`. By default, `leaf page state <page>` omits
+it stands: `state` is `waiting`, `running`, `stalled`, `later`, `on_hold` or `done`,
+`reason` says what the state leaves out (such as `stopped` once the turn that had it
+ended, or `terminal` while a dialog waits in the agent's window), and `outcome` how a
+done one ended. A widget's obligation takes its answer from the widget's state. A to-do
+is a record there too (`source.kind` `todo`), its title as `prompt.text` and the start
+in force on it as `start`. By default, `leaf page state <page>` omits
 finished (`done`) obligations and settled resolved threads (reporting their counts
 under `omitted`); pass `--all` when you need finished history.
 `activity.obligations` lists each answer you owe as its record's `id` beside the

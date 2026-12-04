@@ -241,7 +241,7 @@ Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
   later                     defer an open to-do to later (no idle wake); clears
                             any start and any on-hold wait
   on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
-                            clears any start and keeps it in `held` on deliveries
+                            clears any start and keeps it in `on_hold` on deliveries
   done|failed|dropped       end an open to-do (optional --text "<detail>")
 
   A question you asked in a thread is the user's to answer, not a to-do: once

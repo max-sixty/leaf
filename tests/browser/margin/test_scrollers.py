@@ -1116,9 +1116,8 @@ TAB_PIN_PAGE = leaf_page(
 
 
 def test_a_row_behind_an_inactive_tab_stays_withheld_until_chosen(browser, serve):
-    """An inactive tab keeps its content hidden under `hidden="until-found"`, so its
-    margin row stays withheld until the user selects that tab, then appears beside its
-    passage."""
+    """An inactive tab's panel is hidden, so its margin row stays withheld until the
+    user selects that tab, then appears beside its passage."""
     page = open_page(browser, serve(TAB_PIN_PAGE, events=[_comment_on("behind")]))
     resized(page, 1440, 900)
     margins_laid_out(page)
@@ -1135,8 +1134,8 @@ def test_a_row_behind_an_inactive_tab_stays_withheld_until_chosen(browser, serve
 
 
 def test_a_write_inside_a_closed_tab_lays_out_no_margin_pass(browser, serve):
-    """A closed tab's panel skips what it holds and keeps its size, so the writes a
-    document there makes as it draws, once the page has presented, move no row: the
+    """A closed tab's panel draws nothing, so the writes a document there makes as it
+    draws, once the page has presented, move no row: the
     margin lays out nothing for them. Opening the tab is heard, and seats the row of a
     passage there by where those writes left it."""
     page = open_page(

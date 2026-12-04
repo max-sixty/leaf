@@ -809,15 +809,10 @@ def test_a_document_in_a_tab_set_keeps_its_strip_under_its_caption(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_find_reaches_the_text_of_a_document_in_a_tab_nobody_opened(
-    request, serve, engine
-):
-    """Every document's whole text stands in the page, a closed tab's too, so the
-    browser's Find reaches a word only an unopened tab's document holds, and finding
-    it opens that tab, whose rows then stand numbered beside their lines. Firefox's
-    `window.find` searches and opens folds as its
-    find bar does; Chromium's searches no fold, so there the word is asked of the
-    listing's text, which is what its find bar searches."""
+def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, engine):
+    """Every document's whole text stands in the page, a closed tab's too, where
+    Leaf's `/` search reads it, and opening that tab shows its rows numbered beside
+    their lines."""
     lines = [f"line {at}" for at in range(300)]
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
@@ -838,14 +833,7 @@ def test_find_reaches_the_text_of_a_document_in_a_tab_nobody_opened(
     assert closed.text_content().endswith("needle_2 = 2\n")
     tab = page.get_by_role("tab", name="Doc 2", exact=True)
     expect(tab).to_have_attribute("aria-selected", "false")
-    if engine == "firefox_browser":
-        assert page.evaluate("window.find('needle_2')")
-        assert page.evaluate(
-            "getSelection().anchorNode.parentElement.closest('lf-text-document').id"
-        ) == ("doc-2")
-        expect(tab).to_have_attribute("aria-selected", "true")
-    else:
-        tab.click()
+    tab.click()
     row = page.locator("#doc-2 .lf-text-document-run > *").first
     expect(row).to_be_visible()
     number = row.evaluate(NUMBER)

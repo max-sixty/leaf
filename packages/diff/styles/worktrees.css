@@ -64,7 +64,7 @@ lf-worktree-diffs > lf-worktree + lf-worktree {
   font: var(--lf-font-title);
 }
 
-/* The view draws in the page, so markup's reading face (styles/components/reading.css)
+/* The view draws in the page, so markup's reading face (styles/components/prose-face.css)
  * reaches its disclosure and summary, and each states here where it differs from that
  * face. The disclosure trims no margin, since the path stands above the
  * author's first block (`--lf-block-frame`, base.css). */

@@ -1161,9 +1161,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     )
     playground.get_by_role("button", name="Needs attention").click()
     expect(pressure).to_have_value("4")
-    expect(page.locator("#notification-simulator")).to_have_attribute(
-        "data-compact", "true"
-    )
+    expect(playground).to_have_attribute("data-playground-compact", "true")
     compact_strip_padding = page.locator(
         ".notification-demo-card-status-strip"
     ).first.evaluate("card => getComputedStyle(card).paddingTop")
@@ -2045,7 +2043,7 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     dwelt(page, "LINGER")
     expect(open_card).to_have_count(0)
 
-    # Pinning a later option then an earlier option leaves only the new anchor active.
+    # Pinning a later option then an earlier option moves the anchor to the new option.
     compact_trigger = playground.get_by_role("button", name="Details: Compact padding")
     close_trigger = playground.get_by_role(
         "button", name="Details: Reset on panel close"
@@ -2054,11 +2052,13 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
         "Compact padding"
     )
+    compact_card_y = open_card.bounding_box()["y"]
     close_trigger.click()
     expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
         "Reset on panel close"
     )
-    expect(playground.locator('[data-lf-detail-anchor="1"]')).to_have_count(1)
+    close_card_y = open_card.bounding_box()["y"]
+    assert close_card_y < compact_card_y
     close_trigger.click()
     expect(open_card).to_have_count(0)
 
@@ -2157,3 +2157,136 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     expect(
         page.locator("#detail-playground .lf-playground-detail-trigger")
     ).to_have_count(0)
+
+
+def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_details(
+    browser, serve
+):
+    """With `controls="toolbar"`, `<aside>` renders in reading order as a sticky
+    full-width top bar above a frameless stage with actions docked inline, page-local
+    `<form method="dialog">` controls inside `<aside>` stay out of submitted values and
+    survive Reset, inline radio fieldsets share the segmented toggle face with
+    `aria-pressed` buttons, and `[popover]` detail cards open below while leaving
+    candidate-body selection working."""
+    source = leaf_page(
+        "Toolbar playground",
+        """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
+  <h2>Which thin-layout design should tabs use?</h2>
+  <lf-playground id="tb-playground" controls="toolbar" submit-label="Build selected" data-width="available">
+    <aside>
+      <form method="dialog" id="tb-inspect">
+        <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
+        <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
+        <fieldset id="tb-case">
+          <legend>Case</legend>
+          <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
+          <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
+        </fieldset>
+      </form>
+      <fieldset id="tb-cutoff">
+        <legend>
+          Thin cutoff
+          <div popover><p>Width below which the side rail collapses.</p></div>
+        </legend>
+        <label id="tb-cutoff-42"><input type="radio" name="cutoff" value="42rem" /> 42rem</label>
+        <label id="tb-cutoff-45"><input type="radio" name="cutoff" value="45rem" checked /> 45rem</label>
+      </fieldset>
+    </aside>
+    <div id="tb-candidates" style="display:grid;gap:12px">
+      <article id="tb-cand-a" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
+        <label id="tb-pick-a"><input type="radio" name="design" value="a" checked /> Candidate A
+          <div popover><p>Top strip below cutoff.</p></div>
+        </label>
+        <p id="tb-cand-a-body">Candidate A preview body</p>
+      </article>
+      <article id="tb-cand-b" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
+        <label id="tb-pick-b"><input type="radio" name="design" value="b" /> Candidate B</label>
+        <p id="tb-cand-b-body">Candidate B preview body</p>
+      </article>
+    </div>
+    <lf-playground-output>Build <output for="design"></output> at <output for="cutoff"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>""",
+    )
+    page = open_page(clocked(browser), serve(source))
+    resized(page, 1280, 720)
+    playground = page.locator("#tb-playground")
+    rail = playground.locator(".lf-playground-rail")
+    stage = playground.locator(".lf-playground-stage")
+    submit = playground.get_by_role("button", name="Build selected")
+
+    # Toolbar precedes stage in both DOM reading order and layout, actions dock inside it,
+    # and the stage is frameless.
+    assert page.evaluate(
+        """() => {
+          const r = document.querySelector('#tb-playground .lf-playground-rail');
+          const p = document.querySelector('#tb-playground .lf-playground-preview-region');
+          return Boolean(r.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"""
+    )
+    rail_box = rail.bounding_box()
+    stage_box = stage.bounding_box()
+    submit_box = submit.bounding_box()
+    assert rail_box["width"] == pytest.approx(stage_box["width"], abs=2)
+    assert rail_box["y"] + rail_box["height"] <= stage_box["y"] + 1
+    assert submit_box["y"] >= rail_box["y"] - 1
+    assert (
+        submit_box["y"] + submit_box["height"] <= rail_box["y"] + rail_box["height"] + 1
+    )
+    assert stage.evaluate("node => getComputedStyle(node).borderTopWidth") == "0px"
+
+    # Inline radio pill and toggle button share the segmented face in both states.
+    pill_on, btn_on, pill_off, btn_off = page.evaluate(
+        """() => ['#tb-cutoff-45', '#tb-width-narrow', '#tb-cutoff-42', '#tb-width-wide'].map(sel => {
+          const s = getComputedStyle(document.querySelector(sel));
+          return [s.backgroundColor, s.borderTopColor, s.color];
+        })"""
+    )
+    assert pill_on == btn_on
+    assert pill_off == btn_off
+    assert pill_on != pill_off
+
+    # Detail popovers mount in both toolbar and stage, opening below the toolbar trigger,
+    # while clicking Candidate A's body still selects it despite its detail popover.
+    expect(playground.locator(".lf-playground-detail-trigger")).to_have_count(2)
+    page.locator("#tb-cand-b-body").click()
+    expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
+    page.locator("#tb-cand-a-body").click()
+    expect(page.locator('#tb-pick-a input[type="radio"]')).to_be_checked()
+
+    cutoff_trigger = playground.get_by_role("button", name="Details: Thin cutoff")
+    cutoff_trigger.click()
+    open_card = playground.locator(".lf-playground-detail:popover-open")
+    expect(open_card).to_have_count(1)
+    card_box = open_card.bounding_box()
+    trigger_box = cutoff_trigger.bounding_box()
+    assert card_box["y"] >= trigger_box["y"] + trigger_box["height"] - 1
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+
+    # Scrolling down keeps the toolbar and Submit pinned at the top of the viewport.
+    page.evaluate("() => window.scrollTo(0, 700)")
+    wait_for(
+        lambda: page.evaluate("() => window.scrollY"),
+        lambda y: y >= 650,
+        failure="page never scrolled past the first candidate",
+    )
+    stuck_box = rail.bounding_box()
+    assert 0 <= stuck_box["y"] <= 20
+    expect(submit).to_be_in_viewport()
+
+    # Reset restores submitted fields while leaving `<form method="dialog">` controls alone.
+    page.locator("#tb-case-short").click()
+    page.locator("#tb-cutoff-42").click()
+    playground.locator(".lf-playground-reset").click()
+    expect(page.locator('#tb-cutoff-45 input[type="radio"]')).to_be_checked()
+    expect(page.locator('input[name="local-case"][value="short"]')).to_be_checked()
+
+    # `<form method="dialog">` controls are excluded from submitted values.
+    page.locator("#tb-cutoff-42").click()
+    with sending(page, "the toolbar configuration"):
+        submit.click()
+    assert events_model.read_events(serve.page_dir)[-1]["detail"]["values"] == {
+        "cutoff": "42rem",
+        "design": "a",
+    }

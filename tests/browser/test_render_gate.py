@@ -2333,7 +2333,7 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
 .component-line { margin: 0; }
 .component-cell { padding: 3px; }
 }</style>
-<section class="density-working">
+<section>
   <p>First paragraph.</p>
   <h2 id="prose-heading">Ordinary heading</h2>
   <p id="prose-paragraph">Ordinary paragraph.</p>
@@ -2387,7 +2387,7 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
             )
         ),
     )
-    with subtests.test("density"):
+    with subtests.test("prose vs component layer"):
         reading = page.evaluate(
             """() => {
               const margin = node => {
@@ -2403,8 +2403,8 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
               };
             }"""
         )
-        assert reading["heading"] == [18, 6], reading
-        assert reading["paragraph"] == [6, 6], reading
+        assert reading["heading"] == [48, 12], reading
+        assert reading["paragraph"] == [13, 13], reading
         assert all(margin == [0, 0] for margin in reading["components"]), reading
         assert reading["cells"] == ["3px", "3px"], reading
     with subtests.test("column blocks"):
@@ -2426,12 +2426,6 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
                 }];
               }))"""
         )
-        tokens = page.evaluate(
-            """() => ['--lf-h2-start', '--lf-h3-start', '--lf-callout-margin-block'].map(name =>
-              parseFloat(getComputedStyle(document.querySelector('main'))
-                .getPropertyValue(name)))"""
-        )
-        h2_start, h3_start, callout_margin = tokens
         for led in (
             "h2-led",
             "h3-led",
@@ -2441,12 +2435,10 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
             "flow-led",
         ):
             assert items[led]["band"] == pytest.approx(0, abs=0.5), (led, items)
-        assert items["h2-led"]["gap"] == pytest.approx(h2_start, abs=0.5), items
-        assert items["h3-led"]["gap"] == pytest.approx(h3_start, abs=0.5), items
-        assert items["eyebrow-led"]["gap"] == pytest.approx(h2_start, abs=0.5), items
-        assert items["framed"]["margin"] == pytest.approx(callout_margin, abs=0.5), (
-            items
-        )
+        assert items["h2-led"]["gap"] == pytest.approx(48, abs=0.5), items
+        assert items["h3-led"]["gap"] == pytest.approx(32, abs=0.5), items
+        assert items["eyebrow-led"]["gap"] == pytest.approx(48, abs=0.5), items
+        assert items["framed"]["margin"] == pytest.approx(18, abs=0.5), items
     with subtests.test("frame edges"):
         margins = page.evaluate(
             """() => Object.fromEntries(
@@ -3551,7 +3543,7 @@ def test_a_table_held_open_by_a_cell_s_kept_spaces_is_reported_squeezed(
     `white-space: pre` cell ends in spaces holds the column open, and the prose beside
     it wraps, which is a squeezed table. A command written as inline <code> breaks
     inside its cell, so its table neither scrolls nor draws a finding. A code block
-    wraps its lines (reading.css, `pre`), so the reading names no code block, even one
+    wraps its lines (code-face.css, `pre`), so the reading names no code block, even one
     four tracks narrow at a phone's width."""
     tracks = "".join(
         f'<pre id="four-{n}"><code>const {n} = await fetchAll();</code></pre>'

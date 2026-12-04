@@ -1704,9 +1704,9 @@ def thread_reply(
     if (later or on_hold is not None or gates) and options["todo"] is None:
         raise click.UsageError("--later, --on-hold and --gates require --todo")
     if later:
-        options["lane"] = "later"
+        options["todo_state"] = "later"
     elif on_hold is not None:
-        options["lane"] = "on_hold"
+        options["todo_state"] = "on_hold"
         options["waiting_on"] = on_hold
     if gates:
         options["gates"] = gates
@@ -1872,13 +1872,13 @@ def task_create(
 
     if later and on_hold is not None:
         raise click.UsageError("--later and --on-hold cannot be used together")
-    lane = "later" if later else ("on_hold" if on_hold is not None else None)
+    state = "later" if later else ("on_hold" if on_hold is not None else None)
     return cmd_create(
         page_dir,
         subject,
         title,
         on_hold,
-        lane=lane,
+        state=state,
         gates=gates or None,
     )
 
@@ -1925,7 +1925,7 @@ def task_status(
     later                     defer an open to-do to later (no idle wake); clears
                               any start and any on-hold wait
     on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
-                              clears any start and keeps it in `held` on deliveries
+                              clears any start and keeps it in `on_hold` on deliveries
     done|failed|dropped       end an open to-do (optional --text "<detail>")
 
     A question you asked in a thread is the user's to answer, not a to-do: once they

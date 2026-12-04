@@ -67,7 +67,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
         claimed, "an old task", ts="2020-01-01T00:00:00+00:00", session="s1"
     )
     stalled = activity_reading(claimed)
-    assert (stalled["presence"], stalled["state"]) == ("here", "blocked")
+    assert (stalled["presence"], stalled["state"]) == ("here", "stalled")
     ended = CliRunner().invoke(
         cli_model.cli, ["task", "status", str(claimed), old_start["item"], "done"]
     )

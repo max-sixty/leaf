@@ -239,7 +239,7 @@ const titlePending = (
   thread.title == null &&
   thread.attention?.next_actor === "agent" &&
   thread.attention.source.kind === "update" &&
-  thread.attention.state !== "blocked" &&
+  thread.attention.state !== "stalled" &&
   get(pageClaimedAtom);
 
 // A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
@@ -780,7 +780,7 @@ export function messageReading(
       : null,
     editable: editable(message),
     failure: message.failure ?? null,
-    pending: Boolean(workflow?.local) && workflow?.state !== "blocked",
+    pending: Boolean(workflow?.local) && workflow?.reason !== "handed_back",
     // What a rewrite of the message is written over (`base` on an edit): its current
     // content version.
     base: message.content_version,

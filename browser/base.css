@@ -139,7 +139,7 @@
  * value for each: `1` draws a frame, and `trim` only trims. The trim reads both.
  * `--lf-block-frame` inherits, so the reset inside holds the claim to the box's own
  * children; a nested frame outranks the reset, which is `*` in the lowest layer of its
- * tier (reading.css).
+ * tier (code-face.css, prose-face.css).
  *
  * Which child is at the edge is a question about the page's own blocks, and `:first-child`
  * is the DOM's answer to it. The two are the same only where no module has written
@@ -448,7 +448,7 @@ body {
  * lf-reset precede, so these declarations outrank every later layer, the page's and
  * Leaf's tiers above them, and every unlayered stylesheet declaration without reserving
  * a named layer custom CSS could append to. What ranks higher is what comes earlier: the
- * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, reading.css) and Web Awesome's
+ * page's `reset`, lf-reset, markup's reading face (lf-theme.lf-reading-face, code-face.css and prose-face.css) and Web Awesome's
  * tokens (lf-theme.lf-vendor), which state nothing important; and inline importance.
  *
  * The same rank makes `hidden` hide whatever display another rule states for the
@@ -692,51 +692,6 @@ main {
     --lf-page-pad-start: 28px;
     --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));
   }
-}
-/* Working density: the same faces, set for operating a surface rather than reading
- * down it, on whatever block takes the class. A workspace's `main` is the usual one,
- * and a dense pane or table on a column page is another, since how much a block holds
- * per line is a style and not where the block stands. The ladder and the spacing scale
- * are restated for the block's subtree, so every rule that reads them, a Layout's gutter
- * and a widget's padding included, sets at working size; shadow trees too, since custom
- * properties cross into them. The tokens derived from the ladder are declared for this
- * scope as for the root (above), since each resolves where it is declared. The flow's
- * larger gaps are tokens restated here; its small margins are numbers, which markup's
- * reading face restates under `--lf-density: working` (reading.css). A column or sidebar page whose `main` takes the class, such as a
- * dashboard the reader glances at, starts at a phone's head room rather than a
- * document's 72px, as its title is set at working size too.
- *
- * `--lf-density` names the setting for what a size alone cannot carry: a widget whose
- * form changes, such as an option card becoming a row, reads it with a style query, as
- * it reads any other token, and never asks what holds it. */
-.density-working {
-  --lf-density: working;
-  --lf-page-pad-start: 28px;
-  --lf-t-1: 1.375rem;
-  --lf-t-2: 1.125rem;
-  --lf-t-3: 0.96875rem;
-  --lf-t-4: 0.875rem;
-  --lf-t-5: 0.78125rem;
-  --lf-t-6: 0.65625rem;
-  --lf-t-working-label: 0.75rem;
-  --lf-sp-1: 3px;
-  --lf-sp-2: 6px;
-  --lf-sp-3: 10px;
-  --lf-sp-4: 14px;
-  --lf-sp-5: 18px;
-  --lf-code-size: 0.8125rem;
-  --lf-code-line: 1.125rem;
-  --lf-pane-bar-pad-block: 6px;
-  --lf-pane-bar-pad: var(--lf-pane-bar-pad-block) 12px;
-  --lf-pane-inset: 12px;
-  --lf-h2-start: 18px;
-  --lf-h3-start: 12px;
-  --lf-figure-margin-block: 10px;
-  --lf-callout-margin-block: 10px;
-  --lf-hr-margin-block: 14px;
-  --lf-details-margin-block: 10px;
-  font-size: var(--lf-t-4);
-  line-height: 1.45;
 }
 /* Media fits its container on every page, with a Layout or without, and in a thread: an
  * image wider than its container would otherwise run out of it, over whatever stands

@@ -24,5 +24,5 @@ def test_terminal_failure_workflow_names_exact_reply_source(page_dir):
     )
 
     [workflow] = page_state(page_dir)["workflows"]
-    assert (workflow["state"], workflow["reason"]) == ("blocked", "failed")
+    assert (workflow["state"], workflow["reason"]) == ("waiting", "handed_back")
     assert workflow["response"] == {"id": failure["id"], "attempt": "response-attempt"}

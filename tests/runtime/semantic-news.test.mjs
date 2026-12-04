@@ -69,9 +69,8 @@ const reading = ({
   onMe,
 });
 const kinds = (result) => result.news.map((item) => item.kind);
-// An update's workflow blocked on its response for `reason`: the harness gave up on
-// it, or it went quiet.
-const responseFailure = (source, reason = "failed") =>
+// An update's workflow that the harness gave up on, or that went quiet.
+const responseFailure = (source, reason = "handed_back") =>
   servedWorkflow({
     id: "input",
     input: "input",
@@ -80,7 +79,7 @@ const responseFailure = (source, reason = "failed") =>
     coordinate: ["thread", "t"],
     seq: 3,
     obligation: "update:input",
-    state: "blocked",
+    state: reason === "handed_back" ? "waiting" : "stalled",
     reason,
     seen: true,
     response: source,

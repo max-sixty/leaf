@@ -308,8 +308,7 @@
    outline is, so a drawing's own stroke rules leave the mark standing while it shows;
    its words keep their own.
    `svg` stands as an ancestor of its own, by which Chromium passes over these rules
-   outside a drawing (browser/AGENTS.md, "A rule costs only the elements it could
-   style"). */
+   outside a drawing (`leaf-css/selector-subject-key`). */
 :where(svg)
   :where(:not(foreignObject *)):where(
     [data-lf-aimed],
@@ -430,7 +429,7 @@
   scroll-margin-block: var(--lf-focus-ring-landing);
 }
 /* A frame's claim holds for its own children: the reset stands in the reading face's
- * layer (reading.css), the lowest of the tier, so every frame's declaration outranks
+ * layer (code-face.css, prose-face.css), the lowest of the tier, so every frame's declaration outranks
  * it, the face's own on a quotation, a disclosure and a cell among them. The trims
  * that read the claim are rendered.css's. */
 @layer lf-reading-face {

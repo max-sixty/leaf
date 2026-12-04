@@ -532,7 +532,7 @@ function passageBlock(words      , target         ) {
 // the block's own above its top-right corner. `at` is the box holding a passage's words,
 // or the target of a row about the block itself: preformatted where it keeps its spaces
 // and either doesn't wrap its lines or stands in a <pre>, whose lines the reading face
-// wraps only where they run past the block (reading.css, `pre`). Other text that keeps
+// wraps only where they run past the block (code-face.css, `pre`). Other text that keeps
 // its spaces and wraps, as a quoted message might, reaches that edge on every line.
 // The answer is the nearest block from `at` out, cut by every box around it, its own
 // clip included; null for text that isn't preformatted, which takes prose seats.

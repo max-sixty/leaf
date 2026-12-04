@@ -995,7 +995,7 @@ def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
             "responds": root["id"],
             "revision": 1,
             "text": "I'll check the visit windows.",
-            "todo": "Check the visit windows",
+            "todo": {"title": "Check the visit windows"},
         },
     )
     told(page)

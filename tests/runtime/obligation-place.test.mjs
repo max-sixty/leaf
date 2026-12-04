@@ -485,8 +485,8 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
     answer: null,
     end: null,
     next_actor: "user",
-    state: "blocked",
-    reason: "failed",
+    state: "waiting",
+    reason: "handed_back",
     outcome: null,
   });
   const thread = (id, anchor, attention, resolved = null) =>

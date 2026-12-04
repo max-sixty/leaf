@@ -2953,7 +2953,7 @@ def test_unchanged_presence_observation_is_shared_and_file_changes_refresh_it(
     assert reading() == first
     assert calls == 1
 
-    declare(page_dir, "waiting")
+    declare(page_dir, "open")
     refreshed = reading()
     assert refreshed == first
     assert calls == 2
@@ -3000,7 +3000,7 @@ def test_neighbors_read_only_compact_canonical_output(page_dir, monkeypatch):
     assert row["activity"]["counts"]["unseen"] == 1
     assert row["session_cwd"] == "/work/neighbor"
     assert reads == [neighbor / "service.json"]
-    declare(neighbor, "idle")
+    declare(neighbor, "closed")
     assert presence_model.other_leaves(page_dir) == [row]
     # A row of another shape in place of the producer's reads as none, and stays
     # as its Leaf left it.
@@ -3045,7 +3045,7 @@ def test_a_pages_own_row_publications_do_not_rescan_its_neighbors(
     monkeypatch.setattr(presence_model, "other_leaves", observe)
     presence_model.neighbor_reading(page_dir)
     for n in range(20):
-        declare(page_dir, "waiting")
+        declare(page_dir, "open")
         own.refresh()
         row = rows_model.ROW.file(own.path)
         record = files_model.read_json(row)
@@ -3135,7 +3135,7 @@ def test_a_row_ages_at_the_canonical_deadline_and_recovers_after_cache_loss(
             aged["activity"]["presence"],
             aged["activity"]["state"],
             aged["activity"]["reason"],
-        ) == ("here", "blocked", "quiet")
+        ) == ("here", "stalled", "quiet")
         assert aged["activity"]["next_transition_at"] is None
         row.unlink()
         publisher.refresh()
@@ -4921,7 +4921,7 @@ def test_a_claimed_page_without_a_declaration_serves_its_state(page_dir, server)
     status, raw = fetch(f"{server}/api/state")
 
     assert status == 200, raw
-    assert json.loads(raw)["status"] == {"state": "waiting"}
+    assert json.loads(raw)["status"] == {"state": "open"}
 
 
 def test_other_pages_ship_on_a_network_facing_bind_too(page_dir):

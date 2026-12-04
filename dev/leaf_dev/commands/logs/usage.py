@@ -2,8 +2,8 @@
 
     leaf-dev logs usage [--since ISO] [--json]
 
-Regular maintenance asks who would notice a mechanism gone (root `AGENTS.md`,
-"Regular maintenance"; `/developing-leaf`, "Measure a removal"). This answers from the
+Regular maintenance asks who would notice a mechanism gone
+(`.claude/skills/developing-leaf/references/removals.md`). This answers from the
 record rather than from the tree: a
 widget an example shows and no page ever held, a key nobody pressed in a month, a
 `leaf` command no agent ran. It reads every page directory under the state home's

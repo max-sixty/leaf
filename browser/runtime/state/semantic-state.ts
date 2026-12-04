@@ -345,6 +345,9 @@ export const presentDocument = () => {
 // failure of the pass so an accepted reading that could not be shown stays unrecorded.
 export const whenDocumentPresented = () => pipeline.passed();
 
+// What `whenDocumentPresented` waits for, and the work registered apart from the
+// presenters too, such as a widget's asynchronous preparation or a gesture that holds
+// part of the page until it ends, as a drag does.
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();
 export const whenWidgetsPresented = (widgets: readonly string[]) =>

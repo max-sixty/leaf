@@ -45,7 +45,7 @@ def _apply_thread_attention(
     inline reaction chips (`events.is_reaction_chip`) — with no owed thread-widget
     action sharing the batch — stays quiet while queued so a nod on a reply shows no
     "Queued" chrome and never hides an open to-do on the same thread; once running or
-    blocked it speaks as usual. `records` are the obligation records of the view these
+    stalled it speaks as usual. `records` are the obligation records of the view these
     threads are served in, so a pinned revision's threads take the attention its own
     vocabulary reads; the updates' and to-dos' among them stand as `activity` read
     them."""
@@ -74,6 +74,7 @@ def _apply_thread_attention(
                 quiet_reaction_only
                 and record["source"]["kind"] == "update"
                 and record["state"] == "waiting"
+                and record["reason"] is None
                 and record["id"] not in widget_updates
             )
         ]

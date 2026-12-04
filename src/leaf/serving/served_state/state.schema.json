@@ -127,11 +127,11 @@
           "type": "object",
           "properties": {
             "state": {
-              "description": "`waiting` on the user or `idle`, done with the page; `waiting` before the agent declares anything.",
-              "type": "string"
+              "description": "`open` on the page or `closed`, done with the page; `open` before the agent declares anything.",
+              "enum": ["open", "closed"]
             },
             "ts": {
-              "description": "When the agent declared it, or when a start reopened an idle page; absent before the first declaration.",
+              "description": "When the agent declared it, or when a start reopened a closed page; absent before the first declaration.",
               "type": "string"
             }
           },
@@ -381,12 +381,20 @@
       ]
     },
     "WorkState": {
-      "description": "Where a piece of work stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `blocked` while it is owed and nothing moves it, or `done`. The log alone says `waiting` or `done`; `activity.py` is the one producer of the other two.",
-      "enum": ["waiting", "running", "blocked", "done"]
+      "description": "Where the page's work stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, or `done`.",
+      "enum": ["waiting", "running", "stalled", "done"]
+    },
+    "WorkflowState": {
+      "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
+      "enum": ["waiting", "running", "stalled"]
+    },
+    "RecordState": {
+      "description": "Where an obligation or plan step stands (`standing.py`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `done`. The log alone says `waiting`, `later`, `on_hold`, or `done`; `activity.py` is the one producer of `running` and `stalled`.",
+      "enum": ["waiting", "running", "stalled", "later", "on_hold", "done"]
     },
     "WorkReason": {
-      "description": "What a state leaves out (`standing.py`). Under `blocked`: `terminal`, the agent's turn waits on the user in its own window; `stopped`, the turn that had it was seen to end before answering; `quiet`, nothing has renewed it within the working grace; `undelivered`, no turn has taken it in past the pickup grace; `failed`, the harness gave up and handed it back.",
-      "enum": ["terminal", "stopped", "quiet", "undelivered", "failed", null]
+      "description": "What a state leaves out (`standing.py`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that had it was seen to end before answering; `quiet`, nothing has renewed it within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+      "enum": ["terminal", "stopped", "quiet", "undelivered", "handed_back", null]
     },
     "Outcome": {
       "description": "How a `done` piece of work ended, or null while it is open.",
@@ -401,7 +409,7 @@
           "enum": ["here", "away", "gone", "closed"]
         },
         "state": {
-          "description": "`running` while the agent's turn is at work, `blocked` when what it had in hand stopped or went quiet or its turn waits on the user in its own window, `waiting` while it owes something nobody is on, `done` when it owes nothing.",
+          "description": "`running` while the agent's turn is at work (including waiting on the user in its own window, `terminal`), `stalled` when what it had in hand stopped, went quiet, or went undelivered, `waiting` while it owes something nobody is on, `done` when it owes nothing.",
           "$ref": "#/$defs/WorkState"
         },
         "reason": { "$ref": "#/$defs/WorkReason" },
@@ -434,10 +442,10 @@
           "properties": {
             "running": { "type": "integer" },
             "waiting": { "type": "integer" },
-            "blocked": { "type": "integer" },
+            "stalled": { "type": "integer" },
             "unseen": { "type": "integer" }
           },
-          "required": ["running", "waiting", "blocked", "unseen"],
+          "required": ["running", "waiting", "stalled", "unseen"],
           "additionalProperties": false
         },
         "ts": { "type": ["string", "null"] },
@@ -506,7 +514,7 @@
           "description": "The id of the obligation record this update serves (`workflows.handed_over`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
           "type": ["string", "null"]
         },
-        "state": { "$ref": "#/$defs/WorkState" },
+        "state": { "$ref": "#/$defs/WorkflowState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
         "seen": {
           "description": "Whether a turn of the agent's has taken it in: a harness opened it into one, or the agent started or began answering it.",
@@ -636,7 +644,7 @@
       "properties": {
         "title": { "type": ["string", "null"] },
         "next_actor": { "enum": ["user", "agent", null] },
-        "state": { "$ref": "#/$defs/WorkState" },
+        "state": { "$ref": "#/$defs/RecordState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "item": {
@@ -653,17 +661,12 @@
             { "type": "null" }
           ]
         },
-        "running": {
+        "start": {
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
         },
-        "since": { "type": ["string", "null"] },
         "detail": { "type": ["string", "null"] },
-        "lane": {
-          "description": "On a to-do's step: the to-do's commitment lane (`active`, `later`, `on_hold`), or null on a closed to-do or heading.",
-          "enum": ["active", "later", "on_hold", null]
-        },
         "waiting_on": {
-          "description": "On a to-do's step: what the to-do waits on, as its record says (`todos`), or null.",
+          "description": "On a to-do's step, or a heading whose leading step is on hold: what the work waits on, as its record says (`todos`), or null.",
           "type": ["string", "null"]
         },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/PlanStep" } },
@@ -677,10 +680,8 @@
         "reason",
         "outcome",
         "item",
-        "running",
-        "since",
+        "start",
         "detail",
-        "lane",
         "waiting_on",
         "steps",
         "done",
@@ -1129,7 +1130,7 @@
           ]
         },
         "next_actor": { "enum": ["user", "agent", null] },
-        "state": { "$ref": "#/$defs/WorkState" },
+        "state": { "$ref": "#/$defs/RecordState" },
         "reason": { "$ref": "#/$defs/WorkReason" },
         "outcome": { "$ref": "#/$defs/Outcome" },
         "answered": {
@@ -1144,12 +1145,8 @@
           "description": "On an update: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
           "type": ["string", "null"]
         },
-        "lane": {
-          "description": "On a to-do: its durable commitment lane (`active`, `later`, `on_hold`), or null once ended (`todos`).",
-          "enum": ["active", "later", "on_hold", null]
-        },
         "waiting_on": {
-          "description": "On a to-do: what its work waits on, in the agent's words, while in `on_hold` (`todos`), or null.",
+          "description": "On a to-do: what its work waits on, in the agent's words, while `on_hold` (`todos`), or null.",
           "type": ["string", "null"]
         },
         "gates": {
@@ -1162,7 +1159,7 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "line": {
+        "start": {
           "description": "On a to-do: the start in force on it, whose text is the line the agent last said of it, or null.",
           "anyOf": [{ "$ref": "#/$defs/Start" }, { "type": "null" }]
         },
@@ -1267,10 +1264,9 @@
             "answer": { "type": "null" }
           },
           "required": [
-            "lane",
             "waiting_on",
             "gates",
-            "line",
+            "start",
             "seq",
             "ts",
             "agent",

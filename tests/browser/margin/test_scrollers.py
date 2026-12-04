@@ -332,7 +332,7 @@ def test_marks_stand_on_a_scaled_slide_in_every_engine(request, serve, engine):
 def _listing(lines, layout="workspace"):
     """A page holding `lines` in a code block that scrolls inside its `pre`, as
     reveal.js's theme makes every long one, keeping its lines as an author who wants
-    them scrolled says (reading.css, `pre`)."""
+    them scrolled says (code-face.css, `pre`)."""
     return leaf_page(
         "a code block that scrolls",
         "<div><h1>Listing</h1><p>A paragraph above the block, long enough to fill the "

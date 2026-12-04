@@ -96,6 +96,17 @@ def test_a_preview_source_uses_its_checkout_layer_and_media(tmp_path):
     assert str(examples / "layer.json") in watched.paths
     assert str(ROOT / "uv.lock") in watched.paths
 
+    # A per-file `<stem>.layer.json` overrides packages without hiding the parent
+    # directory's shared `media/` from either loader or watcher discovery.
+    sidecar = source.with_suffix(".layer.json")
+    sidecar.write_text('["ui"]\n', encoding="utf-8")
+    assert preview.source_packages(source) == ["ui"]
+    assert preview.media_source(source) == media
+    watched_sidecar = preview.watch_paths(source, ROOT, [])
+    assert str(sidecar) in watched_sidecar.paths
+    assert str(media.resolve()) in watched_sidecar.paths
+    assert watched_sidecar.relevant(str((media / "fresh.png").resolve()))
+
 
 def test_an_arms_copy_of_a_source_composes_from_its_own_pin(tmp_path, monkeypatch):
     """A base arm's copy of a source (`arms.arm_source`) builds as this checkout's own
@@ -1024,3 +1035,14 @@ def test_preview_keeps_watching_after_unreadable_inputs(tmp_path, monkeypatch, c
     )
     with pytest.raises(StopIteration):
         preview.serve_preview(source, page, ROOT / "bin/leaf", ROOT, False)
+
+
+def test_per_example_layer_manifest_overrides_directory_manifest_without_hiding_media():
+    """A `<stem>.layer.json` sidecar selects that example's packages (such as `ui`)
+    while developer galleries still resolve shared catalog media from `examples/layer.json`."""
+    from leaf_dev.page_fixtures import media_source, source_packages
+
+    trace = ROOT / "examples" / "developer" / "playwright-trace-gallery.html"
+    packages = source_packages(trace)
+    assert "ui" in packages and "reading" not in packages
+    assert media_source(trace).parent.name == "examples"

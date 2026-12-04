@@ -1,0 +1,119 @@
+/* Shared links, inline code, and code-block face.
+ *
+ * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * packages, and composed directly by `layer.py` into `DRAWN_TEXT` (thread transcripts,
+ * rendered Markdown, and `lf-text-document` Markdown previews) in `lf-base`, `lf-shadow`,
+ * and `portable.css`. Each consumer wraps these rules in `@layer lf-reading-face` and
+ * its own `@scope` boundary; `ui` projects bare `pre` onto `pre:has(> code)` so plain
+ * ASCII `<pre>` blocks keep their columns outside `reading-prose`.
+ *
+ * Eligible `<pre>` blocks set the private, non-inheriting `--lf-code-block: 1` marker
+ * (`tokens.css`), which both Shiki tokenization (`readings/syntax.ts`) and wrapped-line
+ * boxing (`readings/code-lines.ts`) read as their single CSS-to-runtime contract. */
+
+/* An identifier breaks where it must. A test name or a path is one word to the line
+ * breaker, and a word a box cannot hold is either drawn past the box or holds the
+ * box to its own width — in a table cell the latter: a column of long test names
+ * beside a column of prose holds its column at most of the measure, the prose is
+ * squeezed to a few words a line, and the table runs tall and scrolls sideways for
+ * the rest. `anywhere` rather than `break-word` because only `anywhere` counts the
+ * break when a box's minimum is measured. */
+code,
+samp,
+kbd:where(:not(.lf-key-badge)) {
+  overflow-wrap: anywhere;
+}
+
+/* A code block wraps its long lines, on screen as on paper, as lf-code's lines do
+ * (code.css). A line that fits keeps its columns. Each row a line wraps onto starts two
+ * columns past the line's own indent, behind a muted ↪ (`readings/code-lines.ts`,
+ * `marks.css` `[data-lf-pre-line]`); a block left as authored or read without the
+ * runtime hangs wrapped rows two columns from the block's edge (`text-indent`).
+ * Sideways only, `hidden` down: `visible` there computes to `auto` beside `auto`,
+ * which makes the block a vertical scroller and changes sticky-header clearance. */
+pre {
+  --lf-code-block: 1;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-indent: 2ch hanging each-line;
+  overflow: auto hidden;
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
+  background: var(--lf-pre-bg);
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
+  padding: var(--lf-code-line) var(--lf-pre-inset)
+    calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
+  font-size: var(--lf-code-size);
+  line-height: var(--lf-code-line);
+  font-family: var(--lf-mono);
+  color: var(--lf-code-ink);
+  font-variant-ligatures: none;
+}
+
+/* A code block keeps room under its content for an overlay scrollbar's track. */
+@media screen {
+  pre::after {
+    content: "";
+    float: inline-start;
+    inline-size: 100%;
+    block-size: var(--lf-text-scroll-clearance);
+    grid-column: 1 / -1;
+  }
+}
+
+pre > :is(code, samp, kbd) {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 100%;
+}
+
+pre mark {
+  background: var(--lf-hi-tint);
+  color: inherit;
+}
+
+a {
+  color: var(--lf-accent);
+  text-underline-offset: var(--lf-link-underline-offset);
+  text-decoration-color: var(--lf-link-underline);
+}
+
+@media (hover: hover) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Inline code keeps the line's flow and can fragment with its words. Slice the
+   decoration across lines so side padding belongs only to the span's start and end. */
+code,
+samp,
+kbd {
+  background: var(--lf-chip);
+  border-radius: var(--lf-r-s);
+  padding: var(--lf-code-inline-pad);
+  font-size: var(--lf-code-inline-size);
+  font-family: var(--lf-mono);
+  box-decoration-break: slice;
+}
+
+/* A key wears the hairline and ground the runtime's own keys do (`.lf-key-badge`,
+   surfaces.css, whose rule outranks these), so a shortcut the page names looks like
+   the one Leaf shows. */
+kbd {
+  border: 1px solid var(--lf-border);
+  background: var(--lf-chip);
+}
+
+/* A page of parts' header shares the sidebar's width and height with its list of parts.
+   Placed in the theme tier (`lf-theme.lf-reading-face`) so unthemed pages and `@layer base`
+   author rules stay untouched while both `ui` and `reading` keep sidebar titles compact. */
+@container style(--lf-parts-title: 1) {
+  :where(h1) {
+    font-size: var(--lf-t-3);
+    line-height: 1.25;
+    letter-spacing: normal;
+    margin: 0 0 12px;
+  }
+}

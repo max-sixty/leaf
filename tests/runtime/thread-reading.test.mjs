@@ -393,7 +393,7 @@ test("attention names the outstanding question rather than the latest message", 
     workflow: id,
     ...changes,
   });
-  const handedBack = { next_actor: "user", state: "blocked", reason: "failed" };
+  const handedBack = { next_actor: "user", state: "waiting", reason: "handed_back" };
   const said = (record, workflows = []) =>
     threadAttention({ ...thread, attention: record, workflows }, "Claude").word.text;
   for (const [id, subject, word] of [
@@ -406,8 +406,8 @@ test("attention names the outstanding question rather than the latest message", 
           id,
           subject,
           thread: "question",
-          state: "blocked",
-          reason: "failed",
+          state: "waiting",
+          reason: "handed_back",
           seen: true,
         }),
       ]),
@@ -416,7 +416,7 @@ test("attention names the outstanding question rather than the latest message", 
   // Owed by the agent with no workflow in the thread to say how it stands.
   const inThread = { kind: "thread", id: "question" };
   assert.equal(
-    said(owed("gone", inThread, { state: "blocked", reason: "quiet" })),
+    said(owed("gone", inThread, { state: "stalled", reason: "quiet" })),
     "Uncertain",
   );
   assert.equal(said(owed("gone", inThread, { state: "waiting" })), "Waiting");

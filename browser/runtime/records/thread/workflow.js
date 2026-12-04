@@ -2,7 +2,7 @@
 
    Python says where every obligation record and every update's delivery (its
    workflow) stands, in one vocabulary (`standing.py`): whose move it is (`next_actor`),
-   `state` (waiting, running, blocked, done), the `reason` a state leaves out, and on an
+   `state` (waiting, running, stalled, later, on_hold, done), the `reason` a state leaves out, and on an
    update whether a turn has taken it in (`seen`). It names the record that speaks for
    each thread (`attention`), the workflow each update's record stands by (`workflow`),
    which thread each workflow stands in (`thread`) and the workflows strongest first
@@ -19,6 +19,7 @@
    (`semantic-state.agentName`), from its application-facing caller, so this model
    stays free of application state. */
 import { agentSays, leafSays } from "../../base/voice.js";
+
 
 
 
@@ -57,7 +58,7 @@ const REASON_WORDS                                                  = Object.fre
   quiet: "Gone quiet",
   undelivered: "Still queued",
   terminal: "Waiting in the terminal",
-  failed: "Failed",
+  handed_back: "Failed",
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
@@ -65,49 +66,39 @@ export const NOT_ANSWERED = leafSays("Not answered");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
-// A workflow's word, or null where it says none: an answer says nothing unless
-// `answered` asks for its word, as a title does. An update still waiting past the
-// pickup grace (`activity.PICKUP_GRACE`) says so, and one a harness gave up on says it
-// wasn't answered, where a send this tab had refused only failed.
-export const workflowWord = (
-  workflow                             ,
-  agent        ,
-  { answered = false } = {},
-) => {
+// A workflow's word, or null where it says none. An update still waiting past the
+// pickup grace (`activity.PICKUP_GRACE`) says so, a turn waiting on the user in its
+// own window says so, and one a harness gave up on says it wasn't answered, where a
+// send this tab had refused only failed.
+export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   const { state, reason } = workflow;
-  if (state === "blocked")
+  if (state === "stalled")
     return reason === "undelivered"
       ? leafSays(`${REASON_WORDS.undelivered} for ${agent}`)
-      : reason === "failed" && !workflow.local
-        ? NOT_ANSWERED
-        : leafSays(REASON_WORDS[reason ?? "failed"]);
-  if (state === "done") return answered ? agentSays("Answered") : null;
-  if (state === "running") return agentSays("On it");
+      : leafSays(REASON_WORDS[reason ?? "quiet"]);
+  if (state === "running")
+    return reason === "terminal" ? leafSays(REASON_WORDS.terminal) : agentSays("On it");
+  if (reason === "handed_back")
+    return workflow.local ? leafSays(REASON_WORDS.handed_back) : NOT_ANSWERED;
   return workflow.seen
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
 };
 
 export const workflowTitle = (workflow                             , agent        ) =>
-  [workflowWord(workflow, agent, { answered: true })?.text, workflow?.detail]
-    .filter(Boolean)
-    .join(" · ");
+  [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
 
-// Whether the agent has a record or a workflow in hand: at work on it, or held from it
-// only by a dialog in its own window, which the user's answer there frees.
-export const inHand = ({
-  state,
-  reason,
-}
-
-
- ) => state === "running" || reason === "terminal";
+// Whether the agent has a record or a workflow in hand: at work on it (including while
+// held by a dialog in its own window, which the user's answer there frees).
+export const inHand = ({ state }                                       ) =>
+  state === "running";
 
 // The face a control paints for the agent's progress on a workflow: taken in by a
-// turn, or at work. Its word stays the workflow's own (`workflowWord`).
+// turn, or at work. A workflow with a reason (terminal wait, handed back) paints no
+// progress face so its own word leads. Its word stays the workflow's own (`workflowWord`).
 export const progressFace = (workflow                             ) =>
-  !workflow
+  !workflow || workflow.reason !== null
     ? null
     : workflow.state === "running"
       ? "working"
@@ -133,8 +124,7 @@ export const isPageWidgetWorkflow = (workflow          , revision               
 
 // Whether a workflow's update is back with the user to send again: a served one the
 // harness gave up on, or this tab's refused send.
-const handedBack = (workflow          ) =>
-  workflow.state === "blocked" && workflow.reason === "failed";
+const handedBack = (workflow          ) => workflow.reason === "handed_back";
 
 // A send this tab has not delivered is the only `local` workflow. It ranks below
 // every served workflow with the same next actor, and an update that is the user's to
@@ -155,24 +145,28 @@ export function strongestWorkflow(workflows                     ) {
 // to-do: On it while a start runs on it, else what it means for the user's request,
 // which the user chose over "To-do open": Waiting on what the agent named its work
 // waiting on (`waiting_on`), Later when deferred, or Still to do. One whose start
-// stopped or went quiet says so in Leaf's voice, as an update's does.
+// stopped, went quiet, or waits on a terminal dialog says so in Leaf's voice, as an
+// update's does.
 export const todoWord = (todo
 
 
 
-
  ) =>
-  todo.state === "blocked"
-    ? leafSays(REASON_WORDS[todo.reason ?? "quiet"])
-    : agentSays(
-        todo.state === "running"
-          ? "On it"
-          : todo.waiting_on
-            ? `Waiting on ${todo.waiting_on}`
-            : todo.lane === "later"
-              ? "Later"
-              : "Still to do",
-      );
+  todo.reason !== null
+    ? todo.reason === "handed_back"
+      ? NOT_ANSWERED
+      : leafSays(REASON_WORDS[todo.reason])
+    : todo.state === "stalled"
+      ? leafSays(REASON_WORDS.quiet)
+      : agentSays(
+          todo.state === "running"
+            ? "On it"
+            : todo.state === "on_hold" && todo.waiting_on
+              ? `Waiting on ${todo.waiting_on}`
+              : todo.state === "later"
+                ? "Later"
+                : "Still to do",
+        );
 
 // Whose turn a thread is while it isn't resolved, where it stands and its `word`: the
 // reading of the record that speaks for it (`attention`). `workflow` is the one an
@@ -207,7 +201,7 @@ export function threadAttention(thread              , agent        ) {
       record.source.kind === "todo"
         ? todoWord(record)
         : (workflowWord(workflow, agent) ??
-          leafSays(record.state === "blocked" ? "Uncertain" : "Waiting")),
+          leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
     workflow,
   });
 }

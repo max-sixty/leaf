@@ -266,11 +266,10 @@ def event_entry(
             f"{kind}: “{clip(event.get('title') or event.get('text'), 70)}”",
         )
     if kind == "todo_status":
-        lane = event["lane"]
-        detail = f" ({event['waiting_on']})" if event.get("waiting_on") else ""
-        return entry(at, "agent", f"set {event['todo']}: {lane}{detail}")
-    if kind == "todo_end":
-        return entry(at, "agent", f"ended {event['todo']}: {event['outcome']}")
+        state = event["state"]
+        detail = event.get("waiting_on") or event.get("detail")
+        suffix = f" ({clip(detail, 60)})" if detail else ""
+        return entry(at, "agent", f"set {event['todo']}: {state}{suffix}")
     return entry(at, author or "page", kind, thread=thread)
 
 

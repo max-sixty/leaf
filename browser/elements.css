@@ -23,20 +23,13 @@
   height: 0;
 }
 
-/* Leaf's own surfaces wear markup's reading face (styles/components/reading.css) on
-   every page, whatever look the page takes: the chrome, and each control Leaf builds
-   into a page. */
-:where(.lf-chrome),
-:where(.lf-ui) {
-  --lf-reading-face: 1;
-}
 /* A list of facts on a surface Leaf draws for its interface, the chrome (`.lf-ui`, as
    About's counts) or a popover a control opens (`.lf-popover`, as a capture's details),
    keeps the facts idiom's layout (styles/components/idioms.css) at the surface's
    density: its labels take the interface's small font, as the surface's other labels
-   do, and the list the reading face's spacing. They don't share an ancestor class, so
+   do, and the list the prose face's spacing. They don't share an ancestor class, so
    the rule names both. It outranks the idiom's rules at any weight (idioms.css), and
-   weighs less than the frame's edge trims (reading.css), so they still take a first
+   weighs less than the frame's edge trims (rendered.css), so they still take a first
    or last list's margin. */
 :where(.lf-ui) dl.lf-facts,
 :where(.lf-popover) dl.lf-facts {
@@ -109,7 +102,7 @@ lf-new {
  * through the highlight registry (lf-suggestion.js #emphasize), so no node is
  * wrapped. Layout-free
  * properties only, which is all ::highlight() may carry. Each rule names its slot,
- * whose text is all these ranges paint (browser/AGENTS.md, "What a style rule costs"). */
+ * whose text is all these ranges paint (runtime/marks.css says why). */
 lf-old::highlight(lf-sug-del),
 lf-old *::highlight(lf-sug-del) {
   background-color: color-mix(in srgb, var(--lf-danger) 30%, transparent);

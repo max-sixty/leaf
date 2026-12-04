@@ -460,8 +460,8 @@ body {
   [hidden]:not([hidden="until-found"]) {
     display: none !important;
   }
-  /* Paper has no tab to press, so it prints every member of a view, as it prints a shut
-   * <details> open (controls.css): the panels not shown follow the one that is. */
+  /* Paper has no tab to press, so it prints every member of a view in document order,
+   * as it prints a shut <details> open (controls.css). */
   @media print {
     [data-lf-view][hidden] {
       display: block !important;

@@ -156,6 +156,14 @@ for (const [name, read] of Object.entries({
 }))
   Object.defineProperty(viewport, name, { configurable: true, get: read });
 window.visualViewport ??= viewport;
+// Nor does it answer `reportError`, which every engine ships and the runtime calls where
+// one reader's failure must not stop the rest. As in a browser, it fires a cancelable
+// `error` event at the window, and the console shows an error no listener cancelled.
+globalThis.reportError ??= (error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  const event = new window.ErrorEvent("error", { error, message, cancelable: true });
+  if (window.dispatchEvent(event)) console.error(error);
+};
 // Nor does it run animations, so none is under way.
 document.getAnimations ??= () => [];
 // Nor does it load fonts, so its document has no font set to hear one load from.

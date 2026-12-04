@@ -111,6 +111,7 @@ import {
 import { keeps } from "../lib/keeps.js";
 import { inputInFrame } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
+import { watchOwner } from "../dom/arrivals.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { recordInteraction } from "../transport/interaction-log.js";
 import { exceptionRecord } from "../lib/exception.js";
@@ -724,10 +725,10 @@ export function mountSample(
   const undress = registerSampleDress(frame, (dress) =>
     activePort()?.postMessage({ type: "dress", detail: dress }),
   );
-  const lifetime = new MutationObserver(() => {
-    if (!frame.isConnected) void host.destroy();
+  // Destroying stops this watch, which disconnects it as it stops.
+  const lifetime = watchOwner(frame, {
+    disconnect: () => destroyed || void host.destroy(),
   });
-  lifetime.observe(document, { childList: true, subtree: true });
 
   // What a pending call rejects with: the failure that retires the allocation, or
   // else the owner's cancellation.
@@ -937,7 +938,7 @@ export function mountSample(
       seen.stop();
       size.disconnect();
       document.removeEventListener("beforetoggle", nativeTransition, true);
-      lifetime.disconnect();
+      lifetime();
       unwatch();
       undress();
       near.stop();

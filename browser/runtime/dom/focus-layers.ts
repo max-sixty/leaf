@@ -199,24 +199,26 @@ export function landAtReading(from: Element | null = null) {
   const block = readingBlock(from);
   // Focus `block` so Tab starts there, then blur it; readers hear that the user is at
   // nothing, as a move.
-  let landedAt: Element = document.body;
+  let landedAt: Element | null = null;
   try {
     withoutFocusEvents(() => {
       const landed = block?.isConnected ? focusDestination(block, "move") : null;
       if (landed) {
         nativeFocusTarget(landed).blur();
         landedAt = block!;
-      } else releaseFocus();
+      } else {
+        releaseFocus();
+        landedAt = document.body;
+      }
       // A page an open modal holds inert takes no focus, so the landing above moved
       // nothing.
       held?.blur();
     });
   } finally {
     // A landing that throws still moves the readings to where it left the user, as a
-    // close that throws does (`closeLayer`).
-    publishReadingLanding(() => {
-      for (const read of landingReaders) read(landedAt);
-    });
+    // close that throws does (`closeLayer`), and tells the landing's readers only where
+    // it landed.
+    publishReadingLanding(landingReaders, landedAt);
   }
 }
 

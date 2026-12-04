@@ -39,6 +39,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { inputCount } from "./focus-targets.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
@@ -80,6 +81,14 @@ import {                createStateAtom } from "../base/state-atom.js";
 // which joins the `updateComplete` of each element holding what was revealed that has
 // one: a widget whose view switch finishes after its listener extends its own
 // `updateComplete`.
+//
+// A view a reveal put in place of another still counts as replaced, for a later reveal
+// over it, until the user's next input (`swapped`). Travel to a widget's part opens the
+// widget's view before the widget draws the part (readings/anchor-resolution.js,
+// `revealAddressed`), and the reveal that lands the travel finds that view already
+// open; until the user acts, they have not read the view that replaced theirs, so that
+// travel lands at once too.
+const swapped = new WeakMap                 ();
 export function reveal(el                , mayReveal               ) {
   const chain = [];
   const settling = new Set();
@@ -88,6 +97,7 @@ export function reveal(el                , mayReveal               ) {
   chain.reverse();
   for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
+    if (swapped.get(a) === inputCount()) replacedView = true;
     if (a instanceof HTMLDetailsElement && !a.open) a.open = true;
     if (a instanceof HTMLElement && a.hasAttribute("popover") && !isNativeLayer(a))
       showNativeLayer(a, { modal: false });
@@ -101,8 +111,10 @@ export function reveal(el                , mayReveal               ) {
       a.dispatchEvent(new Event("beforematch", { bubbles: true }));
       a.removeAttribute("hidden");
     }
-    if (shown.some((sibling) => "hidden" in sibling && sibling.hidden))
+    if (shown.some((sibling) => "hidden" in sibling && sibling.hidden)) {
       replacedView = true;
+      swapped.set(a, inputCount());
+    }
     for (const owner of chain.slice(0, at + 1))
       if (owner.updateComplete?.then) settling.add(owner.updateComplete);
   }

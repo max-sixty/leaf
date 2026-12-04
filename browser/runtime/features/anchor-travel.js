@@ -12,10 +12,10 @@
  * route says where it lands, what takes focus and how to scroll; `arrive` then does
  * the reveal, clearing, painting, focus and scrolling, and no route does them itself.
  * When the reveal replaces a visible view, the destination lands at once instead of
- * scrolling from the old view's position. A widget's part is the exception: what hides
- * the widget opens before the widget draws the part, since a widget in a view not shown
- * has no box to draw it in (`revealAddressed`), so that arrival scrolls from where the
- * opened view stands. A destination inside a box the browser skips while it is out of
+ * scrolling from the old view's position. So does one whose view opened earlier in the
+ * same travel, as a widget's view opens before the widget draws the part
+ * (`revealAddressed`): `reveal` reports a view it swapped in as replaced until the
+ * user's next input. A destination inside a box the browser skips while it is out of
  * view (`content-visibility: auto`), such as a run of a long text document's lines,
  * also lands at once, since a glide across such a series draws
  * each box it passes, which took over two seconds on a long text. The box holding the

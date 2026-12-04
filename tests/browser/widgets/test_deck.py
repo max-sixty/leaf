@@ -1144,14 +1144,18 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     )
     page.evaluate("() => __lfHeld.slice().forEach(a => a.finish())")
     page.wait_for_function(LANDED)
-    page.wait_for_function("""() => {
+    # The box first seats against the arriving card's start-of-slide transform, and
+    # the `lf-layout` the landing sends seats it again a frame later, at the same
+    # anchor. So the read waits for the resting seat rather than for the anchor, which
+    # the first seat already names.
+    page.wait_for_function(
+        """(x) => {
       const fab = document.querySelector(".lf-fab-bar");
       const betaAnchor = getComputedStyle(document.querySelector("#beta-ask")).anchorName;
-      return betaAnchor && betaAnchor !== "none" && getComputedStyle(fab).positionAnchor === betaAnchor;
-    }""")
-    after = page.evaluate("""() => ({
-      fabX: Math.round(document.querySelector(".lf-fab-bar").getBoundingClientRect().left),
-      fabWithheld: document.querySelector(".lf-fab-bar").hasAttribute("data-lf-withheld"),
-    })""")
-    assert not after["fabWithheld"]
-    assert abs(after["fabX"] - before["fabX"]) <= 1, (before, after)
+      return betaAnchor && betaAnchor !== "none"
+        && getComputedStyle(fab).positionAnchor === betaAnchor
+        && !fab.hasAttribute("data-lf-withheld")
+        && Math.abs(Math.round(fab.getBoundingClientRect().left) - x) <= 1;
+    }""",
+        arg=before["fabX"],
+    )

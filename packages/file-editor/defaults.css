@@ -1,12 +1,16 @@
 /* The optional file editor reserves its frame before CodeMirror arrives, and its view
  * draws inside that frame, in the page's own tree (below).
- * Public host input: --lf-file-editor-height chooses the editing region height; set
- * it on lf-file-editor to override the responsive default. The source takes the
- * theme's code size (--lf-code-size), and colors and focus the shared inherited theme
- * inputs, which a page may set on lf-file-editor too. */
+ * Public host input: --lf-file-editor-height chooses the editing region height in flow;
+ * in a definite-height grid or flex container the editor stretches or shrinks to fill
+ * the cell through the view's flex basis. The source takes the theme's code size
+ * (--lf-code-size), and colors and focus the shared inherited theme inputs, which a
+ * page may set on lf-file-editor too. */
 lf-file-editor {
-  display: block;
-  block-size: calc(var(--lf-file-editor-height) + 2.5rem);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: 0;
   margin-block: 1rem;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -14,6 +18,11 @@ lf-file-editor {
   background: var(--lf-ground);
   overflow: clip;
   --lf-file-editor-height: clamp(24rem, 60vh, 42rem);
+}
+lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
+  content: "";
+  flex: 1 1 calc(var(--lf-file-editor-height) + 2.5rem - 2px);
+  min-block-size: 0;
 }
 @media (max-width: 36rem) {
   lf-file-editor {
@@ -29,28 +38,20 @@ lf-file-editor {
   border-radius: 0;
   --lf-top-start: 0px;
 }
-/* Told it has a definite height to fill (`--lf-full-height`, layouts.css), as a
- * workspace pane's body is, the editor fills that height. */
-@media screen {
-  @container style(--lf-full-height: 1) {
-    lf-file-editor {
-      block-size: auto;
-      min-block-size: 0;
-      margin-block: 0;
-    }
-  }
-}
-/* What the editor's view draws. One fixed status slot in the header says a delayed
- * write, a failure and a conflict, one line tall in every state, so the filename and
- * the editor stay still through all of them. Normal writes and completion paint no
- * status at all. The rules reach only what an editor holds, since the runtime's own
- * fields share CodeMirror's class names; CodeMirror owns its editing presentation. */
+/* What the editor's view draws. One fixed status slot in the header holds the resting
+ * "Auto-saves" cue (when writable), a delayed write, a failure and a conflict, one
+ * line tall in every state, so the filename and the editor stay still through all of
+ * them. Ordinary fast writes make no status transition. The rules reach only what an
+ * editor holds, since the runtime's own fields share CodeMirror's class names;
+ * CodeMirror owns its editing presentation. */
 @scope (lf-file-editor) {
   /* Each editor's choices hang from its own conflict control (below), whatever other
    * editors the page holds. */
   :scope .lf-file-editor-view {
     display: grid;
-    block-size: 100%;
+    flex: 1 1 calc(var(--lf-file-editor-height) + 2.5rem - 2px);
+    min-inline-size: 0;
+    min-block-size: 0;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     anchor-scope: --lf-file-editor-conflict;

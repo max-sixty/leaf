@@ -818,6 +818,28 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
         )
     )
 
+    # A page with an On Me obligation and an invalid saved edit surfaces both in
+    # `page open`'s summary fields.
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "title": "Decision",
+            "text": "Pick one.",
+            "obligation": True,
+        },
+    )
+    (claimed / "index.html").write_text(
+        "<html><body><lf-unknown></lf-unknown></body></html>"
+    )
+    broken = CliRunner().invoke(cli_model.cli, waiting)
+    assert broken.exit_code == 0, broken.output
+    broken_body = json.loads(broken.stdout)
+    assert broken_body["on_user"] == 1
+    assert broken_body["on_agent"] == 0
+    assert broken_body["source_error"] is not None
+
 
 def test_state_reports_whether_the_owning_session_still_exists(claimed, dead_pid):
     """The status's one hard fact: a claim outlives its session, the owning pid

@@ -293,7 +293,9 @@ does, gives each heading the stretch of the page from the element it titles
 holding its first word, comparing positions with `compareDocumentPosition`.
 
 To take the user to an obligation, a component issues `Navigate` with
-`to: {obligation: id}`, which arrives where On Me's row for it does. To take them to the
+`to: {obligation: id}`, which arrives where On Me's row for it does; issued from the
+widget that holds the obligation, the arrival leaves the page still while the
+obligation's start is in view. To take them to the
 next obligation waiting on them inside an element, it uses `to: {nextOnMeIn: region}`,
 where `region` is the element's address as `elementById` reads it from the widget, as
 `m` steps through On Me. A control that steps through On Me prevents `mousedown`'s

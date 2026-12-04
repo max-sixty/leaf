@@ -92,15 +92,16 @@ After each review of a record, run
 `leaf page stamp <page> --text "<changelog>"`.
 `references/page-checkpoints.md`, "Stamp checkpoints", owns its checkpoints.
 
-Read the owning session's harness contract below and follow it with
+Read `references/harnesses.md` and follow it with
 `references/conversation-loop.md`, "Page availability and handoff", to serve and
 hand over the page.
 
 ## Respond to input
 
-Read `references/event-batches.md`, the owning session's harness contract and, for
-user messages, `references/threads.md`. Answer every event as they say. Say what
-you are doing before you do it (`references/conversation-loop.md`, "When to write").
+Read `references/conversation-loop.md` ("Delivered event batches"),
+`references/harnesses.md` and, for user messages, `references/threads.md`. Answer every
+event as they say. Say what you are doing before you do it
+(`references/conversation-loop.md`, "When to write").
 Continue the existing page; it needs no new initialization or handoff.
 
 Whenever the user returns, the page should be the one you would write today for the
@@ -143,17 +144,6 @@ missing, report that the plugin payload is incomplete. Pages usually live at
 `~/.local/state/leaf/pages/<slug>/`, but every command takes the directory explicitly;
 export or copy anything that must outlive the page directory.
 
-## Harness selection
-
-Pick the contract for the session that owns the page:
-
-| Session     | Contract                            |
-| ----------- | ----------------------------------- |
-| Claude Code | `references/harness-claude-code.md` |
-| Pi          | `references/harness-pi.md`          |
-| Codex       | `references/harness-codex.md`       |
-| Antigravity | `references/harness-antigravity.md` |
-
 ## Follow the user's preferences
 
 When the user states a preference meant for every page, save it in the harness's
@@ -194,27 +184,23 @@ summary from before a compaction, doesn't carry its rules.
 ### First handoff
 
 - `references/conversation-loop.md`: before a page handoff, starting work on the page,
-  work long enough to delegate, asking the user to do something no widget answers, or
-  reading what the user has seen and the windows they have the page open in.
-- The contract "Harness selection" picks: before the first handoff and when a
-  delivery arrives.
+  work long enough to delegate, asking the user to do something no widget answers,
+  processing a delivered event batch, or reading what the user has seen and the
+  windows they have the page open in.
+- `references/harnesses.md`: before the first handoff and when a delivery arrives.
 
 ### Continue after input
 
-- `references/event-batches.md`: after a delivery, before processing its events.
 - `references/threads.md`: before opening, naming, replying to, editing,
   summarizing or resolving a thread.
 - `references/page-checkpoints.md`: before a pre-handover review, stamping,
   or ending a page.
-- `references/turn-end-check.md`: in Claude Code, what Leaf's turn-end check asks a
-  fork of your session, when one of its messages or records puzzles you.
 
 ### Serve or extend a page
 
-- `references/serving-pages.md`: for the first handoff, `--export`, an unreachable
-  URL, whether an operation changes a page's URL, `--host`, a persistent page,
-  changing a served page's packages, a page a Leaf update broke, or resuming another
-  session's page.
+- `references/serving-pages.md`: for `--export`, an unreachable URL or `--host`, a
+  persistent page, whether an operation changes a page's URL, a page a Leaf update or
+  protocol change broke, or resuming another session's page.
 - `references/module-authoring.md`: before writing or changing a page-owned or
   package widget, or using a Leaf helper `page-behavior.md` doesn't describe in a page
   script. It maps each kind of thing a package leans on Leaf for to the reference that

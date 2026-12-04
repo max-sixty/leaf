@@ -41,13 +41,14 @@ not its defect. When a change adds core complexity whose code cost the maintaine
 not approved, leave the decision with the maintainer instead of approving. Their
 earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
-On another author's pull request, Tend is the independent review for modest
-package-interface additions. When one clears the bar, name what was added and why
-it passed in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
+On another author's pull request, Tend is the independent review for
+package-interface growth that `AGENTS.md` ("Growing the package interface") lets a
+review settle. When it clears the bar, name what was added and why nothing smaller
+works in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
 otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
-self`), self-review is not independent: hold any modest or substantial
-package-interface addition for the maintainer with a `COMMENT`, assign the
-maintainer, and neither push a removal fix nor merge.
+self`), self-review is not independent: hold any package-interface growth for the
+maintainer with a `COMMENT`, assign the maintainer, and neither push a removal fix
+nor merge.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
@@ -344,7 +345,10 @@ at 64 sections.
 
 Judge from several runs whether a cost grows with the page faster than that rule
 allows, or rises across runs at the same size, by more than the runner's noise
-explains. The table marks `!` beside each exponent above its reading's `limit`.
+explains. While the browser runtime moves onto idiomatic Effect (**Responsiveness**),
+a browser reading that rises at the same size is the move's to remove, not an issue,
+where a step of the move landed between the runs compared.
+The table marks `!` beside each exponent above its reading's `limit`.
 The header of `dev/leaf_dev/commands/bench.py` says which readings a busy runner
 stretches; an exponent compares sizes within one run, so a slow runner moves it less
 than the readings themselves. Where a cost grows, open an issue that names the reading, its

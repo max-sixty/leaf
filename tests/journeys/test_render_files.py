@@ -96,8 +96,8 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     with receipt("# First edit\n"):
         replace("# First edit\n")
     assert file.read_text() == "# First edit\n"
-    expect(status).to_have_text("", use_inner_text=True)
-    assert page.evaluate("window.fileStatusWords.every(text => text === '')")
+    expect(status).to_have_text("Auto-saves", use_inner_text=True)
+    assert page.evaluate("window.fileStatusWords.every(text => text === 'Auto-saves')")
 
     # Hold one real request; its old receipt must not erase later typing or clear
     # slow-save feedback while the following snapshot is still pending.
@@ -115,7 +115,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         replace("# Pending\n")
         page.clock.run_for(600)
     page.wait_for_function("window.heldFileWrites === 1")
-    expect(status).to_have_text("", use_inner_text=True)
+    expect(status).to_have_text("Auto-saves", use_inner_text=True)
     page.clock.run_for(1100)
     expect(status).to_have_text("Saving changes…", use_inner_text=True)
     page.keyboard.insert_text("More typing.\n")
@@ -132,7 +132,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(status).to_have_text("Saving changes…", use_inner_text=True)
     with receipt("# Pending\nMore typing.\n"):
         held[1].continue_()
-    expect(status).to_have_text("", use_inner_text=True)
+    expect(status).to_have_text("Auto-saves", use_inner_text=True)
     assert file.read_text() == "# Pending\nMore typing.\n"
     page.unroute("**/api/files/notes", hold_writes)
     page.clock.resume()
@@ -216,7 +216,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     assert not held_reads
     with receipt(failed_draft):
         choose("Save draft")
-    expect(status).to_have_text("", use_inner_text=True)
+    expect(status).to_have_text("Auto-saves", use_inner_text=True)
     expect(editor).to_be_focused()
     assert file.read_text() == failed_draft
     page.unroute("**/api/files/notes", hold_reads)
@@ -322,7 +322,7 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     expect(widget.get_by_role("button")).to_have_count(0)
     expect(comparison).to_have_count(0)
     assert editor_room() == resting_room
-    expect(status).to_have_text("", use_inner_text=True)
+    expect(status).to_have_text("Auto-saves", use_inner_text=True)
     expect(editor).to_be_focused()
     assert file.read_text() == draft
 

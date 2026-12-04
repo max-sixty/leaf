@@ -6,8 +6,8 @@ that offers task creation and background follow-ups, and it adds a visible task 
 user's sidebar.
 
 Create one watcher per page in the same saved project. Give it the page task's exact
-id, the page path, the resolved Leaf launcher, and the path of `event-batches.md`,
-whose "Delivery and acknowledgement" section says how a wait ends. Its job is:
+id, the page path, the resolved Leaf launcher, and the path of `conversation-loop.md`,
+whose "Delivered event batches" section says how a wait ends. Its job is:
 
 1. Check that `send_message_to_thread` is available. If it isn't, finish with that
    reason and don't run `leaf wait`.

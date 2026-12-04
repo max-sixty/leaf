@@ -34,11 +34,11 @@ const TallyProps = Schema.Struct({
   region: Schema.NullOr(Schema.String),
   next: Schema.Boolean,
   ready: Schema.Boolean,
-  done: Schema.Boolean,
   generic: Schema.String,
   named: Schema.String,
   words: Schema.String,
   onUser: Schema.Number,
+  onAgent: Schema.Number,
 });
 const TallyMessage = UiSchema.TaggedEnum({ ClickedNext: {} });
 
@@ -54,7 +54,8 @@ export const Tally = Html.component({
       $.props.region ? $.run(Navigate.make({ to: { nextOnMeIn: $.props.region } })) : $,
   },
   view: (h) => {
-    const { ready, done, generic, named, words, next, onUser } = h.props;
+    const { ready, generic, named, words, next, onUser, onAgent } = h.props;
+    const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
     return h.span
       .class("lf-tally-face")
       .attr("data-lf-gen", "1")
@@ -62,7 +63,7 @@ export const Tally = Html.component({
       .children(
         h.span
           .class("lf-tally-count lf-chip")
-          .attr("data-lf-tone", done ? "ok" : undefined)
+          .attr("data-lf-tone", tone)
           .children(
             h.span.class("lf-tally-room").attr("aria-hidden", "true").children(generic),
             h.span.class("lf-tally-room").attr("aria-hidden", "true").children(named),
@@ -106,11 +107,11 @@ defineWidget("lf-tally", Tally, {
       region: region ? address : null,
       next: element.hasAttribute("next"),
       ready,
-      done: Boolean(held.length && !count.open && !count.onUser),
       generic: tallyWords(widest, "the agent"),
       named: tallyWords(widest, agentName(get)),
       words: ready ? tallyWords(count, agentName(get)) : "",
       onUser: count.onUser,
+      onAgent: count.onAgent,
     };
   },
 });

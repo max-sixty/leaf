@@ -27,12 +27,6 @@ Keep the page's
 title, and a Layout's `header` and `footer`, inside `main`, and lay out what stands
 beside it with the page's own CSS, such as a grid on `body`.
 
-A site header the page fixes or makes sticky at the window's top covers what scrolls
-under it, and Leaf doesn't look for it. So give every element with an `id` a
-`scroll-margin-top` a little taller than the header, such as
-`[id] { scroll-margin-top: 4.5rem; }`, so a link or a walk lands its target below the
-header. A `scroll-padding-top` on the page's root has no effect.
-
 On a column page, a board, diagram or diff declares its own width, and any other block,
 such as a table, a trace or a playground, can ask for one with `data-width` ("Bounds and
 widths"). The block breaks out of the column and the prose stays where it is.

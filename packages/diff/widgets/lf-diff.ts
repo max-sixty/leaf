@@ -2562,6 +2562,9 @@ function fileEntry(h: H, props: FileProps) {
       )
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
+      // Clicking a diff line enters this file and the diff's key scope without adding
+      // a Tab stop or taking the shadow tree out of sequential Tab order.
+      .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).
       .attr("hidden", filtered ? "until-found" : undefined)

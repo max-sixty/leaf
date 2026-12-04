@@ -842,11 +842,10 @@ def test_a_layer_that_reads_a_pages_copy_lasts_as_long_as_the_pages_memory(
 
 
 def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_path):
-    """`package list` names what `page init --package NAME` selects: an installed
-    package under a name of its own beside the bundled ones, described by the first
-    paragraph of its author instructions and its entries' descriptions, and an
-    installed package in place of the bundled one whose name it takes. `default`, on
-    every page already, is not listed."""
+    """`package list` names bundled and installed packages — including `default`
+    (`always: true`) with its entries and contracts — described by the first
+    paragraph of each package's author instructions, with an installed package
+    overriding the bundled one whose name it takes."""
     team = tmp_path / "src" / "team-charts"
     packages_model.cmd_package_init(team, ("lf-trend",))
     (team / "instructions").mkdir(exist_ok=True)
@@ -871,6 +870,7 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
     assert packages["team-charts"] == {
         "name": "team-charts",
         "installed": True,
+        "always": False,
         "description": "Select this package for the analytics team's pages. "
         "It charts in their house style.",
         "entries": {
@@ -878,12 +878,17 @@ def test_package_list_describes_each_selectable_package_in_its_own_words(tmp_pat
                 "description"
             ]
         },
+        "contracts": {},
     }
     assert packages["diagram"]["installed"] is True
+    assert packages["diagram"]["always"] is False
     assert packages["diagram"]["entries"] == {}
     assert packages["playwright"]["installed"] is False
     assert "lf-trace" in packages["playwright"]["entries"]
-    assert "default" not in packages
+    assert "playwright-trace" in packages["playwright"]["contracts"]
+    assert packages["default"]["always"] is True
+    assert "lf-options" in packages["default"]["entries"]
+    assert "text-document" in packages["default"]["contracts"]
 
 
 def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(

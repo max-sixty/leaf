@@ -286,14 +286,14 @@ once its view is open, Leaf reveals that place and lands there.
 
 ## Motion
 
-Animate with `motion(element, keyframes, ms, pseudoElement?)`; a disclosure can animate
-its `::details-content` without a wrapper. It plays on the theme's curve,
-`--lf-motion-ease`, which a stylesheet's transition of a moving box names too. `motion` returns `null` for a user who asked
-for less motion, and before `body[data-lf-presented]`; treat that as a finished
-animation. Where a module must branch on the preference itself, as for the `behavior`
-of a smooth `scrollTo`, it reads the `prefers-reduced-motion` media query.
-Animate only to help the eye follow a box from where it was to where it is, and draw a
-result the module already has during the gesture, not after a delay.
+Animate with `motion(element, keyframes, ms)`, which plays on the theme's curve,
+`--lf-motion-ease` (the curve a stylesheet's transition of a moving box names too).
+`motion` returns `null` for a user who asked for less motion, and before
+`body[data-lf-presented]`; treat that as a finished animation. Where a module must branch
+on the preference itself, as for the `behavior` of a smooth `scrollTo`, it reads the
+`prefers-reduced-motion` media query. Animate only to help the eye follow a box from
+where it was to where it is, and draw a result the module already has during the gesture,
+not after a delay.
 
 A package's stylesheet animates with a `transition` or an `animation`. Leaf turns the
 sheet's transitions off until the page is presented (`module-authoring.md`, "Startup

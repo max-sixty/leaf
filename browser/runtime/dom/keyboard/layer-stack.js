@@ -44,9 +44,9 @@
 
    A read lists the entries whose surface stands now, as the browser has them, wherever
    they sit, so a dialog closed by script beneath another layer cannot linger as a false
-   floor, and changes nothing. The next opening drops the entries that no longer stand,
-   a layer taken out of the document among them, which the browser closes with no event,
-   so the stack holds such a layer no longer than until a layer opens. Modal entry
+   floor, and changes nothing. The stack lets go of a closed layer as the browser's
+   `toggle` or `close` says it closed, a task after the close, and of a layer taken out of
+   the document, which the browser closes with no event, as it leaves. Modal entry
    dismisses auto and hint popovers through the platform contract; a later opening joins as a new layer rather than preserving a hidden entry.
    The platform spares the popovers a modal dialog stands in, reading that nesting from
    the tree where a popover's comes from its `source`. So a modal opened from a control
@@ -152,6 +152,13 @@ function keepExpanded(control                            , open         ) {
 function prune() {
   entries = entries.filter((entry) => entry.active());
 }
+// A layer that left the document, let go of as it leaves. One still opening stands in
+// it, not yet open, and stays.
+const watchedLayers = new WeakSet         ();
+function leftDocument() {
+  entries = entries.filter((entry) => entry.root.isConnected);
+  moveLayers();
+}
 
 // An open entry is left alone wherever it sits, and not merely where it is already on
 // top: `toggle` is queued rather than synchronous, so moving a layer on that last
@@ -180,6 +187,10 @@ function pushNativeLayer(node             , source                 = null) {
     source,
   };
   entries.push(entry);
+  if (!watchedLayers.has(node)) {
+    watchedLayers.add(node);
+    watchOwner(node, { disconnect: leftDocument });
+  }
   return entry;
 }
 
@@ -382,9 +393,15 @@ const changed = (event             ) => {
     isHint(event.target)
   )
     return;
+  prune();
   moveLayers();
   for (const listener of changeListeners) listener(event);
 };
+// A dialog's `close`, which an engine that fires no `toggle` for a dialog still fires.
+function closed() {
+  prune();
+  moveLayers();
+}
 
 export function watchLayers(root
 
@@ -424,8 +441,7 @@ export function watchLayers(root
   root.addEventListener("beforetoggle", closing, true);
   root.addEventListener("toggle", opened, true);
   root.addEventListener("toggle", changed, true);
-  // An engine that fires no toggle for a dialog still fires its `close`.
-  root.addEventListener("close", moveLayers, true);
+  root.addEventListener("close", closed, true);
 }
 
 watchLayers(document);

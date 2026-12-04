@@ -893,16 +893,30 @@ test("a change removing the node a label press holds moves readings through get 
   await settled();
 });
 
-test("a read between a departure and its arrival finds the user gone from the node they left", () => {
-  const { first, second } = scene();
+test("a move to nowhere moves readings through get at its blur", () => {
+  const { first } = scene();
   focusDestination(first, "move");
   // A reader of the field's own blur, as a widget renaming what focus leaves is, or a
-  // microtask Chromium runs after that listener and before a press's arrival.
+  // microtask Chromium runs after that listener, before the move's later events.
   let during = null;
   first.addEventListener("blur", () => (during = focused(readAtom)), { once: true });
-  focusDestination(second, "move");
+  first.blur();
   assert.equal(during, document.body);
   follows();
+});
+
+test("a move from one node to another tells readings through get of no body on the way", () => {
+  const { first, second } = scene();
+  focusDestination(first, "move");
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  try {
+    focusDestination(second, "move");
+    first.focus();
+  } finally {
+    stop();
+  }
+  assert.deepEqual(told, [second, first]);
 });
 
 test("readings through get run again only where the user moves, whatever a read found between", () => {

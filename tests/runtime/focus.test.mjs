@@ -756,19 +756,44 @@ test("a keyed hold reads the rows once however many held keys have gone", () => 
   assert.equal(reads, 1);
 });
 
-test("closing a layer tells the readers only where the user ends up", () => {
+test("closing a layer tells the readers, and readings through get, only where the user ends up", () => {
   const { box, first, other } = scene();
   focusDestination(first, "move");
   heard.length = 0;
-  closeLayer(
-    () => {
-      first.blur();
-      box.hidden = true;
-      other.focus();
-    },
-    () => focusDestination(document.body.querySelector("button"), "return"),
-  );
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  try {
+    closeLayer(
+      () => {
+        first.blur();
+        box.hidden = true;
+        other.focus();
+      },
+      () => focusDestination(document.body.querySelector("button"), "return"),
+    );
+  } finally {
+    stop();
+  }
   assert.deepEqual(heard, [[other, "return"]]);
+  assert.deepEqual(told, [other]);
+});
+
+test("a close that leaves the user nowhere moves readings through get as it ends", async () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const told = [];
+  const stop = documentRuntime.registry.subscribe(following, (at) => told.push(at));
+  try {
+    closeLayer(() => {
+      first.hidden = true;
+      first.blur();
+    });
+  } finally {
+    stop();
+  }
+  assert.deepEqual(told, [document.body]);
+  follows();
+  await settled();
 });
 
 test("a keyed hold reads its rows in the shadow tree they stand in, and lands on the like control", async () => {

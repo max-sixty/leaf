@@ -310,11 +310,11 @@ function landLabelPress() {
 // tells nobody, a press that leaves the user where they were reruns none of the
 // readings of focus, which grow with the page. The changes it makes: a reading it
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
-// a label press landing or ended by a key, and a tab panel's press passing on. A change
-// it doesn't make it writes where the browser tells of it: a focus move to nowhere at
-// its `blur` (`blurred`), and a change to the tree that takes the answer's node out of
-// the document at the change's record (`treeChanged`), so a read in the script that
-// took the node out still finds it.
+// a label press landing or ended by a key, a tab panel's press passing on, and a
+// layer's close ending. A change it doesn't make it writes where the browser tells of
+// it: a focus move to nowhere at its `blur` (`blurred`), and a change to the tree that
+// takes the answer's node out of the document at the change's record (`treeChanged`),
+// so a read in the script that took the node out still finds it.
 const standing = createStateAtom                (deepFocus());
 function locationMoved() {
   tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
@@ -631,8 +631,12 @@ function publish(node                , cause                      ) {
   }
 }
 
+// Where a layer's close leaves the user (`closeLayer`): readings through `get` move
+// there, nowhere included, and the readers hear it as a return where the close left
+// the user on a node they hadn't heard of.
 export function publishReturn(at                ) {
-  if (!at || at === document.body || (at === published?.deref() && !departed)) return;
+  if (!at || at === document.body || (at === published?.deref() && !departed))
+    return locationMoved();
   lastLocation = new WeakRef(at);
   publish(at, "return");
 }
@@ -684,10 +688,13 @@ function enter(event       ) {
 // finds the user on the node they left, as every reading through `get` does: a view
 // told mid-move that focus left it or reached it redraws while the browser is still
 // moving focus, and can take the arrival from under the move. The readers hear of a
-// leaving for nowhere only a task later (`readDeparture`).
+// leaving for nowhere only a task later (`readDeparture`). A blur while a layer closes
+// is part of the close, which moves the readings once it ends (`publishReturn`), as a
+// landing at the reading does (`publishReadingLanding`).
 function blurred(event       ) {
+  if (focusInSuppressed || focusEventsSuppressed) return;
   const to = (event              ).relatedTarget;
-  if (!focusEventsSuppressed && (to === null || to === document.body)) locationMoved();
+  if (to === null || to === document.body) locationMoved();
 }
 // It reads its tree's changes too: a change that removes the node the user is on fires
 // `focusout` in Chromium alone, and none in Firefox or WebKit, so the record of the

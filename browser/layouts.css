@@ -445,6 +445,11 @@
       --lf-free-end: var(--lf-free-left);
     }
   }
+  /* A flow's box holds the blocks breaking out of it (its reach, below), so a flow that
+   * otherwise keeps a measure, as a callout does, gives it up for one. */
+  [data-lf-reach] {
+    max-inline-size: none;
+  }
   @property --lf-breakout {
     syntax: "<integer>";
     inherits: false;
@@ -553,9 +558,9 @@
          * is its whole room, since its columns set its width. A block breaks out only
          * where it stands directly in a flow, so a flow counts its own children and
          * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column. Delivery paints that reach on the flow (`data-lf-reach`), since a
-         * `:has()` asking it here would restyle the flow's whole subtree in Firefox on
-         * every insertion inside it, as a widget makes many while it draws. */
+         * the column. Delivery paints that reach on the flow as `data-lf-reach`
+         * (`_reach` in `src/leaf/serving/revision_delivery.py`, which says why no
+         * `:has()` asks it here). */
         > [data-lf-reach="wide"] {
           margin-inline: 0
             calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));

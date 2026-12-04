@@ -353,62 +353,32 @@ def mark_declared(
     A mark is declared by the element's tag, so a selector idiom declares none. An
     element whose written `<pre>` is Markdown words (`content: markdown`) is painted
     with their rendering, so the page first paints the words, at the size, its module
-    will show.
+    will show. A flow holding a block that breaks out of it is painted with its reach
+    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block.
     """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
+    elements = [
+        element
+        for element in tree.find_all(True)
+        if element.source_location is not None and element.closest("template") is None
+    ]
+    marks = {element: _declared_marks(element, registry) for element in elements}
+    # A flow's reach reads the reach of the flows standing in it, so they come first.
+    for element in reversed(elements):
+        if reach := _reach(element, marks):
+            marks[element]["data-lf-reach"] = reach
     edits = []
-
-    def marks_of(element) -> dict:
-        declaration = (
-            registry.get(element.tag, {}) if is_element_name(element.tag) else {}
-        )
-        attrs = element_attrs(element)
-        content = element.tag not in {"html", "body", "main"} and (
-            element.closest("body") is not None
-        )
-        marks = {}
-        for key, mark in kernel_marks().items():
-            declared = holds_for(attrs, declaration.get(key))
-            authored = mark.get("authored")
-            inert = authored and authored_inert(
-                key, declaration, attrs, content=content
-            )
-            # A flow takes no width of its own, whatever its markup says.
-            if inert == "flow":
-                continue
-            if authored in attrs and not inert:
-                value = attrs[authored]
-            elif declared:
-                value = (
-                    "" if declared is True or mark.get("presence") else str(declared)
-                )
-            else:
-                continue
-            if key == "views":
-                # Only the browser evaluates view selectors, including before modules.
-                marks["data-lf-view-members"] = declared["members"]
-                value = "parts" if declared.get("parts") else ""
-            marks[mark["attribute"]] = value
-            if role := mark.get("role", {}).get(value):
-                for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
-                    if name not in attrs:
-                        marks[name] = aria
-        return marks
-
-    for element in tree.find_all(True):
+    for element in elements:
         location = element.source_location
-        if location is None or element.closest("template") is not None:
-            continue
+        if marks[element]:
+            edits.append(
+                (attribute_insertion(element, index), _attributes(marks[element]))
+            )
+        # Declared Markdown words first paint as the rendering their module will draw.
         declaration = (
             registry.get(element.tag, {}) if is_element_name(element.tag) else {}
         )
-        marks = marks_of(element)
-        if reach := _reach(element, marks, marks_of):
-            marks["data-lf-reach"] = reach
-        if marks:
-            edits.append((attribute_insertion(element, index), _attributes(marks)))
-        # Declared Markdown words first paint as the rendering their module will draw.
         text = pre_body(element) if declaration.get("content") == "markdown" else None
         if text is not None:
             edits.append(
@@ -424,39 +394,68 @@ def mark_declared(
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
-def _flow(element, marks: Mapping) -> bool:
-    """Whether the element is a flow: its blocks stand in the flow around it."""
-    if "data-lf-flow" in marks:
-        return True
-    classes = element_attrs(element).get("class", "").split()
-    return (
-        element.tag in {"section", "article", "details"}
-        and "data-lf-space" not in marks
-        and not any(name.startswith("layout-") for name in classes)
+def _declared_marks(element, registry: Mapping) -> dict:
+    """The attributes painting what the element's registry entry declares."""
+    declaration = registry.get(element.tag, {}) if is_element_name(element.tag) else {}
+    attrs = element_attrs(element)
+    content = element.tag not in {"html", "body", "main"} and (
+        element.closest("body") is not None
     )
+    marks = {}
+    for key, mark in kernel_marks().items():
+        declared = holds_for(attrs, declaration.get(key))
+        authored = mark.get("authored")
+        inert = authored and authored_inert(key, declaration, attrs, content=content)
+        # A flow takes no width of its own, whatever its markup says.
+        if inert == "flow":
+            continue
+        if authored in attrs and not inert:
+            value = attrs[authored]
+        elif declared:
+            value = "" if declared is True or mark.get("presence") else str(declared)
+        else:
+            continue
+        if key == "views":
+            # Only the browser evaluates view selectors, including before modules.
+            marks["data-lf-view-members"] = declared["members"]
+            value = "parts" if declared.get("parts") else ""
+        marks[mark["attribute"]] = value
+        if role := mark.get("role", {}).get(value):
+            for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
+                if name not in attrs:
+                    marks[name] = aria
+    return marks
 
 
-def _reach(element, marks: Mapping, marks_of: Callable) -> str | None:
-    """How far a flow's box grows round the blocks that break out of it: `available`
-    when one takes the room on both sides, `wide` when one only grows after the prose,
-    from its own children and those of the flows standing in it."""
-    if not _flow(element, marks):
+def _reach(element, marks: Mapping) -> str | None:
+    """How far a flow's box grows round the blocks breaking out of it
+    (`browser/layouts.css`, "Breakouts"): `available` when one of them takes the room
+    on both sides, as a sidebar Layout does, `wide` when one grows only after the
+    prose, and None for an element that isn't a flow or holds neither. The blocks are
+    its children and those of the flows standing in it, whose reach `marks` already
+    holds. A stylesheet's `:has()` could ask this, but Firefox would then restyle the
+    flow's whole subtree on every write inside it, as each widget makes while it draws.
+    """
+    own = marks[element]
+    classes = element_attrs(element).get("class", "").split()
+    if "data-lf-flow" not in own and not (
+        element.tag in {"section", "article", "details"}
+        and "data-lf-space" not in own
+        and not any(name.startswith("layout-") for name in classes)
+    ):
         return None
     found = set()
-    stack = [element]
-    while stack:
-        for child in stack.pop().children:
-            if not isinstance(child, turbohtml.Element):
-                continue
-            child_marks = marks_of(child)
-            space = child_marks.get("data-lf-space")
-            if "layout-sidebar" in element_attrs(child).get("class", "").split():
-                space = "available"
-            if space in {"wide", "available"}:
-                found.add(space)
-            elif _flow(child, child_marks):
-                stack.append(child)
-    return "available" if "available" in found else next(iter(found), None)
+    for child in element.children:
+        if child not in marks:
+            continue
+        child_marks = marks[child]
+        if "layout-sidebar" in element_attrs(child).get("class", "").split():
+            found.add("available")
+        elif child_marks.get("data-lf-space") in {"wide", "available"}:
+            found.add(child_marks["data-lf-space"])
+        elif "data-lf-reach" in child_marks:
+            found.add(child_marks["data-lf-reach"])
+    return "available" if "available" in found else "wide" if found else None
 
 
 @dataclass(frozen=True)

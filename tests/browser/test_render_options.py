@@ -2611,7 +2611,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
         # sent behind it — reaches the page after the second pick is painted. Held
         # rather than fetched here: a handler that goes to the server itself is still
         # inside that call while the clicks below run, and the release would reach for
-        # a route the list hasn't got (tests/AGENTS.md, on releasing a hold).
+        # a route the list hasn't got (`holding`).
         if held:
             sent_behind.append(route)
             route.continue_()
@@ -2634,8 +2634,7 @@ def test_an_answer_carrying_an_older_pick_cannot_undo_a_newer_one(browser, serve
     # send finds no handler, goes out unrecorded, and `sent_behind` reads empty. The
     # ledger cannot say when that is — `sends` is counted at the door before `fetch` is
     # called, so `sends == 2` is true before the request the route would pause even
-    # exists. Wait on the list the assertion reads instead (tests/AGENTS.md, on holding
-    # rather than the corresponding Traffic edge).
+    # exists. Wait on the list the assertion reads instead (`holding`).
     holding(page, sent_behind, 1, "the second pick sent behind the released first")
     expect(page.locator("#jobs lf-option[selected]")).to_have_count(2)
 

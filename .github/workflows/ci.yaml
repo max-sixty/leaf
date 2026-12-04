@@ -350,7 +350,7 @@ jobs:
   # Linux job's gates, website checks and profiles are platform-independent or
   # Linux-only, so this job runs the suite alone. A failure only this job shows is
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
-  # (tests/AGENTS.md, "Races"), so nobody edits this file to probe one.
+  # (dev/leaf_dev/commands/suite/flake.py), so nobody edits this file to probe one.
   test-macos:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-15

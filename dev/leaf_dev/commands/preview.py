@@ -18,7 +18,10 @@ User previews resume the page in their slot, preserving its feedback and authore
 revisions. Plain previews build fresh from the fixture. A start into a slot another
 preview is serving is refused. The slot is a page directory under
 `LEAF_PREVIEWS_ROOT` (default `.tmp/previews/`), marked by its `preview.json`, with
-its lease at `<slot>.lock` beside it (`preview_lease`).
+its lease at `<slot>.lock` beside it (`preview_lease`). While a plain preview of an
+example runs, its slot is the page directory to `leaf page check`: it holds the
+example's `.page/` companion and the packages it selects, which a bare `page init`
+and a copy of the `.html` miss.
 
 A product document is served as builders read it, with the parts other sources own
 composed in (`page_fixtures.authored_markup`), and an edit to one of those owners

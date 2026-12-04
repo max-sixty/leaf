@@ -24,7 +24,9 @@ A command goes to the Leaf that owns what it acts on (`src/leaf/session-lifetime
 - **This checkout's runtime**: `<root>/bin/leaf` for a preview, a fixture or another
   page that tests this branch's runtime, and `uv run` from `<root>` for the tests and
   `leaf-dev`. `<root>` is the repository root three directories above this
-  `SKILL.md`, which `<root>/bin/leaf --root` prints.
+  `SKILL.md`, which `<root>/bin/leaf --root` prints. In a checkout Worktrunk didn't
+  create, run `uv run --frozen leaf-dev setup` before a `leaf-dev` command that drives
+  a browser.
 
 So serve the user the page you talk to them on as a session in any other project
 would, through the session's own `leaf`, even when its subject is a change to Leaf.
@@ -176,6 +178,14 @@ skills from outside Leaf, such as visual critique and motion review, and `/ui-sw
 `tests/AGENTS.md`, "Selecting checks", says what the landing gates run and what a
 failure there means. `wt merge` checks the rebased tree and lands it; `✗ Can't push to
 local main branch` means a fast-forward failed.
+
+A failure on main, or one only a local run shows, needs someone fixing it. Tend files a
+`tend-ci-cause` issue for each cause of a failed `ci` run on main, naming each failing
+test (search by the test's full name), marks the issue with an eyes reaction while it
+works, and fixes it in a pull request that links the issue; an issue with neither is
+still waiting, and a local-only failure never reaches Tend. If no pull request, Tend
+run, session or worktree (Codex's under `~/.codex/worktrees` included) is fixing a
+failure and the user you work for maintains Leaf, start a local session for it.
 
 Installed sessions load harness caches, not the checkout, and follow `main`: an
 install from git copies the tracked tree into the harness's plugin cache. Claude Code

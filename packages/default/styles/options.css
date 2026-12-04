@@ -577,7 +577,7 @@ lf-options:has(
       ),
     &:where([data-lf-interactive] *)[multiple]:not(:defined) {
       /* Named by its tag, which a pseudo-element of the two selectors above lacks
-         (browser/AGENTS.md, "A rule costs only the elements it could style"). */
+         (`leaf-css/selector-subject-key`). */
       &:where(lf-options)::after {
         content: "";
         display: block;
@@ -730,7 +730,7 @@ lf-options:has(
    * start corner. While the reserve for the cells the module adds stands at the foot
    * (above), no option takes the foot's corners. Each selector names its cell, an
    * option, Add or Done, since a subject after the group's `:has()` names an element,
-   * one key per selector (browser/AGENTS.md, "What a style rule costs"). Options come
+   * one key per selector (`leaf-css/has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:
    * a word for a screen reader, such as "my change", stands before it
    * (records/declared-words.js). The cells the view draws follow every option, so

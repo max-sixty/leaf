@@ -243,7 +243,13 @@ instruction at the lowest level every actor who needs it reads, and keep one hom
 rule. Because skills often do not reach subagents or Tend runs, an `AGENTS.md` holds
 what would break something if missed (this file for repo-wide principles and
 invariants; an area's `AGENTS.md` for area contracts), while `/developing-leaf` holds
-task procedures whose omission only makes a task slower or worse. Put one module's
+task procedures whose omission only makes a task slower or worse. Every session that
+works in an area reads the whole of its `AGENTS.md`, so an area's file holds only what
+most changes there must weigh. A trap that only some changes meet, such as an engine
+behavior that makes a style rule costly, is explained where those changes meet it: in
+the comment of the check that refuses it, or in the header of the module whose code
+avoids it. The area's `AGENTS.md` names the goal the trap would break, and the check
+that guards it where one does. Put one module's
 contract and product decisions (with what the maintainer approved and what alternatives
 cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
 measurements in commit messages. Other files neither repeat this file's rules nor send
@@ -379,10 +385,10 @@ fix adds another branch or flag, ask first whether the approach is wrong.
   (`/developing-leaf`, "Score an instruction change").
 - When changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
   that harness (`/developing-leaf`, "Run the agent journey").
-- Run focused tests for what the change touches (`tests/AGENTS.md`, "Run what the
-  change needs"; don't run the broad suite or whole browser tiers by hand on a shared
-  host). `pnpm run check` runs the three gates pre-commit and pytest skip, and both
-  landing paths run it too (`tests/AGENTS.md`, "Selecting checks").
+- Run focused tests for what the change touches, and never the broad suite or whole
+  browser tiers by hand on a shared host. `pnpm run check` runs the three gates
+  pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
+  "Selecting checks").
 - Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
   asked). An inherited failing check blocks nothing; Tend follows
   `.claude/skills/running-tend/SKILL.md`.

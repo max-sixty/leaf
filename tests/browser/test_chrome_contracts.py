@@ -397,7 +397,7 @@ def test_holding_alt_over_an_article_restyles_none_of_the_sections_in_it(
     item a press takes (`data-lf-aimed`). If each section wrote `inherit` for the prose
     measure (layouts.css, `--lf-prose-measure`), a property that doesn't inherit,
     Chromium would restyle every section in the article each time the mark comes or
-    goes (browser/AGENTS.md, "What a style rule costs"). Counted in the browser's own
+    goes. Counted in the browser's own
     restyled elements, an article of six times the sections restyles no more."""
 
     def restyled(sections):

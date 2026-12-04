@@ -2354,7 +2354,11 @@ def session_process(spawn):
 
     It reads a pipe this worker holds, and so ends when the worker does however
     the worker ends: the write end closing is EOF, and a killed run would
-    otherwise leave both this and the server watching it running."""
+    otherwise leave both this and the server watching it running. The test releases
+    it by closing the pipe. A process that waits for a file the test has yet to
+    write, or polls in a loop, outlives a worker that dies or burns CPU while it
+    waits. To check a new held process, make the test fail right after starting it,
+    then confirm with `pgrep -fl <tmp_path>` that nothing it started still runs."""
     return lambda: spawn(
         [sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE
     )

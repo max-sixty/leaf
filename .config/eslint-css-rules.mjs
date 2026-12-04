@@ -651,7 +651,11 @@ function classesInTokens(tokens, nested = true) {
 /**
  * Classes a selector prelude names that are neither Leaf's nor a library's, read one
  * compound at a time so variants beside an idiom class (`.lf-tag.warn`) and marks
- * inside `svg.lf-drawing` pass while siblings or unrelated classes fail.
+ * inside `svg.lf-drawing` pass while siblings or unrelated classes fail. An idiom's
+ * rules may name the bare words its entry tells an author to write with it, since
+ * they reach nothing outside the idiom. The kernel's other classes for authors are
+ * the Layouts' (`layout-column`, `layout-workspace`), and a library's names on an
+ * element Leaf draws for that library stay the library's.
  */
 export function coinedClasses(preludeText) {
   const names = [];
@@ -1236,6 +1240,13 @@ const ringPlacementRule = {
 };
 
 // 10. leaf-css/hover-media
+// A tint, wash or ink that a rule draws under `:hover` stands under
+// `@media (hover: hover)`: a finger leaves the control it tapped matching `:hover` until
+// its next tap elsewhere, so an unguarded tint stays on the tapped control and reads as
+// a state. A rule that pairs `:hover` with another state, such as a focus mark, splits
+// its hover half out. A reveal (opacity, pointer events), a raise (z-index) and a rule
+// that takes a paint away (`none`, `transparent`) are no tint, since a tap that leaves
+// them standing shows nothing false.
 const HOVER_PAINT_RE =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
 
@@ -1316,6 +1327,24 @@ const noRoundedSideEdgeRule = {
 };
 
 // 12. leaf-css/has-typed-subject
+// A `:has()` before a rule's subject requires a subject that names an element: a type,
+// class, id or attribute. In Chromium, one rule anywhere whose `:has()` leads on to a
+// subject naming none, as `.a:has(> b) > :not(c)`, `.a:has(> b) > *` and
+// `.a:has(> b) :first-child` do, makes every write to an attribute another `:has()`
+// reads restyle everything under the element whose `:has()` the write may change,
+// whether or not the rule matched anything there. A pointer's hover and a margin row's
+// selection are such writes. A pseudo-element Chromium draws in the element's own shadow
+// tree, such as `::details-content`, `::placeholder` or `::file-selector-button`, names
+// no element either; `::before`, `::after` and `::marker` stand for their element. A
+// condition on the chrome root, `body` or `html` is re-evaluated on writes below it
+// whatever the subject, which this rule doesn't catch.
+//
+// An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
+// container query that a page without a sidebar never meets, can make each style recalc
+// in a Tab restyle the whole page. A root names its element by a class, id or attribute,
+// not by a type alone: Chromium tests the root's `:has()` on every element of that type,
+// so with `@scope (div:has(> lf-toc))` adding or removing a node inside any `div` can
+// restyle the page. A root reaches only its subtree, never its later siblings.
 const SHADOW_PSEUDO_RE = /::(details-content|placeholder|file-selector-button)\b/;
 
 function isKeyedCompound(compound) {
@@ -1392,6 +1421,32 @@ const hasTypedSubjectRule = {
 };
 
 // 13. leaf-css/no-has-focus
+// No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark
+// `browser/runtime/dom/focus-paint.js` writes. In Chromium, a `:has()` reading focus
+// makes each focus move restyle what lies under every element whose `:has()` the move
+// might change, and the whole page wherever any rule, an author's included, puts a
+// `:has()` before a subject naming no element (`leaf-css/has-typed-subject`).
+//
+// A rule for focus anywhere in a box reads the box's `data-lf-focus-within` or
+// `data-lf-focus-visible-within` in the box's own compound. A rule for one control's
+// focus reads the box that control names with `--lf-focus-box` (`browser/base.css`),
+// which focus-paint.js marks `data-lf-control-focus` and
+// `data-lf-control-focus-visible`.
+//
+// Reading such a mark in a compound before the subject has a cost of its own, which no
+// rule here checks. Chromium answers a change to a state that a compound before the
+// subject reads by restyling every element under the changed one that the subject could
+// match, whether or not the rule matches there. Focus marks every ancestor of the focused
+// element, `main` included, and Go-to marks `body`, so a subject naming only a type, as
+// `td` or `a` does, restyles every cell or link on the page as focus enters `main`. What
+// the box holds names a class only it carries (`packages/default/styles/toc.css`, the
+// map's words), or asks the box for a property the box sets by a style query on a
+// container the box names (`browser/styles/components/prose-face.css`, the sticky row
+// names). The query leaves what the box holds alone only while no style under the
+// container depends on it; once one does, Chromium restyles everything under the
+// container when the property changes. An inherited property restyles everything the box
+// holds when it changes, and so does an explicit `inherit` on each element between the
+// box and its readers.
 const READS_FOCUS_RE = /data-lf-[\w-]*focus|:focus/;
 
 function hasArguments(selector) {
@@ -1443,6 +1498,16 @@ const noHasFocusRule = {
 };
 
 // 14. leaf-css/has-sibling-rare-subject
+// A `:has()` that reads its element's later siblings, as `:has(~ b)` does, names that
+// element by a class, id or attribute, a custom element's tag, `html` or `body`, or
+// reaches it through a `:where()` whose ancestor does, as
+// `aside:where(.layout-sidebar > *)` does. Chromium flags every later sibling of each
+// element it asks such a `:has()` of, and on each write to an attribute some `:has()`
+// reads walks back from a flagged element through every earlier sibling and restyles
+// each one some `:has()` names as its subject. Asked of every child of `main`, as
+// `:where(main > *):has(~ [data-lf-views="parts"])` would ask it, it makes each focus
+// move restyle every block before the focused one; a style query on `main` answers the
+// same question for far less.
 function isRareCompound(compound) {
   return simpleSelectors(compound).some((part) => {
     if (part[0] === "." || part[0] === "#" || part[0] === "[") return true;
@@ -1505,6 +1570,31 @@ const hasSiblingRareSubjectRule = {
 };
 
 // 15. leaf-css/selector-subject-key
+// A rule should cost only the elements it could style. Chromium files each rule under
+// one id, class, attribute or type its subject names, and skips a rule at once for an
+// element whose ancestors lack the key an ancestor compound names; a rule filed under
+// none it matches against every element it restyles. A key counts alone, in an `:is()`
+// or `:where()` of one selector, or in a nested rule's `&` when the rule it stands in has
+// one selector. A list names none, so `:is(.a, .b)`, `:where(p, li)` and `&::after`
+// under two selectors each cost every element a match, where Firefox, which files a list
+// under each member, pays nothing for them. Write each member as a selector of its own,
+// as `.a, .b`. Where a lighter member must keep the list's weight, name the key at no
+// weight before the list, as `:where(.a):is(.a, .b[x])`, and in a nested rule under a
+// list name one, as `&:where(.a)::after`. Or give the rule an ancestor that names one,
+// as `:where(svg) :where(:not(foreignObject *))` does; `html`, `body` and `main` stand
+// over every element, so they filter nothing. A subject that can name no key, such as
+// `*` or a frame's edge trims (`browser/styles/components/rendered.css`), has no list to
+// split, so this rule leaves it alone; write one only for what every element needs.
+//
+// The ancestor filter is a Bloom filter, so an ancestor's key passes over a rule only
+// where its hash misses the bits the element's ancestors set: `[data-lf-turn="user"]`
+// alone can match those bits on every row of a page, where naming `.lf-margin-face`
+// beside it lets the filter reject the rule. Chromium's selector stats, not this rule,
+// measure what a rule costs.
+//
+// A subject a general sibling combinator (`~`) leads to names an ancestor key too, or
+// every element its key matches reads back over all its earlier siblings, which costs a
+// code block's thousands of token or line spans the square of their count.
 function compoundKeys(compound) {
   const head = compound.split("::")[0];
   return simpleSelectors(head).filter((part) => {

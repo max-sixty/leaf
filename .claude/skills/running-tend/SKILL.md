@@ -5,6 +5,9 @@ description: Project-specific instructions loaded by tend workflows alongside AG
 
 # Running tend — leaf
 
+A run tests in the environment its workflow prepared, without `wt setup`, whose system
+packages need privileges the sandbox lacks.
+
 ## Landing
 
 Tend uses `merge: yolo`. **Fixing a CI failure's cause** defines when a CI
@@ -250,7 +253,7 @@ those tests itself.
 
 The scheduled run's `test-macos` job runs every tier on macOS and takes four to five
 hours, so reproduce a failure only it shows by dispatching that test alone on its
-runner (`tests/AGENTS.md`, **Races**). Run the base's copies from a branch pushed at
+runner (`dev/leaf_dev/commands/suite/flake.py`'s header). Run the base's copies from a branch pushed at
 the fix's base, not from `main`: a red dispatch on `main` files a CI failure report.
 The same dispatch failing on that branch, and passing every copy on the fix's branch
 in enough copies that the base's failure rate would have failed three of them (54

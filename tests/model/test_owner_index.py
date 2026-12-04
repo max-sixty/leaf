@@ -1,7 +1,7 @@
 """Every owner the browser's question index names is an export of the module it names,
 and every `AGENTS.md` top contents index matches that file's actual headings.
 
-The index ("One answer for each question" in `browser/runtime/AGENTS.md`) is
+The index ("One answer for each question" in `browser/runtime/owners.md`) is
 where an author looks before writing a predicate, so a row naming an owner that was
 renamed or removed sends them to write a second copy. A rename fails here and points
 at the row.
@@ -23,8 +23,8 @@ def _github_slug(heading: str) -> str:
 
 
 def test_each_owner_in_the_question_index_is_exported_by_its_module():
-    text = (ASSETS / "runtime" / "AGENTS.md").read_text()
-    index = text.split("### One answer for each question", 1)[1].split("\n### ", 1)[0]
+    text = (ASSETS / "runtime" / "owners.md").read_text()
+    index = text.split("## One answer for each question", 1)[1].split("\n## ", 1)[0]
     rows = [
         line.split("|")[2]
         for line in index.splitlines()

@@ -3770,11 +3770,16 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     }
 
     // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape
-    // wins OR when an inner Escape scope is pending unread input.
+    // wins OR when an inner Escape scope is pending unread input, including when focus
+    // moves to a second Escape-declaring control while the same Escape row keeps winning.
     const escBtn = document.createElement("button");
-    document.body.append(escBtn);
+    const escBtn2 = document.createElement("button");
+    document.body.append(escBtn, escBtn2);
     keys(escBtn, "Local escape", [
       { id: "probe.local-esc", title: "Local", keys: ["Escape"], run: () => {} },
+    ]);
+    keys(escBtn2, "Local escape 2", [
+      { id: "probe.local-esc-2", title: "Local 2", keys: ["Escape"], run: () => {} },
     ]);
     let previewOpen = false;
     let previewReady = true;
@@ -3803,6 +3808,17 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       paintCoreControls(paintedReaching());
       reflectKeys();
       assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
+      // Moving focus to a second control while the same preview Escape still wins
+      // still withholds Escape from the newly focused control even though `painting`
+      // keeps the previous reading.
+      escBtn2.focus();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
+      assert.equal(escBtn2.getAttribute("aria-keyshortcuts"), null);
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
+      escBtn.focus();
+      paintCoreControls(paintedReaching());
+      reflectKeys();
       // Pending inner Escape scope also withholds Escape from the focused control.
       previewReady = false;
       paintKeys();
@@ -3812,6 +3828,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     } finally {
       removePreview();
       escBtn.remove();
+      escBtn2.remove();
     }
 
     // A non-form custom element exposing `disabled = false` inside a disabled fieldset stays live.

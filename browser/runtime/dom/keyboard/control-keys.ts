@@ -218,7 +218,6 @@ function readReaching(get: AtomRead) {
     controls,
     commands,
     badges,
-    escapeFocused: on,
     escapeWinner: escapeOutcome(get),
   };
 }
@@ -256,7 +255,6 @@ let lastPainting: Reaching = {
   controls: new Map(),
   commands: new Map(),
   badges: new Map(),
-  escapeFocused: null,
   escapeWinner: null,
 };
 const painting = Atom.make((get) => {
@@ -310,7 +308,7 @@ export function paintCoreControls(reading: Reaching) {
   const was = shortcuts;
   const prevFocused = escapeFocused;
   const prevWinner = escapeWinner;
-  escapeFocused = reading.escapeFocused;
+  escapeFocused = focused(readAtom);
   escapeWinner = reading.escapeWinner;
   shortcuts = new Map(
     [...reading.controls].map(([control, keys]) => [

@@ -454,8 +454,9 @@ export function wireInput(
     shelfSeen = null;
   };
   hydrate(ta.value);
-  // Whether the box's words are the user's own: those it was made holding, or ones
-  // they wrote in it since it was last empty, not ones loaded into it empty.
+  // Whether the box's words are the user's own: those it was made holding, or ones it
+  // held while they wrote in it since it was last empty; words loaded while they weren't
+  // writing there are not.
   let ownWords = hasContent(draftValue());
   // Keep the full native placeholder, but paint a copy so only the key can use mono.
   // The accessible name stays independent of that changing hint. The send button's
@@ -711,6 +712,7 @@ export function wireInput(
       else watchError.unobserve(ta);
     }
     const corner = cornerAtRest() || writingNow;
+    if (writingNow && hasWords) ownWords = true;
     const micShown =
       offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
     const sendProps            = {
@@ -840,10 +842,6 @@ export function wireInput(
   sync.load = (value        ) => {
     if (draftValue() !== value) hydrate(value);
     if (!value) ownWords = false;
-    refresh();
-  };
-  sync.own = () => {
-    ownWords = hasContent(draftValue());
     refresh();
   };
   // The frame's nodes as its latest draw left them, read when asked, since the frame

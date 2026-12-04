@@ -80,7 +80,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
 // The obligation view owns contextual action routes and navigation; the keyboard presenter owns their hints.
 export function createObligationView({
   arrive,
@@ -490,22 +489,19 @@ export function createObligationView({
     readable                            ,
     within = false,
   ) {
-    if (within) {
-      return whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && top < band.bottom;
-      });
-    }
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
-        return !!band && shownBox(region).top >= band.top;
+        if (!band) return false;
+        const { top } = shownBox(region);
+        return top >= band.top && (!within || top < band.bottom);
       }) &&
-      readable(item) &&
-      readable(source) &&
-      actionsOf(record).every(({ control }) => readable(presentedControl(control)))
+      (within ||
+        (readable(item) &&
+          readable(source) &&
+          actionsOf(record).every(({ control }) =>
+            readable(presentedControl(control)),
+          )))
     );
   }
 
@@ -517,8 +513,8 @@ export function createObligationView({
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(
-    next                      ,
-    { from = null }                            = {},
+    next                                                     ,
+    from                 = null,
   ) {
     const mayArrive = retainUserIntent({
       available: () => hasObligation(readObligations().all, next),
@@ -531,8 +527,7 @@ export function createObligationView({
     // arrival commits the departure.
     const departure = prepareNavigationStep();
     // A thread source must exist before the walk can arrive at it.
-    if (hasObligationSource(next, "widget") && next.thread)
-      await materializeObligation(next, next.message, mayArrive);
+    if (next.thread) await materializeObligation(next, next.message, mayArrive);
     // A thread obligation uses the same retained destination as every other thread
     // arrival. The selected reader may need to disclose a different conversation.
     const { target } = reachObligation(next);
@@ -638,12 +633,9 @@ export function createObligationView({
 
   // A widget's obligation, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(
-    next                      ,
-    options                            ,
-  ) {
-    if (next.source.kind !== "widget") return Promise.resolve(false);
-    const ready = arriveAtRecordNow(next, options);
+  function arriveAtRecord(next            , from                 = null) {
+    if (!hasObligationSource(next, "widget")) return Promise.resolve(false);
+    const ready = arriveAtRecordNow(next, from);
     void ready.catch(() => {});
     return ready;
   }

@@ -907,15 +907,21 @@ export function createFloatingPanel({
     paint,
     whenCommitted,
     focusPageField,
+    resumeDraft,
     onReplySent: (key) => {
       // The user's turn lets go of the height a press held (`pressAt`).
       opening.room = null;
       opening.rewriting = false;
       setReplyLanding(key);
+      // The card's motion to its new height starts as the paint that changes it
+      // commits, before the browser can draw that height. Waiting for the
+      // presentation too would let a busy host draw one frame at the new height and
+      // then start the motion back from the old one.
       queueMicrotask(() => {
-        void Promise.all([paint(), present()]).then(() => {
+        void paint().then(() => {
           playPendingHeight({ includeSend: true });
         });
+        void present();
       });
     },
   });

@@ -69,7 +69,7 @@ export type MountedApplication = {
   navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
   openObligation: (
     id: string,
-    options?: { from?: Element | null },
+    from?: Element | null,
   ) => Promise<boolean | undefined> | ReturnType<ThreadActions["open"]>;
   // The walk within the element the address `within` names, read from `from` as
   // `elementById` reads it; an address that names nothing walks nowhere.

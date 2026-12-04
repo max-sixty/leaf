@@ -91,7 +91,10 @@ layer without renewing it, each naming the repair: a newer Leaf for a higher num
 since no Leaf takes a page down, and `page init` under this Leaf for a lower one. The
 session holding a page at a lower number renews it at its first command that writes to
 the page or hook that reads its pages (`vendoring.renew_layer` says which do); a
-command that only reads the page leaves it and its server alone. A session's hooks and
+command that only reads the page leaves it and its server alone. Renewal keeps the
+page's log, so after a bump that changed how a kind is logged, this Leaf may fail to
+read it; such a reading refuses the page as unreadable (`refusals.PageUnreadable`)
+rather than ending the reader, and the agent moves the page to a new directory. A session's hooks and
 watch run the copy of Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs
 a session", says what another Leaf may do to the pages the session holds.
 

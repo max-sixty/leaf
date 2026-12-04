@@ -44,6 +44,37 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 MOTION_FRAMES = FRAMES_SCRIPT.read_text() + browser_source("motion_frames.js")
 
+# Chrome can resolve a new animation's start time after the frame that first draws it,
+# which a loaded Mac does now and then. While `__lfLate.on` is set, each finite animation
+# on the document timeline that a script starts is held before its start, and
+# `__lfLate.from`/`__lfLate.last` count the frames recorded when the first and the latest
+# hold began. `__lfLate.release()` starts the held animations at once and returns the
+# frame counts between which every recorded frame fell before their start.
+LATE_START = """(() => {
+  const late = (window.__lfLate = { on: false, held: [], from: null, last: null });
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const played = animate.apply(this, args);
+    if (
+      late.on &&
+      played.timeline === document.timeline &&
+      played.effect?.getComputedTiming().endTime !== Infinity
+    ) {
+      played.startTime = document.timeline.currentTime + 1e9;
+      late.held.push(played);
+      late.last = lfMotionFrames.count();
+      late.from ??= late.last;
+    }
+    return played;
+  };
+  late.release = () => {
+    late.on = false;
+    const now = document.timeline.currentTime;
+    for (const played of late.held) played.startTime = now;
+    return [late.from, lfMotionFrames.count()];
+  };
+})();"""
+
 # Each box, what opens it with the caret in its field, and its visible frame (`motion_frames.js`).
 COMPOSERS = {
     "card": {
@@ -350,14 +381,15 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize(
     "case",
-    ["panel-uncapped", "panel-capped", "panel-more-room", "card"],
+    ["panel-uncapped", "panel-capped", "panel-more-room", "panel-late-start", "card"],
 )
 def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve):
     """Sending a reply moves every painted part of the box one way on each axis without
     clipping an emptied-composer void at the scroller's foot or slicing the top turn under
     the header when a tall composer collapses. In a capped panel, the card holds its cap
     so the panel's top stays put while the view expands into the room the emptied field
-    freed."""
+    freed. A motion whose start falls after the frame that first draws it still draws
+    that frame at its first keyframe (`panel-late-start`)."""
     composer = "card" if case == "card" else "panel"
     root = (
         LONG_THREAD_ROOT
@@ -381,7 +413,7 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=events),
-        init_script=MOTION_FRAMES,
+        init_script=MOTION_FRAMES + LATE_START,
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -412,14 +444,32 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
     page.wait_for_function(frames_past, arg=2)
     marks = [page.evaluate("() => lfMotionFrames.inputs()")]
+    if case == "panel-late-start":
+        page.evaluate("() => { window.__lfLate.on = true; }")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
+    if case == "panel-late-start":
+        # Hold until the recorder has drawn two frames since the latest held animation
+        # began, so every motion the send starts has frames drawn before its start.
+        page.wait_for_function(
+            "() => __lfLate.held.length && lfMotionFrames.count() >= __lfLate.last + 2"
+        )
+        held_from, held_to = page.evaluate("() => __lfLate.release()")
     at_rest(page, composer)
     page.wait_for_function(frames_past, arg=page.evaluate(count) + 5)
     frames = page.evaluate("() => lfMotionFrames.end()")
     before = [frame for frame in frames if frame["inputs"] <= marks[0]]
     after = [frame for frame in frames if frame["inputs"] > marks[0]]
     assert before and after, (len(before), len(after))
+    if case == "panel-late-start":
+        # A frame before a tween's start draws its first keyframe, which stands where the
+        # panel stood before the send, rather than its destination.
+        stood_top = before[-1]["parts"]["outline top"]
+        held = [frame["parts"]["outline top"] for frame in frames[held_from:held_to]]
+        assert held and all(abs(top - stood_top) <= SLACK for top in held), (
+            f"panel drawn away from its first keyframe before the start "
+            f"(stood={stood_top}): {held}"
+        )
     found = jerks(frames, marks)
     assert not found, "\n".join(found[:8])
     if case in ("panel-uncapped", "panel-capped"):

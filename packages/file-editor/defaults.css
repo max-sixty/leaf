@@ -8,6 +8,7 @@
 lf-file-editor {
   display: flex;
   flex-direction: column;
+  container-type: inline-size;
   box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 0;
@@ -17,16 +18,19 @@ lf-file-editor {
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
   overflow: clip;
-  --lf-file-editor-height: clamp(24rem, 60vh, 42rem);
+  --lf-file-editor-default-height: clamp(24rem, 60vh, 42rem);
 }
 lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
   content: "";
-  flex: 1 1 calc(var(--lf-file-editor-height) + 2.5rem - 2px);
+  flex: 1 1
+    calc(
+      var(--lf-file-editor-height, var(--lf-file-editor-default-height)) + 2.5rem - 2px
+    );
   min-block-size: 0;
 }
-@media (max-width: 36rem) {
-  lf-file-editor {
-    --lf-file-editor-height: max(22rem, 60vh);
+@container (width <= 36rem) {
+  lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
+    --lf-file-editor-default-height: max(22rem, 60vh);
   }
 }
 /* As a pane's body, the editor wears the pane's frame rather than a second one inside
@@ -49,7 +53,11 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
    * editors the page holds. */
   :scope .lf-file-editor-view {
     display: grid;
-    flex: 1 1 calc(var(--lf-file-editor-height) + 2.5rem - 2px);
+    flex: 1 1
+      calc(
+        var(--lf-file-editor-height, var(--lf-file-editor-default-height)) + 2.5rem -
+          2px
+      );
     min-inline-size: 0;
     min-block-size: 0;
     grid-template-columns: minmax(0, 1fr);
@@ -207,7 +215,10 @@ lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before
     overflow: auto;
     --lf-holds-height: 1;
   }
-  @media (max-width: 36rem) {
+  @container (width <= 36rem) {
+    :scope .lf-file-editor-view {
+      --lf-file-editor-default-height: max(22rem, 60vh);
+    }
     :scope .lf-file-editor-head {
       padding-inline: 0.7rem;
       gap: 0.35rem 0.6rem;

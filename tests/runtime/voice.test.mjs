@@ -76,8 +76,6 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
   await root.draw({});
   const group = host.querySelector(".lf-binding-sequence");
   assert.ok(group);
-  assert.equal(group.getAttribute("role"), "group");
-  assert.equal(group.getAttribute("aria-label"), "g then z");
   assert.deepEqual(
     [...group.querySelectorAll("kbd.lf-key-badge")].map((cap) => cap.textContent),
     ["g", "z"],

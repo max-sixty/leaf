@@ -9,7 +9,7 @@
    Margin disclosure remains the margin's; selection records only whether a walk
    opened a cluster so its end can return that disclosure.
 
-   The card opens only on a window wider than a phone's 640px breakpoint: on a narrower
+   The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
    one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
    nothing here places a card for a phone-width window.
 

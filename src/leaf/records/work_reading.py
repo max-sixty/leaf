@@ -23,7 +23,11 @@ from typing import NamedTuple
 
 from leaf.base.page_memory import memo
 from leaf.log.events import build_threads
-from leaf.log.obligations import collection, thread_obligation_readings
+from leaf.log.obligations import (
+    apply_todo_gates,
+    collection,
+    thread_obligation_readings,
+)
 from leaf.log.projection import PageReading, page_reading, thread_markup_reading
 from leaf.records.document_reading import read_document
 from leaf.records.plans import plan_reading
@@ -88,31 +92,29 @@ class WorkReading:
         return thread_markup_reading(self.events, self.registry)
 
     @cached_property
-    def thread_obligations(self) -> dict:
+    def thread_obligations(self) -> list[dict]:
         return thread_obligation_readings(
             self.events,
             self.registry,
             self.threads,
             reading=self.thread,
-            owed_todos=self.log.owed,
         )
 
     @cached_property
     def all_obligations(self) -> dict:
-        return collection(
-            [
-                *(self.document.items["all"] if self.document is not None else []),
-                *self.thread_obligations["all"],
-            ]
-        )
+        records = [
+            dict(record)
+            for record in (
+                *(self.document.items if self.document is not None else ()),
+                *self.thread_obligations,
+            )
+        ]
+        apply_todo_gates(records, self.log.owed)
+        return collection(records)
 
     @cached_property
     def document(self):
-        return (
-            read_document(self.page, self.threads, self.log.owed)
-            if self.page is not None
-            else None
-        )
+        return read_document(self.page, self.threads) if self.page is not None else None
 
     @cached_property
     def _handover(self):

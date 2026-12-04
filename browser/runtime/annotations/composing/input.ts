@@ -135,6 +135,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 
 import { connectOwner, whileConnected } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
+import { standsFor } from "../../dom/press.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, passErrorsAt, raiseError } from "../../transport/errors.js";
 import { holdRendering } from "../../base/rendering.js";
@@ -548,7 +549,13 @@ export function wireInput(
       root.setAttribute("data-lf-hint", "");
       root.setAttribute("tabindex", "-1");
       root.setAttribute(NOTICE_PRESS, "");
+      // The press leaves focus where it stands, and acts there, as the key it shows
+      // would: a notice's press moves the thread it was raised for. So it is pressed
+      // where the user stands (dom/press.js, `standsFor`), and a surface open there,
+      // such as a thread's card, isn't put away at its release, which would take its
+      // key, and so the press itself, out from under the click.
       root.addEventListener("mousedown", (event) => event.preventDefault());
+      standsFor(root, () => focused(readAtom));
       root.addEventListener("click", () => shownPress?.run());
       const word = document.createElement("span");
       word.className = "lf-compose-press-word";

@@ -502,7 +502,6 @@ import { mounted } from "./host/mounted.js";
 import { owe } from "./base/batched.js";
 import {
   claimViewExit,
-  ensurePrepaintReveal,
   finishViewExit,
   subscribeViewReveal,
 } from "./base/view-reveals.js";
@@ -1274,15 +1273,15 @@ export type HolderViews = {
  *  - `opening(fallback?)` returns prepaint's choice (fragment or tab's saved view), else
  *    `fallback` (the first member when omitted; pass `null` to leave none selected).
  *  - `show(member, leaving?)` commits synchronously (recording reading place, updating
- *    history for `data-lf-page-views`, and hiding inactive members with
- *    `hidden="until-found"`). Pass `null` to show no member while keeping the saved one.
+ *    history for `data-lf-page-views`, and hiding inactive members with `hidden`).
+ *    Pass `null` to show no member while keeping the saved one.
  *    Pass `leaving` to keep an outgoing member visible for an exit transition; the
  *    returned idempotent function finishes that exit only (a no-op if a reveal or
  *    another switch superseded it, and falling back to the opening choice if `member`
  *    left membership).
  *  - `reveals` is an Effect `Stream` emitting the owning direct member after Leaf's
- *    authoritative capture listener accepts an external reveal (Find, fragment, travel,
- *    Back/Forward), filtering out reveals superseded before the consumer handles them.
+ *    travel opens it (a fragment, a comment, a search match, Back/Forward), filtering
+ *    out reveals superseded before the consumer handles them.
  *    Do not call `show()` from a `reveals` handler: Leaf has already switched the view.
  *
  *  Off Leaf (when neither `mounted()?.views` nor prepaint's `window.lfViews` stands),
@@ -1296,7 +1295,6 @@ export function viewsOf(holder: Element): HolderViews {
     const host = leafViews();
     if (host) return host.opening(holder, fallback);
     if (!hasPrepaint()) return fallback ?? null;
-    ensurePrepaintReveal(holder);
     return window.lfViews.opening(holder, fallback) ?? null;
   };
   return {
@@ -1304,7 +1302,6 @@ export function viewsOf(holder: Element): HolderViews {
       const host = leafViews();
       if (host) return host.members(holder);
       if (!hasPrepaint()) return [];
-      ensurePrepaintReveal(holder);
       return window.lfViews.members(holder);
     },
     opening,
@@ -1312,7 +1309,6 @@ export function viewsOf(holder: Element): HolderViews {
       const host = leafViews();
       if (host) return host.show(holder, member, leaving);
       if (!hasPrepaint()) return () => {};
-      ensurePrepaintReveal(holder);
       const finish = claimViewExit(holder, leaving, member, () => {
         finishViewExit(holder, member);
       });
@@ -1324,7 +1320,6 @@ export function viewsOf(holder: Element): HolderViews {
       return listenEvents<Element>((send) => {
         const host = leafViews();
         if (host) return host.onReveal(holder, send);
-        ensurePrepaintReveal(holder);
         return subscribeViewReveal(holder, send);
       }).pipe(Stream.filter((member) => opening(null) === member));
     },

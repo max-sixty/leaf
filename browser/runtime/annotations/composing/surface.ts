@@ -1665,7 +1665,7 @@ export function createResponseSurface({
   // still decides whether either row can be reached from the current scope.
   const commentHint = () => {
     const { box } = commentDestination(readAtom);
-    return { box, label: commandKeysNow("comment.create").join(" ") };
+    return { box, label: commandKeysNow(readAtom, "comment.create").join(" ") };
   };
 
   // The target the box rests beside: the one `c` would open it on, while the user can see
@@ -1701,7 +1701,7 @@ export function createResponseSurface({
   // it out of sight (readings/user-place.js), and the state.
   function restFab() {
     const next = restingTarget();
-    const key = next && commandKeysNow("comment.create").join(" ");
+    const key = next && commandKeysNow(readAtom, "comment.create").join(" ");
     const target = key ? next : null;
     if (!target) {
       letGoOfRest();

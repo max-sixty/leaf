@@ -230,7 +230,7 @@
     if (!presented && document.querySelector("script[data-lf-entry]")) return false;
     // Only a flex row, its occupants and its container contribute to this rule, and
     // each reading reads every box watched.
-    // `hidden="until-found"` keeps a panel's own box while skipping its contents.
+    // `hidden="until-found"` keeps a fold's own box while skipping its contents.
     // Even checkVisibility() would force that content through style resolution.
     if (element.parentElement?.closest("[hidden]")) return false;
     if (element.hasAttribute("hidden")) {

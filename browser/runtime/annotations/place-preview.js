@@ -38,11 +38,12 @@
    a name's, a part's or a code block's, is read by one reader: the page's reading of
    the element (`says`), so Leaf's own controls in it say nothing, keeping only what the
    browser computes as drawn now, word by word as the walk meets it (readings/passages.js,
-   `drawsWithin`), so `display: none`, `hidden`, `visibility: hidden`, a script, a
-   closed disclosure's body and what `content-visibility: hidden` skips, such as a tab
-   not chosen, say nothing, while a drawn word inside a hidden element still shows. A
-   place the page draws none of what it holds, as a tab not chosen or anything in it,
-   reads whole, as the platform's own `innerText` reads an element it does not render.
+   `drawsWithin`), so `display: none`, `hidden` (a tab not chosen among them),
+   `visibility: hidden`, a script, a closed disclosure's body and what
+   `content-visibility: hidden` skips say nothing, while a drawn word inside a hidden
+   element still shows. A place the page draws none of what it holds, as a tab not
+   chosen or anything in it, reads whole, as the platform's own `innerText` reads an
+   element it does not render.
 
    A heading's section is walked from the heading out to the part it heads, each run of
    siblings, a slot's assignment included, enumerated once in the page's reading order

@@ -70,7 +70,7 @@ import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 
 import { reveal } from "../dom/widget-elements.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { under } from "../lib/shadow-tree.js";
+import { closedOver, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -1104,8 +1104,16 @@ export function createVersionContinuity({
       const address = fragmentAddress(arrivedAt);
       aimedAt ??= arrival.aimsFragment && (address?.element ?? null);
       if (!intent()) return;
-      if (address?.key != null && !fragmentShown(address) && !drawing) {
-        const asked = revealAddressed(address.element, address.key);
+      // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
+      // A reload or a traversal keeps the views the user left (prepaint.js,
+      // `chooseView`), so it asks no widget that a closed box hides; a fresh URL does.
+      if (
+        address?.key != null &&
+        !fragmentShown(address) &&
+        !drawing &&
+        (aimedAt || !closedOver(address.element))
+      ) {
+        const asked = revealAddressed(address.element, address.key, intent);
         if (asked?.then)
           drawing = deferredArrival(Promise.resolve(asked).then(land, land));
       }

@@ -58,8 +58,8 @@ def test_hidden_boxes_keep_native_bounds_until_tabs_reveal(browser, serve):
         box = before[key]
         assert box["width"] == box["nativeWidth"], before
         assert box["height"] == box["nativeHeight"], before
-    expect(page.locator("#outer")).to_have_attribute("hidden", "until-found")
-    expect(page.locator("#inner")).to_have_attribute("hidden", "until-found")
+    expect(page.locator("#outer")).to_have_attribute("hidden", "")
+    expect(page.locator("#inner")).to_have_attribute("hidden", "")
     assert not before["destination"]["visible"]
     assert before["contents"]["nativeWidth"] == before["contents"]["nativeHeight"] == 0
     assert before["contents"]["width"] > 0 and before["contents"]["height"] > 0

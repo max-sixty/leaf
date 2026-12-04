@@ -156,23 +156,15 @@ export function commandBindingsNow(id        ) {
   settleKeys();
   return bindingsNow(readAtom, id);
 }
-/** Those bindings, each spelled as a key chip spells it. */
-export const commandKeysNow = (id        ) => commandBindingsNow(id).map(spell);
-/** Those keys as a view reads them through `get`: one reading for each command, which
- * follows each atom it reads and the painted reading (`painting`), and moves only as
- * the keys do, so a frame that finds the keys it found wakes no view. */
-export const commandKeysNowWith = (get          , id        ) => get(commandKeysOf(id));
-const commandKeysOf = Atom.family((id        ) =>
-  Atom.make((get) => {
-    get(painting);
-    return bindingsNow(get, id).map(spell);
-  }).pipe(
-    Atom.withEquality(
-      (a          , b          ) =>
-        a.length === b.length && a.every((key, at) => key === b[at]),
-    ),
-  ),
-);
+/** Those bindings, each spelled as a key chip spells it, read through `get`: as they
+ * stand for a press, a preview or a box's paint, which reads with `readAtom`, and
+ * followed by a view through each atom they read and the painted reading (`painting`),
+ * which the frame reads again for what no atom holds and which moves only as some key
+ * does, so a frame that finds the keys it found wakes no view. */
+export const commandKeysNow = (get          , id        ) => {
+  get(painting);
+  return bindingsNow(get, id).map(spell);
+};
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id. A surface about to take the
@@ -278,15 +270,15 @@ const painting = Atom.make((get) => {
 // a pass is the pass's to paint: nothing after its key-paint step moves what the reading
 // reads (application.js).
 let follow                   = null;
-/** The reading the frame paints (`painting`), read again as the document now stands. A
- * subscription made here has just read it. */
+/** The reading the frame paints (`painting`), read again as the document now stands.
+ * The first frame reads it again too, since a read made before any frame followed it,
+ * as a press makes through `commandKeysNow`, built a value that following it keeps. */
 export function paintedReaching() {
   settleKeys();
-  const held = follow;
-  follow = following(held, painting, () => {
+  follow = following(follow, painting, () => {
     if (!repaintPass()) repaint();
   });
-  if (follow === held) documentRuntime.registry.refresh(painting);
+  documentRuntime.registry.refresh(painting);
   return documentRuntime.registry.get(painting);
 }
 /** The keys that press `control` in `reaching`, each as its chip spells it. */

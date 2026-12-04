@@ -1209,8 +1209,8 @@ class Readings {
   }
 
   // The Source tab takes the preview's height once the preview has shown, so switching
-  // to it moves nothing below the document. A closed tab skips its contents' layout
-  // (`hidden="until-found"`), so the height is read while the preview shows, after
+  // to it moves nothing below the document. A closed tab lays out nothing it holds
+  // (`hidden`), so the height is read while the preview shows, after
   // each of its resizes. A document drawn on Source, as after a reload, never showed
   // its preview; it keeps the box the page first painted (`firstBox`), the written
   // source's (text-document.css), so the draw moves nothing either. Either reaches the

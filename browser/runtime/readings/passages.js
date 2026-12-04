@@ -1295,8 +1295,8 @@ const drawnHere = () => {
 /** Whether the page draws what `element` holds now, by what the browser computes: the
  * nearest box at or over it (`display: contents` makes none) is drawn
  * (`checkVisibility`) and shows what it holds rather than skipping it
- * (`content-visibility: hidden`, as an unchosen tab's `hidden="until-found"` panel and a
- * closed disclosure's body are), and, with `visibility`, `element` inherits
+ * (`content-visibility: hidden`, as a `hidden="until-found"` fold and a closed
+ * disclosure's body are), and, with `visibility`, `element` inherits
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
  * asked; what `hidden` skips is answered without styling it (lib/shadow-tree.js, `skipper`). */

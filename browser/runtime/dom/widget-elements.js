@@ -39,6 +39,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
+import { inputCount } from "./focus-targets.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
@@ -48,6 +49,7 @@ import {
   isElement,
   isNativeLayer,
   isShadowRoot,
+  hiddenView,
   renderedUnder,
   renderedParent,
   untilFound,
@@ -65,8 +67,11 @@ import {                createStateAtom } from "../base/state-atom.js";
 // removes the attribute, so a widget that folds content that way opens for Leaf's travel
 // and the browser's find alike, and imports nothing from Leaf to do it, as the runtime's
 // own folds do too (records/thread/transcript.js). Leaf also opens a closed popover, which the
-// browser's find leaves shut. It walks outside-in, unlike the standard, so an inner
-// widget has geometry when its own content is revealed.
+// browser's find leaves shut, and a member of a widget's views that it doesn't show,
+// such as an inactive tab's panel, which is plain `hidden` and so beyond the browser's
+// find: Leaf shows the member as its own view records do (records/views.js). It walks
+// outside-in, unlike the standard, so an inner widget has geometry when its own content
+// is revealed.
 // The caller passes the intent its gesture retained (user-intent.js). There is no
 // default: one taken here would be taken after whatever the caller awaited, which is
 // the late capture that lets stale work move a user who has since moved on.
@@ -76,6 +81,14 @@ import {                createStateAtom } from "../base/state-atom.js";
 // which joins the `updateComplete` of each element holding what was revealed that has
 // one: a widget whose view switch finishes after its listener extends its own
 // `updateComplete`.
+//
+// A view a reveal put in place of another still counts as replaced, for a later reveal
+// over it, until the user's next input (`swapped`). Travel to a widget's part opens the
+// widget's view before the widget draws the part (readings/anchor-resolution.js,
+// `revealAddressed`), and the reveal that lands the travel finds that view already
+// open; until the user acts, they have not read the view that replaced theirs, so that
+// travel lands at once too.
+const swapped = new WeakMap                 ();
 export function reveal(el                , mayReveal               ) {
   const chain = [];
   const settling = new Set();
@@ -84,17 +97,24 @@ export function reveal(el                , mayReveal               ) {
   chain.reverse();
   for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
+    if (swapped.get(a) === inputCount()) replacedView = true;
     if (a instanceof HTMLDetailsElement && !a.open) a.open = true;
     if (a instanceof HTMLElement && a.hasAttribute("popover") && !isNativeLayer(a))
       showNativeLayer(a, { modal: false });
-    if (!untilFound(a)) continue;
+    const view = hiddenView(a);
+    if (!view && !untilFound(a)) continue;
     const shown = [...(a.parentNode?.children ?? [])].filter(
       (s) => !("hidden" in s && s.hidden),
     );
-    a.dispatchEvent(new Event("beforematch", { bubbles: true }));
-    a.removeAttribute("hidden");
-    if (shown.some((sibling) => "hidden" in sibling && sibling.hidden))
+    if (view && a.parentElement) window.lfViews.reveal?.(a.parentElement, a);
+    else {
+      a.dispatchEvent(new Event("beforematch", { bubbles: true }));
+      a.removeAttribute("hidden");
+    }
+    if (shown.some((sibling) => "hidden" in sibling && sibling.hidden)) {
       replacedView = true;
+      swapped.set(a, inputCount());
+    }
     for (const owner of chain.slice(0, at + 1))
       if (owner.updateComplete?.then) settling.add(owner.updateComplete);
   }

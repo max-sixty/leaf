@@ -5,6 +5,7 @@ import { applicationState } from "../../browser/runtime/state/semantic-state.js"
 import { dispatchKey } from "../../browser/runtime/dom/keyboard/dispatch.js";
 import { mounted, setMounted } from "../../browser/runtime/host/mounted.js";
 import { viewsHost } from "../../browser/runtime/records/views.js";
+import { reveal } from "../../browser/runtime/dom/widget-elements.js";
 import { adoptRegistry } from "../../browser/runtime/state/registry.js";
 import "../../packages/default/widgets/lf-tabs.js";
 
@@ -71,7 +72,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       <article id="${id}-second" class="view">Second</article>
       <article id="${id}-third" class="view">Third</article>
       <article class="view" data-lf-gen>Apparatus</article>
-      <p data-lf-view hidden="until-found">Former member</p>
+      <p data-lf-view hidden>Former member</p>
       <section><article class="view">Nested view</article></section>`;
     document.body.append(holder);
     return holder;
@@ -114,7 +115,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       const finishAB = keepingViews.show(cardB, cardA);
       assert.equal(cardA.hasAttribute("hidden"), false);
       assert.equal(cardB.hasAttribute("hidden"), false);
-      assert.equal(cardC.getAttribute("hidden"), "until-found");
+      assert.equal(cardC.getAttribute("hidden"), "");
 
       // Authoritative reveal of C during A -> B exit commits C, emits C on `reveals`,
       // and supersedes `finishAB` so calling it later does not reselect B.
@@ -122,13 +123,13 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       window.lfViews.reveal(keeping, cardC);
       await drawn();
       assert.equal(cardC.hasAttribute("hidden"), false);
-      assert.equal(cardA.getAttribute("hidden"), "until-found");
-      assert.equal(cardB.getAttribute("hidden"), "until-found");
+      assert.equal(cardA.getAttribute("hidden"), "");
+      assert.equal(cardB.getAttribute("hidden"), "");
       assert.deepEqual(revealed, [cardC]);
 
       finishAB();
       assert.equal(cardC.hasAttribute("hidden"), false);
-      assert.equal(cardB.getAttribute("hidden"), "until-found");
+      assert.equal(cardB.getAttribute("hidden"), "");
       assert.equal(keepingViews.opening(), cardC);
 
       // Show null hides all members while preserving the saved opening choice.
@@ -136,7 +137,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       assert.equal(cardC.hasAttribute("hidden"), false);
       finishToRecap();
       finishToRecap(); // idempotent
-      assert.equal(cardC.getAttribute("hidden"), "until-found");
+      assert.equal(cardC.getAttribute("hidden"), "");
       assert.equal(keepingViews.opening(null), null);
       // Two reveals in the same task discard the superseded one before consumers see it.
       revealed.length = 0;
@@ -151,10 +152,10 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       cardB.remove();
       finishRemoved();
       assert.equal(cardA.hasAttribute("hidden"), false);
-      assert.equal(cardC.getAttribute("hidden"), "until-found");
+      assert.equal(cardC.getAttribute("hidden"), "");
       assert.equal(keepingViews.opening(), cardA);
 
-      // Shadow-root reveal forwards non-composed `beforematch` once to Leaf's reveal owner.
+      // Leaf's travel opens a hidden member in a shadow root through the same owner.
       const shadowHost = document.createElement("div");
       const shadow = shadowHost.attachShadow({ mode: "open" });
       const shadowViewsEl = document.createElement("lf-package-views");
@@ -178,12 +179,10 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       try {
         sv.show(sa);
         await drawn();
-        sb.dispatchEvent(
-          new window.Event("beforematch", { bubbles: true, composed: false }),
-        );
+        reveal(sb, () => true);
         await drawn();
         assert.equal(sb.hasAttribute("hidden"), false);
-        assert.equal(sa.getAttribute("hidden"), "until-found");
+        assert.equal(sa.getAttribute("hidden"), "");
         assert.deepEqual(shadowRevealed, [sb]);
       } finally {
         await Effect.runPromise(Scope.close(shadowScope, Exit.void));

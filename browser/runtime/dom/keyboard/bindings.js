@@ -152,7 +152,12 @@
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 
 
 
@@ -352,12 +357,10 @@ export const routedCommand = (route                                 ) =>
 // The preference as a fact every reader reads through `get`, press and reaction alike:
 // Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
 // (`lf-keyboard-preference`), and this reads it from there as a reading asks.
-const preferenceMoves = createStateAtom(0);
-document.addEventListener("lf-keyboard-preference", () =>
-  preferenceMoves.set(preferenceMoves.peek() + 1),
-);
+const preferenceMoves = invalidation();
+document.addEventListener("lf-keyboard-preference", () => invalidate(preferenceMoves));
 export const quickShortcuts = (get           = readAtom) => {
-  get(preferenceMoves.atom);
+  get(preferenceMoves);
   return window.lfKeyboard.quick;
 };
 export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);

@@ -85,13 +85,13 @@ test("a part a visual draws in another state is drawn before travel reads it", (
 
   assert.deepEqual(frame(source, "two"), [], "the film opens on its first frame");
   assert.equal(
-    revealAddressed(source, "frame:two"),
+    revealAddressed(source, "frame:two", () => true),
     null,
     "a visual draws synchronously",
   );
   assert.deepEqual(frame(source, "two"), ["two"]);
   assert.equal(
-    revealAddressed(source, "three"),
+    revealAddressed(source, "three", () => true),
     null,
     "an unadmitted part is not drawn",
   );
@@ -109,7 +109,10 @@ test("a lazy widget answers with its hydration", () => {
   };
   document.querySelector("main").append(source);
 
-  assert.equal(revealAddressed(source, "row-7"), hydrated);
+  assert.equal(
+    revealAddressed(source, "row-7", () => true),
+    hydrated,
+  );
   assert.deepEqual(asked, ["row-7"]);
 });
 
@@ -132,7 +135,7 @@ test("travel settles a visible part before a pending replacement can retire it",
     if (replacing) shown = "two";
   });
 
-  revealAddressed(source, "frame:one");
+  revealAddressed(source, "frame:one", () => true);
   await replacement;
   assert.equal(shown, "one", "the requested destination remains the drawn part");
 });
@@ -184,7 +187,7 @@ test("a fragment names an element by its id first, else a widget's key", () => {
     place: null,
   });
   assert.equal(fragmentTarget("#film:frame:two"), source);
-  revealAddressed(source, "frame:two");
+  revealAddressed(source, "frame:two", () => true);
   assert.equal(fragmentTarget("#film:frame:two")?.dataset.frame, "two");
   assert.equal(fragmentTarget("#missing:frame:two"), null);
 });

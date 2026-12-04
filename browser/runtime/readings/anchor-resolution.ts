@@ -85,7 +85,6 @@ import {
 } from "./addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import type { Anchor } from "../../types/domain.js";
-import type { UserIntent } from "../dom/user-intent.js";
 import type {
   ElementTarget,
   PassageTarget,
@@ -249,17 +248,25 @@ export const addressedFocus = (source: Element, key: string) =>
 // widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
 // that draws a part only into its box, as a recording draws a capture, would never
 // answer.
-export function revealAddressed(source: Element, key: string, intent: UserIntent) {
-  reveal(source, intent);
+export function revealAddressed(
+  source: Element,
+  key: string,
+  mayReveal: () => boolean,
+) {
+  reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
   return source.lfRevealDatum?.(key) ?? null;
 }
 
 // The same for each part of a widget an anchor names: its visual part, or each datum,
 // the one a passage across data starts in (`from`) as well as `datum`.
-export function revealAnchor(source: Element, anchor: Anchor, intent: UserIntent) {
+export function revealAnchor(
+  source: Element,
+  anchor: Anchor,
+  mayReveal: () => boolean,
+) {
   const asked = [anchor.visual, anchor.from, anchor.datum].flatMap((key) =>
-    key ? [revealAddressed(source, key, intent)] : [],
+    key ? [revealAddressed(source, key, mayReveal)] : [],
   );
   return asked.some((hydration) => hydration?.then) ? Promise.all(asked) : null;
 }

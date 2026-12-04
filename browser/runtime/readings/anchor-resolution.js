@@ -108,7 +108,6 @@ import { addressableWord } from "../lib/element-word.js";
 
 
 
-
 // Every route that mints an anchor starts after the shown document's widgets and
 // selectable words have settled. Private history can still be loading: the gesture
 // names the revision and coordinate the user actually saw. The entry owns the writer.
@@ -249,17 +248,25 @@ export const addressedFocus = (source         , key        ) =>
 // widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
 // that draws a part only into its box, as a recording draws a capture, would never
 // answer.
-export function revealAddressed(source         , key        , intent            ) {
-  reveal(source, intent);
+export function revealAddressed(
+  source         ,
+  key        ,
+  mayReveal               ,
+) {
+  reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
   return source.lfRevealDatum?.(key) ?? null;
 }
 
 // The same for each part of a widget an anchor names: its visual part, or each datum,
 // the one a passage across data starts in (`from`) as well as `datum`.
-export function revealAnchor(source         , anchor        , intent            ) {
+export function revealAnchor(
+  source         ,
+  anchor        ,
+  mayReveal               ,
+) {
   const asked = [anchor.visual, anchor.from, anchor.datum].flatMap((key) =>
-    key ? [revealAddressed(source, key, intent)] : [],
+    key ? [revealAddressed(source, key, mayReveal)] : [],
   );
   return asked.some((hydration) => hydration?.then) ? Promise.all(asked) : null;
 }

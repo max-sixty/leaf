@@ -1498,3 +1498,46 @@ test("a landing at the reading that throws still moves readings to where it left
   follows();
   assert.deepEqual(heard, [[null, "move"]]);
 });
+
+test("each landing reader hears the landing though another throws, and a landing that fails before it lets go leaves the readings with the user", async () => {
+  const { declareReading, landAtReading, onLanding } =
+    await import("/runtime/dom/focus-layers.js");
+  const { box, first } = scene();
+  const block = document.createElement("p");
+  block.textContent = "Reading block paragraph.";
+  box.prepend(block);
+  declareReading(() => block);
+  focusDestination(first, "move");
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error.message);
+  const landed = [];
+  const stops = [
+    onLanding(() => {
+      throw new Error("a landing reader that fails");
+    }),
+    onLanding((at) => landed.push(at)),
+  ];
+  try {
+    landAtReading(first);
+    assert.deepEqual(reported, ["a landing reader that fails"]);
+    assert.deepEqual(landed, [block]);
+
+    // The block refuses focus by throwing, so the user is still on the field.
+    focusDestination(first, "move");
+    heard.length = 0;
+    block.focus = () => {
+      throw new Error("a landing that fails");
+    };
+    assert.throws(() => landAtReading(first), /a landing that fails/);
+    assert.equal(document.activeElement, first);
+    assert.equal(focused(readAtom), first);
+    follows();
+    assert.deepEqual(heard, []);
+  } finally {
+    for (const stop of stops) stop();
+    delete block.focus;
+    globalThis.reportError = report;
+    declareReading(() => null);
+  }
+});

@@ -453,6 +453,35 @@ test("a reading of the layers through get reads a modal as it stands once it has
   assert.deepEqual(heard, [true]);
 });
 
+// A web component's own roots are no stage: a modal its script opens two such roots
+// deep leaves the layers with a host's removal, and closes there as anywhere.
+test("a reading of the layers lets go of a modal in nested roots no stage holds as it closes or leaves", async (t) => {
+  const outer = document.createElement("div");
+  const outerRoot = outer.attachShadow({ mode: "open" });
+  const inner = outerRoot.appendChild(document.createElement("div"));
+  const dialog = inner.attachShadow({ mode: "closed" }).appendChild(
+    document.createElement("dialog"),
+  );
+  document.body.append(outer);
+  const modal = (get) => nativeLayers(get).some((layer) => layer.kind === "modal");
+  const reading = Atom.make(modal);
+  const stop = registry.subscribe(reading, () => {});
+  t.after(() => {
+    stop();
+    outer.remove();
+  });
+  dialog.showModal();
+  assert.equal(registry.get(reading), true);
+  dialog.close();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(registry.get(reading), false);
+  dialog.showModal();
+  assert.equal(registry.get(reading), true);
+  inner.remove();
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.equal(registry.get(reading), false);
+});
+
 test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {
   const words = document.createElement("p");
   words.textContent = "hello world";

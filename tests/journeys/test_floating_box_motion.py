@@ -44,6 +44,18 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 MOTION_FRAMES = FRAMES_SCRIPT.read_text() + browser_source("motion_frames.js")
 
+# Chrome can resolve a new animation's start time after the frame that first draws it,
+# which a loaded Mac does now and then. Once a test sets `__lfLateStart`, each animation
+# a script starts begins 100 ms on, so the frames after the key fall before its start.
+LATE_START = """(() => {
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const played = animate.apply(this, args);
+    if (window.__lfLateStart) played.startTime = document.timeline.currentTime + 100;
+    return played;
+  };
+})();"""
+
 # Each box, what opens it with the caret in its field, and its visible frame (`motion_frames.js`).
 COMPOSERS = {
     "card": {
@@ -350,14 +362,15 @@ def test_a_line_removed_among_the_words_moves_only_what_layout_moved(
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize(
     "case",
-    ["panel-uncapped", "panel-capped", "panel-more-room", "card"],
+    ["panel-uncapped", "panel-capped", "panel-more-room", "panel-late-start", "card"],
 )
 def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve):
     """Sending a reply moves every painted part of the box one way on each axis without
     clipping an emptied-composer void at the scroller's foot or slicing the top turn under
     the header when a tall composer collapses. In a capped panel, the card holds its cap
     so the panel's top stays put while the view expands into the room the emptied field
-    freed."""
+    freed. A motion whose start falls after the frame that first draws it still draws
+    that frame at its first keyframe (`panel-late-start`)."""
     composer = "card" if case == "card" else "panel"
     root = (
         LONG_THREAD_ROOT
@@ -381,7 +394,7 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     page = open_page(
         request.getfixturevalue(engine),
         serve(LOW_PASSAGE_PAGE, events=events),
-        init_script=MOTION_FRAMES,
+        init_script=MOTION_FRAMES + LATE_START,
     )
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -412,6 +425,8 @@ def test_sending_a_message_moves_every_part_one_way(engine, case, request, serve
     page.evaluate("parts => lfMotionFrames.begin(parts)", COMPOSERS[composer])
     page.wait_for_function(frames_past, arg=2)
     marks = [page.evaluate("() => lfMotionFrames.inputs()")]
+    if case == "panel-late-start":
+        page.evaluate("() => { window.__lfLateStart = true; }")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     at_rest(page, composer)

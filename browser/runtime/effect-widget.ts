@@ -172,9 +172,8 @@
    Drawing. A seat draws its widget once its element stands and the host has made its
    sets: once the element has said `lf-connect` and, where the host cancelled it, been
    set its `state`; an element that returns draws with the state it held until the host
-   sets the next. A later set of `state` or a property, or a reading of the inputs that
-   differs from the last (`share`), that gives the props a field with a new value
-   (`Object.is`) starts a draw, which the element announces with a `pending-task` as it is made, so the
+   sets the next. A later set of `state` or a property, or a new reading of the inputs,
+   that gives the props a field with a new value (`Object.is`) starts a draw, which the element announces with a `pending-task` as it is made, so the
    host's pass that made the set waits for the draw. The seat is given its props once
    the publication that made the set has made all it makes (base/batched.js), and Effect
    UI draws them in its flush, a microtask later and before the next frame.
@@ -2123,15 +2122,15 @@ export function defineWidget<Props extends object, Model, Msg>(
         };
         // A reading the element makes once the tree took it out, before its seat ends,
         // reads an element that stands nowhere, so its failure is no one's.
-        // A reading equal to the last is the last (`share`), so it moves nothing,
-        // though a good one ends the failure a reading before it showed.
+        // A reading whose fields hold the very values of the last (`sameFields`) moves
+        // nothing, though a good one ends the failure a reading before it showed. A
+        // deeper comparison would walk whatever an input holds, at every reading.
         const read = (result: InputResult) => {
           if (ended) return;
           if (!result.ok) return this.isConnected && failSoft(this, result.error);
           if (!this.#failed) this.#mended();
-          const next = share(inputsRead, result);
-          if (next === inputsRead) return;
-          inputsRead = next;
+          if (inputsRead?.ok && sameFields(result.value, inputsRead.value)) return;
+          inputsRead = result;
           offer();
         };
         // A subscription builds the atom before it listens, so its listener hears only
@@ -2163,6 +2162,8 @@ export function defineWidget<Props extends object, Model, Msg>(
         end: () => {
           if (this.#seat === seat) this.#seat = null;
           if (seatOf.get(this) === link) seatOf.delete(this);
+          // A draw announced for a start that won't come is no draw to wait for.
+          for (const announced of waiting.splice(0)) announced.resolve();
           unwatch();
           keeper.cancel();
           if (this.#keeper === keeper) this.#keeper = null;

@@ -410,10 +410,13 @@ async function runScript(drawn: HTMLScriptElement) {
   // and says so (`load`, or `error`), so the next waits for it and order holds. An
   // inline module says nothing as it runs, so it runs as a module always does, once
   // what it imports has loaded.
+  // An inline module leaves in a later task, so its coming and going is no write that
+  // changes nothing.
   const ran = live.src
     ? new Promise((done) => (live.onload = live.onerror = done))
     : null;
   drawn.before(live);
+  if (!ran) return void setTimeout(() => live.remove());
   await ran;
   live.remove();
 }

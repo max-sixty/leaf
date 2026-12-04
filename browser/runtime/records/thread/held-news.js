@@ -588,8 +588,9 @@ function pressNews(node             , open                      ) {
 const holders = new Set          ();
 
 /** Shows what every seat holds of the thread `id` names, a message's id naming its
- *  thread: an arrival at it, or a route whose destination it holds. Each seat draws
- *  what it released before this returns. Returns whether any seat held anything of it. */
+ *  thread: an arrival at it, or a route whose destination it holds. Each seat draws it
+ *  as the presenter that drew the seat draws it again, in the presentation that follows
+ *  (`whenDocumentPresented`). Returns whether any seat held anything of it. */
 export function showHeld(id        ) {
   const thread = threadIdNamed(id);
   return [...holders].map((held) => held.show(thread)).some((drawn) => drawn !== null);

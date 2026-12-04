@@ -516,7 +516,7 @@ const icon = (h   , name        ) => iconSvg(h, name, "lf-action-icon");
 // and nothing else of its thread. A head too narrow for both keeps the day whole and
 // drops the time onto a line it clips (surfaces.css), so a crowded head still says which
 // day, where an ellipsis cut it to "Nov 1…"; the preview reads the time whole.
-export const SaidTime = Html.component({
+const SaidTime = Html.component({
   name: "SaidTime",
   props: Schema.Struct({ ts: Schema.String }),
   model: Schema.Null,

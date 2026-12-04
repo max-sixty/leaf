@@ -28,11 +28,7 @@ import {
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
-import {
-  renderThreadSurface,
-  clearThreadSurface,
-
-} from "./inline.js";
+import { renderThreadSurface, clearThreadSurface,                  } from "./inline.js";
 import { readThreads, threadIdNamed } from "./state.js";
 import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
@@ -352,8 +348,11 @@ export function seatThreads(
   collection                                                 ,
   placements                   ,
   composing                                                 ,
-  context                ,
-  commands                                                      ,
+  context             ,
+  commands
+
+
+   ,
 ) {
   const bySection = new Map                        ();
   if (registrations.size > 0) {

@@ -138,8 +138,10 @@ const documentPresenters: Array<() => Promise<void>> = [];
 //
 // `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
 // order, and paints from `value`, after an await included: a change to the reading
-// while the paint waits claims the region, which interrupts the paint, so a paint that
-// runs on paints a reading that still stands. What it reads that isn't Leaf's, such as
+// while the paint waits claims the region, which interrupts a paint that is an Effect
+// and makes a Promise paint's `current()` false, so a paint that commits after it waits
+// commits a reading that still stands. A paint that writes an atom its reading reads
+// claims the region again, which supersedes it. What it reads that isn't Leaf's, such as
 // the elements it marks, it looks up where it uses it and follows none of it; a caller
 // that changes the document presents it (`presentDocument`). A view the paint draws
 // follows what it shows that the region doesn't, as a message's time follows the clock

@@ -657,10 +657,17 @@ function createApplication({
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
     // A card a gesture opens draws its thread outside the presenter's paint, and
     // follows what it read until the card draws again or closes (thread-preview.js,
-    // `stopDraw`).
+    // `stopDraw`). The news it holds shows as the margin's presenter draws it again.
     renderMarginThread: (host, thread, outlets) =>
       follow(() =>
-        renderMarginThread(host, thread, surfaceContext(mirrored), inlineView, outlets),
+        renderMarginThread(
+          host,
+          thread,
+          surfaceContext(mirrored),
+          inlineView,
+          outlets,
+          () => marginPresentation?.present() ?? Promise.resolve(),
+        ),
       ),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),

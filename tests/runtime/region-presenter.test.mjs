@@ -168,6 +168,118 @@ test("a change to the reading while a paint waits ends that paint, and the next 
   ]);
 });
 
+const turn = () => new Promise((resolve) => globalThis.setImmediate(resolve));
+
+// The thread pass is an Effect that waits, and a write can reach what it reads while it
+// waits from a stage after it in the same pass, or from a microtask a stage before it
+// queued: the waiting paint ends there and commits nothing, and the paint after it
+// commits the reading as it stands.
+for (const [writer, writes] of [
+  [
+    "a later stage in the same pass",
+    (/** @type {any} */ x) => ({
+      region: "obligations",
+      paint: () => {
+        if (x.peek() === "old") x.set("new");
+      },
+    }),
+  ],
+  [
+    "a microtask an earlier stage queued",
+    (/** @type {any} */ x) => ({
+      region: "projection:chrome",
+      paint: () => {
+        queueMicrotask(() => {
+          if (x.peek() === "old") x.set("new");
+        });
+      },
+    }),
+  ],
+])
+  test(`a write from ${writer} ends a waiting paint, and one paint commits the new value`, async () => {
+    const { Effect } = await import("/vendor/effect-ui.js");
+    const x = createStateAtom("old");
+    const committed = [];
+    let release = () => {};
+    const thread = regionPresenter({
+      region: "thread",
+      reading: (get) => ({ x: get(x.atom) }),
+      paint: (value) =>
+        Effect.gen(function* () {
+          if (value.x === "old")
+            yield* Effect.promise(() => new Promise((resolve) => (release = resolve)));
+          committed.push(value.x);
+        }),
+    });
+    const other = regionPresenter({ reading: () => ({}), ...writes(x) });
+    void thread.present();
+    void other.present();
+    await whenApplicationPresented();
+    release();
+    await turn();
+    await whenApplicationPresented();
+    thread.disconnect();
+    other.disconnect();
+    assert.deepEqual(committed, ["new"]);
+  });
+
+// A paint that writes one of its own inputs before it waits has started its successor;
+// a write to another input while that one waits ends it in turn.
+test("a paint that writes its own input, then waits, is ended by a change to another", async () => {
+  const { Effect } = await import("/vendor/effect-ui.js");
+  const a = createStateAtom(0);
+  const b = createStateAtom("B0");
+  const committed = [];
+  const releases = [];
+  const thread = regionPresenter({
+    region: "thread",
+    reading: (get) => ({ a: get(a.atom), b: get(b.atom) }),
+    paint: (value) =>
+      Effect.gen(function* () {
+        if (value.a === 0) a.set(1);
+        if (value.b === "B0")
+          yield* Effect.promise(() => new Promise((resolve) => releases.push(resolve)));
+        committed.push({ a: value.a, b: value.b });
+      }),
+  });
+  void thread.present();
+  await turn();
+  await turn();
+  b.set("B1");
+  await whenApplicationPresented();
+  for (const release of releases) release();
+  await turn();
+  await whenApplicationPresented();
+  thread.disconnect();
+  assert.deepEqual(committed, [{ a: 1, b: "B1" }]);
+});
+
+// A paint that writes one of its own inputs, before or after it waits, paints once more
+// with the input as it stands, and settles there.
+for (const when of ["before", "after"])
+  test(`a paint that writes its own input ${when} it waits paints once more and settles`, async () => {
+    const { Effect } = await import("/vendor/effect-ui.js");
+    const count = createStateAtom(0);
+    const runs = [];
+    const region = regionPresenter({
+      region: "probe-self-write",
+      reading: (get) => ({ count: get(count.atom) }),
+      paint: (value) =>
+        Effect.gen(function* () {
+          runs.push(value.count);
+          if (when === "before" && value.count === 0) count.set(1);
+          yield* Effect.promise(() => Promise.resolve());
+          if (when === "after" && value.count === 0) count.set(1);
+        }),
+    });
+    await region.present();
+    await whenApplicationPresented();
+    await turn();
+    await whenApplicationPresented();
+    region.disconnect();
+    assert.deepEqual(runs, [0, 1]);
+  });
+
 test("explicit presentation rereads mechanical inputs without duplicate claims", async () => {
   let mounted = false;
   const paints = [];

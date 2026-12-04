@@ -52,14 +52,12 @@ export const motionPlays = () => !reducedMotion() && pagePresented();
 // reduce, and a caller treats "no animation" and "animation finished" as the same
 // state. Every motion this module plays shares one held-end-frame contract. A duration
 // a caller passes in is still a number this module has no reason for; see browser/AGENTS.md's
-// "Motion is brief and keeps the user oriented". `motion` is the packages' door, and its signature is part of what an
-// installed package calls, so it stays as pages know it.
+// "Motion is brief and keeps the user oriented".
 export const motion = (
   el: Element,
   keyframes: Keyframe[] | PropertyIndexedKeyframes,
   ms: number,
-  pseudoElement: string | null = null,
-) => playMotion(el, keyframes, { duration: ms, pseudoElement });
+) => playMotion(el, keyframes, { duration: ms });
 
 // The same door with the runtime's own surfaces' further timing: the theme's one curve
 // (`--lf-motion-ease`, styles/tokens.css) unless the caller names another (`easing`), as
@@ -71,13 +69,14 @@ export function playMotion(
   {
     duration,
     easing,
-    pseudoElement = null,
-  }: { duration: number; easing?: string; pseudoElement?: string | null },
+  }: {
+    duration: number;
+    easing?: string;
+  },
 ) {
   if (!motionPlays()) return null;
   const played = el.animate(keyframes, {
     duration,
-    pseudoElement,
     easing: easing ?? motionEasing("--lf-motion-ease", el),
     fill: "both",
   });

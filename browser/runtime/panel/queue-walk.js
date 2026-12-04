@@ -575,7 +575,7 @@ export function createQueueWalk({
 
   // An answered obligation is arrived at the same way, which is how On Me's Done
   // rows return the user to one to review or revise it.
-  function arriveAt(stop      ) {
+  function arriveAt(stop      , options                            ) {
     if (stop.kind === "obligation") {
       const record = readObligations().byId.get(stop.id);
       if (
@@ -584,7 +584,7 @@ export function createQueueWalk({
         hasObligationSource(record, "todo")
       )
         return Promise.resolve(false);
-      return arriveAtRecord(record);
+      return arriveAtRecord(record, options);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
     return arriveAtElement(() => stopElement(mirrored, stop));
@@ -680,7 +680,7 @@ export function createQueueWalk({
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
-  function goToObligation(record            ) {
+  function goToObligation(record            , options                            ) {
     const stop       = {
       kind: "obligation",
       id: record.id,
@@ -694,7 +694,7 @@ export function createQueueWalk({
       const at = position(null);
       return at?.target === key ? at : null;
     };
-    const ready = arriveAt(stop).then((arrived) => {
+    const ready = arriveAt(stop, options).then((arrived) => {
       if (!arrived) return false;
       const said =
         beginWalk("queue", null, own) ??

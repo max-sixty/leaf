@@ -160,10 +160,18 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     page.keyboard.press("Space")
     expect(position).to_have_text("Step 3 of 6 · 1 s")
 
-    # A row of the step list, and a press on a mark, go to that event's step.
+    # A row of the step list, and a press on a mark, go to that event's step, and a
+    # mark press keeps the timeline's arrow keys live without painting a focus ring.
     rows.nth(3).click()
     expect(position).to_have_text("Step 4 of 6 · 1.2 s")
     page.locator('[data-lf-event="a-write"] .lf-timeline-mark').click()
+    expect(position).to_have_text("Step 5 of 6 · 4.2 s")
+    timeline_view = page.locator("#race .lf-timeline-view")
+    expect(timeline_view).to_be_focused()
+    expect(timeline_view).not_to_have_attribute("data-lf-focus-visible", "")
+    page.keyboard.press("ArrowRight")
+    expect(position).to_have_text("Step 6 of 6 · 5.2 s")
+    page.keyboard.press("ArrowLeft")
     expect(position).to_have_text("Step 5 of 6 · 4.2 s")
 
     # From a row, the arrows carry focus along the list with the step.

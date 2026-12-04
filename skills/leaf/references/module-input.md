@@ -234,8 +234,9 @@ next there, so it puts them where the key for that acts:
 - A step to the next thing to answer, as an arrow through a pile of cards that each hold
   a question, lands on that question with `Navigate` to `{obligation: id}`, the id
   `readObligations(get, card).all` gives (`module-reading.md`, "Reading and opening
-  obligations"). It arrives where On Me does, at an answered question too, so the
-  question's context keys ("Decisions and forwarded keys") work at once. The widget's
+  obligations"). It lands where On Me does — answered questions included, and without
+  scrolling while the question's start is already in view — so the question's context
+  keys ("Decisions and forwarded keys") work at once. The widget's
   arrows act there too where its keys stand on the view's outermost node. A card that
   holds no question takes focus itself.
 

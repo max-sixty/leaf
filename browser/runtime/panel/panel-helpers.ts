@@ -183,14 +183,19 @@ export interface BandedGroup<T> {
 }
 
 /** Groups of rows, each in a keyed `.lf-rows-group` section opened by its sticky count
- *  band, with foldable groups wearing a `.lf-fp-settled` disclosure press. */
+ *  band, with foldable groups wearing a `.lf-fp-settled` disclosure press. Inside a
+ *  combobox listbox (`listbox: true`), each group takes `role="group"` with an
+ *  `aria-label` and hides its visual heading from the accessibility tree so the listbox
+ *  contains only groups and options. */
 export const BandedGroups = <Msg, T>(
   h: Html.H<Msg>,
   groups: readonly BandedGroup<T>[],
   renderRow: (item: T, group: BandedGroup<T>) => View.Content<Msg>,
   onToggle?: (key: string) => Msg,
-) =>
-  groups.map((group) => {
+  options?: { readonly listbox?: boolean },
+) => {
+  const listbox = Boolean(options?.listbox);
+  return groups.map((group) => {
     const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);
@@ -198,10 +203,13 @@ export const BandedGroups = <Msg, T>(
     return h.section
       .key(group.key)
       .class("lf-rows-group")
+      .attr("role", listbox ? "group" : undefined)
+      .attr("aria-label", listbox ? group.title : undefined)
       .children(
         h.h3
           .key("head")
           .class("lf-rows-head")
+          .attr("aria-hidden", listbox && !folds ? "true" : undefined)
           .children(
             folds
               ? h.button
@@ -223,3 +231,4 @@ export const BandedGroups = <Msg, T>(
         folded ? [] : group.items.map((item) => renderRow(item, group)),
       );
   });
+};

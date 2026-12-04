@@ -263,8 +263,8 @@ heading shows. Where items fall into kinds the user works through in turn, such 
 merge, close and FYI, give each item its kind as `group` and place each kind's items
 together in the order to take them; adjacent tabs with the same group share one
 heading. Where the user would rather take the items one at a time than see the list,
-make the body a pile of cards that shows one at a time and counts what is left, such
-as a deck.
+write a column page whose body is a pile of cards that shows one at a time and counts
+what is left, such as a deck.
 
 ## Bounds and widths
 

@@ -38,9 +38,5 @@ export const SettledRow = <Msg>(
         .attr("data-lf-gen", "1")
         .attr("data-lf-said", "")
         .children(names.length ? `Settled: ${names.join(", ")}` : "Settled"),
-      changes
-        ? h.span
-            .class("lf-settled-diff lf-chip lf-change-count")
-            .children(`Δ${changes}`)
-        : null,
+      changes ? h.span.class("lf-settled-diff lf-chip").children(`Δ${changes}`) : null,
     );

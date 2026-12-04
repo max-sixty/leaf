@@ -290,8 +290,7 @@ export function fieldMoved(field         ) {
   const moves = fieldMovesOf(field);
   documentRuntime.registry.set(moves, documentRuntime.registry.get(moves) + 1);
 }
-export const fieldCaret = (get          , field         ) =>
-  void get(fieldMovesOf(field));
+export const fieldCaret = (get          , field         ) => get(fieldMovesOf(field));
 document.addEventListener(
   "input",
   (event) => {

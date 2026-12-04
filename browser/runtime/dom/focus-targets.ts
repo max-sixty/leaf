@@ -290,8 +290,7 @@ export function fieldMoved(field: Element) {
   const moves = fieldMovesOf(field);
   documentRuntime.registry.set(moves, documentRuntime.registry.get(moves) + 1);
 }
-export const fieldCaret = (get: AtomRead, field: Element) =>
-  void get(fieldMovesOf(field));
+export const fieldCaret = (get: AtomRead, field: Element) => get(fieldMovesOf(field));
 document.addEventListener(
   "input",
   (event) => {

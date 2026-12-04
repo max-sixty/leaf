@@ -88,6 +88,9 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   // A flow's reach, which delivery paints from the blocks breaking out of it
   // (revision_delivery.py, `_reach`; layouts.css).
   reach: "data-lf-reach",
+  // Which of a box's children are panes, which delivery paints from them
+  // (revision_delivery.py, `_panes`; layouts.css).
+  panes: "data-lf-panes",
   ...RUNTIME_PAINT_ATTRIBUTE,
   // A module's, not a runtime writer's: the quiet word it declares on a part, which the
   // runtime writes there (records/declared-words.js, `watchQuietWords`). Paint even on an

@@ -1955,6 +1955,109 @@ const responsiveQueryRule = {
   },
 };
 
+// 22. leaf-css/has-named-anchor
+// When a DOM write may have changed what a `:has()` answers, Firefox restyles each
+// element round the write that it has asked the `:has()` of (its anchors), and what the
+// rule's selector reaches from them, without asking the `:has()` again. Two forms make
+// nearly every element an anchor, so that each write, such as a line a widget draws,
+// restyles boxes the rule never styles, on every page that loads the sheet:
+// - Inside `@scope`, a compound that asks `:has()` without naming its element by a
+//   type, class, id or attribute before the `:has()`. Firefox treats `:scope`, written
+//   or implied, as matching any element while it checks whether two elements may share
+//   a style and while it works out what a write changed. A name written after the
+//   `:has()` comes too late, since Firefox tests a compound's parts in order.
+// - A subject that asks `:has()` without naming its element, where a compound of the
+//   `:has()` names no element, as `:not(…)` or `*` alone doesn't. Firefox tests a
+//   subject against every element the rule's ancestors admit, and such a compound lets
+//   any written element be one the `:has()` reads. Where the `:has()` names an element
+//   in every compound, most writes can't change its answer (one inserted between two
+//   siblings it names still can), so an unnamed subject asking it restyles far less,
+//   and this rule leaves it alone.
+// Name the element at no weight where the rule's weight matters, as
+// `:scope:where(lf-options):has(…)` does, or have the element's owner paint the fact on
+// it, as delivery paints which of a box's children are panes (`data-lf-panes`,
+// `revision_delivery.py`).
+
+// Each `:has()` a compound asks: the compound reported, the part of it before the
+// `:has()`, the `:has()`'s arguments, and whether the compound is the rule's subject.
+// In an `:is()`, `:where()` or `:not()` argument, the last compound stands for the
+// element of the compound around it, and the others for other elements.
+function hasAnchors(compound, { before = "", subject, shown = compound }) {
+  const found = [];
+  const parts = simpleSelectors(compound.split("::")[0]);
+  parts.forEach((part, i) => {
+    const head = before + parts.slice(0, i).join("");
+    if (part.startsWith(":has(")) {
+      found.push({ shown, head, args: splitTop(part.slice(5, -1), ","), subject });
+    } else if (/^:(is|where|not)\(/.test(part)) {
+      for (const each of splitTop(part.slice(part.indexOf("(") + 1, -1), ",")) {
+        const inner = splitTop(each, " >+~");
+        found.push(...hasAnchors(inner.at(-1), { before: head, subject, shown }));
+        for (const other of inner.slice(0, -1)) {
+          found.push(...hasAnchors(other, { subject: false }));
+        }
+      }
+    }
+  });
+  return found;
+}
+
+// Whether a selector names `:scope`, outside attribute selectors and strings.
+const SCOPE_RE = /:scope\b/;
+const namesScope = (selector) =>
+  SCOPE_RE.test(selector.replace(/\[[^\]]*\]|"[^"]*"|'[^']*'/g, ""));
+
+function unnamedHasAnchors(selector, scoped) {
+  const compounds = splitTop(selector, " >+~");
+  return compounds
+    .flatMap((compound, i) =>
+      hasAnchors(compound, { subject: i === compounds.length - 1 }),
+    )
+    .filter(({ head, args, subject }) => {
+      // An `&` left in a rule standing directly in `@scope` is the scope's root.
+      if (namesAnElement(head.replaceAll("&", ":scope"))) return false;
+      if (scoped) return true;
+      return (
+        subject &&
+        args.some((arg) =>
+          splitTop(arg.replace(/^[>+~\s]+/, ""), " >+~").some(
+            (each) => !namesAnElement(each),
+          ),
+        )
+      );
+    })
+    .map(({ shown }) => shown);
+}
+
+const hasNamedAnchorRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    return {
+      Rule(node) {
+        const info = ancestorInfo(node, sourceCode);
+        if (info.inKeyframes) return;
+        const inScope = sourceCode
+          .getAncestors(node)
+          .some(
+            (each) => each.type === "Atrule" && each.name.toLowerCase() === "scope",
+          );
+        for (const sel of info.selectors) {
+          const scoped = inScope || namesScope(sel);
+          for (const anchor of new Set(unnamedHasAnchors(sel, scoped))) {
+            context.report({
+              node: node.prelude ?? node,
+              message: scoped
+                ? `Name the element \`${anchor}\` asks \`:has()\` of by a type, class, id or attribute before the \`:has()\`: Firefox treats \`:scope\` as any element, so every element can become an anchor that a write restyles.`
+                : `Name the element \`${anchor}\` asks \`:has()\` of, or an element in each compound of the \`:has()\`: Firefox asks a subject's \`:has()\` of every element the rule's ancestors admit, and an unnamed compound lets every write restyle them.`,
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
@@ -1971,6 +2074,7 @@ export const cssRules = {
   "has-typed-subject": hasTypedSubjectRule,
   "no-has-focus": noHasFocusRule,
   "has-sibling-rare-subject": hasSiblingRareSubjectRule,
+  "has-named-anchor": hasNamedAnchorRule,
   "selector-subject-key": selectorSubjectKeyRule,
   "widget-shadow-scoped": widgetShadowScopedRule,
   "kernel-no-package-tag": kernelNoPackageTagRule,

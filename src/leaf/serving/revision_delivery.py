@@ -358,7 +358,9 @@ def mark_declared(
     An element whose written `<pre>` is Markdown words (`content: markdown`) is painted
     with their rendering, so the page first paints the words, at the size, its module
     will show. A flow holding a block that breaks out of it is painted with its reach
-    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block.
+    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block,
+    and a box holding panes with which of its children are panes (`data-lf-panes`,
+    `_panes`), by which a workspace frames and sizes them.
     """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
@@ -380,6 +382,8 @@ def mark_declared(
     for element, _ in reversed(located):
         if reach := _reach(element, marks):
             marks[element]["data-lf-reach"] = reach
+        if panes := _panes(element, marks):
+            marks[element]["data-lf-panes"] = panes
     edits = []
     for element, location in located:
         if marks[element]:
@@ -465,6 +469,27 @@ def _reach(element, marks: Mapping) -> str | None:
         elif "data-lf-reach" in child_marks:
             found.add(child_marks["data-lf-reach"])
     return "available" if "available" in found else "wide" if found else None
+
+
+def _panes(element, marks: Mapping) -> str | None:
+    """Which of a box's children are panes (`browser/layouts.css`, "A page's grid of
+    panes"): `only` when each of them is one, a script, style or template aside, `some`
+    when some are, and None when none is. A stylesheet's `:has()` could ask this of
+    every box in a workspace, but Firefox would then restyle boxes near each write
+    anywhere in the workspace (`leaf-css/has-named-anchor`)."""
+    children = [
+        child
+        for child in element.children
+        if child in marks and child.tag not in {"script", "style", "template"}
+    ]
+    panes = [
+        child
+        for child in children
+        if marks[child].get("data-lf-reading-role") == "pane"
+    ]
+    if not panes:
+        return None
+    return "only" if len(panes) == len(children) else "some"
 
 
 @dataclass(frozen=True)

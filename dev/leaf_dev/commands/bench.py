@@ -58,8 +58,8 @@ attempt.
 Each reading is a row of its page's table, with a column for each size and arm. With
 three sizes or more, each count has an exponent, fitted from its growth across the
 sizes (`exponent`), and an exponent above the count's `limit` is marked `!`. A busy
-host slows the page but scarcely changes what it counts, so one run marks what
-another does, and a time is a level for the reader, with no exponent. A span's script
+host slows the page but scarcely changes what it counts, so two runs make the same
+marks, and a time is a level for the reader, with no exponent. A span's script
 grows as fast as its steepest function once the page is large enough, so its
 `blocks` take that function's exponent where it is steeper (`steepest`), and the
 report names each function over the limit by its hottest block's runs at each size:
@@ -83,8 +83,9 @@ so a burst of load lands on one reading of each page, and the table shows each
 reading's lowest, since a busy host adds time to a reading and never takes it away. A
 run's timing can add work too, as when a page presents in two passes what a quicker
 run presents in one, or a timer of the page's own fires inside a window, so a count
-and each function's runs take their lowest as well. Two rounds, the default, keep such
-work out of the counts that the marks rest on; `--read count` reads only those.
+and each function's runs take their lowest as well, and the count pass takes at least
+two rounds (`COUNT_ROUNDS`), which takes most such work out of the counts the marks
+rest on. `--read count` reads only the counts.
 Every round's readings, each paint window's requests and the pages land in a run
 directory under `.tmp/bench/`, whose `results.json` also keeps the table's lowest
 readings by page, size and arm (`lowest`).
@@ -169,7 +170,7 @@ SIZES = (32, 64, 128, 256)
     "--rounds",
     type=click.IntRange(1),
     help="Measure every page this many times, interleaved, and report each reading's "
-    "lowest [default: 2, or for the server 3].",
+    "lowest [default: 1, or for the server 3; the count pass takes at least 2].",
 )
 @engine_option
 @base_option()
@@ -243,7 +244,7 @@ def bench(
             click.echo(f"{describe(arms)}, load average {load_average()}\n")
             for name in pages or AXES:
                 records = measure_page(
-                    browser, arms, name, sized, inputs, browser_reads, rounds or 2, run,
+                    browser, arms, name, sized, inputs, browser_reads, rounds or 1, run,
                     profile, authored,
                 )  # fmt: skip
                 report(records, arms, run, profile)

@@ -43,6 +43,10 @@ from leaf_dev.serving import served_page, serving_source
 QUIET_MS = 5
 QUIET_TRIES = 20
 
+# How many rounds the count pass takes at least. A run's timing can add a pass of the
+# page's work, or a timer's tick, to one round's window and not another's, and the
+# lowest of two takes most such work out of the counts the marks rest on.
+COUNT_ROUNDS = 2
 # The event POSTs are read off resource timing (`EVENT_POSTS`), whose buffer holds 250
 # entries by default, and the runtime's own modules fill it before any click.
 RESOURCE_TIMING = "performance.setResourceTimingBufferSize(100_000)"
@@ -375,30 +379,32 @@ def measure_page(
     page, from each arm. Each pass of each round reads a page of its own, built afresh
     under `run`, so no input meets what another pass or round made on it. The paint
     pass's windows become readings once every round's traffic is in (`Traffic.split`).
-    With `profile`, the first round profiles the CPU pass and the paint pass at the
-    largest size, so where there are more rounds, the lowest reading is one the
-    profiler didn't slow."""
+    The count pass takes at least COUNT_ROUNDS rounds, and the others `rounds`. With
+    `profile`, the first round profiles the CPU pass and the paint pass at the largest
+    size, so where there are more rounds, the lowest reading is one the profiler
+    didn't slow."""
     sized: list[int | None] = [*sorted(sizes)] if name in COLLECTIONS else [None]
     keys = [(n, arm) for n in sized for arm in arms]
     traffic = {key: Traffic() for key in keys}
     records = []
-    for number, (n, arm) in interleaved(rounds, keys):
+    counted = max(rounds, COUNT_ROUNDS) if "count" in reads else 0
+    for number, (n, arm) in interleaved(max(rounds, counted), keys):
         record = Record(name, n, arm, number, browser.browser_type.name)
         page_dir = run / f"{name}-{arm}-{n}"
         profiles = page_dir if profile and number == 0 else None
         build = partial(serving, name, n, arms, arm, authored=authored)
         last = n == sized[-1]
-        if "cpu" in reads:
+        if "cpu" in reads and number < rounds:
             with build(page_dir / f"cpu-{number}") as bench:
                 record.elements, record.readings, record.missing = cpu_pass(
                     browser, bench, inputs, profiles if last else None
                 )
-        if "count" in reads:
+        if number < counted:
             with build(page_dir / f"count-{number}") as bench:
                 counts, record.functions, missing = count_pass(browser, bench, inputs)
             record.readings |= counts
             record.missing = list(dict.fromkeys([*record.missing, *missing]))
-        if "paint" in reads:
+        if "paint" in reads and number < rounds:
             with build(page_dir / f"paint-{number}") as bench:
                 record.windows, missing = paint_pass(
                     browser, bench, traffic[n, arm], inputs, profiles if last else None

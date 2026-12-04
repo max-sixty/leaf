@@ -116,7 +116,9 @@ def exponent(
     Each step from one size to the next grows by (c' - c) / (n' - n) per size, a rate
     taken at the step's middle, (n + n') / 2, and the rates stand at the ratio of
     their middles to the power k - 1, so k is one more than the least-squares slope of
-    the rates' logs on the middles'. A constant part cancels in each step's growth, so
+    the rates' logs on the middles'. Over sizes that double, that is the mean of the k
+    each two steps in a row give, so a jolt at one size moves k by half of what it
+    moves that pair's. A constant part cancels in each step's growth, so
     k is the growing part's however large the fixed part, and exact for k of 1 and 2.
     A step that grows by less than `floor` is what the page does on its own clock
     (`COUNT_FLOORS`), so a count with such a step doesn't grow.

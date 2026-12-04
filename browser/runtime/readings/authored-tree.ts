@@ -155,8 +155,6 @@ const Unseated = Mount.make("leaf/Unseated", {}, (element: Element) =>
  *  registers one (the header). */
 export const drawnUnseated = (element: Element) => unseated.has(element);
 
-/** Whether a tree draws `tag`'s elements with a seat. */
-export const seated = (tag: string) => seats.has(tag);
 
 let dressAgain: (element: Element) => void = () => {};
 /** Hear each element whose markup a revision wrote again (the header). */
@@ -204,7 +202,7 @@ export const Contents = Html.component({
 });
 
 /** Leaf's root: the component a tree draws its source with. */
-export const LeafRoot = Html.component({
+const LeafRoot = Html.component({
   name: "leaf/Root",
   props: Schema.Struct({ nodes: Schema.Any }),
   model: Schema.Null,

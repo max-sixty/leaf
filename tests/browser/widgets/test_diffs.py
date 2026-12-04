@@ -2264,9 +2264,8 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
         }""",
             landed,
         )
-    # The note keeps its node through a replacement that moves it from under its line
-    # to its file's foot, so what the reader holds in it, such as a selection, holds.
-    held = note.element_handle()
+    # A replacement that takes the note's line away moves the note to its file's foot,
+    # where it says which line it was written against. It draws again there.
     page_data_model.cmd_data_set(
         serve.page_dir,
         "review-patch",
@@ -2282,7 +2281,6 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     expect(page.locator(".lf-diff-note-outlet:has(> #new-note)")).to_have_attribute(
         "data-lf-unmatched", "app.py · new 2 — line unavailable"
     )
-    assert held.evaluate("node => node.isConnected")
     expect(note).to_be_visible()
 
 

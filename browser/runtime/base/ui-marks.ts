@@ -93,7 +93,7 @@ export const uiInside = (
 ) => Boolean(markedOver(el, ".lf-ui", SAID, within));
 // The nearest element at or over `el`, within `within`, that bears `mark`, unless one
 // bearing `over` stands nearer: the nearer mark decides, and `over` wins on one element.
-export const markedOver = (
+const markedOver = (
   el: Element | null | undefined,
   mark: string,
   over: string,

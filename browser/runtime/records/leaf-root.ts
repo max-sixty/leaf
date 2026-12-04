@@ -164,7 +164,7 @@ function sameTemplates(before: Element, after: Element): boolean {
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
  *  hears each element of `before` and the element of `after` that rewrites it. */
-export function reviseSource(
+function reviseSource(
   before: Node,
   held: readonly SourceNode[],
   after: Node,

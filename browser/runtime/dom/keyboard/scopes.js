@@ -41,8 +41,6 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import {
   following,
-  invalidate,
-  invalidation,
   readAtom,
 
 
@@ -176,16 +174,7 @@ const registry = documentRuntime.registry;
 function mark(source         ) {
   dirtySources.add(source);
   availabilityDirty = true;
-  keysMoved = true;
 }
-// The scopes standing on elements and what their rows read outside `get`, which a
-// reading of the scopes around a node follows through `get` (`scopesFor`), as the
-// painted keys do (control-keys.js, `painting`). A mark or a command's run says they
-// moved (`keysMoved`), and the invalidation moves once for all of them as a pass or a
-// press takes them (`takeChanges`), since each move rebuilds every reading that
-// follows it.
-const scopesMoved = invalidation();
-let keysMoved = false;
 // Leaving the page or arriving in it marks the source. Registering reads the arrivals
 // already made, whose owners' callbacks no reading may subscribe to. An element that
 // returns has its declaration read again (`hearCommands`), since what it said while it
@@ -218,9 +207,6 @@ function takeChanges() {
       if (scoped) mark(scoped);
     }
   }
-  if (!keysMoved) return;
-  keysMoved = false;
-  invalidate(scopesMoved);
 }
 /** Take what was marked since the last pass, as a press or a reading of the register
  * about to act on it does, so it reads the document as it stands. */
@@ -326,9 +312,8 @@ const saidOf = (
 // drawing it available still says its row ran. Each command's words are read as it
 // starts, since its run changes them. `title` names a step the row takes in place of its
 // `run`, as a close request's `keep`. A command that ran may have moved what any key
-// reads, the document and a package's own state included, so it moves the scopes'
-// readings (`takeChanges`) and asks for the frame, which reads every key again
-// (bindings.js, `holds`).
+// reads, the document and a package's own state included, so it asks for the frame,
+// which reads every key again (bindings.js, `holds`).
 
 let viewedClick                      = null;
 export function invoke(
@@ -357,7 +342,6 @@ export function invoke(
       outer.travels = mine.travels;
       outer.said = mine.said ?? outer.said;
     } else {
-      keysMoved = true;
       repaint();
       if (mine.said)
         document.dispatchEvent(
@@ -930,8 +914,8 @@ export const DeclareKeys = DeclareKeysMount
 // it runs anything that can say another declaration on the element meanwhile. A
 // declaration other than the one standing stands in its
 // place, and none withdraws it; the same one standing means a row's reading moved, so
-// the element reads its rows again (`mark`), and so do the painted keys and every
-// reader of the register's availability. A malformed declaration is refused as `keys`
+// the element reads its rows again (`mark`), and so does every reader of the register's
+// availability. A malformed declaration is refused as `keys`
 // refuses one, and since a listener's exception never reaches the element that
 // dispatched, the refusal is reported as that element's failure.
 //
@@ -963,7 +947,6 @@ function hearCommands(element         ) {
   if (declaration === (stated?.stated ?? null)) {
     if (stated) mark(element);
     availabilityDirty = true;
-    keysMoved = true;
     repaint();
     return;
   }
@@ -1301,7 +1284,6 @@ const stagedRoot = (host         ) => host.shadowRoot ?? stageOf(host);
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
 export function scopesFor(get          , node                ) {
-  get(scopesMoved);
   const contexts = [...contextScopeReaders]
     .map((read) => read(get, node))
     .filter((scope) => scope !== null);

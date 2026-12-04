@@ -28,9 +28,9 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import { currentLocationIn, focused } from "../dom/focus.js";
+import { currentLocationIn } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
-import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
+import { inputCount, readCaret } from "../dom/focus-targets.js";
 import {
   advertisesKeys,
   spell,
@@ -151,12 +151,7 @@ const NO_STANDING: ReadonlySet<string> = new Set();
 function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   const notice = get(noticeReadingAtom);
   const { goTo, walk } = get(statusContextAtom);
-  let offers = false;
-  if (notice.press !== null) {
-    get(documentHoldsKeysAtom);
-    if (notice.about !== null && says.has(notice.about)) focused(get);
-    offers = pressKeys(notice.press, get).length > 0;
-  }
+  const offers = notice.press !== null && pressKeys(notice.press, get).length > 0;
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,

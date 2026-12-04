@@ -1499,7 +1499,7 @@ test("a landing at the reading that throws still moves readings to where it left
   assert.deepEqual(heard, [[null, "move"]]);
 });
 
-test("each landing reader hears the landing though another throws, and a landing that fails before it lets go leaves the readings with the user", async () => {
+test("each landing reader hears the landing though another throws, and a landing that fails before it lands tells them nothing and leaves the readings with the user", async () => {
   const { declareReading, landAtReading, onLanding } =
     await import("/runtime/dom/focus-layers.js");
   const { box, first } = scene();
@@ -1534,6 +1534,7 @@ test("each landing reader hears the landing though another throws, and a landing
     assert.equal(focused(readAtom), first);
     follows();
     assert.deepEqual(heard, []);
+    assert.deepEqual(landed, [block]);
   } finally {
     for (const stop of stops) stop();
     delete block.focus;

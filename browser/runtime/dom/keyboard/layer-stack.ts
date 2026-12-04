@@ -22,8 +22,8 @@
    shadow root nobody staged fires a `toggle` this module cannot hear, so it never
    reaches the stack; `shadowStage` is the declared route for a widget's shadow tree. A
    layer a script opens there, as a web component's dialog is, still joins the stack
-   through the patches, so page keys don't act behind it, and from then on the stack
-   hears that root's openings and closings as a stage's.
+   through the patches, so page keys don't act behind it, and the stack hears it close
+   or leave the page.
 
    Where a press on a declarative control (`popovertarget`, `commandfor`) opens a layer,
    this module also does what that press owes the control. The platform's return on
@@ -97,7 +97,6 @@ import { renderedUnder } from "../../lib/shadow-tree.js";
 import {
   isHTML,
   isNativeLayer,
-  isShadowRoot,
   nativeLayerHolding,
   nativeLayerKind,
 } from "../../lib/shadow-tree.js";
@@ -156,8 +155,10 @@ function keepExpanded(control: Element | null | undefined, open: boolean) {
 // Let go of each layer that closed. Its watch stops once it is out of the stack, since
 // a stopped watch says its layer left (`leave`).
 function prune() {
-  const closed = entries.filter((entry) => !entry.active());
-  entries = entries.filter((entry) => entry.active());
+  const open: NativeLayer[] = [];
+  const closed: NativeLayer[] = [];
+  for (const entry of entries) (entry.active() ? open : closed).push(entry);
+  entries = open;
   for (const entry of closed) entry.unwatch();
 }
 // Let go of each layer that closed, and move the readings of the layers.
@@ -189,6 +190,15 @@ function pushNativeLayer(node: HTMLElement, source: Element | null = null) {
   // entry stands from then on and is listed once the browser has the layer open, so a
   // press reads it as the browser has it, and a reading through `get` reads it again at
   // the `toggle` that follows.
+  // The browser closes a layer taken out of the page with no event, so the stack lets
+  // go of it as it leaves, wherever it stood, a web component's own shadow root or one
+  // inside another included (dom/arrivals.js, `watchOwner`). One still opening stands
+  // in the page, not yet open, and stays. Its closing is heard on the layer itself,
+  // since `toggle` and `close` stay in the tree they fire in, and a layer can stand in,
+  // or move into, a tree where the stack has no listener of its own (`watchLayers`).
+  const stop = watchOwner(node, { disconnect: () => leave(entry) });
+  node.addEventListener("toggle", settle);
+  node.addEventListener("close", settle);
   const entry: NativeLayer = {
     root: node,
     get kind() {
@@ -198,17 +208,13 @@ function pushNativeLayer(node: HTMLElement, source: Element | null = null) {
     fromNowhere: !holding || holding === document.body,
     opener: holding && holding !== document.body ? holding : null,
     source,
-    unwatch: () => {},
+    unwatch: () => {
+      stop();
+      node.removeEventListener("toggle", settle);
+      node.removeEventListener("close", settle);
+    },
   };
   entries.push(entry);
-  // The browser closes a layer taken out of the page with no event, so the stack lets
-  // go of it as it leaves, wherever it stood, a web component's own shadow root or one
-  // inside another included (dom/arrivals.js, `watchOwner`). One still opening stands
-  // in the page, not yet open, and stays. Its closing is heard in the tree it stands
-  // in, which `toggle` and `close` don't leave.
-  entry.unwatch = watchOwner(node, { disconnect: () => leave(entry) });
-  const root = node.getRootNode();
-  if (isShadowRoot(root)) watchLayers(root);
   return entry;
 }
 
@@ -436,7 +442,7 @@ export function watchLayers(root: {
     )
       return;
     const call = scripted?.layer === event.target ? scripted : null;
-    const source = event.source ?? call?.source ?? null;
+    const source = call ? call.source : (event.source ?? null);
     if (event.type === "beforetoggle") {
       if (
         !call &&

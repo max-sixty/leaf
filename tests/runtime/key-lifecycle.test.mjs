@@ -347,7 +347,7 @@ test("a contribution's availability follows a widget's own state at the next key
   }
 });
 
-test("a read of the painted keys keeps its value where nothing it paints moved, a press reads the keys as they stand, and the painted keys follow once the state's writer says it moved", async (t) => {
+test("a read of the painted keys keeps its value where nothing it paints moved, and a press reads the keys as they stand", async (t) => {
   const { owner, button } = placed();
   // A package's own state, which no atom holds.
   let live = true;
@@ -377,7 +377,6 @@ test("a read of the painted keys keeps its value where nothing it paints moved, 
   assert.equal(seen[0].commands.has("probe.live"), true);
   live = false;
   assert.equal(reachingNow().commands.has("probe.live"), false);
-  paintKeys();
   assert.equal(paintedReaching().commands.has("probe.live"), false);
 });
 
@@ -391,7 +390,7 @@ test("asking for a command's keys keeps nothing", async () => {
   assert.equal(readings(), before);
 });
 
-test("a press asks a page scope's predicates as they stand, with no mark, and a view follows them once their writer says they moved", async () => {
+test("a press and a frame ask a page scope's predicates as they stand, with no mark", async () => {
   const { pageScope } = await import("/runtime/dom/keyboard/register.js");
   // A package's own state, which no atom holds and nothing marks as it changes.
   let open = true;
@@ -411,8 +410,7 @@ test("a press asks a page scope's predicates as they stand, with no mark, and a 
   const press = () =>
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
   const reached = () => reachingNow().commands.has("probe.placed");
-  // A view following the command's keys hears the state no atom holds once its writer
-  // says it moved.
+  // A view following the command's keys hears the state no atom holds from the frame.
   const view = Atom.make((get) => commandKeysNow(get, "probe.placed"));
   const stop = registry.mount(view);
   try {
@@ -423,7 +421,6 @@ test("a press asks a page scope's predicates as they stand, with no mark, and a 
     open = false;
     press();
     assert.equal(reached(), false);
-    paintKeys();
     paintCoreControls(paintedReaching());
     assert.deepEqual(registry.get(view), []);
     open = true;
@@ -472,13 +469,24 @@ test("a reading of the layers lets go of a modal in nested roots no stage holds 
   });
   dialog.showModal();
   assert.equal(registry.get(reading), true);
+  const closed = new Promise((resolve) =>
+    dialog.addEventListener("close", resolve, { once: true }),
+  );
   dialog.close();
-  await new Promise((resolve) => setTimeout(resolve));
+  await closed;
   assert.equal(registry.get(reading), false);
   dialog.showModal();
   assert.equal(registry.get(reading), true);
+  // An observer made after the stack's hears the removal after it.
+  const removed = new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      resolve();
+    });
+    observer.observe(outerRoot, { childList: true, subtree: true });
+  });
   inner.remove();
-  await new Promise((resolve) => setTimeout(resolve));
+  await removed;
   assert.equal(registry.get(reading), false);
 });
 

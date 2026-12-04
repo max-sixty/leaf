@@ -36,18 +36,19 @@
    evicts a replaced widget before its replacement connects, and a registration only
    one element may hold passes from one to the other. A connection also ends the
    batch, so an element removed before it and put back after it leaves and returns.
-   It is the runtime's one watch of an element leaving the page: its own subscriptions
-   (data, projections, widget controllers, the layer stack's layers, a sample's frame)
-   and the host of declared elements (host/element-integration.js) hold it directly.
-   Widgets hold it through `whileConnected`, for resources, and `frameFor`, for
-   scheduled paints, which `widget-api.js` exports in its place. The platform has no
+   The runtime's own subscriptions (data, projections, widget controllers, the layer
+   stack's layers, a sample's frame) and the host of declared elements
+   (host/element-integration.js) hold it directly. Widgets hold it through
+   `whileConnected`, for resources, and `frameFor`, for scheduled paints, which
+   `widget-api.js` exports in its place.
+
+   An owner stands wherever it is connected, in any shadow tree. The platform has no
    event for an element leaving a tree, and a MutationObserver hears only the tree it
-   observes, so an owner stands wherever it is connected, in any shadow tree: as it
-   arrives, the watch enrolls each tree between it and the document that no stage
-   already is (`hearAround`), as a web component's own root, so a change there, or to a
-   host between, is heard, and the walk down from a record enters a closed one as it
-   enters a stage. A tree an owner left stays enrolled, which costs only the records
-   made in it.
+   observes, so as an owner is registered and as it arrives, the owner watch enrolls each
+   shadow tree between it and the document that isn't already a stage (`hearAround`),
+   such as a web component's own root. A removal in that tree, or of a host between it and the document, is then
+   heard, and the walk down from a record enters a closed one as it enters a stage. A
+   tree stays enrolled after its owners leave, which costs only the records made in it.
 
    For the other watches, present means in the document, the page's body and the chrome
    after it alike, or in a declared shadow stage whose host is connected. No observer
@@ -201,8 +202,7 @@ export function watchOwner(owner         , lifecycle                     ) {
       try {
         lifecycle.connect?.();
       } catch (error) {
-        subscriptions.delete(subscription);
-        subscription.disconnect();
+        stop();
         throw error;
       }
     },
@@ -212,15 +212,20 @@ export function watchOwner(owner         , lifecycle                     ) {
       lifecycle.disconnect?.();
     },
   };
+  // A stopped subscription disconnects, and the owner stops being one with its last.
+  const stop = () => {
+    subscriptions.delete(subscription);
+    if (!subscriptions.size && owners.get(owner) === subscriptions) owners.delete(owner);
+    subscription.disconnect();
+  };
   const watch = owned();
+  // The trees around the owner are heard from now, so an owner in a shadow tree whose
+  // host is yet to be placed arrives with the host.
+  hearAround(owner);
   // A synchronous connection can begin and end before the first arrival batch.
   // Offer the owner before setup so that batch still knows its resources must leave.
   if (owner.isConnected) watch.offer(owner);
   subscriptions.add(subscription);
-  const stop = () => {
-    subscriptions.delete(subscription);
-    subscription.disconnect();
-  };
   subscription.connect();
   return stop;
 }

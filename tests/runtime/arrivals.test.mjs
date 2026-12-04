@@ -243,6 +243,25 @@ test("an owner moved into a closed root no stage holds stays, and leaves with it
   }
 });
 
+// A component builds its closed root, and the owner in it, before it is placed.
+test("an owner in a closed root no stage holds arrives with a host placed after it registered", async () => {
+  const host = document.createElement("div");
+  const owner = host.attachShadow({ mode: "closed" }).appendChild(
+    document.createElement("span"),
+  );
+  const { log, stop } = connections(owner);
+  try {
+    assert.deepEqual(log, []);
+    await mutate(() => document.body.append(host));
+    assert.deepEqual(log, ["connect"]);
+    await mutate(() => host.remove());
+    assert.deepEqual(log, ["connect", "disconnect"]);
+  } finally {
+    stop();
+    host.remove();
+  }
+});
+
 test("a record naming thousands of nested stages is read through to the innermost", () => {
   // The shared watch hears the stage below only once it stands.
   watchOwner(document.createElement("i"), {})();

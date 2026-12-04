@@ -6,7 +6,7 @@
    - Each turn is one message, which shows whether its version is unread and reports
      its exposure to read tracking (read.js), so a reply counts as read the same way in
      every reader.
-   - Every message and step's face says when it was said (state/presence.js, `saidAt`),
+   - Every message and step's face says when it was said (`SaidTime`),
      since each reply says what was true when it was sent ("I'm building it now"):
      how long ago within the hour ("just now", "12m ago") and its time of day after
      that, as the user asked. Rejected: a time of day from the first minute, which
@@ -117,7 +117,7 @@ import {
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { foldBlock, motionPlays } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
-import { clockTime, agePreview } from "../../state/presence.js";
+import { Said, agePreview, clockTime, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -131,8 +131,8 @@ import {
   MessageHandle,
   arrivalTint,
   drawWords,
+  editedWords,
   placeIsland,
-  saidWhen,
   settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
@@ -144,7 +144,6 @@ import type {
 } from "./thread-card.js";
 import type { MessageRange } from "./summary-ranges.js";
 import type { MessageCommands, MessageRow } from "./messages.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ThreadChange } from "./held-news.js";
 import type { Preview } from "../../base/preview-declaration.js";
 
@@ -196,7 +195,7 @@ type FaceRow = {
   kind: "face";
   id: string;
   who: string | null | undefined;
-  said: ReturnType<typeof saidWhen>;
+  timestamp: string | null;
   words: string;
   live: boolean;
   condition: WorkingMessage["condition"];
@@ -511,19 +510,34 @@ export const LandOnFoldToggle = Command.make(
 
 const icon = (h: H, name: string) => iconSvg(h, name, "lf-action-icon");
 
-// When a message or a step's face was said (messages.js, `saidWhen`), which previews its
-// clock time (`agePreview`).
-const saidTime = (h: H, said: ReturnType<typeof saidWhen>) =>
-  said
-    ? h.time
-        .key("said")
-        .attr("datetime", said.datetime)
-        .prop("lfPreview", agePreview)
-        .children(
-          said.day ? [h.span.children(said.day), " "] : [],
-          h.span.children(said.time),
-        )
-    : null;
+// When a message or a step's face was said, at `ts` (state/presence.js, `Said`): its
+// day, then its time, which previews its clock time (`agePreview`). Each reads the words
+// of its own moment, so a tick redraws the time of each message whose words it changes,
+// and nothing else of its thread. A head too narrow for both keeps the day whole and
+// drops the time onto a line it clips (surfaces.css), so a crowded head still says which
+// day, where an ellipsis cut it to "Nov 1…"; the preview reads the time whole.
+const SaidTime = Html.component({
+  name: "SaidTime",
+  props: Schema.Struct({ ts: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    said: { owner: Said, select: (_model: null, props: { ts: string }) => props.ts },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { day, time } = h.reads.said;
+    return h.time
+      .attr("datetime", h.props.ts)
+      .prop("lfPreview", agePreview)
+      .children(day ? [h.span.children(day), " "] : [], h.span.children(time));
+  },
+});
+// The time a head says, where `ts` names a moment; `key` tells the head's apart.
+const saidTime = (h: H, ts: string | null | undefined, key: string) =>
+  namesMoment(ts) ? SaidTime(h, { key: `said:${key}`, props: { ts } }) : null;
 
 // Words separated as a template's lines were, so a reading of a head's text keeps its
 // words apart.
@@ -633,7 +647,7 @@ function wordsView(h: H, row: MessageRow) {
       h.div
         .key("deleted")
         .class("lf-msg-text lf-msg-deleted")
-        .prop("lfPreview", () => (edited ? { name: edited } : null))
+        .prop("lfPreview", () => (edited ? { name: editedWords(edited) } : null))
         .children(voicedNodes(h, DELETED)),
     ];
   if (body.kind === "reaction")
@@ -666,7 +680,7 @@ function messageView(
   news: NewsNotice | null = null,
 ) {
   const meta = h.span.class("lf-msg-meta").children(
-    saidTime(h, row.said),
+    saidTime(h, row.timestamp, row.key),
     row.unread
       ? h.span
           .key("new")
@@ -811,9 +825,9 @@ const messagePreview = (timestamp: string | null) =>
       : null;
   };
 // What the message said before its last rewrite, about the message it marks.
-const editedPreview = (edited: string) =>
+const editedPreview = (edited: NonNullable<MessageRow["edited"]>) =>
   function (this: Element): Preview {
-    return { name: edited, about: this.closest(".lf-msg") };
+    return { name: editedWords(edited), about: this.closest(".lf-msg") };
   };
 
 // A step's face: the step, drawn as a message is, with who wrote it and when at its
@@ -838,11 +852,11 @@ function faceView(h: H, face: FaceRow, commands: ViewCommands, surface: string) 
         .class("lf-thread-working-head")
         .children(
           face.who ? h.b.children(face.who) : null,
-          face.said || face.condition
+          namesMoment(face.timestamp) || face.condition
             ? h.span
                 .class("lf-msg-meta")
                 .children(
-                  saidTime(h, face.said),
+                  saidTime(h, face.timestamp, `face:${face.id}`),
                   face.condition
                     ? h.span.key("condition").children(voicedNodes(h, face.condition))
                     : null,
@@ -1133,16 +1147,16 @@ export class Transcript {
         return;
       case "Folded":
         this.#folding.delete(event.key);
-        this.#draw(readAtom);
+        this.#draw();
         return;
       case "ToggledFold":
         if (event.open) this.#expanded.add(event.id);
         else this.#expanded.delete(event.id);
-        this.#draw(readAtom);
+        this.#draw();
         return;
       case "MatchedFold":
         this.#expanded.add(event.id);
-        this.#draw(readAtom);
+        this.#draw();
     }
   }
 
@@ -1227,11 +1241,8 @@ export class Transcript {
   }
 
   /** Draws `model`, a thread's reading (thread-card.js, `threadReading`), with `awaited`
-   * standing after the messages: New reply, with its label (thread-card.js). When each
-   * message was said is read through `get`, the paint's where a presentation draws it,
-   * as is a draw a message asks for later through a read made then. */
+   * standing after the messages: New reply, with its label (thread-card.js). */
   present(
-    get: AtomRead,
     model: ThreadViewModel,
     {
       arrived = false,
@@ -1290,12 +1301,12 @@ export class Transcript {
     // A summary that left the thread no longer stands open.
     const present = new Set(model.summaries.map(({ id }) => id));
     for (const id of this.#expanded) if (!present.has(id)) this.#expanded.delete(id);
-    this.#draw(get);
+    this.#draw();
   }
 
   // A draw a drawing of one of its messages asks for (`drawsSoon`).
   #soon = drawsSoon(
-    () => this.#draw(readAtom),
+    () => this.#draw(),
     () => this.#drawn,
   );
 
@@ -1303,7 +1314,7 @@ export class Transcript {
   // asked for, or a fold finishing, after the thread let go of it draws nothing, which
   // would make its messages drawings again.
   #retired = false;
-  #draw(get: AtomRead): Promise<void> {
+  #draw(): Promise<void> {
     this.#soon.drawing();
     const model = this.#model;
     if (!model || this.#retired) return this.#drawn;
@@ -1337,7 +1348,7 @@ export class Transcript {
     const facing = new Map<string, string>();
     const messageRow = (message: DrawnMessage, place: Partial<Place> = {}): Row => ({
       kind: "message",
-      row: message.handle.present(get, message, { arrived: this.#arrived }),
+      row: message.handle.present(message, { arrived: this.#arrived }),
       place: { ...ALONE, ...place },
     });
     const face = (
@@ -1352,7 +1363,7 @@ export class Transcript {
         kind: "face",
         id,
         who: reading.who,
-        said: saidWhen(get, reading.timestamp),
+        timestamp: reading.timestamp,
         words: reading.words,
         live: reading.live,
         condition: reading.condition,
@@ -1498,7 +1509,7 @@ export class MessageAlone {
   #news: NewsNotice | null = null;
   // A draw the message asks for (`drawsSoon`).
   #soon = drawsSoon(
-    () => this.#draw(readAtom),
+    () => this.#draw(),
     () => this.#view?.committed() ?? Promise.resolve(),
   );
 
@@ -1513,20 +1524,20 @@ export class MessageAlone {
 
   /** Draws `reading`, with `news`, the thread's notice of what its reader holds back,
    * where this part says it, and null where it says none; the promise is the draw's. */
-  present(get: AtomRead, reading: MessageReading, news: NewsNotice | null) {
+  present(reading: MessageReading, news: NewsNotice | null) {
     this.#reading = reading;
     this.#news = news;
-    return this.#draw(get);
+    return this.#draw();
   }
 
-  #draw(get: AtomRead): Promise<void> {
+  #draw(): Promise<void> {
     this.#soon.drawing();
     const reading = this.#reading;
     if (!reading) return Promise.resolve();
     const props = {
       drawing: drawn({
         kind: "message" as const,
-        row: this.handle.present(get, reading),
+        row: this.handle.present(reading),
         news: this.#news,
       }),
       commands: this.#commands,

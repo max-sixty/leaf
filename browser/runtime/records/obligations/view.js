@@ -108,7 +108,9 @@ export function createObligationView({
   // destination policy to select and present its current reader.
   //
   // An obligation a held turn carries has no node until its thread shows what it holds
-  // (held-news.js), and that release draws before `showHeld` returns.
+  // (held-news.js), which draws in the presentation after `showHeld` returns, so a
+  // widget's obligation still finding no node is materialized: the route to its message
+  // waits for that presentation (`materializeObligation`, records/thread/destination.js).
   const obligationNodes = (item            ) => ({
     target: obligationNode(item),
     source: obligationSource(item),

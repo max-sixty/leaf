@@ -65,7 +65,6 @@ import {
 } from "../../readings/resolved-target.js";
 import {
   drainReading,
-  followWords,
   hearPageWords,
   quotesChanged,
   trackQuotes,
@@ -290,23 +289,20 @@ export function createAnchorPlacement() {
     return resolved;
   }
 
-  // A reading made through `get` follows what the page's words are read from, so the
-  // presentation making it places again as a settlement moves or the document changes.
-  function read(
-    get          ,
-    {
-      threads: all,
-      draft,
-      actionAnchor,
-      saved,
-    }
+  // Every placement as the page stands now. The presentation making it follows what the
+  // page's words are read from, the settlements and the document presented, so it places
+  // again as either moves (records/thread/presentation.js).
+  function read({
+    threads: all,
+    draft,
+    actionAnchor,
+    saved,
+  }
 
 
 
 
-     ,
-  )                          {
-    followWords(get);
+   )                          {
     if (!anchoringIsReady()) return null;
     drainReading();
     const before = new Map(placed);

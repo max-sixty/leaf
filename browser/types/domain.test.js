@@ -97,11 +97,9 @@ function presenterBoundary(presenter, enabled) {
   presenter({
     region: "typed-reading",
     reading: () => (enabled ? { count: 1 } : null),
-    paint(value, current, get) {
+    paint(value, current) {
       // @ts-expect-error The paint receives the reading's value, never any.
       void value.missing;
-      // @ts-expect-error What else a paint reads, it reads through an atom.
-      get("wrong");
       return current() ? value.count : 0;
     },
   });

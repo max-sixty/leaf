@@ -36,8 +36,6 @@ import {
 } from "../readings/passages.js";
 import { pageUpgraded } from "../base/page-paint.js";
 import { kept } from "../state/kept.js";
-import { runtimeAtoms } from "../state/context.js";
-
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import {
   targetElement,
@@ -278,13 +276,12 @@ export function createAnchorControls({
   const sameSeats = (a           , b           ) =>
     a.length === b.length && a.every((holder, index) => holder === b[index]);
 
-  function render(get          , { readings, draft }               ) {
-    // These controls stand on elements of the shown document: a note's block and the
-    // section a message's link names. Reading the document here
-    // draws them again when a revision replaces it, as one that writes its own
-    // `aria-details` on a commented block it keeps, which the note's relation must then
-    // follow (features/details-shelf.js).
-    get(runtimeAtoms.document);
+  // These controls stand on elements of the shown document: a note's block and the
+  // section a message's link names. The thread pass that draws them follows the document
+  // shown (records/thread/presentation.js), so they draw again when a revision replaces
+  // it, as one that writes its own `aria-details` on a commented block it keeps, which
+  // the note's relation must then follow (features/details-shelf.js).
+  function render({ readings, draft }               ) {
     const notes = new Map                                ();
     seated = new Map();
     for (const { thread, placement: found } of readings) {

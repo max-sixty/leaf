@@ -2,10 +2,10 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
-import { Atom, Effect } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { batch, computed, effect, signal, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   createPresentationCoordinator,
@@ -118,46 +118,35 @@ const documentPresenters: Array<() => Promise<void>> = [];
 //
 // The region reads the root as each outermost publication ends, before it seals
 // (`claim` in `createSemanticApplication`), and claims a paint where the reading
-// changed. A subscriber would claim too late: inside another Atom batch, as in an
-// atom's listener or an outer `Atom.batch`, it hears the publication only as that batch
-// drains, after the seal, so a synchronous reader of the coordinator would see the
+// changed. A subscriber would claim at the wrong moment. Inside another Atom batch, as
+// in an atom's listener or an outer `Atom.batch`, it hears the publication only as that
+// batch drains, after the seal, so a synchronous reader of the coordinator would see the
 // page presented while the region still owes its paint, and `whenDocumentPresented()`
-// would resolve before the paint. Inside such a batch the reading's node still holds what it built
+// would resolve before the paint. Outside one, it hears the publication before the
+// publication's other subscribers, such as a widget's element drawing the state it
+// moved (host/element-integration.js), have queued their work, so the region would
+// paint ahead of it. Inside such a batch the reading's node still holds what it built
 // before the root moved, so the read rebuilds it first (`refresh`), and the selections
 // it reads rebuild as it reads them. That reaches one level: a reading must `get`
 // selections of the root itself (`selectPart`), since a selection of another selection
-// can still hold its old value there. Nothing listens to the node, so the region mounts
-// it until it disconnects; the registry drops a node nothing holds, and a rebuilt one
-// would answer a new reading, and claim a paint, at every publication.
+// can still hold its old value there. The reading also holds what else of Leaf's the
+// region paints from, a state atom such as the comment box's draft, and a change to one
+// of those, heard while no publication is under way, claims as the reading's subscriber
+// hears it: as it is set, or as the batch around it ends. That subscriber holds the
+// reading's node until the region disconnects; the registry drops a node nothing holds,
+// and a rebuilt one would answer a new reading, and claim a paint, at every publication.
 //
-// `paint(value, current, get)` runs on the next presentation pass, in `DOCUMENT_STAGES`
-// order, and paints from `value`. What else of Leaf's it reads, such as the comment
-// box's draft or an age a message shows, it reads through `get`, after an await
-// included, and a change to any of it claims the region again with the reading as it
-// stands, unless a paint is already owed. A change heard in the synchronous stretch the
-// pass runs the paint in, its code and an Effect's prefix, is the paint's own write to
-// what it read, and claims the region once the paint has settled, so a paint never
-// supersedes itself as it runs. A change heard while the paint waits, as on a widget's
-// preparation, claims at once, as one heard between paints does, and so does a write the
-// paint makes after it waits. Each paint is handed a fresh `get`, so a paint
-// follows what it read and no more, and a paint a later one replaced follows nothing.
-// Such a claim lands as the change is heard, which for a publication inside another
-// Atom batch is after it seals, so a part of the root a publication moves that the
-// region paints belongs in the reading.
-// What it reads that isn't Leaf's, such as the elements it marks, it looks up where it
-// uses it and follows none of it; a caller that changes the document presents it
-// (`presentDocument`). Registration records the reading without painting it.
-//
-// The paint's `get` is the `get` of a build of `paintReads`, an atom the region builds
-// as each paint starts and holds no value of its own. A read through it after its build
-// has returned still makes the atom depend on what it reads (Effect's AtomRegistry,
-// `readTracked`), the path by which an Effect-returning atom follows what its effect
-// reads after a `yield*`. An Effect-returning atom would run the paint itself, as the
-// registry rebuilt it, rather than in its stage of the pipeline's pass, so the region
-// keeps the paint in the pipeline and follows its reads through this atom. The thread
-// region is the one whose paint reads through `get`; once its views read what they draw
-// in their own components (browser/AGENTS.md, "Renderers"), leaving the region paint
-// only where each thread sits, the paint takes no `get` and `paintReads` goes.
+// `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
+// order, and paints from `value`, after an await included: a change to the reading
+// while the paint waits claims the region, which interrupts a paint that is an Effect
+// and makes a Promise paint's `current()` false, so a paint that commits after it waits
+// commits a reading that still stands. A paint that writes an atom its reading reads
+// claims the region again, which supersedes it. What it reads that isn't Leaf's, such as
+// the elements it marks, it looks up where it uses it and follows none of it; a caller
+// that changes the document presents it (`presentDocument`). A view the paint draws
+// follows what it shows that the region doesn't, as a message's time follows the clock
+// (records/thread/transcript.js, `SaidTime`). Registration records the reading without
+// painting it.
 //
 // The returned `present()` claims the region with the reading as it stands, unless that
 // is null, even where it has not changed, as `presentDocument` does. `disconnect()`
@@ -169,98 +158,38 @@ export const regionPresenter = <T extends object>({
 }: {
   region: string;
   reading: (get: AtomRead) => T | null;
-  paint: (value: T, current: () => boolean, get: AtomRead) => unknown;
+  paint: (value: T, current: () => boolean) => unknown;
 }) => {
   const registry = documentRuntime.registry;
   const readingAtom = Atom.make(reading).pipe(Atom.withEquality(sameFields));
-  const unmount = registry.mount(readingAtom);
-  // A paint reads through the `get` of a build of this atom made as the paint starts,
-  // which follows what the paint reads until the next paint builds it again and drops
-  // it. A build that a read moving makes instead is no paint's, and claims the region.
-  let paintGet: AtomRead = readAtom;
-  let builds = 0;
-  let handed = 0;
-  let handing = false;
-  const paintReads = Atom.make((get) => {
-    paintGet = get;
-    builds += 1;
-    if (handing) handed = builds;
-    return builds;
-  });
-  // The paint's own build, made now even inside an outer batch, which would otherwise
-  // make it as the batch ends.
-  const handOut = () => {
-    handing = true;
-    try {
-      registry.refresh(paintReads);
-      registry.get(paintReads);
-    } finally {
-      handing = false;
-    }
-    return paintGet;
-  };
-  // Whether a claim waits for its paint, which reads all there is to read; the paint
-  // under way; whether its synchronous stretch runs, which ends by the microtask after
-  // the paint starts; and whether something it read moved in that stretch.
-  let owed = false;
-  let painting: object | null = null;
-  let stretch = false;
-  let movedInStretch = false;
-  const settled = (run: object) => {
-    if (painting !== run) return;
-    painting = null;
-    stretch = false;
-    if (movedInStretch && !owed && connected) void present();
-    movedInStretch = false;
-  };
   const presenter = pipeline.presenter({
     stage: region,
     attach: () => presentation.attach(region),
-    paint: (value: T, current) => {
-      owed = false;
-      const run = {};
-      painting = run;
-      stretch = true;
-      movedInStretch = false;
-      queueMicrotask(() => {
-        if (painting === run) stretch = false;
-      });
-      let painted: unknown;
-      try {
-        painted = paint(value, current, handOut());
-      } catch (error) {
-        settled(run);
-        throw error;
-      }
-      if (Effect.isEffect(painted))
-        return painted.pipe(Effect.ensuring(Effect.sync(() => settled(run))));
-      if (painted instanceof Promise) return painted.finally(() => settled(run));
-      settled(run);
-      return painted;
-    },
+    paint,
   });
   let connected = true;
   let claimed = registry.get(readingAtom);
   const claim = (value: T | null) => {
     claimed = value;
     if (value === null || !connected) return pipeline.passed();
-    owed = true;
     return presenter.sync(value);
   };
   const present = () => {
     registry.refresh(readingAtom);
     return claim(registry.get(readingAtom));
   };
-  const stopReads = registry.subscribe(paintReads, (build) => {
-    if (build === handed || owed) return;
-    if (stretch) movedInStretch = true;
-    else void present();
-  });
-  const publicationClaim = () => {
-    registry.refresh(readingAtom);
-    const value = registry.get(readingAtom);
+  const follow = (value: T | null) => {
     if (value !== claimed) void claim(value);
   };
+  const publicationClaim = () => {
+    registry.refresh(readingAtom);
+    follow(registry.get(readingAtom));
+  };
+  // Holds the reading's node for the region's life, and claims for a change that isn't
+  // a publication's, which the publication claims as it ends.
+  const stopFollowing = registry.subscribe(readingAtom, (value) => {
+    if (!applicationState.publishing()) follow(value);
+  });
   publicationClaims.push(publicationClaim);
   documentPresenters.push(present);
   const disconnect = () => {
@@ -268,8 +197,7 @@ export const regionPresenter = <T extends object>({
     connected = false;
     publicationClaims.splice(publicationClaims.indexOf(publicationClaim), 1);
     documentPresenters.splice(documentPresenters.indexOf(present), 1);
-    stopReads();
-    unmount();
+    stopFollowing();
     presenter.disconnect();
   };
   return Object.freeze({ present, disconnect });

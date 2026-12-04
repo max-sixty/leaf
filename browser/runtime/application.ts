@@ -45,7 +45,7 @@ import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
-import { renderMarginThread } from "./records/thread/inline.js";
+import { renderMarginThread, surfaceContext } from "./records/thread/inline.js";
 import {
   createHeldReading,
   showHeld,
@@ -488,10 +488,16 @@ function createApplication({
   const queueActions = createQueueActions({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
+  // The bar's target. The comment box's surface that holds it is made after the thread
+  // presenter, whose reading reads it as the presenter is made, so until then there is
+  // none; each publication reads that reading again, the first once both are made.
+  let barTargetAtom: ReturnType<typeof createResponseSurface>["fabAnchorAtom"] | null =
+    null;
+  const barTarget = (get: AtomRead) => (barTargetAtom ? get(barTargetAtom) : null);
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get: AtomRead) =>
-    get(composerOpenAtom) ? get(responseSurface.fabAnchorAtom) : null;
+    get(composerOpenAtom) ? barTarget(get) : null;
   const compositionSurface = {
     active: (get: AtomRead) => {
       const anchor = composingAnchor(get);
@@ -650,12 +656,17 @@ function createApplication({
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
     // A card a gesture opens draws its thread outside the presenter's paint, and
-    // follows what it read, its messages' ages among them, until the card draws again
-    // or closes (thread-preview.js, `stopDraw`).
+    // follows what it read until the card draws again or closes (thread-preview.js,
+    // `stopDraw`). The news it holds shows as the margin's presenter draws it again.
     renderMarginThread: (host, thread, outlets) =>
       follow(() =>
-        renderMarginThread(mirrored, host, thread, inlineView, outlets, () =>
-          marginPresentation?.present(),
+        renderMarginThread(
+          host,
+          thread,
+          surfaceContext(mirrored),
+          inlineView,
+          outlets,
+          () => marginPresentation?.present() ?? Promise.resolve(),
         ),
       ),
     marksFor: (id) => anchorPaint.marksFor(id),
@@ -677,7 +688,7 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: (get) => get(responseSurface.fabAnchorAtom),
+    activeActionAnchor: barTarget,
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>
@@ -994,6 +1005,7 @@ function createApplication({
     createComment: (command) => threadActions.create(command)?.delivery ?? null,
     drawingEdits,
   });
+  barTargetAtom = responseSurface.fabAnchorAtom;
   reactions = createReactionController({
     marginEntryChoices: overlay?.marginEntryChoices,
     marginEntryContextContains: overlay?.marginEntryContextContains,

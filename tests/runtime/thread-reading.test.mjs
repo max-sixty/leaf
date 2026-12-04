@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
-const { readAtom } = await import("/runtime/base/state-atom.js");
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
@@ -1077,9 +1076,9 @@ test("prepared thread readings consume only their own held-news release", async 
             messages: source.msgs,
             resolved: source.resolved,
             summaries: source.summaries,
-            reread: (_get, held) => descriptor(held),
+            reread: (held) => descriptor(held),
           });
-          return { threads: [descriptor(source)] };
+          return { threads: [descriptor(source)], ready: true, gestured: [] };
         };
         const owner = document.createElement("section");
         document.body.append(owner);
@@ -1089,15 +1088,15 @@ test("prepared thread readings consume only their own held-news release", async 
           () => {},
         );
         const options = { row: false };
-        held.hold(readAtom, reading("old"), options);
+        held.hold(reading("old"), options);
         if (earlier) held.release();
-        const pending = held.prepare(readAtom, reading("new"), options);
+        const pending = held.prepare(reading("new"), options);
         held.release();
         pending.commit();
-        const replacement = held.prepare(readAtom, reading("new"), options);
+        const replacement = held.prepare(reading("new"), options);
         const opened = replacement.reading.threads[0].source.msgs[0].text === "new";
         replacement.commit();
-        const next = held.prepare(readAtom, reading("later"), options);
+        const next = held.prepare(reading("later"), options);
         const holdingAgain =
           next.reading.threads[0].source.msgs[0].text === "new" &&
           Boolean(next.reading.threads[0].news);
@@ -1142,9 +1141,9 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
       messages: source.msgs,
       resolved: source.resolved,
       summaries: source.summaries,
-      reread: (_get, held) => descriptor(held),
+      reread: (held) => descriptor(held),
     });
-    return { threads: [descriptor(source)] };
+    return { threads: [descriptor(source)], ready: true, gestured: [] };
   };
   const owner = document.createElement("section");
   document.body.append(owner);
@@ -1153,8 +1152,8 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
     () => ({ node: owner, newsMoves: () => true }),
     () => {},
   );
-  held.hold(readAtom, reading(false), { row: false });
-  const next = held.prepare(readAtom, reading(true), { row: false });
+  held.hold(reading(false), { row: false });
+  const next = held.prepare(reading(true), { row: false });
   const drawn = next.reading.threads[0].source;
   const mark = drawn.msgs.find(({ id }) => id === "mark");
   held.dispose();
@@ -1237,7 +1236,13 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     owner.remove();
   });
   const never = new AbortController().signal;
-  await reader.prepare(readAtom, collection(), never).paint(readAtom);
+  await reader
+    .prepare(
+      { agent: "the agent", ready: true, gestured: [], editing: new Set() },
+      collection(),
+      never,
+    )
+    .paint();
   assert.equal(drawn.length, 1);
 
   for (const abandoned of ["superseded", "cancelled"]) {
@@ -1245,7 +1250,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     const cancellation = new AbortController();
     deferred = Promise.withResolvers();
     const pending = reader.prepare(
-      readAtom,
+      { agent: "the agent", ready: true, gestured: [], editing: new Set() },
       collection("Never drawn"),
       cancellation.signal,
     );
@@ -1254,12 +1259,20 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     const count = drawn.length;
     let accepted;
     if (abandoned === "superseded")
-      accepted = reader.prepare(readAtom, collection("Drawn answer"), never);
+      accepted = reader.prepare(
+        { agent: "the agent", ready: true, gestured: [], editing: new Set() },
+        collection("Drawn answer"),
+        never,
+      );
     else cancellation.abort();
     assert.equal(await pending, null);
     assert.equal(drawn.length, count);
-    accepted ??= reader.prepare(readAtom, collection("Drawn answer"), never);
-    const painted = accepted.paint(readAtom);
+    accepted ??= reader.prepare(
+      { agent: "the agent", ready: true, gestured: [], editing: new Set() },
+      collection("Drawn answer"),
+      never,
+    );
+    const painted = accepted.paint();
     // The callback follows the thread's draw, and the draws that move the widgets of
     // its messages, before asynchronous preparation.
     await afterTask();
@@ -1267,7 +1280,13 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;
-    await reader.prepare(readAtom, collection(), never).paint(readAtom);
+    await reader
+      .prepare(
+        { agent: "the agent", ready: true, gestured: [], editing: new Set() },
+        collection(),
+        never,
+      )
+      .paint();
   }
 });
 
@@ -1331,7 +1350,10 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
     new Map(),
     [],
   );
-  const message = messageReading(readAtom, thread.root, { workflows: [] });
+  const message = messageReading(thread.root, {
+    agent: "the agent",
+    workflows: [],
+  });
   assert.equal(message.markdown, text);
 });
 
@@ -1357,7 +1379,11 @@ test("the widgets of every drawing's messages stand before settling resolves", a
       [],
     );
     return (authoredRank) =>
-      messageReading(readAtom, thread.root, { authoredRank, workflows: [] });
+      messageReading(thread.root, {
+        agent: "the agent",
+        authoredRank,
+        workflows: [],
+      });
   };
   const first = await read("settling-first");
   const second = await read("settling-second");
@@ -1385,13 +1411,13 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   const margin = drawing("margin");
   document.body.append(margin.node);
   margin.handle.drew(margin.node);
-  margin.handle.present(readAtom, first(HOLDS.margin));
+  margin.handle.present(first(HOLDS.margin));
   settleDrawn(Promise.resolve());
   await authoredSettled();
   // The reader draws the first message too; it outranks the margin once its draw shows
   // it, so settling moves the widgets there, which draws both again.
   const reader = drawing("reader");
-  reader.handle.present(readAtom, first(HOLDS.reader));
+  reader.handle.present(first(HOLDS.reader));
   settleDrawn(
     Promise.resolve().then(() => {
       document.body.append(reader.node);
@@ -1402,7 +1428,7 @@ test("the widgets of every drawing's messages stand before settling resolves", a
   const part = drawing("part");
   document.body.append(part.node);
   part.handle.drew(part.node);
-  part.handle.present(readAtom, second(HOLDS.reader));
+  part.handle.present(second(HOLDS.reader));
   settleDrawn(Promise.resolve());
   await authoredSettled();
   assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);

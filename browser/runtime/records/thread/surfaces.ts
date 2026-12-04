@@ -18,7 +18,8 @@
    Which threads a widget has claimed is a reading other paints follow (`claimed`):
    the margin lists a thread no widget seats, so a commit that changes the answer
    repaints it through its own presenter, and the thread pass itself paints no other
-   owner's region. */
+   owner's region. The thread pass seats threads where its own placement put them
+   (`seatThreads`), so the seating reads nothing the pass doesn't hold. */
 import { reportFailure as reportWidgetFailure } from "../../lib/failure.js";
 import { offlineInteractive } from "../../state/context.js";
 import {
@@ -26,31 +27,27 @@ import {
   datumAimTarget,
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
-import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
-import { renderThreadSurface, clearThreadSurface } from "./inline.js";
-import { readThreads, threadIdNamed } from "./state.js";
+import { renderThreadSurface, clearThreadSurface, type SeatContext } from "./inline.js";
+import { readThreads, threadIdNamed, threadNamed } from "./state.js";
 import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
-import { type AtomRead, createStateAtom, mirrored } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 
 import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
-import {
-  pendingPlacementWith,
-  placedThreadWith,
-  type ResolvedTarget,
-  type ThreadPlacements,
-} from "./placement.js";
+import { pendingPlacement, placedThread, type ResolvedTarget } from "./placement.js";
+import type { PendingPlacement, Placed } from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadPart } from "./destination.js";
 
 type ThreadPlacement = ResolvedTarget;
-type SurfacePlacements = Pick<ThreadPlacements, "placedAtWith" | "pendingAtWith">;
-const DEFAULT_PLACEMENTS: SurfacePlacements = {
-  placedAtWith: placedThreadWith,
-  pendingAtWith: pendingPlacementWith,
+/** Where placement put each thread (`placedAt`, by the thread's id) and the comment
+ * being composed (`pending`), as the thread pass read them. */
+export type SurfacePlacements = {
+  placedAt: (id: string) => ThreadPlacement | null | undefined;
+  pending: PendingPlacement | null | undefined;
 };
 
 export type CompositionSurface = {
@@ -79,7 +76,6 @@ type OwnerRegistration = SurfaceServices & {
   byOutlet: Map<Element, MountedSeat>;
   byDatum: Map<string | null, Set<Element>>;
   outlets: Set<Element>;
-  placements: SurfacePlacements | null;
   reconcileQueued: boolean;
   stopSide: () => void;
 };
@@ -97,9 +93,9 @@ const noopSeatHandle: ThreadSeatHandle = Object.freeze({
 const registrations = new Map<Element, OwnerRegistration>();
 const holds = new WeakMap<Element, string>();
 const refusedSeatOwners = new WeakSet<Element>();
-let claimedIds = new Set<string>();
-// Moves when the answer `claimed` gives changes, so a paint reading it follows it.
-const ownership = createStateAtom(0);
+// The threads a widget seat drew at the last commit, set only when they change, so a
+// paint reading `claimed` follows it.
+const claimedIds = createStateAtom<ReadonlySet<string>>(new Set());
 const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
@@ -148,19 +144,15 @@ function createOwner(owner: Element, commands: SurfaceServices): OwnerRegistrati
     byOutlet: new Map(),
     byDatum: new Map(),
     outlets: new Set(),
-    placements: null,
     reconcileQueued: false,
     stopSide: declareSide((node) => {
       const outlet = [...registration.outlets].find((item) => under(node, item));
       if (!outlet) return null;
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
-        return (
-          registration.placements?.placedAtWith(mirrored, drawnThreadId(thread))
-            ?.place ?? null
-        );
+        return placedThread(drawnThreadId(thread))?.place ?? null;
       return outlet === commands.composition.outlet()
-        ? (registration.placements?.pendingAtWith(mirrored)?.place ?? null)
+        ? (pendingPlacement()?.place ?? null)
         : null;
     }),
   };
@@ -349,135 +341,126 @@ function outletForDatum(registration: OwnerRegistration, datum: string | null) {
   return fallback;
 }
 
-/** Capture the active composition anchor and return a synchronous commit closure that
- *  reconciles every mounted `ThreadSeat` against `collection` in O(threads + seats).
- *  Both read through `get`, the presentation's whose pass runs the commit. */
-export function prepareSurfaces(
-  get: AtomRead,
-  collection: ReturnType<typeof readThreads>,
+/** Seat `collection`'s threads, and the comment box open on `composing`, in every
+ *  mounted `ThreadSeat`, where `placements` put them, in O(threads + seats). Each seat
+ *  draws its threads by `context` (inline.js). */
+export function seatThreads(
+  collection: Pick<ReturnType<typeof readThreads>, "threads">,
+  placements: SurfacePlacements,
+  composing: { anchor: Anchor; about: string | null } | null,
+  context: SeatContext,
   commands: ThreadCommands & {
     composition: CompositionSurface;
-    repaint: () => unknown;
+    repaint: () => Promise<unknown>;
   },
-  placements: SurfacePlacements = DEFAULT_PLACEMENTS,
-): () => void {
-  const activeComposition = commands.composition.active(get);
-  return function commit() {
-    const bySection = new Map<string, ThreadRecord[]>();
-    if (registrations.size > 0) {
-      for (const thread of collection.threads) {
-        const section = thread.anchor?.section;
-        if (!section) continue;
-        let list = bySection.get(section);
-        if (!list) {
-          list = [];
-          bySection.set(section, list);
-        }
-        list.push(thread);
+) {
+  const bySection = new Map<string, ThreadRecord[]>();
+  if (registrations.size > 0) {
+    for (const thread of collection.threads) {
+      const section = thread.anchor?.section;
+      if (!section) continue;
+      let list = bySection.get(section);
+      if (!list) {
+        list = [];
+        bySection.set(section, list);
       }
+      list.push(thread);
     }
-    const plans: {
-      registration: OwnerRegistration;
-      byOutlet: Map<Element, ThreadRecord[]>;
-      compositionOutlet: Element | null;
-    }[] = [];
+  }
+  const plans: {
+    registration: OwnerRegistration;
+    byOutlet: Map<Element, ThreadRecord[]>;
+    compositionOutlet: Element | null;
+  }[] = [];
 
-    for (const registration of [...registrations.values()]) {
-      const { owner } = registration;
-      if (!owner.isConnected) {
-        registrations.delete(owner);
-        clearOwner(registration);
-        continue;
-      }
-      registration.placements = placements;
-      const byOutlet = new Map<Element, ThreadRecord[]>();
-      for (const thread of bySection.get(owner.id) ?? []) {
-        const placement = placements.placedAtWith(get, thread.id);
-        if (!widgetTarget(owner, { anchor: thread.anchor, placement, thread }))
-          continue;
-        const outlet = outletForDatum(registration, thread.anchor?.datum ?? null);
-        if (!outlet) continue;
-        const seated = byOutlet.get(outlet) ?? [];
-        seated.push(thread);
-        byOutlet.set(outlet, seated);
-      }
-      let compositionOutlet: Element | null = null;
-      const anchor = activeComposition?.anchor;
-      if (
-        anchor?.section === owner.id &&
-        sameAnchor(anchor, commands.composition.active(get)?.anchor) &&
-        widgetTarget(owner, {
-          anchor,
-          placement: placements.pendingAtWith(get),
-          thread: null,
-          about: activeComposition?.about,
-        })
-      ) {
-        const candidate = outletForDatum(registration, anchor.datum ?? null);
-        if (candidate) {
-          compositionOutlet = candidate;
-          if (!byOutlet.has(candidate)) byOutlet.set(candidate, []);
-        }
-      }
-      plans.push({ registration, byOutlet, compositionOutlet });
+  for (const registration of [...registrations.values()]) {
+    const { owner } = registration;
+    if (!owner.isConnected) {
+      registrations.delete(owner);
+      clearOwner(registration);
+      continue;
     }
+    const byOutlet = new Map<Element, ThreadRecord[]>();
+    for (const thread of bySection.get(owner.id) ?? []) {
+      const placement = placements.placedAt(thread.id);
+      if (!widgetTarget(owner, { anchor: thread.anchor, placement, thread })) continue;
+      const outlet = outletForDatum(registration, thread.anchor?.datum ?? null);
+      if (!outlet) continue;
+      const seated = byOutlet.get(outlet) ?? [];
+      seated.push(thread);
+      byOutlet.set(outlet, seated);
+    }
+    let compositionOutlet: Element | null = null;
+    const anchor = composing?.anchor;
+    if (
+      anchor?.section === owner.id &&
+      widgetTarget(owner, {
+        anchor,
+        placement: placements.pending,
+        thread: null,
+        about: composing?.about,
+      })
+    ) {
+      const candidate = outletForDatum(registration, anchor.datum ?? null);
+      if (candidate) {
+        compositionOutlet = candidate;
+        if (!byOutlet.has(candidate)) byOutlet.set(candidate, []);
+      }
+    }
+    plans.push({ registration, byOutlet, compositionOutlet });
+  }
 
-    const previousComposition = commands.composition.outlet();
-    let movedComposition = false;
-    try {
-      if (
-        sameAnchor(activeComposition?.anchor, commands.composition.active(get)?.anchor)
-      ) {
-        movedComposition = true;
-        const seated = plans.some(
-          ({ compositionOutlet }) =>
-            compositionOutlet && commands.composition.seat(compositionOutlet),
-        );
-        if (!seated) commands.composition.restore();
+  const previousComposition = commands.composition.outlet();
+  try {
+    const seated = plans.some(
+      ({ compositionOutlet }) =>
+        compositionOutlet && commands.composition.seat(compositionOutlet),
+    );
+    if (!seated) commands.composition.restore();
+    const nextClaimed = new Set<string>();
+    for (const { registration, byOutlet } of plans) {
+      for (const outlet of registration.outlets)
+        if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
+      for (const [outlet, threads] of byOutlet) {
+        const response =
+          outlet === commands.composition.outlet() ? commands.composition.node() : null;
+        renderThreadSurface(outlet, threads, commands, context, response);
+        for (const thread of threads) nextClaimed.add(thread.id);
       }
-      const nextClaimed = new Set<string>();
-      for (const { registration, byOutlet } of plans) {
-        for (const outlet of registration.outlets)
-          if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
-        for (const [outlet, threads] of byOutlet) {
-          const response =
-            outlet === commands.composition.outlet()
-              ? commands.composition.node()
-              : null;
-          renderThreadSurface(get, outlet, threads, commands, response);
-          for (const thread of threads) nextClaimed.add(thread.id);
-        }
-      }
-      for (const { registration, byOutlet } of plans) {
-        for (const outlet of registration.outlets)
-          if (!byOutlet.has(outlet)) outlet.removeAttribute("data-lf-thread-surface");
-        for (const outlet of byOutlet.keys())
-          outlet.toggleAttribute("data-lf-thread-surface", true);
-        registration.outlets = new Set(byOutlet.keys());
-      }
-      if (!sameSet(claimedIds, nextClaimed)) {
-        claimedIds = nextClaimed;
-        ownership.set(ownership.peek() + 1);
-      }
-    } catch (error) {
-      if (movedComposition) {
-        if (
-          !previousComposition?.isConnected ||
-          !commands.composition.seat(previousComposition)
-        )
-          commands.composition.restore();
-      }
-      throw error;
     }
-  };
+    for (const { registration, byOutlet } of plans) {
+      for (const outlet of registration.outlets)
+        if (!byOutlet.has(outlet)) outlet.removeAttribute("data-lf-thread-surface");
+      for (const outlet of byOutlet.keys())
+        outlet.toggleAttribute("data-lf-thread-surface", true);
+      registration.outlets = new Set(byOutlet.keys());
+    }
+    if (!sameSet(claimedIds.peek(), nextClaimed)) claimedIds.set(nextClaimed);
+  } catch (error) {
+    if (
+      !previousComposition?.isConnected ||
+      !commands.composition.seat(previousComposition)
+    )
+      commands.composition.restore();
+    throw error;
+  }
 }
 
 // Whether a widget seat drew the thread `id` at the last commit. A paint reading it is
 // repainted when a commit changes the answer.
-export const claimed = (id: string) => {
-  ownership.read();
-  return claimedIds.has(id);
-};
+export const claimed = (id: string) => claimedIds.read().has(id);
+
+/** Whether placing `placed` again can move what a widget's seats show: a thread about a
+ *  widget that seats threads, or the comment box, which such a widget's outlet takes. */
+export function seatsStandBy({ threads, pending }: Placed) {
+  if (registrations.size === 0) return false;
+  if (pending) return true;
+  const owners = new Set([...registrations.keys()].map((owner) => owner.id));
+  return threads.some((id) => {
+    const section = threadNamed(id)?.anchor?.section;
+    return section != null && owners.has(section);
+  });
+}
 
 // The node a widget's outlet draws for a thread's part.
 export function surfaceFocusTarget(

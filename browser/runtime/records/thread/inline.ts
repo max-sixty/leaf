@@ -29,10 +29,13 @@ import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
-import { releaseReplies, replyIsEditing } from "./replies.js";
+import { releaseReplies, repliesTo } from "./replies.js";
+import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { agentAtom } from "../../state/semantic-state.js";
+import { runtimeAtoms } from "../../state/context.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import type {
   ThreadCommands,
   ThreadReading,
@@ -43,7 +46,30 @@ import type {
 import type { ThreadChange } from "./held-news.js";
 import type { BoxExtent } from "../../dom/scrolling.js";
 
-type SeatReading = {
+/** What a surface draws its threads by besides their records: what the page calls its
+ * agent, whether the page has read the log, and the threads the user's gestures stand
+ * in (held-news.js, `gesturedOn`). */
+export type SurfaceContext = {
+  agent: string;
+  ready: boolean;
+  gestured: readonly string[];
+};
+/** The surface context as `get` reads it: the thread presenter's reading, which holds
+ * each field as it is, and a Preact reader's (`mirrored`). */
+export const surfaceContext = (get: AtomRead): SurfaceContext => ({
+  agent: get(agentAtom),
+  ready: get(runtimeAtoms.phase) === "ready",
+  gestured: get(threadStateAtom).gestured,
+});
+
+/** What a seat in the page's flow draws its threads by: the surface context, and the
+ * replies being written (replies.js, `replySessionsAtom`), whose threads it keeps among
+ * its open ones while it shows them resolved. Whether it shows a thread resolved is its
+ * own held news's to say (held-news.js), so it reads every reply, not only those of
+ * threads the log says are resolved. */
+export type SeatContext = SurfaceContext & { editing: ReadonlySet<string> };
+
+type SeatReading = Omit<SeatContext, "agent"> & {
   threads: readonly ThreadReading[];
   response: boolean;
   surface?: string;
@@ -61,7 +87,16 @@ type SeatFold = {
 };
 const seats = new WeakMap<Element, ThreadSeat>();
 const activeSeats = new Set<ThreadSeat>();
-const EMPTY = Object.freeze({ threads: Object.freeze([]), response: false });
+// No thread a reply is being written in, as for the margin's card, which keeps no
+// Resolved disclosure.
+const NONE: ReadonlySet<string> = new Set();
+const EMPTY: SeatReading = Object.freeze({
+  threads: Object.freeze([]),
+  response: false,
+  ready: false,
+  gestured: Object.freeze([]),
+  editing: NONE,
+});
 let activeBatch: SeatBatch | null = null;
 
 class ResolvedThreads {
@@ -126,8 +161,9 @@ class ThreadSeat {
   // Where the margin's floating card stands its thread's parts (thread-card.js,
   // `ViewOutlets`); a seat in the page's flow gives none.
   #outlets: ViewOutlets = {};
-  // Asks the presenter that drew the seat to draw it again (`configure`).
-  #repaint: () => unknown = () => {};
+  // Asks the presenter that drew the seat to draw it again (`configure`), and gives
+  // that draw.
+  #repaint: () => Promise<unknown> = () => Promise.resolve();
 
   constructor(node: Element, commands: ThreadCommands) {
     this.node = node;
@@ -136,16 +172,15 @@ class ThreadSeat {
   configure(
     response: () => HTMLElement | null,
     outlets: ViewOutlets,
-    repaint: () => unknown,
+    repaint: () => Promise<unknown>,
   ) {
     this.#response = response;
     this.#outlets = outlets;
     this.#repaint = repaint;
   }
 
-  // What the seat draws, its threads' readings and the news it holds of them read
-  // through `get`: a presentation's where one draws it, else a read made now.
-  present(get: AtomRead, model: SeatReading, batch: SeatBatch | null = activeBatch) {
+  // What the seat draws: its threads' readings, and the news it holds of them.
+  present(model: SeatReading, batch: SeatBatch | null = activeBatch) {
     // A refused batch hands the user back their previous location when the seat joined
     // it (`retainThreadSeats`); this render hands them their place across itself.
     if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
@@ -175,18 +210,13 @@ class ThreadSeat {
               view.newsMoves(change),
           };
         },
-        // A release draws what it shows at once, so an obligation it carries has its
-        // node as `showHeld` returns (records/obligations/view.js), and asks the
-        // presenter that drew the seat to draw it again, which follows what that draw
-        // reads, such as the ages of the messages it shows.
-        () => {
-          const drawn = this.present(readAtom, this.#model);
-          void this.#repaint();
-          return Promise.all(drawn.map(({ view }) => view.committed()));
-        },
+        // A release asks the presenter that drew the seat to draw it again, from the
+        // reading as it stands then: one the seat drew last could be one a newer
+        // reading has already replaced, whose news the draw would hold again.
+        () => this.#repaint(),
       );
     const prior = this.#shown;
-    const shown = this.#held ? this.#held.hold(get, model) : model;
+    const shown = this.#held ? this.#held.hold(model) : model;
     const foot = shown.response ? this.#response() : null;
     this.#shown = shown;
     const added = shown.threads.filter(
@@ -205,7 +235,7 @@ class ThreadSeat {
       (thread) =>
         thread.surface !== "margin" &&
         thread.resolved &&
-        (!replyIsEditing(get, thread.key) || this.#settled.has(thread.key)),
+        (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
     );
     this.#settled = new Set(settled.map(({ key }) => key));
     // The disclosure owns semantic placement immediately. Only the old room stays
@@ -215,7 +245,7 @@ class ThreadSeat {
       this.#resolved ??= new ResolvedThreads(() => {
         if (!this.#folding.size) return;
         for (const [key, fold] of this.#folding) this.#stopFold(key, fold);
-        this.present(readAtom, this.#model);
+        this.present(this.#model);
       });
     for (const [key, fold] of this.#folding)
       if (!settled.some((thread) => thread.key === key) || this.#resolved?.node.open)
@@ -240,7 +270,7 @@ class ThreadSeat {
         );
       const resolved = settled.includes(descriptor);
       view.setOutlets(this.#outlets);
-      view.present(get, descriptor);
+      view.present(descriptor);
       view.setFoldedInto(
         resolved ? (this.#resolved?.node ?? null) : null,
         this.#folding.get(descriptor.key)?.played?.finished ?? null,
@@ -373,7 +403,7 @@ class ThreadSeat {
     this.#connected ||= this.node.isConnected;
   }
   retain(restoreFocus: ReturnType<typeof holdFocus>) {
-    this.present(readAtom, this.#committed);
+    this.present(this.#committed);
     restoreFocus?.();
   }
   prune() {
@@ -391,7 +421,7 @@ function seatFor(
   commands: ThreadCommands,
   response: () => HTMLElement | null,
   outlets: ViewOutlets,
-  repaint: () => unknown,
+  repaint: () => Promise<unknown>,
 ) {
   let seat = seats.get(host);
   if (!seat) {
@@ -403,15 +433,16 @@ function seatFor(
   return seat;
 }
 function seatReading(
-  get: AtomRead,
   threads: readonly ThreadRecord[],
   surface: string,
   commands: ThreadCommands,
+  { agent, ...context }: SeatContext,
   response: unknown,
 ): SeatReading {
   return Object.freeze({
+    ...context,
     threads: Object.freeze(
-      threads.map((thread) => threadReading(get, thread, surface, commands)),
+      threads.map((thread) => threadReading(thread, surface, commands, agent)),
     ),
     surface,
     response: Boolean(response),
@@ -419,39 +450,40 @@ function seatReading(
 }
 
 export function renderThreadSurface(
-  get: AtomRead,
   host: Element,
   threads: readonly ThreadRecord[],
   commands: ThreadCommands & {
     composition: { outlet: () => Element | null; node: () => HTMLElement };
-    repaint: () => unknown;
+    repaint: () => Promise<unknown>;
   },
+  context: SeatContext,
   response: unknown = null,
 ) {
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
   seatFor(host, commands, editor, {}, commands.repaint).present(
-    get,
-    seatReading(get, threads, "outlet", commands, response),
+    seatReading(threads, "outlet", commands, context, response),
   );
 }
 
 export const claimSeatReplies = (host: Element) => seats.get(host)?.claim();
 
 export function clearThreadSurface(host: Element) {
-  seats.get(host)?.present(readAtom, EMPTY);
+  seats.get(host)?.present(EMPTY);
 }
 
 export function renderMarginThread(
-  get: AtomRead,
   host: HTMLElement,
   thread: ThreadRecord,
+  context: SurfaceContext,
   commands: ThreadCommands,
   outlets: ViewOutlets,
-  repaint: () => unknown,
+  repaint: () => Promise<unknown>,
 ) {
   return seatFor(host, commands, () => null, outlets, repaint)
-    .present(get, seatReading(get, [thread], "margin", commands, false))
+    .present(
+      seatReading([thread], "margin", commands, { ...context, editing: NONE }, false),
+    )
     .filter(({ descriptor }) => descriptor.key === threadKey(thread))
     .map(({ view }) => ({
       transcript: view.transcript,

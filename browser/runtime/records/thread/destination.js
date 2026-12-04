@@ -134,7 +134,10 @@ import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
 import { mirrored,               } from "../../base/state-atom.js";
-import { documentChangesAtom } from "../../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  whenDocumentPresented,
+} from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
@@ -541,8 +544,12 @@ export function createThreadDestinations({
       if (navigationStep && partUndrawn() && !(await revealThread(id, intent)))
         return null;
       if (!mayPresent()) return null;
-      // A route to a message is an arrival at it, so a seat holding it back shows it.
-      if (part === "message") showHeld(id);
+      // A route to a message is an arrival at it, so a seat holding it back shows it,
+      // and the route finds the message once the presentation that draws it has.
+      if (part === "message" && showHeld(id)) {
+        await whenDocumentPresented();
+        if (!mayPresent()) return null;
+      }
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.

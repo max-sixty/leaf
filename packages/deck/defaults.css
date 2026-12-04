@@ -60,31 +60,34 @@ lf-deck[data-lf-deck-flying] {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 3px;
   flex: 1;
   min-inline-size: 0;
   max-inline-size: 28px;
   block-size: 24px;
   padding-block: 0 3px;
 }
-.lf-deck-pip::before,
-.lf-deck-pip::after {
+.lf-deck-pip-mark {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  inline-size: 100%;
+}
+.lf-deck-pip-mark::before,
+.lf-deck-pip-mark::after {
   content: "";
-  position: static;
-  inset: auto;
   display: block;
   inline-size: 100%;
   border-radius: 999px;
 }
-.lf-deck-pip::before {
+.lf-deck-pip-mark::before {
   block-size: 2px;
   background: transparent;
   transition: background-color var(--lf-motion-mark) var(--lf-motion-ease);
 }
-.lf-deck-pip[aria-current="step"]::before {
+.lf-deck-pip[aria-current="step"] > .lf-deck-pip-mark::before {
   background: var(--lf-ink);
 }
-.lf-deck-pip::after {
+.lf-deck-pip-mark::after {
   block-size: 4px;
   background: var(--lf-rule);
   transition:
@@ -94,13 +97,13 @@ lf-deck[data-lf-deck-flying] {
 /* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
    marks"): green for On Me (waiting on user), blue for waiting on the agent, and
    muted settled ink once answered so remaining green items stand out. */
-.lf-deck-pip[data-lf-state="waiting"]::after {
+.lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::after {
   background: var(--lf-ok);
 }
-.lf-deck-pip[data-lf-state="agent"]::after {
+.lf-deck-pip[data-lf-state="agent"] > .lf-deck-pip-mark::after {
   background: var(--lf-accent);
 }
-.lf-deck-pip[data-lf-state="done"]::after {
+.lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::after {
   background: var(--lf-muted);
 }
 .lf-deck-summary {
@@ -108,14 +111,15 @@ lf-deck[data-lf-deck-flying] {
   font: inherit;
 }
 @media (hover: hover) {
-  button.lf-deck-pip:hover::after {
+  button.lf-deck-pip:hover > .lf-deck-pip-mark::after {
     transform: scaleY(1.35);
   }
   button.lf-deck-pip:hover:not(
       [data-lf-state="waiting"],
       [data-lf-state="agent"],
       [data-lf-state="done"]
-    )::after {
+    )
+    > .lf-deck-pip-mark::after {
     background: var(--lf-muted);
   }
 }

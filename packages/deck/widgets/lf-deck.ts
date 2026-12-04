@@ -1121,17 +1121,22 @@ export const Deck = Html.component({
             Array.from({ length: cards }, (_, index) => {
               const mark = reading?.cards[index]?.mark ?? "";
               const current = index === open ? "step" : undefined;
+              const pipMark = h.span
+                .class("lf-deck-pip-mark")
+                .attr("aria-hidden", "true");
               if (exhibit)
                 return h.span
                   .class("lf-deck-pip")
                   .attr("aria-current", current)
-                  .attr("data-lf-state", mark);
+                  .attr("data-lf-state", mark)
+                  .children(pipMark);
               return h.button
                 .attrs(pressAttributes("inline", "lf-deck-pip"))
                 .attr("aria-label", pipLabel(index, mark))
                 .attr("aria-current", current)
                 .attr("data-lf-state", mark)
-                .on("click", Msg.Jump({ card: index }));
+                .on("click", Msg.Jump({ card: index }))
+                .children(pipMark);
             }),
           ),
           (returning

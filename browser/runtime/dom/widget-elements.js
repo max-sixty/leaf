@@ -98,8 +98,7 @@ export function reveal(el                , mayReveal               ) {
     if (swapped.get(a) === inputCount()) replacedView = true;
     for (const closing of closings(a)) {
       if (closing === "details") (a                      ).open = true;
-      else if (closing === "popover")
-        showNativeLayer(a               , { modal: false });
+      else if (closing === "popover") showNativeLayer(a               );
       else {
         const shown = [...(a.parentNode?.children ?? [])].filter(
           (s) => !("hidden" in s && s.hidden),

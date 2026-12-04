@@ -334,8 +334,9 @@ export const isNativeLayer = (node                         ) =>
 
 // The innermost native layer `node` stands in as rendered, itself included, or null: a
 // box slotted into a popover stands in it.
-export function nativeLayerHolding(node                )                 {
-  for (let at = node; at; at = renderedParent(at)) if (isNativeLayer(at)) return at;
+export function nativeLayerHolding(node             )                 {
+  for (let at = node; at; at = renderedParent(at))
+    if (isElement(at) && isNativeLayer(at)) return at;
   return null;
 }
 
@@ -451,12 +452,23 @@ export const skipped = (element         ) => Boolean(skipper(element));
 // which the prepaint marks `data-lf-view` and hides; prepaint.js, `lfViews`). The
 // browser's find opens only the disclosure and the fold. Each is read from the markup,
 // whatever a stylesheet draws in its place: a package may keep a hidden fold's layout
-// and only make it invisible. A popover alone is also asked its own `display`, which
-// the UA sheet sets to `none` as it closes, since a page may draw one in flow where it
-// stands as no popover, as a tab list's rail does from 44rem up (tabs.css). An
+// and only make it invisible. A popover alone is also asked its style, since a page may
+// draw one in flow where it stands as no popover, as a tab list's rail does from 44rem
+// up (tabs.css): it is closed while the UA sheet's `display: none` hides it or it fades
+// out of the top layer (`overlay`), as dom/focus.js reads a layer the user left. An
 // off-screen `content-visibility: auto` box is none of them: it draws what it holds as
 // the window nears it.
 
+// The style each closing that hides its own box gives it, which opening the box lifts: a
+// closed popover's and an unchosen view's `display: none`, and a fold's
+// `content-visibility: hidden`. A shut disclosure hides what it holds through a
+// pseudo-element of its own, and gives none.
+export const closingStyle = {
+  details: null,
+  popover: "display",
+  "until-found": "contentVisibility",
+  view: "display",
+}                                                                           ;
 // How `box` is closed where it hides `node`: each of those closed boxes it is, which for
 // a deck card that is also a shut disclosure is two. A closed disclosure hides what it
 // holds outside its own summary, so neither itself nor that summary; each of the others
@@ -472,15 +484,16 @@ export const closings = (box         , node       )            => {
     !(node && ownSummary(node))
   )
     found.push("details");
-  if (
-    box.hasAttribute("popover") &&
-    !box.matches(":popover-open, dialog[open]") &&
-    getComputedStyle(box).display === "none"
-  )
-    found.push("popover");
-  // `hidden` is asked for its own values: a `<form>` answers it with a control so named.
-  if (box.hidden === "until-found") found.push("until-found");
-  else if (box.hidden === true && box.hasAttribute("data-lf-view")) found.push("view");
+  if (box.hasAttribute("popover") && !box.matches(":popover-open, dialog[open]")) {
+    const style = getComputedStyle(box);
+    if (style.display === "none" || style.getPropertyValue("overlay") === "auto")
+      found.push("popover");
+  }
+  // The attribute rather than the `hidden` property, which a `<form>` answers with a
+  // control of that name.
+  const hidden = box.getAttribute("hidden");
+  if (hidden === "until-found") found.push("until-found");
+  else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
   return found;
 };
 // The closed box that hides `node` until the user opens it (`closings`), `node` itself

@@ -69,7 +69,6 @@ import {
 } from "../../dom/geometry.js";
 import {
   closedOver,
-  holdingElement,
   nativeLayerHolding,
   openRoot,
   skipped,
@@ -852,10 +851,10 @@ function scheduleRowLayout() {
 // paragraph whose gloss keeps its explanation in a closed popover. A row stands beside
 // the page alone: one whose target or words an open popover or modal holds, over the
 // page in the top layer, is withheld too, since no lane or carrier the margin stands in
-// reaches an anchor there (dom/css-anchors.js, `anchorReaches`). So a popover's opening
-// and closing change no row.
-const aside = (node: Node) =>
-  Boolean(closedOver(node) || nativeLayerHolding(holdingElement(node)));
+// reaches an anchor there (dom/css-anchors.js, `anchorReaches`). A popover hidden while
+// closed withholds its rows open or shut, so its toggling moves none; one the page draws
+// in flow while closed, as a rail, is read again at the next pass after it opens.
+const aside = (node: Node) => Boolean(closedOver(node) || nativeLayerHolding(node));
 const unshown = (target: Element, options?: RowOptions) => {
   if (skippedUntilDrawn(target) || aside(target)) return true;
   const subject = options && (options.point() ?? wordsStart(options));

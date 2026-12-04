@@ -1594,6 +1594,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
                 "searchable words",
                 """<p>needle visible</p>
 <div style="display:none"><pre>needle source data</pre></div>
+<p hidden="until-found" style="display:none">needle folded and hidden</p>
 <p style="visibility:hidden">needle invisible</p>
 <div style="display:contents"><p>needle contents</p></div>
 <section><lf-tabs id="views"><lf-tab id="shown" label="Shown"><p>Shown panel</p></lf-tab>

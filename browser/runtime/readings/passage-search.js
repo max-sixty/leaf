@@ -7,6 +7,7 @@
 
 import {
   closestAcross,
+  closingStyle,
   closings,
   drawn,
   renderedParent,
@@ -24,8 +25,10 @@ const escape = (s        ) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
 // that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
 // closed popover, a `hidden="until-found"` fold or an unchosen tab's panel, vetoes no
-// word by the `display` or `content-visibility` its closing gives it, and a shut details
-// gives what it holds neither. Keep that presentation question out of the shared
+// word by the style its closing gives it (`closingStyle`), and a shut details gives
+// what it holds none. A style the page sets beside a closing still vetoes, as a block
+// its CSS hides in a narrow window does once the Skim dial folds it too. Keep that
+// presentation question out of the shared
 // reading: stored quote resolution and file comparisons do not read styles.
 // display: contents has no box of its own yet still speaks through its children, and
 // visibility may be restored by a descendant, so neither is an ancestor veto.
@@ -57,9 +60,11 @@ function searchableWords() {
     if (!el) return true;
     const kept = reachable.get(el);
     if (kept !== undefined) return kept;
+    const lifts = closings(el, el).map((closing) => closingStyle[closing]);
+    const css = style(el);
     const result =
-      (closings(el, el).length > 0 ||
-        (style(el).display !== "none" && style(el).contentVisibility !== "hidden")) &&
+      (css.display !== "none" || lifts.includes("display")) &&
+      (css.contentVisibility !== "hidden" || lifts.includes("contentVisibility")) &&
       canReveal(renderedParent(el));
     reachable.set(el, result);
     return result;

@@ -567,9 +567,13 @@ def test_an_undo_tints_what_it_took_back_and_its_notice_waits_for_the_next_input
     url = serve(FAR_CHOICE_PAGE)
     _choose(serve.page_dir)
     page = open_page(clocked(browser), url)
+    # The tint runs on the document's own time, which the page's clock does not hold,
+    # so a slow host could see it end before the read. Hold it until it is read.
+    page.evaluate("() => {" + HOLD_MOTION + "}")
     undo(page)
     expect(page.locator("#picks")).to_be_in_viewport()
     page.wait_for_function(TINTED, arg="picks")
+    page.evaluate("() => __lfHeld.slice().forEach(motion => motion.finish())")
     said = "Undone: chose “Keep the mounts”"
     expect_panel_says(page, said)
     page.clock.run_for(

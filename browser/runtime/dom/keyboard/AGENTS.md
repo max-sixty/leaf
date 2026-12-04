@@ -4,7 +4,10 @@ The keyboard's modules stand in three directories of the runtime, each importing
 the ones listed before it:
 
 - `dom/keyboard/`, this one: the register, its dispatch, the layer stack and the keys a
-  control names.
+  control names. The `dom/` owners that read it, such as `dom/geometry.js` and
+  `dom/widget-elements.js`, share its import layer, so it imports none of them; only
+  `dispatch.js`'s closure (`.config/dependency-cruiser.mjs`) and knip's cycle check
+  catch a breach.
 - `readings/key-badges/`: the hint codes and binding badges painted on the page, and
   where they stand.
 - `panel/page-keys/`: the keys the page itself answers, such as a link's or a
@@ -72,9 +75,10 @@ takes the same step (`close-requests.js`).
 - A preview standing over the page is the first step: Escape puts it away and does
   nothing else (`annotations/preview.js`).
 - Page modes and targeting modes share one slot (`dom/page-modes.js`). Opening a
-  reading or writing surface leaves them, keeping drafts and ink; surfaces opened inside
-  a mode, and a thread the panel opens as a send's last resort, close before it.
-  Interrupts stack over what is open and give it back; arming Go-to disturbs nothing.
+  reading or writing surface leaves them, keeping drafts and ink, except a thread the
+  panel opens as a send's last resort, which keeps the mode; it and the surfaces opened
+  inside a mode close before the mode does. Interrupts stack over what is open and give
+  it back; arming Go-to disturbs nothing.
 - A surface's own state, such as Threads' search, clears before the surface closes.
   Page-side selections, targets and margin clusters coexist beside a view the floating
   panel opens, and focus decides which answers first.
@@ -108,10 +112,9 @@ Every page capability a key reaches but no direct gesture does has a row among t
 page's controls (`base/page-controls.js`), built from the same command row
 (`panel/page-keys/touch-controls.js`). Actions within a scope have controls beside the
 content they act on, so a page-scope row that runs a press declares `touch: false`,
-meaning a finger reaches the result directly, or is the `exit` of a stance; the panel
-offers the innermost stance's exit as its ✕ (`panel/floating-panel.js`). The register refuses a page command
-without `touch` and a scope row whose `run` is neither `exit` nor `touch: false`. Words
-owe a finger the same reach as a pointer (`browser/AGENTS.md`, "Pointing reads; pressing
+meaning a finger reaches the result directly, or is the `exit` of a stance, as
+`register.js` checks; the panel offers the innermost stance's exit as its ✕
+(`panel/floating-panel.js`). Words owe a finger the same reach as a pointer (`browser/AGENTS.md`, "Pointing reads; pressing
 acts").
 
 ## Testing a binding

@@ -461,8 +461,8 @@
    * weight, as the column does, so the reset doesn't outweigh the room the column
    * states for itself (`:is(main, …).layout-column`, above). The exceptions name each
    * Layout class rather than reading `layout-` off the class attribute, since the
-   * `:has()` rules below read them through `&` (browser/AGENTS.md, "What a style rule
-   * costs"). A flow says it is one (`--lf-flow`), which the render check reads rather
+   * `:has()` rules below read them through `&` (`css/selector-complexity`,
+   * `eslint.config.mjs`). A flow says it is one (`--lf-flow`), which the render check reads rather
    * than the selector (`containedSpace`). */
   @property --lf-flow {
     syntax: "<integer>";

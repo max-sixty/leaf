@@ -248,8 +248,8 @@ works in an area reads the whole of its `AGENTS.md`, so an area's file holds onl
 most changes there must weigh. A trap that only some changes meet, such as an engine
 behavior that makes a style rule costly, is explained where those changes meet it: in
 the comment of the check that refuses it, or in the header of the module whose code
-avoids it. The area's `AGENTS.md` names the goal the trap would break and the check
-that guards it. Put one module's
+avoids it. The area's `AGENTS.md` names the goal the trap would break, and the check
+that guards it where one does. Put one module's
 contract and product decisions (with what the maintainer approved and what alternatives
 cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
 measurements in commit messages. Other files neither repeat this file's rules nor send

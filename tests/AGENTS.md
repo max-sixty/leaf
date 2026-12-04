@@ -47,12 +47,16 @@ tests with `pnpm run test:runtime [file]`.
 
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
-`model/` (nothing outside pytest, such as the CLI in process) and `process/` (a real
-server or subprocess) take under 3 s and run every time, as `smoke/`, the browser
-journeys both landing gates keep, does; `browser/` (a browser, its pages and gestures)
-takes under 8 s and runs on each push to main; `journeys/` holds tests over budget or
-marked `network`, and runs daily and on dispatch. Put a new test in the directory of the
-boundary it crosses, and move one earlier by making it cheaper. A subject spanning
+
+- `model/` (nothing outside pytest, such as the CLI in process) and `process/` (a real
+  server or subprocess): under 3 s, every run.
+- `smoke/`: the browser journeys both landing gates keep, every run.
+- `browser/`: a browser, its pages and gestures; under 8 s, each push to main.
+- `journeys/`: tests over budget, or needing the external network and marked
+  `network`; daily and on dispatch.
+
+Put a new test in the directory of the boundary it crosses, and move one earlier by
+making it cheaper. A subject spanning
 boundaries has a module of the same name in each directory (`model/` and `process/`
 share one), with its helpers in the largest; a subject too large for one module is a
 package, such as `browser/margin/`.
@@ -78,33 +82,22 @@ resize when one replaces another. Keep to the plausible failures the change intr
 and update the tests whose expectation an intended change replaces, keeping the
 guarantees they still protect.
 
-Several sessions share one machine, so local compute is often the bottleneck. Run the
-focused tests, and `pnpm run test:runtime` when the change reaches the runtime, never
-`uv run pytest tests`, a whole browser test file or a later tier (`--run-main`,
-`--run-nightly`, `tests/browser`, `tests/journeys`) by hand, and check CPU, memory
-pressure and other running suites before widening a selection or its parallelism.
-`pnpm run check` runs the gates pre-commit and pytest don't: the `worker/src/` and
-`browser/types/` type checks and the bundle lock check. Both landing paths run it. The
-website's delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site
-verify website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
+On a host other sessions share, don't run a whole browser test file by hand either, and
+check CPU, memory pressure and other running suites before widening a selection or its
+parallelism. `pnpm run check` runs the gates pre-commit and pytest don't: the
+`worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
+delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site verify
+website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
 
 A change lands through a gate that runs the broad selection: a pull request's `test`
 job or `wt merge`'s pre-merge. Fix a failure there that the change causes. One it
 doesn't cause, such as one main's latest finished run also shows (a newer push cancels
 main's waiting run; confirm by running the test on main by node id), blocks nothing and
 needs no rerun: name it in the pull request as inherited, check that someone is fixing
-it, and land through the pull request, since `wt merge` refuses on any failure. By the
-user's choice, `test` is not a required check on `main`, and a pull request may land
-green and break a test it never ran, so a red main is no reason to widen a change or its
-tests.
-
-A failure on main, or one only a local run shows, needs someone fixing it. Tend files a
-`tend-ci-cause` issue for each cause of a failed `ci` run on main, naming each failing
-test (search by the test's full name), marks the issue with an eyes reaction while it
-works, and fixes it in a pull request that links the issue; an issue with neither is
-still waiting, and a local-only failure never reaches Tend. If no pull request, Tend
-run, session or worktree (Codex's under `~/.codex/worktrees` included) is fixing a
-failure and the user you work for maintains Leaf, start a local session for it.
+it (`/developing-leaf`, "Land a change"), and land through the pull request, since
+`wt merge` refuses on any failure. By the user's choice, `test` is not a required check
+on `main`, and a pull request may land green and break a test it never ran, so a red
+main is no reason to widen a change or its tests.
 
 ## Put each assertion at the boundary that owns it
 
@@ -115,7 +108,7 @@ regressions in `fixtures/pages/` (`examples/AGENTS.md`) and ordinary web pages i
 `fixtures/plain/`.
 
 - One runtime module's own decision is a Node test in `tests/runtime/` (`dom.mjs`,
-  `served.mjs`); a result that depends on a primitive Node and Chrome implement
+  `tests/served.mjs`); a result that depends on a primitive Node and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - A property one page causes belongs in `render_version`, so `leaf page check --render`
   reports it to that page's author; one identical for every valid page, such as
@@ -144,7 +137,7 @@ Every test runs under `isolated_session`; don't move `HOME`. A test changes its 
 (an environment variable, the working directory, a module's attribute) only through
 `monkeypatch` or a fixture built on it (`sessionless`), and gives a subprocess another
 environment as its `env` (`codex_env`); `pytest_runtest_teardown` fails one that leaves
-the process changed.
+the process changed. A subprocess runs leaf as `LEAF_COMMAND`.
 
 Choose the page fixture by boundary: `serve` for a complete page over real HTTP,
 `page_dir` for command-level files, `ModelPage` with `model_folds.py` for markup and a
@@ -156,8 +149,10 @@ initialization is the subject.
 Browser tests use the `browser` and `serve` fixtures, which share one driver and Chromium
 per worker; start another browser or subprocess only when its engine, configuration,
 process boundary or lifetime is under test, and add workers only for a measured benefit.
-A first visit clears `localStorage` and `sessionStorage`, which a reload keeps; two tabs
-of one user share `one_user`, and drafts live on the page's server (`stored_drafts`).
+Panel state lives in `localStorage` and reading position in `sessionStorage`, which a
+reload keeps, so a test of a first visit clears both; two tabs of one user share
+`one_user`, and drafts live on the page's server (`stored_drafts`,
+`write_draft_elsewhere`).
 
 ### One page for the cases that can share it
 
@@ -173,9 +168,8 @@ watch reads.
 ### Processes and servers
 
 A process a test starts ends on every exit from the test, the worker's death included,
-and burns no CPU while it waits. Take each resource from its owner: `spawn`,
-`_no_page_outlives_its_test`, `preview_slot`, `running_http_server`, `socket_dir`
-(`test_the_resources_a_fixture_owns_are_taken_from_that_fixture`). A process that could
+and burns no CPU while it waits. Take each resource from its owner
+(`test_the_resources_a_fixture_owns_are_taken_from_that_fixture` names each). A process that could
 outlive a dead worker watches it, as a page server watches its session claim, a
 temporary server the process that ran it, and `session_process` a pipe the worker holds.
 Stop a persistent server explicitly, and end a process by closing its pipe or with
@@ -186,11 +180,13 @@ SIGTERM, never SIGKILL (`test_no_test_ends_a_process_with_sigkill`).
 Drive the page as a user does, and observe it without changing it. Drag selections with
 `select`, since `dispatchEvent` skips the event sequence the runtime hears.
 `locator.click()` scrolls its target into view, so where scroll is the subject, scroll
-first and read the baseline after, and before pressing a box CSS anchor positioning
-places, wait for `rendered` (`press_scale`). Read traffic from the runtime's ledger, set
-network conditions with `page.route`, and use an init script only to record a sequence
-or an instant. A gate test of a deliberately faulty page passes `browser.unwatched`,
-since `render_version` reports that page's errors itself.
+first and read the baseline after. A box CSS anchor positioning places moves only at the
+rendering update after a scroll, so scroll it into view and wait for `rendered` before
+pressing it (`press_scale`, `browser/test_render_playwright_trace.py`). Read traffic
+from the runtime's ledger, set network conditions with `page.route`, and use an init
+script only to record a sequence or an instant. A gate test of a deliberately faulty
+page passes `browser.unwatched`, since `render_version` reports that page's errors
+itself.
 
 ### Browser errors
 
@@ -215,6 +211,9 @@ there is no allowance list.
   survive"); close a box as a user does.
 - `swap_watch.js`: a row resizing as one occupant gives way to another ("Shared
   containers determine control dimensions"); fix the occupant.
+
+Code that commits a visible effect after a native `await` loses its input, so its move
+reads as one without input; `input_work_watch.js` says how a fixture keeps it.
 
 `test_widget_quality.py` holds Leaf's own widgets to the report `package check --render`
 gives a package's author, against today's findings in `known_widget_findings.py`.
@@ -271,14 +270,20 @@ application; `undo` for ⌘Z); a change written behind a live page (`told`); the
 next read or tick (`nudge`, `ticked`); the repaints input queued (`rendered`, also
 between repeated presses); or a motion's end (`panel_settled`, `resized`,
 `scroll_settled` once the scroll has started). Where applying the server's response is
-the subject, wait for `data-lf-applied`, which counts only actions, reports and undos.
+the subject, wait for `data-lf-applied`, which counts only actions, reports and undos;
+observe a comment, reply or reaction by its paint.
 
 ## Races
 
 Order a race that appears only under load with `page.route`, registered before the
 gesture it catches (`primed` or `held_events` for the first navigation), rather than
 repeating the test, and assert the order the route created. Name an event by what its
-append returned, since the log's last event may be a `read` an open page appended.
+append returned, since the log's last event may be a `read` an open page appended. A
+route that lets the server answer (`route.fetch()`) and withholds the response attaches
+its listeners before the fetch, since freshness reads still name the append, and
+releases held routes with `page.unroute_all(behavior="wait")` (`"ignoreErrors"` in
+failure cleanup). Where Playwright loses the Page for a tab Chromium opened, use
+`opened_tab`.
 
 `leaf-dev suite flake` reproduces a failure under load and then confirms the route
 holds; run the merge base the same way to learn whether the change caused it. A watch
@@ -288,13 +293,8 @@ load alone rarely does: flake's background band, `--load` and `--cpu-throttle` e
 give one (its module header says how), and one can miss what another reproduces.
 
 A failure only the nightly macOS job (`test-macos`) shows reproduces on its runner from
-any machine. Dispatch `ci` on a branch with `flake` set to `leaf-dev suite flake`'s
-arguments, from a branch of its own for `main` or a merge base, since a red `ci` run on
-`main` files a CI failure report:
-
-```sh
-gh workflow run ci --ref BRANCH -f flake="--workers 1 --load 4 'NODE_ID'"
-```
+any machine, through a `ci` dispatch that `leaf-dev suite flake`'s module header
+describes.
 
 ### Test-made noise
 

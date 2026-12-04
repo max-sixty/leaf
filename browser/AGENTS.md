@@ -33,30 +33,32 @@ sheet `@import`s where the import stands (`stylesheet` in `src/leaf/source/layer
 ## Leaf's interface
 
 These rules hold for everything Leaf draws: its runtime, its chrome and its bundled
-packages. Each section opens with a goal, which `../skills/leaf/references/extending-leaf.md`
-("Interface goals") gives other authors too, and the specs under it are Leaf's own ways
-of meeting it. Weigh a case no spec covers against its goal and
-`../skills/leaf/SOUL.md`; a change that meets the goal more simply rewrites the spec and
-its check. A spec names its check and owner. How the owner meets it, and any exception
-the user chose for one surface, belong in that owner's header and the check's credit.
-Which specs should also bind other authors is still being settled. Leaf targets desktop
-first, so judge layout at a representative desktop viewport.
+packages. Each section opens with a goal, which
+`../skills/leaf/references/extending-leaf.md` ("Interface goals") gives other authors
+too, and the specs under it are Leaf's own ways of meeting it. Weigh a case no spec
+covers against its goal and `../skills/leaf/SOUL.md`; a change that meets the goal more
+simply rewrites the spec and its check. A spec names its check and owner where one
+exists. How the owner meets it, and any exception the user chose for one surface, belong
+in that owner's header and the check's credit. Which specs should also bind other
+authors is still being settled. Leaf targets desktop first, so judge layout at a
+representative desktop viewport.
 
 Every UI option left to the user carries a picture of its result. Whoever hands over or
 reviews a UI change both uses it and looks at it (`/developing-leaf`, "Review a UI
 change"), with a `/ui-sweep` pass for a theme or shared-control change. Every result a
-pointer reaches is also reachable by keyboard and touch (`runtime/dom/keyboard/AGENTS.md`,
-"Touch routes"), without a page-level binding per result: the route is owed to each
-result rather than each pointer gesture, so dragging a thread card aside needs none,
-since Escape also uncovers the passage.
+pointer reaches is also reachable by keyboard and touch
+(`runtime/dom/keyboard/AGENTS.md`, "Touch routes"), without a page-level binding per
+result: the route is owed to each result rather than each pointer gesture, so dragging a
+thread card aside needs none, since Escape also uncovers the passage.
 
-For a change that can alter browser startup, compare base and head (`/developing-leaf`,
-"Compare checkout versions"). Work added before the page first shows the server's state
-says what the user gains and why it can't wait. A better look, a more immediate answer
-or a step of the Effect move is gain enough, since the maintainer weighs how Leaf looks
-and responds far above the bytes it loads: take it and report the bytes rather than
-putting the trade to the maintainer or building machinery to save them. Saving bytes
-that don't load before that point doesn't by itself justify a change.
+For a change that can alter browser startup (runtime, stylesheets or vendored bundles),
+compare base and head (`/developing-leaf`, "Compare checkout versions"). Work added
+before the page first shows the server's state says what the user gains and why it can't
+wait. A better look, a more immediate answer or a step of the Effect move is gain
+enough, since the maintainer weighs how Leaf looks and responds far above the bytes it
+loads: take it and report the bytes rather than putting the trade to the maintainer or
+building machinery to save them. Saving bytes that don't load before that point doesn't
+by itself justify a change.
 
 ### The page holds still under the user's aim
 
@@ -79,9 +81,9 @@ header lists what it credits.
   place, and a change the user asked for may reflow what it replaces with motion the eye
   can follow. A scroll the gesture makes carries the pressed control only to bring it
   whole into view, or where the gesture says it takes the user somewhere. Without a
-  gesture, a box may grow or shrink into free room, but reading content and controls stay
-  put. No hard-to-undo action arrives under a pointer that hasn't moved. A reveal on
-  hover, focus or a key never moves its ancestors or siblings, and typing may grow a
+  gesture, a box may grow or shrink into free room, but reading content and controls
+  stay put. No hard-to-undo action arrives under a pointer that hasn't moved. A reveal
+  on hover, focus or a key never moves its ancestors or siblings, and typing may grow a
   field but never moves it.
 - **A box's controls stand on an edge the box holds as its content changes**, or the box
   holds its size while they act; each box's header says which edge
@@ -91,20 +93,22 @@ header lists what it credits.
   instead of moving the box's opposite edge.
 - **News moves what the reader reads only in the thread they are in.** News grows above
   the screen, where scroll anchoring absorbs it, or below it. In the thread the user is
-  in, it draws at once, as in a chat, scrolling what stands above their control up by the
-  growth. Elsewhere on screen, and for a settlement in their own thread, a thread keeps
-  what it drew behind a fixed-size control until the reader goes to it. Growth may carry
-  a box's secondary controls, such as Resolve, from under a resting pointer; the words
-  the user is writing and their Send stay (the user's choice). Check:
-  `test_news_just_after_a_press_moves_nothing`. Owners: `records/thread/held-news.js`,
-  and `threadsListing` in `panel/threads-controller.ts` for the rows of Threads.
+  in, it draws at once, as in a chat, scrolling what stands above their control up by
+  the growth. Elsewhere on screen, and for a settlement (resolving or reopening) in
+  their own thread, a thread keeps what it drew behind a fixed-size control until the
+  reader goes to it. Growth may carry a box's secondary controls, such as Resolve, from
+  under a resting pointer; the words the user is writing and their Send stay (the user's
+  choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
+  `records/thread/held-news.js`, and `threadsListing` in `panel/threads-controller.ts`
+  for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
   keeps it, so a render keeps the nodes it doesn't change, and Leaf turns anchoring off
   only while its own motion moves a box. One hold, acting once, keeps what anchoring
-  can't: a reading from outside the tab takes it where the reading is applied
+  can't. A reading from outside the tab takes that hold where the reading is applied
   (`host/state-application.js`), a surface that changes with no reading behind it takes
   it around that change, and a gesture's handler places its own result. Owner:
-  `readings/user-place.js`, whose header records the costs the user accepted. Checks:
+  `readings/user-place.js`, whose header says what the hold keeps and records the costs
+  the user accepted. Checks:
   `test_an_edit_above_the_paragraph_read_holds_it_with_the_reply_box_scrolled_away`,
   `test_a_thread_joining_page_map_above_the_row_the_user_is_on_leaves_it_still`.
 - **Nothing Leaf draws moves the page's content.** Pins, marks and runtime controls sit
@@ -157,13 +161,14 @@ away or moves them out of reach.
   leaves the document, never on a scroll, resize, timer or server news. Geometry decides
   where the box sits, never whether it exists, and a re-render that replaces the box
   hands its words and caret to the replacement. Checks: `tests/words_watch.js`,
-  `typed_box_findings`. Owner: `annotations/annotation-overlay/composing/floating-response.js`.
-- **Editing something keeps it where it stood and as it read.** An editor draws the value
-  in its display's place and face, every line keeping its position, type and breaks, and
-  adds only what editing needs, in room the display already has; where it lacks room,
-  the display keeps that room at rest. Checks: `test_a_rewrite_keeps_the_message_as_it_stood`,
-  `test_a_draft_edits_where_it_reads`. Owners: `records/thread/message-edit.js`,
-  `annotations/composing/text-field.js`.
+  `typed_box_findings`. Owner:
+  `annotations/annotation-overlay/composing/floating-response.js`.
+- **Editing something keeps it where it stood and as it read.** An editor draws the
+  value in its display's place and face, every line keeping its position, type and
+  breaks, and adds only what editing needs, in room the display already has; where it
+  lacks room, the display keeps that room at rest. Checks:
+  `test_a_rewrite_keeps_the_message_as_it_stood`, `test_a_draft_edits_where_it_reads`.
+  Owners: `records/thread/message-edit.js`, `annotations/composing/text-field.js`.
 
 ### A gesture shows its result at once
 
@@ -175,12 +180,13 @@ server (root `AGENTS.md`, "Responsiveness", says which results wait).
   `aria-busy`, and a busy control fades only after a delay, so a fast answer shows
   nothing. Persistent status text is for a state the user must return to, such as a
   failure, or a quiet resting cue where edits save themselves.
-- **The pressed control stays live**: it draws from the same reading, the pending gesture
-  included, with no busy or disabled face, and a second press does what it then says,
-  such as Undo.
+- **The pressed control stays live**: it draws from the same reading, the pending
+  gesture included, with no busy or disabled face, and a second press does what it then
+  says, such as Undo.
 - **A refused or undone gesture gives back what it took.** A refusal restores the
   server's state and says why in the notice seat, a refused send returns its words to
-  their box and an undone message to its draft, and undo leaves a user it moved at its place again
+  their box and an undone message to its draft, and undoing a gesture that moved the
+  user, such as resolving a thread, puts them back where they were
   (`records/draft-delivery.js`, `records/undo.js`).
 
 ### Controls are few and quiet
@@ -195,9 +201,9 @@ and takes no more room or emphasis than its task needs.
   or a corner its content leaves free.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A standard symbol is one readers already know, such as ✕ or ✓; a
-  symbol only related to the action leaves the reader guessing, and a preview doesn't fix
-  that. A control names its action from `ACTIONS` (`runtime/lib/icon-paths.js`), so an
-  action shows one symbol everywhere and says its name as its accessible name and
+  symbol only related to the action leaves the reader guessing, and a preview doesn't
+  fix that. A control names its action from `ACTIONS` (`runtime/lib/icon-paths.js`), so
+  an action shows one symbol everywhere and says its name as its accessible name and
   preview. One control whose symbol follows its state replaces a button per state. The
   leaf's menu rows keep their words, since the user opened the menu to read them, and a
   reaction shows its emoji alone: the maintainer chose to let the user and the agent
@@ -212,18 +218,20 @@ pressing it opens, or the fact it stands for, so the user can judge before going
   chips over its detail, and stands over the page beside its target, inside the window,
   clear of the target's focus ring and, where a side is free of them, of the targets
   beside it. It moves nothing and holds no control, and the pointer can cross onto it
-  (WCAG 1.4.13). A control's says its word and each key that presses it. Revealing a block's own controls, as Copy on a code block, is no
-  preview. Checks: `test_a_thread_previews_where_it_stands_from_its_words_and_its_entry`,
+  (WCAG 1.4.13). A control's preview says its word and each key that presses it.
+  Revealing a block's own controls, as Copy on a code block, is no preview. Checks:
+  `test_a_thread_previews_where_it_stands_from_its_words_and_its_entry`,
   `test_an_age_previews_its_clock_time_in_the_reader_s_zone`.
-- **Every route that aims reads it**: a resting pointer after a short dwell, Tab at once,
-  and a finger by a long press, whose release presses nothing, while a tap still
-  presses. Where a surface can't take a hold, it says the words at rest, as a panel row's
-  cut words stand whole, so no fact is said to hover alone. A command's landing, such as
-  a walk or an arrow key, reads nothing, since that place is what the user asked for, and `K`
-  reads it on demand (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A
-  preview the user put away stays away until they aim again. A `title` is its writer's:
-  the browser shows it to a pointer and Leaf's preview to focus and a finger, so two
-  tooltips never stand together, and Leaf's own controls write none.
+- **Every route that aims reads it**: a resting pointer after a short dwell, Tab at
+  once, and a finger by a long press, whose release presses nothing, while a tap still
+  presses. Where a surface can't take a hold, it says the words at rest, as a panel
+  row's cut words stand whole, so no fact is said to hover alone. A command's landing,
+  such as a walk or an arrow key, reads nothing, since that place is what the user asked
+  for, and `K` reads it on demand
+  (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A preview the user put
+  away stays away until they aim again. A `title` is its writer's: the browser shows it
+  to a pointer and Leaf's preview to focus and a finger, so two tooltips never stand
+  together, and Leaf's own controls write none.
 - **A preview says what its target doesn't**: where a link or mark leads, the fact
   behind a compact face, a symbol's name and keys, and words a box cut short. It never
   repeats what the target or its neighbours show whole, and a figure or drawing previews
@@ -275,16 +283,18 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   waits on stays under 300 ms, and a delay may hide a flicker but never adds a minimum
   spinner time or a staged reveal. `runtime/dom/motion.js` owns the motion gate, easing
   and reduced-motion check, `state.css` answers reduced motion for Leaf's CSS, and
-  `--lf-motion-*` tokens set every duration and curve. Checks: `leaf-css/theme-motion`,
+  `--lf-motion-*` tokens set every duration and curve, and a script reads one through
+  `runtime/lib/motion-timing.js`. Checks: `leaf-css/theme-motion`,
   `leaf-css/reduced-motion-owner`, `architecture/motion-plays`.
 - **How often an act repeats decides whether it moves, not what started it.** What the
   user does in runs, such as stepping through a list or holding a repeating key, shows
   each result at once, since motion would trail every step after the first. A control
-  revealed on hover may fade in, and hides at once on leave. Typing never tweens a field,
-  its box or a filtered list (check: `tests/journeys/test_floating_box_motion.py`). A
-  deliberate change of a container's size may tween its edges (`createHeightTransition`),
-  and the box rests at its natural size. Motion that shows where something came from or
-  went plays for a key as for a pointer.
+  revealed on hover may fade in, and hides at once on leave. Typing never tweens a
+  field, its box or a filtered list (check:
+  `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
+  size may tween its edges (`createHeightTransition`), and the box rests at its natural
+  size. Motion that shows where something came from or went plays for a key as for a
+  pointer.
 - **Animations are restrained and finite, and acknowledge state changes.** The one
   continuous animation is the sheen that marks agent work in progress
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
@@ -313,8 +323,9 @@ Stylesheets apply in cascade layers ranked by whose element a rule styles
 (`DOCUMENT_LAYER_ORDER` in `layer.py`; `extending-leaf.md`, "Themes, styling, and Leaf's
 chrome"). A widget package's rules name the widgets they style, so a rule several
 packages need belongs in the kernel. The page's unlayered rules reach widget controls as
-they reach the page's own; the chrome keeps them off itself (`styles/chrome-guard.css`),
-and a package restyles the chrome by part from its `chrome.css`.
+they reach the page's own; the chrome keeps those of up to one class's weight off itself
+(`styles/chrome-guard.css`), and a package restyles the chrome by part from its
+`chrome.css`.
 
 ### What a style rule costs
 
@@ -328,14 +339,16 @@ catch these traps each say why in their comment: `leaf-css/selector-subject-key`
 `leaf-css/has-typed-subject`, `leaf-css/has-sibling-rare-subject`,
 `leaf-css/no-has-focus` (`.config/eslint-css-rules.mjs`), and the stock
 `css/selector-complexity`, which refuses `[class…]` (`eslint.config.mjs`). No lint
-catches a `:has(> …)` asked again for each element a later compound tests, an explicit
-`inherit` of a property that doesn't inherit, a `::highlight()` rule that names no
-element, or a position counted from the end of every box's children; the sheets that
-avoid them say why (`styles/components/prose-face.css`, the sticky row names;
-`layouts.css`, `--lf-prose-measure`; `runtime/marks.css`;
-`styles/components/rendered.css`). Count what each write restyles with
-`leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
-`--browser firefox`.
+catches a `:has(> …)` asked again for each element a later compound tests, a focus mark
+read in a compound before a subject that names only a type, a `:has()` on the chrome
+root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit, a
+`::highlight()` rule that names no element, or a position counted from the end of every
+box's children; the sheets and comments that avoid them say why
+(`styles/components/prose-face.css`, the sticky row names; the `leaf-css/no-has-focus`
+and `leaf-css/has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
+`runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
+with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox
+with `--browser firefox`.
 
 ### Layouts, styles and controls
 
@@ -345,36 +358,37 @@ avoid them say why (`styles/components/prose-face.css`, the sticky row names;
   widen its container.
 - **A Layout, a style and a widget never read one another.** A Layout sets where boxes
   go and how large they are, a style sets type, spacing and form as tokens (`base.css`,
-  `styles/tokens.css`), and a widget reads only its own box and the theme's tokens, so it
-  behaves the same in a Layout as on a hand-written page that gives it the same box.
+  `styles/tokens.css`), and a widget reads only its own box and the theme's tokens, so
+  it behaves the same in a Layout as on a hand-written page that gives it the same box.
   Where one must react to another, the owner sets a token describing the box and the
   reader matches it with a style query; a width needs only a size query. A token a
   hand-written page with the same box wouldn't want describes a Layout, not a box.
   Checks: `leaf-css/layout-style-isolation`, `architecture/layout-style-isolation`.
 - **A control wears its role's face.** Code builds a control by its role (`offerAction`,
   `pressAttributes`, `actionPress`; the roles are `ACTION_FACES` in
-  `runtime/lib/control-faces.js`) and never names a face's classes. Only the role's rules
-  in `controls.css` draw a press; a difference within a role is a variant the role
+  `runtime/lib/control-faces.js`) and never names a face's classes. Only the role's
+  rules in `controls.css` draw a press; a difference within a role is a variant the role
   declares, a surface sets only its type and density, and a new role needs a difference
-  in the user's task, not in a widget's taste. Checks: `architecture/controls-by-role`, `architecture/press-role`,
-  `test_a_press_wears_its_role_s_face_alone`.
+  in the user's task, not in a widget's taste. Checks: `architecture/controls-by-role`,
+  `architecture/press-role`, `test_a_press_wears_its_role_s_face_alone`.
 - **Leaf's elements wear only Leaf's names.** A class or data attribute the runtime or a
   package writes starts with `lf-` or `data-lf-`, names `page check` refuses an author,
   so a page's CSS for its own names never reaches Leaf's elements, and a page restyles
   them on purpose through the theme's tokens. The kernel's rules name no class a page
-  coins, so a page's own `.button` keeps its author's look; a page's controls take Leaf's
-  faces by element where its theme imports them, and the `lf-` classes it may write are
-  those a kernel idiom declares. Checks: `test_leaf_writes_its_own_marks_under_its_prefix`,
-  `leaf-css/kernel-no-coined-class`, `architecture/kernel-selector-boundaries`.
+  coins, so a page's own `.button` keeps its author's look; a page's controls take
+  Leaf's faces by element where its theme imports them, and the `lf-` classes it may
+  write are those a kernel idiom declares. Checks:
+  `test_leaf_writes_its_own_marks_under_its_prefix`, `leaf-css/kernel-no-coined-class`,
+  `architecture/kernel-selector-boundaries`.
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
-  timings, page-layer `z-index` values and lifts name theme tokens rather than raw values
-  or a call-site `prefers-color-scheme`; `eslint.config.mjs` names the sheets that may
-  declare them. Checks: `leaf-css/*`, `tests/model/test_theme_tokens.py`,
+  timings, page-layer `z-index` values and lifts name theme tokens rather than raw
+  values or a call-site `prefers-color-scheme`; `eslint.config.mjs` names the sheets
+  that may declare them. Checks: `leaf-css/*`, `tests/model/test_theme_tokens.py`,
   `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
-- **Words share a baseline by layout alone**, by baseline alignment or one face. The user
-  chose to leave the gap two centred sizes leave rather than close it with a strut, a
-  short line box or an offset, each of which needs rules of its own and stays right only
-  while a check measures baselines.
+- **Words share a baseline by layout alone**, by baseline alignment or one face. The
+  user chose to leave the gap two centred sizes leave rather than close it with a strut,
+  a short line box or an offset, each of which needs rules of its own and stays right
+  only while a check measures baselines.
 
 ## The browser answers first
 
@@ -412,14 +426,14 @@ Call an API every engine ships directly, with no fallback, and record remaining 
 
 Core names a widget only when it is part of how Leaf works (root `AGENTS.md`, "Keep the
 layer open"). Each declaration fact's meaning is its `$keys` entry in `registry.json`;
-use a boolean only where false has one clear meaning, and otherwise named values. Add a fact only where Leaf's
-server or `page check` must act on it without running the widget's module, and the
-module can't keep the rule itself. A rule the module can check as it draws stays in the
-module, which reports a breach with an `error` event that `page check --render` shows the
-author, unless a breach would reach the log or a stored decision (root `AGENTS.md`,
-"Leaf's role"). How an element stands before its module draws is its package's
-stylesheet's to say. Python reads only the text changes the registry declares
-(`verbatim`), so words Python should read belong in the markup.
+use a boolean only where false has one clear meaning, and otherwise named values. Add a
+fact only where Leaf's server or `page check` must act on it without running the
+widget's module, and the module can't keep the rule itself. A rule the module can check
+as it draws stays in the module, which reports a breach with an `error` event that
+`page check --render` shows the author, unless a breach would reach the log or a stored
+decision (root `AGENTS.md`, "Leaf's role"). How an element stands before its module
+draws is its package's stylesheet's to say. Python reads only the text changes the
+registry declares (`verbatim`), so words Python should read belong in the markup.
 
 ## Render gates
 
@@ -454,9 +468,9 @@ renderer from first paint through live updates, and imperative rendering of gene
 stays only for a requirement Effect UI can't meet, recorded beside it.
 
 A port, the change that moves one view to Effect UI, is worth making because it brings
-Leaf closer to drawing everything one way. It leaves the view no harder to work on, and a
-port that can't meet these rules stops before it lands and its author raises it with the
-maintainer:
+Leaf closer to drawing everything one way. It leaves the view no harder to work on, and
+a port that can't meet these rules stops before it lands and its author raises it with
+the maintainer:
 
 - **A port deletes the view it replaces, and retires any interface name it leaves
   unused**, such as a `widget-api.js` function or protocol event whose last use it
@@ -473,9 +487,10 @@ maintainer:
   holds, a page that grows one widget's content, and drives the input whose work grows.
 - **A widget that decorates the author's children draws in its light box**
   (`data-lf-gen`, `authored`), so the port has each reader that took the element's
-  children for its drawing, or the reverse, such as a child selector, name what it means: the drawing by its
-  class, its arrival by `lf-rendered`, the children by `authoredChildren`. A shadow root
-  stays only where the drawing can't yet share the page's tree.
+  children for its drawing, or the reverse, such as a child selector, name what it
+  means: the drawing by its class, its arrival by `lf-rendered`, the children by
+  `authoredChildren`. A shadow root stays only where the drawing can't yet share the
+  page's tree.
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no node, renderer or
@@ -487,9 +502,9 @@ Leaf:
 
 - An act done once is a Command that `init` or `update` returns: one of Leaf's services
   for an act beyond the component's own nodes (`runtime/effect-widget.js`, "Services"),
-  `HtmlCommand` on its own nodes, or else its own `Command.make` calling Leaf's functions,
-  such as `holdPlace` or `focusDestination`, on them. A service standing for such a
-  function would be a second name for it.
+  `HtmlCommand` on its own nodes, or else its own `Command.make` calling Leaf's
+  functions, such as `holdPlace` or `focusDestination`, on them. A service standing for
+  such a function would be a second name for it.
 - A value the page reads from a widget is a member it declares and reports from its
   Model and props (`runtime/effect-widget.js`, "Members"), never a Command.
 - A Mount acquires what it needs, follows its args (`changes`) and releases what it
@@ -497,10 +512,10 @@ Leaf:
   node. It acts on its nodes through Leaf's functions, tells `update` only what `update`
   decides, keeps no copy of the Model, and builds no node the view could draw. To ask a
   Mount for an act only it can do, name a target in its args, which `update` keeps in
-  the Model: a newer target replaces one the Mount hasn't reached, equal targets reach it
-  as one, and the component's header says how a repeated, newer or already-standing
-  target behaves (Effect UI's "Who owns
-  the state", `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
+  the Model: a newer target replaces one the Mount hasn't reached, equal targets reach
+  it as one, and the component's header says how a repeated, newer or already-standing
+  target behaves (Effect UI's "Who owns the state",
+  `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
 - The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
   as `data-lf-focus`, to Leaf and a native disclosure's fold to the browser. A
   registration Leaf needs on a node the view drew runs from a Mount on that node

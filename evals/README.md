@@ -5,7 +5,10 @@ Each `evals/<task>/case.yaml` is a Promptfoo test that runs on Claude Code and C
 config, and runs `promptfoo eval`; Promptfoo does the rest.
 
 A folder here with a `promptfooconfig` of its own is an experiment, which its README
-says how to run (`dev/AGENTS.md`, "Experiments"). The commands below run the cases.
+says how to run (`dev/AGENTS.md`, "Experiments"). Promptfoo applies its filters before
+`beforeAll` and takes no providers from it, so an experiment whose setup produces its
+tests runs that setup in its script, before Promptfoo. The commands below run the
+cases.
 
 ```sh
 pnpm install --frozen-lockfile

@@ -10,24 +10,23 @@ style, widget and renderer rules are in `../AGENTS.md`, the keyboard's in
 Each module owns one concern and states it in its header. Owners import stable
 capabilities directly, and receive from `application.js` the collaborators whose
 construction order or lifetime it owns. Checks: `../../.config/dependency-cruiser.mjs`
-for the routes through the import graph, eslint for the import layers and literal
-import paths, and knip (`../../.config/knip.js`) for import cycles.
+for the routes through the import graph, eslint for the import layers (`runtimeLayers`
+in `../../eslint.config.mjs`) and literal import paths, and knip
+(`../../.config/knip.js`) for import cycles.
 
 Every rendering callback runs in the one pass per frame that `lib/frame-pass.js` holds,
 which the settled reading counts (`base/rendering.js`). A callback does its layout reads
 before its writes. A forced style or layout read costs where it lays out again, lays out
-hidden content or delays the frame that shows the input's result, and on a Leaf page it
-can cover everything in `body`, a closed tab's panel included
-(`../../notes/browser-support.md`, "A style read lays out a size container's
-contents"). What a scroll changes that CSS can't follow is read again when the scroll
+hidden content (`../../notes/browser-support.md`, "A style read lays out a size
+container's contents") or delays the frame that shows the input's result. What a scroll changes that CSS can't follow is read again when the scroll
 ends (`watchScrollEnds`), unless the reader would see it wrong until then; a reading
 taken at each scroll writes only where its answer changes.
 
 On the largest page `leaf-dev bench` generates, a keystroke and a wheel step each fit in
 12 ms of main-thread time once the move onto idiomatic Effect is done (root `AGENTS.md`,
-"Responsiveness"). A step that walks one of the page's collections once for each member
-of another grows with the square of the page, and so does a style or layout pass forced
-once per element.
+"Responsiveness"). Avoid a step that walks one of the page's collections once for each
+member of another, and a style or layout pass forced once per element: each grows with
+the square of the page.
 
 Each DOM value has one writer, since two owners that set it in turn rewrite it whenever
 either paints. A page's state depends on its present conditions, not on the path that
@@ -35,16 +34,11 @@ led there: resized back, it shows what it showed at that width; a surface opened
 closed leaves no nodes or listeners behind; a page nobody touches writes nothing and
 requests no frames. So whatever sets a state clears it when the width or gesture behind
 it ends, and an absent value is a missing attribute. The margin departs from this by
-design, since a new row fits around the rows already there (`annotations/annotation-overlay/margin-layout.js`).
+design, since a new row fits around the rows already there
+(`annotations/annotation-overlay/margin-layout.js`).
 Checks: `tests/write_watch.js` fails a write that changes nothing, and
 `test_page_fixture_renders` checks every corpus page, its `scroll_findings` failing a
 value a scroll rewrites on every step.
-
-### Import layers
-
-A module names, by import or by type, only modules of its own layer and the layers below
-it. `runtimeLayers` in `../../eslint.config.mjs` lists the layers and says what to do
-when a module names one above its own.
 
 ### The library of shared web code
 

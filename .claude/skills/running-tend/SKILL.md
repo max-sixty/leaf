@@ -5,6 +5,9 @@ description: Project-specific instructions loaded by tend workflows alongside AG
 
 # Running tend — leaf
 
+A run tests in the environment its workflow prepared, without `wt setup`, whose system
+packages need privileges the sandbox lacks.
+
 ## Landing
 
 Tend uses `merge: yolo`. **Fixing a CI failure's cause** defines when a CI
@@ -81,9 +84,7 @@ found, approve with the ask as the review's body.
 
 Before approving a product change, select and run focused checks through
 `tests/AGENTS.md`, **Selecting checks**, covering the changed behavior and its
-consumers. A docs-only or generated-workflow change may need none. Run them directly in
-the run's prepared environment, without `wt setup`, whose system packages need
-privileges the sandbox lacks.
+consumers. A docs-only or generated-workflow change may need none.
 A failing selected test or PR check withholds approval only
 when the change causes it: confirm an inherited failure against current `main` per
 `/tend-ci-runner:monitor-ci`, record that evidence in the review, and approve when the
@@ -252,7 +253,7 @@ those tests itself.
 
 The scheduled run's `test-macos` job runs every tier on macOS and takes four to five
 hours, so reproduce a failure only it shows by dispatching that test alone on its
-runner (`tests/AGENTS.md`, **Races**). Run the base's copies from a branch pushed at
+runner (`dev/leaf_dev/commands/suite/flake.py`'s header). Run the base's copies from a branch pushed at
 the fix's base, not from `main`: a red dispatch on `main` files a CI failure report.
 The same dispatch failing on that branch, and passing every copy on the fix's branch
 in enough copies that the base's failure rate would have failed three of them (54

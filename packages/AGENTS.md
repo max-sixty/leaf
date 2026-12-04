@@ -13,9 +13,7 @@ packages declare, the public modules and the names each exports, and the styling
 `browser/registry.json`), with the rules for using all of these. The public modules are
 those `$public-modules` lists outside the library: Leaf's own (`widget-api.js`,
 `effect-widget.js`) and the dependencies Leaf serves (Effect UI). Another author's
-package has nothing else, so bundled widgets use nothing else. `browser/runtime/lib/` is
-no part of the interface: it holds shared web code that calls nothing of Leaf's
-(`../browser/runtime/AGENTS.md`, "The library of shared web code").
+package has nothing else, so bundled widgets use nothing else.
 
 Where a name's work is to keep a look, first paint or behaviour exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on

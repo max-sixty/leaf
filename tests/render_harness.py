@@ -1351,9 +1351,10 @@ def wait_for_check_api(page, predicate: str, arg=None, **kwargs):
 # tests/AGENTS.md, "Test-made noise". A refused event
 # request remains unresolved, deliberately: the outbox keeps its attempt and retries.
 def refuse(route):
-    """Stop this request with nothing for the page's console to report. A route that
-    keeps refusing `**/api/state*` meets the page's endless retries; `CutOff` holds
-    state reads."""
+    """Stop this request with nothing for the page's console to report. To keep a tab
+    from hearing state, use `CutOff`, which is on the page before it navigates and
+    which the test lifts; the page retries a refused state read as long as the route
+    stands."""
     route.abort("aborted")
 
 
@@ -1363,10 +1364,7 @@ def refuse(route):
 def fetch_whole_state(route, **fetch):
     """Fetch this state read, or this event with the state its answer carries, as a
     whole reading; return the response and its body. `fetch` overrides the request
-    as `Route.fetch` takes it. While a route fetches and withholds an event's answer,
-    freshness reads still name the append, so a test attaches its listeners before the
-    fetch, and releases held routes with `page.unroute_all(behavior="wait")`, or
-    `"ignoreErrors"` in failure cleanup that may still hold requests."""
+    as `Route.fetch` takes it."""
     headers = {
         name: value
         for name, value in route.request.headers.items()

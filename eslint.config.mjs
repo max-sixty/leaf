@@ -2407,8 +2407,8 @@ export default [
     rules: { "leaf-css/theme-radii": "off" },
   },
   {
-    // Sheets that may declare `--lf-motion-*` timings: the theme and runtime surfaces
-    // (`browser/AGENTS.md`, "Motion is brief and keeps the user oriented").
+    // Sheets that may declare `--lf-motion-*` timings: the theme for the document, and
+    // each runtime surface's own sheet for that surface.
     files: [
       "browser/styles/tokens.css",
       "browser/runtime/chrome.css",

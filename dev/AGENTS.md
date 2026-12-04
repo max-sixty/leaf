@@ -15,14 +15,14 @@ writing code only for the agent and Leaf interactions being measured.
 Each mechanism has one home, so a new tool starts from the one that exists:
 
 - A script agents keep rewriting, and any tooling CI, a hook or an alias runs, is a
-  command (`cli.py` says how a module becomes one, or a group of the commands used
-  together on one subject).
+  command. A group gathers the commands a developer reaches for together about one
+  subject; a command used across subjects, such as `probe`, stands at the top (`cli.py`
+  says how a module or package becomes either).
 - One tool's mechanism stays in its file or a `_<command>/` package beside it; one
   group's shared code is the group's `_name.py`; code two tools share is a module
   beside `cli.py`, imported normally, never through `sys.path`, `PYTHONPATH` or a file
   path. Only the CLI and tests import a command module.
-- `leaf-dev bench` measures what every page and input costs; a new page joins its
-  `COLLECTIONS`, a new input its `INPUTS`.
+- `leaf-dev bench` measures what every page and input costs.
 
 A command is named for what it examines, so the code a new tool needs may sit in a
 command whose name doesn't suggest it, or in a shared module (arms in `arms.py`, page
@@ -40,11 +40,12 @@ import.
 saying how to run it and read the results, run by a `pnpm run eval:<name>` script, as
 `evals/control-legibility/` is. A comparison is another provider in the config, never
 an option on `eval run`, which would outlive the experiment. Setup for the tests the
-config declares goes in Promptfoo's `beforeAll` and `afterAll` hooks; setup that
-produces the tests runs in the script, since Promptfoo filters before `beforeAll` and
-takes no providers from it. A mechanism moves from an experiment's folder into
-`leaf_dev` when a second experiment needs it. Once an experiment has answered its
-question, delete it, and have the pull request name the last commit that holds it.
+config declares goes in Promptfoo's `beforeAll` and `afterAll` hooks, and setup that
+produces the tests runs in the script (`evals/README.md`). An experiment gets no
+`leaf-dev` command of its own: a mechanism moves from its folder into `leaf_dev`, with a
+command if it runs on its own, when a second experiment needs it. An experiment's
+folder and script stay while someone will run them again; once it has answered its
+question, delete them, and have the pull request name the last commit that holds them.
 
 No path an eval hands an author, fork or judge names the branch, task, case or arm,
 since each describes the behavior under test and would prime every arm toward it

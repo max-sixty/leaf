@@ -696,6 +696,7 @@ export function watchCurrentLocationIn(root      ) {
   root.addEventListener("focus", enter, true);
   root.addEventListener("blur", blurred, true);
   root.addEventListener("focusin", readFocusEvent, true);
+  root.addEventListener("focusout", departing, true);
   new MutationObserver(treeChanged).observe(root, { childList: true, subtree: true });
   root.addEventListener("slotchange", painter.queueFocusPaint);
 }
@@ -730,22 +731,23 @@ watchCurrentLocationAround(deepFocus());
 // node is forgotten as where they were: a later change removing it drops nobody. A node
 // a change hid or replaced is not drawn once it blurs, which leaves it the dropped place
 // above rather than a move, and a window losing focus leaves the document's focus where
-// it was.
-document.addEventListener(
-  "focusout",
-  (event) => {
-    if (focusEventsSuppressed) return;
-    // A component can forward entry and leave nobody focused, without a focusin.
-    // The related target names an intended arrival; read where focus ended below.
-    if (event.relatedTarget !== null) departed = true;
-    const left = eventSource(event);
-    if (isElement(left)) readDeparture(left);
-  },
-  true,
-);
+// it was. A hold's restore that leaves the user nowhere, as one does whose arrival goes
+// from under it, is no newer word either: it drops them, and every hold keeps its place.
+// Each watched root hears it, since a move inside one shadow tree reaches no node
+// outside the tree, a failed one included.
+function departing(event       ) {
+  if (read.has(event)) return;
+  read.add(event);
+  if (focusEventsSuppressed) return;
+  // A component can forward entry and leave nobody focused, without a focusin.
+  // The related target names an intended arrival; read where focus ended below.
+  if ((event              ).relatedTarget !== null) departed = true;
+  const left = eventSource(event);
+  if (isElement(left)) readDeparture(left);
+}
 function readDeparture(left         ) {
   lastLocation = new WeakRef(left);
-  if (restoring) return;
+  const restore = restoring;
   const departure = readings;
   // Native pointer focus can checkpoint microtasks between departure and arrival.
   // Read after that task, when an intended arrival has either completed or failed.
@@ -757,7 +759,7 @@ function readDeparture(left         ) {
     if (at !== null && isHTML(at, "iframe")) return reconcile(null, null);
     if (at !== null && at !== document.body) return;
     if (heldByLabel()) return;
-    if (!drawn(left)) return publish(null, "drop");
+    if (restore || !drawn(left)) return publish(null, "drop");
     // A borrowed body stop leaving for nowhere is the release itself, not
     // another placement after the caller began waiting for its return.
     if (left !== document.body) placements += 1;

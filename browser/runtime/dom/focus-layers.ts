@@ -76,29 +76,33 @@ export function closeLayer(
   const landingAround = landingLayer;
   landingLayer = false;
   try {
-    withoutFocusIn(close);
-  } finally {
-    landingLayer = landingAround;
-    closing -= 1;
-    // The outermost close takes what an inner one deferred, whether or not it threw,
-    // so no landing outlives the act it belonged to.
-    if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
-  }
-  if (closing) {
-    if (land) deferredLanding ??= land;
-    return;
-  }
-  const landing = land || deferred;
-  if (landing) {
-    const outer = landingLayer;
-    landingLayer = true;
     try {
-      landing();
+      withoutFocusIn(close);
     } finally {
-      landingLayer = outer;
+      landingLayer = landingAround;
+      closing -= 1;
+      // The outermost close takes what an inner one deferred, whether or not it threw,
+      // so no landing outlives the act it belonged to.
+      if (!closing) [deferred, deferredLanding] = [deferredLanding, null];
     }
+    if (closing) {
+      if (land) deferredLanding ??= land;
+      return;
+    }
+    const landing = land || deferred;
+    if (landing) {
+      const outer = landingLayer;
+      landingLayer = true;
+      try {
+        landing();
+      } finally {
+        landingLayer = outer;
+      }
+    }
+  } finally {
+    // A close or a landing that throws has still left the user somewhere.
+    if (!closing) publishReturn(deepFocus());
   }
-  publishReturn(deepFocus());
 }
 
 // Landing the user in the document. One act at both ends of the ladder, and for every

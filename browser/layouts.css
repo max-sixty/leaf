@@ -893,7 +893,7 @@
    * at its head, and the floating panel stands over whatever it crosses there, as it
    * stands over a document's end. Where it flows, it ends as a document does. */
   @media screen and (height >= 30rem) {
-    @container lf-shell (width >= 45rem) {
+    @container lf-shell (width >= 44rem) {
       html[data-lf-live][data-lf-layout~="workspace"] body > main.layout-workspace {
         block-size: calc(100dvh - var(--lf-head-room));
         padding-block-end: var(--lf-sp-2);
@@ -988,7 +988,7 @@
     }
   }
   @media screen and (height >= 30rem) {
-    @container (width >= 45rem) {
+    @container (width >= 44rem) {
       :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
         --lf-full-height: 1;
         display: flex;

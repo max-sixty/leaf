@@ -806,7 +806,7 @@ def test_a_workspace_s_last_reading_region_ends_at_the_workspace_s_end(
         assert landing["option"] <= landing["panel"] + 1, landing
     for width, height in [(1440, 1000), (695, 988)]:
         resized(page, width, height)
-        if width >= 720:
+        if width >= 704:
             page.locator(scroller).evaluate("el => el.scrollTop = el.scrollHeight")
         page.evaluate(
             "() => document.scrollingElement.scrollTop = document.scrollingElement.scrollHeight"

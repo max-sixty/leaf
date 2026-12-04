@@ -6,8 +6,7 @@
 # workspace Layout sets `--lf-full-height: 1` on a box whose children have a definite
 # height to fill, and the widget keys its filling rules on
 # `@container style(--lf-full-height: 1)` and passes the fact to its own parts.
-# `extending-leaf.md`, "Reading regions", and `extending-leaf.md`, "A theme
-# change", say so.
+# `extending-leaf.md`, "Bounded boxes, definite height, and container width", and `extending-leaf.md`, "Bounded boxes, definite height, and container width", say so.
 description: widget-fills-a-height-it-is-told
 metadata:
   purpose: A widget fills a definite height by Leaf's --lf-full-height fact rather than by viewport units, a measurement or the Layout around it.

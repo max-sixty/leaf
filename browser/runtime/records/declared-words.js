@@ -147,7 +147,7 @@ export const opensElsewhere = (href               ) =>
 // `data-lf-open-key` gives, kept under the element of the widget that drew it as
 // a kept member is, apart from those members (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
-// `open` (extending-leaf.md, "State only this tab keeps", owns the rules).
+// `open` (extending-leaf.md, "Where a widget keeps its state", owns the rules).
 // Arrival is no gesture, so the restored fold shows at rest. A reading that styled the
 // disclosure open before this arrival watch ran, as any mutation observer heard first
 // can, would otherwise start its fold transition, and the fold would close after it

@@ -210,10 +210,13 @@ the `<todo>` above.
 The to-do keeps the thread on your list until you end it,
 even after the user resolves the thread or your session ends. A turn's own message cannot
 open one. Handing the work to another session, a background job, or a later turn is
-such a promise too; a `--done` reply would tell the user nothing more is coming. When the user puts a decision off until other work lands, track that wait with
-`--todo ... --on-hold "<what>"` (`threads.md`), or `--todo ... --later` for work
-deferred until you pick it up; update the page if the decision should leave On Me — a
-to-do never implicitly hides an On Me decision. Move an already-open or started to-do
+such a promise too; a `--done` reply would tell the user nothing more is coming. When a
+decision of the user's waits on that work, or the user puts a decision off until other
+work lands, name its widget with `--gates <id>` (repeatable; `<id>` or `widget:<id>`)
+beside `--todo`, on `leaf task create`, or on `leaf task status`. The decision leaves
+On Me while the to-do is open and returns when you end it. Add `--on-hold "<what>"`
+(`threads.md`) when the work waits on something you don't control, or `--later` when it
+waits for you to pick it up. Move an already-open or started to-do
 between lanes with `leaf task status <page> <todo> later`,
 `leaf task status <page> <todo> on-hold --text "<what>"`, or
 `leaf task status <page> <todo> active` (each clears any active start; `later` and

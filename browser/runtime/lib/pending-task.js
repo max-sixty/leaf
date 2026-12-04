@@ -3,7 +3,7 @@
    bubbling and composed, whose `complete` promise settles once the drawing is in, or the
    element shows why it could not draw. A host that waits for its components' drawing
    hears it, as a Leaf page holds its presentation on it (extending-leaf.md,
-   "Drawing"); a page that waits for nothing ignores it.
+   "Connection and Effect lifetimes"); a page that waits for nothing ignores it.
 
    ```js
    this.dispatchEvent(new PendingTaskEvent(this.draw()));

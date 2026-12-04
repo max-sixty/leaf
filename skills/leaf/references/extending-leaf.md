@@ -6,18 +6,11 @@ Read this reference when writing a custom widget, a page script helper beyond
 Exact signatures, schemas, tokens, and worked examples live under `leaf --root`:
 
 - **Widget model, Commands, Mounts, Atoms**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
-- **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`) and portable
-  `browser/runtime/portable-api.ts` (`/runtime/portable-api.js`)
+- **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`), portable `portable-api.ts` (`/runtime/portable-api.js`)
 - **Thread API (portable-safe)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
-- **Shared web utilities (off-Leaf safe)**: `browser/runtime/lib/` (`controls.js`, `icon-paths.js`,
-  `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`,
-  `markdown.js`, `failure.js`, `effect-helpers.js`, etc.)
-- **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`,
-  `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`, idioms),
-  `browser/styles/tokens.css`, `build/entries/effect-ui/entry.mjs` (`/vendor/effect-ui.js`)
-- **Worked examples**: `leaf package init PACKAGE --widget TAG` (canonical starter) and `packages/`
-  (`default/widgets/lf-options.ts`, `lf-tally.ts`, `lf-board.ts`; `diff/widgets/lf-diff.ts`;
-  `playwright/widgets/timeline.ts`).
+- **Shared web utilities (off-Leaf safe)**: `browser/runtime/lib/` (`controls.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `effect-helpers.js`, `widget-events.js`)
+- **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`, idioms), `browser/styles/tokens.css`, `build/entries/effect-ui/entry.mjs` (`/vendor/effect-ui.js`)
+- **Examples**: `leaf package init PACKAGE --widget TAG` and `packages/` (`lf-options.ts`, `lf-tally.ts`, `lf-board.ts`, `lf-diff.ts`, `timeline.ts`).
 
 ## Interface goals
 
@@ -52,14 +45,14 @@ leaf package list
 leaf package run NAME SCRIPT [ARGS]...
 ```
 
-Every file is optional: `registry.json`, `theme.css`, `defaults.css`, `widget-shadow.css`,
-`overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top heading; `author.md`'s
-opening paragraph is `leaf package list`'s description), `widgets/`, `vendor/`, `scripts/`
-(PEP 723). `--package` takes a bare name (`[a-z0-9-]+`, installed then bundled) or relative/`~`
-path (copied into `<page>/packages/`; absolute paths refused). Packages declare no dependencies;
-registries merge in selection order (kernel, `default`, selected; later wins; elements replace
-whole; `$` maps merge one level, `null` deletes). Inspect via
-`leaf page vocabulary PAGE | jq '."$keys"'` and `leaf page instructions PAGE --use TAG`.
+All files are optional: `registry.json`, `theme.css`, `defaults.css`, `widget-shadow.css`,
+`overrides.css`, `chrome.css`, `instructions/<audience>.md` (no top heading; `author.md`'s first
+paragraph is `leaf package list`'s description), `widgets/`, `vendor/`, `scripts/` (PEP 723).
+`--package` takes a bare name (`[a-z0-9-]+`, installed then bundled) or relative/`~` path (copied
+into `<page>/packages/`; absolute paths refused). Packages have no dependencies; registries merge
+in order (kernel, `default`, selected; later wins; elements replace whole; `$` maps merge one
+level, `null` deletes). Inspect via `leaf page vocabulary PAGE | jq '."$keys"'` and `leaf page
+instructions PAGE --use TAG`.
 
 ### Declaring a widget
 
@@ -102,25 +95,24 @@ write only the declared `lf-*` tag.
 
 ### Component shape and inputs
 
-- **Props in**: `widgetProps` supplies `state` (immutable verb readings) and `kept` (tab state at
-  mount). List bound data/output properties in `options.properties` (updated without re-running
-  `options.inputs`). `options.inputs(element, { get, reread, signal })` reads attributes,
-  `authoredChildren`, and Leaf readers (`readObligations`, `readHistory`, `readThreads`, `says`,
-  `named`, `elementById`, `boundFile`) synchronously via `get`; bind DOM observers for non-atom
-  changes to `signal` calling `reread()`. Return data only (no DOM nodes except `element`).
-  Shared read-only Atoms (`PageSearch`, `Clock`) go in `reads`.
+- **Props in**: `widgetProps` gives `state` and `kept`. List bound data/output properties in
+  `options.properties` (updated without re-running `options.inputs`). `options.inputs(element, {
+  get, reread, signal })` reads attrs, `authoredChildren`, and Leaf readers (`readObligations`,
+  `readHistory`, `readThreads`, `says`, `named`, `elementById`, `boundFile`) via `get`; bind
+  non-atom DOM observers to `signal` calling `reread()`. Return data only (no DOM nodes except
+  `element`). Shared Atoms (`PageSearch`, `Clock`) go in `reads`.
 - **Pure `init`, `update`, `view`**: read only props, Model, messages, and `h.queries` — never
   DOM nodes, caches, or renderers. Draw the complete widget in `view` (one renderer for mounts,
-  thread messages, and updates). Keep transient interaction in Model; never copy `state` or query
-  results into Model.
-- **Commands, members, declarations, exhibits**: issue Leaf Command services (`RecordAction`,
-  `TakeBack`, `Navigate`, `OpenThread`, `ComposeThread`, `ThreadAction`, `ReadFile`, `SaveFile`,
+  messages, and updates). Keep transient interaction in Model; never copy `state` or query results
+  into Model.
+- **Commands, members, declarations, exhibits**: issue Commands (`RecordAction`, `TakeBack`,
+  `Navigate`, `OpenThread`, `ComposeThread`, `ThreadAction`, `ReadFile`, `SaveFile`,
   `FetchFromConnection`, `Generate`, `ShowHeld`, `Announce`) from `update`, or `Command.make` +
   `Renderer.Refs`/`Html.ref`. Expose `{ set?, kept? }` in `options.members` via `reads: { members:
   { owner: Members, optional: true, report } }` (+ `MemberSets()` in `subscriptions` if writable).
-  Use `Contribute` (`keys`/`margin`), `declare(node, { lfParts })`, `.prop("lfPreview", …)`, and
-  `options.statics` (`answered`, `answerWords`, `lfPatch: "members"`). In `[data-lf-exhibit]`,
-  `available` is `false`; check `element.matches("[data-lf-exhibit] *")` before wiring inputs.
+  Use `Contribute`, `declare(node, { lfParts })`, `.prop("lfPreview", …)`, and `options.statics`
+  (`answered`, `answerWords`, `lfPatch: "members"`). In `[data-lf-exhibit]`, `available` is
+  `false`; check `element.matches("[data-lf-exhibit] *")` before wiring inputs.
 
 ### Connection and Effect lifetimes
 
@@ -150,9 +142,13 @@ write only the declared `lf-*` tag.
   replace widgets whole unless `statics: { lfPatch: "members" }` (only if authored order is
   untouched). Startup fires `lf-presentation` and `lf-page-interface` (`whileInterfaceConnected`);
   defer heavy work via `afterPresentation`/`whenNear` (check `growthIsSeen` + `pending-task`).
-  Dispatch element `lf-` events with `{ bubbles: true, composed: true }` (`lf-announce`/`lf-error`
-  on `window` without either). Report widget failures by throwing from `options.inputs`,
-  `new ErrorEvent("error")`, or `failSoft` (`failure.js`) — `lf-error` is for action refusals.
+  Dispatch element `lf-` events (`{ bubbles: true, composed: true }`; `lf-announce`/`lf-error` on
+  `window` without either): `lf-hold` (from a Mount with a `complete` promise during drag/grab/
+  scrub, settled on end/cancel/disconnect so Leaf defers revisions/Undo and keeps nodes under the
+  user's hand), `lf-connect` (connect-time sets and shadow styles/comments; automatic in
+  `defineWidget`), `lf-commands`, `lf-layout`, `lf-walk`, and `widget-events.js`. Report failures
+  by throwing from `options.inputs`, `new ErrorEvent("error")`, or `failSoft` (`failure.js`) —
+  `lf-error` is for action refusals.
 
 ## State, data, and coordination
 
@@ -180,30 +176,28 @@ choices persist across revisions unless marked `restated`).
 - **Record kinds**: `value` (default `{ "attr": "…" }`, optional `property` + `event` for auto
   recording without `RecordAction`), `attribute` (`{ "kind": "attribute", "attr": "…" }`, member
   id array), `body` (`{value}`), `position` (`{ "kind": "position", "within": "…" }`, `{unit,
-  value, rank}`; compute drop ranks via `rankAt` in `rank.js`). Recordless verbs declare `detail`
-  (optional `unit` field, optional `contract` to `$data.contracts`). Modifiers: `decides`,
-  `attention`, `unsent`, `creates`, `writer: "agent"` (`leaf page report`, `overruled`).
+  value, rank}`; compute ranks via `rankAt` in `rank.js`). Recordless verbs declare `detail`
+  (optional `unit`, optional `contract` to `$data.contracts`). Modifiers: `decides`, `attention`,
+  `unsent`, `creates`, `writer: "agent"` (`leaf page report`, `overruled`).
 - **Reading & recording**: draw solely from `h.props.state` (`{action, value, detail, available,
   unavailable, undoable}`; per-part `{units: {[id]: …}}`; position `{value, ranks}`). Record via
-  `RecordAction.make({ verb, detail, says?, attempt?|draft? })` (keep verb fields in `detail`;
-  `state` updates synchronously, so pipe to `Command.asNoop`). Undo via `TakeBack.make({ verb,
-  unit? })` when `undoable`. Only authored elements with `id` receive `state` and record actions.
+  `RecordAction.make({ verb, detail, says?, attempt?|draft? })` (verb fields in `detail`; `state`
+  updates synchronously, so pipe to `Command.asNoop`). Undo via `TakeBack.make({ verb, unit? })`
+  when `undoable`. Only authored elements with `id` receive `state` and record actions.
 - **Obligations (`awaits`) & views (`views`)**: `awaits` puts the widget on On Me (wrap in
   `lf-group`; override with `options.statics.answered(state, element)` and `answerWords` — inspect
   user `action`, never authored defaults). Single-active-member views declare `views: { members:
-  "selector" }` (+ `flow` if sharing layout) and switch via `viewsOf(holder)` (`members`,
-  `opening`, `show`, `reveals` Stream) rather than toggling `hidden`; never call `views.show`
-  inside `reveals`.
+  "selector" }` (+ `flow`) and switch via `viewsOf(holder)` (`members`, `opening`, `show`,
+  `reveals` Stream) rather than toggling `hidden`; never call `views.show` inside `reveals`.
 - **Bound data & `drawn`**: declare `$data.contracts` (`records` for unique keys, `resources`
   JMESPath for media URLs) and bind via `inputs: { name: { contract, source?, reference?,
-  property } }` + `options.properties` (`content: "data"` with unbound `value` gets its `<pre>`
-  text). For commentable/navigable projected rows: (1) key each row by stable id (`.key(row.id)`)
-  so DOM nodes survive replacements; (2) mark `data-lf-datum="<key>"` and
-  `data-lf-identity="<stable-id>"` (optional `data-lf-datum-label`, `data-lf-passage`); (3) mount
-  a `drawn` reporter whose `args` hold exact `value` (`Schema.Any` or
-  `Schema.overrideToEquivalence(Equivalence.strictEqual)`) AND drawn keys (plus parent keys if
-  moved), dispatching `new CustomEvent("drawn", { detail: { [inputProperty]: value } })` on the
-  host after every commit changing either.
+  property } }` + `options.properties` (`content: "data"` with unbound `value` gets its `<pre>`).
+  For commentable/navigable projected rows: (1) key each row by stable id (`.key(row.id)`) so DOM
+  nodes survive replacements; (2) mark `data-lf-datum="<key>"` and `data-lf-identity="<stable-id>"`
+  (optional `data-lf-datum-label`, `data-lf-passage`); (3) mount a `drawn` reporter whose `args`
+  hold exact `value` (`Schema.Any` or `Schema.overrideToEquivalence(Equivalence.strictEqual)`) AND
+  drawn keys (plus parent keys if moved), dispatching `new CustomEvent("drawn", { detail: {
+  [inputProperty]: value } })` on the host after every commit changing either.
 
 ### Time readings
 
@@ -225,18 +219,17 @@ choices persist across revisions unless marked `restated`).
   success, missing, focus }` or `#id:key`; implement `lfRevealDatum`/`lfElementsFor`/`lfDataDatum`
   on lazy targets). Live-page commands: `ReadFile`, `SaveFile`, `FetchFromConnection` (`leaf
   connection bind`, GET relative path, 1 MiB / 15 s, no redirects), `Generate` (object root, all
-  `required`, `additionalProperties: false`, nullable optionals; 64 KiB cap; preview HTML via
-  `mountSample`).
+  `required`, `additionalProperties: false`, nullable optionals; 64 KiB cap; preview via `mountSample`).
 
 ## Reading the page and content helpers
 
 Leaf readers take `get` first (`options.inputs`'s `get`, or `readAtom` from `/runtime/widget-api.js`
-outside `inputs`). Read page words with `says(get, element)`, `named(get, element)`, `data-body.js`,
+outside `inputs`). Read page words via `says(get, element)`, `named(get, element)`, `data-body.js`,
 or `phrasing(element)` — never raw `textContent`. Resolve ids/`id:key` across messages/shadow trees
 with `elementById(get, address, from)`. Test chrome containment via `closestAcross` on
 `".lf-chrome"`; find enclosing scope via `node.closest("[data-lf-views] > *, main")`. Act on
-`readObligations`, `readHistory`, and `readThreads` only when `phase === "ready"`. See
-`widget-api.ts` for naming, Markdown, code, media, and copy helpers, and `icon-paths.js` for `ACTIONS`.
+`readObligations`, `readHistory`, and `readThreads` only when `phase === "ready"`. See `widget-api.ts`
+for naming, Markdown, code, media, and copy helpers, and `icon-paths.js` for `ACTIONS`.
 
 ## Keyboard commands, focus, and input
 
@@ -245,62 +238,60 @@ with `elementById(get, address, from)`. Test chrome containment via `closestAcro
 Never install `keydown` listeners for widget shortcuts, calculate focus/hint visibility yourself,
 or renumber choices dynamically from enabled actions. Declare a scope (`{ title, rows, when?,
 ready?, escape? }`) via `Contribute({ keys })` (`/runtime/effect-widget.js`) on a drawn node
-(outermost node covers whole widget; inner node covers that sub-element), or set
-`element.lfCommands = scope` + dispatch bubbling, composed `lf-commands` for imperative nodes
-(new object when rows/titles change).
+(outermost covers whole widget; inner covers that sub-element), or set `element.lfCommands = scope`
 
-- **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
-  optional `contextKeys` (forwarded at named group, margin entry, and thread, e.g. `["1"]`,
-  keeping stable numbers when disabled; `m`/`Shift+m` reserved for On Me), `decision: true`
-  (requires `control`), `when`, `bindingBadge` (empty badge element/selector or `null` for corner
-  badge), plus optional `control`, `description`, `routes`, `repeat`, `native`, `travels`,
-  `lands(from)`, `keep`, `recommended`, `commits`.
-- **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
+- dispatch bubbling, composed `lf-commands` (new object when rows/titles change).
+
+* **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
+  optional `contextKeys` (forwarded at named group, margin, and thread, e.g. `["1"]`, stable when
+  disabled; `m`/`Shift+m` reserved for On Me), `decision: true` (needs `control`), `when`,
+  `bindingBadge` (empty element/selector or `null` for corner badge), plus optional `control`,
+  `description`, `routes`, `repeat`, `native`, `travels`, `lands(from)`, `keep`, `recommended`,
+  `commits`.
+* **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
   guarded `click` + `aria-disabled`), **or** give `run`/`runKey`/`message` + `when` and omit the
   click handler and disabled painter (never call `control.click()`). Refresh `Contribute` or
   re-dispatch `lf-commands` on widget-local state changes.
-- **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
+* **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
   and type-ahead ARIA widgets (`menu`, `tree`, `listbox`, `combobox`, `application`), handles
   disclosures (`details > summary`, `aria-expanded`; `.lf-disclosure-marker`), and routes
   `ThreadSeat` keys to the page. Spread `rowWalk(...)` or dispatch `lf-walk`. Build injected UI
-  with `/runtime/lib/controls.js` (`pressAttributes`, `searchFieldView` + `asSearchField`,
-  `radioGroup`), `roving.js`, `time-axis.js`, and `$public-styling.classes`.
+  with `controls.js` (`pressAttributes`, `searchFieldView` + `asSearchField`, `radioGroup`),
+  `roving.js`, `time-axis.js`, and `$public-styling.classes`.
 
 ### Focus, step landings, and popovers
 
 Never call raw `element.focus()`. Use `HtmlCommand.focus` on an `Html.ref` from `update`, or
 `focusDestination(element, cause, options?)` (`"move"`, `"return"`, `"step"`, `"press"` — never
-label a return as `"move"`). Focusing never scrolls.
+label a return `"move"`). Focusing never scrolls.
 
 - **Step landings (land where the next key acts)**:
   - Stepping along a **tab list or stop row** lands on the newly opened tab/stop (not inside its
     panel) so the next arrow steps again.
   - Stepping through a **pile of cards holding questions** lands on the next card's question
-    (answered or unanswered) via `Navigate` to `{ obligation: id }` (from
-    `readObligations(get, card).all`), or `focusDestination` on the question element/button
-    **after** `viewsOf(holder).show` returns (never before `show`, never left on the hidden card,
-    `body`, an outer card wrapper, or Prev/Next buttons). Put pile arrows on the view's outermost
-    node / host so they still act while focus is on the question.
-- **Automatic focus hold on `defineWidget` redraws**: around every draw driven by `state`, bound
-  inputs, or `options.members`, `defineWidget` preserves focus automatically by `data-lf-datum`
-  (keeping the node, else landing on that datum, else nearest surviving `data-lf-datum`, else
-  host). Mark list rows `data-lf-datum` and key them (`.key()` under one parent, or
-  `Component.childMany` across sections/parents so the exact control and caret move intact).
-  **Write NO manual focus-restoration code** (`focusDestination`, `.focus()`, nearest-row math,
-  or row tracking) for moves or removals that leave rows. Place focus explicitly only when no row
-  remains, or on local message-only draws via `HtmlCommand.focus`.
+    (answered or unanswered) via `Navigate` to `{ obligation: id }` (`readObligations(get, card).all`),
+    or `focusDestination` on the question element/button **after** `viewsOf(holder).show` returns
+    (never before `show`, never left on the hidden card, `body`, card wrapper, or Prev/Next
+    buttons). Put pile arrows on the outermost node / host so they still act on the question.
+- **Automatic focus hold on `defineWidget` redraws**: around every `state`, bound-input, or
+  `options.members` draw, `defineWidget` preserves focus by `data-lf-datum` (keeping the node,
+  else that datum, else nearest surviving `data-lf-datum`, else host). Mark rows `data-lf-datum`
+  and key them (`.key()` under one parent, or `Component.childMany` across sections/parents so
+  controls/carets move intact). **Write NO manual focus-restoration code** (`focusDestination`,
+  `.focus()`, nearest-row math, or row tracking) for moves or removals leaving rows. Place focus
+  explicitly only when no row remains, or on local message-only draws via `HtmlCommand.focus`.
 - **Native popovers and dialogs**: use `<dialog>` (`showModal`/`close`) or `[popover]` (class
-  `lf-popover`, trigger via `popovertarget` or `showPopover({ source })` with
-  `aria-expanded="false"`, close with `hidePopover()`). Because Safari/Firefox on macOS do not
-  focus clicked buttons inside popovers, **always call `focusDestination(opener, "return")`**
-  when a choice closes a popover or dialog (from a Command or Mount).
+  `lf-popover`, trigger via `popovertarget` or `showPopover({ source })` + `aria-expanded="false"`,
+  close via `hidePopover()`). Because Safari/Firefox on macOS don't focus clicked buttons inside
+  popovers, **always call `focusDestination(opener, "return")`** when a choice closes a popover
+  or dialog (from a Command or Mount).
 - **Input & preview helpers**: `data-lf-carry`, `--lf-focus-box` + `data-lf-control-focus-visible`
   (no `:has()`), `retainUserIntent`, `aimedAt`, `onCurrentLocation`, `onPress`, `onPressAway`,
   `onUserInput`, `leaf-text` + `wireInput` + `draft`, `leafEditorView`. Customize previews via
-  `.prop("lfPreview", (route) => ...)` returning `{ name, keys, detail, list, at, about, excerpt,
-  surface }`, `null`, or `false`, dispatch `lf-preview` (`detail: { aim: true }` for new
-  sub-target), clear highlights on `lf-preview-ended`, set `"draws-preview": true` for self-drawn
-  previews, and use `placePreview` for internal links.
+  `.prop("lfPreview", (route) => ...)` (`{ name, keys, detail, list, at, about, excerpt, surface }`,
+  `null`, or `false`), dispatch `lf-preview` (`detail: { aim: true }` for new sub-target), clear
+  highlights on `lf-preview-ended`, set `"draws-preview": true` for self-drawn previews, and use
+  `placePreview` for internal links.
 
 ## Scrolling, sizing, and motion
 
@@ -348,14 +339,14 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
 
 - **Widget-local Thread seats (`/runtime/threads.js`)**: import `ThreadSeat` and `ComposeThread`
   (plus `OpenThread`, `ThreadAction`, `PrimaryReader`, `ThreadPart`, `readThreads`) from
-  `/runtime/threads.js`. Mount `ThreadSeat({ datum })` (or `ThreadSeat({ hold? })` for
-  whole-widget threads) on an empty outlet beside each drawn projected row, and issue
+  `/runtime/threads.js`. Mount `ThreadSeat({ datum })` (or `ThreadSeat({ hold? })` for whole-widget
+  threads) on an empty outlet beside each drawn projected row, and issue
   `ComposeThread.make({ datum })` (checking `readThreads(get, host).commentable`) to open Leaf's
   comment box. **No registry key declares seats** (instances still need `id`). Core retains
   thread/composer/draft identities, rescues editors on unmount, and falls back to the margin for
-  filtered/unloaded rows — never hand-build thread/editor DOM, enumerate threads to draw cards
-  yourself, or use retired `threadOutlets`/`threadSurface`. Resolved disclosures use
-  `.lf-resolved-threads`/`.lf-resolved-summary` (`--lf-thread-card-min`).
+  filtered/unloaded rows — never hand-build thread/editor DOM, enumerate threads to draw cards, or
+  use retired `threadOutlets`/`threadSurface`. Resolved disclosures: `.lf-resolved-threads` /
+  `.lf-resolved-summary` (`--lf-thread-card-min`).
 - **Primary reader, visual parts & margin**: mount `PrimaryReader({ ready, release? })` (one per
   page; echo `token` in `ready`) and keyed `ThreadPart({ thread, kind, message? })` on empty
   outlets (`data-annotations="page"` on `body` hides Leaf's overlay margin). Declare `visual: {
@@ -376,8 +367,8 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
   `!important`/inline styles; inline local sheets via `@import "./styles/part.css";`. For
   `authored(h)`, use `@scope (lf-tag) to ([data-lf-authored])` and separate selectors (not
   `:is()`/`&` lists). Select themes first (`reading` sets `--lf-reading-face: 1`; `initial` opts
-  out); verify dark scheme in browser (`page check --render` checks light only); use local fonts;
-  use `wear` for scoped overrides into `mountSample`.
+  out); check dark scheme in browser (`page check --render` is light-only); use local fonts; use
+  `wear` for overrides into `mountSample`.
 - **Tokens & box contracts**: see `browser/styles/tokens.css` and `$public-styling` (`leaf package
   check` warns on unset properties). Set `--lf-paper`, `--lf-ink`, `--lf-accent` (Leaf derives
   `--lf-card`, `--lf-muted`, `--lf-border`). Keep `--lf-ground` on solid surfaces (`background:
@@ -385,7 +376,7 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
   `--lf-font-small`, `--lf-font-widget`), `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`,
   `min-inline-size: min(24rem, 100%, 100cqi)`. Box declarations: `--lf-block-frame: 1 | trim`,
   `--lf-holds-edge: 1`, `--lf-drawing: 1`, `--lf-ring-at`/`--lf-wears-ring`/`.lf-ring-overlay`/
-  `.lf-ring-frame`. Turn off interactive styling in `[data-lf-exhibit]`.
+  `.lf-ring-frame`. Disable interactive styling in `[data-lf-exhibit]`.
 
 ### Leaf's chrome
 
@@ -398,25 +389,28 @@ one surface alone, target its public `part` (never private chrome classes):
 | `card`     | a thread card                                       |
 | `composer` | the comment box, and the choices a selection offers |
 
-Set tokens on `[part~="panel"|"card"|"composer"]` from any theme/page stylesheet (redeclare
-derived tokens like `--lf-card` beside `--lf-paper` and `--lf-focus-ring` beside `--lf-ok`). Put
-non-token rules (`letter-spacing`, `display`) in `chrome.css`: Leaf nests them inside `.lf-chrome`
-above its own rules (use `&` for outer selectors like `html.dark & [part~="panel"]`; `@scope` is
-refused and `@layer` loses). `ThreadSeat` threads stand outside chrome.
+Set tokens on `[part~="panel"|"card"|"composer"]` from any theme/page sheet (redeclare derived
+tokens like `--lf-card` beside `--lf-paper` and `--lf-focus-ring` beside `--lf-ok`). Put non-token
+rules (`letter-spacing`, `display`) in `chrome.css`: Leaf nests them inside `.lf-chrome` above its
+own rules (`&` for outer selectors like `html.dark & [part~="panel"]`; `@scope` is refused and
+`@layer` loses). `ThreadSeat` threads stand outside chrome.
 
 ## Widgets that also run off Leaf
 
-A widget that also runs on a plain HTML host without Leaf imports **only**
-`/runtime/portable-api.js`, `/runtime/effect-widget.js`, `/runtime/threads.js`, `/runtime/lib/*`,
-and `/vendor/*` (never static or dynamic imports of `/runtime/widget-api.js`, and never Lit). The
-host serves `/runtime/` and `/vendor/` (from `leaf --root`) and links `portable.css`.
+A widget that also runs on a plain HTML host imports **only** `/runtime/portable-api.js`,
+`/runtime/effect-widget.js`, `/runtime/threads.js`, `/runtime/lib/*`, and `/vendor/*` (never static
+or dynamic imports of `/runtime/widget-api.js`, never Lit). The host serves `/runtime/` and
+`/vendor/` (from `leaf --root`) and links `portable.css`.
 
 Because `says()`, `named()`, and `motion()` are not portable, omit them on Leaf too:
 
 - **Never read an authored element's whole `textContent`/`innerText` or clone all its nodes** (on
   Leaf it can hold `data-lf-gen` words Leaf wrote; making an authored paragraph `role="button"`
-  fails too). Read words from an attribute, `data-body.js`/bound input, or skip `[data-lf-gen]`.
+  fails too). Read words from an attr, `data-body.js`/bound input, or skip `[data-lf-gen]`.
 - **Animate in CSS** with `transition`/`animation` under `@media (prefers-reduced-motion: no-preference)`
   — never `element.animate` or `motion()`.
 - Off Leaf, `state` is `undefined`, `kept` is empty, Commands/Mounts no-op, and no keys/previews
-  bind; wire button clicks with `click` + `aria-disabled` (with `control` and no `run` in `lfCommands`).
+  bind; wire buttons with `click` + `aria-disabled` (`control`, no `run` in `lfCommands`). Zero-import
+  custom elements dispatch bubbling, composed `lf-action` (`{ verb, detail, says?, attempt? }`) and
+  `lf-undo` (`{ verb, unit? }`) in place of `RecordAction`/`TakeBack` (plus `lf-connect` on connect);
+  off Leaf those events no-op.

@@ -32,7 +32,7 @@ asks four things of it:
 - Send whatever the agent must hear through a widget, such as a playground's
   contributor or actions (the playground package's author instructions),
   `lf-options`, `lf-draft`, or a page widget that records it with `RecordAction`
-  (`extending-leaf.md`, "Verbs, `state`, and obligations"). State the script keeps itself,
+  (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). State the script keeps itself,
   in memory or `localStorage`, never reaches the log.
 - Leaf hears a key after the listeners on the page's elements, so a listener on an
   element, `body` included, that prevents a key pressed with focus inside it keeps the

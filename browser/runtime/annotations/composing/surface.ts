@@ -1416,7 +1416,7 @@ export function createResponseSurface({
       }
       // Marked words may stand in a working control or editing region, whose native
       // click keeps its meaning over the mark. So does a click a widget took, which it
-      // says by preventing the click's default (extending-leaf.md, "Pointer presses"), as
+      // says by preventing the click's default (extending-leaf.md, "Focus, step landings, and popovers"), as
       // panel/page-keys/controller.js reads a key: a press on an option card's marked
       // words picks the option and opens no thread.
       if (ev.defaultPrevented || closestAcross(target, WORKS)) return;

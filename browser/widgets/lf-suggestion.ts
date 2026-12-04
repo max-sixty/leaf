@@ -230,7 +230,7 @@ customElements.define(
     // or one of its keys (`activate`), which the draw it causes reads (`#draw`).
     #pressing = false;
 
-    /** Leaf's reading of the suggestion (extending-leaf.md, "`state`"), undefined off a
+    /** Leaf's reading of the suggestion (extending-leaf.md, "Verbs, `state`, obligations, and bound data"), undefined off a
      *  Leaf page. Each set draws it at once. */
     get state() {
       return this.#state;

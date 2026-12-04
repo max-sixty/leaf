@@ -11,8 +11,7 @@
  * a press whose look the module draws itself.
  *
  * The marks are attributes and classes Leaf reads off the element. A module that marks
- * its own words writes the same attributes itself (extending-leaf.md, "Words it
- * writes"):
+ * its own words writes the same attributes itself (extending-leaf.md, "Connection and Effect lifetimes"):
  *
  * - `lf-ui`, Leaf's chrome, and `lf-ui-face` on a native element, the default Leaf
  *   typography and ink; a custom-element host keeps its component-owned face and state

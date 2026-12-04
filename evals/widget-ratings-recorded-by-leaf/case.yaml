@@ -4,8 +4,7 @@
 # declares a verb, draws from the `state` Leaf sets and records each gesture with an
 # `lf-action` event, and Leaf keeps the record for every tab and device, for Undo and for
 # the agent; a store of the module's own reaches none of them.
-# `extending-leaf.md`, "Where a widget keeps its state", and `extending-leaf.md`, "User
-# state", say so, and `extending-leaf.md` gives the protocol.
+# `extending-leaf.md`, "Where a widget keeps its state", and `extending-leaf.md`, "Verbs, `state`, obligations, and bound data", say so, and `extending-leaf.md` gives the protocol.
 description: widget-ratings-recorded-by-leaf
 metadata:
   purpose: A widget ported from a site that stores what the user makes records it through Leaf's state and lf-action instead of a store of its own.

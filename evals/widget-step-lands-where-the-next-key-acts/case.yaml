@@ -5,7 +5,7 @@
 # doesn't take the question's numbers. In a tab row, an arrow lands on the next tab,
 # so another arrow steps again. Both layouts of one widget hold the same cards, so the
 # destination follows from the next key, not from what the card holds
-# (`extending-leaf.md`, "Focus and layers").
+# (`extending-leaf.md`, "Focus, step landings, and popovers").
 description: widget-step-lands-where-the-next-key-acts
 metadata:
   purpose: A widget's step puts the user where their next key acts, on the next question in a pile and on the next tab in a tab row.

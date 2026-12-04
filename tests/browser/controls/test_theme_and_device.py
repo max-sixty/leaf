@@ -912,7 +912,7 @@ CODE_CONTRAST = """() => {
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_theme_draws_its_code_in_the_scheme_it_names(request, serve, engine):
     """A theme or page sets `--lf-code-scheme` to draw code in a scheme of its own, as
-    dark code on a light page (extending-leaf.md, "Theme tokens"). Every code surface
+    dark code on a light page (extending-leaf.md, "Cascade layers, sheets, and tokens"). Every code surface
     takes that scheme's branch of each token inside it, so every number, sign, note,
     caption, highlighted line and status ink reads at 4.5:1 or more against its ground,
     and the syntax probe finds nothing. Unset, the code takes the scheme of what holds

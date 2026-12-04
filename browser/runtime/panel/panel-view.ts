@@ -774,7 +774,9 @@ export const PanelSearchField = Mount.makeStream(
           Effect.gen(function* () {
             const row =
               next.listSearching && next.activeKey !== null
-                ? Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)))
+                ? Option.getOrNull(
+                    yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
+                  )
                 : null;
             if (input.ariaActiveDescendantElement !== row)
               input.ariaActiveDescendantElement = row;

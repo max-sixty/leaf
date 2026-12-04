@@ -7,7 +7,12 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { createStateAtom, mirrored, readAtom, type AtomRead } from "./base/state-atom.js";
+import {
+  createStateAtom,
+  mirrored,
+  readAtom,
+  type AtomRead,
+} from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,

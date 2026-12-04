@@ -270,6 +270,44 @@ test("a thread resolved while its reply is written in a seat is drawn in one pas
   assert.equal(folded(), false, "the reply being written keeps it open");
 });
 
+// Only a seat showing a thread resolved reads the replies being written, so a reply
+// begun or put away in an open thread claims no pass, and one put away in a resolved
+// thread the seat keeps open claims one, which folds it.
+test("a reply begun or put away claims a thread pass only in a resolved thread", async (t) => {
+  applicationState.setPhase("ready");
+  const page = seatOn("session-seat");
+  const root = said("ss1", page.owner.id);
+  serve([threadOf(page.owner.id, [root])]);
+  const { key } = threadNamed(root.id);
+  const { presenter, counts } = threadPresenter();
+  const folded = () =>
+    Boolean(page.owner.querySelector('[data-lf-thread="ss1"]')?.closest("details"));
+  const begin = () => beginReplyAt(page.owner.querySelector("leaf-text"));
+  t.after(() => {
+    dismissReply(key);
+    page.end();
+  });
+  await presenter.present();
+  await turns();
+  const passes = counts.passes;
+  begin();
+  await turns();
+  assert.equal(counts.passes - passes, 0, "a reply begun in an open thread");
+  dismissReply(key);
+  await turns();
+  assert.equal(counts.passes - passes, 0, "a reply put away in an open thread");
+  begin();
+  await turns();
+  serve([threadOf(page.owner.id, [root], { resolved: true })]);
+  await turns();
+  assert.equal(counts.passes - passes, 1);
+  assert.equal(folded(), false, "the reply being written keeps it open");
+  dismissReply(key);
+  await turns();
+  assert.equal(counts.passes - passes, 2);
+  assert.equal(folded(), true);
+});
+
 // Placement places the saved comment drafts, so a reply's words, which are about no
 // place, claim no pass as they start being saved, and a comment's on a passage does.
 test("a reply's saved words claim no thread pass, and a comment draft's do", async (t) => {

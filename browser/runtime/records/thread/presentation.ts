@@ -30,7 +30,7 @@ import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader, type PrimaryRender } from "./primary-reader.js";
-import { seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import { sameSet, seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
@@ -41,7 +41,8 @@ import { regionPresenter, whenWidgetsPresented } from "../../state/semantic-stat
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
-import { alike, draftAnchor, draftsAtom } from "../drafts.js";
+import { alike, draftAnchor, draftsAtom, replyContext } from "../drafts.js";
+import { threadKey } from "../../state/thread/model.js";
 import {
   anchorPlacement,
   type PlacementReading,
@@ -149,6 +150,20 @@ export function createThreadPresentation({
       return [{ context: draft.context, anchor, drawing }];
     }),
   ).pipe(Atom.withEquality(alike));
+  // The replies being written in threads the log has resolved, by their contexts. Only a
+  // seat showing a thread resolved reads a reply, to keep the thread open while one
+  // stands in it (inline.js, `SeatContext`), so a reply starting or ending in an open
+  // thread leaves this as it was and claims no pass.
+  const editingAtom = Atom.make((get) => {
+    const sessions = get(replySessionsAtom);
+    const editing = new Set<string>();
+    if (sessions.size)
+      for (const thread of get(threadCollectionAtom).threads) {
+        const context = replyContext(threadKey(thread));
+        if (thread.resolved && sessions.has(context)) editing.add(context);
+      }
+    return editing as ReadonlySet<string>;
+  }).pipe(Atom.withEquality<ReadonlySet<string>>(sameSet));
   // The region's reading, each field one value the paint draws from, so a reading that
   // leaves every one as it was claims nothing (`regionPresenter`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
@@ -160,8 +175,8 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The replies being written, by which a seat keeps a thread it shows resolved open
-  // (inline.js, `SeatContext`), the comment box's draft, the box where it is open, the
+  // The replies being written in resolved threads, by which a seat keeps a thread it
+  // shows resolved open (`editingAtom`), the comment box's draft, the box where it is open, the
   // bar's target and the saved comment drafts, which placement and the seats read,
   // claim the region as each moves. Of the page's words, placement reads its nodes, a
   // script's change to which it settles itself (`hearPlaced`, below), and the document
@@ -172,7 +187,7 @@ export function createThreadPresentation({
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
-    editing: get(replySessionsAtom),
+    editing: get(editingAtom),
     draft: get(draftAtom),
     composing: get(composingAtom),
     actionAnchor: activeActionAnchor(get),

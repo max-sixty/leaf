@@ -63,10 +63,11 @@ export const surfaceContext = (get: AtomRead): SurfaceContext => ({
 });
 
 /** What a seat in the page's flow draws its threads by: the surface context, and the
- * replies being written (replies.js, `replySessionsAtom`), whose threads it keeps among
- * its open ones while it shows them resolved. Whether it shows a thread resolved is its
- * own held news's to say (held-news.js), so it reads every reply, not only those of
- * threads the log says are resolved. */
+ * replies being written in threads the log has resolved (replies.js,
+ * `replySessionsAtom`), whose threads it keeps among its open ones while it shows them
+ * resolved. Whether it shows a thread resolved is its own held news's to say
+ * (held-news.js): one whose held news still shows it resolved after the log reopened it
+ * draws a reply's start or end at the seat's next draw. */
 export type SeatContext = SurfaceContext & { editing: ReadonlySet<string> };
 
 type SeatReading = Omit<SeatContext, "agent"> & {

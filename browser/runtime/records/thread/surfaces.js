@@ -96,7 +96,7 @@ const refusedSeatOwners = new WeakSet         ();
 // The threads a widget seat drew at the last commit, set only when they change, so a
 // paint reading `claimed` follows it.
 const claimedIds = createStateAtom                     (new Set());
-const sameSet =    (a                , b                ) =>
+export const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
 /** The hold label configured on a mounted `ThreadSeat` outlet, if any. */

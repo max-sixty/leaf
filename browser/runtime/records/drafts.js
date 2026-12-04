@@ -157,6 +157,9 @@ import { createStateAtom } from "../base/state-atom.js";
 
 
 
+
+
+
 // ---------- draft persistence ----------
 // Text the user typed but hasn't sent must survive navigation, reload, version switches
 // and the tab itself. That last one needs a store outside the tab: each
@@ -348,7 +351,9 @@ function adopt(
   const shown = copy?.record ?? null;
   const next =
     record ??
-    (shown && !shown.settled ? { attempt: shown.attempt, settled: true } : shown);
+    (shown && !shown.settled
+      ? { attempt: shown.attempt, settled: true }
+      : shown);
   if (next === null) return false;
   draftCache.set(ctx, {
     record: next               ,
@@ -364,7 +369,10 @@ function adopt(
 // The store this document last heard and its version then, from a reading or from a
 // write that was the only change since one. A document served without its drafts has
 // heard none until its first look.
-let heard                                            = { store: null, version: 0 };
+let heard                                            = {
+  store: null,
+  version: 0,
+};
 let reading                       = null;
 // Take a reading of the server's drafts. A draft this document heard of from the same
 // store at the reading's version or later keeps what it has, as the reading may have
@@ -377,7 +385,8 @@ let reading                       = null;
 // its settlement, go to this store, with permission to replace a generation this
 // document knows (`replaces`). On a conflict the answer carries the newer draft.
 function hearReading({ store, version, drafts }               ) {
-  if (store !== heard.store || version > heard.version) heard = { store, version };
+  if (store !== heard.store || version > heard.version)
+    heard = { store, version };
   const news           = [];
   for (const ctx of new Set([...draftCache.keys(), ...Object.keys(drafts)])) {
     const incoming = drafts[ctx] ?? null;
@@ -386,7 +395,9 @@ function hearReading({ store, version, drafts }               ) {
       draftCache.set(ctx, {
         ...copy,
         stored:
-          incoming && replaces(ctx, copy, incoming.attempt) ? incoming.attempt : null,
+          incoming && replaces(ctx, copy, incoming.attempt)
+            ? incoming.attempt
+            : null,
         store,
         version: incoming?.version ?? version,
         durable: incoming
@@ -395,7 +406,10 @@ function hearReading({ store, version, drafts }               ) {
       });
       continue;
     }
-    if (copy && (incoming ? incoming.version <= copy.version : version < copy.version))
+    if (
+      copy &&
+      (incoming ? incoming.version <= copy.version : version < copy.version)
+    )
       continue;
     if (copy && !copy.durable) {
       if (
@@ -429,7 +443,8 @@ function readDrafts() {
     .then(async (response) => {
       if (!admitResponse(response))
         throw new Error("drafts belong to another delivery");
-      if (!response.ok) throw new Error(`drafts returned HTTP ${response.status}`);
+      if (!response.ok)
+        throw new Error(`drafts returned HTTP ${response.status}`);
       hearReading((await response.json())                 );
     })
     .catch(() => {})
@@ -462,7 +477,8 @@ async function postDraft(
   });
   if (!admitResponse(response))
     throw new Error("draft answer belongs to another delivery");
-  if (!response.ok) throw new Error(`draft write returned HTTP ${response.status}`);
+  if (!response.ok)
+    throw new Error(`draft write returned HTTP ${response.status}`);
   return (await response.json())                    ;
 }
 function writeDraft(ctx        ) {
@@ -534,7 +550,8 @@ addEventListener("pagehide", () => {
     const copy = draftCache.get(ctx);
     const earlier = [...(inherited.get(ctx) ?? [])];
     if (!copy) {
-      if (earlier.length) waiting.push([ctx, { attempts: earlier, copy: null }]);
+      if (earlier.length)
+        waiting.push([ctx, { attempts: earlier, copy: null }]);
       continue;
     }
     const { record, stored, store, version, durable } = copy;
@@ -546,7 +563,10 @@ addEventListener("pagehide", () => {
       waiting.push([ctx, { attempts: earlier, copy: left }]);
       continue;
     }
-    draftCache.set(ctx, { ...copy, ours: new Set([...copy.ours, record.attempt]) });
+    draftCache.set(ctx, {
+      ...copy,
+      ours: new Set([...copy.ours, record.attempt]),
+    });
     const unanswered = [...copy.ours, ...earlier];
     void postDraft(ctx, [stored, ...unanswered], record, true).catch(() => {});
     waiting.push([
@@ -592,7 +612,8 @@ function heardWrite(
   { written, settled, store, version, record }                  ,
 ) {
   const acknowledged = written || settled === true;
-  if (acknowledged && !inherited.get(ctx)?.has(sent.attempt)) inherited.delete(ctx);
+  if (acknowledged && !inherited.get(ctx)?.has(sent.attempt))
+    inherited.delete(ctx);
   const copy = draftCache.get(ctx);
   // A reading of this store taken since may already have said more than this answer
   // does; a copy heard from another store orders nothing against it.
@@ -604,11 +625,21 @@ function heardWrite(
   }
   const held = recordOf(record);
   const own =
-    written || (settled && !held) || Boolean(held && replaces(ctx, copy, held.attempt));
+    written ||
+    (settled && !held) ||
+    Boolean(held && replaces(ctx, copy, held.attempt));
   const takesNewReply =
     held?.heldAttempt && held.heldAttempt !== copy.record.heldAttempt;
   if (!own || (settled && held && (copy.record === sent || takesNewReply))) {
-    if (adopt(ctx, held, store, record?.version ?? version, settled ? sent : undefined))
+    if (
+      adopt(
+        ctx,
+        held,
+        store,
+        record?.version ?? version,
+        settled ? sent : undefined,
+      )
+    )
       tellRecord(ctx);
     return;
   }
@@ -618,7 +649,8 @@ function heardWrite(
     heard = { store, version };
   // A late write of sent or discarded words settles this copy unless it was edited
   // while the answer was out.
-  const putAway = acknowledged && !held && !sent.settled && copy.record === sent;
+  const putAway =
+    acknowledged && !held && !sent.settled && copy.record === sent;
   draftCache.set(ctx, {
     ...copy,
     record: putAway ? { attempt: sent.attempt, settled: true } : copy.record,
@@ -690,7 +722,9 @@ export const composerPayload = (
 export function isComposerDraft(
   payload                           ,
 )                           {
-  return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
+  return (
+    payload != null && "format" in payload && payload.format === DRAFT_FORMAT
+  );
 }
 // The draft a comment the log holds on a passage was written in, as the composer keeps
 // it, which taking the comment back puts its words back in (records/undo.js).
@@ -744,6 +778,9 @@ export const maskSentAttempt = (ctx        , attempt        ) => {
 export const unmaskSentAttempt = (ctx        , attempt        ) => {
   if (sentAttempts.get(ctx) === attempt) sentAttempts.delete(ctx);
 };
+// The draft this document still masks `attempt` in, if any.
+export const maskedContext = (attempt        ) =>
+  [...sentAttempts].find(([, masked]) => masked === attempt)?.[0];
 
 const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);
@@ -791,7 +828,8 @@ export const saveDraft = (
   held                            = carriedHeld(ctx),
 ) => {
   const previous = rawDraftRecord(ctx);
-  const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
+  const heldAttempt =
+    held === previous?.held ? previous?.heldAttempt : undefined;
   return keepDraft(ctx, {
     attempt: randomId(),
     text,
@@ -806,7 +844,9 @@ export const saveDraft = (
 // edit made meanwhile starts without it.
 const carriedHeld = (ctx        ) => {
   const previous = rawDraftRecord(ctx);
-  return previous && !previous.settled && sentAttempts.get(ctx) !== previous.attempt
+  return previous &&
+    !previous.settled &&
+    sentAttempts.get(ctx) !== previous.attempt
     ? previous.held
     : undefined;
 };
@@ -829,7 +869,11 @@ export const clearDraft = (ctx        ) => {
 // settle the source immediately: the destination's non-durable copy stays carried by
 // normal writes, `adopt` (which merges another tab's concurrent generation via
 // `bothWords`), and `WAITING_DRAFTS`.
-export function moveDraft(from        , to        , text        )                {
+export function moveDraft(
+  from        ,
+  to        ,
+  text        ,
+)                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
   // A destination already holding a reply keeps it, with the source's after it.
@@ -899,8 +943,10 @@ export const field = (payload                          , key        ) =>
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record                    ) =>
   Boolean(record?.text.trim() || field(record?.payload, "drawing"));
-const listsAlike = (was                          , now                          ) =>
-  LISTED.every((key) => alike(field(was, key), field(now, key)));
+const listsAlike = (
+  was                          ,
+  now                          ,
+) => LISTED.every((key) => alike(field(was, key), field(now, key)));
 function listDraft(ctx        ) {
   const subject = draftSubject(ctx);
   if (!subject || (subject.part === "page" && subject.name === null)) return;
@@ -1002,7 +1048,8 @@ let [writingPlace, earlierPlaces] = savedWritingPlaces();
 const hasWritingPlace = createStateAtom(writingPlace !== null);
 export const currentWritingPlace = () => writingPlace;
 export const findWritingPlace = (ctx        ) =>
-  [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ?? null;
+  [writingPlace, ...earlierPlaces].find((place) => place?.context === ctx) ??
+  null;
 export function latestSavedPageDraft()                {
   for (const place of [writingPlace, ...earlierPlaces.slice().reverse()])
     if (
@@ -1014,7 +1061,11 @@ export function latestSavedPageDraft()                {
   const list = draftsReading();
   for (let i = list.length - 1; i >= 0; i -= 1) {
     const entry = list[i];
-    if (entry && entry.part === "page" && activeDraftRecord(entry.context)?.text.trim())
+    if (
+      entry &&
+      entry.part === "page" &&
+      activeDraftRecord(entry.context)?.text.trim()
+    )
       return entry.context;
   }
   return null;
@@ -1043,7 +1094,8 @@ export const keepWritingPlace = (place                     ) => {
   if (previous && place && previous.context !== place.context)
     earlierPlaces = [
       ...earlierPlaces.filter(
-        ({ context }) => context !== previous.context && context !== place.context,
+        ({ context }) =>
+          context !== previous.context && context !== place.context,
       ),
       previous,
     ].slice(-8);

@@ -20,7 +20,10 @@
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { deliveryReloading, flushDeliveryReload } from "../transport/layer-client.js";
+import {
+  deliveryReloading,
+  flushDeliveryReload,
+} from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -34,6 +37,7 @@ import {
   keepWritingPlace,
   loadDraft,
   maskSentAttempt,
+  maskedContext,
   replyContext,
   saveDraft,
   settleDraft,
@@ -95,6 +99,9 @@ const standGesture = (ctx        , current             ) => {
   maskSentAttempt(ctx, current.attempt);
   tellDraft(ctx, null);
   return (sent         ) => {
+    // A refusal the server answered keeps the mask until the step that raises its
+    // error over the box (`keepRefusedWords`).
+    if (!sent && refusing.has(current.attempt)) return;
     // Lift this generation's mask, not whatever is current for the context: a second
     // send into the box this one emptied has masked its own words by the time this
     // answer arrives, and they are on screen as a gesture of their own.
@@ -106,19 +113,27 @@ const standGesture = (ctx        , current             ) => {
     // A later edit of their own has a fresh attempt and is not this generation, and
     // keeps the box.
     if (activeDraftRecord(ctx)?.attempt !== current.attempt) return;
-    if (covered.has(current.attempt)) return;
     tellDraft(ctx, current.text);
   };
 };
 
-// The gestures the server refused. Their words come back in the step that raises the
-// refusal's error over their box (`keepRefusedWords`), not at their answer, so no
-// reading sees them in a focused box with no error over them. A reading that did would
-// take them for words the user is typing (annotations/annotation-overlay/
-// thread-preview.js, `keptLine`). Delivery names each one before answering it.
-const covered = new Set        ();
+// The gestures the server refused, each with what waits for its words: a box reopening
+// on them (`sendMessage`), or a sender going on (`sendDraft`). Their draft's mask stands
+// until the step that raises the refusal's error over their box (`keepRefusedWords`), so
+// no box shows their words and none reopens on them before the error stands. A reading
+// that saw them in a focused box with no error over them would take them for words the
+// user is typing (annotations/annotation-overlay/thread-preview.js, `keptLine`).
+// Delivery names each one before answering it.
+const refusing = new Map                        ();
 export const coverRefusal = (attempt        ) => {
-  covered.add(attempt);
+  if (!refusing.has(attempt)) refusing.set(attempt, []);
+};
+// Run `then` once `attempt`'s words are back in its draft: now, or with the refusal's
+// error where delivery covered it.
+const onceUnmasked = (attempt        , then            ) => {
+  const waiting = refusing.get(attempt);
+  if (waiting) waiting.push(then);
+  else then();
 };
 
 // An action the sender waits on: a widget edit, an added option. Its dispatch paints the
@@ -128,7 +143,10 @@ export const coverRefusal = (attempt        ) => {
 export async function sendDraft   (
   ctx        ,
   owns               ,
-  send                                                                            ,
+  send
+
+
+                         ,
 )                    {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
@@ -140,6 +158,12 @@ export async function sendDraft   (
   const answer = standGesture(ctx, current);
   const sent = await flight;
   answer(sent);
+  // The caller goes on once the words are back in their draft, as a box reopening on
+  // them does (`sendMessage`).
+  if (!sent)
+    await new Promise      ((resolve) =>
+      onceUnmasked(current.attempt, resolve),
+    );
   return sent;
 }
 
@@ -159,11 +183,12 @@ const openedFrom = new Map                ();
 // not claim.
 //
 // A refusal gives back what the send took (browser/AGENTS.md, "A refused or undone
-// gesture gives back what it took"): the words to their draft (`standGesture`), and,
-// while the user has done nothing since Send, the user to the box they come back in:
-// `back`, the caller's way into that box, which says itself where a box no longer
-// stands for those words. Only whether they have acted since counts, not where focus
-// stands, since withdrawing the thread the send landed them on hands their focus on.
+// gesture gives back what it took"): the words to their draft (`standGesture`, or with
+// the error of a refusal delivery covered, `keepRefusedWords`), and, while the user has
+// done nothing since Send, the user to the box they come back in: `back`, the caller's
+// way into that box, run once the words are back, which says itself where a box no
+// longer stands for those words. Only whether they have acted since counts, not where
+// focus stands, since withdrawing the thread the send landed them on hands their focus on.
 // After a later key or press the words wait for Resume writing.
 export function sendMessage(
   ctx        ,
@@ -222,7 +247,8 @@ export function sendMessage(
       activePlace.context === sentPlace.context
     )
       keepWritingPlace(previousPlace);
-    if (!sent && !deliveryReloading()) untouched.handoff(back);
+    if (!sent && !deliveryReloading())
+      onceUnmasked(current.attempt, () => untouched.handoff(back));
   });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
 }
@@ -246,7 +272,9 @@ export function giveBackWords(
   // Any text counts here, whitespace included, so a box the user has begun keeps
   // what they typed and its own payload, such as the passage of a comment begun since.
   const own =
-    current && (current.text || field(current.payload, "drawing")) ? current : null;
+    current && (current.text || field(current.payload, "drawing"))
+      ? current
+      : null;
   const reply = under === null ? null : activeDraftRecord(under);
   const drawing = field(payload, "drawing");
   // Giving back nothing, as a reaction with no reply begun under it does, leaves the
@@ -261,13 +289,17 @@ export function giveBackWords(
   saveDraft(ctx, words, kept);
   tellDraft(ctx, words, kept);
   if (reply && under !== null) clearDraft(under);
-  keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+  keepWritingPlace({
+    context: ctx,
+    selection: atEnd(ctx),
+    generation: randomId(),
+  });
 }
 
 // What a refusal left the user, given every attempt it refused, read once each sender's
-// own answer has run (`standGesture`) and any owner has reopened its box for them. The
-// words of each gesture delivery covered (`coverRefusal`) come back to their box here,
-// in the step that raises the error over them.
+// own answer has run (`standGesture`). The words of each gesture delivery covered
+// (`coverRefusal`) come back to their draft here, in the step that raises the error over
+// them, and any owner reopens its box for them before the error reads where they are.
 //
 // A thread this tab opened goes with its first message, and with it the box under it,
 // whose draft keys by that message's attempt (`reply:<attempt>`), whether its words were
@@ -288,13 +320,26 @@ export function giveBackWords(
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
 export function keepRefusedWords(attempts                   ) {
+  const waiting = attempts.flatMap((attempt) => {
+    const pending = refusing.get(attempt);
+    if (!pending) return [];
+    refusing.delete(attempt);
+    const ctx = maskedContext(attempt);
+    if (ctx !== undefined) {
+      unmaskSentAttempt(ctx, attempt);
+      const record = activeDraftRecord(ctx);
+      if (record?.attempt === attempt) tellDraft(ctx, record.text);
+    }
+    return pending;
+  });
   let held = 0;
   for (const attempt of attempts) {
     const from = openedFrom.get(attempt);
     openedFrom.delete(attempt);
     const under = replyContext(attempt);
     const box = activeDraftRecord(under);
-    if (from === undefined || !box || !holdReply(from, box.text, box.attempt)) continue;
+    if (from === undefined || !box || !holdReply(from, box.text, box.attempt))
+      continue;
     const resumed = currentWritingPlace()?.context === under;
     clearDraft(under);
     if (resumed)
@@ -305,19 +350,13 @@ export function keepRefusedWords(attempts                   ) {
       });
     if (box.text) held += 1;
   }
+  for (const then of waiting) then();
   const returned = attempts.flatMap((attempt) => {
     const ctx = [...draftContexts()].find(
       (context) => activeDraftRecord(context)?.attempt === attempt,
     );
     return ctx === undefined ? [] : [ctx];
   });
-  for (const attempt of attempts) {
-    if (!covered.delete(attempt)) continue;
-    const ctx = returned.find(
-      (context) => activeDraftRecord(context)?.attempt === attempt,
-    );
-    if (ctx !== undefined) tellDraft(ctx, activeDraftRecord(ctx)?.text ?? null);
-  }
   const hidden = returned.filter((ctx) => !shownIn(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at
   // the start of the box the send emptied.
@@ -329,7 +368,11 @@ export function keepRefusedWords(attempts                   ) {
   // reaches first, and the others stand behind it.
   for (const ctx of hidden.toReversed())
     if (currentWritingPlace()?.context !== ctx)
-      keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
+      keepWritingPlace({
+        context: ctx,
+        selection: atEnd(ctx),
+        generation: randomId(),
+      });
   const sentences = [
     hidden.length && "Draft kept",
     held && "Reply kept — it comes back once its comment is saved",
@@ -338,7 +381,8 @@ export function keepRefusedWords(attempts                   ) {
   return {
     said: sentences.length ? sentences.join(". ") : null,
     field,
-    press: hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
+    press:
+      hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
   };
 }
 
@@ -360,6 +404,9 @@ export const draft = (ctx        ) => ({
   ) => watchDraft(ctx, callback, options),
   send:    (
     owns               ,
-    deliver                                                                            ,
+    deliver
+
+
+                           ,
   ) => sendDraft(ctx, owns, deliver),
 });

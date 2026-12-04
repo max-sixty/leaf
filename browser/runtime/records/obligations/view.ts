@@ -49,6 +49,7 @@ import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { obligationEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
+import { drawn } from "../../dom/focus-targets.js";
 import {
   commandDeclarationsWithin,
   commandsWithin,
@@ -67,7 +68,7 @@ import {
   applicationPresenter,
   documentChangesAtom,
 } from "../../state/semantic-state.js";
-import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
+import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { threadLanding } from "../thread/placement.js";
@@ -397,6 +398,28 @@ export function createObligationView({
     return target;
   }
 
+  // The opening focus target for an unaddressed arrival landing inside `container`
+  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
+  // obligation at or inside `container`, preferring an unanswered one, or null when
+  // `container` holds no drawn obligation. Never returns an element outside `container`
+  // (for example an enclosing named group around a deck).
+  function arrivalFocusIn(container: Element) {
+    const { unanswered, all, places } = readObligations(readAtom, container);
+    const landingFor = (record: Obligation): Element | null => {
+      const target = arrivalFocus(record, !unansweredIds().has(record.id));
+      if (target && drawn(target) && renderedUnder(target, container)) return target;
+      const inRegion = places.get(record.id) ?? obligationSource(record);
+      return inRegion && drawn(inRegion) && renderedUnder(inRegion, container)
+        ? inRegion
+        : null;
+    };
+    for (const record of [...unanswered, ...all]) {
+      const target = landingFor(record);
+      if (target) return target;
+    }
+    return null;
+  }
+
   // The user's current location on an obligation, said in terms a replaced document can still answer.
   // Focus on an unnamed control does not cross a document replacement (records/carry.js), but an
   // obligation is not unnamed. Its id is a declared identity that the inventory, the On
@@ -683,6 +706,7 @@ export function createObligationView({
     captureCurrentLocation,
     restoreCurrentLocation,
     markHere,
+    arrivalFocusIn,
     arriveAtRecord,
     choicesOf,
   };

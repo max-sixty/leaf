@@ -149,7 +149,11 @@ import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layer
 import { holdFocus, markTransferring } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
-import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
+import {
+  commandScope,
+  invoke,
+  projectCommandScope,
+} from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
 import { heldObligation } from "../../records/current-target.js";
@@ -170,6 +174,8 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
 import { livePoint } from "../../readings/pointed-place.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import { move } from "../../dom/dom-move.js";
 import { retainUserIntent, restrictUserIntent } from "../../dom/user-intent.js";
@@ -1803,12 +1809,25 @@ export function createResponseSurface({
       title: "other responses",
       control: fabOptionsTrigger,
       when: fabOptionsAvailable,
-      run: () =>
-        composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
-          focus: "first",
-        }),
     },
   ]);
+  const optionsRow = composerOptions.scope.rows[0];
+  fabOptionsTrigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!fabOptionsAvailable(readAtom) || !optionsRow) return;
+    invoke({ id: optionsRow.id, row: optionsRow, entry: { route: null } }, () =>
+      composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
+        focus: "first",
+      }),
+    );
+  });
+  documentRuntime.registry.subscribe(
+    Atom.make(fabOptionsAvailable),
+    (available) => {
+      keeps(fabOptionsTrigger, "aria-disabled", available ? null : "true");
+    },
+    { immediate: true },
+  );
   projectCommandScope(fabInput, composerOptions, composerOptions);
 
   // The composer's own rung is its own scope rather than the box's, because the box may not

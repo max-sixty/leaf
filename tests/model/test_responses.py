@@ -904,6 +904,42 @@ def test_explicit_reply_refusal_reaches_its_author_before_commit(page_dir, inval
     assert QUESTION in answer["text"]
 
 
+def test_a_markup_reference_names_the_answer_owed_now(page_dir):
+    """A reply to a pick's reference is refused with the markup the pick owes. Once
+    the user picks again, the old reference owes nothing, so its refusal names none
+    of the markup its delivery froze, which would undo the newer pick."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
+    )
+    publish(page_dir)
+
+    def pick(option):
+        return append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "plan-choice",
+                "action": "choose",
+                "detail": {"value": [option]},
+                "answered": True,
+            },
+        )
+
+    reference = response_reference(page_dir, pick("flag-first"))
+    with pytest.raises(Refused) as refused:
+        thread_model.post_response(reference, "Flag first.")
+    assert (
+        "`selected` on exactly `flag-first` among `plan-choice`'s own members"
+        in (refused_on(refused.value).values["answer"])
+    )
+    pick("backfill-first")
+    with pytest.raises(Refused) as refused:
+        thread_model.post_response(reference, "Flag first.")
+    assert refused_on(refused.value).values["answer"] is None
+
+
 def test_markup_obligation_cannot_be_discharged_by_reply_or_reply_failure(page_dir):
     source = PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" multiple>', 1)
     (page_dir / "index.html").write_text(source)

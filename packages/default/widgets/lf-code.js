@@ -529,7 +529,6 @@ export const Code = Html.component({
                       keys: ["n"],
                       title: notesShown ? "hide notes" : "show notes",
                       control: ".lf-code-notes-toggle",
-                      touch: false,
                     }                        ,
                   ]
                 : []),

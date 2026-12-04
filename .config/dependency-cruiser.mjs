@@ -98,6 +98,7 @@ const exactClosures = {
     "dom/keyboard/register.js",
     "dom/keyboard/scopes.js",
     "dom/keyboard/text-entry.js",
+    "base/command-declaration.js",
     "base/pointer.js",
     "base/rendering.js",
     "base/frame-visibility.js",

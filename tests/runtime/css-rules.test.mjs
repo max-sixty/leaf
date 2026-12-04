@@ -2,6 +2,7 @@
    `.config/eslint-css-rules.mjs`. */
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -454,16 +455,27 @@ test("responsive-query enforces rem/em units, range syntax, and container querie
 
 test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and responsive-query", () => {
   const repoRoot = file("");
-  const htmlFiles = [];
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (entry.name.endsWith(".html")) htmlFiles.push(full);
-    }
-  };
-  walk(path.join(repoRoot, "docs"));
-  walk(path.join(repoRoot, "examples"));
+  // The authored pages are the ones git doesn't ignore: `leaf-dev` builds pages such as
+  // `examples/corpus.html` beside them, which aren't authored.
+  const htmlFiles = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      "docs",
+      "examples",
+    ],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+    .split("\0")
+    .filter(
+      (name) => name.endsWith(".html") && fs.existsSync(path.join(repoRoot, name)),
+    )
+    .map((name) => path.join(repoRoot, name));
   const findings = [];
   let checked = 0;
   for (const htmlFile of htmlFiles.sort()) {

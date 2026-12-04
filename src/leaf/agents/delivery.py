@@ -265,7 +265,36 @@ _ANSWER = {
                     "ref": described(
                         "The delivery reference identifying this answer.", STRING
                     ),
-                }
+                },
+                {
+                    "holds": described(
+                        "What the version's markup must hold to record the action, "
+                        "one entry per verb on its unit that declares a record form "
+                        "(`verbs.<verb>.record`): that form on the element `unit`, "
+                        "with `on`, for an `attribute` record, the ids among "
+                        "`unit`'s own members that carry the attribute, and no "
+                        "others, or `value`, for a `value` record, the attribute's "
+                        "value (`workflows.PageSettlement.record`). Absent where no "
+                        "verb there declares one. Either way the version is stamped "
+                        "after the action, from a revision newer than the one the user "
+                        "acted on.",
+                        {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["kind", "unit"],
+                                "properties": {
+                                    "kind": STRING,
+                                    "unit": STRING,
+                                    "attr": STRING,
+                                    "within": STRING,
+                                    "on": _STRINGS,
+                                    "value": {},
+                                },
+                            },
+                        },
+                    ),
+                },
             ),
         ),
     ]
@@ -433,7 +462,7 @@ DELIVERY = Record(
             },
         ),
     ),
-    since=73,
+    since=74,
 )
 DELIVERY_ID = re.compile(r"[0-9a-f]{16}")
 
@@ -1064,7 +1093,7 @@ def record_pickup(
     ``refs`` are the `answer.ref`s the receipt's envelope batch gave the inputs it
     owes, each with the claim the batch was captured under (`batch_refs`), which
     the record keeps for the inputs it names, so the page's workflows can name each
-    owed input's ref to the owner who can use it (`activity._receipt_bindings`). A
+    owed input's ref to the owner who can use it (`activity._answer_bindings`). A
     transition that carries no envelope, such as a prompt or Stop hook re-presenting
     owed updates or due active to-dos (`reminder=True`, skipping the user-attention
     filter so agent-authored to-do ids share `reminded()` deduplication), passes none.

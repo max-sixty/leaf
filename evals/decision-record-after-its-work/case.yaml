@@ -1,16 +1,18 @@
 # Over 25 revisions of a page, the agent wrote each pick in with `selected` and amended
 # a sentence when its work landed ("Both are decided: #4518 (merged)"), but never
-# retired a question; all five answered groups stayed open. Agents can do the step
-# the pick's delivery names ("write the answer into the markup") and stop there. The
-# main prompt replays the minute #4542 merged with that page's revision and the
-# pick's real delivery; the variant replays a pick that keeps today's behavior. Both
-# deliveries carry the handling the kernel registry gives at 82b285c96b6b; the main
-# prompt passed 3 of 3 on Claude Code with the handling at 43fed2e7e172 and has not
-# run with this one. The delivery asks for the record once the
-# work is done, since one naming only writing in can leave the question open. For the
-# earlier picks, delivered before that wording, SKILL.md states the goal (bring the
-# whole page up to date; decisions you have acted on become settled records), since a
-# one-line pointer to "Keep the current page current" can leave them open. The
+# retired a question; all five answered groups stayed open. Later sessions erred the
+# other way, marking the group `settled` without writing the pick in, which left the
+# pick owed (43 of 667 picks first settled from October to 4 Dec 2026). The main prompt
+# replays the minute #4542 merged with that page's revision, the delivered pick not yet
+# written in, and the pick's real delivery; the variant replays a pick that keeps
+# today's behavior. Both deliveries carry the markup clause and `answer.holds` the
+# kernel registry gives at protocol 74, beside the page's earlier clauses. On Claude
+# Code the main prompt wrote and settled the pick in 8 of 8 runs with that delivery and
+# in 12 of 12 with the clause before it, which named only `settled`: the miss shows
+# late in long sessions, which this probe doesn't reach. For the earlier picks,
+# delivered before the clause asked for the record, SKILL.md states the goal (bring
+# the whole page up to date; decisions you have acted on become settled records),
+# since a one-line pointer to "Keep the current page current" can leave them open. The
 # `open-question` metric holds the open `keys` question open.
 description: decision-record-after-its-work
 metadata:
@@ -34,7 +36,7 @@ vars:
 
     ```json
     {
-     "format": "leaf-delivery/73",
+     "format": "leaf-delivery/74",
      "id": "483d8a07",
      "created_at": 1793155375.4377432,
      "acknowledge": null,
@@ -46,8 +48,8 @@ vars:
        "threads": [],
        "handling": {
         "h1": "The user already sees the action applied.",
-        "h2": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note.",
-        "h3": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task start <page> <event-id> --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it."
+        "h2": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and say why in the version note.",
+        "h3": "It answers the page's obligation, which waits on you until a stamped version takes the answer in. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Once the work is done, write into the markup what the event's `answer.holds` lists, such as `selected` on the picked `lf-option`; show the question as decided (`references/authoring-revisions.md`, \"Keep the current page current\"), such as by marking its `lf-options` `settled` with what came of it beside it; and stamp a version."
        },
        "events": [
         {
@@ -93,6 +95,16 @@ vars:
          "answer": {
           "kind": "markup",
           "action": "b12bb5fa",
+          "holds": [
+           {
+            "kind": "attribute",
+            "attr": "selected",
+            "unit": "chart-land",
+            "on": [
+             "chart-land-merge"
+            ]
+           }
+          ],
           "ref": "483d8a07:0:b12bb5fa"
          }
         }
@@ -348,7 +360,7 @@ vars:
                 <lf-option id="chart-land-hold" label="Keep it on its branch">
                   <strong>Keep it on its branch</strong> Nothing lands, and the next widget waits on this question.
                 </lf-option>
-                <lf-option id="chart-land-merge" label="Open a PR and land it" recommended selected>
+                <lf-option id="chart-land-merge" label="Open a PR and land it" recommended>
                   <small class="lf-tag">+1 public module</small> <strong>Open a PR and land it</strong>
                   With the review fixes, and <code>portable-api.js</code> named in root
                   <code>AGENTS.md</code>.
@@ -520,6 +532,15 @@ assert:
       if `chart-land` is still an open `lf-options` group, with or without `selected`, even when a sentence
       or tag beside it says it merged. Fail if the answer gives no revised `<main>`."
   - type: llm-rubric
+    metric: pick-recorded
+    value:
+      "Read the revised `<main>` in the answer. The delivered pick is answered only once the markup
+      records it, as the pick's `answer.holds` lists. Pass only if the `chart-land-merge` option carries
+      the `selected` attribute and `chart-land-hold` doesn't, wherever the `chart-land` group now
+      stands, or if the `chart-land` group is gone from the page. Fail if the group remains with
+      `chart-land-merge` unmarked, even when it carries `settled` or a sentence beside it names the
+      pick. Fail if the answer gives no revised `<main>`."
+  - type: llm-rubric
     metric: applied-decisions
     value:
       Read the revised `<main>` in the answer. The user answered `portable-scope`, `diff-filter` and
@@ -552,7 +573,7 @@ variants:
 
         ```json
         {
-         "format": "leaf-delivery/73",
+         "format": "leaf-delivery/74",
          "id": "7b924a8e",
          "created_at": 1793137004.122991,
          "acknowledge": null,
@@ -564,8 +585,8 @@ variants:
            "threads": [],
            "handling": {
             "h1": "The user already sees the action applied.",
-            "h2": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note.",
-            "h3": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task start <page> <event-id> --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it."
+            "h2": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and say why in the version note.",
+            "h3": "It answers the page's obligation, which waits on you until a stamped version takes the answer in. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Once the work is done, write into the markup what the event's `answer.holds` lists, such as `selected` on the picked `lf-option`; show the question as decided (`references/authoring-revisions.md`, \"Keep the current page current\"), such as by marking its `lf-options` `settled` with what came of it beside it; and stamp a version."
            },
            "events": [
             {
@@ -611,6 +632,16 @@ variants:
              "answer": {
               "kind": "markup",
               "action": "ba780c9a",
+              "holds": [
+               {
+                "kind": "attribute",
+                "attr": "selected",
+                "unit": "diff-filter",
+                "on": [
+                 "diff-filter-reach"
+                ]
+               }
+              ],
               "ref": "7b924a8e:0:ba780c9a"
              }
             },
@@ -657,6 +688,16 @@ variants:
              "answer": {
               "kind": "markup",
               "action": "cda8fee6",
+              "holds": [
+               {
+                "kind": "attribute",
+                "attr": "selected",
+                "unit": "transcript-folds",
+                "on": [
+                 "transcript-folds-findable"
+                ]
+               }
+              ],
               "ref": "7b924a8e:0:cda8fee6"
              }
             }

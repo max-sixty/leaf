@@ -138,8 +138,13 @@ function showZoom(enlarged: boolean) {
 // which the viewer's rows read through `get`. Its preparation and its zoom events write them.
 const inspector = createStateAtom<PhotoSwipe | null>(null);
 const zoomable = createStateAtom(false);
+const setZoomable = (next: boolean) => {
+  zoomable.set(next);
+  keeps(viewerZoom, "aria-disabled", next ? null : "true");
+};
+setZoomable(false);
 const readZoom = (slide: PhotoSwipe["currSlide"]) =>
-  zoomable.set(
+  setZoomable(
     Boolean(
       slide &&
       (slide.zoomLevels.initial < 1 ||
@@ -184,6 +189,10 @@ mediaViewer.append(viewerHead, stage, caption);
 presentViewer(null);
 
 const closeViewer = () => closeLayer(() => closeNativeLayer(mediaViewer));
+viewerClose.addEventListener("click", closeViewer);
+viewerZoom.addEventListener("click", () => {
+  if (zoomable.peek()) inspector.peek()?.toggleZoom();
+});
 
 keys(
   mediaViewer,
@@ -194,7 +203,6 @@ keys(
       keys: ["Escape"],
       title: "close image",
       control: viewerClose,
-      run: closeViewer,
     },
     {
       id: "image.zoom",
@@ -202,7 +210,6 @@ keys(
       title: "zoom / fit",
       control: viewerZoom,
       when: (get) => get(zoomable.atom),
-      run: () => inspector.peek()?.toggleZoom(),
     },
     {
       id: "image.pan",
@@ -357,7 +364,7 @@ const preparePreview = Effect.fnUntraced(function* (
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       inspector.set(null);
-      zoomable.set(false);
+      setZoomable(false);
       // PhotoSwipe also signals close when Leaf disposes it. Remove that callback
       // before destruction, and leave an in-progress PhotoSwipe close to itself.
       current.off("close", closeViewer);

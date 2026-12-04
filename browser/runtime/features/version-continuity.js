@@ -1012,7 +1012,13 @@ export function createVersionContinuity({
     url,
     intent,
     threadId,
+    landAutofocus,
+    releaseInitialFocus,
+    wasDraftOpened,
   }
+
+
+
 
 
 
@@ -1106,13 +1112,40 @@ export function createVersionContinuity({
       land();
     }
 
+    const landDefaultFocus = () => {
+      if (
+        !intent() ||
+        !arrival.landsAutofocus(
+          Boolean(aimedAt),
+          runtime.currentRevision,
+          wasDraftOpened?.() ?? false,
+        )
+      )
+        return;
+      landAutofocus?.();
+    };
+
     if (offline || !restoration) {
       return {
         arrival,
         landFragment,
-        landArrival: async () => {},
+        landArrival: async () => {
+          landDefaultFocus();
+        },
       };
     }
+
+    // A page nobody has used starts Tab at the first control, except a fresh
+    // unaddressed page whose native `[autofocus]` already took focus before boot.
+    // Decide from the same `arrival.landsAutofocus` rule used at landing time, before
+    // `restoreCarry` places any handoff focus.
+    const keepNativeAutofocus =
+      arrival.landsAutofocus(
+        Boolean(fragmentTarget(url.hash)),
+        currentRevision,
+        false,
+      ) && Boolean(focused(readAtom)?.matches("[autofocus]"));
+    if (!keepNativeAutofocus) releaseInitialFocus?.();
 
     installReadingContinuity();
     // Where it puts the user back (prepaint.js, `placesUser`).
@@ -1189,8 +1222,9 @@ export function createVersionContinuity({
           if (
             savedView &&
             arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
-          )
+          ) {
             restoreView(savedView, currentIntent);
+          } else landDefaultFocus();
         }
         // The comparison the handoff carried, chosen as the document arrived, unless
         // the user has chosen another since.

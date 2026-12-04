@@ -2834,6 +2834,8 @@ function keysOf(
         keys: ["/"],
         title: "filter files",
         when: derived.tools,
+        control: SearchRef,
+        bindingBadge: null,
         message: DiffMessage.PressedSearchKey(),
       },
       // The filter is a layer of this widget, so its way out is read off the filter

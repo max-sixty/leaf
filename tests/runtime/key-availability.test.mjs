@@ -1,9 +1,9 @@
-/* A key's availability follows what its command's `when` reads through `get`: its
-   button's `aria-disabled` and the key in its scope's `aria-keyshortcuts` move when the
-   obligations or the user's place it read move, and are not read again when anything
-   else does. Each element's and button's reading is let go of once it leaves; a
-   predicate's answer is kept for a while after its last read (bindings.js, `holds`),
-   which Effect lets go of on its own, so the nodes counted here are the readings. */
+/* A key's availability follows what its command's `when` reads through `get`: the key in
+   its scope's `aria-keyshortcuts` moves when the obligations or the user's place it read
+   move, and is not read again when anything else does. Each element's reading is let go
+   of once it leaves; a predicate's answer is kept for a while after its last read
+   (bindings.js, `holds`), which Effect lets go of on its own, so the nodes counted here
+   are the readings. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -64,15 +64,11 @@ function scoped(when) {
         counts.reads++;
         return when(get);
       },
-      run: () => {},
     },
   ]);
   reflectFirstScopes();
   reflectKeys();
-  const offered = () => ({
-    disabled: button.getAttribute("aria-disabled"),
-    key: owner.getAttribute("aria-keyshortcuts"),
-  });
+  const offered = () => owner.getAttribute("aria-keyshortcuts");
   return { owner, button, counts, offered };
 }
 
@@ -83,7 +79,7 @@ test("a key follows the obligations its when reads, and is read again for nothin
     (get) => readObligations(get).all.length > 0,
   );
   try {
-    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(offered(), null);
     const reads = counts.reads;
     // An answer that moves only the agent's name, which the key doesn't read.
     applicationState.adopt(answer({ agent: "Another agent" }));
@@ -91,7 +87,7 @@ test("a key follows the obligations its when reads, and is read again for nothin
     assert.equal(counts.reads, reads, "a fact it doesn't read moved");
     applicationState.adopt(answer({}, { obligations: [obligation] }));
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: null, key: "p" });
+    assert.equal(offered(), "p");
   } finally {
     owner.remove();
     applicationState.adopt(servedState());
@@ -104,13 +100,13 @@ test("a key follows the user's place its when reads, away from its own scope", (
   document.body.append(target, elsewhere);
   const { owner, counts, offered } = scoped((get) => focused(get) === target);
   try {
-    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(offered(), null);
     target.focus();
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: null, key: "p" });
+    assert.equal(offered(), "p");
     elsewhere.focus();
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(offered(), null);
     const reads = counts.reads;
     applicationState.adopt(answer({ agent: "Another agent" }));
     reflectKeys();
@@ -123,7 +119,7 @@ test("a key follows the user's place its when reads, away from its own scope", (
   }
 });
 
-test("a scope and a button that leave the page let go of their readings", async () => {
+test("a scope that leaves the page lets go of its reading", async () => {
   // Settle the nodes the first reflection makes for the page as a whole.
   const warm = scoped(() => true);
   warm.owner.remove();
@@ -148,11 +144,11 @@ test("a predicate's atom moving reads each reading of it once, as its first read
     const first = counts.reads;
     flag.set(true);
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: null, key: "p" });
+    assert.equal(offered(), "p");
     counts.reads = 0;
     flag.set(false);
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(offered(), null);
     assert.equal(counts.reads, first);
   } finally {
     owner.remove();
@@ -182,7 +178,7 @@ test("a scope whose first reading gives one key two meanings is reported and wit
   }
 });
 
-test("a withdrawn scope, an emptied projection and a button that leaves its scope let go", async () => {
+test("a withdrawn scope and an emptied projection let go", async () => {
   const warm = scoped(() => true);
   warm.owner.remove();
   await settled();
@@ -220,45 +216,44 @@ test("a withdrawn scope, an emptied projection and a button that leaves its scop
   }
   await settle();
   assert.equal(readings(), baseline, "an empty projection");
-  // A button removed while the scope that names it stays.
-  const { owner, button } = scoped(() => true);
-  await settle();
-  const standing = readings();
-  button.remove();
-  await settle();
-  assert.equal(readings(), standing - 1, "a button out of the page");
-  owner.remove();
   kept.remove();
   for (const control of controls) control.remove();
   await settle();
   assert.equal(readings(), baseline);
 });
 
-test("a row's keys and control cells follow what they read through get", () => {
+test("a row's keys and control cells follow what they read through get", async () => {
+  const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
   const mode = createStateAtom("a");
   const owner = document.createElement("section");
+  owner.tabIndex = -1;
   const [first, second] = [0, 1].map(() => document.createElement("button"));
   owner.append(first, second);
   document.body.append(owner);
-  let ran = 0;
+  const clicked = [];
+  first.addEventListener("click", () => clicked.push("first"));
+  second.addEventListener("click", () => clicked.push("second"));
   keys(owner, "Cells", [
     {
       id: "probe.cells",
       title: "Act",
       keys: (get) => [get(mode.atom)],
       control: (get) => (get(mode.atom) === "a" ? first : second),
-      run: () => ran++,
     },
   ]);
   reflectFirstScopes();
   reflectKeys();
   try {
+    owner.focus();
     assert.equal(owner.getAttribute("aria-keyshortcuts"), "a");
     mode.set("b");
     reflectKeys();
     assert.equal(owner.getAttribute("aria-keyshortcuts"), "b");
-    second.click();
-    assert.equal(ran, 1);
+    assert.equal(
+      dispatchKey(new window.KeyboardEvent("keydown", { key: "b", cancelable: true })),
+      true,
+    );
+    assert.deepEqual(clicked, ["second"]);
   } finally {
     owner.remove();
     mode.dispose();
@@ -278,7 +273,7 @@ test("a key reading the place a node stands for follows the obligation that come
   document.body.append(chrome);
   const { owner, offered } = scoped((get) => placeOf(get, widget) !== null);
   try {
-    assert.deepEqual(offered(), { disabled: "true", key: null });
+    assert.equal(offered(), null);
     applicationState.adopt(
       answer(
         {},
@@ -299,7 +294,7 @@ test("a key reading the place a node stands for follows the obligation that come
       ),
     );
     reflectKeys();
-    assert.deepEqual(offered(), { disabled: null, key: "p" });
+    assert.equal(offered(), "p");
   } finally {
     owner.remove();
     chrome.remove();

@@ -88,7 +88,7 @@ const scene = (props, steps) =>
       }),
     );
     if (props.stage !== null) {
-      s.expectMount(DeclareKeys({ declared: EDITOR_LEAVE_KEYS }));
+      s.expectMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }));
     }
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);

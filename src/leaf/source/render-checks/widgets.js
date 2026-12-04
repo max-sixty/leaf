@@ -179,6 +179,7 @@ export function undeclaredAttrs(declarations) {
     "title",
     "lang",
     "dir",
+    "autofocus",
     "hidden",
     "tabindex",
     "part",

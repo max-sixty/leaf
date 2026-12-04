@@ -48,15 +48,15 @@ entry for its HTML.
 
 ## Honor user state
 
-The event log keeps the user's choices, added options, edits and suggestion outcomes,
-so don't copy them into the markup. Revise your own markup when the content needs it,
-keeping the meaning of the user's decisions. To ask the user again about a decision,
-follow the registry's `$restated`.
-
-Take in a user's answer to a page's obligation in a stamped version. Where the widget's
-`verbs` declares a `record` form, write that form as its author instructions
-describe. Where it declares no form, the next stamp takes in the answer. Preserve the
-user's decisions and the ids of content you retain. A worker's report likewise stays
+The event log keeps the user's choices, added options, edits and suggestion outcomes.
+A stamped version takes in the user's answers to the page's obligations: write into the
+markup what each answer's `holds` lists (in the delivery, or under
+`activity.obligations` in `leaf page state`), such as `selected` on each picked option,
+and stamp a revision newer than the one the user answered on. An answer with no `holds`
+needs only that stamp. Leave the rest of the user's state to the log rather than copying
+it into the markup. Revise your own markup when the content needs it, keeping the meaning of the
+user's decisions and the ids of content you retain. To ask the user again about a
+decision, follow the registry's `$restated`. A worker's report likewise stays
 provisional until the stamped revision its `handling` asks for.
 
 ## Make changes easy to find

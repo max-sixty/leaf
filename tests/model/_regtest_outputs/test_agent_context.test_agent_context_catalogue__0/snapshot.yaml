@@ -23,12 +23,12 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 33
-  delivery_clauses_distinct_total_chars: 10908
+  delivery_clauses_distinct_total_chars: 10890
   typical_event_clause_chars:
     comment_untitled: 1839
     reply_titled: 1856
     reaction_on_reply: 2459
-    action_page_obligation: 798
+    action_page_obligation: 780
     action_in_thread: 1907
     resolve: 476
     edit_rewrite: 2153
@@ -267,7 +267,7 @@ delivery_clauses_index:
       - {"required": ["on_hold"]}
     opening: Your to-dos in the batch's `on_hold` are on hold for
   c33:
-    chars: 596
+    chars: 578
     applies_to: [answering.markup]
     when: [always]
     opening: It answers the page's obligation, which waits on you

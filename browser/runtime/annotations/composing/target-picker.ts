@@ -7,7 +7,7 @@ import { bindings, cycledRow, hasRows, spell } from "../../dom/keyboard/bindings
 import { saying } from "../../dom/keyboard/control-keys.js";
 import { counted } from "../../lib/words.js";
 import { el } from "../../lib/elements.js";
-import { holdWords } from "../../lib/keeps.js";
+import { holdWords, keeps } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 
@@ -739,7 +739,14 @@ export function createTargetPicker({
     return new StaticRange({ startContainer, startOffset, endContainer, endOffset });
   }
 
+  const syncSearchControls = () => {
+    const disabled = searchStands(readAtom) ? null : "true";
+    keeps(searchPanel.previous, "aria-disabled", disabled);
+    keeps(searchPanel.next, "aria-disabled", disabled);
+  };
+
   function publishSearch() {
+    syncSearchControls();
     if (!pageSearchOpen(readAtom)) {
       publishedRun = -1;
       publishedRanges = [];
@@ -999,7 +1006,6 @@ export function createTargetPicker({
         repeat: true,
         travels: true,
         when: searchStands,
-        runKey: (binding) => moveMatch(binding === "Tab" ? 1 : -1),
       },
       TARGETING_BACK,
     ],
@@ -1049,6 +1055,13 @@ export function createTargetPicker({
       "click",
     ];
     for (const type of mouseEvents) document.addEventListener(type, pressMatch, true);
+    searchPanel.previous.addEventListener("click", () => {
+      if (searchStands(readAtom)) moveMatch(-1);
+    });
+    searchPanel.next.addEventListener("click", () => {
+      if (searchStands(readAtom)) moveMatch(1);
+    });
+    syncSearchControls();
     hints.mount();
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }

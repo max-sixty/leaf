@@ -39,6 +39,15 @@ export const placedChildren = (
   widget: Element,
 ): ReadonlyMap<number, Node> | undefined => placements.get(widget);
 
+// The nodes Leaf puts among an element's or an outlet's children that no author wrote:
+// a seat's box, a failure box, a quiet word. Told by identity, since an author's node
+// may be marked generated too, as a playground's output is once a script writes it.
+const leafBoxes = new WeakSet<Node>();
+/** Note `node` as one Leaf put among the author's children. */
+export const putBox = (node: Node) => void leafBoxes.add(node);
+/** Whether Leaf put `node` among the author's children (`putBox`). */
+export const isLeafBox = (node: Node) => leafBoxes.has(node);
+
 /** Note where `widget`'s view now places some of its author's children: `drop`, the
  *  places it placed before and places no longer, and `nodes`, each place it places and
  *  the node standing there. */

@@ -116,7 +116,7 @@ write only the declared `lf-*` tag.
 
 ### Connection and Effect lifetimes
 
-Leaf draws the page as one Effect UI tree, and each widget element in it holds a *seat*: the
+Leaf draws the page as one Effect UI tree, and each widget element in it holds a _seat_: the
 widget's component as a child in that tree, drawn from the latest `state`, bound
 `properties` and `inputs`. A revision that keeps the element keeps its seat and Model; one
 that removes it ends them. An element no tree draws, as in an agent's message or one a

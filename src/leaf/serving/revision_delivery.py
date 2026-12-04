@@ -409,13 +409,13 @@ INERT_SCRIPT = "text/x-leaf-inert"
 
 
 def inert_page_scripts(source: str) -> str:
-    """Each script the body holds, and each module the head holds, served inert: Leaf's
-    root draws the body from the document as served and then runs each script once, in
-    document order, over what it drew (`runtime/records/leaf-root.js`,
-    `runPageScripts`), so what a script does to the page stands on the nodes the page
-    keeps. A module in the head would otherwise run once the document is parsed, over
-    the body as served, which the root then draws anew; a classic script there runs as
-    the parser meets it, before the body exists, as written. The inserted `type` comes first in the
+    """Each page script served inert: Leaf's root draws the body from the document as
+    served and then runs each script once, in document order, over what it drew
+    (`runtime/records/leaf-root.js`, `runPageScripts`), so what a script does to the page
+    stands on the nodes the page keeps. A script in the head is one too, since delivery
+    defers every classic one (`_deferred`), so it would run over the body as served,
+    which the root then draws anew. A `nomodule` script, which no browser that runs
+    Leaf runs, is left as written. The inserted `type` comes first in the
     start tag, so the parser drops an authored one, whose value `data-lf-type` keeps. A
     data block, such as `application/json`, is left as written. It marks the scripts as
     delivery wrote them (`rebase_document`), an inline classic one moved to a `data:`
@@ -429,9 +429,9 @@ def inert_page_scripts(source: str) -> str:
             continue
         attrs = element_attrs(element)
         kind = script_kind(attrs)
-        if "data-lf-runtime" in attrs or kind not in {"module", "classic"}:
+        if "data-lf-runtime" in attrs or "nomodule" in attrs:
             continue
-        if element.closest("body") is None and kind != "module":
+        if kind not in {"module", "classic"}:
             continue
         marks = {"type": INERT_SCRIPT, "data-lf-type": attrs.get("type") or None}
         edits.append((attribute_insertion(element, index), _attributes(marks)))

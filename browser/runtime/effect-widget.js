@@ -263,6 +263,8 @@ import { documentRuntime } from "./base/effect-runtime.js";
 import {
   drawsInto,
   holdsAuthored,
+  isLeafBox,
+  putBox,
   placeChildren,
   placedChildren,
 } from "./base/widget-roots.js";
@@ -692,11 +694,6 @@ export const Contribute = ContributeMount
 
                                        ;
 
-// The boxes a seat puts among its element's children: the one its view draws in and
-// Leaf's failure box. They are told by identity, since an author's node may be marked
-// generated too, as a playground's output is once a script writes its words.
-const boxes = new WeakSet      ();
-
 /** What a view states on the children `authored` or `outlet` draw, by each child's
  *  id: the attributes it writes, `undefined` taking one away, and the properties it
  *  sets, as a host sets `state`. A name a child isn't given is the author's, and stays
@@ -784,6 +781,7 @@ const HoldAuthored = Mount.make(
   {
     args: {
       places: Schema.Array(Schema.Number),
+      all: Schema.Boolean,
       live: Schema.optional(strictRef                 (Array.isArray)),
       states: Schema.optional(
         strictRef                (
@@ -793,7 +791,7 @@ const HoldAuthored = Mount.make(
       ),
     },
   },
-  (holder         , _args, changes) =>
+  (holder         , { all }, changes) =>
     Effect.gen(function* () {
       const element = drawerOf(holder);
       if (!element)
@@ -803,10 +801,10 @@ const HoldAuthored = Mount.make(
       // own, which go back among the element's children as the place lets them go.
       let held                  = [];
       yield* Effect.acquireRelease(
-        Effect.sync(() => holdsAuthored(element, holder)),
+        Effect.sync(() => all && holdsAuthored(element, holder)),
         () =>
           Effect.sync(() => {
-            holdsAuthored(element, null);
+            if (all) holdsAuthored(element, null);
             placeChildren(element, mine, new Map());
             for (const node of held)
               if (node.parentNode === holder) move(element, node);
@@ -989,7 +987,7 @@ function place        (
   if (placing.live)
     return holder
       .attr(AUTHORED, "")
-      .onMount(HoldAuthored({ places: kept, live: placing.live, states }))
+      .onMount(HoldAuthored({ places: kept, all, live: placing.live, states }))
       .children(
         states.more?.length
           ? AuthoredContent(h         , {
@@ -1005,11 +1003,11 @@ function place        (
       );
   return holder
     .attr(AUTHORED, "")
-    .onMount(HoldAuthored({ places: released }))
+    .onMount(HoldAuthored({ places: released, all }))
     .children(
       kept.length || drawn.length
         ? AuthoredContent(h         , {
-            key: `authored:${kept[0] ?? "more"}`,
+            key: `authored:${kept.length ? placeKey(nodes[kept[0] ] , kept[0] ) : "more"}`,
             props: { nodes: drawn, places: reported },
           })
         : null,
@@ -1365,7 +1363,7 @@ const markupOf = (node            )         => {
 // Whether a node among an element's children is one the author wrote, rather than a
 // box Leaf drew there, such as a seat or a failure box (`boxes`), or a comment.
 const authoredNode = (node      ) =>
-  node.nodeType !== Node.COMMENT_NODE && !boxes.has(node);
+  node.nodeType !== Node.COMMENT_NODE && !isLeafBox(node);
 
 export function authoredChildren(element         )         {
   const own = [...element.childNodes].filter(authoredNode);
@@ -1390,6 +1388,10 @@ export function authoredChildren(element         )         {
 // rather than among the element's own children.
 const leftOf = new WeakMap                  ();
 const NONE_PLACED          = { keys: [], all: false };
+// What a seat whose view places the author's children starts from: the view's places
+// draw what they place in their first draw, and the seat draws none until the view
+// says which it leaves.
+const ALL_PLACED          = { keys: [], all: true };
 
 /** State `declarations` on the widget whose seat drew `node`, until the returned
  *  cleanup runs or that seat ends, and say them, so Leaf reads them again. Each key
@@ -1562,8 +1564,19 @@ export function defineWidget                                  (
     },
     view: (h) => {
       const { given, element } = h.props;
+      // A view that can't draw yet places none of the author's children, so the seat
+      // shows them where the author wrote them.
       if (!given.inputs?.ok || !element.drawable(given))
-        return h.span.attr("hidden", "");
+        return places
+          ? Placements(h, {
+              onEmit: () => SeatMessage.Placed(NONE_PLACED),
+              view: () =>
+                AuthoredContent(h, {
+                  key: "none",
+                  props: { nodes: [], places: NONE_PLACED },
+                }),
+            })
+          : h.span.attr("hidden", "");
       const props = {
         ...given.inputs.value,
         ...given.properties,
@@ -1698,7 +1711,7 @@ export function defineWidget                                  (
           if (!element) return;
           drawsInto(box, element);
           elementOf.set(box, element);
-          boxes.add(box);
+          putBox(box);
           Queue.offerUnsafe(
             queue,
             SeatMessage.Hosted({ element: element                 , box }),
@@ -1756,7 +1769,11 @@ export function defineWidget                                  (
     message: SeatMessage,
     reads: { seats: Seats },
   }).make({
-    init: () => ({ element: null, box: null, placed: NONE_PLACED }),
+    init: () => ({
+      element: null,
+      box: null,
+      placed: places ? ALL_PLACED : NONE_PLACED,
+    }),
     update: {
       Hosted: ($, { element, box }) =>
         $.evolve({ element: () => element, box: () => box }),
@@ -1898,7 +1915,7 @@ export function defineWidget                                  (
         this.#failure?.remove();
         this.#failure = box;
         box.setAttribute("data-lf-gen", "1");
-        boxes.add(box);
+        putBox(box);
         this.append(box);
         return true;
       });
@@ -2291,7 +2308,7 @@ export function defineWidget                                  (
     element.prepend(own);
     drawsInto(own, element);
     elementOf.set(own, element);
-    boxes.add(own);
+    putBox(own);
     const placed          = live ? { keys: [], all: false, live } : NONE_PLACED;
     Effect.runSync(
       mountRoot(SeatSets         , { element, box: own, source, placed }, own, {

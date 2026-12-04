@@ -49,7 +49,7 @@ import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
-import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
+import { authoredHolder, drawingWidget, putBox } from "../base/widget-roots.js";
 
 
 
@@ -97,6 +97,7 @@ function quietWord(el         , word               ) {
     textContent: word,
   });
   generatedElement(span);
+  putBox(span);
   move(holder, span, holder.firstChild);
 }
 

@@ -100,7 +100,10 @@ export function sourceElement(
   keyOf                               = freshKey,
 )                {
   const attrs                         = {};
-  for (const { name, value } of element.attributes) attrs[name] = value;
+  // Effect UI writes no attribute in a namespace, and SVG reads `href` as it read
+  // `xlink:href`.
+  for (const { name, value } of element.attributes)
+    attrs[name === "xlink:href" ? "href" : name] = value;
   const markup = holdsMarkup(element)
     ? element instanceof HTMLTemplateElement
       ? element.innerHTML

@@ -1109,16 +1109,17 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(reply["revision"]) == reply["seq"]
 
 
-def test_scripts_that_run_after_parsing_are_served_inert_for_leaf_to_run_after_its_draw():
-    """Leaf's root draws the body anew from the served document, so a script that would
-    run over the served body (one the body holds, or a module in the head) arrives inert
-    and Leaf runs it after its draw; a classic head script runs as the parser meets it,
-    and data blocks, templates and Leaf's own scripts are left as written."""
+def test_page_scripts_are_served_inert_for_leaf_to_run_after_its_draw():
+    """Leaf's root draws the body anew from the served document, so every page script,
+    which would otherwise run over the served body, arrives inert and Leaf runs it after
+    its draw; data blocks, templates, `nomodule` scripts and Leaf's own are left as
+    written."""
     source = (
         "<!doctype html><html><head>"
         "<script>window.early = 1</script>"
         '<script type="module">import "/page/a.js"</script>'
         '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
+        '<script nomodule src="/page/old.js"></script>'
         "</head><body>"
         '<script>document.title = "x"</script>'
         '<script type="module" src="/page/b.js"></script>'
@@ -1128,8 +1129,9 @@ def test_scripts_that_run_after_parsing_are_served_inert_for_leaf_to_run_after_i
     )
     served = inert_page_scripts(source)
     inert = 'type="text/x-leaf-inert"'
-    assert served.count(inert) == 3
-    assert "<script>window.early = 1</script>" in served
+    assert served.count(inert) == 4
+    assert f"<script {inert}>window.early = 1</script>" in served
+    assert '<script nomodule src="/page/old.js">' in served
     assert f'<script {inert} data-lf-type="module" type="module">import' in served
     assert '<script data-lf-runtime type="module" src="/runtime/leaf.js">' in served
     assert f"<script {inert}>document.title" in served

@@ -811,8 +811,9 @@ def test_a_document_in_a_tab_set_keeps_its_strip_under_its_caption(
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, engine):
     """Every document's whole text stands in the page, a closed tab's too, where
-    Leaf's `/` search reads it, and opening that tab shows its rows numbered beside
-    their lines."""
+    Leaf's `/` search finds a word only that tab's document holds, which the browser's
+    own find can't reach in a closed tab. Going to the match opens the tab, whose rows
+    then stand numbered beside their lines."""
     lines = [f"line {at}" for at in range(300)]
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
@@ -833,9 +834,13 @@ def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, 
     assert closed.text_content().endswith("needle_2 = 2\n")
     tab = page.get_by_role("tab", name="Doc 2", exact=True)
     expect(tab).to_have_attribute("aria-selected", "false")
-    tab.click()
-    row = page.locator("#doc-2 .lf-text-document-run > *").first
-    expect(row).to_be_visible()
+    page.keyboard.press("/")
+    page.keyboard.type("needle_2")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    page.keyboard.press("Enter")
+    expect(tab).to_have_attribute("aria-selected", "true")
+    row = page.locator("#doc-2 .lf-text-document-run > *", has_text="needle_2 = 2")
+    expect(row).to_be_in_viewport()
     number = row.evaluate(NUMBER)
     assert number["content"] == 'counter(lf-line) / ""', number
     assert 0 < number["end"] < number["words"], number
@@ -845,29 +850,51 @@ def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, 
     assert not page.evaluate(TOKENS_IN, "#doc-1 code")
 
 
+# A long document in a tab or a disclosure, which the user opens and shuts by a press.
+DOCUMENT_IN = {
+    "tab": (
+        '<lf-tabs id="docs" list="side"><lf-tab id="tab-long" label="Long">{document}'
+        '</lf-tab><lf-tab id="tab-other" label="Other"><p>The other tab.</p></lf-tab>'
+        "</lf-tabs>"
+    ),
+    "details": "<details open><summary>Long</summary>{document}</details>",
+}
+
+
+@pytest.mark.parametrize("fold", DOCUMENT_IN)
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_opening_a_closed_tab_draws_only_the_lines_in_view(request, serve, engine):
-    """Opening a tab nobody opened draws only the runs of its document's lines that are
-    in view, in every frame from the press on. Firefox can take the runs under the
-    closed tab for drawn and keep them so as it opens, drawing every line of a long
-    document for the first frames and reading and colouring every one of them
-    (notes/browser-support.md, "An `auto` box under a fold in Firefox")."""
-    url = serve(
-        leaf_page(
-            "Documents",
-            '<lf-tabs id="docs" list="side">'
-            '<lf-tab id="tab-open" label="Open"><p>The open tab.</p></lf-tab>'
-            '<lf-tab id="tab-long" label="Long"><lf-text-document id="log" '
-            'source="log-text" class="language-python"></lf-text-document></lf-tab>'
-            "</lf-tabs>",
-        )
+def test_opening_a_tab_or_disclosure_again_draws_only_the_lines_in_view(
+    request, serve, engine, fold
+):
+    """Opening again a tab or a disclosure the user shut over a long document draws
+    only the runs of its lines that are in view, in every frame from the press on.
+    Firefox takes the runs a shut disclosure skips for drawn and keeps them so as it
+    opens, drawing every line for the first frames and reading and colouring every one
+    of them (notes/browser-support.md, "An `auto` box under a fold in Firefox"). A shut
+    tab draws nothing it holds."""
+    document = (
+        '<lf-text-document id="log" source="log-text" class="language-python">'
+        "</lf-text-document>"
     )
+    url = serve(leaf_page("Documents", DOCUMENT_IN[fold].format(document=document)))
     text = "".join(f"value_{line} = {line}  # line {line}\n" for line in range(4000))
     page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
     page = open_page(request.getfixturevalue(engine), url)
     expect(page.locator("#log.lf-rendered")).to_have_count(1)
     runs = page.locator("#log .lf-text-document-run")
     assert runs.count() > 20
+    long, shut = (
+        (
+            page.get_by_role("tab", name="Long", exact=True),
+            page.get_by_role("tab", name="Other", exact=True),
+        )
+        if fold == "tab"
+        else (page.get_by_text("Long", exact=True),) * 2
+    )
+    expect(runs.first.locator("> *").first).to_be_visible()
+    shut.click()
+    expect(runs.first.locator("> *").first).to_be_hidden()
+    rendered(page)
     # How many runs draw their lines in each of the 20 frames from the press.
     page.evaluate("""() => {
       const runs = [...document.querySelectorAll('#log .lf-text-document-run')];
@@ -880,7 +907,7 @@ def test_opening_a_closed_tab_draws_only_the_lines_in_view(request, serve, engin
       addEventListener('pointerdown', () => requestAnimationFrame(frame),
         {capture: true, once: true});
     }""")
-    page.get_by_role("tab", name="Long", exact=True).click()
+    long.click()
     page.wait_for_function("() => window.drawnRuns.length >= 20")
     drawn = page.evaluate("window.drawnRuns")
     assert drawn[-1] > 0, drawn

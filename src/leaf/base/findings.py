@@ -394,7 +394,7 @@ def _scroll_mark(v: dict) -> str:
     """What scrolls a box sideways, for whoever wrote the box: the page's markup names
     its own boxes `class="lf-scroll"`, and a module marks a box it builds
     `data-lf-scroll`, with the overflow in its package's CSS
-    (`module-scroll-and-motion.md`). `built` says the page's source didn't write it."""
+    (`extending-leaf.md`). `built` says the page's source didn't write it."""
     if v.get("built"):
         return (
             "with data-lf-scroll on it in the widget's module and overflow-x: auto in"
@@ -802,7 +802,7 @@ _TEXT = {
             f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
             " its keys bind nothing and the buttons its rows name do nothing; dispatch"
             " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (module-widgets.md, lf-commands)"
+            " the page (extending-leaf.md, lf-commands)"
         ),
     ),
     "unmarkable": _fails(
@@ -1127,7 +1127,7 @@ _TEXT = {
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
         " no sheet or module in Leaf, the package or its layer sets it, so each"
         " declaration reading it computes to nothing; read a theme token"
-        ' (package-themes.md, "Theme tokens"), set the property, or give a fallback'
+        ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
     ),
     "unserved-media": _refuses(
         _SHOWS,
@@ -2274,6 +2274,13 @@ _TEXT = {
         _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
     ),
     "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
+    "unknown-gate-target": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"{v['target']!r} is not a widget obligation on this page; "
+            "pass a widget obligation id (`widget:<id>`) from `leaf page state`"
+        ),
+    ),
     # What other commands note beside their result (`note`). `page open` over
     # updates it still owes an answer, each named by the command that answers it:
     "page-open-owes": lambda at, v: (
@@ -2554,6 +2561,13 @@ _TEXT = {
         " without bringing it back to their list, which suits the answer or result"
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
+    ),
+    "decision-returned-to-on-me": lambda at, v: (
+        f"{v['decisions']} returned to On Me; if that decision waits on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates it off On Me until the to-do ends"
+        if v["count"] == 1
+        else f"{v['decisions']} returned to On Me; if any wait on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates them off On Me until the to-do ends"
     ),
     "untitled-thread": _refuses(
         _TITLED,

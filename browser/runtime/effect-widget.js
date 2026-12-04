@@ -1,5 +1,5 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* A widget written as an Effect UI component, on the protocol any custom element has
-   with its host (module-widgets.md): properties in, events out.
+   with its host (extending-leaf.md): properties in, events out.
 
    `defineWidget(tag, component, options)` defines `tag` as a plain custom element that
    mounts `component` with `mountRoot` (`readings/effect-root.ts`). The authored children stay where
@@ -53,7 +53,7 @@
    below), as a reload does, and as a thread view's close and reopen do for the widgets
    in an agent's message. So a widget keeps how the user set it to look, such as an
    open panel, a step or a filter's words, in the tab, and the next root starts from
-   it (module-state.md, "State only this tab keeps"): it marks the member that gives
+   it (extending-leaf.md, "Where a widget keeps its state"): it marks the member that gives
    the choice `kept` (Members, below), and its `init` starts the Model from the `kept`
    prop, as lf-code.ts does with its wrap. What Leaf knows arrives as props:
 
@@ -69,9 +69,9 @@
      through one atom, so a reader it calls with `get`, such as `readObligations`,
      gives the component new props when what it read moves. It reads the element's
      attributes too: `init`, `update` and `view` know the element only through what it
-     returns (module-widgets.md). `reread()` asks for it to be read again, for a change
+     returns (extending-leaf.md). `reread()` asks for it to be read again, for a change
      no atom carries in what it reads, such as an authored node's attribute.
-     `module-widgets.md`, "Effect lifetimes", describes when to use the signal. To
+     `extending-leaf.md`, "Connection and Effect lifetimes", describes when to use the signal. To
      hold a reading while its growth would be seen, use `HoldReading` (below).
      It returns data and no DOM node but the element itself: props compare by
      `Equal.equals`, which would walk any other node through what its properties
@@ -84,7 +84,7 @@
    Members. `options.members` names the properties of the element that give a value
    of the widget's to what stands around it, each `{ set?, kept? }` under its name. A
    member is the one way a widget names such a value: an output another widget binds
-   (package-data.md, "Widget outputs"), a value a page's script reads or sets, and
+   (extending-leaf.md, "Coordination and server commands"), a value a page's script reads or sets, and
    what the tab keeps. The component reports their values, as one record by name, to
    `Members`, an owner `defineWidget` puts over it in a root of its own (below):
 
@@ -112,7 +112,7 @@
      before the change. An event the component emits reaches the element after that
      flush, a microtask after the update that emitted it, so a listener reads each
      member as the event says, as Leaf does for a verb that records a property
-     (module-widgets.md, "`record.property`"). Where one task makes several changes,
+     (extending-leaf.md, "Verbs, `state`, obligations, and bound data"). Where one task makes several changes,
      each of their events reads the last.
    - Setting one sends the component the message its `set` returns, through its
      `MemberSets`. A `set` throws a value the widget won't take, which the script
@@ -175,8 +175,8 @@
      member's author writes nothing for it.
 
    `options.statics` are the class's static members Leaf reads off a widget's class,
-   such as `lfPatch` (module-authoring.md, "Revisions") and `answered`
-   (module-state.md).
+   such as `lfPatch` (extending-leaf.md, "Connection and Effect lifetimes") and `answered`
+   (extending-leaf.md).
 
    Calls to Leaf. What the component asks of Leaf, such as recording a gesture, it
    issues as a Command of Leaf's services (Services, below), which the mount provides
@@ -199,7 +199,7 @@
    portable widget draws on a page without Leaf: `host/leaf-services.js` says what
    they may import and what each does there.
 
-   Each service makes one of the widget protocol's calls (module-widgets.md) or
+   Each service makes one of the widget protocol's calls (extending-leaf.md) or
    does what a function of Leaf's does, as its entry says:
 
    - `RecordAction` is `lf-action`. Its success is the delivery Leaf gives the event:
@@ -299,8 +299,7 @@
    `scrollIntoView` does, within this document. Effect UI's own host does the rest.
 
    Declarations. A widget's keys, a scope, and its margin entries, a contribution whose
-   entries Leaf draws beside its element (module-annotations.md, "Margin
-   contributions"), are what its view states with `Contribute` (below), from its Model,
+   entries Leaf draws beside its element (extending-leaf.md, "Threads, visual parts, and margin contributions"), are what its view states with `Contribute` (below), from its Model,
    and its outputs are members (Members, above). It sets each other member Leaf reads off its
    element with `declare(node, declarations)` from a Mount, where `node` is one its view
    drew. `DECLARED` lists those members, and `declare` refuses any other key. Each stands
@@ -361,8 +360,8 @@
    with no focus or words, and a removed node takes focus with it. So:
 
    - Around the draws it starts (Drawing, above), the adapter holds the user's place
-     by the key of the drawn datum they are in (`data-lf-datum`, module-state.md,
-     "Marking drawn data"), which the widget declares: where they last stood, if that
+     by the key of the drawn datum they are in (`data-lf-datum`, extending-leaf.md,
+     "Verbs, `state`, obligations, and bound data"), which the widget declares: where they last stood, if that
      stands again, as where a nested widget's hold put them back; else on their own
      node where it survived the draw; else on the datum now carrying that key among
      the widget's own, else on the nearest one still drawn. It lands on the datum
@@ -389,8 +388,7 @@
      doesn't change, which Effect UI writes only as the element arrives. A Mount hears
      each fold with `toggle` and makes the widget's own folds through the node
      (lf-call-diff.js, lf-toc.js). Leaf keeps the fold for the tab where the view
-     gives the disclosure `data-lf-open-key` (module-state.md, "State only this tab
-     keeps").
+     gives the disclosure `data-lf-open-key` (extending-leaf.md, "Where a widget keeps its state").
 
    Failure. A root that fails, or inputs that throw, report the failure as the
    element's `error` and show Leaf's failure box beside the authored children, which
@@ -721,8 +719,8 @@ const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
   onExcessProperty: "error",
 });
 
-/** A margin contribution a view draws with `Contribute`: what module-annotations.md,
- *  "Margin contributions", says a contribution reads, whose presses the view names as
+/** A margin contribution a view draws with `Contribute`: what extending-leaf.md,
+ *  "Threads, visual parts, and margin contributions", says a contribution reads, whose presses the view names as
  *  data. An entry's or a reading's `message` is a message of the component's own, which
  *  a press of it sends to the instance whose view drew it. */
 
@@ -895,7 +893,7 @@ const ContributeMount = Mount.makeStream(
  *  draw.
  *
  *  - `keys` is the scope of keys that apply in the node, its `lfCommands` as
- *    module-input.md, "Commands and keyboard routes", gives it, with each row a
+ *    extending-leaf.md, "Commands and keyboard routes", gives it, with each row a
  *    `DrawnRow`. On the view's own node it stands for the widget, its element included;
  *    on any other node, for that node.
  *  - `margin` is the widget's margin entries, a `DrawnContribution`, which Leaf draws
@@ -1258,8 +1256,8 @@ export const HoldPresentation = (
 
 
 
-/** Holder-scoped view control for a widget declaring `views` (`module-state.md`,
- *  "State only this tab keeps"):
+/** Holder-scoped view control for a widget declaring `views` (`extending-leaf.md`,
+ *  "Where a widget keeps its state"):
  *
  *  - `members` is a live getter returning the current direct, registry-matched authored
  *    children without mutating DOM. Read it inside `inputs` (which `defineWidget` re-runs

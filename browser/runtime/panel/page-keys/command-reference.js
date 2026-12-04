@@ -23,7 +23,7 @@
    owner of a command picked, quick shortcuts toggled and Close pressed with its events;
    an opening and a key of the reference's own reach it as messages the owner sends.
    Close is the control of the reference's Escape row, which names it with nothing to
-   run, so Escape presses it (module-input.md). The owner keeps the native dialog, the
+   run, so Escape presses it (extending-leaf.md). The owner keeps the native dialog, the
    return place and the reading region the results scroll in, and modal entry follows
    the platform contract rather than rebuilding the popovers it dismisses.
 

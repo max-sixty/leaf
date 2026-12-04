@@ -1128,7 +1128,7 @@ type DiffProps = typeof DiffProps.Type;
 
 // How the user looks at the diff in this tab — the filter's words, the folds they made
 // and the hidden-line gaps they expanded — is kept in the tab (`members`,
-// module-state.md, "State only this tab keeps"), so a diff that mounts again, as one in
+// extending-leaf.md, "Where a widget keeps its state"), so a diff that mounts again, as one in
 // a thread view the user closes and opens again does, comes back as they left it. The
 // first draw starts from what the tab kept of each (`kept`).
 function keptFolds(kept: unknown): Record<string, boolean> {
@@ -1527,7 +1527,7 @@ const beyond = (node: Node, here: Node | null, back: boolean) =>
   );
 
 // Where a step landed, said for Leaf's panel on the stop it landed on (`lf-walk`,
-// module-input.md, "Walks"): each is a list on screen, which its first and last stops
+// extending-leaf.md, "Commands and keyboard routes"): each is a list on screen, which its first and last stops
 // bound. Returns the place a listener hears, "Hunk 2 of 5". A step with nowhere
 // further to go says the stop the user is still on, and none where they stand on no
 // stop of the list.
@@ -2035,7 +2035,7 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (field: HTMLInputElement)
 
 // While a file's row cuts its path short, the row's preview is the whole path, which a
 // resting pointer, the keyboard and a held press read (`lfPreview`,
-// module-previews.md). A path the row shows whole previews nothing, since it would
+// extending-leaf.md). A path the row shows whole previews nothing, since it would
 // repeat it. Whether the row cuts the path changes only with the width of a part of
 // it, the folders or the name (at a new window width, face or press beside it), so each
 // part's size is watched rather than polled. A part is cut where its words run past its
@@ -2106,7 +2106,7 @@ const Itself = strictRef((_value): _value is unknown => true);
 // in, or its lost address; each new failure as the element's `error`; whether a
 // refusal of the whole diff stands in the root, as `data-lf-failed`, since page layout
 // can't see that box and keeps a failed widget to the prose's measure; and the value
-// the datums were drawn from (`drawn`, module-state.md, "Marking drawn data"), said
+// the datums were drawn from (`drawn`, extending-leaf.md, "Verbs, `state`, obligations, and bound data"), said
 // only once every wanted file is drawn from its current parse (`marked`), so Leaf
 // stamps the marks with the value they show. It says the files stand drawn as it
 // starts, which keeps the authored slot from returning.
@@ -2182,7 +2182,7 @@ const Present = Mount.makeStream(
 // ---------------------------------------------------------------------------
 
 // The marks that make a drawn file row or line a datum on a Leaf page
-// (`module-state.md`, "Marking drawn data"). A manifest names the field each datum came
+// (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). A manifest names the field each datum came
 // from; a patch text's datums take the whole delivery's origin.
 const marks = (key: string, label: string, origin: string | null): Attributes => ({
   "data-lf-datum": key,
@@ -2562,6 +2562,9 @@ function fileEntry(h: H, props: FileProps) {
       )
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
+      // Clicking a diff line enters this file and the diff's key scope without adding
+      // a Tab stop or taking the shadow tree out of sequential Tab order.
+      .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).
       .attr("hidden", filtered ? "until-found" : undefined)

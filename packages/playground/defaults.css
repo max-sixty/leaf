@@ -40,11 +40,13 @@ lf-playground:has(> * > .lf-playground-split) {
   display: grid;
   gap: var(--lf-sp-4);
   grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
   --lf-playground-top: var(--lf-top);
 }
 
 .lf-playground-rail {
   display: contents;
+  min-block-size: 0;
 }
 
 @container (width < 43.5rem) {
@@ -201,7 +203,6 @@ lf-playground:has(> * > .lf-playground-split) {
 
     .lf-playground-split,
     .lf-playground-rail {
-      min-block-size: 0;
       --lf-full-height: inherit;
     }
 
@@ -279,7 +280,7 @@ lf-playground .lf-playground-preview-region > .lf-playground-preview-body {
 }
 
 /* Its slot starts at its top padding's outer edge, so what sticks in it sticks at the
- * body's edge where it scrolls (module-scroll-and-motion.md, "Sticky headers"). */
+ * body's edge where it scrolls (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"). */
 .lf-playground-controls-region > :not(header, footer) {
   --lf-top-start: -12px;
   padding: calc(-1 * var(--lf-top-start)) 18px 16px;

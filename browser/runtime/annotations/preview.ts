@@ -14,7 +14,7 @@
    Anything may preview, and the innermost under the pointer, the focus or the finger
    does:
    - Controls, links into the page (`place-preview.js`), `lfPreview(route)` declarations
-     (module-previews.md), and `title` attributes are read by `preview-reading.js`. An
+     (extending-leaf.md), and `title` attributes are read by `preview-reading.js`. An
      element's `lfPreview(route)` is called once as its preview shows on that route
      (`"pointer"`, `"focus"` or `"hold"`), and again for each new presentation of the
      document while the preview stands, so the words follow the page, a thread's turn or

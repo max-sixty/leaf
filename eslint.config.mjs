@@ -301,7 +301,7 @@ const publicRuntimeImports = {
   patterns: [
     {
       regex: `^/runtime/(?!(?:${publicRuntimeModules})$)`,
-      message: "Use the public package API described in module-authoring.md.",
+      message: "Use the public package API described in extending-leaf.md.",
     },
     {
       regex: "^\\.{1,2}/(?:.*/)?runtime/",
@@ -321,7 +321,7 @@ const publicRuntimeSyntax = [
   },
   {
     selector: `ImportExpression[source.value=/^\\/runtime\\//]:not(${publicRuntimePaths.map((path) => `[source.value="${path}"]`).join(", ")})`,
-    message: "Use the public package API described in module-authoring.md.",
+    message: "Use the public package API described in extending-leaf.md.",
   },
   {
     selector: "ImportExpression[source.value=/^\\.{1,2}\\/(?:.*\\/)?runtime\\//]",
@@ -2377,9 +2377,18 @@ export default [
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/has-typed-subject": "error",
       "leaf-css/no-has-focus": "error",
+      // Firefox files no `[class…]` selector under a class name (browser/AGENTS.md,
+      // "What a style rule costs").
+      "css/selector-complexity": ["error", { disallowAttributes: ["class"] }],
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
     },
+  },
+  {
+    // Plot names its legend's class after the chart, so only the suffix is known, and a
+    // `[class…]` selector costs nothing extra outside a `:has()`.
+    files: ["packages/default/styles/chart.css"],
+    rules: { "css/selector-complexity": "off" },
   },
   {
     // Sheets that own theme colour definitions and raw palette tokens.

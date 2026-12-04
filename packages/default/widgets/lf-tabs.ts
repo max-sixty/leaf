@@ -763,12 +763,18 @@ const Tab = (
             .class("lf-tab-answer")
             .attr(
               "data-lf-obligations",
-              answered ? "answered" : answer ? "open" : undefined,
+              answered
+                ? "answered"
+                : answer
+                  ? panel.asked.onAgent
+                    ? "agent"
+                    : "open"
+                  : undefined,
             )
             .children(h.span.class("lf-tab-answer-words").children(answer))
         : null,
       h.span
-        .class("lf-tabdiff lf-chip lf-change-count")
+        .class("lf-tabdiff lf-chip")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
       h.span
         .class("lf-tab-matches lf-chip")

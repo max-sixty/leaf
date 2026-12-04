@@ -92,11 +92,16 @@ const DraftRowView = <Msg>(
   kind: string,
   callbacks: ThreadsListCallbacks | null,
   onEvent: (event: ThreadsListEvents) => Msg,
+  combobox: boolean,
+  selected: boolean,
 ) =>
   h.button
     .key(key)
     .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-draft"))
+    .attr("role", combobox ? "option" : undefined)
+    .attr("aria-selected", combobox ? (selected ? "true" : "false") : undefined)
+    .attr("data-lf-selected", combobox ? (selected ? "true" : "false") : undefined)
     .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-draft", context)
@@ -135,11 +140,16 @@ const ThreadRowView = <Msg>(
   resolvedAgo: string | null,
   callbacks: ThreadsListCallbacks | null,
   onEvent: (event: ThreadsListEvents) => Msg,
+  combobox: boolean,
+  selected: boolean,
 ) =>
   h.button
     .key(key)
     .ref(PanelRowRef.at(key))
     .attrs(pressAttributes("row", "lf-fp-thread"))
+    .attr("role", combobox ? "option" : undefined)
+    .attr("aria-selected", combobox ? (selected ? "true" : "false") : undefined)
+    .attr("data-lf-selected", combobox ? (selected ? "true" : "false") : undefined)
     .attr("data-lf-walk-key", key)
     .attr("data-lf-key", key)
     .attr("data-lf-unread", unread ? "" : undefined)
@@ -196,6 +206,11 @@ export const threadsWalkStops = ({
     open[0]?.key ?? (hasResolved && resolvedOpen ? (resolved[0]?.key ?? null) : null),
 });
 
+export const threadsSearchStops = ({ drafts, open }: ThreadsListProps): string[] => [
+  ...drafts.map((draft) => draft.key),
+  ...open.map((thread) => thread.key),
+];
+
 export const threadsListView = <Msg>(
   h: Html.H<Msg>,
   {
@@ -211,10 +226,13 @@ export const threadsListView = <Msg>(
     callbacks,
   }: ThreadsListProps,
   onEvent: (event: ThreadsListEvents) => Msg,
+  selection?: { readonly combobox: boolean; readonly selectedKey: string | null },
 ) => {
+  const combobox = Boolean(selection?.combobox);
+  const selectedKey = selection?.selectedKey ?? null;
   const inventoried = phase === "ready";
-  const threadGroups = [
-    ...(open.length > 0
+  const openGroups =
+    open.length > 0
       ? [
           {
             key: "open",
@@ -223,37 +241,52 @@ export const threadsListView = <Msg>(
             count: openCount,
           },
         ]
-      : []),
-    ...(hasResolved
-      ? [
-          {
-            key: "resolved",
-            title: "Resolved",
-            items: resolved,
-            count: resolvedCount,
-            folds: true,
-            open: resolvedOpen,
-          },
-        ]
-      : []),
-  ];
-  return h.div.class("lf-fp-list lf-rows").children(
-    BandedGroups(
-      h,
-      drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
-      (draft) =>
-        h.lazy(
-          DraftRowView,
-          draft.key,
-          draft.context,
-          draft.said,
-          draft.about,
-          draft.gone,
-          draft.kind,
-          callbacks,
-          onEvent,
-        ),
-    ),
+      : [];
+  const resolvedGroups = hasResolved
+    ? [
+        {
+          key: "resolved",
+          title: "Resolved",
+          items: resolved,
+          count: resolvedCount,
+          folds: true,
+          open: resolvedOpen,
+        },
+      ]
+    : [];
+  const renderDraft = (draft: ThreadsListProps["drafts"][number], asOption: boolean) =>
+    h.lazy(
+      DraftRowView,
+      draft.key,
+      draft.context,
+      draft.said,
+      draft.about,
+      draft.gone,
+      draft.kind,
+      callbacks,
+      onEvent,
+      asOption,
+      asOption && draft.key === selectedKey,
+    );
+  const renderThread = (row: ThreadsListProps["open"][number], asOption: boolean) =>
+    h.lazy(
+      ThreadRowView,
+      row.key,
+      row.heading.pending,
+      row.heading.name,
+      row.unread,
+      row.resolved,
+      row.userTurn,
+      row.status?.text ?? null,
+      row.status?.voice ?? null,
+      row.resolvedAge?.datetime ?? null,
+      row.resolvedAge?.text ?? null,
+      callbacks,
+      onEvent,
+      asOption,
+      asOption && row.key === selectedKey,
+    );
+  const emptyEl =
     open.length || (searched && drafts.length) || !inventoried
       ? null
       : h.p
@@ -263,35 +296,64 @@ export const threadsListView = <Msg>(
             searched
               ? "Nothing matches."
               : `${NO_OPEN_THREADS}. Comment below to start one.`,
+          );
+  const phaseEl = inventoried
+    ? null
+    : h.p
+        .key("phase")
+        .class("lf-rows-empty")
+        .children(
+          phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
+        );
+  if (combobox) {
+    return h.div.class("lf-fp-list").children(
+      h.div
+        .key("options")
+        .class("lf-rows")
+        .attr("role", "listbox")
+        .attr("aria-label", "Threads")
+        .children(
+          BandedGroups(
+            h,
+            drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
+            (draft) => renderDraft(draft, true),
+            undefined,
+            { listbox: true },
           ),
+          BandedGroups(h, openGroups, (row) => renderThread(row, true), undefined, {
+            listbox: true,
+          }),
+        ),
+      emptyEl,
+      resolvedGroups.length
+        ? h.div
+            .key("resolved")
+            .class("lf-rows")
+            .children(
+              BandedGroups(
+                h,
+                resolvedGroups,
+                (row) => renderThread(row, false),
+                (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
+              ),
+            )
+        : null,
+      phaseEl,
+    );
+  }
+  return h.div.class("lf-fp-list lf-rows").children(
     BandedGroups(
       h,
-      threadGroups,
-      (row) =>
-        h.lazy(
-          ThreadRowView,
-          row.key,
-          row.heading.pending,
-          row.heading.name,
-          row.unread,
-          row.resolved,
-          row.userTurn,
-          row.status?.text ?? null,
-          row.status?.voice ?? null,
-          row.resolvedAge?.datetime ?? null,
-          row.resolvedAge?.text ?? null,
-          callbacks,
-          onEvent,
-        ),
+      drafts.length ? [{ key: "drafts", title: "Drafts", items: drafts }] : [],
+      (draft) => renderDraft(draft, false),
+    ),
+    emptyEl,
+    BandedGroups(
+      h,
+      [...openGroups, ...resolvedGroups],
+      (row) => renderThread(row, false),
       (key) => onEvent(ThreadsListEvents.ToggledGroup({ key })),
     ),
-    inventoried
-      ? null
-      : h.p
-          .key("phase")
-          .class("lf-rows-empty")
-          .children(
-            phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
-          ),
+    phaseEl,
   );
 };

@@ -311,7 +311,7 @@ const SearchField = Mount.makeStream(
 // its editor, before its typing, which keeps Down and Enter as caret and form keys that
 // do nothing in a one-line box. Down steps into the first row the search shows, and
 // Enter clicks it, so the command the row runs runs in the gesture the key began. The
-// first row isn't named as Enter's `control` (module-input.md, "Command rows"), which
+// first row isn't named as Enter's `control` (extending-leaf.md, "Commands and keyboard routes"), which
 // would give that row Enter as a shortcut of its own (`aria-keyshortcuts`). Escape
 // stays the dialog's.
 // The walk over the rows answers wherever else the user is in the map.

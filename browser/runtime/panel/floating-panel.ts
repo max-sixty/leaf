@@ -13,8 +13,9 @@
  *   user folds it from the leaf's menu or with `.`, or by a pointer with the small round
  *   button that rides the box's top-left corner while the pointer is near it and no
  *   view's head line holds that corner. It folds itself where focus lands on a place
- *   the row alone would hide (`giveWay`). A
- *   press on the leaf unfolds it, and it stays as it was left across pages (`rest`).
+ *   the row alone would hide (`giveWay`). Workspaces start folded to the leaf and
+ *   document layouts start as the row; a press on the leaf unfolds it, and either stays
+ *   as it was left across pages (`rest`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
  *   one pointer or focus exposure, so news and aging words cannot move text being
  *   read. The next exposure, including a return from a hidden tab, reads the current
@@ -815,6 +816,18 @@ export function createFloatingPanel({
       throw new Error("Floating panel template is missing its search input");
     return input;
   })();
+  // Clicking non-button space inside the framed search box (its scope chip, match count
+  // or inner padding) keeps or moves focus into the search input instead of blurring.
+  field.addEventListener("mousedown", (event) => {
+    if (event.button !== 0 || !activeSearch()) return;
+    if (
+      event.target === searchInput ||
+      (event.target instanceof Element && event.target.closest("button"))
+    )
+      return;
+    event.preventDefault();
+    if (focused(readAtom) !== searchInput) focusDestination(searchInput, "move");
+  });
   // While the menu stands the field is its search, so the leaf opens a list the user
   // narrows by typing (`menuFound`); Threads' search opens on `/` or its press. Both
   // take the same native input, each with its own words. The user chose the menu's
@@ -849,6 +862,12 @@ export function createFloatingPanel({
     const view = shownView();
     if (!view) throw new Error("Closing thread search requires its mounted view");
     focusDestination(view, "return");
+  }
+  function clearMenuSearch() {
+    store.dispatch({ _tag: "SetQuery", query: "" });
+    refit();
+    paint();
+    focusDestination(searchInput, "return");
   }
   // While the user writes, from the moment they open the field, Dictate, then Send,
   // stand in its one corner, and the first key moves nothing. The user chose this
@@ -2105,7 +2124,7 @@ export function createFloatingPanel({
   // click or Enter on the leaf does; Go-to's doors open their view over the fold. A key
   // lands on the tab's first row, as every
   // key that opens a list does (`focusView`), so ← and → go on to the other tabs from
-  // there, and ↑ or `/` reaches the menu's search. A mouse's press on the menu puts
+  // there, and `/` reaches the menu's search. A mouse's press on the menu puts
   // the caret in its search, so the words the user types narrow it; a finger reads the
   // menu first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
@@ -2265,6 +2284,8 @@ export function createFloatingPanel({
     clearQuery: () => {
       store.dispatch({ _tag: "SetQuery", query: "" });
     },
+    threadsSearching: (get) => get(store.atom).searching,
+    clearMenuSearch,
     getQueueTab: (get) => get(store.atom).queueTab,
     open,
     openOnList,

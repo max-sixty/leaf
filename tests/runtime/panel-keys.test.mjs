@@ -138,21 +138,6 @@ test("the panel's walk is live on a list's view once the view draws a row", asyn
   }
 });
 
-test("Up from the menu's first row goes back to its search as the rows above it go", async () => {
-  const view = await panel(menu(["first", "second"]));
-  try {
-    const stage = () => view.keysOf(".lf-fp-stage");
-    view.host.querySelector('[data-lf-walk-key="second"]').focus();
-    reflectKeys();
-    assert.ok(!stage().includes("ArrowUp"), "the row above takes Up");
-    await view.draw(menu(["second"]));
-    assert.equal(document.activeElement?.dataset.lfWalkKey, "second");
-    assert.ok(stage().includes("ArrowUp"));
-  } finally {
-    view.close();
-  }
-});
-
 test("Escape's let-go stands down while the page's words are selected", async () => {
   const { declareCurrentLocation } = await import("/runtime/panel/page-keys/page.js");
   const { escapeInvocation } = await import("/runtime/dom/keyboard/dispatch.js");

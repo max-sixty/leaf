@@ -475,7 +475,7 @@ function fieldOf(name: string, controls: readonly FieldControl[]): Field {
 
 // ---------- reading Leaf's state ----------
 
-/** A verb's reading off `state`, in the shape module-state.md gives. */
+/** A verb's reading off `state`, in the shape extending-leaf.md gives. */
 function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
   const reading = state?.[verb];
   return reading && "action" in reading ? reading : null;
@@ -1082,7 +1082,6 @@ const Show = Mount.makeStream(
               keeps(slot, "data-lf-gen", "1");
               slot.toggleAttribute("data-lf-said", true);
             }
-            host.classList.toggle("lf-rendered", true);
             // Edits from before this root, a closed root's or the fields' own as the
             // page loaded, end no gesture it will see: they record as it first draws,
             // where the page can record them, and otherwise once it can.
@@ -1151,7 +1150,6 @@ const Show = Mount.makeStream(
           (restore) =>
             Effect.sync(() => {
               restore();
-              host.classList.toggle("lf-rendered", false);
             }),
         );
         let said: string | null = null;

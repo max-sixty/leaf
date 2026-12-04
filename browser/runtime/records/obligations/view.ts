@@ -508,6 +508,10 @@ export function createObligationView({
   // cannot know: the arrival is the region's start, so the start has to be standing
   // clear of the window's head too, read like the obligation where the glides under way
   // will leave it (dom/scrolling.js, `whereGlidesLand`).
+  // When a widget hands focus to an obligation inside itself (`within`, as a deck or
+  // wizard advancing in place does), the user is already working in that container:
+  // keep the page still while the obligation's start stands inside the visible band
+  // rather than pulling a taller card's bottom above the floating panel.
   function alreadyArrived(
     record: Obligation,
     region: Element,
@@ -515,7 +519,16 @@ export function createObligationView({
     source: Element,
     box: Element,
     readable: (node: Element) => boolean,
+    within = false,
   ) {
+    if (within) {
+      return whereGlidesLand(scrollersOf(region), () => {
+        const band = landingBand(box);
+        if (!band) return false;
+        const { top } = shownBox(region);
+        return top >= band.top && top < band.bottom;
+      });
+    }
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
@@ -534,7 +547,10 @@ export function createObligationView({
   // the user on an obligation", and the two would drift the first time either the reveal or the
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
-  async function arriveAtRecordNow(next: AnswerableObligation) {
+  async function arriveAtRecordNow(
+    next: AnswerableObligation,
+    { from = null }: { from?: Element | null } = {},
+  ) {
     const mayArrive = retainUserIntent({
       available: () => hasObligation(readObligations(readAtom).all, next),
     });
@@ -592,6 +608,7 @@ export function createObligationView({
       source: initialSource,
       landing,
     } = initial;
+    const within = Boolean(from && under(initial.target, from));
     const moving = landing
       ? departure.plan(landing.where)
       : departure.plan(
@@ -606,6 +623,7 @@ export function createObligationView({
                     initialSource,
                     initialBox,
                     readable,
+                    within,
                   ),
               }
             : {},
@@ -651,9 +669,12 @@ export function createObligationView({
 
   // A widget's obligation, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(next: AnswerableObligation) {
+  function arriveAtRecord(
+    next: AnswerableObligation,
+    options?: { from?: Element | null },
+  ) {
     if (next.source.kind !== "widget") return Promise.resolve(false);
-    const ready = arriveAtRecordNow(next);
+    const ready = arriveAtRecordNow(next, options);
     void ready.catch(() => {});
     return ready;
   }

@@ -305,7 +305,7 @@ def test_crossed_responses_wait_for_the_same_thread_widget_module(browser, serve
     open_panel_thread(page, "draft-question")
     expect(page.locator("#crossed-draft")).to_have_count(1)
     expect(page.locator("#crossed-tally .lf-tally-face")).to_have_count(1)
-    expect(page.locator("#crossed-tally .lf-tally-next")).to_be_disabled()
+    expect(page.locator("#crossed-tally .lf-tally-next")).to_have_count(0)
     widget = page.locator("#crossed-draft")
     original = widget.element_handle()
     body = widget.locator(".lf-draft-body")

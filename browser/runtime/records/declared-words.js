@@ -116,8 +116,8 @@ export function watchQuietWords() {
 
 // A pane (`reading-role: pane`) is one reading region: its body, the one child that is
 // neither its `header` nor its `footer`, is the region's box, and the pane its host,
-// so focus in the header counts as in the region (module-scroll-and-motion.md,
-// "Reading regions"). The pane's stylesheet finds the body the same way (elements.css).
+// so focus in the header counts as in the region (extending-leaf.md,
+// "Reading regions, sticky headers, motion, and notices"). The pane's stylesheet finds the body the same way (elements.css).
 // These marks are the runtime's paint, which a revision's source leaves out
 // (features/version-patch.js, `authoredMarkup`), so they are written as a pane arrives rather
 // than delivered with the role: a body a revision brings in, or a pane in a message,
@@ -148,7 +148,7 @@ export const opensElsewhere = (href               ) =>
 // `data-lf-open-key` gives, kept under the element of the widget that drew it as
 // a kept member is, apart from those members (state/tab-store.js,
 // `widgetKey`), restored as it arrives and kept at each toggle against its first
-// `open` (module-state.md, "State only this tab keeps", owns the rules).
+// `open` (extending-leaf.md, "Where a widget keeps its state", owns the rules).
 // Arrival is no gesture, so the restored fold shows at rest. A reading that styled the
 // disclosure open before this arrival watch ran, as any mutation observer heard first
 // can, would otherwise start its fold transition, and the fold would close after it

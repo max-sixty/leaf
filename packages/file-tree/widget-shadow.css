@@ -5,7 +5,7 @@
 :host(lf-file-tree) .lf-file-tree {
   display: flex;
   flex-direction: column;
-  flex: 1;
+  flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
   min-block-size: 0;
 }
 :host(lf-file-tree) .lf-file-tree-rows {

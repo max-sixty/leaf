@@ -592,9 +592,12 @@ export const Timeline = Html.component({
         .attr("data-lf-flip", mark.flip ? "" : undefined)
         .style({ "--lf-axis-at": mark.at })
         .children(mark.label ?? null);
+    // A click on a chart mark or label enters the timeline's key scope without adding
+    // a stop before its controls in Tab order.
     return h.div
       .class("lf-timeline-view")
       .attr("data-lf-gen", "1")
+      .attr("tabindex", "-1")
       .onMount(Contribute({ keys: timelineKeys(reading, current) }))
       .children(
         h.div

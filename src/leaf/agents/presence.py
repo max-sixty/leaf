@@ -468,19 +468,13 @@ def read_work(page_dir: Path, events: list) -> "WorkState":
     `served_state.context.PageRead.work`): the log over the live revision, with the
     claim's presence, for a transport or command that reads no
     other part of the served page. The fold loads here, so a reader of presence
-    alone, such as `leaf page list`, loads none of it.
-
-    A page at another page protocol folds none of its log, since this Leaf would
-    misread events another protocol logged (`layer-registry.md`, "Page protocol"):
-    a hook, watch or adapter finds no input, debt or to-do there, and the hooks say
-    why (`hook_transport.remedies`)."""
-    from leaf.records.event_contracts import write_refusal
+    alone, such as `leaf page list`, loads none of it."""
     from leaf.records.work_state import work_state
 
     revision = latest_revision(page_dir)
     source = read_revision(page_dir, revision) if revision is not None else None
     return work_state(
-        [] if write_refusal(page_dir) else events,
+        events,
         source,
         revision,
         presence(page_dir, events),

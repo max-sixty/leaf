@@ -67,7 +67,7 @@ from xml.etree import ElementTree
 
 from leaf.base.findings import Finding
 from leaf.base.json_block import json_block, read_json_block
-from leaf.base.refusals import Refused
+from leaf.base.refusals import Refused, reading_page
 from leaf.base.service import may_receive
 from leaf.base.sessions import session_lock_path, session_record, turn_closed
 from leaf.base.state import (
@@ -1348,6 +1348,7 @@ def confirm_entered(harness, payload: dict) -> None:
     for page_dir in owned_pages(harness.session):
         try:
             with (
+                reading_page(),
                 PageTransaction(page_dir) as page,
                 flocked(session_lock_path(harness.session), deadline=page.deadline),
             ):
@@ -1364,6 +1365,10 @@ def confirm_entered(harness, payload: dict) -> None:
                 if unacknowledged(page.events, page.cursor):
                     receive_passed(page, shown)
         except FileNotFoundError:
+            continue
+        except Refused:
+            # A page this Leaf can't write or read takes no receipt, and its input
+            # stays for a Leaf that can; the hooks say why (`hook_transport`).
             continue
 
 

@@ -2222,7 +2222,7 @@ def test_hook_snapshot_serializes_receipt_and_reply(claimed, monkeypatch):
         claimed, {"kind": "comment", "author": "user", "text": "why B?"}
     )
     [batch] = [
-        plan.batch for plan in hook_transport_model.read_plans("s1") if plan.batch
+        plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
     [frozen] = delivery_model.freeze_delivery([batch])["batches"]
     projected = presence_model.read_work
@@ -2265,7 +2265,7 @@ def test_hook_snapshot_serializes_receipt_and_reply(claimed, monkeypatch):
         return projected(page_dir, events)
 
     monkeypatch.setattr(presence_model, "read_work", read_while_settlement_waits)
-    plans = hook_transport_model.read_plans("s1")
+    plans = hook_transport_model.read_plans("s1")[0]
     for writer in writers:
         writer.join(timeout=STATED_TIMEOUT)
         assert not writer.is_alive()
@@ -2282,11 +2282,11 @@ def test_prompt_pickup_does_not_restamp_a_response_settled_after_planning(claime
         claimed, {"kind": "comment", "author": "user", "text": "Already handled"}
     )
     [batch] = [
-        plan.batch for plan in hook_transport_model.read_plans("s1") if plan.batch
+        plan.batch for plan in hook_transport_model.read_plans("s1")[0] if plan.batch
     ]
     [frozen] = delivery_model.freeze_delivery([batch])["batches"]
     delivery_model.receive_one(frozen, "s1")
-    plans = hook_transport_model.read_plans("s1")
+    plans = hook_transport_model.read_plans("s1")[0]
     assert plans[0].acknowledged
     thread_model.post_reply(
         claimed, {"parent": asked["id"], "responds": asked["id"]}, "Handled"
@@ -2417,14 +2417,12 @@ def test_a_watch_delivers_nothing_from_a_page_its_leaf_cannot_write(claimed):
     assert [tick.batch for tick in ticks if tick.page_dir == claimed] == [[]]
 
 
-def test_a_prompt_names_a_page_its_leaf_cannot_write_and_reads_none_of_its_log(
-    claimed, capsys
-):
-    """On a page a newer Leaf vendored, which this Leaf may neither write nor take
-    back, a prompt reads none of the log, whose events this Leaf would misread: it
-    names why, records nothing and reminds the turn of no debt there, rather than
-    failing the hook. The newer Leaf that frees the page reads its debts."""
-    append_carried_log_record(
+def test_a_prompt_reminds_of_debt_on_a_page_its_leaf_cannot_write(claimed, capsys):
+    """A prompt records the entry of acknowledged, unanswered updates into its turn
+    as a pickup. On a page a newer Leaf vendored, which this Leaf may neither write
+    nor take back, it records nothing and still reminds the turn of what it owes,
+    naming why, rather than failing the hook and handing the turn nothing."""
+    asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "still working?"}
     )
     receive_through(claimed, last_deliverable_seq(claimed))
@@ -2439,7 +2437,9 @@ def test_a_prompt_names_a_page_its_leaf_cannot_write_and_reads_none_of_its_log(
         "additionalContext"
     ]
     assert "page protocol" in context
-    assert "<leaf-delivery" not in context
+    [reminder] = re.findall(r'<leaf-delivery id="(\w+)"', context)
+    [batch] = delivery_model.read_delivery(reminder)["batches"]
+    assert [event["id"] for event in batch["events"]] == [asked["id"]]
     assert events_model.read_events(claimed) == logged
 
 
@@ -2470,8 +2470,8 @@ def test_a_prompt_re_vendors_a_page_an_older_leaf_vendored_and_hands_over_its_in
 def logged_under_an_older_protocol(page_dir: Path) -> None:
     """Leave `page_dir` as a protocol bump that changed how a kind is logged leaves
     an older page: at the older protocol, its log holding a reply whose to-do is a
-    bare title, where this Leaf logs an object, behind an update the agent owes an
-    answer. Read as this Leaf's, that reply raises in every reading of the page."""
+    bare title, where this Leaf logs an object. Renewal keeps the log, and every
+    fold of it then fails on that reply."""
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Please answer"}
     )
@@ -2487,21 +2487,46 @@ def logged_under_an_older_protocol(page_dir: Path) -> None:
             "attention": False,
         },
     )
-    append_carried_log_record(
-        page_dir, {"kind": "comment", "author": "user", "text": "Any news?"}
-    )
     vendored_at_another_protocol(page_dir)
 
 
-def test_a_hook_leaves_a_page_whose_log_this_leaf_would_misread_at_its_protocol(
-    claimed, capsys
+def holding_a_readable_sibling(tmp_path: Path) -> tuple[Path, dict]:
+    """A second page the session holds, with a comment waiting for the agent."""
+    sibling = tmp_path / "sibling"
+    vendoring_model.cmd_init(sibling)
+    assert transaction_model.claim_page(sibling)
+    waiting = append_carried_log_record(
+        sibling, {"kind": "comment", "author": "user", "text": "And this one?"}
+    )
+    return sibling, waiting
+
+
+def status_logged_without_its_state(page_dir: Path) -> None:
+    """Leave `page_dir`'s log holding a `status` event with no `state`, which the
+    page's presence reads before any fold of its work does."""
+    events_model.append_event(
+        page_dir, {"kind": "status", "author": "agent", "attention": False}
+    )
+
+
+@pytest.mark.parametrize(
+    ("broken", "error"),
+    [
+        (logged_under_an_older_protocol, "TypeError"),
+        (status_logged_without_its_state, "KeyError"),
+    ],
+)
+def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
+    claimed, tmp_path, capsys, broken, error
 ):
-    """Renewed, a page whose log holds an event of an older shape would be read as
-    this Leaf's, and its reading raised, failing the hook and so pausing every Leaf
-    launch in the session. So the prompt leaves the page at its protocol, with the
-    server that serves it, and tells the turn which event holds the renewal back;
-    and no hook reads the log of a page at another protocol."""
-    logged_under_an_older_protocol(claimed)
+    """A page whose log this Leaf can't read, as one an update renewed over a log of
+    an older shape, failed every hook that read it, and so paused every Leaf launch
+    in the session until a reload, which met the same page again. Now the hooks skip
+    it, whichever of the page's readings fails: the prompt hands over the session's
+    other pages' input and tells the agent which page it can't read and why, so the
+    agent can sort it out, and the tool boundary and Stop hooks run as well."""
+    broken(claimed)
+    sibling, waiting = holding_a_readable_sibling(tmp_path)
 
     hooks_model.cmd_hook(
         "claude-code", {"hook_event_name": "UserPromptSubmit", "session_id": "s1"}
@@ -2509,10 +2534,8 @@ def test_a_hook_leaves_a_page_whose_log_this_leaf_would_misread_at_its_protocol(
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
-    assert "older page protocol" in context
-    assert "`reply` /todo" in context
-    refusal = event_contracts_model.write_refusal(claimed)
-    assert refusal is not None and refusal.code == "foreign-layer"
+    assert f"{claimed}: Leaf can't read the page: {error}" in context
+    assert handed(sibling, waiting["id"])
     for event in ("PostToolBatch", "Stop"):
         hooks_model.cmd_hook(
             "claude-code", {"hook_event_name": event, "session_id": "s1"}
@@ -2520,25 +2543,26 @@ def test_a_hook_leaves_a_page_whose_log_this_leaf_would_misread_at_its_protocol(
     capsys.readouterr()
 
 
-def test_a_watch_and_the_pages_follower_read_no_log_at_another_protocol(
-    claimed, monkeypatch, capsys
+def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
+    claimed, tmp_path, monkeypatch, capsys
 ):
-    """The watch between turns and the pages follower each read the session's pages
-    too, so neither may fail on a page whose log this Leaf would misread; the watch
-    hands over nothing from it."""
+    """The watch between turns and the pages follower read every page the session
+    holds too, so a page this Leaf can't read leaves them running for the rest: the
+    watch delivers the other page's input."""
     logged_under_an_older_protocol(claimed)
+    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    sibling, waiting = holding_a_readable_sibling(tmp_path)
 
-    def delivered(reading):
-        pytest.fail(f"{reading.page_dir} delivered input its Leaf cannot read")
-
+    delivered = []
     watch = session_model.Watch(harness_model.session_harness())
     try:
         assert watch.acquire()
         ticks = list(watch.tick())
-        session_model.read_watch_pass(watch, None, delivered)
+        session_model.read_watch_pass(watch, None, delivered.append)
     finally:
         watch.release()
-    assert [tick.batch for tick in ticks if tick.page_dir == claimed] == [[]]
+    assert [tick.page_dir for tick in ticks] == [sibling]
+    assert [event["id"] for event in ticks[0].batch] == [waiting["id"]]
 
     def release(_marks, _timeout):
         sessions_model.end_session("s1")
@@ -2642,7 +2666,7 @@ def test_a_hook_renews_no_page_another_session_took_after_it_listed_its_pages(
     transaction_model.claim_page(claimed)
     monkeypatch.setattr(hook_transport_model, "owned_pages", lambda _: [claimed])
 
-    assert hook_transport_model.read_plans("s1") == []
+    assert hook_transport_model.read_plans("s1") == ([], [])
     assert (claimed / schema_model.LAYER_FILE).read_bytes() == recorded
 
 

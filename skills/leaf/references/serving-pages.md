@@ -64,12 +64,12 @@ open tabs.
 
 After a page protocol change, Leaf upgrades the page for the holding session at its next
 turn or write command (read-only commands such as `leaf page state` leave it at the old
-protocol), keeping its log and source. A page held by another live session,
-initialized by a newer Leaf, or holding a log the new Leaf would misread is refused
-with its recovery. Run `leaf page check` (with `--render` for page widgets) to catch
-schema or API changes after an update. `page init` restarts a running server at the
-same URL when packages or protocol change (a stopped server or dead holder stays
-stopped).
+protocol), keeping its log and source. A page held by another live session, or
+initialized by a newer Leaf, is refused with its recovery command. Run `leaf page check`
+(with `--render` for page widgets) to catch schema or API changes after an update.
+`page init` restarts a running server at the same URL when packages or protocol change
+(a stopped server or dead holder stays stopped). If `page init` cannot read an older
+log, write the current page into a new directory and hand over its URL.
 
 ## Page lifetime
 

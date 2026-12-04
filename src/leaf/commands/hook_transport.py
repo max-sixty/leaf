@@ -155,6 +155,7 @@ from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
 from leaf.base.json_block import json_block
+from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
 from leaf.base.sessions import (
@@ -275,7 +276,11 @@ def new_input(session_id: str) -> bool:
     return False
 
 
-def read_plans(session_id: str) -> list[PagePlan]:
+def read_plans(session_id: str) -> tuple[list[PagePlan], list[str]]:
+    """Each page the session holds, read once (`PagePlan`), and a line for each it
+    holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
+    hook names to the agent in its place: the page's protocol refusal where it has
+    one, which names the repair, and otherwise the error the reading met."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
@@ -286,10 +291,11 @@ def read_plans(session_id: str) -> list[PagePlan]:
     from leaf.records.event_contracts import write_refusal
 
     plans = []
+    unreadable = []
     for page_dir in owned_pages(session_id):
         unready = renew_held(page_dir, session_id)
         try:
-            with PageTransaction(page_dir) as page:
+            with reading_page(), PageTransaction(page_dir) as page:
                 claim = page.active_claim
                 harness = claim_harness(claim)
                 if claim is None or claim["id"] != session_id or harness is None:
@@ -362,7 +368,23 @@ def read_plans(session_id: str) -> list[PagePlan]:
                 )
         except FileNotFoundError:
             continue
-    return plans
+        except PageUnreadable as refused:
+            cause = write_refusal(page_dir)
+            unreadable.append(
+                str(unready or cause) if cause else unreadable_line(page_dir, refused)
+            )
+    return plans, unreadable
+
+
+def unreadable_line(page_dir: Path, refused: PageUnreadable) -> str:
+    """What the agent is told of a page at this Leaf's protocol that it can't read,
+    and how to go on."""
+    return (
+        f"{page_dir}: {refused}. `leaf page events {page_dir}` still prints its log. "
+        "If an earlier Leaf wrote the events this one can't read, write the page into "
+        "a new directory, hand over that page's URL, and move this directory aside so "
+        "the session stops holding it."
+    )
 
 
 def stop_continues(
@@ -490,6 +512,7 @@ def pick_up_acknowledged(
         expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
         try:
             with (
+                reading_page(),
                 PageTransaction(plan.page) as page,
                 flocked(session_lock_path(session_id)),
             ):
@@ -531,7 +554,7 @@ def pick_up_acknowledged(
                         turn=claim["turn"],
                         reminder=True,
                     )
-        except FileNotFoundError:
+        except (FileNotFoundError, PageUnreadable):
             continue
 
 
@@ -673,7 +696,7 @@ def carry_turn(
 
         offered, expected = offer_hook_delivery(sid, expected, received=False)
         renewals = (
-            status_reminders(read_plans(sid))
+            status_reminders(read_plans(sid)[0])
             if take_status_check(sid, deadline=deadline)
             else []
         )
@@ -700,7 +723,7 @@ def carry_turn(
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    plans = read_plans(sid)
+    plans, unreadable = read_plans(sid)
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):
@@ -773,6 +796,7 @@ def carry_turn(
     reminding = [] if event == "PostToolBatch" else plans
     reasons = [
         *((str(found), None) for found in unserved),
+        *((line, None) for line in unreadable if event != "PostToolBatch"),
         *remedies(reminding, batches),
     ]
     # The message avoids "unattended": a page can be watched and still be owed

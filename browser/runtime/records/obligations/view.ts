@@ -49,6 +49,7 @@ import { decisionFor, registry, tagsDeclaring } from "../../state/registry.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { obligationEntry } from "./model.js";
 import { focused } from "../../dom/focus.js";
+import { drawn } from "../../dom/focus-targets.js";
 import {
   commandDeclarationsWithin,
   commandsWithin,
@@ -67,7 +68,7 @@ import {
   applicationPresenter,
   documentChangesAtom,
 } from "../../state/semantic-state.js";
-import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
+import { renderedUnder, under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
 import { threadLanding } from "../thread/placement.js";
@@ -396,6 +397,26 @@ export function createObligationView({
     return target;
   }
 
+  // The opening focus target for an unaddressed arrival landing inside `container`
+  // (such as `<lf-deck autofocus>` or `<lf-options autofocus>`): the first drawn
+  // obligation at or inside `container`, preferring an unanswered one, or null when
+  // `container` holds no drawn obligation.
+  function arrivalFocusIn(container: Element) {
+    const { unanswered, all } = readObligations(readAtom);
+    const inContainer = (record: Obligation) => {
+      const node = obligationNode(record);
+      const source = obligationSource(record);
+      return Boolean(
+        node &&
+        drawn(node) &&
+        (renderedUnder(node, container) ||
+          (source && renderedUnder(source, container))),
+      );
+    };
+    const next = unanswered.find(inContainer) ?? all.find(inContainer) ?? null;
+    return next ? arrivalFocus(next, !unansweredIds().has(next.id)) : null;
+  }
+
   // The user's current location on an obligation, said in terms a replaced document can still answer.
   // Focus on an unnamed control does not cross a document replacement (records/carry.js), but an
   // obligation is not unnamed. Its id is a declared identity that the inventory, the On
@@ -668,6 +689,7 @@ export function createObligationView({
     captureCurrentLocation,
     restoreCurrentLocation,
     markHere,
+    arrivalFocusIn,
     arriveAtRecord,
     choicesOf,
   };

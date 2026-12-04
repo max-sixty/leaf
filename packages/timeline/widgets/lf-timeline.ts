@@ -371,6 +371,7 @@ const timelineKeys = (
         keys: ["ArrowLeft"],
         repeat: true,
         control: PreviousButton,
+        bindingBadge: null,
       },
       {
         id: "timeline.next",
@@ -378,6 +379,7 @@ const timelineKeys = (
         keys: ["ArrowRight"],
         repeat: true,
         control: NextButton,
+        bindingBadge: null,
       },
       {
         id: "timeline.first",

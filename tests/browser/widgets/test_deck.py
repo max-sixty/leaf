@@ -1010,3 +1010,73 @@ def test_rapid_repeated_steps_land_without_trailing_motion(browser, serve):
     open_card(page, "four-ask")
     page.wait_for_function(LANDED)
     assert page.evaluate("() => window.__lfDeckAnimStarts") > after_first
+
+
+def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
+    browser, serve
+):
+    """An `<lf-deck autofocus>` receives arrival focus on its opening card's obligation
+    without scrolling, lights up both deck and option binding badges immediately, and
+    yields to fragments, Escape, and unfocused host frames."""
+    from urllib.parse import urlsplit
+
+    from render_harness import wait_until_ready
+
+    url = serve(
+        leaf_page(
+            "Autofocus deck",
+            '<header><h1 id="top">Release triage</h1></header>'
+            '<lf-deck id="deck" autofocus>'
+            + card("store", "Keep Redis?")
+            + card("notes", "Post the notes?")
+            + '</lf-deck><p id="after">After the deck.</p>',
+            layout="workspace",
+        )
+    )
+    page = open_page(browser, url)
+    expect(page.locator("#store-ask")).to_be_focused()
+    assert page.evaluate("() => scrollY") == 0
+    # Both card option badges and deck forward badge are live on arrival.
+    expect(page.locator("#store-yes .lf-key-badge")).to_have_text("1")
+    expect(
+        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    ).to_have_text(["→"])
+
+    # Shortcuts work on the first keystroke without clicking first.
+    page.keyboard.press("ArrowRight")
+    open_card(page, "notes-ask")
+    expect(page.locator("#notes-ask")).to_be_focused()
+
+    # Escape lets go to body and clears the live binding badges.
+    page.keyboard.press("Escape")
+    expect(page.locator("body")).to_be_focused()
+    expect(
+        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    ).to_have_count(0)
+    page.close()
+
+    # An addressed fragment arrival yields autofocus to the fragment.
+    fragment_page = open_page(browser, f"{url}#after")
+    expect(fragment_page.locator("#store-ask")).not_to_be_focused()
+    fragment_page.close()
+
+    # Inside an unfocused iframe, autofocus does not steal focus from the parent document.
+    origin = f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
+    host_page = browser.new_page(viewport={"width": 1200, "height": 800})
+    host_page.route(
+        f"{origin}/__two_pane__",
+        lambda route: route.fulfill(
+            content_type="text/html",
+            body=(
+                "<!doctype html><html><body>"
+                '<input id="chat" autofocus>'
+                f'<iframe id="pane" src="{url}" style="width:900px;height:700px"></iframe>'
+                "</body></html>"
+            ),
+        ),
+    )
+    host_page.goto(f"{origin}/__two_pane__")
+    leaf = host_page.locator("#pane").element_handle().content_frame()
+    wait_until_ready(leaf)
+    expect(host_page.locator("#chat")).to_be_focused()
+    host_page.close()

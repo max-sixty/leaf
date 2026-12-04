@@ -57,6 +57,7 @@ import {
 
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { releaseFocus } from "../dom/focus-layers.js";
 import { inputCount, onUserInput } from "../dom/focus-targets.js";
 import {
   SCROLL_SLACK,
@@ -1012,7 +1013,11 @@ export function createVersionContinuity({
     url,
     intent,
     threadId,
+    landAutofocus,
+    wasDraftOpened,
   }
+
+
 
 
 
@@ -1106,11 +1111,26 @@ export function createVersionContinuity({
       land();
     }
 
+    const landDefaultFocus = () => {
+      if (
+        !intent() ||
+        !arrival.landsAutofocus(
+          Boolean(aimedAt),
+          runtime.currentRevision,
+          wasDraftOpened?.() ?? false,
+        )
+      )
+        return;
+      landAutofocus?.();
+    };
+
     if (offline || !restoration) {
       return {
         arrival,
         landFragment,
-        landArrival: async () => {},
+        landArrival: async () => {
+          landDefaultFocus();
+        },
       };
     }
 
@@ -1189,8 +1209,10 @@ export function createVersionContinuity({
           if (
             savedView &&
             arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
-          )
+          ) {
+            if (focused(readAtom)?.matches("[autofocus]")) releaseFocus();
             restoreView(savedView, currentIntent);
+          } else landDefaultFocus();
         }
         // The comparison the handoff carried, chosen as the document arrived, unless
         // the user has chosen another since.

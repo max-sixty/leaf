@@ -21,9 +21,16 @@
      `savedView` from a different revision places the page only when no handoff arrived
      and no fragment aimed it (`restoresSavedView(aimedAt, currentRevision)`); an
      "Updated to ..." notice is shown only when `savedView` came from an earlier
-     revision (`showsUpdatedNotice(currentRevision)`).
+     revision (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
+     arrival—and no saved composer reopened—an element marked with HTML `autofocus`
+     receives default arrival focus (`landsAutofocus`).
    - Any online arrival where neither an entry record nor a `?thread=` URL claims the
      arrival allows a saved selection composer to reopen (`opensSavedComposer`). */
+
+
+
+
+
 
 
 
@@ -148,6 +155,17 @@ export function resolveDocumentArrival(input                      )             
     !aimedAt &&
     input.hasSavedView &&
     input.savedViewRevision !== currentRevision;
+  const landsAutofocus = (
+    aimedAt         ,
+    currentRevision               ,
+    draftOpened = false,
+  ) =>
+    fresh &&
+    handoffScope === "none" &&
+    thread.kind === "none" &&
+    !aimedAt &&
+    !draftOpened &&
+    !restoresSavedView(aimedAt, currentRevision);
 
   return {
     handoffScope,
@@ -157,5 +175,6 @@ export function resolveDocumentArrival(input                      )             
     aimsFragment,
     showsUpdatedNotice,
     restoresSavedView,
+    landsAutofocus,
   };
 }

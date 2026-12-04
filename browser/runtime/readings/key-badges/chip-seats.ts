@@ -17,6 +17,7 @@
    between the stands that carry it and out of the document while its target is far
    (`paintSet`). */
 import { paintSet } from "../target-paint-geometry.js";
+import { watchOwner } from "../../dom/arrivals.js";
 import { CHROME_LEVEL, stackLevel } from "../../dom/geometry.js";
 import { keeps } from "../../lib/keeps.js";
 import type { Box } from "../../base/box.js";
@@ -38,6 +39,36 @@ export function chipSeats<Props>(
 ) {
   const set = paintSet(root);
   const seats = new Map<unknown, HTMLSpanElement>(); // key → seat
+  const watched = new Map<HTMLSpanElement, { target: Element; stop: () => void }>();
+
+  function unwatch(seat: HTMLSpanElement) {
+    const entry = watched.get(seat);
+    if (!entry) return;
+    watched.delete(seat);
+    entry.stop();
+  }
+  function watchTarget(seat: HTMLSpanElement, target: Element | null) {
+    const current = watched.get(seat);
+    if (current?.target === target) return;
+    unwatch(seat);
+    if (!target) return;
+    // If an anchored target leaves the document before the next paint frame (for
+    // example during a revision patch), drop its seat immediately so CSS anchor
+    // fallback never parks the stale chip off-screen for a frame.
+    const stop = watchOwner(target, {
+      disconnect() {
+        if (watched.get(seat)?.target !== target) return;
+        unwatch(seat);
+        for (const [key, held] of seats)
+          if (held === seat) {
+            seats.delete(key);
+            break;
+          }
+        seat.remove();
+      },
+    });
+    watched.set(seat, { target, stop });
+  }
 
   // The seat for `key`, made where there is none, in the document so the chip it is
   // given can be read before it is seated.
@@ -128,21 +159,31 @@ export function chipSeats<Props>(
           },
         })),
       );
-      const kept = new Map(seated.map(({ seat, hidden = false }) => [seat, hidden]));
+      const kept = new Map(
+        seated.map(({ seat, target, held = false, hidden = false }) => [
+          seat,
+          { target: held ? null : target, hidden },
+        ]),
+      );
       for (const [key, seat] of seats) {
-        const hidden = kept.get(seat);
-        if (hidden === undefined) {
+        const state = kept.get(seat);
+        if (state === undefined) {
+          unwatch(seat);
           seats.delete(key);
           seat.remove();
         } else {
+          watchTarget(seat, state.target);
           show(seat, key, showing);
-          keeps(seat, "data-lf-withheld", hidden ? "" : null);
+          keeps(seat, "data-lf-withheld", state.hidden ? "" : null);
         }
       }
     },
     clear() {
       set.clear();
-      for (const seat of seats.values()) seat.remove();
+      for (const seat of seats.values()) {
+        unwatch(seat);
+        seat.remove();
+      }
       seats.clear();
     },
   };

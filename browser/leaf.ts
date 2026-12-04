@@ -23,7 +23,10 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
-import { readNavigationKind } from "./runtime/records/document-arrival.js";
+import {
+  isRestoredNavigation,
+  readNavigationKind,
+} from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
@@ -92,6 +95,10 @@ import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import { openDocumentLayout } from "./runtime/readings/content-layout.js";
 import { declareReading, releaseFocus } from "./runtime/dom/focus-layers.js";
+import { focusDestination, focused } from "./runtime/dom/focus.js";
+import { drawn } from "./runtime/dom/focus-targets.js";
+import { readAtom } from "./runtime/base/state-atom.js";
+import { inChrome } from "./runtime/base/ui-marks.js";
 import { liveEl, notice } from "./runtime/transport/notifications.js";
 import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
@@ -300,13 +307,24 @@ async function boot() {
     once: true,
   });
 
+  // The document's arrival kind and initial URL, read before widgets add display
+  // fragments or startup normalizes initial focus.
+  const navigationKind = readNavigationKind();
+  const arrivalUrl = new URL(location.href);
+
   if (!offlineInteractive) {
     restoreUserView({ setDesignMode: designMode.setActive });
     restoreAnnotations();
     restoreThreadsInPanel();
-    // A page nobody has used starts Tab at the first control. Inputs before the
-    // module graph arrived already gave this document a place to keep.
-    recoverComposer.handoff(releaseFocus);
+    // A page nobody has used starts Tab at the first control, except a fresh
+    // unaddressed page whose native `[autofocus]` already took focus before boot.
+    // Inputs before the module graph arrived already gave this document a place to keep.
+    const keepNativeAutofocus =
+      !isRestoredNavigation(navigationKind) &&
+      !arrivalUrl.hash &&
+      !arrivalUrl.searchParams.get(THREAD_PARAM) &&
+      Boolean(focused(readAtom)?.matches("[autofocus]"));
+    if (!keepNativeAutofocus) recoverComposer.handoff(releaseFocus);
   }
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
@@ -351,13 +369,21 @@ async function boot() {
   // The document's one arrival (records/document-arrival.js; records/history.js,
   // `beginArrival`), whose intent every route it starts runs under, and which the handoff
   // of a reload Leaf asked for joins (features/version.js, `installArrival`).
-  const navigationKind = readNavigationKind();
   const restoration = offlineInteractive ? null : beginArrival(navigationKind);
-  // The address the document arrives at, read with its entry and before widgets add
-  // their display fragment. Authored fragments take precedence, so a copied heading
-  // still reaches its passage.
-  const arrivalUrl = new URL(location.href);
   const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
+  let draftOpened = false;
+  const landAutofocus = () => {
+    let host: Element | null = null;
+    for (const candidate of document.querySelectorAll("[autofocus]")) {
+      if (!inChrome(candidate) && drawn(candidate)) {
+        host = candidate;
+        break;
+      }
+    }
+    if (!host) return;
+    const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
+    if (focused(readAtom) !== target) focusDestination(target, "move");
+  };
   const { arrival, landFragment, landArrival } = version.installArrival({
     offline: offlineInteractive,
     navigation: navigationKind,
@@ -365,6 +391,8 @@ async function boot() {
     url: arrivalUrl,
     intent: arrivalIntent,
     threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
+    landAutofocus,
+    wasDraftOpened: () => draftOpened,
   });
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();
   threadAddress.followOpenThread();
@@ -395,6 +423,7 @@ async function boot() {
     void arriving(() => whenArrived().then(landFragment));
     if (offlineInteractive) {
       landFragment();
+      void landArrival(async () => {});
       document.dispatchEvent(new Event(PRESENTATION));
       return;
     }
@@ -457,10 +486,11 @@ async function boot() {
     markPageUpgraded();
     // Restoring an editor requires a visible destination. Its placement certifies
     // drawn content, so it cannot be a prerequisite for revealing the page itself.
-    const draftOpened =
+    draftOpened = Boolean(
       arrival.opensSavedComposer &&
       recoverComposer() &&
-      responseSurface.openDraft(savedComposer);
+      responseSurface.openDraft(savedComposer),
+    );
     if (draftOpened) {
       await app.presentThread();
       await responseSurface.fabPositioned();

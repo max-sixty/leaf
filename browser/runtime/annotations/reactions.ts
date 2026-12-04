@@ -90,8 +90,8 @@ import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
 import { threadList } from "../records/thread/state.js";
-import { annotationSelection } from "../features/annotation-inventory.js";
-import { selectPart } from "../state/semantic-state.js";
+import { inventoryReading } from "../features/annotation-inventory.js";
+import { sameFields } from "../base/snapshot.js";
 import { raiseError } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
 import type { Anchor } from "../../types/domain.js";
@@ -234,7 +234,9 @@ export function createReactionController({
     surfaces.set(surface, { palette, trigger });
     return {
       toggle: () =>
-        setReact(!(reactArmed.peek() && reactSurface.peek() === surface), { surface }),
+        setReact(!(reactArmed.peek() && reactSurface.peek() === surface), {
+          surface,
+        }),
       close: () => {
         if (reactSurface.peek() === surface) setReact(false);
       },
@@ -661,26 +663,27 @@ export function createReactionController({
     document.addEventListener("lf-margin-entry-options-closed", () => {
       if (reactArmed.peek() && reactSurface.peek() === marginSurface) setReact(false);
     });
-    // The margin's entries are drawn from the threads and the annotation inventory, so a
-    // change to either may retire or move the offer's target, and a reaction put on or
-    // taken back, in this tab or another, changes which of the bar's chips stand pressed.
-    // This reads the margin's nodes, which the watcher cannot track, so it reads those
-    // parts itself.
-    const margin = selectPart((root) => ({
-      threads: root.effective.thread.collection.threads,
-      annotations: annotationSelection(root),
-    }));
-    margin.subscribe(() => {
-      if (
-        reactArmed.peek() &&
-        reactSurface.peek() === marginSurface &&
-        (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
-      )
-        setReact(false);
-      else if (reactArmed.peek() && reactSurface.peek() === marginSurface)
-        marginOffer?.update();
-      if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
-    });
+    // The margin's entries are drawn from the inventory's reading
+    // (features/annotation-inventory.js, `inventoryReading`), so a change to it may retire
+    // or move the offer's target, and a reaction put on or taken back, in this tab or
+    // another, changes which of the bar's chips stand pressed. This reads the margin's
+    // nodes, which no reading follows, so it follows that reading itself.
+    const margin = Atom.make(inventoryReading).pipe(Atom.withEquality(sameFields));
+    documentRuntime.registry.subscribe(
+      margin,
+      () => {
+        if (
+          reactArmed.peek() &&
+          reactSurface.peek() === marginSurface &&
+          (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
+        )
+          setReact(false);
+        else if (reactArmed.peek() && reactSurface.peek() === marginSurface)
+          marginOffer?.update();
+        if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
+      },
+      { immediate: true },
+    );
   }
   pageScope("reactions", REACT);
   // `e` opens the list on the target the user has already named: the current selection,

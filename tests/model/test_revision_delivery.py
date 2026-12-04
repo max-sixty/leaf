@@ -769,7 +769,7 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
         for element in body.find_all(True)
     }
     assert marks[("header", "banner")] == {"data-lf-space": "wide"}
-    assert marks[("main", None)] == {}
+    assert marks[("main", None)] == {"data-lf-panes": "some"}
     assert marks[("lf-zone", "queue")] == {"data-lf-reading-role": "pane"}
     assert marks[("lf-label", None)] == {"data-lf-inline": ""}
     assert marks[("lf-board", "board")] == {"data-lf-space": "available"}
@@ -793,6 +793,7 @@ def test_a_delivered_document_carries_its_declared_marks_in_the_source():
     } == {"queue": ("region", "Queue"), "kit": ("group", "Field kit")}
     for mark in (
         ' data-lf-space="wide"',
+        ' data-lf-panes="some"',
         ' data-lf-space="wide"',
         ' data-lf-reading-role="pane" role="region" aria-label="Queue"',
         ' data-lf-reading-role="group" role="group"',
@@ -938,6 +939,28 @@ def test_an_authored_override_holds_only_where_it_means_something():
         assert not {"data-lf-space", "data-lf-bound"} & set(page.attrs), page.attrs
 
 
+def test_a_native_flow_is_painted_as_a_flow_widget_is():
+    """A section, article or disclosure is a flow, as a widget declaring `flow` is,
+    unless a Layout class or a width of its own makes it a block; a plain wrapper and
+    what a template holds are none."""
+    source = (
+        '<main class="layout-column">'
+        '<section id="section"></section><article id="article"></article>'
+        '<details id="details"></details><lf-tab id="tab"></lf-tab>'
+        '<section id="laid" class="note\n  layout-tiles"></section>'
+        '<section id="wide" data-width="wide"></section><div id="div"></div>'
+        '<template><section id="held"></section></template>'
+        "</main>"
+    )
+    delivered = mark_declared(source, {"lf-tab": {"flow": True}})
+    flows = {
+        element.attrs["id"]
+        for element in SourceDocument(delivered).tree.find_all(id=True)
+        if "data-lf-flow" in element.attrs
+    }
+    assert flows == {"section", "article", "details", "tab"}
+
+
 def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
     """A flow's box grows round each block breaking out of it, its own or one in a flow
     standing in it, so its rings enclose the block. A block a plain wrapper or a boxed
@@ -985,6 +1008,35 @@ def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
         "deep-inner": "wide",
         "deep-wrapped": None,
         "plain": None,
+    }
+
+
+def test_a_box_is_painted_with_which_of_its_children_are_panes():
+    """A workspace frames a box that holds only panes as a grid of them and gives every
+    box holding one a height to share, so delivery says which of a box's children are
+    panes: a script beside them doesn't count, and a pane deeper down is its own box's."""
+    source = (
+        '<main class="layout-workspace"><div id="grid">'
+        '<lf-pane id="a" label="A"><p>A</p></lf-pane>'
+        '<lf-pane id="b" label="B"><p>B</p></lf-pane><script></script></div>'
+        '<div id="mixed"><lf-pane id="c" label="C"><p>C</p></lf-pane>'
+        '<div id="row"><lf-pane id="d" label="D"><p>D</p></lf-pane></div></div>'
+        '<div id="none"><p>E</p></div></main>'
+    )
+    delivered = mark_declared(source, {"lf-pane": {"reading-role": "pane"}})
+    panes = {
+        element.attrs["id"]: element.attrs.get("data-lf-panes")
+        for element in SourceDocument(delivered).tree.find_all(id=True)
+    }
+    assert panes == {
+        "grid": "only",
+        "a": None,
+        "b": None,
+        "mixed": "some",
+        "c": None,
+        "row": "only",
+        "d": None,
+        "none": None,
     }
 
 

@@ -115,8 +115,7 @@ function containedSpace() {
         breaksOut(holder)
       )
         return [];
-      if (getComputedStyle(holder).getPropertyValue("--lf-flow").trim() !== "1")
-        holders.push(at(holder));
+      if (!holder.hasAttribute("data-lf-flow")) holders.push(at(holder));
     }
     return [];
   });
@@ -177,26 +176,18 @@ export function arrangedBoxes(open, { shown = false } = {}) {
 
 // How a workspace holds the page's own panes: for each of its grids of them shown, a box
 // that holds only panes the page wrote, such as the body or a page tab's one block, other
-// than a pane's body (layouts.css, "A page's grid of panes"), whether the grid is told the
-// height it fills (`--lf-full-height`) and the most of those panes that stand side by
-// side, meaning how many share some stretch of the page's height. One is a column of
-// panes; a grid with two stacked on the left of a tall third is two.
+// than a pane's body, as delivery paints it (`data-lf-panes`; layouts.css, "A page's grid
+// of panes"), whether the grid is told the height it fills (`--lf-full-height`) and the
+// most of those panes that stand side by side, meaning how many share some stretch of
+// the page's height. One is a column of panes; a grid with two stacked on the left of a
+// tall third is two.
 export function heldPanes() {
   const main = layoutBox();
   if (!main?.matches(".layout-workspace")) return [];
-  const grids = new Set(
-    [...main.querySelectorAll(AUTHORED_PANE)]
-      .map((pane) => /** @type {Element} */ (pane.parentElement))
-      .filter(
-        (grid) =>
-          !grid.parentElement?.matches(PANE) &&
-          [...grid.children].every((el) =>
-            el.matches(`${AUTHORED_PANE}, script, style, template`),
-          ) &&
-          !skipped(grid),
-      ),
-  );
-  return [...grids].flatMap((grid) => {
+  const grids = [
+    ...main.querySelectorAll(`[data-lf-panes="only"]:not(${PANE} > *)`),
+  ].filter((grid) => !skipped(grid));
+  return grids.flatMap((grid) => {
     const rects = [...grid.children]
       .filter((el) => el.matches(AUTHORED_PANE))
       .map((pane) => pane.getBoundingClientRect())

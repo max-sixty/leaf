@@ -5,7 +5,6 @@
    optional dynamically imported annotation overlay once, mounts the application before
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
    and the public widget facade reach the mounted application through host/mounted.js. */
-import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import {
   createStateAtom,
@@ -20,8 +19,8 @@ import {
   whenApplicationRegionsPresented,
   whenWidgetsPresented,
   presentDocument,
-  applicationPresenter,
-  readPart,
+  pageClaimedAtom,
+  regionPresenter,
 } from "./state/semantic-state.js";
 import { announce } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
@@ -76,7 +75,7 @@ import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
-  annotationSelection,
+  inventoryReading,
   createAnnotationInventory,
 } from "./features/annotation-inventory.js";
 import { createInlineContributions } from "./features/inline-contributions.js";
@@ -124,6 +123,7 @@ import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
+import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
@@ -488,7 +488,11 @@ function createApplication({
     const started = threadActions.create(command);
     if (started)
       void refreshThread().then(() =>
-        threadActions.open(started.key, { part: "thread", travel: false, intent }),
+        threadActions.open(started.key, {
+          part: "thread",
+          travel: false,
+          intent,
+        }),
       );
     return started;
   };
@@ -558,83 +562,58 @@ function createApplication({
   });
   const inlineContributions = createInlineContributions(annotations);
   createMarginBars(annotations);
+  // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
+  // `regionPresenter`): what the inventory collects from
+  // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
+  // decides about each thread reaches it; the context a card's thread draws by
+  // (records/thread/inline.js, `surfaceContext`); the page's claim, which a thread's
+  // heading reads while its title is on its way (records/thread/messages.js,
+  // `threadHeadingWords`); and the settlements, which take words, and the room round
+  // them, off the page. A draw reads each as it stands, as the reading does. The marks
+  // the projection's chrome paints it reads from their nodes, once that region has
+  // committed (`DOCUMENT_STAGES`).
+  const annotationReading = (get: AtomRead) => ({
+    ...inventoryReading(get),
+    ...surfaceContext(get),
+    pageClaimed: get(pageClaimedAtom),
+    settled: settlementsWith(get),
+  });
+  type AnnotationReading = ReturnType<typeof annotationReading>;
   // Print hides contributed controls and cannot supply their visibility reading.
   // Refuse the annotation pass whole until the document returns to screen media.
   const onPaper = matchMedia("print");
-  function refreshAnnotationInventory() {
+  function refreshAnnotationInventory(reading: AnnotationReading) {
     if (onPaper.matches) return annotations.read();
     presentingContributions();
     inlineContributions.present();
-    const entries = annotations.collect();
+    const entries = annotations.collect(reading);
     pageMapDialog.renderPageMapDialog(entries);
     return entries;
   }
   // The margin's annotations, which the margin's own geometry also redraws directly,
-  // at once, since what it puts the user on next must stand when the call returns.
-  // `refresh()` redraws them once they have been drawn. A contribution's change draws
-  // through the presenter instead (below).
+  // at once, from the reading as it stands, since what it puts the user on next must
+  // stand when the call returns. `refresh()` redraws them once they have been drawn. A
+  // contribution's change draws through the presenter instead (below).
   let annotationsDrawn = false;
-  const paintAnnotations = () => {
+  const paintAnnotations = (reading: AnnotationReading) => {
     annotationsDrawn = true;
-    if (!onPaper.matches) {
-      const entries = refreshAnnotationInventory();
-      overlay?.paint(entries);
-    }
+    if (!onPaper.matches) overlay?.paint(refreshAnnotationInventory(reading));
   };
-  // A direct draw can show what the presenter's last paint did not read, such as the
-  // age of a message in a card a gesture just opened, so it follows its own reads until
-  // the presenter's next paint reads them all again, or until its caller stops it, and
-  // a change to one, such as the clock, repaints through the presenter.
-  const following: Set<() => void> = new Set();
-  const forget = () => {
-    for (const stop of following) stop();
-  };
-  const follow = <T>(draw: () => T): { drawn: T; stop: () => void } => {
-    let first = true;
-    let drawn: T | undefined;
-    const stopEffect = effect(() => {
-      if (first) {
-        first = false;
-        drawn = draw();
-      } else untracked(() => void marginPresentation?.present());
-    });
-    // The draw may itself have drawn something directly, which follows its own reads
-    // beside this one; a follow stopped leaves the set, so nothing it drew stays held.
-    const stop = () => {
-      following.delete(stop);
-      stopEffect();
-    };
-    following.add(stop);
-    return { drawn: drawn as T, stop };
-  };
-  const renderAnnotations = () => {
-    forget();
-    follow(paintAnnotations);
-  };
+  const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
   renderAnnotations.refresh = () => {
     if (annotationsDrawn) renderAnnotations();
   };
-  // The inventory lists the marks the projection's chrome paints, reading their nodes,
-  // which signals cannot track, so it reads the parts that move them itself, and
-  // reads them once that region has committed. What the thread pass decides about
-  // each thread, where it is placed and whether a widget seats it, and the
-  // ages the margin shows are followed with the rest of what this paint reads, so a
-  // commit that moves one and the clock repaint them by the same proof.
-  const annotationInputs = readPart(annotationSelection);
-  let marginPresentation: ReturnType<typeof applicationPresenter> | null = null;
+  let marginPresentation: ReturnType<typeof regionPresenter> | null = null;
   const mountAnnotations = () => {
-    const presentation = applicationPresenter({
+    const presentation = regionPresenter({
       region: "annotations",
-      reading: () => annotationInputs(),
-      paint: () => {
-        forget();
-        paintAnnotations();
-      },
+      reading: annotationReading,
+      paint: paintAnnotations,
     });
     marginPresentation = presentation;
     void presentation.present();
-    // A paint on paper read no ages, so the return to screen paints through the
-    // presenter, which follows them again.
+    // A pass on paper draws nothing, so the return to screen draws through the
+    // presenter.
     onPaper.addEventListener("change", () => {
       if (!onPaper.matches) void presentation.present();
     });
@@ -651,7 +630,7 @@ function createApplication({
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
-    refreshInventory: refreshAnnotationInventory,
+    refreshInventory: () => refreshAnnotationInventory(annotationReading(readAtom)),
     renderAnnotations,
     openPageThread,
     returnToPage: () => threadDestinations.returnToPage(),
@@ -661,19 +640,17 @@ function createApplication({
     leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
     openPageMap: (...args) => pageMapDialog.openPageMap(...args),
     pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
-    // A card a gesture opens draws its thread outside the presenter's paint, and
-    // follows what it read until the card draws again or closes (thread-preview.js,
-    // `stopDraw`). The news it holds shows as the margin's presenter draws it again.
+    // A card draws its thread in the margin's paint, or as a gesture opens it, in the
+    // context the margin's reading follows (`annotationReading`), so a change to it
+    // draws the card again. The news it holds shows as the margin draws it again.
     renderMarginThread: (host, thread, outlets) =>
-      follow(() =>
-        renderMarginThread(
-          host,
-          thread,
-          surfaceContext(mirrored),
-          inlineView,
-          outlets,
-          () => marginPresentation?.present() ?? Promise.resolve(),
-        ),
+      renderMarginThread(
+        host,
+        thread,
+        surfaceContext(readAtom),
+        inlineView,
+        outlets,
+        () => marginPresentation?.present() ?? Promise.resolve(),
       ),
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
@@ -905,7 +882,11 @@ function createApplication({
         return !offlineInteractive && Boolean(regionId);
       },
     });
-    regions.set(region, { phase: scoped.phase, threads: scoped.threads, reading });
+    regions.set(region, {
+      phase: scoped.phase,
+      threads: scoped.threads,
+      reading,
+    });
     return reading;
   }
   const composeThread = (owner: Element, datum?: string) =>

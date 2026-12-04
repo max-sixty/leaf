@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
@@ -414,7 +415,7 @@ test("another page's change reads the list of pages, never this page's state", a
     globalThis.fetch.mock.calls.filter(
       (call) => new URL(call.arguments[0]).pathname === route,
     ).length;
-  const titles = () => leavesRows(runtime.state).map((row) => row.title);
+  const titles = () => leavesRows(readAtom).map((row) => row.title);
   createStateFeed({
     stateApplying: () => false,
     stateInHand: () => runtime.state,
@@ -500,7 +501,7 @@ test("a read of the list still out ends when the news names another or hears not
     return Response.json(state("initial"));
   });
   const titles = () =>
-    leavesRows(runtime.state)
+    leavesRows(readAtom)
       .map((row) => row.title)
       .slice(1);
   const look = async () => {

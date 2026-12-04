@@ -3,14 +3,14 @@
    that seats them. Every projection uses this directory for control, focus and
    containment, so a producer updates one registration whichever surface shows it. */
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
-import { untracked } from "/vendor/signals-core.js";
 import { iconElement, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
 import { move } from "../dom/dom-move.js";
 import { setChildren } from "../dom/dom-children.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { agentSays, linesOf, saidBy } from "../base/voice.js";
-import { agentName, readPart } from "../state/semantic-state.js";
+import { agentAtom } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
@@ -235,14 +235,14 @@ export function contributionEntrySource(control: Element) {
 const agentWorkflowDescriptions = new WeakMap<Element, AgentDescription>();
 const claimArrivals = new Map<string, number>();
 const controlArrivals = new WeakMap<Element, string>();
-const publishedWorkflows = readPart((root) => root.effective.workflows);
+
 // The published workflows the kept claims were last checked against.
-let claimsChecked: ReturnType<typeof publishedWorkflows> | null = null;
+let claimsChecked: readonly Workflow[] | null = null;
 const claimOf = (receipt: Workflow) =>
   JSON.stringify([receipt.subject.kind, receipt.subject.id, receipt.id]);
 function dropSettledClaims() {
   // A control's paint follows its own receipt, not every workflow's.
-  const workflows = untracked(publishedWorkflows);
+  const workflows = readAtom(runtimeAtoms.workflows);
   if (workflows === claimsChecked) return;
   claimsChecked = workflows;
   const held = new Set(workflows.map(claimOf));
@@ -359,7 +359,7 @@ function syncContributionAgentWorkflow(
     receipt && paintedStage
       ? {
           stage: paintedStage,
-          word: workflowWord(receipt, agentName()),
+          word: workflowWord(receipt, readAtom(agentAtom)),
           detail: receipt.detail,
         }
       : { stage: null, word: null, detail: null },

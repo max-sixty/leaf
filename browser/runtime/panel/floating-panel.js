@@ -254,7 +254,7 @@ import {
 
 import { keeps } from "../lib/keeps.js";
 import { statusEntryAtom } from "./page-status.js";
-import { leavesRowsWith } from "../host/live-leaves.js";
+import { leavesRows } from "../host/live-leaves.js";
 
 
 
@@ -265,7 +265,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { isNews, threadCounts } from "../state/thread/model.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { threadHeadingWordsWith } from "../records/thread/messages.js";
+import { threadHeadingWords } from "../records/thread/messages.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
@@ -830,6 +830,12 @@ export function createFloatingPanel({
         : state.searching && showing({ view: "threads" }, state)
           ? "threads"
           : "";
+  const isListSearch = (search             = activeSearch()) =>
+    search === "menu" || search === "threads";
+  // A combobox search view (`menu`, or `threads` while searching) lands desktop focus in
+  // its search input and leaves touch on the view so the soft keyboard waits for a tap.
+  const comboboxLanding = (view                     = shownView()) =>
+    !coarsePointer.matches ? searchInput : view;
   const isFolded = (state               = store.peek()) =>
     prefs().rest === "mark" && !state.trail.at(-1) && !activeSearch(state);
   // The search field survives a change of scope. Focus it after the new name and
@@ -1295,7 +1301,9 @@ export function createFloatingPanel({
             (left && rowKey(node) === panelRouteKey(left)) ||
             (thread && rowOf(node, thread.id)),
         );
-      const at = row ?? (left || place ? view : leaveReply ? leaf : null);
+      const at = isListSearch()
+        ? comboboxLanding(view)
+        : (row ?? (left || place ? view : leaveReply ? leaf : null));
       if (at) still.handoff(() => focusDestination(at, "return"));
       return Promise.resolve(drawn).then(() => {
         if (!still() || shownView() !== view) return;
@@ -1506,6 +1514,11 @@ export function createFloatingPanel({
       });
       return;
     }
+    if (isListSearch()) {
+      const target = comboboxLanding(view);
+      if (target) focusDestination(target, "move");
+      return;
+    }
     const rows = listRows();
     const stoodRow = rows.find((row) => rowOf(row, stoodIn));
     const declared = viewOf(route).at;
@@ -1661,7 +1674,12 @@ export function createFloatingPanel({
     paint,
     openRow,
     putAwayThen,
-    inList: () => isInPanelList(readAtom, host, () => listRows().length > 0),
+    inList: () =>
+      !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
+    landJoined: (row) => {
+      const target = isListSearch() ? comboboxLanding() : row;
+      if (target) focusDestination(target, "move");
+    },
     threadRows: () => threadRows(),
   });
 
@@ -1695,7 +1713,11 @@ export function createFloatingPanel({
   const placeOf = ()                   => {
     const view = shownView();
     if (!view) return null;
-    const at = focused(readAtom);
+    const focusedNode = focused(readAtom);
+    const at =
+      focusedNode === searchInput && isListSearch()
+        ? searchInput.ariaActiveDescendantElement
+        : focusedNode;
     const row = at
       ? at instanceof HTMLElement && at.matches(".lf-fp-compare") && view.contains(at)
         ? at
@@ -1767,9 +1789,9 @@ export function createFloatingPanel({
 
   // ---------- All pages: the pages live on this machine ----------
   // Each page served on this machine now, this one first (`host/live-leaves.js`,
-  // `leavesRowsWith`), drawn by `pagesListView` (`panel/pages-list.ts`).
+  // `leavesRows`), drawn by `pagesListView` (`panel/pages-list.ts`).
   function pagesProps(get           = readAtom)                 {
-    return { rows: leavesRowsWith(get) };
+    return { rows: leavesRows(get) };
   }
 
   // ---------- the head and the controls: the view's name, and its presses ----------
@@ -1782,7 +1804,7 @@ export function createFloatingPanel({
   // The view's head line, in two parts. First its name: the way back to the list it
   // opened over, a ‹ alone that names that list as its tooltip; the view's name
   // (`VIEWS`, `title`, and `quiet`), which for a thread says whether a title is on its
-  // way (`threadHeadingWordsWith` / `viewHeadingNodes`); and the facts the view states after
+  // way (`threadHeadingWords` / `viewHeadingNodes`); and the facts the view states after
   // it. Then the view's presses, ended by its Close where the view has no tabs
   // (`closeAtFoot`).
   function headProps(
@@ -1808,7 +1830,7 @@ export function createFloatingPanel({
       threadHead: state.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
-      threadHeading: thread ? threadHeadingWordsWith(get, thread) : null,
+      threadHeading: thread ? threadHeadingWords(get, thread) : null,
       quiet: Boolean(view.quiet?.(top)),
       threadKey: thread?.key ?? null,
       onPage,
@@ -2109,12 +2131,10 @@ export function createFloatingPanel({
   // The leaf unfolds a folded panel, and otherwise opens the On view on the tab its
   // marks point at (`leafOpens`), or puts the view away where it stands, a view it leads
   // to included. `o` presses it (`LEAF`), so on a folded panel `o` unfolds it as a
-  // click or Enter on the leaf does; Go-to's doors open their view over the fold. A key
-  // lands on the tab's first row, as every
-  // key that opens a list does (`focusView`), so ← and → go on to the other tabs from
-  // there, and `/` reaches the menu's search. A mouse's press on the menu puts
-  // the caret in its search, so the words the user types narrow it; a finger reads the
-  // menu first, as it reads a thread before the keyboard rises (`focusView`).
+  // click or Enter on the leaf does; Go-to's doors open their view over the fold. Menu
+  // opens into its combobox search on desktop (where empty ← and → turn the other tabs,
+  // and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
+  // first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
     if (host.dataset.lfRest === "mark") {
       prefs().setRest("row");
@@ -2133,9 +2153,6 @@ export function createFloatingPanel({
     else if (opens === "threads") {
       refit();
       open({ view: "threads" });
-    } else if (pressLed() && !coarsePointer.matches) {
-      open({ view: "menu" }, { focus: false });
-      focusSearch();
     } else {
       open({ view: "menu" });
     }

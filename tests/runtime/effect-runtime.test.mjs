@@ -30,7 +30,7 @@ import {
 import { tickClock } from "/runtime/state/presence.js";
 import { userChoice, userStore } from "/runtime/state/storage.js";
 import {
-  applicationPresenter,
+  regionPresenter,
   applicationRegionsPresented,
   applicationState,
   documentChanged,
@@ -389,12 +389,12 @@ test("presentDocument claims every presenter at once and tells documentChanges s
   const order = [];
   let active = true;
   const region = "test:present-document-order";
-  const presenter = applicationPresenter({
+  const presenter = regionPresenter({
     region,
     reading: () => {
       if (!active) return null;
       order.push("presenter-reading");
-      return true;
+      return {};
     },
     paint: () => {},
   });

@@ -10,16 +10,15 @@ import { Atom } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
-import {               runtimeAtoms, runtimeResource } from "../state/context.js";
+import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { chromeRoot } from "../base/chrome.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom, untrackedRead } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { announce, gesture } from "../transport/notifications.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
-import { clockPulseAtom } from "../state/presence.js";
 import { UPGRADE } from "../readings/presentation.js";
-import { onUserCountAtom, queuesAtom,                 } from "../state/queue-api.js";
+import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { paintTabTitle } from "../base/tab-title.js";
 import { holdingError } from "../transport/errors.js";
 
@@ -41,32 +40,22 @@ const reachPart = selectPart((root) => root.reach);
 const upgraded = createStateAtom(false);
 // The status with its words (`statusModel`), or null before there is one to say. It is
 // derived where it is read, so a presentation of it says the same words in the same tone
-// and follows the same inputs, including `upgraded` when the page opens.
-function computeStatus(
-  answer                                   ,
-  isUpgraded         ,
-  state                      ,
-  queues                               ,
-  agent        ,
-) {
-  if (answer.reach === "waiting" && !isUpgraded) return null;
-  const status = answer.reach === "waiting" ? LOADING : pageStatus(state, answer);
-  return { status, model: statusModel(status, queues, agent) };
+// and follows the same inputs, including `upgraded` when the page opens, and the clock
+// only as far as the ages it says.
+function computeStatus(get          ) {
+  const answer = get(reachPart.atom);
+  if (answer.reach === "waiting" && !get(upgraded.atom)) return null;
+  const status =
+    answer.reach === "waiting"
+      ? LOADING
+      : pageStatus(get, get(runtimeAtoms.state), answer);
+  return { status, model: statusModel(status, get(queuesAtom), get(agentAtom)) };
 }
 
 let lastStatusEntry                     = null;
-export const statusEntryAtom                                = Atom.make((get) => {
-  const answer = get(reachPart.atom);
-  const isUpgraded = get(upgraded.atom);
-  const state = get(runtimeAtoms.state);
-  const queues = get(queuesAtom);
-  const agent = get(agentAtom);
-  get(clockPulseAtom);
-  const next = untrackedRead(() =>
-    computeStatus(answer, isUpgraded, state, queues, agent),
-  );
-  return (lastStatusEntry = share(lastStatusEntry, next));
-});
+export const statusEntryAtom                                = Atom.make(
+  (get) => (lastStatusEntry = share(lastStatusEntry, computeStatus(get))),
+);
 
 // ---------- the tab's icon ----------
 // The judgment's third seat. A user keeps a leaf in a tab for days and looks at six of

@@ -471,8 +471,9 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_on_view_s_tabs(browser, serv
         expect(page.locator(f"{PANEL} .lf-fp-tab:focus")).to_have_count(0)
     page.keyboard.press("ArrowLeft")
     expect(tab).to_contain_text("Menu")
-    menu_row = page.locator(f"{panel_view('menu')} .lf-fp-item:not(:disabled)")
-    expect(menu_row.first).to_be_focused()
+    expect(page.get_by_role("combobox", name="Search menu")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(tab).to_contain_text("On Me")
     page.keyboard.press("o")
     expect(shown).to_have_count(0)
     # Escape's landing, on the page, so Tab goes on from what is read there rather than

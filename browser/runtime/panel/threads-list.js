@@ -20,6 +20,7 @@ import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   AgeProps,
   BandedGroups,
+  keepsFocus,
   ListboxRef,
   optionAttrs,
   PanelAge,
@@ -321,7 +322,9 @@ export const threadsListView =      (
       }),
     );
   return h.div.class("lf-fp-list").children(
-    combobox ? optionsBox.ref(ListboxRef) : optionsBox,
+    combobox
+      ? optionsBox.ref(ListboxRef).on("mousedown", () => undefined, keepsFocus)
+      : optionsBox,
     emptyEl,
     resolvedGroups.length
       ? h.div

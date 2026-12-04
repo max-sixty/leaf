@@ -1,81 +1,17 @@
 /* A document region repaints for the parts it reads, and for no others.
 
-   An `applicationPresenter`'s native effects follow its reading and its paint's
-   synchronous code, and a `regionPresenter` follows its reading, claiming a paint when
-   a part of it moves. These drive one region through the publisher's own phase. */
+   A `regionPresenter` follows its reading, claiming a paint when a part of it moves.
+   These drive one region through the publisher's own phase. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  applicationPresenter,
   applicationRegionsPresented,
   applicationState,
-  readPart,
   regionPresenter,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-
-const phase = readPart((root) => root.phase);
-
-test("a region repaints when a part its paint read moves, and not for another", async () => {
-  const paints = [];
-  const region = applicationPresenter({
-    region: "probe-moves",
-    reading: () => true,
-    paint: () => {
-      paints.push(phase());
-      return true;
-    },
-  });
-  applicationState.setPhase("waiting");
-  await region.present();
-  await whenApplicationPresented();
-  applicationState.setPhase("offline");
-  await whenApplicationPresented();
-  assert.deepEqual(paints, ["waiting", "offline"]);
-  const host = applicationState.read().hostAvailable;
-  applicationState.setHostAvailable(!host);
-  await whenApplicationPresented();
-  assert.notEqual(applicationState.read().hostAvailable, host);
-  assert.deepEqual(paints, ["waiting", "offline"]);
-  region.disconnect();
-});
-
-test("a paint that moves a part it read paints again with the part as it stands", async () => {
-  applicationState.setPhase("waiting");
-  const paints = [];
-  const region = applicationPresenter({
-    region: "probe-publishes",
-    reading: () => true,
-    paint: () => {
-      const now = phase();
-      paints.push(now);
-      if (now === "waiting") applicationState.setPhase("offline");
-      return now;
-    },
-  });
-  await region.present();
-  await whenApplicationPresented();
-  assert.deepEqual(paints, ["waiting", "offline"]);
-  region.disconnect();
-});
-
-test("a reading that moves a part it read is refused", () => {
-  applicationState.setPhase("waiting");
-  assert.throws(
-    () =>
-      applicationPresenter({
-        region: "probe-reading",
-        reading: () => {
-          if (phase() === "waiting") applicationState.setPhase("offline");
-          return true;
-        },
-        paint: () => true,
-      }),
-    /reading moved a part it read/,
-  );
-});
 
 // A region paints from its reading, which holds a state atom besides the root as the
 // thread presenter's holds the comment box's draft.
@@ -287,47 +223,29 @@ for (const when of ["before", "after"])
     );
   });
 
-test("explicit presentation rereads mechanical inputs without duplicate claims", async () => {
-  let mounted = false;
-  const paints = [];
-  const region = applicationPresenter({
-    region: "probe-mechanical-reading",
-    reading: () => (mounted ? "mounted" : null),
-    paint: (value) => paints.push(value),
-  });
-  mounted = true;
-  await region.present();
-  await whenApplicationPresented();
-  assert.deepEqual(paints, ["mounted"]);
-  await region.present();
-  await whenApplicationPresented();
-  assert.deepEqual(paints, ["mounted", "mounted"]);
-  region.disconnect();
-});
-
 test("document stages run in fixed order even when an intermediary stage is idle", async () => {
   let dom = "old";
   const seen = [];
-  const projection = applicationPresenter({
+  const projection = regionPresenter({
     region: "projection:chrome",
-    reading: () => true,
+    reading: () => ({}),
     paint: () => {
       dom = "projected";
       seen.push("projection:chrome");
     },
   });
-  const thread = applicationPresenter({
+  const thread = regionPresenter({
     region: "thread",
-    reading: () => true,
+    reading: () => ({}),
     paint: () => {
       seen.push("thread");
     },
   });
   await thread.present();
   seen.length = 0;
-  const annotations = applicationPresenter({
+  const annotations = regionPresenter({
     region: "annotations",
-    reading: () => true,
+    reading: () => ({}),
     paint: () => {
       seen.push(`annotations:${dom}`);
     },
@@ -343,42 +261,6 @@ test("document stages run in fixed order even when an intermediary stage is idle
     ["projection:chrome", "annotations:projected"],
     "annotations runs after projection:chrome even when thread did not claim",
   );
-});
-
-test("a paint advancing a version it does not read claims no second pass", async () => {
-  // An owner's commit advances the version its readers follow, inside the paint that
-  // commits. `tick` writes without reading, so the paint is not subscribed to its own
-  // write; `x.value += 1` reads first, and claims the region again for nothing.
-  const { tick } = await import("/runtime/state/version-signal.js");
-  const { signal } = await import("/vendor/signals-core.js");
-  const paints = { ticked: 0, added: 0 };
-  const ticked = signal(0);
-  const added = signal(0);
-  const quiet = applicationPresenter({
-    region: "probe-tick",
-    reading: () => true,
-    paint: () => {
-      paints.ticked += 1;
-      tick(ticked);
-    },
-  });
-  const noisy = applicationPresenter({
-    region: "probe-added",
-    reading: () => true,
-    paint: () => {
-      paints.added += 1;
-      // Once, as an owner whose commit moved something does; `+=` would spin forever.
-      if (paints.added === 1) added.value = added.value + 1;
-    },
-  });
-  await quiet.present();
-  await noisy.present();
-  await whenApplicationPresented();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  quiet.disconnect();
-  noisy.disconnect();
-  assert.equal(paints.ticked, 1);
-  assert.equal(paints.added, 2, "reading the version first subscribes the paint");
 });
 
 test("a reading that trades one field for another is a new reading, though both are undefined", async () => {

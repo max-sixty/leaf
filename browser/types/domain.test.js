@@ -108,15 +108,16 @@ void presenterBoundary;
 
 /** @param {typeof import("../runtime/state/activity-words.js").pageStatus} pageStatus
  * @param {typeof import("../runtime/state/activity-words.js").statusModel} statusModel
- * @param {Parameters<typeof import("../runtime/state/activity-words.js").pageStatus>[0]} state
+ * @param {import("../runtime/base/state-atom.js").AtomRead} get
+ * @param {Parameters<typeof import("../runtime/state/activity-words.js").pageStatus>[1]} state
  * @param {Parameters<typeof import("../runtime/state/activity-words.js").statusModel>[1]} queues
  * @param {typeof import("../runtime/records/thread/workflow.js").workflowWord} workflowWord */
-function wordingBoundary(pageStatus, statusModel, state, queues, workflowWord) {
+function wordingBoundary(pageStatus, statusModel, get, state, queues, workflowWord) {
   // @ts-expect-error The server's status detail is text, not an unchecked value.
-  pageStatus({ ...state, activity: { ...state.activity, detail: 123 } });
+  pageStatus(get, { ...state, activity: { ...state.activity, detail: 123 } });
   // @ts-expect-error A failed read must carry its error text.
-  pageStatus(state, { reach: "faulted" });
-  const status = pageStatus(state);
+  pageStatus(get, state, { reach: "faulted" });
+  const status = pageStatus(get, state);
   statusModel(
     // @ts-expect-error A voiced part cannot smuggle a non-text value into rendering.
     { ...status, summaryParts: [{ text: 123, voice: "agent" }] },

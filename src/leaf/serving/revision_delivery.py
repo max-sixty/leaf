@@ -351,11 +351,16 @@ def mark_declared(
     template holds is inert until a module clones it, and a declarative shadow tree's
     content is its host's to style, so neither is marked.
 
-    A mark is declared by the element's tag, so a selector idiom declares none. An
-    element whose written `<pre>` is Markdown words (`content: markdown`) is painted
+    A mark is declared by the element's tag, so a selector idiom declares none. A
+    `section`, `article` or `details` is a flow unless a Layout class or a width of its
+    own makes it a block, and is painted `data-lf-flow` as a widget declaring `flow` is.
+    The stylesheet then selects every flow by that one attribute (`browser/layouts.css`).
+    An element whose written `<pre>` is Markdown words (`content: markdown`) is painted
     with their rendering, so the page first paints the words, at the size, its module
     will show. A flow holding a block that breaks out of it is painted with its reach
-    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block.
+    (`data-lf-reach`, `_reach`), by which the stylesheet grows its box round the block,
+    and a box holding panes with which of its children are panes (`data-lf-panes`,
+    `_panes`), by which a workspace frames and sizes them.
     """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
@@ -377,6 +382,8 @@ def mark_declared(
     for element, _ in reversed(located):
         if reach := _reach(element, marks):
             marks[element]["data-lf-reach"] = reach
+        if panes := _panes(element, marks):
+            marks[element]["data-lf-panes"] = panes
     edits = []
     for element, location in located:
         if marks[element]:
@@ -401,7 +408,8 @@ def mark_declared(
 
 
 def _declared_marks(element, declaration: Mapping) -> dict:
-    """The attributes painting what the element's registry entry declares."""
+    """The attributes painting what the element's registry entry declares, and the
+    flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
     attrs = element_attrs(element)
     content = element.tag not in {"html", "body", "main"} and (
         element.closest("body") is not None
@@ -429,6 +437,12 @@ def _declared_marks(element, declaration: Mapping) -> dict:
             for name, aria in (("role", role), ("aria-label", attrs.get("label"))):
                 if name not in attrs:
                     marks[name] = aria
+    if (
+        element.tag in {"section", "article", "details"}
+        and "data-lf-space" not in marks
+        and not layout_names(element)
+    ):
+        marks["data-lf-flow"] = ""
     return marks
 
 
@@ -441,12 +455,7 @@ def _reach(element, marks: Mapping) -> str | None:
     holds. A stylesheet's `:has()` could ask this, but Firefox would then restyle the
     flow's whole subtree on every write inside it, as each widget makes while it draws.
     """
-    own = marks[element]
-    if "data-lf-flow" not in own and not (
-        element.tag in {"section", "article", "details"}
-        and "data-lf-space" not in own
-        and not layout_names(element)
-    ):
+    if "data-lf-flow" not in marks[element]:
         return None
     found = set()
     for child in element.children:
@@ -460,6 +469,27 @@ def _reach(element, marks: Mapping) -> str | None:
         elif "data-lf-reach" in child_marks:
             found.add(child_marks["data-lf-reach"])
     return "available" if "available" in found else "wide" if found else None
+
+
+def _panes(element, marks: Mapping) -> str | None:
+    """Which of a box's children are panes (`browser/layouts.css`, "A page's grid of
+    panes"): `only` when each of them is one, a script, style or template aside, `some`
+    when some are, and None when none is. A stylesheet's `:has()` could ask this of
+    every box in a workspace, but Firefox would then restyle boxes near each write
+    anywhere in the workspace (`leaf-css/has-named-anchor`)."""
+    children = [
+        child
+        for child in element.children
+        if child in marks and child.tag not in {"script", "style", "template"}
+    ]
+    panes = [
+        child
+        for child in children
+        if marks[child].get("data-lf-reading-role") == "pane"
+    ]
+    if not panes:
+        return None
+    return "only" if len(panes) == len(children) else "some"
 
 
 @dataclass(frozen=True)

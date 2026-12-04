@@ -2070,12 +2070,12 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     expect(search).to_have_value("")
     expect(rows).to_have_count(15)
     expect(view.locator("[aria-selected='true']")).to_have_count(0)
-    # Escape from a focused match row closes Threads' search before closing Threads.
-    rows.first.focus()
-    expect(rows.first).to_be_focused()
+    expect(view.locator(".lf-fp-thread:not([tabindex='-1'])")).to_have_count(0)
+    # Escape on empty Threads search closes search and restores browsing in Threads.
     page.keyboard.press("Escape")
     expect(search).to_be_hidden()
     expect(view).to_be_focused()
+    expect(view.locator(".lf-fp-thread[tabindex='0']")).to_have_count(1)
     # Enter opens whichever matching thread is currently highlighted (here, its card on
     # the page for an anchored passage).
     page.keyboard.press("/")
@@ -4921,14 +4921,15 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     """A menu row that opens a list opens it as a view over the menu, with its way back
     to Menu, a ‹ before its name, where every view's way back stands; it
     returns to the menu. Opened by a key, the list stands the user on its first row;
-    Escape steps back to the menu, onto the row that opened the list, in view in a
-    window too short to show the whole menu, and from the menu back to the leaf,
+    Escape steps back to the menu's search with the row that opened the list in view in
+    a window too short to show the whole menu, and from the menu back to the leaf,
     putting the view away. A row's press takes its row away with
     the menu, so the user is located on the leaf that opened it: a row in a list the
     menu turned to does too, and folding stands on the folded leaf."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     view = page.locator(panel_view("group"))
     back = page.locator(".lf-fp-head .lf-fp-back")
+    search = page.get_by_role("combobox", name="Search menu")
     annotations = page.locator(panel_view("menu")).locator(
         ".lf-fp-item[data-lf-row='group:annotate']"
     )
@@ -4941,15 +4942,17 @@ def test_a_list_the_menu_leads_to_opens_over_it_and_goes_back(browser, serve):
     expect(annotations).to_be_visible()
 
     page.set_viewport_size({"width": 800, "height": 400})
-    # The window too short for the whole menu, the user scrolls to the row.
-    annotations.scroll_into_view_if_needed()
-    annotations.focus()
+    # Open Annotations from the menu's combobox search; Escape returns to search with
+    # the Annotations row scrolled into view.
+    expect(search).to_be_focused()
+    while annotations.get_attribute("aria-selected") != "true":
+        page.keyboard.press("ArrowDown")
     page.keyboard.press("Enter")
     panel_settled(page, view="group")
     expect(view.locator(".lf-fp-item").first).to_be_focused()
     page.keyboard.press("Escape")
     panel_settled(page, view="menu")
-    expect(annotations).to_be_focused()
+    expect(search).to_be_focused()
     expect(annotations).to_be_in_viewport(ratio=1)
     page.set_viewport_size({"width": 1200, "height": 900})
     page.keyboard.press("Escape")
@@ -5031,8 +5034,8 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
 def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
     """The menu is taller than a list over it, so the ‹ at the list's head stands where
     one of the menu's rows comes; a triple click's second and third clicks on it press
-    nothing there, Undo included, nor take focus from the row the list came from, so
-    the next Enter can't undo either, and the user's choice stands."""
+    nothing there, Undo included, nor take focus from the menu's search, so the next
+    Enter can't undo either, and the user's choice stands."""
     page = floating(browser, serve(UNDO_PAGE))
     with sending(page, "the pick"):
         page.locator("#opt-a").click()
@@ -5045,7 +5048,7 @@ def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
         "([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.lf-fp-item'))",
         list(point),
     ), "the double-click must aim at a menu row once it goes back"
-    expect(page.locator('.lf-fp-item[data-lf-row="group:annotate"]')).to_be_focused()
+    expect(page.get_by_role("combobox", name="Search menu")).to_be_focused()
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] != "undo"
 
@@ -5078,6 +5081,9 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(draw).to_be_visible()
     expect(annotations).to_have_count(0)
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draw”")
+    expect(
+        menu.locator(".lf-fp-item:not(:disabled):not([tabindex='-1'])")
+    ).to_have_count(0)
     expect(draw).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
@@ -5093,11 +5099,6 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(search).to_have_value("draws")
     expect(menu.locator(".lf-fp-item").last).to_have_text("Search commands for “draws”")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
-    # Escape from a focused filtered menu row clears the search and returns focus to
-    # the input before closing the menu; focusing a row clears combobox aria-selected.
-    menu.locator(".lf-fp-item").last.focus()
-    expect(menu.locator(".lf-fp-item").last).to_be_focused()
-    expect(menu.locator("[aria-selected='true']")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(search).to_be_focused()
     expect(search).to_have_value("")
@@ -5137,10 +5138,9 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
 @pytest.mark.parametrize("reduce_motion", [False, True])
 def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_motion):
-    """Opened by a press, the leaf's menu stands the user in its combobox search, where
-    ↑ and ↓ highlight rows while keeping focus in the search input. The menu's rows also
-    remain one roving tab stop whose arrows, Home and End walk them when focused, with
-    Tab going on past them to the view's tabs. On the leaf, as Escape leaves the user,
+    """Opened by a press or `o`, the leaf's menu stands the user in its combobox search,
+    where ↑ and ↓ highlight rows while keeping focus in the input, empty ← and → turn
+    tabs, and rows stay out of the tab order. On the leaf, as Escape leaves the user,
     the page's two-key Go-to still answers."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     page.emulate_media(reduced_motion="reduce" if reduce_motion else "no-preference")
@@ -5150,31 +5150,32 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     expect(search).to_be_focused()
     menu = page.locator(panel_view("menu"))
     rows = menu.locator(".lf-fp-item:not(:disabled)")
+    expect(
+        menu.locator(".lf-fp-item:not(:disabled):not([tabindex='-1'])")
+    ).to_have_count(0)
     page.keyboard.press("ArrowDown")
     expect(search).to_be_focused()
     expect(rows.first).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(rows.last).to_have_attribute("aria-selected", "true")
-    rows.first.focus()
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("End")
-    expect(rows.last).to_be_focused()
-    page.keyboard.press("Home")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("ArrowDown")
-    expect(rows.nth(1)).to_be_focused()
-    expect(menu.locator("button[tabindex='0']")).to_have_count(1)
-    page.keyboard.press("Tab")
-    expect(panel_tab(page, "Menu")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(panel_tab(page, "On Me")).to_have_attribute("aria-pressed", "true")
+    page.keyboard.press("ArrowLeft")
+    expect(search).to_be_focused()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
+    expect(leaf).to_be_focused()
 
-    # Opening the menu by keyboard (`o`) focuses its first option row without letting
-    # listbox typeahead swallow panel/page letter shortcuts (`o` closes it again).
+    # Opening the menu by keyboard (`o`) lands in its combobox search too; typing
+    # narrows it immediately, and Escape clears then closes it.
     page.locator("body").focus()
     page.keyboard.press("o")
-    expect(rows.first).to_be_focused()
-    page.keyboard.press("o")
+    expect(search).to_be_focused()
+    page.keyboard.type("ver")
+    expect(search).to_have_value("ver")
+    page.keyboard.press("Escape")
+    expect(search).to_have_value("")
+    page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
     threads = page.locator(panel_view("threads"))

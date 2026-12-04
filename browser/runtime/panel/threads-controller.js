@@ -5,7 +5,7 @@
 
 import {                readAtom } from "../base/state-atom.js";
 import {             wordsText } from "../base/voice.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -20,7 +20,7 @@ import {
   draftWords,
   messageText,
   PREVIEWED_LINE,
-  threadHeadingWordsWith,
+  threadHeadingWords,
   threadName,
   threadPassage,
   threadPreview,
@@ -32,7 +32,7 @@ import {
 } from "../records/thread/placement.js";
 import {                   threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
-import { clockTime, shortAgoWith } from "../state/presence.js";
+import { clockTime, shortAgo } from "../state/presence.js";
 import { agentAtom, agentName } from "../state/semantic-state.js";
 import {
   isNews,
@@ -72,6 +72,7 @@ const ageLine = (word       , ts        ) => [word, ` ${clockTime(ts)}`];
 
 
 
+
 export function createThreadsController({
   getQuery,
   getOpening,
@@ -85,6 +86,7 @@ export function createThreadsController({
   openRow,
   putAwayThen,
   inList,
+  landJoined,
   threadRows,
 }                          ) {
   // The keys of the rows a notice's press lands on, while its paint draws them
@@ -313,7 +315,7 @@ export function createThreadsController({
       });
       if (!row) return;
       scrollIntoView(row, { block: "nearest" });
-      if (carried) focusDestination(row, "move");
+      if (carried) landJoined(row);
     });
     return null;
   }
@@ -372,13 +374,13 @@ export function createThreadsController({
       const resolvedTs = thread.resolved?.ts ?? null;
       return {
         key: thread.key,
-        heading: threadHeadingWordsWith(get, thread),
+        heading: threadHeadingWords(get, thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
         userTurn: attention?.turn === "user",
         status: word,
         resolvedAge: resolvedTs
-          ? { datetime: resolvedTs, text: shortAgoWith(get, resolvedTs) }
+          ? { datetime: resolvedTs, text: shortAgo(get, resolvedTs) }
           : null,
       };
     };

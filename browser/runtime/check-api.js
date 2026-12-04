@@ -151,7 +151,6 @@ export {
   marksSheet,
   annotationSheets,
 } from "./base/stylesheets.js";
-export { claimed } from "./records/thread/surfaces.js";
 export { writingStore, userStore, PAGE_SCOPE } from "./state/storage.js";
 export { tabStore } from "./state/tab-store.js";
 export {
@@ -182,4 +181,3 @@ export { leavesOffered } from "./host/live-leaves.js";
 // the page (`openThread`).
 export { mounted } from "./host/mounted.js";
 export { leafServices } from "./host/leaf-services.js";
-export { clockValue } from "./state/presence.js";

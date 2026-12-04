@@ -957,9 +957,9 @@ _TEXT = {
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
         + "; to let it break out with the words around it staying on the column, write"
-        " each unframed wrapper as a section, article or details, which hands the"
-        " page's room on, or drop it; to widen a frame around it, put data-width on"
-        " the frame"
+        " each unframed wrapper in the page's markup as a section, article or details"
+        " without a layout- class, which hands the page's room on, or drop it; to widen"
+        " a frame around it, put data-width on the frame"
     ),
     "words-off-column": lambda at, v: (
         f"{at} reaches past the column's start edge and takes its words with it, so"

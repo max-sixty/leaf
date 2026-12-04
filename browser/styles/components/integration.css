@@ -1,6 +1,6 @@
 /* Sent media can live in chrome-owned threads or page-owned widget threads.
    Scale the complete image in both surfaces; a tall capture must not become the whole
-   thread, and nothing is cropped. Its face is every picture's (reading.css). */
+   thread, and nothing is cropped. Its face is every picture's (prose-face.css). */
 .lf-message-media img {
   display: block;
   max-width: 100%;

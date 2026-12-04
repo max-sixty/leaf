@@ -4,7 +4,7 @@
  * the outer margins of the first and last of its children. Each reads one of Leaf's
  * classes, or a frame a box declares, so in the document they stand with the faces of
  * Leaf's controls (parts.css), above the page's `base` layer. Markup's
- * reading face, which these build on, stays in reading.css, below them. */
+ * reading face, which these build on, stays in code-face.css and prose-face.css, below them. */
 /* An overlay scrollbar paints over the scroller's own block end, and macOS widens it to
  * a 15px track under the pointer: a thread's code block, 8px of padding under its last
  * line, can lose half that line to the bar the moment the user reaches for it. So a
@@ -106,7 +106,7 @@ leaf-text.lf-fab-input,
 }
 /* The user's own paragraphs also break their lines where the editor does, so a rewrite
    opens with every word where it stood (response.css, `.lf-msg-editor`). An editor
-   can't take the reading face's `pretty` (reading.css, `p`): the lines before the caret
+   can't take the reading face's `pretty` (prose-face.css, `p`): the lines before the caret
    would break anew as the user typed. */
 .lf-msg:where([data-lf-author="user"]) .lf-msg-text > p {
   text-wrap-style: auto;

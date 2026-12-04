@@ -161,7 +161,7 @@
          * top padding, which the list's package sets. */
         padding: var(--lf-sp-4) 20px var(--lf-focus-ring-room);
         /* It heads the column, and what it holds is set as the column's text
-         * (reading.css). The property inherits, so everything in it can ask. */
+         * (prose-face.css, idioms.css). The property inherits, so everything in it can ask. */
         --lf-parts-title: 1;
       }
     }
@@ -635,18 +635,11 @@
      * fills its region, a flow's included. */
     @container style(--lf-measure) {
       /* A table with a breakout is only as wide as its columns need, up to its room,
-       * where a breakout's width would spread two short columns across the whole room. */
+       * where a breakout's width would spread two short columns across the whole room.
+       * Editorial scrolling tables supply their own column minimum in prose-face.css. */
       > table[data-lf-space] {
         contain: none;
         inline-size: max-content;
-      }
-      /* The reading face's table is a block that scrolls its columns (reading.css), and
-       * a breakout sizes that block. A page without the face keeps the browser's table,
-       * whose columns this minimum would spread. */
-      @container style(--lf-reading-face: 1) {
-        > table[data-lf-space] {
-          min-inline-size: min(100%, var(--lf-col));
-        }
       }
       @media screen {
         > [data-lf-space="wide"] {
@@ -1024,7 +1017,7 @@
    * A pane is any element in the pane role (`data-lf-reading-role="pane"`, base.css),
    * painted by delivery; a widget-generated one also carries `data-lf-generated`. The
    * workspace takes the whole window, with minimal gutter, gap and header, since every
-   * pixel of frame comes from the panes. Type is the theme's (`.density-working`). */
+   * pixel of frame comes from the panes. Type is the theme's (`--package ui`). */
   :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
     --lf-workspace-gutter: 12px;
     padding-inline: var(--lf-workspace-gutter);

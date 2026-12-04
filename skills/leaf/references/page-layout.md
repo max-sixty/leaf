@@ -190,7 +190,7 @@ The body is one pane, such as `lf-pane`, a widget that lays out its own regions,
 the page's own grid of panes:
 
 ```html
-<main class="layout-workspace density-working">
+<main class="layout-workspace">
   <header>
     <h1>…</h1>
     <p><span class="lf-tag warn">…</span></p>
@@ -227,7 +227,7 @@ A widget that asks, such as a playground, stands in its question's group
 heading asks the question, the group's label asks it too:
 
 ```html
-<main class="layout-workspace density-working">
+<main class="layout-workspace">
   <header>
     <h1>Which latency window should checkout alert on?</h1>
     <p>…</p>
@@ -245,11 +245,10 @@ while the workspace is bounded; in a flowing layout they can grow with their con
 Each pane's body can scroll on its own, which helps with a long file or log but cannot
 make a cramped working region usable.
 
-`density-working` is a style, not a Layout. It sets smaller type, tighter spacing and
-options as rows on any block, for a surface the reader operates. A workspace usually
-takes it, and so can a dense table on a column page. On the `main` of a column or
-sidebar page, such as a dashboard, it also sets the title at working size and starts
-the page nearer the window's top.
+Select `--package ui` for workspaces and other operational pages so the whole page takes
+compact working spacing, 14 px sans, and native `<table>`/`<details>` behavior without
+editorial tag leakage. Where a `ui` page holds a narrative block, give that section or
+article class `reading-prose` for editorial prose rhythm (`extending-leaf.md`, "Cascade layers, sheets, and tokens").
 
 For a queue of items decided one at a time, such as tickets or findings, make the body
 a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an

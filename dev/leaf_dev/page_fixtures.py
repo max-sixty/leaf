@@ -108,12 +108,16 @@ def record_run_context(
     )
 
 
-def source_manifest_candidates(source: Path) -> list[Path]:
+def _directory_manifest_candidates(source: Path) -> list[Path]:
     candidates = [source.parent / "layer.json"]
-    # The developer galleries take the worked examples' package selection.
+    # The developer galleries take the worked examples' package selection and media.
     if source.parent.match(DEVELOPER_GALLERIES.as_posix()):
         candidates.append(source.parent.parent / "layer.json")
     return candidates
+
+
+def source_manifest_candidates(source: Path) -> list[Path]:
+    return [source.with_suffix(".layer.json"), *_directory_manifest_candidates(source)]
 
 
 def source_manifest(source: Path) -> Path | None:
@@ -160,15 +164,28 @@ def example_media() -> Path:
     return media
 
 
+def media_manifest(source: Path) -> Path | None:
+    """The directory manifest that owns shared `media/` for `source` (ignoring per-file
+    `<stem>.layer.json` package sidecars so an example in a subdirectory still resolves
+    and watches the catalog's shared `media/`)."""
+    manifest = next(
+        (path for path in _directory_manifest_candidates(source) if path.is_file()),
+        None,
+    )
+    if manifest is None and (checkout := assets_checkout(source.resolve())):
+        manifest = checkout / DEFAULT_PACKAGES.relative_to(ROOT)
+    return manifest
+
+
 def media_source(source: Path) -> Path:
     """A page's own `media/`, else its layer's. A page in a checkout (this one or an
     arm's copy) that has no layer of its own, such as a test fixture, shares that
     checkout's example catalog media; a page outside any checkout keeps only its own."""
     media = source.parent / "media"
-    manifest = source_manifest(source)
-    if manifest is None and (checkout := assets_checkout(source.resolve())):
-        manifest = checkout / DEFAULT_PACKAGES.relative_to(ROOT)
-    if media.is_dir() or manifest is None:
+    if media.is_dir():
+        return media
+    manifest = media_manifest(source)
+    if manifest is None:
         return media
     return layer_media(manifest) or media
 

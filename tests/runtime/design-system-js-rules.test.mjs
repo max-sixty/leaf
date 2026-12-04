@@ -113,16 +113,6 @@ test("layout-style-isolation refuses Layout and density classes outside their ow
     }),
     [],
   );
-  assert.equal(
-    ruleReports(
-      layoutStyleIsolationJsRule,
-      'el.classList.contains("density-working");',
-      {
-        filename: runtimeFile,
-      },
-    ).length,
-    1,
-  );
 });
 
 test("motion-plays keeps prefers-reduced-motion in dom/motion.ts and routes gates through motionPlays()", () => {

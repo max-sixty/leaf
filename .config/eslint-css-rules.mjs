@@ -201,17 +201,12 @@ const MASK_ONLY_PROPERTIES = maskOnlyFromTexts(
   SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
 );
 
-// Layout classes owned by `browser/layouts.css` and density classes owned by
-// `browser/base.css` (and its imports).
+// Layout classes owned by `browser/layouts.css`.
 const layoutsText = stripComments(
   fs.readFileSync(path.join(ASSETS_DIR, "layouts.css"), "utf8"),
 );
 export const LAYOUT_CLASSES = new Set(
   [...layoutsText.matchAll(/\.(layout-[a-z-]+)/g)].map((m) => m[1]),
-);
-export const STYLE_CLASSES = new Set(["density-working"]);
-const BASE_IMPORTED_SHEETS = new Set(
-  importedSheets(path.join(ASSETS_DIR, "base.css")).map(relPosix),
 );
 
 // Page-side sheets checked by `leaf-css/selector-subject-key`.
@@ -1670,7 +1665,6 @@ const kernelNoCoinedClassRule = {
 
 // 19. leaf-css/layout-style-isolation
 const LAYOUT_CLASS_RE = new RegExp(`\\b(${[...LAYOUT_CLASSES].sort().join("|")})\\b`);
-const STYLE_CLASS_RE = new RegExp(`\\b(${[...STYLE_CLASSES].sort().join("|")})\\b`);
 
 const layoutStyleIsolationRule = {
   meta: { type: "problem", schema: [] },
@@ -1678,18 +1672,11 @@ const layoutStyleIsolationRule = {
     const { sourceCode } = context;
     const rel = relPosix(context.filename);
     const isLayouts = rel === "browser/layouts.css";
-    const isBase = BASE_IMPORTED_SHEETS.has(rel);
     const checkText = (node, text) => {
       if (!isLayouts && LAYOUT_CLASS_RE.test(text)) {
         context.report({
           node,
           message: `Layout class read outside \`browser/layouts.css\` in \`${text}\`.`,
-        });
-      }
-      if (!isBase && STYLE_CLASS_RE.test(text)) {
-        context.report({
-          node,
-          message: `Theme density class read outside \`browser/base.css\` in \`${text}\`.`,
         });
       }
     };

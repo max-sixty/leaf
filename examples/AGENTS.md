@@ -58,6 +58,9 @@ absent shape needs a fixture, and a present but unexamined one needs a look or a
 
 An example's markup is its current version. Beside it may sit:
 
+- `<stem>.layer.json`, the example's own package selection when it differs from the
+  directory's `layer.json` (for example, operational examples selecting `ui` instead of
+  `reading`);
 - `<stem>.page/`, copied to the page's `page/` when the example has its own
   declarations, modules or styles;
 - `versions/<stem>.vN.html`, earlier versions, read in filename order;

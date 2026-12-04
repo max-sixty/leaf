@@ -2,11 +2,12 @@
 
 Write page behavior as you would on any web page: in a `<script>`, inline or a file
 under `page/` referenced as `/page/…`, or one from another server. Leaf runs every
-script in the body, and every module in the head, once, in document order, after it has
-drawn the page and before the page's controls first stand, so `document.write` does nothing, a script sees the whole
-page with each widget drawn inside its element, and an inline handler such as `onload`
-can fire before the function it calls is defined; attach handlers from the script
-instead. A widget's drawing stands between it and the children you wrote in it, so
+script once, in document order, after it has drawn the page and before the page's
+controls first stand, so `document.write` does nothing, a script sees the whole page
+with each widget drawn inside its element, the document has already said
+`DOMContentLoaded`, so run setup at the top level rather than waiting for it, and an
+inline handler such as `onload` can fire before the function it calls is defined;
+attach handlers from the script instead. A widget's drawing stands between it and the children you wrote in it, so
 select those with a descendant selector, such as `#transport lf-option`, rather than a
 child selector. A
 script that imports is a module (`type="module"`), and its relative imports stay within `page/`. A

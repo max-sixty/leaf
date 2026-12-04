@@ -385,8 +385,9 @@ export async function revisePage(
  *  included, and before the page interface first stands. A copy runs in the inert
  *  script's place, so `document.currentScript` and its neighbours are where the author
  *  wrote them, then leaves, so the tree holds only what it drew. The document has said
- *  `DOMContentLoaded`, and maybe `load`, by then, so each is said again once the
- *  scripts have run, for those that wait for it. A revision runs nothing. */
+ *  `DOMContentLoaded`, and maybe `load`, by then (page-behavior.md). Saying either
+ *  again would restart every library that waits for it, as a diagram library
+ *  rendering the page's diagrams over the tree's. A revision runs nothing. */
 export async function runPageScripts() {
   const ran = new WeakSet<Element>();
   for (;;) {
@@ -404,8 +405,7 @@ export async function runPageScripts() {
       if (drawn.isConnected) await runScript(drawn);
     }
   }
-  document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
-  if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
+
 }
 
 // Runs a copy of the inert script `drawn` in its place, as the browser would run it.

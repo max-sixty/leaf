@@ -389,22 +389,14 @@ export async function revisePage(
  *  again would restart every library that waits for it, as a diagram library
  *  rendering the page's diagrams over the tree's. A revision runs nothing. */
 export async function runPageScripts() {
-  const ran = new WeakSet         ();
-  for (;;) {
-    // The draws a seat starts follow one another in microtasks, all settled by the
-    // next task.
-    await new Promise((resolve) => setTimeout(resolve));
-    const waiting = [
-      ...document.querySelectorAll                   (
-        'script[type="text/x-leaf-inert"]',
-      ),
-    ].filter((script) => !ran.has(script));
-    if (!waiting.length) break;
-    for (const drawn of waiting) {
-      ran.add(drawn);
-      if (drawn.isConnected) await runScript(drawn);
-    }
-  }
+  // The draws a seat starts follow one another in microtasks, all settled by the next
+  // task. A script a page script copies in later runs no more than a copy does on any
+  // page.
+  await new Promise((resolve) => setTimeout(resolve));
+  for (const drawn of document.querySelectorAll                   (
+    'script[type="text/x-leaf-inert"]',
+  ))
+    if (drawn.isConnected) await runScript(drawn);
 }
 
 // Runs a copy of the inert script `drawn` in its place, as the browser would run it.

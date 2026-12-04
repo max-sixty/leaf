@@ -160,9 +160,10 @@ function pushNativeLayer(node             , source                 = null) {
   if (existing?.active()) return existing;
   prune();
   const holding = focused(readAtom);
-  // `beforetoggle` announces a declarative opening before :popover-open applies.
-  // A synchronous layer read in that interval must not prune its new entry; the
-  // native transition has completed by the next microtask.
+  // `beforetoggle` announces a declarative opening before :popover-open applies, and a
+  // reading made as its listener returns, in the microtask that follows, still finds the
+  // layer closed. The entry stands as opening until the task ends, when the native
+  // transition has completed, and the layers move again then.
   const entry = {
     root: node,
     opening: !isNativeLayer(node),
@@ -177,8 +178,9 @@ function pushNativeLayer(node             , source                 = null) {
     source,
   };
   if (entry.opening)
-    queueMicrotask(() => {
+    setTimeout(() => {
       entry.opening = false;
+      moveLayers();
     });
   entries.push(entry);
   return entry;

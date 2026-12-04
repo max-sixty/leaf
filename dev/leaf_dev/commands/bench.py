@@ -96,10 +96,10 @@ to read. The paint pass's run under a Chrome trace too, and say what held the ma
 thread from the input to the last painted goal (`attribute`). Profiling slows the
 page, so read proportions from a profiled run and durations from one without.
 
---browser firefox measures Playwright's Firefox, on macOS, and reads only `cpu`, so
-its table marks no growth. The script a page runs is Leaf's in either engine, and
-Chromium counts it; Gecko's own style and layout work goes uncounted. Firefox offers
-no count of its tasks, so there an input's CPU is the page's main thread's as the OS
+--browser firefox measures Playwright's Firefox, on macOS or Linux, and reads only
+`cpu`, so its table marks no growth. The script a page runs is Leaf's in either engine,
+and Chromium counts it; Gecko's own style and layout work goes uncounted. Firefox
+offers no count of its tasks, so there an input's CPU is the page's main thread's as the OS
 counts it (`ContentClock`), the clock Chromium's thread ticks read.
 To name what took Firefox's time, run under the Gecko profiler's variables;
 the browser writes a profile of the whole run as it closes, which
@@ -112,8 +112,9 @@ OS's count:
 
 CPU time spreads less than elapsed time on a loaded host. `event`, `painted`,
 `answered` and `shown` are elapsed time, which a busy host stretches, and so does a run
-held to the efficiency cores, as `taskpolicy -c utility` holds it. The daily CI run measures the generated pages and
-charts their readings (`.github/workflows/ci.yaml`, `bench`).
+held to the efficiency cores, as `taskpolicy -c utility` holds it. The daily CI run
+measures the generated pages, some of them in Firefox too, and charts their readings
+(`.github/workflows/ci.yaml`, `bench`).
 """
 
 import json
@@ -249,7 +250,13 @@ def bench(
                 )  # fmt: skip
                 report(records, arms, run, profile)
                 results["lowest"] += [
-                    {"page": name, "size": n, "arm": arm, "readings": readings}
+                    {
+                        "page": name,
+                        "engine": engine,
+                        "size": n,
+                        "arm": arm,
+                        "readings": readings,
+                    }
                     for (n, arm), readings in lowest(
                         ((r.size, r.arm), r.readings) for r in records
                     ).items()

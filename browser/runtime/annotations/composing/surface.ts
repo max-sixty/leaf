@@ -1761,7 +1761,7 @@ export function createResponseSurface({
     target: (get) => commentDestination(get).box,
     bindingBadge: (get) => {
       const { box, onWords } = commentDestination(get);
-      return onWords ? coveredBox(box)?.key : undefined;
+      return onWords ? coveredBox(get, box)?.key : undefined;
     },
     // A selection made before the anchor pass has run can't be quoted yet, and commenting
     // on the page instead is not what the user asked for — so the press waits, and the

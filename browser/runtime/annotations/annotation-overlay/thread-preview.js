@@ -185,6 +185,7 @@ import {
   readAtom,
 } from "../../base/state-atom.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+
 import { createHeightTransition } from "../../dom/motion.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
@@ -1647,7 +1648,7 @@ export function createThreadPreview({
     // The thread the open card shows, published in `documentRuntime.registry`, which
     // the entry's thread address follows (records/thread/address.js).
     shownThreadAtom,
-    cardRevisionAtom: cardRevision,
+    cardRevisionAtom: cardRevision                     ,
     selection,
     show,
     refresh,

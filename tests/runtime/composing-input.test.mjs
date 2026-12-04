@@ -119,17 +119,35 @@ test("focus, contextual hints and errors leave unrelated composition readings al
 test("a box whose words cover its placeholder lends its own corner the key that enters them", (t) => {
   const { input, field, sync } = composer(t);
   const frame = field.querySelector("div.lf-compose-field");
-  assert.deepEqual(coveredBox(input), {
+  assert.deepEqual(coveredBox(readAtom, input), {
     frame,
     key: frame?.querySelector(":scope > .lf-compose-key"),
   });
   // In the words, the key is a letter typed.
   focusDestination(input, "move");
-  assert.equal(coveredBox(input), null);
+  assert.equal(coveredBox(readAtom, input), null);
   input.blur();
   // An empty box says the key in its placeholder.
   sync.load("");
-  assert.equal(coveredBox(input), null);
+  assert.equal(coveredBox(readAtom, input), null);
+});
+
+test("a reading of a box's cover through get follows a draft it loads", async (t) => {
+  const { input, sync } = composer(t);
+  sync.load("");
+  await Promise.resolve();
+  const cover = Atom.make((get) => coveredBox(get, input)?.key ?? null);
+  const stop = documentRuntime.registry.mount(cover);
+  t.after(stop);
+  assert.equal(documentRuntime.registry.get(cover), null);
+  // A draft arriving while the user is elsewhere covers the placeholder.
+  sync.load("Kept words");
+  await Promise.resolve();
+  assert.equal(
+    documentRuntime.registry.get(cover),
+    coveredBox(readAtom, input)?.key ?? null,
+  );
+  assert.notEqual(documentRuntime.registry.get(cover), null);
 });
 
 test("dictation and send trade the same field seat as its draft changes", async (t) => {

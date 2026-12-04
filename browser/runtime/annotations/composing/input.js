@@ -204,8 +204,9 @@ export const takesNoWords = (
 // `bindingBadge` (annotations/composing/surface.js); a box focus stands on lends it
 // `text.enter`'s instead (below).
 export const coveredBox = (
+  get          ,
   ta                                                              ,
-) => ta?.[INPUT_DRAFT]?.covered() ?? null;
+) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
 // Whether an error stands at a box, which says it there on the cover its frame draws;
 // the panel's dot marks only those that stand nowhere. A box that stops showing the
 // words passes its errors, so a standing one is always on screen.
@@ -874,9 +875,9 @@ export function wireInput(
       ":scope > leaf-composition-field > .lf-compose-field",
     );
   sync.composition = () => ({ field: drawnField(), frame: seat });
-  sync.covered = () => {
-    const field =
-      focused(readAtom) !== ta && hasContent(draftValue()) ? drawnField() : null;
+  sync.covered = (get) => {
+    get(boxMoved);
+    const field = focused(get) !== ta && hasContent(draftValue()) ? drawnField() : null;
     const key = field?.querySelector             (":scope > .lf-compose-key");
     return field && key ? { frame: field, key } : null;
   };

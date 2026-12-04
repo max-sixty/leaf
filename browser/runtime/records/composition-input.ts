@@ -82,7 +82,8 @@ export type InputSync = {
   writingAtom: Atom.Atom<boolean>;
   // Whether the box holds no words, read through `get`.
   empty: (get: AtomRead) => boolean;
-  covered: () => { frame: HTMLElement; key: HTMLElement } | null;
+  // The box's frame and its key while its words cover its placeholder, read through `get`.
+  covered: (get: AtomRead) => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;
 export {};

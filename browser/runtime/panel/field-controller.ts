@@ -36,7 +36,7 @@ import {
   spell,
   titleOf as rowTitle,
 } from "../dom/keyboard/bindings.js";
-import { commandKeysNowWith } from "../dom/keyboard/control-keys.js";
+import { commandKeysNow, commandKeysNowWith } from "../dom/keyboard/control-keys.js";
 import {
   escapeInvocation,
   innermostStance,
@@ -113,11 +113,13 @@ const REOPEN_THREAD: FieldPress = {
 };
 
 // The keys that would make the press's command (control-keys.js, `commandKeysNowWith`),
-// read through `get` by the field's reading and once (`readAtom`) at each ask of a box.
-// The field's end shows the press with them, and shows no press without them, as on a
-// touchscreen or with the caret in a box.
+// read through `get` by the field's reading, and as they stand (`commandKeysNow`) at each
+// ask of a box. The field's end shows the press with them, and shows no press without
+// them, as on a touchscreen or with the caret in a box.
 const pressKeys = (get: AtomRead, press: FieldPress) =>
   press.command === null ? [] : commandKeysNowWith(get, press.command);
+const pressKeysNow = (press: FieldPress) =>
+  press.command === null ? [] : commandKeysNow(press.command);
 
 // A notice's press, or a page's own (`pagePress`), stands at the field's end as
 // `pressReading` reads it (annotations/composing/input.js, `BoxPress`): its action's
@@ -130,7 +132,7 @@ const pressKeys = (get: AtomRead, press: FieldPress) =>
 export const pressReading = (press: FieldPress): BoxPress => ({
   word: actionName(press.action),
   get keys() {
-    return pressKeys(readAtom, press);
+    return pressKeysNow(press);
   },
   run: press.run ?? (() => press.command !== null && pressCommand(press.command)),
 });
@@ -420,9 +422,7 @@ export function createFieldController({
   const reopenPress = (): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(readAtom, host)
-        ? pressKeys(readAtom, REOPEN_THREAD)
-        : [];
+      return currentLocationIn(readAtom, host) ? pressKeysNow(REOPEN_THREAD) : [];
     },
     run: () => {
       if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)

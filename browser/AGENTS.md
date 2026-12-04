@@ -366,7 +366,7 @@ sticky row names; the `leaf-css/no-has-focus` and `leaf-css/has-typed-subject` c
 - **Responsive queries read the box in `rem` with range syntax.** Layouts and widgets
   query their container (`@container`) rather than the viewport's width, and every
   `@media` or `@container` size query uses font-relative units (`rem` or `em`) and range
-  syntax (`width >= 45rem`, `height >= 30rem`) so zoom, text size and nested shells stay
+  syntax (`width >= 44rem`, `height >= 30rem`) so zoom, text size and nested shells stay
   in step. Viewport width `@media` is reserved for root, chrome and document-face sheets
   that stand outside a single component container (`:root`, `body`, chrome,
   `prose-face.css`); viewport height `@media` stays allowed because `inline-size`

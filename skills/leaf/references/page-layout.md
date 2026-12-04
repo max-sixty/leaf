@@ -207,7 +207,7 @@ the page's own grid of panes:
   display: grid;
   grid-template-columns: minmax(16rem, 1fr) 2fr;
 }
-@container (width < 45rem) {
+@container (width < 44rem) {
   #regions {
     grid-template-columns: 1fr;
   }

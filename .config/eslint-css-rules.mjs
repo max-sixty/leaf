@@ -1859,7 +1859,7 @@ const reducedMotionOwnerRule = {
 
 // 21. leaf-css/responsive-query
 // Responsive size queries (`@media` and `@container`) use font-relative `rem`/`em`
-// units and Media Queries Level 4 range syntax (`width >= 45rem`, `height >= 30rem`)
+// units and Media Queries Level 4 range syntax (`width >= 44rem`, `height >= 30rem`)
 // so breakpoints stay aligned under zoom and browser text-size settings and read in one
 // syntax across the codebase. With `{ disallowMediaWidth: true }` (Layouts and widget
 // packages), viewport `@media` width/inline-size queries are also refused so components

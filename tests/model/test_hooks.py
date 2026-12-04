@@ -2509,11 +2509,20 @@ def status_logged_without_its_state(page_dir: Path) -> None:
     )
 
 
+def receipt_logged_without_its_through(page_dir: Path) -> None:
+    """Leave `page_dir`'s log holding a `receipt` with no `through`, which the
+    page's cursor reads, as every hook's first look at the page does."""
+    events_model.append_event(
+        page_dir, {"kind": "receipt", "author": "page", "attention": False}
+    )
+
+
 @pytest.mark.parametrize(
     ("broken", "error"),
     [
         (logged_under_an_older_protocol, "TypeError"),
         (status_logged_without_its_state, "KeyError"),
+        (receipt_logged_without_its_through, "KeyError"),
     ],
 )
 def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
@@ -2536,6 +2545,7 @@ def test_a_hook_names_a_page_it_cant_read_and_carries_on_with_the_rest(
     ]
     assert f"{claimed}: Leaf can't read the page: {error}" in context
     assert handed(sibling, waiting["id"])
+    hook_transport_model.new_input("s1")
     for event in ("PostToolBatch", "Stop"):
         hooks_model.cmd_hook(
             "claude-code", {"hook_event_name": event, "session_id": "s1"}

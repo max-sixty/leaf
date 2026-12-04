@@ -263,7 +263,7 @@ def new_input(session_id: str) -> bool:
     (`delivery.deliverable` without `received`), read from the page's log alone."""
     for page_dir in owned_pages(session_id):
         try:
-            with PageTransaction(page_dir) as page:
+            with reading_page(), PageTransaction(page_dir) as page:
                 claim = page.active_claim
                 if (
                     claim is not None
@@ -271,7 +271,7 @@ def new_input(session_id: str) -> bool:
                     and deliverable(page, received=False)
                 ):
                     return True
-        except FileNotFoundError:
+        except (FileNotFoundError, PageUnreadable):
             continue
     return False
 

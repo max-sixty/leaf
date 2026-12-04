@@ -557,6 +557,9 @@ export function anchorAt(
   at             = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
+  // Unframed chips (`visibility !== "always"`, `.lf-chip-seat` with `pointer-events: none`)
+  // fall back to their last seated coordinates so a revision replacing their anchor does
+  // not produce a 1-frame -9999px jump before the next paint removes the seat.
   const from = (side                , length        ) =>
     anchor
       ? `calc(anchor(${side}, ${visibility === "always" ? "-9999px" : layoutPx(at?.[side] ?? 0)}) + ${layoutPx(length)})`

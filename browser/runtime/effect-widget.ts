@@ -492,6 +492,7 @@ import {
   drawnControls,
   isElementRef,
   sameDrawn,
+  sameDrawnArgs,
   type DrawnBadgeTarget,
   type DrawnControlTarget,
   type DrawnWhen,
@@ -713,6 +714,9 @@ const DrawnKeysSchema = Schema.Struct({
 const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
   onExcessProperty: "error",
 });
+const validateDrawnRoute = Schema.decodeUnknownSync(DrawnRouteSchema, {
+  onExcessProperty: "error",
+});
 
 /** A margin contribution a view draws with `Contribute`: what extending-leaf.md,
  *  "Threads, visual parts, and margin contributions", says a contribution reads, whose presses the view names as
@@ -738,11 +742,16 @@ type Contributed = {
   keys?: DrawnKeys<unknown> | undefined;
   margin?: DrawnContribution<unknown> | undefined;
 };
-const Drawn = Schema.optional(Schema.Any.annotate({ toEquivalence: () => sameDrawn }));
+const DrawnKeysArg = Schema.optional(
+  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
+);
+const DrawnMarginArg = Schema.optional(
+  Schema.Any.annotate({ toEquivalence: () => sameDrawn }),
+);
 
 const ContributeMount = Mount.makeStream(
   "Contribute",
-  { args: { keys: Drawn, margin: Drawn } },
+  { args: { keys: DrawnKeysArg, margin: DrawnMarginArg } },
   (
     node: Element,
     args: Contributed,
@@ -756,17 +765,17 @@ const ContributeMount = Mount.makeStream(
         // the keys it draws there answer wherever the user is in the widget.
         const at = elementOf.get(node.parentNode as Node) ?? node;
         let installed: Element["lfCommands"] = null;
-        // Watched once a row names a control by selector or Html.Ref, until the Mount closes.
-        let watched: ReturnType<typeof drawnControls> | null = null;
-        const controls = () => (watched ??= drawnControls(node, refs));
-        const stopControls = () => {
-          watched?.stop();
-          watched = null;
-        };
         const say = () =>
           at.dispatchEvent(
             new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
           );
+        // Watched once a row names a control by selector or Html.Ref, until the Mount closes.
+        let watched: ReturnType<typeof drawnControls> | null = null;
+        const controls = () => (watched ??= drawnControls(node, refs, say));
+        const stopControls = () => {
+          watched?.stop();
+          watched = null;
+        };
         // Withdraws the scope this Mount stated, and none another stated since.
         const withdrawKeys = () => {
           stopControls();
@@ -785,6 +794,7 @@ const ContributeMount = Mount.makeStream(
               node,
               controls,
               send,
+              validateDrawnRoute,
             ) as unknown as Element["lfCommands"];
           } catch (error) {
             // Refused, the scope standing stays, and the next draw is read again.

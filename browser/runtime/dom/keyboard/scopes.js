@@ -44,6 +44,7 @@ import {
   bindDrawnScope,
   drawnControls,
   sameDrawn,
+  sameDrawnArgs,
 
 
 
@@ -789,7 +790,7 @@ export const DeclaredKeysSchema = strictRef(
   (value)                             => typeof value === "function",
 );
 const DrawnScopeSchema = Schema.optional(
-  Schema.Any.annotate({ toEquivalence: () => sameDrawn }),
+  Schema.Any.annotate({ toEquivalence: () => sameDrawnArgs }),
 );
 
 /** Stand the scope `declared` gives for `node`, and return what withdraws it. A Mount
@@ -827,8 +828,13 @@ const DeclareKeysMount = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const send = (message         ) => void Queue.offerUnsafe(queue, message);
+        let currentAt          = node;
         let watched                                          = null;
-        const controls = () => (watched ??= drawnControls(node, refs));
+        const controls = () =>
+          (watched ??= drawnControls(node, refs, () => {
+            mark(currentAt);
+            repaint();
+          }));
         const stopControls = () => {
           watched?.stop();
           watched = null;
@@ -840,17 +846,32 @@ const DeclareKeysMount = Mount.makeStream(
             stopControls();
           }),
         );
+        let statedKeys                             ;
+        let statedDeclared                               ;
         yield* Stream.runForEach(changes, ({ declared, keys }) =>
           Effect.sync(() => {
+            if (
+              keys &&
+              statedKeys &&
+              sameDrawn(statedKeys, keys) &&
+              declared === statedDeclared
+            ) {
+              watched?.refreshRefs();
+              return;
+            }
+            statedKeys = keys;
+            statedDeclared = declared;
             withdraw();
             stopControls();
             if (keys) {
+              currentAt = keys.at ?? node;
               const {
                 at = node,
                 title,
                 rows,
                 ...options
               } = bindDrawnScope(keys, node, controls, send);
+              currentAt = at;
               const scope = attachScope(at, declaredScope(title, rows, options));
               withdraw = () => {
                 if (detachScope(at, scope)) repaint();

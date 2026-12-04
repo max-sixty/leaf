@@ -60,7 +60,7 @@ import {
 import {
   activeCommandBinding,
   availableCommandRoutes,
-  escapeInvocation,
+  escapeOutcome,
   pressRuns,
 } from "./dispatch.js";
 import { ELEMENTS, pageScopes } from "./register.js";
@@ -225,20 +225,20 @@ export const controlKeys = (control         )             =>
 // be reading the register as it reflects.
 let painted = new Map                 ();
 let escapeFocused                 = null;
-let escapeWinnerRow                 = null;
+let escapeWinner                             = null;
 projectControlShortcuts(
   (control) => painted.get(control) ?? "",
   (element, row) =>
-    element !== escapeFocused || escapeWinnerRow === null || escapeWinnerRow === row,
+    element !== escapeFocused || escapeWinner === null || escapeWinner === row,
 );
 
 export function paintCoreControls() {
   const reading = reachingNow();
   const was = painted;
   const prevFocused = escapeFocused;
-  const prevWinner = escapeWinnerRow;
+  const prevWinner = escapeWinner;
   escapeFocused = focused(readAtom);
-  escapeWinnerRow = escapeInvocation(readAtom)?.declaredRow ?? null;
+  escapeWinner = escapeOutcome(readAtom);
   painted = new Map(
     [...reading.controls].map(([control, keys]) => [
       control,
@@ -248,7 +248,7 @@ export function paintCoreControls() {
   const changed = new Set         ();
   for (const control of new Set([...was.keys(), ...painted.keys()]))
     if (was.get(control) !== painted.get(control)) changed.add(control);
-  if (prevWinner !== escapeWinnerRow || prevFocused !== escapeFocused) {
+  if (prevWinner !== escapeWinner || prevFocused !== escapeFocused) {
     if (prevFocused?.isConnected) changed.add(prevFocused);
     if (escapeFocused?.isConnected) changed.add(escapeFocused);
   }

@@ -3617,16 +3617,36 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
   try {
     await settled();
     reflectFirstScopes();
-    const [btnA] = [...el.querySelectorAll("button")];
+    const [btnA, btnB] = [...el.querySelectorAll("button")];
     btnA.focus();
+    paintCoreControls();
+    reflectKeys();
+    assert.equal(btnA.getAttribute("aria-keyshortcuts"), "x");
+    assert.equal(btnB.getAttribute("aria-keyshortcuts"), null);
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(clicked, ["a"]);
 
-    // Swapping Html.Ref between two connected buttons updates immediately without DOM churn.
-    swapped.set(true);
-    await settled();
-    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
-    assert.deepEqual(clicked, ["a", "b"]);
+    // Swapping Html.Ref between two connected buttons updates dispatch AND notifies
+    // the keyboard so aria-keyshortcuts moves to btnB without any DOM mutation.
+    let commandsFired = 0;
+    const onCommands = () => commandsFired++;
+    el.addEventListener("lf-commands", onCommands);
+    try {
+      swapped.set(true);
+      await settled();
+      assert.equal(commandsFired > 0, true);
+      paintCoreControls();
+      reflectKeys();
+      assert.equal(btnA.getAttribute("aria-keyshortcuts"), null);
+      assert.equal(btnB.getAttribute("aria-keyshortcuts"), "x");
+      assert.equal(
+        dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
+        true,
+      );
+      assert.deepEqual(clicked, ["a", "b"]);
+    } finally {
+      el.removeEventListener("lf-commands", onCommands);
+    }
 
     // Function-valued routes normalize boolean `when` and `Html.Ref` targets.
     assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
@@ -3642,15 +3662,81 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     assert.equal(el.lfCommands, prior);
     assert.equal(errors.length > 0, true);
 
-    // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape wins.
+    // Function-valued routes also reject `run` and retire old watched selectors as
+    // their returned targets change.
+    const { bindDrawnScope, drawnControls } =
+      await import("/runtime/base/command-declaration.js");
+    const host = document.createElement("div");
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement("button");
+      b.className = `s${i}`;
+      host.append(b);
+    }
+    document.body.append(host);
+    let activeIdx = 1;
+    let returnBadRun = false;
+    let tracked = null;
+    const makeControls = () => (tracked ??= drawnControls(host));
+    try {
+      const bound = bindDrawnScope(
+        {
+          title: "Dynamic routes",
+          rows: [
+            {
+              id: "probe.dyn",
+              title: "Dynamic",
+              keys: ["d"],
+              routes: () =>
+                returnBadRun
+                  ? [{ id: "probe.dyn.bad", title: "Bad", run: () => {} }]
+                  : [
+                      {
+                        id: `probe.dyn.${activeIdx}`,
+                        title: "Step",
+                        control: `.s${activeIdx}`,
+                      },
+                    ],
+            },
+          ],
+        },
+        host,
+        makeControls,
+        () => {},
+      );
+      const routesFn = /** @type {(get: any) => any[]} */ (bound.rows[0].routes);
+      for (let i = 1; i <= 5; i++) {
+        activeIdx = i;
+        const list = routesFn((atom) => atom);
+        list[0].control(() => 0);
+      }
+      const queried = [];
+      const origQuery = host.querySelector.bind(host);
+      host.querySelector = (sel) => {
+        queried.push(sel);
+        return origQuery(sel);
+      };
+      host.setAttribute("aria-label", "changed");
+      await settled();
+      assert.deepEqual(queried, [".s5"]);
+      returnBadRun = true;
+      assert.throws(() => routesFn((atom) => atom), /run or runKey/);
+    } finally {
+      tracked?.stop();
+      host.remove();
+    }
+
+    // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape
+    // wins OR when an inner Escape scope is pending unread input.
     const escBtn = document.createElement("button");
     document.body.append(escBtn);
     keys(escBtn, "Local escape", [
       { id: "probe.local-esc", title: "Local", keys: ["Escape"], run: () => {} },
     ]);
     let previewOpen = false;
+    let previewReady = true;
     const removePreview = pageScope("preview", {
       when: () => previewOpen,
+      ready: () => previewReady,
       escape: "inner",
       rows: [
         {
@@ -3669,6 +3755,12 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
       reflectKeys();
       assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
       previewOpen = true;
+      paintKeys();
+      paintCoreControls();
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
+      // Pending inner Escape scope also withholds Escape from the focused control.
+      previewReady = false;
       paintKeys();
       paintCoreControls();
       reflectKeys();

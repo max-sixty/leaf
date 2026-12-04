@@ -562,13 +562,13 @@ function resolveKey(
 // key behind it, or null: the one reading of whether a key works where the user is.
 // Escape's is what the platform's close request asks for (close-requests.js), and
 // taking it goes through the row's `keep` where it declares one (bindings.js).
-const invocationNow = (
+const matchNow = (
   get          ,
   binding        ,
   all         = stacks(get),
-)                    => {
+)                                           => {
   const { key, mods } = parsed(binding);
-  const matched = resolveKey(
+  return resolveKey(
     get,
     new window.KeyboardEvent("keydown", {
       key,
@@ -578,12 +578,27 @@ const invocationNow = (
     }),
     all,
   );
+};
+const invocationNow = (
+  get          ,
+  binding        ,
+  all         = stacks(get),
+)                    => {
+  const matched = matchNow(get, binding, all);
   return matched && matched !== INPUT_PENDING ? matched : null;
 };
 /** The step Escape would take now, or null: what a surface that names Escape's step
  * reads, as the floating panel's Close says `esc` only while Escape takes the stance
  * off. */
 export const escapeInvocation = (get          ) => invocationNow(get, "Escape");
+/** The declared row that Escape would run now, `"pending"` while an inner Escape scope
+ *  is waiting on unread input (so nothing behind it runs), or `null` when nothing takes
+ *  Escape. */
+export const escapeOutcome = (get          )                             => {
+  const matched = matchNow(get, "Escape");
+  if (matched === INPUT_PENDING) return "pending";
+  return matched?.declaredRow ?? null;
+};
 /** Whether Escape takes a step now, which the platform's close request asks in each
  * frame (close-requests.js). */
 export const escapeTakesAStep = (get          ) => Boolean(escapeInvocation(get));

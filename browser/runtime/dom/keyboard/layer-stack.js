@@ -193,12 +193,14 @@ function pushNativeLayer(node             , source                 = null) {
   // The browser closes a layer taken out of the page with no event, so the stack lets
   // go of it as it leaves, wherever it stood, a web component's own shadow root or one
   // inside another included (dom/arrivals.js, `watchOwner`). One still opening stands
-  // in the page, not yet open, and stays. Its closing is heard on the layer itself,
-  // since `toggle` and `close` stay in the tree they fire in, and a layer can stand in,
-  // or move into, a tree where the stack has no listener of its own (`watchLayers`).
+  // in the page, not yet open, and stays. Its closing is heard on the layer itself too
+  // (`closingOnce`), since `beforetoggle`, `toggle` and `close` stay in the tree they
+  // fire in, and a layer can stand in, or move into, a tree where the stack has no
+  // listener of its own (`watchLayers`).
   const stop = watchOwner(node, { disconnect: () => leave(entry) });
-  node.addEventListener("toggle", settle);
-  node.addEventListener("close", settle);
+  node.addEventListener("beforetoggle", closingOnce, true);
+  node.addEventListener("toggle", changedOnce, true);
+  node.addEventListener("close", closedOnce, true);
   const entry              = {
     root: node,
     get kind() {
@@ -210,8 +212,9 @@ function pushNativeLayer(node             , source                 = null) {
     source,
     unwatch: () => {
       stop();
-      node.removeEventListener("toggle", settle);
-      node.removeEventListener("close", settle);
+      node.removeEventListener("beforetoggle", closingOnce, true);
+      node.removeEventListener("toggle", changedOnce, true);
+      node.removeEventListener("close", closedOnce, true);
     },
   };
   entries.push(entry);
@@ -421,6 +424,20 @@ const changed = (event             ) => {
   settle();
   for (const listener of changeListeners) listener(event);
 };
+// A layer's closing, each heard once: at the document or a stage as it passes there,
+// else on a layer the stack holds, wherever it stands (`pushNativeLayer`).
+const heard = new WeakSet       ();
+const once =
+                   (handle                    ) =>
+  (event   ) => {
+    if (heard.has(event)) return;
+    heard.add(event);
+    handle(event);
+  };
+const closingOnce = once(closing);
+const changedOnce = once(changed);
+// A dialog's `close`, which an engine that fires no `toggle` for a dialog still fires.
+const closedOnce = once(settle);
 
 export function watchLayers(root
 
@@ -457,11 +474,10 @@ export function watchLayers(root
     pushNativeLayer(event.target, source);
   };
   root.addEventListener("beforetoggle", opened, true);
-  root.addEventListener("beforetoggle", closing, true);
+  root.addEventListener("beforetoggle", closingOnce, true);
   root.addEventListener("toggle", opened, true);
-  root.addEventListener("toggle", changed, true);
-  // A dialog's `close`, which an engine that fires no `toggle` for a dialog still fires.
-  root.addEventListener("close", settle, true);
+  root.addEventListener("toggle", changedOnce, true);
+  root.addEventListener("close", closedOnce, true);
 }
 
 watchLayers(document);

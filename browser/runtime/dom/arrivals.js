@@ -212,11 +212,8 @@ export function watchOwner(owner         , lifecycle                     ) {
       lifecycle.disconnect?.();
     },
   };
-  // A stopped subscription disconnects, and the owner stops being one with its last.
   const stop = () => {
     subscriptions.delete(subscription);
-    if (!subscriptions.size && owners.get(owner) === subscriptions)
-      owners.delete(owner);
     subscription.disconnect();
   };
   const watch = owned();

@@ -270,15 +270,15 @@ const painting = Atom.make((get) => {
 // a pass is the pass's to paint: nothing after its key-paint step moves what the reading
 // reads (application.js).
 let follow: Following | null = null;
-/** The reading the frame paints (`painting`), read again as the document now stands. A
- * subscription made here has just read it. */
+/** The reading the frame paints (`painting`), read again as the document now stands,
+ * since a read before the frame followed it, as a press's (`commandKeysNow`), keeps the
+ * value it found. */
 export function paintedReaching() {
   settleKeys();
-  const held = follow;
-  follow = following(held, painting, () => {
+  follow = following(follow, painting, () => {
     if (!repaintPass()) repaint();
   });
-  if (follow === held) documentRuntime.registry.refresh(painting);
+  documentRuntime.registry.refresh(painting);
   return documentRuntime.registry.get(painting);
 }
 /** The keys that press `control` in `reaching`, each as its chip spells it. */

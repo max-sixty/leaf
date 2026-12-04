@@ -1123,6 +1123,45 @@ def test_shared_image_viewer_survives_its_source_popover_removal(browser, serve)
     page.unroute("**/vendor/photoswipe.esm.js")
 
 
+def test_a_viewer_seated_in_a_component_s_own_popover_stands_and_closes_with_it(
+    browser, serve
+):
+    """A chrome dialog opened from a popover in a web component's own shadow root, which
+    no stage holds, stands in the popover while it is open and closes with it."""
+    page = open_page(
+        browser,
+        serve(NOTED_PAGE, media={SHOT_SRC[key]: data for key, data in SHOTS.items()}),
+    )
+    page.evaluate(
+        """({before}) => {
+          const host = document.createElement('section');
+          host.id = 'component-owner';
+          const popover = document.createElement('div');
+          popover.id = 'component-options';
+          popover.popover = 'auto';
+          const original = document.createElement('a');
+          original.className = 'lf-media-open';
+          original.href = before;
+          original.dataset.lfMediaUrl = before;
+          original.textContent = 'Open original';
+          popover.append(original);
+          host.attachShadow({mode: 'open'}).append(popover);
+          document.querySelector('main').append(host);
+          popover.showPopover();
+        }""",
+        SHOT_SRC,
+    )
+    page.get_by_role("link", name="Open original", exact=True).click()
+    viewer = page.get_by_role("dialog", name="Image preview", exact=True)
+    expect(viewer).to_be_visible()
+    rendered(page)
+    expect(viewer).to_be_visible()
+    seated = viewer.element_handle()
+    page.locator("#component-options").evaluate("node => node.hidePopover()")
+    page.wait_for_function("node => !node.open", arg=seated)
+    expect(viewer).to_be_hidden()
+
+
 def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
     """Native layer ownership blocks ancestors and survives nesting and light dismiss."""
     url = serve(NOTED_PAGE)

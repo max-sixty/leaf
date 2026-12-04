@@ -811,7 +811,6 @@ const reference = (get: typeof readAtom, option: Element, host: Element) => {
 
 defineWidget("lf-options", Options, {
   statics: {
-    lfPatch: "members",
     // What the obligation was answered with: the picked options' names, the group's own
     // in its order and then the user's in the order they added them. An option the user
     // added is named by the words its `add` carries in `state`, and an authored one by

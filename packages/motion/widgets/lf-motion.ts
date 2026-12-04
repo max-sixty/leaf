@@ -23,7 +23,8 @@
  * redraws after its own layout changed.
  *
  * The transport reads nothing from the authored previews but which videos they hold,
- * so a revision edits inside the study in place (`lfPatch`): the clock, its playback
+ * so a revision edits inside the study in place, as the page's tree draws every
+ * revision (effect-widget.js): the clock, its playback
  * and the page's `renderFrame` carry on, and the browser's scroll anchoring keeps the
  * reader's place among the previews. A recording a revision
  * adds joins the clock once its metadata loads. A renderer holding nodes the revision
@@ -489,7 +490,6 @@ export const Motion = Html.component({
 });
 
 defineWidget("lf-motion", Motion, {
-  statics: { lfPatch: "members" },
   properties: ["renderFrame"],
   members: {
     currentTime: {

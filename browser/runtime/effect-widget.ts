@@ -117,8 +117,10 @@
    Services. This module also exports what a widget asks of or reads from Leaf, as
    Command services (`Command.Service`) and read-only shared Atoms (`UiAtom.Shared`). The
    seat provides the live implementations (`host/leaf-services.js`,
-   `base/effect-runtime.js`) and `WidgetHost`, the element it seats, which Leaf's own
-   Mounts read. A test or a story provides fakes instead. The services load in any
+   `base/effect-runtime.js`). Leaf's own Mounts find the element they serve from the
+   seat box they stand in (`drawerOf`), not from a service: a seat inside another
+   widget's view reads the outer seat's service there, since Effect UI's provide below
+   another hands a Mount the outer one. A test or a story provides fakes instead. The services load in any
    document (portable-api.js). Each makes one of the widget protocol's calls
    (extending-leaf.md) or does what a function of Leaf's does:
 
@@ -195,7 +197,6 @@ import {
   Cause,
   Command as UiCommand,
   Component,
-  Context,
   Effect,
   Equal,
   Exit,
@@ -308,15 +309,6 @@ export const authoredProps = {
   placing: Schema.optional(Schema.Any),
 };
 
-/** The element a seat seats and the box its view draws in, which Leaf's own Mounts read
- *  where a view's node stands for the whole widget. Absent where no seat stands, as in
- *  a Story. */
-export class WidgetHost extends Context.Service<
-  WidgetHost,
-  { readonly element: HTMLElement; readonly box: Element }
->()("leaf/WidgetHost") {}
-
-const widgetHost = Effect.serviceOption(WidgetHost);
 
 // What a component's Commands, Mounts, and shared `UiAtom`s may ask for: Leaf's
 // services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
@@ -530,10 +522,9 @@ const ContributeMount = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        const widget = Option.getOrUndefined(yield* widgetHost);
         // The view's own node stands for the whole widget, its element included, so
         // the keys it draws there answer wherever the user is in the widget.
-        const at = widget && node.parentNode === widget.box ? widget.element : node;
+        const at = (node.parentNode && elementOf.get(node.parentNode)) ?? node;
         let installed: Element["lfCommands"] = null;
         const say = () =>
           at.dispatchEvent(
@@ -579,7 +570,7 @@ const ContributeMount = Mount.makeStream(
 
         // Off Leaf no application stands, and nothing draws a margin; a widget
         // quoted in an exhibit offers nothing to act on.
-        const element = widget?.element;
+        const element = drawerOf(node);
         const register = mounted()?.registerContribution;
         const margins =
           !!element && !!register && !element.matches("[data-lf-exhibit] *");
@@ -787,9 +778,8 @@ const HoldAuthored = Mount.make(
   { args: { places: Schema.Array(Schema.Number) } },
   (holder: Element, _args, changes) =>
     Effect.gen(function* () {
-      const widget = Option.getOrUndefined(yield* widgetHost);
-      if (!widget) return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
-      const { element } = widget;
+      const element = drawerOf(holder);
+      if (!element) return yield* Stream.runDrain(changes).pipe(Effect.as(Component.noop));
       let mine: readonly number[] = [];
       yield* Effect.acquireRelease(
         Effect.sync(() => holdsAuthored(element, holder)),
@@ -799,24 +789,21 @@ const HoldAuthored = Mount.make(
             placeChildren(element, mine, new Map());
           }),
       );
+      // A Mount runs once the draw has committed, so the holder holds what the view
+      // placed, and the inputs read it again before anything else can.
       return yield* Stream.runForEach(changes, ({ places }) =>
-        Effect.andThen(
-          afterCommit,
-          Effect.sync(() => {
-            const drawn = [...holder.childNodes].filter(
-              (node) => !(node instanceof Element && node.hasAttribute("data-lf-gen")),
-            );
-            const nodes = new Map<number, Node>();
-            places.forEach((place, at) => {
-              const node = drawn[at];
-              if (node) nodes.set(place, node);
-            });
-            placeChildren(element, mine, nodes);
-            mine = places;
-            seatOf.get(element)?.reread();
-            sayDrawn(element);
-          }),
-        ),
+        Effect.sync(() => {
+          const drawn = [...holder.childNodes].filter(authoredNode);
+          const nodes = new Map<number, Node>();
+          places.forEach((place, at) => {
+            const node = drawn[at];
+            if (node) nodes.set(place, node);
+          });
+          placeChildren(element, mine, nodes);
+          mine = places;
+          seatOf.get(element)?.reread();
+          sayDrawn(element);
+        }),
       ).pipe(Effect.as(Component.noop));
     }),
 );
@@ -1184,7 +1171,7 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             return;
           }
           let latest = initial;
-          const owner = Option.getOrUndefined(yield* widgetHost)?.element ?? node;
+          const owner = drawerOf(node) ?? node;
           const wakes = yield* Queue.sliding<undefined>(1);
           let wakePending = false;
           let releasePending = false;
@@ -1310,10 +1297,13 @@ const markupOf = (node: SourceNode): string => {
  *  box its view draws in and Leaf's failure box. A child the view doesn't place, or
  *  hasn't yet, reads as it was served, in a document no page holds. A widget's `inputs`
  *  reads its children so, since its seat reads the inputs again as they arrive. */
+// Whether a node among an element's children is one the author wrote, rather than a
+// box Leaf drew there, such as a seat or a failure box (`boxes`), or a comment.
+const authoredNode = (node: Node) =>
+  node.nodeType !== Node.COMMENT_NODE && !boxes.has(node);
+
 export function authoredChildren(element: Element): Node[] {
-  const own = [...element.childNodes].filter(
-    (node) => !boxes.has(node) && node.nodeType !== Node.COMMENT_NODE,
-  );
+  const own = [...element.childNodes].filter(authoredNode);
   const seat = seatOf.get(element);
   if (!seat?.places) return own;
   // The children the seat draws where the author wrote them stand among the element's
@@ -1601,7 +1591,6 @@ export function defineWidget<Props extends object, Model, Msg>(
     Seated as never,
     ((props: { element: InstanceType<typeof Widget>; box: Element }) =>
       Layer.mergeAll(
-        Layer.succeed(WidgetHost, { element: props.element, box: props.box }),
         Layer.effectContext(leafServices(props.element)(Effect.context<LeafServices>())),
         Layer.succeed(SetsHost, ({ emit }: { emit: unknown }) =>
           Effect.sync(() => props.element.memberSets(emit as never)),

@@ -847,7 +847,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
         "text": "It means the first route.",
     }
     assert lists(model.reading(FRAMED, [comment, reply])) == (items, [], [])
-    promise = {**reply, "id": "p1", "todo": "Follow up on docs"}
+    promise = {**reply, "id": "p1", "todo": {"title": "Follow up on docs"}}
     unheld = model.reading(FRAMED, [comment, promise, resolve])
     assert lists(unheld) == (
         items,
@@ -864,10 +864,12 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     gating = {
         **reply,
         "id": "p2",
-        "todo": "Audit first route",
-        "lane": "on_hold",
-        "waiting_on": "subagent audit",
-        "gates": ["widget:choice"],
+        "todo": {
+            "title": "Audit first route",
+            "state": "on_hold",
+            "waiting_on": "subagent audit",
+            "gates": ["widget:choice"],
+        },
     }
     gated_reading = model.reading(FRAMED, [comment, gating])
     assert lists(gated_reading) == (["widget:y-choice"], ["p2"], ["widget:choice"])
@@ -877,7 +879,7 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
     assert gated_by_id["widget:choice"]["gated_by"] == ["p2"]
     assert gated_by_id["widget:y-choice"]["gated_by"] == []
     assert gated_by_id["p2"]["gates"] == ["widget:choice"]
-    end = {"kind": "todo_end", "author": "agent", "todo": "p2", "outcome": "done"}
+    end = {"kind": "todo_status", "author": "agent", "todo": "p2", "state": "done"}
     released = model.reading(FRAMED, [comment, gating, end])
     assert lists(released) == (items, [], [])
     assert all(
@@ -889,11 +891,11 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
 
 def test_todo_gates_widget_obligation_across_lanes_and_early_user_answer():
     """An explicit `gates` on a `todo` keeps the named widget off On Me in every
-    commitment lane until the to-do closes, while still letting the user answer the
+    open state until the to-do closes, while still letting the user answer the
     widget early (releasing `gated_by` on the answered widget without ending the to-do)
     and returning to gated if they undo that answer while the to-do is open."""
-    for lane, extra in (
-        ("active", {}),
+    for state, extra in (
+        ("waiting", {}),
         ("later", {}),
         ("on_hold", {"waiting_on": "external PR"}),
     ):
@@ -903,7 +905,7 @@ def test_todo_gates_widget_obligation_across_lanes_and_early_user_answer():
             "author": "agent",
             "subject": {"kind": "page"},
             "title": "Wait on prerequisite",
-            "lane": lane,
+            "state": state,
             "gates": ["widget:choice"],
             **extra,
         }
@@ -919,7 +921,7 @@ def test_todo_gates_widget_obligation_across_lanes_and_early_user_answer():
         "author": "agent",
         "subject": {"kind": "page"},
         "title": "Audit first route",
-        "lane": "on_hold",
+        "state": "on_hold",
         "waiting_on": "subagent",
         "gates": ["widget:choice"],
     }
@@ -952,7 +954,7 @@ def test_todo_gates_widget_obligation_across_lanes_and_early_user_answer():
     assert undone_by_id["widget:choice"]["gated_by"] == ["t1"]
 
     for outcome in ("done", "failed", "dropped"):
-        end = {"kind": "todo_end", "author": "agent", "todo": "t1", "outcome": outcome}
+        end = {"kind": "todo_status", "author": "agent", "todo": "t1", "state": outcome}
         released = model.reading(FRAMED, [todo, end])
         assert lists(released) == (["widget:choice", "widget:y-choice"], [], [])
 
@@ -1000,7 +1002,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         [],
         [],
     )
-    promised = {**answered, "id": "p", "todo": "Follow up on C"}
+    promised = {**answered, "id": "p", "todo": {"title": "Follow up on C"}}
     assert lists(model.reading(document, [opened, asked, later, promised])) == (
         ["widget:t-choice"],
         ["p"],
@@ -1009,8 +1011,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
     gating = {
         **answered,
         "id": "p2",
-        "todo": "Investigate C",
-        "gates": ["widget:t-choice"],
+        "todo": {"title": "Investigate C", "gates": ["widget:t-choice"]},
     }
     gated_thread = model.reading(document, [opened, asked, later, gating])
     assert lists(gated_thread) == ([], ["p2"], ["widget:t-choice"])
@@ -1019,7 +1020,7 @@ def test_a_reply_after_a_thread_obligation_is_the_agents_turn_until_the_agent_re
         for item in gated_thread["views"]["1"]["obligations"]
         if item["id"] == "widget:t-choice"
     ) == ["p2"]
-    end = {"kind": "todo_end", "author": "agent", "todo": "p2", "outcome": "done"}
+    end = {"kind": "todo_status", "author": "agent", "todo": "p2", "state": "done"}
     assert lists(model.reading(document, [opened, asked, later, gating, end])) == (
         ["widget:t-choice"],
         [],
@@ -1082,11 +1083,11 @@ def test_a_todo_end_names_only_a_todo():
         )
     ]
     command = {
-        "kind": "todo_end",
+        "kind": "todo_status",
         "id": "end",
         "author": "agent",
         "todo": "message:prompt",
-        "outcome": "done",
+        "state": "done",
     }
     for todo, code in (
         ("message:prompt", "obligation-end"),

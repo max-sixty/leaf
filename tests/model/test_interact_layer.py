@@ -609,7 +609,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         "on_agent": 0,
         "source_error": None,
     }
-    assert waiting["state"] == "waiting"
+    assert waiting["state"] == "open"
 
     # The comment's id is the thread's; --title names it in the same command.
     opened = written(
@@ -727,7 +727,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     todo = written(
         ["thread", "reply", str(page_dir), later, "--text", "On it.", "--todo", "Trace"]
     )
-    assert (todo["parent"], todo["todo"]) == (later, "Trace")
+    assert (todo["parent"], todo["todo"]) == (later, {"title": "Trace"})
 
     closed = written(["thread", "resolve", str(page_dir), later])
     assert (closed["kind"], closed["parent"]) == ("resolve", later)

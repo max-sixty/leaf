@@ -595,7 +595,7 @@ def test_an_invalid_source_still_releases_a_finished_website_turn(page_dir):
     assert claim is not None
     assert claim["turn"] == "app-server-turn"
     assert claim["turn_closed"] is not None
-    assert declared(page_dir)["state"] == "waiting"
+    assert declared(page_dir)["state"] == "open"
     assert [obligation["input"] for obligation in owed_answers(page_dir)] == [
         comment["id"]
     ]
@@ -650,7 +650,7 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         identity={"agent": "Agent", "session": "leaf-website-agent"},
     )
     with website_server.PageTransaction(page_dir) as page:
-        set_status(page, "waiting")
+        set_status(page, "open")
     before = read_events(page_dir)
 
     website_server.WebsiteCodexHarness("codex")._finish_turn(
@@ -660,11 +660,11 @@ def test_a_finished_website_turn_does_not_overwrite_an_agent_reply(page_dir):
         expected=session_record("hosted-thread"),
     )
 
-    # The ending declares the page waiting for its agent, and writes nothing else.
+    # The ending declares the page open, and writes nothing else.
     after = read_events(page_dir)
     assert after[: len(before)] == before
     assert [(event["kind"], event["state"]) for event in after[len(before) :]] == [
-        ("status", "waiting")
+        ("status", "open")
     ]
 
 
@@ -722,7 +722,7 @@ def test_hosted_completion_cannot_borrow_a_reused_session_generation(page_dir):
     prompt_turn("hosted-thread", "same-turn")
     with website_server.PageTransaction(page_dir) as page:
         page.take_claim(website_server.website_harness("hosted-thread", os.getpid()))
-        set_status(page, "waiting")
+        set_status(page, "open")
     winner = session_record("hosted-thread")
     status = declared(page_dir)
     old.commit({"id": "same-turn", "status": "completed", "items": []})

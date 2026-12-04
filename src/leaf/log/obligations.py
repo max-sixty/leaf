@@ -50,7 +50,7 @@ nobody's move, even where a later reply reopens the thread, until a message asks
 under its id (`question_ids`) or the resolve is taken back. That is how the agent ends
 one the user answered on another surface, or that no longer applies, so the thread reads
 as settled wherever it shows. The user asked for this over an agent end of its own
-(`todo_end` on the question's id, read as answered elsewhere or dropped with the agent's
+(`todo_status` on the question's id, read as answered elsewhere or dropped with the agent's
 note), which added an ending, a line under the question and a Done row, and left threads
 it ended open. A page widget's question the user answered elsewhere, as in chat, is
 retired by a revision that stops its `awaits.when` matching, as `settled` does an
@@ -141,7 +141,7 @@ def update_obligation(
     event id, `subject` the thread or widget it stands on. Open while someone owes it
     a move, done once `answer`, the reply that answered it, stands. Its prompt
     names no words of its own: a row reads its thread's or widget's name. `activity`
-    adds how far the agent has got with an open one (`seen`, `line`, `workflow`)."""
+    adds how far the agent has got with an open one (`seen`, `workflow`)."""
     return {
         "id": f"update:{source}",
         "source": {"kind": "update", "id": source, "subject": subject},

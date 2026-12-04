@@ -127,7 +127,7 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
     assert page_state(page_dir)["pending"] == 0
     # Pickup is exact log evidence and does not rewrite the agent's page-wide claim.
     status = declared(page_dir)
-    assert status["state"] == "waiting"
+    assert status["state"] == "open"
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert [e["events"] for e in pickups] == [["c1", shown[1]["id"]], ["c2"]]
     stored = [
@@ -271,7 +271,7 @@ def test_wait_preserves_the_work_in_hand_on_mid_work_output(page_dir, capsys):
     assert [event["id"] for event in shown] == ["c1"]
     assert declared(page_dir) == before
     [task] = served_todos(page_state(page_dir)["browser"])
-    assert task["line"]["text"] == "running the browser suite"
+    assert task["start"]["text"] == "running the browser suite"
 
 
 def test_a_wait_watches_a_stopped_server_until_its_page_ends(
@@ -611,7 +611,7 @@ def test_session_end_cannot_be_overtaken_by_wait_revival(claimed, spawn):
     assert server_model.running_server(page) is None
     # SessionEnd releases ownership only: lifecycle code declares nothing for the
     # agent, so the page still waits on its user.
-    assert page_state(page)["status"]["state"] == "waiting"
+    assert page_state(page)["status"]["state"] == "open"
 
 
 def test_wait_ends_when_the_leaf_does(page_dir, capsys, snapshot):
@@ -682,8 +682,8 @@ def test_one_wait_watches_every_page_the_session_holds(
     assert batch["page"] == str(second)
     assert [event["text"] for event in shown] == ["hi"]
     # The page that spoke records exact pickup; neither page's status is rewritten.
-    assert declared(second)["state"] == "waiting"
-    assert declared(page_dir)["state"] == "waiting"
+    assert declared(second)["state"] == "open"
+    assert declared(page_dir)["state"] == "open"
     assert any(e["kind"] == "pickup" for e in events_model.read_events(second))
     assert all(e["kind"] != "pickup" for e in events_model.read_events(page_dir))
 

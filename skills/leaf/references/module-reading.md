@@ -240,8 +240,8 @@ Each record looks like this:
   answer: {value: ["release-later"], event: null},
   end: null,          // on a to-do, how the agent ended it: {detail, event}
   next_actor: null,   // whose move it is: user | agent | null
-  state: "done",      // waiting | running | blocked | done
-  reason: null,       // what the state leaves out, such as why it is blocked
+  state: "done",      // waiting | running | stalled | later | on_hold | done
+  reason: null,       // what the state leaves out (terminal, handed_back, stopped, quiet, undelivered)
   outcome: "done",    // how a done one ended: done | failed | dropped
   answered: true,     // whether its own answer stands on it
 }
@@ -249,12 +249,13 @@ Each record looks like this:
 
 Every record says where it stands in `next_actor`, `state`, `reason` and `outcome`, the
 same words a thread, a plan step and the page's status use. An open one is `waiting` on
-its `next_actor`; one the agent has in hand is `running`; one that is owed while nothing
-moves it is `blocked`, with the `reason`: `stopped` (its turn ended first),
-`quiet` (nothing has renewed it for a quarter of an hour), `undelivered` (no
-turn has taken it in), `terminal` (the agent's turn waits on the user in its own window)
-or `failed` (handed back to send again). A `done` one is `answered` when the answer its
-source takes stands on it, and was withdrawn when `outcome` is `dropped`.
+its `next_actor` (with `reason: "handed_back"` when handed back to send again), `later`
+when deferred, or `on_hold` when waiting externally; one the agent has in hand is
+`running` (with `reason: "terminal"` while the agent's turn waits on the user in its own
+window); one that is owed while nothing moves it is `stalled`, with the `reason`:
+`stopped` (its turn ended first), `quiet` (nothing has renewed it for a quarter of an
+hour), or `undelivered` (no turn has taken it in). A `done` one is `answered` when the
+answer its source takes stands on it, and was withdrawn when `outcome` is `dropped`.
 
 A widget's obligation takes its answer and completion from its `awaits`
 ([package-data.md, "User state"](package-data.md#user-state)), so a partial answer can
@@ -266,6 +267,11 @@ is that group's `label`, else the widget's own name, and `null` for an update. `
 shows in `answer` at once; which obligations exist changes when the server's reading
 arrives. Each `source.kind` adds its own facts:
 
+- For a `todo` obligation, an open or closed commitment the agent opened (`leaf task
+  create` or `leaf thread reply --todo`), `start` holds the active or last start lease
+  (`{id, item, text, seq, ts, agent, session, turn}`) or `null`, `waiting_on` names what
+  it waits on while `state` is `on_hold` (else `null`), `gates` lists any widget
+  obligations it keeps off On Me, and `end` holds `{event, detail}` once closed.
 - For a `message` obligation, an agent message sent with `--obligation`, the user's
   next message in its thread is its `answer.value` (`{text}`, or `{emoji}` for a
   reaction). Once its

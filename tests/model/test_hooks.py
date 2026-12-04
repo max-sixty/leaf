@@ -262,7 +262,7 @@ def test_the_stop_hook_records_the_ending_of_the_turn_behind_a_claim(claimed, ca
         activity["state"],
         activity["reason"],
         activity["detail"],
-    ) == ("here", "blocked", "stopped", "reading the reconnect traces")
+    ) == ("here", "stalled", "stopped", "reading the reconnect traces")
 
     # Re-entry after a block stands the guard down before it would speak; the stamp is
     # the turn's own and is taken on that ending too.
@@ -1653,7 +1653,7 @@ def test_a_start_holds_its_message_while_background_work_runs(
 
     # The background work ends with the message unanswered.
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
-    assert standing() == ("blocked", "stopped")
+    assert standing() == ("stalled", "stopped")
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
     assert woke.startswith(f"{claimed} has an update still owed an answer")
@@ -1740,7 +1740,7 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
 
     # The command exits with the message unanswered.
     harness_says("idle")
-    assert standing() == ("blocked", "stopped")
+    assert standing() == ("stalled", "stopped")
     woke = hooks_model.cmd_watch("claude-code", stop)
     assert woke is not None
     assert woke.startswith(f"{claimed} has an update still owed an answer")
@@ -1753,9 +1753,9 @@ def test_a_start_holds_its_message_while_a_background_command_runs(
     # message again: neither its `busy` nor its command carries the earlier start.
     hooks_model.cmd_hook("claude-code", stop)
     assert capsys.readouterr().out == ""
-    assert standing() == ("blocked", "stopped")
+    assert standing() == ("stalled", "stopped")
     harness_says("shell")
-    assert standing() == ("blocked", "stopped")
+    assert standing() == ("stalled", "stopped")
 
 
 def test_progress_resets_idle_wake_reminder_and_due_todos_wake_once(

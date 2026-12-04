@@ -698,8 +698,8 @@ test("a refused send hands its thread to the user to send again", () => {
   assert.deepEqual(standing(app), [
     "update:rejected:local",
     "user",
-    "blocked",
-    "failed",
+    "waiting",
+    "handed_back",
   ]);
 
   const acceptedApp = setup();
@@ -727,8 +727,8 @@ test("a refused send hands its thread to the user to send again", () => {
   assert.deepEqual(standing(acceptedApp), [
     "update:rejected:next",
     "user",
-    "blocked",
-    "failed",
+    "waiting",
+    "handed_back",
   ]);
 });
 
@@ -814,7 +814,7 @@ test("a refused local message publishes one failed workflow before retirement", 
   const failed = app.read().effective.workflows.at(-1);
   assert.deepEqual(
     [failed.local, failed.state, failed.reason],
-    [true, "blocked", "failed"],
+    [true, "waiting", "handed_back"],
   );
   // It serves the record of the resend it leaves, which is the user's.
   const resend = app

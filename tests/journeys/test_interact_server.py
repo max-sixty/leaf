@@ -726,7 +726,7 @@ def test_a_server_keeps_its_row_fresh_without_browser_visits(page_dir, spawn):
         )
     )
     end_work(neighbor)
-    declare(neighbor, "waiting")
+    declare(neighbor, "open")
     session = sessions_model.session_record("invisible")
     assert session is not None
     sessions_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})

@@ -522,17 +522,17 @@ def test_idle_cannot_close_a_page_over_events_nobody_read(claimed, capsys):
     assert "1 event nobody has picked up" in refused.output
     # The claimant's harness names the remedy: Claude Code's hook carries them.
     assert "Leaf's hook puts them in your context" in refused.output
-    assert declared(claimed)["state"] != "idle"
+    assert declared(claimed)["state"] != "closed"
 
     # An explicit wait hands the input to its reader, which confirms it. Reading
-    # it is not answering it: idle holds until the thread has something under it.
+    # it is not answering it: closing holds until the thread has something under it.
     waited = CliRunner().invoke(cli_model.cli, ["wait", str(claimed)])
     assert waited.exit_code == 0, waited.output
     woken(waited.output, "s1")
     refused = CliRunner().invoke(cli_model.cli, ["page", "close", str(claimed)])
     assert refused.exit_code == 1
     assert "1 acknowledged user update with no answer" in refused.output
-    assert declared(claimed)["state"] != "idle"
+    assert declared(claimed)["state"] != "closed"
 
     comment = events_model.read_events(claimed)[0]["id"]
     assert (
@@ -715,7 +715,7 @@ cli_model.cli()
     out, err = process.communicate(timeout=STATED_TIMEOUT)
     assert process.returncode == 1, f"{out}{err}"
     assert "1 event nobody has picked up" in out
-    assert declared(page_dir)["state"] == "waiting"
+    assert declared(page_dir)["state"] == "open"
 
 
 def test_a_reaction_owes_a_settlement_and_no_reply_settles_it_quietly(
@@ -1128,7 +1128,7 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     assert edited["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 0,
     }
     picked = append_command(
@@ -1149,7 +1149,7 @@ def test_a_page_pick_holds_the_turn_until_the_markup_records_it(
     assert state["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 1,
     }
 
@@ -1303,7 +1303,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     assert ticked["activity"]["counts"] == {
         "running": 0,
         "waiting": 0,
-        "blocked": 0,
+        "stalled": 0,
         "unseen": 0,
     }
 

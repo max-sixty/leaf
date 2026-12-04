@@ -249,7 +249,7 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     `entry` is the event record, plus the `answer` a delivery captured when the
     event owes one, addressed for the route delivering it (`workflows` and
     `delivery` own those derivations), the `thread` digest of the thread
-    it belongs to (`thread_context` owns that one), and its batch's `held` to-dos
+    it belongs to (`thread_context` owns that one), and its batch's `on_hold` to-dos
     (`delivery.batch_data`). `delivery.DELIVERY` declares
     the shape of each, as its batches carry them. A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in

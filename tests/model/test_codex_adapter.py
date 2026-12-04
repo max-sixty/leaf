@@ -405,7 +405,7 @@ def test_embedded_codex_delivery_keeps_steered_input_in_one_claim_turn(page_dir)
     assert claim["turn"] == first_turn
     # Both are in the claimant's one running turn, which takes them in.
     assert activity["state"] == "running"
-    assert activity["counts"] == {"running": 0, "waiting": 2, "blocked": 0, "unseen": 0}
+    assert activity["counts"] == {"running": 0, "waiting": 2, "stalled": 0, "unseen": 0}
     assert all(
         (item["state"], item["reason"], item["seen"]) == ("waiting", None, True)
         for item in interactions.values()
@@ -757,7 +757,7 @@ def test_codex_receipt_leaves_input_for_the_new_page_owner(page_dir):
 
     assert acknowledged_through(page_dir) == 0
     assert service_model.page_claim(page_dir) == successor
-    assert declared(page_dir)["state"] == "waiting"
+    assert declared(page_dir)["state"] == "open"
     pickups = [
         event
         for event in events_model.read_events(page_dir)

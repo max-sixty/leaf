@@ -523,7 +523,7 @@ def test_all_pages_in_the_menu_counts_the_pages_it_lists(
     all_pages_offered(page)
     row = panel_menu(page, "navigate").locator('.lf-fp-item[data-lf-row="leaves"]')
     expect(row.locator(".lf-fp-value")).to_have_text("3")
-    declare(closing_dir, "idle")
+    declare(closing_dir, "closed")
     expect(row.locator(".lf-fp-value")).to_have_text("2")
 
 

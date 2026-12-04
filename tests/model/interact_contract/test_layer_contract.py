@@ -411,7 +411,7 @@ How this text reaches the agent, by example
    it owes. Each clause has a `text` and may have a `when`, a JSON Schema that
    must hold for the clause to apply. It is tested against the log line together
    with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
-   and its batch's `held` to-dos, of which this page has none. There are
+   and its batch's `on_hold` to-dos, of which this page has none. There are
    @COUNT@; here they all are, with whether the comment satisfies each `when`:
 
 @CLAUSES@
@@ -530,7 +530,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "comment on a page with a held to-do": {
             "kind": "comment",
             **untitled,
-            "held": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
+            "on_hold": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
             **owes("reply"),
         },
         "comment a newer message answers through": {"kind": "comment"},
@@ -614,7 +614,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "pick on a page with a held to-do": {
             "kind": "action",
             "meaning": on_page,
-            "held": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
+            "on_hold": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
             **owes("markup"),
         },
         "pick before Done": {"kind": "action", "meaning": on_page},

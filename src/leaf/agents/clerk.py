@@ -581,7 +581,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         for record in state["obligations"]
         if record["source"]["kind"] in ("message", "widget")
     ]
-    held = [
+    gated = [
         question(record)
         for record in asking_user
         if record["state"] != "done" and record["next_actor"] == "agent"
@@ -633,7 +633,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         "title": state["title"],
         "path": state["page"],
         "on_me": on_me,
-        "held": held,
+        "gated": gated,
         "asked": list(asked.values()),
         "started": started,
         "text": ""
@@ -650,10 +650,10 @@ def _block(facts: dict) -> str:
         f'Page "{facts["title"]}" ({facts["path"]})',
         f"On Me, what the page lists as waiting on the user:\n{lines(facts['on_me'])}",
     ]
-    if facts.get("held"):
+    if facts.get("gated"):
         parts.append(
             "Asked on the page and still open, each waiting on the agent before "
-            "On Me lists it again; ask none of these again:\n" + lines(facts["held"])
+            "On Me lists it again; ask none of these again:\n" + lines(facts["gated"])
         )
     if facts.get("asked"):
         parts.append(

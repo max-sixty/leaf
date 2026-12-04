@@ -149,14 +149,20 @@ def test_terminal_harness_failure_keeps_exact_user_recovery_without_stop_obligat
         workflow["state"],
         workflow["reason"],
         workflow["ts"],
-    ) == (source["id"], f"update:{source['id']}", "blocked", "failed", failure["ts"])
+    ) == (
+        source["id"],
+        f"update:{source['id']}",
+        "waiting",
+        "handed_back",
+        failure["ts"],
+    )
     [record] = served_updates(state["browser"])
     assert (
         record["id"],
         record["next_actor"],
         record["state"],
         record["reason"],
-    ) == (f"update:{source['id']}", "user", "blocked", "failed")
+    ) == (f"update:{source['id']}", "user", "waiting", "handed_back")
     assert owed_answers(page_dir) == []
     # The move is the user's to resend, so the panel counts nothing as saved for
     # the agent to pick up.
@@ -195,7 +201,7 @@ def test_a_failure_in_a_resolved_thread_is_still_handed_back(page_dir, resolved_
         for record in served_updates(state["browser"])
     ]
     assert handed_back == (
-        [(f"update:{source['id']}", "user", "failed")] if resolved_first else []
+        [(f"update:{source['id']}", "user", "handed_back")] if resolved_first else []
     )
 
 
@@ -532,7 +538,7 @@ def test_thread_widget_workflow_contributes_to_its_thread_attention(page_dir):
         workflow["obligation"],
         workflow["state"],
         workflow["reason"],
-    ) == (answered["id"], f"update:{answered['id']}", "blocked", "failed")
+    ) == (answered["id"], f"update:{answered['id']}", "waiting", "handed_back")
     [record] = served_updates(state["browser"])
     assert (record["id"], record["next_actor"]) == (f"update:{answered['id']}", "user")
     assert owed_answers(page_dir) == []
@@ -864,7 +870,7 @@ def test_served_workflows_list_the_strongest_first():
 
     cases = [
         (
-            [workflow("stale", 1, "blocked", "quiet"), workflow("work", 2, "running")],
+            [workflow("stale", 1, "stalled", "quiet"), workflow("work", 2, "running")],
             ["work", "stale"],
         ),
         (
@@ -872,13 +878,15 @@ def test_served_workflows_list_the_strongest_first():
             ["newer", "older"],
         ),
         (
-            [workflow("fresh", 1, "running"), workflow("stale", 2, "blocked", "quiet")],
+            [workflow("fresh", 1, "running"), workflow("stale", 2, "stalled", "quiet")],
             ["fresh", "stale"],
         ),
         (
             [
                 workflow("work", 1, "running"),
-                workflow("back", 2, "blocked", "failed", obligation=handed_back["id"]),
+                workflow(
+                    "back", 2, "waiting", "handed_back", obligation=handed_back["id"]
+                ),
             ],
             ["back", "work"],
         ),
@@ -938,7 +946,7 @@ def test_quiet_exact_workflow_reads_blocked_quiet(claimed):
     )
 
     [workflow] = page_state(claimed)["workflows"]
-    assert (workflow["state"], workflow["reason"]) == ("blocked", "quiet")
+    assert (workflow["state"], workflow["reason"]) == ("stalled", "quiet")
 
 
 def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
@@ -959,7 +967,7 @@ def test_pickup_from_an_older_turn_reads_blocked_quiet(claimed, capsys):
 
     [workflow] = page_state(claimed)["workflows"]
     assert (workflow["state"], workflow["reason"], workflow["seen"]) == (
-        "blocked",
+        "stalled",
         "quiet",
         True,
     )
@@ -1196,8 +1204,8 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         item["input"]: (item["obligation"], item["reason"])
         for item in failed["workflows"]
     } == {
-        picked["id"]: (f"update:{message['id']}", "failed"),
-        message["id"]: (f"update:{message['id']}", "failed"),
+        picked["id"]: (f"update:{message['id']}", "handed_back"),
+        message["id"]: (f"update:{message['id']}", "handed_back"),
     }
 
     retry = (

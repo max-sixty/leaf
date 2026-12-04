@@ -8,26 +8,29 @@ they stand in the same fields, and no surface reads another vocabulary:
 
 - `next_actor`: whose move it is, `user` or `agent`, or None once nobody owes one.
 - `state`: `waiting` on that actor; `running` while the agent is observed at work on
-  it; `blocked` while it is owed and nothing is moving it; `done`.
-- `reason`: what the state alone leaves out, under `blocked`: `terminal`, the agent's
-  turn waits on the user in its own window; `stopped`, the turn that had it was seen
-  to end before answering; `quiet`, nothing has renewed it within the working
+  it (including waiting on the user in its own window, `terminal`); `stalled` while it
+  is owed and nothing is moving it; `later` when deferred; `on_hold` when waiting
+  externally; `done`.
+- `reason`: what the state alone leaves out. Under `running`: `terminal`, the agent's
+  turn waits on the user in its own window. Under `waiting`: `handed_back`, the harness
+  gave up on it and handed it back. Under `stalled`: `stopped`, the turn that had it
+  was seen to end before answering; `quiet`, nothing has renewed it within the working
   grace, so nobody can say whether it moves; `undelivered`, no turn has taken it in
-  past the pickup grace; `failed`, the harness gave up on it and handed it back.
+  past the pickup grace.
 - `outcome`: how a `done` one ended, `done`, `failed` or `dropped`.
 - `seen`, on an update and its delivery: whether a turn of the agent's has taken it in.
   It is the agent's side of what a thread's `unread` is for the user.
 
-The log decides `next_actor`, `done` and `outcome`, so a reading made without the
-claim (`work_reading.WorkReading`, which admission reads) says only `waiting` or
-`done`. `activity` adds what the claim, the turn and the harness say, and is the one
-producer of `running` and `blocked`.
+The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`),
+`done` and `outcome`, so a reading made without the claim (`work_reading.WorkReading`,
+which admission reads) says only those. `activity` adds what the claim, the turn and
+the harness say, and is the one producer of `running` and `stalled`.
 
 A start (`todos`) is a lease on an item, held by the turn that wrote it. Work that
 outlives that turn is whatever else holds the lease: another session that started the
 item, or the claimant's background work while its harness reports some. Such a job has
 no record of its own. The item it holds reads `running` while the lease is renewed and
-`blocked` with reason `quiet` or `stopped` once it lapses, which is what losing sight of
+`stalled` with reason `quiet` or `stopped` once it lapses, which is what losing sight of
 a delegate, a background command or a wait on CI looks like to the user.
 
 A place that holds several records reads the one `leading` picks: the user's move
@@ -36,11 +39,18 @@ them beside `presence`, whether anyone is there to take input (`activity`).
 
 Each surface words these fields and nothing else (`records/thread/workflow.js`,
 `state/activity-words.js`), so a difference a surface wants to show is either one of them or
-the agent's own line. The words on screen are more than the four states: a reason has
+the agent's own line. The words on screen are more than the six states: a reason has
 its own, such as Stopped or Gone quiet.
 """
 
-_STATE_RANK = {"done": 0, "waiting": 1, "blocked": 2, "running": 3}
+_STATE_RANK = {
+    "done": 0,
+    "later": 1,
+    "on_hold": 1,
+    "waiting": 2,
+    "stalled": 3,
+    "running": 4,
+}
 # What only a nudge from the user moves: an owed update no turn is left to answer.
 STRANDED = frozenset({"stopped", "undelivered"})
 

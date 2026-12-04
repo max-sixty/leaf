@@ -7,7 +7,7 @@ before reply:
     author: agent
     agent: Claude
     session: s1
-    state: waiting
+    state: open
     id: event-2
     attention: false
     seq: 2
@@ -31,7 +31,7 @@ after reply:
     author: agent
     agent: Claude
     session: s1
-    state: waiting
+    state: open
     id: event-4
     attention: false
     seq: 4

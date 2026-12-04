@@ -1918,7 +1918,12 @@
     height: 1lh;
     color: var(--lf-quiet);
   }
-  .lf-fp-plan-step:is([data-lf-state="waiting"], [data-lf-state="blocked"])
+  .lf-fp-plan-step:is(
+      [data-lf-state="waiting"],
+      [data-lf-state="stalled"],
+      [data-lf-state="later"],
+      [data-lf-state="on_hold"]
+    )
     > .lf-fp-plan-mark::before {
     content: "";
     display: block;

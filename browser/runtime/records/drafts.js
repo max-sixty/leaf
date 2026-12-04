@@ -744,6 +744,9 @@ export const maskSentAttempt = (ctx        , attempt        ) => {
 export const unmaskSentAttempt = (ctx        , attempt        ) => {
   if (sentAttempts.get(ctx) === attempt) sentAttempts.delete(ctx);
 };
+// The draft this document still masks `attempt` in, if any.
+export const maskedContext = (attempt        ) =>
+  [...sentAttempts].find(([, masked]) => masked === attempt)?.[0];
 
 const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);

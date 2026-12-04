@@ -526,6 +526,19 @@ box and its readers. A rule for one control's focus
 reads the box that control names with `--lf-focus-box` (base.css), which `dom/focus-paint.js`
 marks `data-lf-control-focus` and `data-lf-control-focus-visible`.
 
+Firefox restyles more widely than Chromium in two cases. It can't file an attribute
+selector on `class` under a class name. So a `:has()` that reads one, such as
+`[class^="layout-"]`, directly or through a nested rule's `&`, is asked again on every
+class change below it, and Firefox restyles everything its anchors hold. Name the
+classes instead (`css/selector-complexity` refuses `[class…]`). And once Firefox has
+asked a position counted from the end of a box's children, such as `:nth-last-child()`
+or `:last-of-type`, it restyles the box and everything in it whenever a child is
+inserted or removed. A position counted from the start restyles the later siblings and
+everything in them, and `:last-child` only the children at the edge. A rule whose
+subject names no key asks the position of every box, `main` included, so key such a
+rule on a class or attribute, as rendered.css keys the end edge of a widget's outlet on
+`[data-lf-authored]`.
+
 An explicit `inherit` of a property that doesn't inherit costs even when the property
 stays the same. Once a child of a box writes one, Chromium restyles every child of the
 box whenever the box's own style changes, as it does when a mark or ring is drawn on
@@ -555,7 +568,7 @@ each cost every element a match. Write each member as a selector of its own, as
 before the list, as `:where(.a):is(.a, .b[x])`, and in a nested rule under a list name
 one, as `&:where(.a)::after`. Or give the rule an ancestor that names one, as
 `:where(svg) :where(:not(foreignObject *))` does. A subject that can name none, such as
-`*` or a frame's edge trims (`reading.css`), costs every element, so write one only for
+`*` or a frame's edge trims (`rendered.css`), costs every element, so write one only for
 what every element needs. Check: `leaf-css/selector-subject-key` (ESLint).
 
 ### Layouts, styles and controls

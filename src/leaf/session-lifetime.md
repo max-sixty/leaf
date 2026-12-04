@@ -180,8 +180,8 @@ comparing the name. A watcher is one of:
   does, starting each turn directly (`worker/leaf_website`).
 
 Every watcher watches every page the session holds, and every transport hands over the
-same envelope (`../../skills/leaf/references/event-batches.md`, "One envelope on every
-transport"). What a watcher delivers is `delivery.deliverable`, which includes the
+same envelope (`../../skills/leaf/references/conversation-loop.md`, "Delivered event
+batches"). What a watcher delivers is `delivery.deliverable`, which includes the
 updates a page's previous owner received and left unanswered.
 
 ### The hook

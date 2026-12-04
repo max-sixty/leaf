@@ -104,7 +104,7 @@ version.
 ## Ending
 
 To finish, handle every event in the delivered batch and write the answer each
-acknowledged update's `answer` names (`event-batches.md`). A finished record ends on a
+acknowledged update's `answer` names (`conversation-loop.md`, "Delivered event batches"). A finished record ends on a
 stamped final version that honours open obligations and the reports still in force; an
 unstamped page can close directly. Then run:
 

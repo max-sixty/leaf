@@ -40,11 +40,13 @@ lf-playground:has(> * > .lf-playground-split) {
   display: grid;
   gap: var(--lf-sp-4);
   grid-template-columns: minmax(0, 1fr);
+  min-block-size: 0;
   --lf-playground-top: var(--lf-top);
 }
 
 .lf-playground-rail {
   display: contents;
+  min-block-size: 0;
 }
 
 @container (width < 43.5rem) {
@@ -201,7 +203,6 @@ lf-playground:has(> * > .lf-playground-split) {
 
     .lf-playground-split,
     .lf-playground-rail {
-      min-block-size: 0;
       --lf-full-height: inherit;
     }
 

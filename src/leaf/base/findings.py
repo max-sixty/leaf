@@ -437,6 +437,18 @@ def _line(at: str, v: dict) -> str:
     return f"{at} (line {v['line']})"
 
 
+def _widget_hint(v: dict) -> str:
+    """Repair hints attached to widget markup findings (`required`, `allowed`, `example`)."""
+    parts = []
+    if v.get("required"):
+        parts.append("required: " + ", ".join(v["required"]))
+    if v.get("allowed"):
+        parts.append("allowed: " + ", ".join(v["allowed"]))
+    if v.get("example"):
+        parts.append(f"example: {v['example']}")
+    return "; " + "; ".join(parts) if parts else ""
+
+
 def _blocks(v: dict) -> str:
     """The blocks of the author's file a finding lists (`values.elements`), as they
     find them: a run of one tag in a row, under one enclosing id, reads as one, with
@@ -1169,10 +1181,19 @@ _TEXT = {
     # Widgets, against the registry that declares them.
     "unknown-widget": _refuses(
         _SHOWS,
-        lambda at, v: f"{_line(at, v)}: unknown widget — not in the page's registry",
+        lambda at, v: (
+            f"{_line(at, v)}: unknown widget — not in the page's registry"
+            + (
+                "; add "
+                + " or ".join(f"`--package {name}`" for name in v["packages"])
+                + " to `leaf page init`"
+                if v.get("packages")
+                else ""
+            )
+        ),
     ),
     "attribute-schema": _refuses(
-        _SHOWS, lambda at, v: f"{_line(at, v)}: {v['reason']}"
+        _SHOWS, lambda at, v: f"{_line(at, v)}: {v['reason']}{_widget_hint(v)}"
     ),
     "member-record-slot": _refuses(
         _DECIDES,
@@ -1187,12 +1208,14 @@ _TEXT = {
             f"{_line(at, v)}: must be a direct member of "
             + " or ".join(f"<{owner}>" for owner in v["owners"])
             + (f", found <{v['parent']}>" if v["parent"] else "")
+            + _widget_hint(v)
         ),
     ),
     "content-empty": _refuses(
         _SHOWS,
         lambda at, v: (
             f"{_line(at, v)}: takes no content — write {at[:-1]} …></{at[1:-1]}>"
+            + _widget_hint(v)
         ),
     ),
     "data-body": _refuses(
@@ -1206,6 +1229,7 @@ _TEXT = {
             )
             + ", found "
             + (", ".join(f"<{c}>" for c in v["children"]) or "nothing")
+            + _widget_hint(v)
         ),
     ),
     "text-outside-pre": _refuses(
@@ -2250,6 +2274,13 @@ _TEXT = {
         _ENDED, lambda at, v: f"to-do {v['todo']!r} has already ended ({v['state']})"
     ),
     "unknown-todo": _refuses(_NAMES, lambda at, v: f"unknown to-do {v['todo']!r}"),
+    "unknown-gate-target": _refuses(
+        _NAMES,
+        lambda at, v: (
+            f"{v['target']!r} is not a widget obligation on this page; "
+            "pass a widget obligation id (`widget:<id>`) from `leaf page state`"
+        ),
+    ),
     # What other commands note beside their result (`note`). `page open` over
     # updates it still owes an answer, each named by the command that answers it:
     "page-open-owes": lambda at, v: (
@@ -2315,7 +2346,8 @@ _TEXT = {
     # A server just started (`hosting.started_server`).
     "loopback-only": lambda at, v: (
         "the URL reaches only this machine; re-serve with --host NAME for a user"
-        " elsewhere"
+        ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
+        " new page"
     ),
     # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
@@ -2529,6 +2561,13 @@ _TEXT = {
         " without bringing it back to their list, which suits the answer or result"
         f" they asked for; `{v['command']}` brings it back where the message holds"
         " news they would want to stop and read"
+    ),
+    "decision-returned-to-on-me": lambda at, v: (
+        f"{v['decisions']} returned to On Me; if that decision waits on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates it off On Me until the to-do ends"
+        if v["count"] == 1
+        else f"{v['decisions']} returned to On Me; if any wait on to-do"
+        f" {v['todo']!r}, `{v['command']}` gates them off On Me until the to-do ends"
     ),
     "untitled-thread": _refuses(
         _TITLED,

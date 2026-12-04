@@ -361,12 +361,12 @@ body {
     height: 100%;
     overflow-y: scroll;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
-     * `--lf-root-headers` (dom/root-headers.js). The root's band is Leaf's alone, so a
-     * page's own `scroll-padding-top`, written for its header, adds nothing: a page
-     * clears its own header with its targets' `scroll-margin-top`, which replaces the
-     * margin every box reads from the slot (surfaces.css). */
+     * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
+     * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser
+     * and for Leaf's landings (`landingInsets` takes the larger of it and
+     * `--lf-landing-top`). */
     --lf-landing-top: calc(var(--lf-top-covered) + var(--lf-landing-room));
-    scroll-padding-top: var(--lf-landing-top) !important;
+    scroll-padding-top: var(--lf-landing-top);
     --lf-landing-foot: calc(var(--lf-floating-gap) + var(--lf-landing-room));
     /* Floating editors stand above the chrome that this padding clears. Chromium and
      * WebKit reveal a caret in a box anchored to the page by scrolling the page, which

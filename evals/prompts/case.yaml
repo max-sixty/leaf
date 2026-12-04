@@ -1,0 +1,61 @@
+# Single-turn authoring prompts for fast Leaf-vs-HTML comparisons.
+# Runs through `authoring_eval` (no simulated multi-turn phases or workflow judge),
+# saving pages, traces and arrival captures ready for live inspection or
+# `leaf-dev eval run --from RUN --judge discovery|pair --model gpt-6.2-sol`.
+# Add new prompt templates here (inline or `file://`) as variants.
+description: prompts/patch-review
+metadata:
+  purpose: Author a single-turn page from a reusable prompt template under Leaf and plain HTML.
+  authoring: true
+  tags:
+    - authoring
+    - prompts
+  conditions:
+    - leaf
+    - html
+vars:
+  prompt: file://patch-review/request.md
+assert: []
+variants:
+  patch-review:
+    description: prompts/patch-review
+    vars:
+      prompt: file://patch-review/request.md
+  queue:
+    description: prompts/queue
+    vars:
+      prompt: file://queue/request.md
+  dashboard:
+    description: prompts/dashboard
+    vars:
+      prompt: file://dashboard/request.md
+  document:
+    description: prompts/document
+    vars:
+      prompt: file://document/request.md
+  configuration:
+    description: prompts/configuration
+    vars:
+      prompt: file://configuration/request.md
+  latency-review:
+    description: prompts/latency-review
+    vars:
+      prompt: file://latency-review/request.md
+  draft-review:
+    description: prompts/draft-review
+    vars:
+      prompt: file://draft-review/request.md
+  dependency-review:
+    description: prompts/dependency-review
+    vars:
+      prompt: file://dependency-review/request.md
+  notification-design:
+    description: prompts/notification-design
+    vars:
+      prompt: file://notification-design/request.md
+  motion-design:
+    description: prompts/motion-design
+    metadata:
+      files: motion-design
+    vars:
+      prompt: file://motion-design/request.md

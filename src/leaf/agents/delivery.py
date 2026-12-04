@@ -408,7 +408,7 @@ DELIVERY = Record(
     "delivery",
     described(
         "The immutable envelope `leaf delivery read` prints "
-        "(`references/event-batches.md`), in the state home's "
+        "(`references/conversation-loop.md`), in the state home's "
         "`deliveries/<id>.json`: the updates that need the agent's attention, one batch per page. Registry "
         "`when` clauses read its events, with an event's thread digest as `thread` "
         "and its batch's `held` as `held` (`registry.contract.event_clauses`).",
@@ -449,13 +449,23 @@ def new_delivery_id() -> str:
     return secrets.token_hex(8)
 
 
-def delivery_pointer_prompt(delivery_id: str) -> str:
-    """The immutable input pointer shared by queued input and hook reminders."""
+def delivery_pointer_xml(delivery_id: str) -> str:
+    """The fenced `<leaf-delivery>` pointer block for `delivery_id`."""
     delivery = ElementTree.Element(
         "leaf-delivery", {"id": delivery_id, "operation": "delivery read"}
     )
     pointer = ElementTree.tostring(delivery, encoding="unicode")
     return f"```xml\n{pointer}\n```"
+
+
+def delivery_pointer_prompt(delivery_id: str) -> str:
+    """The immutable input pointer for a single delivery, with its read and
+    acknowledgement instruction."""
+    return (
+        f"{delivery_pointer_xml(delivery_id)}\n"
+        f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
+        "and confirm receipt with its `acknowledge` command."
+    )
 
 
 # The words that open a delivery's context inline.
@@ -830,7 +840,7 @@ def freeze_delivery(
 
 def stored_delivery(delivery_id: str) -> dict | None:
     """The envelope with this id, or None where this Leaf reads none. An envelope
-    names its `format` to whoever reads it (`references/event-batches.md`)."""
+    names its `format` to whoever reads it (`references/conversation-loop.md`)."""
     payload = DELIVERY.read(delivery_path(delivery_id))
     return DELIVERY.stored(payload) if payload is not None else None
 

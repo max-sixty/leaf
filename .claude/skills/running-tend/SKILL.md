@@ -344,7 +344,10 @@ at 64 sections.
 
 Judge from several runs whether a cost grows with the page faster than that rule
 allows, or rises across runs at the same size, by more than the runner's noise
-explains. The table marks `!` beside each exponent above its reading's `limit`.
+explains. While the browser runtime moves onto idiomatic Effect (**Responsiveness**),
+a browser reading that rises at the same size is the move's to remove, not an issue,
+where a step of the move landed between the runs compared.
+The table marks `!` beside each exponent above its reading's `limit`.
 The header of `dev/leaf_dev/commands/bench.py` says which readings a busy runner
 stretches; an exponent compares sizes within one run, so a slow runner moves it less
 than the readings themselves. Where a cost grows, open an issue that names the reading, its

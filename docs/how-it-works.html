@@ -949,9 +949,11 @@ flowchart TD
                     <code>leaf page instructions</code>
                     <lf-gloss class="note-cue"
                       >--use<span popover
-                        >Prints each package’s <code>instructions/</code> files by
-                        audience; each <code>--use</code> adds that entry’s instructions
-                        and its data contracts’ instructions.</span
+                        >Each <code>--use</code> returns that entry’s instructions plus
+                        those of its example’s elements and data contracts; shared
+                        package <code>instructions/</code> files live under
+                        <code>$instructions</code> in
+                        <code>leaf page vocabulary</code>.</span
                       ></lf-gloss
                     >
                   </td>
@@ -1297,36 +1299,35 @@ flowchart TD
             <details id="source-contracts">
               <summary>Owning contracts</summary>
               <p id="contracts-delivery">
-                The
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/event-batches.md"
-                  >delivered event batches</a
-                >
-                reference owns the envelope and handling lookup.
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/conversation-loop.md"
                   >Conversation loop</a
                 >
-                owns to-dos, starts, statuses, and the response loop.
+                owns the delivery envelope, handling lookup, to-dos, starts, statuses,
+                and the response loop.
               </p>
               <p id="contracts-hosts">
                 Harness routes are specified in
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-claude-code.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
+                  >Harness handoff and delivery</a
+                >
+                (<a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#claude-code"
                   >Claude Code</a
                 >,
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-codex.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#codex"
                   >Codex</a
                 >,
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-antigravity.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#antigravity"
                   >Antigravity</a
                 >, and
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-pi.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#pi"
                   >Pi</a
-                >.
+                >).
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/src/leaf/session-lifetime.md"
                   >Session lifetime</a
@@ -1991,21 +1992,25 @@ flowchart TD
                   ><code>sidecars/leaf/</code></a
                 >. Agent-facing handoff contracts live in
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-claude-code.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md"
+                  ><code>harnesses.md</code></a
+                >
+                (<a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#claude-code"
                   >Claude Code</a
                 >,
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-codex.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#codex"
                   >Codex</a
                 >,
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-antigravity.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#antigravity"
                   >Antigravity</a
                 >, and
                 <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-pi.md"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#pi"
                   >Pi</a
-                >.
+                >).
               </p>
             </details>
           </section></lf-tab
@@ -4375,7 +4380,7 @@ flowchart TD
                 cached transcript, model, and tools). The fork answers directly with
                 <code>leaf thread reply</code> using the delivery’s
                 <code>answer.ref</code> (<a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-claude-code.md#subagents"
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#subagents"
                   >“Subagents”</a
                 >).
               </p>
@@ -4939,9 +4944,9 @@ It loses no data, costs no money, affects no partner, and nothing else depends o
               it, or a page goes on holding what no longer fits the work. So when the
               agent finishes a reply in a session holding a page, Leaf's hooks module
               forks the conversation, and the fork checks each of the session's pages
-              against it. The check is experimental. Leaf sends the fork the skill's
+              against it. The check is experimental. Leaf sends the fork its
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/turn-end-check.md"
+                href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
                 >turn-end check</a
               >
               with Leaf's rule for what goes On Me, as the agent reads it, and for each
@@ -5149,7 +5154,7 @@ sequenceDiagram
                 </li>
                 <li id="source-harness">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harness-claude-code.md#subagents"
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/harnesses.md#subagents"
                     >The Claude Code reference, “Subagents”</a
                   >: how the main thread routes a thread message: when to give it to a
                   fork, the start it writes, and where the thread's later messages go.
@@ -5200,10 +5205,9 @@ sequenceDiagram
                 </li>
                 <li id="source-turn-end-check">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/turn-end-check.md"
-                    ><code>skills/leaf/references/turn-end-check.md</code></a
-                  >: what the turn-end check asks the fork, as the agent can read it
-                  when one of the check's lines puzzles it.
+                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn-end-check.md"
+                    ><code>src/leaf/agents/turn-end-check.md</code></a
+                  >: what the turn-end check asks the fork.
                 </li>
                 <li id="source-carrier">
                   <a

@@ -204,6 +204,11 @@ class Run:
         return json.loads(path.read_text()) if path.exists() else {}
 
 
+# NOTE: This fixed 5-phase sequence (initial draft with no window size, viewport
+# revision, simulated comment, simulated decision, optional final revision) is
+# overly brittle and not canonical — just a starting point for multi-turn flows.
+# For fast single-turn Leaf-vs-HTML comparisons, run prompt templates through
+# `authoring_eval` (`evals/prompts/case.yaml`) instead.
 def phases(subject: str) -> tuple[int, ...]:
     """Authoring, the width revision, the comment, the decision and the revision,
     as the task has them."""
@@ -635,6 +640,7 @@ def judge_pages(
     evidence: Path,
     *,
     handovers: dict[str, dict | None] | None = None,
+    model: str | None = None,
 ) -> dict:
     """Give an ordinary Codex agent disposable live pages and a browser CLI.
 
@@ -737,6 +743,7 @@ Task and criterion:
 {handover_context(handovers or {})}
 {pane_readings.judge_note(panes)}"""
             (evidence / "prompt.txt").write_text(instructions)
+            judge_model = model or JUDGE_MODELS["codex"]
             try:
                 trace = run_agent(
                     cwd,
@@ -747,7 +754,7 @@ Task and criterion:
                     err=evidence / "err.txt",
                     harness="codex",
                     dirs=[Path(sockets)],
-                    model=JUDGE_MODELS["codex"],
+                    model=judge_model,
                     env=variables,
                     limit=JUDGING_LIMIT,
                 )
@@ -772,7 +779,7 @@ Task and criterion:
                     "evidence": str(evidence),
                     "pages": addresses,
                     "panes": panes,
-                    "model": JUDGE_MODELS["codex"],
+                    "model": judge_model,
                     "trace": summary,
                 }
             }

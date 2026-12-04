@@ -54,10 +54,16 @@ gives nothing beyond what the agent's next attempt would give.
 
 A reasonable choice is the agent's to make. Leaf helps it choose well and reflects
 back what a choice does, and refuses only input that would break a guarantee
-whatever the agent meant. Some choices harm the user only in some cases, as an edit
-that relabels an option the user already picked can. Leaf accepts such a choice and
-tells the agent what the choice did, rather than refusing every choice of that kind
-to stop the worst one. Nor does Leaf's code make such a choice in the agent's place,
+whatever the agent meant. In particular, do not block or warn against standard web
+platform features (`localStorage`, `<form>`, `<button>`, CSS Grid/Flex, inline
+scripts) on an authored page just because an author might misuse them where a Leaf
+primitive belongs: they have legitimate uses for client-side UI state and layout, and
+policing them gets in the authoring agent's way (a widget module keeps its state as
+`skills/leaf/references/module-state.md` says). Some choices harm the user only in some
+cases, as an edit that relabels an option the user already picked can. Leaf accepts
+such a choice and tells the agent what the choice did, rather than refusing every
+choice of that kind to stop the worst one. Nor does Leaf's code make such a choice in
+the agent's place,
 even where a fork of the agent acts for it, as in writing a thread's summary. The
 code offers evidence, such as the range of messages it suggests folding into the
 summary; the instructions state the goal; and the agent or the fork judges the case.
@@ -128,8 +134,11 @@ with:
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
 - **Growing the package interface.** Expanding what package authors must learn and
-  follow ("Keep the package interface small"). `uv run leaf-dev interface --base`
-  lists added and removed names, not option, type, or rule changes. Changes that
+  follow ("Keep the package interface small"). Review growth directly against git
+  diffs to the canonical contract files (`browser/runtime/widget-api.ts`,
+  `browser/runtime/effect-widget.ts`, `browser/runtime/threads.ts`,
+  `browser/runtime/kernel-registry.json`, `browser/styles/tokens.css`,
+  `browser/registry.json`, `src/leaf/base/schema.py`). Changes that
   leave authors with no more to learn and follow are the change's own to weigh:
   shrinking the interface, narrowing a contract to drop an unused case, clarifying
   existing behavior in prose, renaming, or adding a sibling in an existing family
@@ -200,13 +209,20 @@ test or job passes or fails on a measurement (`tests/AGENTS.md`, "Results do not
 depend on execution speed").
 
 Leaf's browser runtime is partway through a move onto idiomatic Effect
-(`browser/AGENTS.md`, "Renderers"). These targets apply to the runtime as it will stand
-once the move is done, and the 12 ms is provisional until then. Meanwhile, an input may
-miss a target where the idiomatic Effect form of the code behind the cost would meet it.
-Leave such a cost for the move to remove, or move that code onto Effect now. Don't meet
-the target sooner with a cache, index or other mechanism of Leaf's own that the
-idiomatic form wouldn't have, since the move would have to take it out again. Fix now a
-cost that the idiomatic form would also pay.
+(`browser/AGENTS.md`, "Renderers"). The move is for simpler code, and Leaf's speed
+should follow from writing each part the way Effect writes it, rather than from tuning
+parts the move will rewrite. So these targets apply to the runtime as it will stand
+once the move is done. Until then, no change to the browser runtime meets a target
+with a cache, index or other mechanism of Leaf's own that the idiomatic form wouldn't
+have, since the move would have to take it out again. Each step of the move, and each
+prototype or review of a step, is judged by idiom, and a page may get slower for a
+while as its parts move. A step or a prototype does answer for growth. Its
+`leaf-dev bench` run, base beside head, marks `!` each reading whose cost grows faster
+with the page than the rule above allows. A reading marked on head but not on base is
+a cost the change added, and so is one marked on both whose order the change raises,
+as from n² to n³. The change fixes such a cost before it lands or is recommended.
+Beyond that run, and the fix for a reading it marks, no step, prototype or review
+compares designs by their timings, holds a merge on a timing, or investigates one.
 
 ## Pages across Leaf updates
 
@@ -594,7 +610,8 @@ advice rather than Leaf's, so it may name any widget.
 A package leans on Leaf only through the package interface: the keys of an element
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling
-names the references declare, with the rules for using all of these. The public
+names `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
+`browser/registry.json`), with the rules for using all of these. The public
 modules are those the kernel registry lists in `$public-modules` outside the library:
 Leaf's own, such as `widget-api.js` and `effect-widget.js`, and the dependencies Leaf
 serves, such as Effect UI. Another author's package has nothing else, so Leaf's
@@ -721,8 +738,11 @@ makes Leaf harder to develop than it is worth:
   the file you're reading, so search for them as **What it repeats** says.
 - **A mechanism a dependency or the platform already provides.** Delegate it ("Use
   dependencies").
-- **What the package interface could lose.** `uv run leaf-dev interface` lists every
-  name with its form and what uses it. Look at a function one bundled widget calls, a
+- **What the package interface could lose.** Inspect the canonical contract files
+  (`browser/runtime/widget-api.ts`, `browser/runtime/effect-widget.ts`,
+  `browser/runtime/threads.ts`, `browser/runtime/kernel-registry.json`,
+  `browser/styles/tokens.css`, `browser/registry.json`, `src/leaf/base/schema.py`)
+  and their callers. Look at a function one bundled widget calls, a
   key one declaration sets, a styling name one sheet reads, a name that says what
   HTML or another name already says, and a rule that every widget with some need
   follows. Where moving the promise into Leaf, or the code into the library or the
@@ -790,13 +810,14 @@ When a change alters how a harness runs Leaf, such as its hooks or sandbox, run 
 agent journey on that harness (`/developing-leaf`, "Run the agent journey").
 
 For a change that can alter browser startup, compare base and head
-(`/developing-leaf`, "Compare checkout versions"). A change that adds work before
-the page first shows the server's state says what the user gains and why the work
-can't wait. A better look or a more immediate answer to the user is gain enough: the
-maintainer weighs how Leaf looks and responds far above the bytes it loads. Take it and report
-the bytes, rather than putting the trade to the maintainer or building machinery to
-save them. Saving bytes that don't load before that point, such as a lazy module's,
-a vendored file's or the install's, doesn't by itself justify a change.
+(`/developing-leaf`, "Compare checkout versions"). A change that adds work before the
+page first shows the server's state says what the user gains and why the work can't
+wait. A better look or a more immediate answer to the user is gain enough: the
+maintainer weighs how Leaf looks and responds far above the bytes it loads. So is a
+step of the move onto idiomatic Effect ("Responsiveness"). Take it and report the
+bytes, rather than putting the trade to the maintainer or building machinery to save
+them. Saving bytes that don't load before that point, such as a lazy module's, a
+vendored file's or the install's, doesn't by itself justify a change.
 
 Land through a GitHub pull request, which squash-merges to `main`; use `wt merge`
 only when the maintainer asks for it. For now, a failing check the change doesn't

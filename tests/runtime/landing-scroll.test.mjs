@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { landingInsets } from "/runtime/dom/geometry.js";
 import { keepInBand, scrollIntoView } from "/runtime/readings/landing-scroll.js";
 import { glideTo, scrollGoal, stopGlide } from "/runtime/dom/scrolling.js";
 
@@ -159,4 +160,75 @@ test("a reveal in an inner scrollport travels the fraction it asks for", () => {
   scrollIntoView(box, { block: "nearest", behavior: "instant" });
   assert.equal(inner.scrollTop, 101.75, "the reveal stopped short of the box's foot");
   scroller.remove();
+});
+
+test("root landings honor a larger root scroll-padding-top while keeping --lf-landing-top as a floor", () => {
+  const root = document.documentElement;
+  const savedStyle = root.getAttribute("style");
+  const savedScrollTop = Object.getOwnPropertyDescriptor(root, "scrollTop");
+  const savedScrollLeft = Object.getOwnPropertyDescriptor(root, "scrollLeft");
+  const savedScrollHeight = Object.getOwnPropertyDescriptor(root, "scrollHeight");
+  const savedScrollWidth = Object.getOwnPropertyDescriptor(root, "scrollWidth");
+  const savedClientHeight = Object.getOwnPropertyDescriptor(root, "clientHeight");
+  const savedClientWidth = Object.getOwnPropertyDescriptor(root, "clientWidth");
+  const savedScrollTo = root.scrollTo;
+  const savedWindowScrollTo = window.scrollTo;
+  const box = document.createElement("section");
+  try {
+    root.style.setProperty("--lf-landing-top", "12px");
+    root.style.setProperty("scroll-padding-top", "72px");
+    assert.equal(landingInsets(root).top, 72);
+
+    // Leaf's own clearance still holds when the root's scroll-padding-top is smaller
+    // (as while a floating editor clears scroll-padding for the browser alone).
+    root.style.setProperty("scroll-padding-top", "0px");
+    assert.equal(landingInsets(root).top, 12);
+
+    // And a walk/scroll landing into the document clears root scroll-padding-top
+    // plus any per-element scroll-margin-top.
+    root.style.setProperty("scroll-padding-top", "72px");
+    let scrollTop = 1000;
+    Object.defineProperties(root, {
+      scrollTop: {
+        configurable: true,
+        get: () => scrollTop,
+        set: (value) => {
+          scrollTop = value;
+        },
+      },
+      scrollLeft: { configurable: true, get: () => 0, set: () => {} },
+      scrollHeight: { configurable: true, get: () => 5000 },
+      scrollWidth: { configurable: true, get: () => 800 },
+      clientHeight: { configurable: true, get: () => 600 },
+      clientWidth: { configurable: true, get: () => 800 },
+    });
+    const setRootScroll = ({ top = scrollTop }) => {
+      scrollTop = top;
+    };
+    root.scrollTo = setRootScroll;
+    window.scrollTo = setRootScroll;
+    box.tabIndex = 0;
+    box.style.setProperty("scroll-margin-top", "10px");
+    box.getBoundingClientRect = () => new DOMRect(0, 500 - scrollTop, 300, 100);
+    document.body.append(box);
+    scrollIntoView(box, { block: "start", behavior: "instant" });
+    assert.equal(scrollTop, 500 - 72 - 10);
+  } finally {
+    box.remove();
+    if (savedStyle === null) root.removeAttribute("style");
+    else root.setAttribute("style", savedStyle);
+    for (const [key, descriptor] of [
+      ["scrollTop", savedScrollTop],
+      ["scrollLeft", savedScrollLeft],
+      ["scrollHeight", savedScrollHeight],
+      ["scrollWidth", savedScrollWidth],
+      ["clientHeight", savedClientHeight],
+      ["clientWidth", savedClientWidth],
+    ]) {
+      if (descriptor) Object.defineProperty(root, key, descriptor);
+      else delete (/** @type {any} */ (root)[key]);
+    }
+    root.scrollTo = savedScrollTo;
+    window.scrollTo = savedWindowScrollTo;
+  }
 });

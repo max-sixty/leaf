@@ -929,3 +929,49 @@ def test_antigravity_desktop_post_stop_idle_wakes_stalled_todo(
         page_dir, {"live_turn": dict(live_state), "listening": False}
     )
     assert nudges == [(page_dir, "due")]
+
+
+def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
+    page_dir, monkeypatch
+):
+    """`started_server` adds `sidecar_url` only when running in Antigravity Desktop
+    App with a live sidecar registered for this session's Language Server PID, and
+    omits it in `agy` CLI or other harnesses."""
+    from leaf.base.harnesses.claude_code import ClaudeCodeHarness
+    from leaf.pages import hosting as hosting_model
+
+    url = "http://127.0.0.1:4321/?key=k"
+    desktop_pid = os.getpid()
+    antigravity_model.ANTIGRAVITY_APP_ENDPOINT.write(
+        state_model.state_home() / "antigravity-app.json",
+        {"address": "127.0.0.1:58802", "token": "tok", "pid": desktop_pid},
+    )
+
+    agy = antigravity_model.AntigravityHarness(
+        session="agy-desktop", agent="Antigravity"
+    )
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "process_pid",
+        classmethod(lambda cls: desktop_pid),
+    )
+    desktop_out = hosting_model.started_server(page_dir, url, harness=agy)
+    assert desktop_out["sidecar_url"] == "sidecar://leaf/leaf/"
+
+    # `agy` CLI has a different PID even when Desktop App is open on the same machine.
+    monkeypatch.setattr(
+        antigravity_model.AntigravityHarness,
+        "process_pid",
+        classmethod(lambda cls: desktop_pid + 1),
+    )
+    cli_out = hosting_model.started_server(page_dir, url, harness=agy)
+    assert "sidecar_url" not in cli_out
+
+    # Other harnesses and bare CLI omit `sidecar_url`.
+    claude = ClaudeCodeHarness(session="cc-1", agent="Claude")
+    assert "sidecar_url" not in hosting_model.started_server(
+        page_dir, url, harness=claude
+    )
+    monkeypatch.delenv("ANTIGRAVITY_CONVERSATION_ID", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
+    assert "sidecar_url" not in hosting_model.started_server(page_dir, url)

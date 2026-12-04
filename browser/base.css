@@ -460,6 +460,13 @@ body {
   [hidden]:not([hidden="until-found"]) {
     display: none !important;
   }
+  /* Paper has no tab to press, so it prints every member of a view, as it prints a shut
+   * <details> open (controls.css): the panels not shown follow the one that is. */
+  @media print {
+    [data-lf-view][hidden] {
+      display: block !important;
+    }
+  }
   @media screen {
     /* The chrome's root follows body (above), so it reads body's stamp as a sibling. */
     html[data-lf-interactive] body:not([data-lf-presented]),

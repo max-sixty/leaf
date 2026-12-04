@@ -195,7 +195,7 @@ lf-tabs[data-lf-views] > lf-tab {
     color: HighlightText;
   }
 }
-/* A tab counts the changes the version diff marks (chip.css, `.lf-change-count`) or,
+/* A tab counts the changes the version diff marks (chip.css, `.lf-chip`) or,
    while page search is open (mutually exclusive via `dom/page-modes.js`), the matches
    its panel holds (`.lf-tab-matches`, toned `warn` for matches and `ok` for the active
    match's panel). The match chip stays mounted and renders its count from
@@ -513,13 +513,18 @@ lf-tabs[data-lf-views] > lf-tab {
       flex: none;
       color: var(--lf-ink);
     }
-    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="open"] {
+    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="open"],
+    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="agent"] {
       font: var(--lf-font-small);
       color: var(--lf-muted);
-      &::before {
-        content: "○" / "";
-        color: inherit;
-      }
+    }
+    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="agent"] {
+      color: var(--lf-accent);
+    }
+    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="open"]::before,
+    .lf-tabstrip[data-lf-down] .lf-tab-answer[data-lf-obligations="agent"]::before {
+      content: "○" / "";
+      color: inherit;
     }
     .lf-tabstrip[data-lf-down] .lf-tab-answer:not([data-lf-obligations]) {
       visibility: hidden;

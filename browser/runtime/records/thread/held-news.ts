@@ -589,11 +589,12 @@ const holders = new Set<HeldNews>();
 
 /** Shows what every seat holds of the thread `id` names, a message's id naming its
  *  thread: an arrival at it, or a route whose destination it holds. Each seat draws it
- *  as the presenter that drew the seat draws it again, in the presentation that follows
- *  (`whenDocumentPresented`). Returns whether any seat held anything of it. */
+ *  as the presenter that drew the seat draws it again. Gives the draws that show it
+ *  (`HeldNews.show`), or null where no seat held anything of it. */
 export function showHeld(id: string) {
   const thread = threadIdNamed(id);
-  return [...holders].map((held) => held.show(thread)).some((drawn) => drawn !== null);
+  const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
+  return draws.length ? Promise.all(draws) : null;
 }
 
 // The thread the user is in, and their arrivals at another. A move or a step there shows
@@ -645,10 +646,11 @@ export class HeldNews {
   #changed;
   // The reading last drawn, the one each reading is read against; the threads it draws
   // holding news; the threads whose news the user asked to see, which the next reading
-  // draws as they stand; and each thread's key by its id.
+  // draws as they stand, each settled once a drawn reading has taken it; and each
+  // thread's key by its id.
   #shown: HeldCollection | null = null;
   #holds: Set<string> = new Set();
-  #released: Map<string, symbol> = new Map();
+  #released: Map<string, PromiseWithResolvers<void>> = new Map();
   #keys: Map<string, string> = new Map();
   #stopWatching: (() => void) | null = null;
 
@@ -696,8 +698,11 @@ export class HeldNews {
       commit: () => {
         // A release issued while this candidate awaited paint belongs to the next
         // reading. Consume only the intents this candidate actually drew.
-        for (const [key, token] of released)
-          if (this.#released.get(key) === token) this.#released.delete(key);
+        for (const [key, release] of released)
+          if (this.#released.get(key) === release) {
+            this.#released.delete(key);
+            release.resolve();
+          }
         this.#shown = read ? shown : null;
       },
     };
@@ -748,20 +753,24 @@ export class HeldNews {
     return Object.freeze({ ...reading, threads: Object.freeze(threads) });
   }
 
-  // Shows what the seat holds of the thread `id`, and gives the draw that shows it,
-  // settled where it starts none, or null where the seat holds nothing of the thread.
+  // Shows what the seat holds of the thread `id`, and gives the draw that shows it: it
+  // settles once a reading the seat draws takes the release, or the draw this call asks
+  // for ends without drawing it. Null where the seat holds nothing of the thread.
   show(id: string): Promise<unknown> | null {
     const key = this.#keys.get(id);
     if (key === undefined || !this.#holds.has(key)) return null;
-    if (this.#released.has(key)) return Promise.resolve();
-    this.#released.set(key, Symbol("release"));
+    const asked = this.#released.get(key);
+    if (asked) return asked.promise;
+    const release = Promise.withResolvers<void>();
+    this.#released.set(key, release);
     // A thread held while the user acts in it has a newer reading on its way, which
     // draws it as it stands; drawing the one held now would show a state that reading
     // replaces in the same task.
-    return (
-      (gesturedOn(readAtom(threadStateAtom).gestured, id) ? null : this.#changed()) ??
-      Promise.resolve()
-    );
+    if (gesturedOn(readAtom(threadStateAtom).gestured, id)) return release.promise;
+    const drawing = this.#changed();
+    if (!drawing) return Promise.resolve();
+    const settled = () => {};
+    return Promise.race([release.promise, drawing.then(settled, settled)]);
   }
 
   // Draws the seat again where it holds the thread `id`, so the thread's rule for a
@@ -786,7 +795,8 @@ export class HeldNews {
   // Every thread the seat holds shows on the next reading.
   #forget() {
     for (const thread of this.#shown?.threads ?? [])
-      this.#released.set(thread.key, Symbol("release"));
+      if (!this.#released.has(thread.key))
+        this.#released.set(thread.key, Promise.withResolvers());
   }
 
   #stop() {
@@ -797,6 +807,7 @@ export class HeldNews {
   dispose() {
     this.#stop();
     holders.delete(this);
+    for (const release of this.#released.values()) release.resolve();
   }
 }
 

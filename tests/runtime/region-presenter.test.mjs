@@ -254,13 +254,15 @@ test("a paint that writes its own input, then waits, is ended by a change to ano
   assert.deepEqual(committed, [{ a: 1, b: "B1" }]);
 });
 
-// A paint that writes one of its own inputs, before or after it waits, paints once more
-// with the input as it stands, and settles there.
+// A paint that writes one of its own inputs, before or after it waits, ends at its next
+// wait and paints once more with the input as it stands, which settles there.
 for (const when of ["before", "after"])
   test(`a paint that writes its own input ${when} it waits paints once more and settles`, async () => {
     const { Effect } = await import("/vendor/effect-ui.js");
     const count = createStateAtom(0);
     const runs = [];
+    const ended = [];
+    const finished = [];
     const region = regionPresenter({
       region: "probe-self-write",
       reading: (get) => ({ count: get(count.atom) }),
@@ -270,14 +272,19 @@ for (const when of ["before", "after"])
           if (when === "before" && value.count === 0) count.set(1);
           yield* Effect.promise(() => Promise.resolve());
           if (when === "after" && value.count === 0) count.set(1);
-        }),
+          yield* Effect.promise(() => Promise.resolve());
+          finished.push(value.count);
+        }).pipe(Effect.onInterrupt(() => Effect.sync(() => ended.push(value.count)))),
     });
     await region.present();
     await whenApplicationPresented();
     await turn();
     await whenApplicationPresented();
     region.disconnect();
-    assert.deepEqual(runs, [0, 1]);
+    assert.deepEqual(
+      { runs, ended, finished },
+      { runs: [0, 1], ended: [0], finished: [1] },
+    );
   });
 
 test("explicit presentation rereads mechanical inputs without duplicate claims", async () => {

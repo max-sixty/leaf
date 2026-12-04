@@ -645,6 +645,107 @@ test("a declining returnToPage does not abort an in-flight primary route", async
   workspace.remove();
 });
 
+// A primary that takes the thread `key` names as the last resort, its view shown once
+// `opening` resolves, and a page that draws the thread once `pageDraws()` says so. The
+// returned `pageRequests` are the primary's notices that the page took a thread.
+function lastResortRouter({ opening, pageDraws }) {
+  const workspace = document.createElement("section");
+  const view = document.createElement("div");
+  const card = document.createElement("article");
+  let shown = false;
+  view.checkVisibility = () => shown;
+  workspace.append(view);
+  document.body.append(workspace, card);
+  const pageRequests = [];
+  const primary = {
+    owner: workspace,
+    open: (_key, request) => {
+      if (request.page) pageRequests.push(request);
+      if (!request.last) return false;
+      return opening.then(() => {
+        shown = true;
+      });
+    },
+    reader: {
+      update: () => Promise.resolve(),
+      destination: () => view,
+      ownsDestination: (node) => node === view,
+    },
+  };
+  const router = createThreadDestinations({
+    threadIdsAt: () => [],
+    placedAtWith: () => null,
+    primaryPresentation: () => primary,
+    preview: {
+      open: () => (pageDraws() ? { presented: Promise.resolve(true) } : null),
+      close: () => {},
+      focusTarget: () => card,
+      accompanied: () => null,
+      control: () => null,
+    },
+  });
+  const end = () => {
+    workspace.remove();
+    card.remove();
+  };
+  return { router, view, pageRequests, end };
+}
+
+// Each thread pass asks `returnToPage`, so one that runs while the primary is still
+// opening a thread as the last resort, its view not yet shown, leaves the thread to go
+// back to the page once the page draws it.
+test("a thread pass during the primary's last-resort open leaves the thread to return to the page", async () => {
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  const thread = readThreads().threads[0];
+  assert.equal(thread.resolved, null);
+  const opening = Promise.withResolvers();
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    opening: opening.promise,
+    pageDraws: () => pageDraws,
+  });
+  try {
+    const opened = router.openPageThread(thread.id, { focus: false });
+    await afterTask();
+    await router.returnToPage();
+    opening.resolve();
+    assert.equal(await opened, view);
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(
+      pageRequests.map(({ page }) => page),
+      [true],
+    );
+  } finally {
+    end();
+  }
+});
+
+// The page draws a resolved thread in a card only while a reply is being written in it,
+// and the reply being written in a thread the primary holds as the last resort is the
+// primary's, so the thread stays there until it reopens.
+test("a resolved thread the primary holds as the last resort stays there", async () => {
+  const { applicationState } = await import("/runtime/state/semantic-state.js");
+  const { readThreads } = await import("/runtime/records/thread/state.js");
+  applicationState.adopt(servedReading("suggestion accepted"));
+  const thread = readThreads().threads[0];
+  assert.ok(thread.resolved);
+  let pageDraws = false;
+  const { router, view, pageRequests, end } = lastResortRouter({
+    opening: Promise.resolve(),
+    pageDraws: () => pageDraws,
+  });
+  try {
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
+    // A reply begun in the primary's view has the page draw the thread too.
+    pageDraws = true;
+    await router.returnToPage();
+    assert.deepEqual(pageRequests, []);
+  } finally {
+    end();
+  }
+});
+
 test("a primary reader returning a thenable waits for layout before update and destination", async () => {
   const { readThreads } = await import("/runtime/records/thread/state.js");
   const thread = readThreads().threads[0];

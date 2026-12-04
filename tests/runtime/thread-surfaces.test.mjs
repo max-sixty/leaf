@@ -10,9 +10,13 @@ import {
   seatHold,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
-import { keptRepliesAtom, surfaceContext } from "/runtime/records/thread/inline.js";
+import { surfaceContext } from "/runtime/records/thread/inline.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
-import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
+import {
+  beginReplyAt,
+  dismissReply,
+  replySessionsAtom,
+} from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { tickClock } from "/runtime/state/presence.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -97,6 +101,7 @@ const context = {
   agent: "the agent",
   ready: true,
   gestured: [],
+  editing: new Set(),
 };
 // Placement putting every thread `on` the element it names, and the comment box nowhere.
 const placedOn = (owner, only = null) => ({
@@ -279,9 +284,8 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
 // A region that seats `collection`'s threads in the outlets of `owner`, the threads
 // placed on it, as the thread presenter does, through a presenter of its own, which a
 // seat asks to draw again as it shows the news it holds. Its reading holds what the
-// seats draw by (`surfaceContext`) and the replies in threads a seat keeps open for
-// them (`keptRepliesAtom`). A change to `collection` claims the region, as a
-// publication would.
+// seats draw by (`surfaceContext`) and the replies being written (`replySessionsAtom`).
+// A change to `collection` claims the region, as a publication would.
 function seatingRegion(name, owner, collection) {
   const commands = {
     ...surfaceCommands({ finishPlacement() {} }),
@@ -297,13 +301,19 @@ function seatingRegion(name, owner, collection) {
     reading: (get) => ({
       collection: get(collection.atom),
       ...surfaceContext(get),
-      keptReplies: get(keptRepliesAtom),
+      editing: get(replySessionsAtom),
     }),
     // The seats take their threads after the paint waits, as the thread presenter's
     // do after its primary reader's preparation (records/thread/presentation.js).
-    paint: async ({ collection: { threads }, agent, ready, gestured }) => {
+    paint: async ({ collection: { threads }, agent, ready, gestured, editing }) => {
       await null;
-      seatThreads({ threads }, placements, null, { agent, ready, gestured }, commands);
+      seatThreads(
+        { threads },
+        placements,
+        null,
+        { agent, ready, gestured, editing },
+        commands,
+      );
     },
   });
   return {
@@ -432,12 +442,11 @@ test("a held reply a seat shows says its age as time passes", async () => {
     await whenApplicationPresented();
     await turns();
     assert.equal(time(), null, "the seat holds the reply back");
-    assert.equal(showHeld(first.id), true);
+    const shown = showHeld(first.id);
     // The release draws through the region's presenter, so the reply's node stands
-    // once that pass has drawn, not as `showHeld` returns.
+    // once that pass has drawn, which is what `showHeld` gives.
     assert.equal(time(), null);
-    await turns();
-    await whenApplicationPresented();
+    await shown;
     assert.equal(time(), "just now");
     // The keyboard's preview of the message stands at its time, in its head.
     const message = owner.querySelector('[data-lf-message="m2"]');
@@ -495,7 +504,7 @@ test("a held reply shown after its words changed shows them as they now stand", 
       phase: "ready",
       threads: threadsAbout(owner.id, [first, reply("New text")]),
     });
-    assert.equal(showHeld(first.id), true);
+    assert.ok(showHeld(first.id));
     await turns();
     await whenApplicationPresented();
     await turns();

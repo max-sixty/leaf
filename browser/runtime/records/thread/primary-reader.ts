@@ -11,7 +11,7 @@ import { MessageAlone } from "./transcript.js";
 import { createReplyView } from "./replies.js";
 import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
-import { applicationState, whenWidgetsPresented } from "../../state/semantic-state.js";
+import { applicationState } from "../../state/semantic-state.js";
 import { elementById } from "../../readings/passages.js";
 import {
   OWN_SAY_ROW,
@@ -376,23 +376,24 @@ export function createPrimaryReader(
           if (item.kind === "thread" || item.message === message.key)
             nativeMessages.add(message.id);
       return {
+        // Resolves once the reader has drawn, with the widgets of the messages it drew,
+        // which the presentation waits for apart from its words (presentation.js).
         paint: async () => {
-          try {
-            await paint(context.agent, current, () => {
-              if (!active || current !== generation || abort.signal.aborted) return;
-              candidate.commit();
-              for (const item of nominations) {
-                if (item.kind !== "thread") continue;
-                item.options.drawn?.();
-                const view = views.get(item.identity);
-                if (view?.kind === "thread") view.settled();
-              }
-            });
-          } catch (error) {
+          const widgets = await paint(context.agent, current, () => {
+            if (!active || current !== generation || abort.signal.aborted) return;
+            candidate.commit();
+            for (const item of nominations) {
+              if (item.kind !== "thread") continue;
+              item.options.drawn?.();
+              const view = views.get(item.identity);
+              if (view?.kind === "thread") view.settled();
+            }
+          }).catch((error: unknown) => {
             failing ||= current === generation;
             throw error;
-          }
+          });
           if (active && current === generation && !abort.signal.aborted) failed = false;
+          return widgets;
         },
         current: () => active && current === generation && !abort.signal.aborted,
       };
@@ -458,8 +459,12 @@ export function createPrimaryReader(
       userTurn: threadAttention(thread, agent)?.turn === "user",
     });
   };
-  async function paint(agent: string, current: number, drawn: () => void) {
-    if (!active || generation !== current) return;
+  async function paint(
+    agent: string,
+    current: number,
+    drawn: () => void,
+  ): Promise<readonly string[]> {
+    if (!active || generation !== current) return [];
     checkPlaces(selected);
     const wanted = new Set(selected.map((item) => item.identity));
     const keys = new Set(selected.map((item) => item.key));
@@ -659,19 +664,19 @@ export function createPrimaryReader(
       else if (view.kind === "thread") view.claimReply(() => view.node.isConnected);
     // What the reader drew is on screen once its views' draws have committed
     // (transcript.js): it becomes the held-news baseline and its presentation can land
-    // it before the next frame. Widget preparation is separate readiness; waiting for
-    // it cannot postpone what these words already drew.
+    // it before the next frame. Widget preparation is separate readiness, which the
+    // presentation waits for once every surface has drawn, so it postpones neither
+    // these words nor what the page's seats draw.
     await Promise.all(draws);
     // The widgets of the messages it drew stand in it, or in the drawing that holds them.
     await authoredSettled();
     drawn();
     passDrawn();
-    // Which widgets it waits for is read once: a widget arriving is no change to what
-    // it drew.
-    const widgets = threadWidgets(applicationState.peek().document.descriptors).filter(
-      (id) => renderedUnder(elementById(id), owner),
+    // Which widgets the presentation waits for is read once: a widget arriving is no
+    // change to what the reader drew.
+    return threadWidgets(applicationState.peek().document.descriptors).filter((id) =>
+      renderedUnder(elementById(id), owner),
     );
-    await whenWidgetsPresented(widgets);
   }
   // A message drawn as no row of its own, as a later reaction or a step of the agent's
   // work, is reached at its thread (focus.js, `threadFocusDestination`).

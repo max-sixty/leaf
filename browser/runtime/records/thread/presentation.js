@@ -5,7 +5,8 @@
    for every textual/geometry view. It is an epoch presenter: the publication claims its
    region and the pass paints it, after the projection whose provenance words its
    passages resolve over. Its presentation ticket commits the thread surfaces
-   together with the primary reader's preparation. Surface
+   together with the primary reader's preparation, and stands until the widgets of the
+   messages that reader drew are presented, which no surface's drawing waits for. Surface
    callbacks nominate outlets during preparation; their seats, composer and ownership
    commit together after every required member is ready. The region's reading holds
    everything of Leaf's the paint draws from (`readRegion`), so a change to any of it
@@ -27,21 +28,20 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
-import { holdReplyCompositions } from "./replies.js";
+import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader,                    } from "./primary-reader.js";
 import { seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
-  keptRepliesAtom,
   retainThreadSeats,
   surfaceContext,
 } from "./inline.js";
-import { regionPresenter } from "../../state/semantic-state.js";
+import { regionPresenter, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
-import { draftAnchor, draftsAtom } from "../drafts.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
 import {
   anchorPlacement,
 
@@ -136,6 +136,15 @@ export function createThreadPresentation({
   const composingAtom = Atom.make(surfaceView.composition.active).pipe(
     Atom.withEquality(sameFields),
   );
+  // The saved comment drafts, each by its context and the words it is about, which
+  // placement places. A reply's or a rewrite's draft is about no place on the page, so
+  // one starting or ending, as a reply's first words do, moves nothing here.
+  const savedAtom = Atom.make((get) =>
+    get(draftsAtom).flatMap((draft) => {
+      const anchor = draftAnchor(draft);
+      return anchor ? [{ context: draft.context, anchor }] : [];
+    }),
+  ).pipe(Atom.withEquality(alike));
   // The region's reading, each field one value the paint draws from, so a reading that
   // leaves every one as it was claims nothing (`regionPresenter`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
@@ -147,23 +156,23 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // A reply ending in a thread a seat keeps open for it (inline.js, `keptRepliesAtom`),
-  // the comment box's draft, the box where it is open, the bar's target and the saved
-  // drafts, which placement and the seats read, claim the region as each moves. Of the
-  // page's words, placement reads its nodes, a script's change to which it settles
-  // itself (`hearPlaced`, below), and the document presented, which moves only in a pass
-  // that presents the whole document and so claims every region already
-  // (`presentDocument`).
+  // The replies being written, by which a seat keeps a thread it shows resolved open
+  // (inline.js, `SeatContext`), the comment box's draft, the box where it is open, the
+  // bar's target and the saved comment drafts, which placement and the seats read,
+  // claim the region as each moves. Of the page's words, placement reads its nodes, a
+  // script's change to which it settles itself (`hearPlaced`, below), and the document
+  // presented, which moves only in a pass that presents the whole document and so claims
+  // every region already (`presentDocument`).
   const readRegion = (get          ) => ({
     collection: get(threadCollectionAtom),
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
-    keptReplies: get(keptRepliesAtom),
+    editing: get(replySessionsAtom),
     draft: get(draftAtom),
     composing: get(composingAtom),
     actionAnchor: activeActionAnchor(get),
-    drafts: get(draftsAtom),
+    saved: get(savedAtom),
   });
 
   const presenter = regionPresenter({
@@ -191,9 +200,10 @@ export function createThreadPresentation({
   )                               {
     const abort = new AbortController();
     const batch = beginThreadSeats();
-    const { collection, draft, composing, agent, ready, gestured } = reading;
+    const { collection, draft, composing, saved, agent, ready, gestured, editing } =
+      reading;
     const { threads } = collection;
-    const context = { agent, ready, gestured };
+    const context = { agent, ready, gestured, editing };
 
     return Effect.gen(function* () {
       read.begin();
@@ -205,10 +215,6 @@ export function createThreadPresentation({
         travellingTo,
       });
       const continueReplies = holdReplyCompositions(threads, continueThread);
-      const saved = reading.drafts.flatMap((draft) => {
-        const anchor = draftAnchor(draft);
-        return anchor ? [{ context: draft.context, anchor }] : [];
-      });
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
@@ -240,11 +246,15 @@ export function createThreadPresentation({
 
       if (!current()) return;
 
-      if (primaryCandidate?.current())
-        yield* Effect.tryPromise({
-          try: () => primaryCandidate.paint(),
-          catch: (error) => error,
-        });
+      // The primary reader draws its words before the seats draw theirs; the widgets of
+      // the messages it drew are presented after both (primary-reader.js, `paint`), so a
+      // seat showing what the user asked for waits on no widget the reader holds.
+      const readerWidgets = primaryCandidate?.current()
+        ? yield* Effect.tryPromise({
+            try: () => primaryCandidate.paint(),
+            catch: (error) => error,
+          })
+        : [];
 
       if (!current()) return;
       // Preparation may materialize or retire targets without another publication, so
@@ -276,12 +286,16 @@ export function createThreadPresentation({
       // route needing this very presenter, and never joins the ticket it is completing.
       // Once the user is placed, a thread the primary held as the last resort goes
       // back to the page where the page now draws its place
-      // (records/thread/destination.js, `returnToPage`).
+      // (records/thread/destination.js, `returnToPage`). A pass that a write in its own
+      // commit superseded leaves both to the pass that supersedes it, which holds where
+      // the user is as that commit left them.
+      if (!current()) return;
       void Promise.resolve()
         .then(marginCommitted)
         .then(() => continueReplies(restorePlace))
         .then(returnToPage)
         .catch((error) => reportPageError(error, `Reply continuation failed`));
+      yield* Effect.promise(() => whenWidgetsPresented(readerWidgets));
     }).pipe(
       Effect.onError((cause) =>
         Effect.sync(() => {

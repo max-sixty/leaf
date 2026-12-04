@@ -7,7 +7,7 @@
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { effect, untracked } from "/vendor/signals-core.js";
 import { documentRuntime } from "./base/effect-runtime.js";
-import { mirrored,               } from "./base/state-atom.js";
+import { createStateAtom, mirrored,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive } from "./state/context.js";
 import {
   applicationState,
@@ -37,6 +37,7 @@ import { createStateApplication } from "./host/state-application.js";
 import { createStateFeed } from "./host/state-feed.js";
 import { createSinceSeen } from "./host/since-seen.js";
 import { draft } from "./records/draft-delivery.js";
+import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
@@ -488,12 +489,11 @@ function createApplication({
   const queueActions = createQueueActions({
     arrive: (item) => queueWalk.arriveAtItem(item),
   });
-  // The bar's target. The comment box's surface that holds it is made after the thread
-  // presenter, whose reading reads it as the presenter is made, so until then there is
-  // none; each publication reads that reading again, the first once both are made.
-  let barTargetAtom                                                                   =
-    null;
-  const barTarget = (get          ) => (barTargetAtom ? get(barTargetAtom) : null);
+  // The bar's target, which the comment box's surface sets as its bar stands
+  // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
+  // before that surface, reads.
+  const fabAnchor = createStateAtom               (null, { equals: alike });
+  const barTarget = (get          ) => get(fabAnchor.atom);
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
@@ -1004,8 +1004,8 @@ function createApplication({
     revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
     createComment: (command) => threadActions.create(command)?.delivery ?? null,
     drawingEdits,
+    fabAnchor,
   });
-  barTargetAtom = responseSurface.fabAnchorAtom;
   reactions = createReactionController({
     marginEntryChoices: overlay?.marginEntryChoices,
     marginEntryContextContains: overlay?.marginEntryContextContains,

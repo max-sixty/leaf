@@ -34,11 +34,12 @@
    where no margin card stands (margin-projection.js, the user's choice). A
    thread about the whole page always opens in the panel, which never declines one. The
    primary holds a forced thread only until
-   the page can draw it again, as when a wider window holds cards, or shows the
-   passage a narrow one hid: once a thread pass has drawn every surface, it goes back to
-   the page, and the user in it goes with it, a reply they are writing carried with its
-   caret and undo history (`returnToPage`), though only under the cards choice, since
-   under the panel's the page draws no card (margin-projection.js, `showPreview`). A
+   the page can draw it again, as when a wider window holds cards, shows the passage a
+   narrow one hid, or the thread reopens: once a thread pass has drawn every surface, it
+   goes back to the page, and the user in it goes with it, a reply they are writing
+   carried with its caret and undo history (`returnToPage`), though only under the cards
+   choice, since under the panel's the page draws no card (margin-projection.js,
+   `showPreview`). A
    route to the page alone
    (`reader: "page"`), Show on page's and that return, skips the primary first and notifies
    it with `request.page` set once the page shows the thread, which puts the floating
@@ -134,10 +135,7 @@ import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThreadWith } from "./placement.js";
 import { mirrored,               } from "../../base/state-atom.js";
-import {
-  documentChangesAtom,
-  whenDocumentPresented,
-} from "../../state/semantic-state.js";
+import { documentChangesAtom } from "../../state/semantic-state.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 
@@ -545,9 +543,10 @@ export function createThreadDestinations({
         return null;
       if (!mayPresent()) return null;
       // A route to a message is an arrival at it, so a seat holding it back shows it,
-      // and the route finds the message once the presentation that draws it has.
-      if (part === "message" && showHeld(id)) {
-        await whenDocumentPresented();
+      // and the route finds the message once the seats holding it have drawn it.
+      const showing = part === "message" ? showHeld(id) : null;
+      if (showing) {
+        await showing;
         if (!mayPresent()) return null;
       }
       const openSurface = async () => {
@@ -736,12 +735,18 @@ export function createThreadDestinations({
         if (!selected || !lastResort.size) return;
         for (const key of [...lastResort]) {
           const thread = threadNamed(key);
-          // A view the user has put away holds nothing to give back.
-          const drawing = selected.reader.destination(key, { part: "thread" });
-          if (!thread || !drawing?.checkVisibility()) {
+          if (!thread) {
             lastResort.delete(key);
             continue;
           }
+          // A view out of sight, as one the user put away or one still opening
+          // (`inPrimary`), gives nothing back while it stays so. Nor does a resolved
+          // thread's: the page draws one only in a seat's Resolved disclosure, or in a
+          // card while a reply is being written in it
+          // (features/annotation-inventory.js, `threadHasDiscussion`), and the reply
+          // being written is the one the primary holds. It goes back once reopened.
+          const drawing = selected.reader.destination(key, { part: "thread" });
+          if (!drawing?.checkVisibility() || thread.resolved) continue;
           await openPageThread(thread.id, {
             part: "thread",
             focus:

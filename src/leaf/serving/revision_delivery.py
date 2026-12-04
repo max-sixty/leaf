@@ -53,6 +53,7 @@ from leaf.source.structure import (
     annotation_mode,
     delivered_elements,
     element_attrs,
+    layout_names,
     page_layout,
     pre_body,
     rel_tokens,
@@ -444,10 +445,7 @@ def _reach(element, marks: Mapping) -> str | None:
     if "data-lf-flow" not in own and not (
         element.tag in {"section", "article", "details"}
         and "data-lf-space" not in own
-        and not any(
-            name.startswith("layout-")
-            for name in element_attrs(element).get("class", "").split()
-        )
+        and not layout_names(element)
     ):
         return None
     found = set()
@@ -455,7 +453,7 @@ def _reach(element, marks: Mapping) -> str | None:
         if child not in marks:
             continue
         child_marks = marks[child]
-        if "layout-sidebar" in element_attrs(child).get("class", "").split():
+        if "sidebar" in layout_names(child):
             found.add("available")
         elif child_marks.get("data-lf-space") in {"wide", "available"}:
             found.add(child_marks["data-lf-space"])

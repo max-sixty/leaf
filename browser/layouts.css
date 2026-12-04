@@ -554,11 +554,10 @@
          * break out, so its focus ring and every mark drawn round it enclose them.
          * Padding grows the box and an equal negative margin keeps the content box at
          * the prose, so the blocks in it resolve their room as before. A wide block
-         * reaches a width from the prose's start edge, within the room. A table's reach
-         * is its whole room, since its columns set its width. A block breaks out only
-         * where it stands directly in a flow, so a flow counts its own children and
-         * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column. Delivery paints that reach on the flow as `data-lf-reach`
+         * reaches a width from the prose's start edge, within the room. A block breaks
+         * out only where it stands directly in a flow, so a flow counts its own children
+         * and those of the flows standing in it, and not a block a plain wrapper keeps
+         * in the column. Delivery paints that reach on the flow as `data-lf-reach`
          * (`_reach` in `src/leaf/serving/revision_delivery.py`, which says why no
          * `:has()` asks it here). */
         > [data-lf-reach="wide"] {

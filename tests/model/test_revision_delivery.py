@@ -956,6 +956,10 @@ def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
         "</lf-tab></lf-tabs></section>"
         '<section id="laid" class="layout-sidebar"><div data-width="wide"></div>'
         "</section>"
+        '<section id="deep"><lf-tabs><lf-tab><section id="deep-inner">'
+        '<div data-width="wide"></div></section></lf-tab></lf-tabs></section>'
+        '<section id="deep-wrapped"><div><section><section>'
+        '<div data-width="wide"></div></section></section></div></section>'
         '<section id="plain"><p>A</p></section>'
         "</main>"
     )
@@ -977,6 +981,9 @@ def test_a_flow_is_painted_with_the_reach_of_the_blocks_breaking_out_of_it():
         "boxed": None,
         "tab": "wide",
         "laid": None,
+        "deep": None,
+        "deep-inner": "wide",
+        "deep-wrapped": None,
         "plain": None,
     }
 

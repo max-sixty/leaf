@@ -10,9 +10,13 @@ import {
   seatHold,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
-import { resolvedReplies, surfaceContext } from "/runtime/records/thread/inline.js";
+import { surfaceContext } from "/runtime/records/thread/inline.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
-import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
+import {
+  beginReplyAt,
+  dismissReply,
+  replySessionsAtom,
+} from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { tickClock } from "/runtime/state/presence.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -279,11 +283,10 @@ test("when duplicate seats exist for one datum, a visible outlet is preferred ov
 
 // A region that seats `collection`'s threads in the outlets of `owner`, the threads
 // placed on it, as the thread presenter does, through a presenter of its own, its
-// reading holding what the seats draw by (`surfaceContext`, `resolvedReplies`), which a
+// reading holding what the seats draw by (`surfaceContext`, the replies being written), which a
 // seat asks to draw again as it shows the news it holds. A change to `collection`
 // claims the region, as a publication would.
 function seatingRegion(name, owner, collection) {
-  const editing = resolvedReplies(collection.atom);
   const commands = {
     ...surfaceCommands({ finishPlacement() {} }),
     repaint: () => region.present(),
@@ -298,7 +301,7 @@ function seatingRegion(name, owner, collection) {
     reading: (get) => ({
       collection: get(collection.atom),
       ...surfaceContext(get),
-      editing: get(editing),
+      editing: get(replySessionsAtom),
     }),
     // The seats take their threads after the paint waits, as the thread presenter's
     // do after its primary reader's preparation (records/thread/presentation.js).
@@ -355,6 +358,50 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
     assert.equal(folded(), true);
   } finally {
     end();
+  }
+});
+
+// A thread the seat shows resolved while its reply is being written stays out of the
+// Resolved disclosure while the seat holds its reopening back, since the seat, not the
+// log, says it stands resolved.
+test("a thread a reply is being written in stays open while the seat holds its reopening", async () => {
+  // Held news waits where its growth would be seen, which needs boxes on screen.
+  const realBox = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () =>
+    DOMRect.fromRect({ x: 0, y: 100, width: 500, height: 200 });
+  const owner = document.createElement("section");
+  owner.id = "held-fold-owner";
+  const open = threadAbout("t1", owner.id);
+  applicationState.setPhase("ready");
+  const collection = createStateAtom({ phase: "ready", threads: [open] });
+  const { region, end } = seatingRegion("probe-held-fold", owner, collection);
+  const folded = () =>
+    Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
+  const settle = async () => {
+    await whenApplicationPresented();
+    await turns();
+    await whenApplicationPresented();
+  };
+  try {
+    await region.present();
+    await settle();
+    beginReplyAt(owner.querySelector("leaf-text"));
+    collection.set({
+      phase: "ready",
+      threads: [threadAbout("t1", owner.id, { resolved: true })],
+    });
+    await settle();
+    showHeld(open.id);
+    await settle();
+    assert.equal(folded(), false, "the reply being written keeps it out");
+    collection.set({ phase: "ready", threads: [threadAbout("t1", owner.id)] });
+    await settle();
+    assert.ok(owner.querySelector(".lf-thread-news"), "the seat holds the reopening");
+    assert.equal(folded(), false, "the thread it shows resolved stays out");
+  } finally {
+    dismissReply(open.key);
+    end();
+    Element.prototype.getBoundingClientRect = realBox;
   }
 });
 

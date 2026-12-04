@@ -29,13 +29,12 @@ import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
-import { releaseReplies, repliesTo, replySessionsAtom } from "./replies.js";
+import { releaseReplies, repliesTo } from "./replies.js";
 import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import type {
   ThreadCommands,
@@ -63,26 +62,11 @@ export const surfaceContext = (get: AtomRead): SurfaceContext => ({
   gestured: get(threadStateAtom).gestured,
 });
 
-const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
-  a.size === b.size && [...a].every((key) => b.has(key));
-/** The resolved threads of `collection` a reply is being written in, by key, which a
- * seat in the page's flow keeps among its open threads until the reply is put away. A
- * reply starting or ending in an open thread moves nothing here. */
-export const resolvedReplies = (
-  collection: Atom.Atom<{ readonly threads: readonly ThreadRecord[] }>,
-) =>
-  Atom.make((get): ReadonlySet<string> => {
-    const sessions = get(replySessionsAtom);
-    return new Set(
-      get(collection)
-        .threads.filter((thread) => thread.resolved)
-        .map(threadKey)
-        .filter((key) => repliesTo(sessions, key)),
-    );
-  }).pipe(Atom.withEquality(sameKeys));
-
 /** What a seat in the page's flow draws its threads by: the surface context, and the
- * resolved threads a reply is being written in (`resolvedReplies`). */
+ * replies being written (replies.js, `replySessionsAtom`), whose threads it keeps among
+ * its open ones while it shows them resolved. Whether it shows a thread resolved is its
+ * own held news's to say (held-news.js), so it reads every reply, not only those of
+ * threads the log says are resolved. */
 export type SeatContext = SurfaceContext & { editing: ReadonlySet<string> };
 
 type SeatReading = Omit<SeatContext, "agent"> & {
@@ -251,7 +235,7 @@ class ThreadSeat {
       (thread) =>
         thread.surface !== "margin" &&
         thread.resolved &&
-        (!model.editing.has(thread.key) || this.#settled.has(thread.key)),
+        (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
     );
     this.#settled = new Set(settled.map(({ key }) => key));
     // The disclosure owns semantic placement immediately. Only the old room stays

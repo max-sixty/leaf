@@ -27,13 +27,12 @@ import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
-import { holdReplyCompositions } from "./replies.js";
+import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader, type PrimaryRender } from "./primary-reader.js";
-import { seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import { seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
-  resolvedReplies,
   retainThreadSeats,
   surfaceContext,
 } from "./inline.js";
@@ -130,9 +129,8 @@ export function createThreadPresentation({
 }) {
   let primary: PrimaryPresentation | null = null;
 
-  // The resolved threads a reply is being written in, the comment box's draft, and the
-  // box where it is open, each one value while its parts stand as they were.
-  const editingAtom = resolvedReplies(threadCollectionAtom);
+  // The comment box's draft, and the box where it is open, each one value while its
+  // parts stand as they were.
   const draftAtom = Atom.make(readDraft).pipe(Atom.withEquality(sameFields));
   const composingAtom = Atom.make(surfaceView.composition.active).pipe(
     Atom.withEquality(sameFields),
@@ -148,10 +146,10 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The resolved threads a reply is being written in, which the seats keep open, the
-  // comment box's draft, the box where it is open, the bar's target and the saved drafts,
-  // which placement and the seats read, claim the region as each moves. Of the page's
-  // words, placement reads its nodes, which a script's change it settles itself
+  // The replies being written, whose resolved threads the seats keep open, the comment
+  // box's draft, the box where it is open, the bar's target and the saved drafts, which
+  // placement and the seats read, claim the region as each moves. Of the page's words,
+  // placement reads its nodes, a script's change to which it settles itself
   // (`hearPlaced`, below), and the document presented, which moves only in a pass that
   // presents the whole document and so claims every region already (`presentDocument`).
   const readRegion = (get: AtomRead) => ({
@@ -159,7 +157,7 @@ export function createThreadPresentation({
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
-    editing: get(editingAtom),
+    editing: get(replySessionsAtom),
     draft: get(draftAtom),
     composing: get(composingAtom),
     actionAnchor: activeActionAnchor(get),
@@ -176,8 +174,11 @@ export function createThreadPresentation({
   // A seat in a widget's outlet asks this presenter to draw it again.
   const seatCommands = { ...surfaceView, repaint: present };
   // Placement settles a script's change to the page after the script and says which
-  // threads, or the comment box, it placed again, which the seats stand by.
-  anchorPlacement.hearPlaced(() => void present());
+  // threads, or the comment box, it placed again; where a seat stands by one of them,
+  // the seats are placed again.
+  anchorPlacement.hearPlaced((placed) => {
+    if (seatsStandBy(placed)) void present();
+  });
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
   // surface callbacks without touching the primary reader's live DOM; an actual failure

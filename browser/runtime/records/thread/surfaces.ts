@@ -29,7 +29,7 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { renderThreadSurface, clearThreadSurface, type SeatContext } from "./inline.js";
-import { readThreads, threadIdNamed } from "./state.js";
+import { readThreads, threadIdNamed, threadNamed } from "./state.js";
 import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
@@ -38,7 +38,7 @@ import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 
 import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
 import { pendingPlacement, placedThread, type ResolvedTarget } from "./placement.js";
-import type { PendingPlacement } from "./anchor-placement.js";
+import type { PendingPlacement, Placed } from "./anchor-placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadPart } from "./destination.js";
 
@@ -449,6 +449,18 @@ export function seatThreads(
 // Whether a widget seat drew the thread `id` at the last commit. A paint reading it is
 // repainted when a commit changes the answer.
 export const claimed = (id: string) => claimedIds.read().has(id);
+
+/** Whether placing `placed` again can move what a widget's seats show: a thread about a
+ *  widget that seats threads, or the comment box, which such a widget's outlet takes. */
+export function seatsStandBy({ threads, pending }: Placed) {
+  if (registrations.size === 0) return false;
+  if (pending) return true;
+  const owners = new Set([...registrations.keys()].map((owner) => owner.id));
+  return threads.some((id) => {
+    const section = threadNamed(id)?.anchor?.section;
+    return section != null && owners.has(section);
+  });
+}
 
 // The node a widget's outlet draws for a thread's part.
 export function surfaceFocusTarget(

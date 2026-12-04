@@ -739,7 +739,6 @@ class LeafText extends HTMLElement {
     else if (this.#composing || (event instanceof InputEvent && event.isComposing))
       return;
     this.#readRest(this.#content.draft);
-    fieldCaretMoved();
     this.#paintEmpty();
     this.#emit("input");
     if (event.type === "compositionend" && editor) this.#build();
@@ -940,7 +939,7 @@ class LeafText extends HTMLElement {
         if (edited && !this.#nativeInput) this.#beforeEdit();
         const before = view.state.selection;
         view.update(transactions);
-        if (edited || !view.state.selection.eq(before)) fieldCaretMoved();
+        if (!edited && !view.state.selection.eq(before)) fieldCaretMoved();
         module.runOwnerSteps(transactions);
         this.#paintEmpty();
         this.#measureOverflow();

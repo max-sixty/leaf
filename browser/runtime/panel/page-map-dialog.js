@@ -81,6 +81,7 @@ import { blockAt, says } from "../readings/passages.js";
 import { closeLayer, handBack, openLayer, openerOf } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
+import { fieldCaretAtom } from "../dom/focus-targets.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { DeclareKeys, standKeys,                   } from "../dom/keyboard/scopes.js";
 import { pressCommand } from "../dom/keyboard/dispatch.js";
@@ -351,8 +352,13 @@ const searchKeys =
 // one scope with mutually exclusive liveness so `escapeTakesAStep()` stays live across
 // the transition and a rapid second Escape closes the dialog without waiting a frame.
 const MAP_KEYS                    = (body, send) => {
-  const hasQuery = () =>
-    Boolean(body.querySelector                  (".lf-page-map-search input")?.value);
+  // Whether the search holds words, read again as they change (`fieldCaretAtom`).
+  const hasQuery = (get          ) => {
+    get(fieldCaretAtom);
+    return Boolean(
+      body.querySelector                  (".lf-page-map-search input")?.value,
+    );
+  };
   return {
     at: body.parentElement ?? body,
     title: "In the Page Map",
@@ -381,7 +387,7 @@ const MAP_KEYS                    = (body, send) => {
         id: "map.close",
         keys: ["Escape"],
         title: "close Page Map",
-        when: () => !hasQuery(),
+        when: (get) => !hasQuery(get),
         run: () => send(PageMapMessage.PressedClose()),
       },
     ],

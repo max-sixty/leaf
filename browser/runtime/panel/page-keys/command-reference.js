@@ -50,6 +50,7 @@
    opens it from where the user was before pressing it, and Escape returns to the row's
    door. */
 import {
+  Atom,
   Command as UiCommand,
   Component,
   Effect,
@@ -102,8 +103,8 @@ import {
 
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
-import { blurFocused } from "../../dom/focus-targets.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { blurFocused, fieldCaretAtom } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
   actionPress,
@@ -1154,10 +1155,12 @@ let reference                                = null;
 // rows read through `get`.
 const standing = (get          ) =>
   nativeLayers(get).some(({ root }) => root === commandReferenceDialog);
-let catalog                   = EMPTY_CATALOG;
+// The catalog an opening captured, which the reference's keys read through `get`.
+const catalog = createStateAtom                  (EMPTY_CATALOG);
 let commandReferenceReturn                 = null;
 
-const present = () => reference?.draw({ catalog, quick: quickShortcuts() });
+const present = () =>
+  reference?.draw({ catalog: catalog.peek(), quick: quickShortcuts() });
 
 // What the component tells: a command picked, quick shortcuts toggled, or Close.
 function heard(event       ) {
@@ -1165,7 +1168,7 @@ function heard(event       ) {
   else if (event._tag === "RequestedClose") closeCommandReference();
   else {
     setQuickShortcuts(event.checked);
-    catalog = captureCommandReferenceCatalog();
+    catalog.set(captureCommandReferenceCatalog());
     void present();
     repaint();
   }
@@ -1236,7 +1239,7 @@ function showCommandReference(
       on: availableCommandRoutes(readAtom, { commands: true, quick: true }),
       off: availableCommandRoutes(readAtom, { commands: true, quick: false }),
     };
-    catalog = captureCommandReferenceCatalog();
+    catalog.set(captureCommandReferenceCatalog());
     void present();
     const results = commandReferenceDialog.querySelector(
       ".lf-command-reference-results",
@@ -1296,27 +1299,27 @@ const openCommandReference = (
 const closeCommandReference = (restoreFocus = true) =>
   showCommandReference(false, restoreFocus, null, null);
 
+// Whether the search's words show a command of the catalog, ranked once for each change
+// of the words (`fieldCaretAtom`) or the catalog.
+const searchShows = Atom.make((get) => {
+  get(fieldCaretAtom);
+  const words =
+    commandReferenceDialog.querySelector                  (
+      ".lf-command-reference-search input",
+    )?.value ?? "";
+  return rankCatalog(get(catalog.atom), words).visibleCommands.length > 0;
+});
 // Whether ↑, ↓ and Enter have a command to choose or press where the user stands in
-// the reference: on one of its commands, or in its search while its words show one,
-// which the catalog is ranked against once for each change of the words.
-let ranked                                                                      = null;
+// the reference: on one of its commands, or in its search while its words show one.
 const inReference = (get          ) => {
   if (!standing(get)) return false;
   if (focusedCommand(get) !== null) return true;
   const at = focused(get);
-  if (
-    !(
-      at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
-    )
-  )
-    return false;
-  if (ranked?.catalog !== catalog || ranked.words !== at.value)
-    ranked = {
-      catalog,
-      words: at.value,
-      shows: rankCatalog(catalog, at.value).visibleCommands.length > 0,
-    };
-  return ranked.shows;
+  return (
+    at instanceof HTMLInputElement &&
+    at.matches(".lf-command-reference-search input") &&
+    get(searchShows)
+  );
 };
 // ↑ or ↓ chooses the command after the one the user stands on (`PlaceWalk`).
 const step = (by        ) =>

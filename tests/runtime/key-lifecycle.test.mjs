@@ -626,7 +626,10 @@ test("a key reading a box's caret as the key went down reads it again once the k
       keys: ["ArrowUp"],
       when: (get) => {
         get(fieldCaretAtom);
-        const [start, end] = caretAtKey(box) ?? [box.selectionStart, box.selectionEnd];
+        const [start, end] = caretAtKey(get, box) ?? [
+          box.selectionStart,
+          box.selectionEnd,
+        ];
         return start === 0 && end === 0;
       },
       run: () => {},
@@ -644,6 +647,38 @@ test("a key reading a box's caret as the key went down reads it again once the k
   await settled();
   reflectKeys();
   assert.equal(box.getAttribute("aria-keyshortcuts"), "ArrowUp");
+});
+
+test("a reading of a box's caret as a key went down follows the next key's caret", async (t) => {
+  const box = document.createElement("textarea");
+  box.value = "hello";
+  box.setSelectionRange(5, 5);
+  document.body.append(box);
+  t.after(() => box.remove());
+  const atStart = Atom.make((get) => {
+    get(fieldCaretAtom);
+    const [start, end] = caretAtKey(get, box) ?? [box.selectionStart, box.selectionEnd];
+    return start === 0 && end === 0;
+  });
+  const stop = registry.subscribe(atStart, () => {});
+  const press = () =>
+    box.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, composed: true }),
+    );
+  try {
+    press();
+    // The box's own handling of the key moves its caret, and says so, while the key's
+    // caret still stands.
+    box.setSelectionRange(0, 0);
+    fieldCaretMoved();
+    assert.equal(registry.get(atStart), false);
+    // The next key goes down before the first key's task ends, at the caret's new place.
+    press();
+    assert.equal(registry.get(atStart), true);
+  } finally {
+    stop();
+    await settled();
+  }
 });
 
 test("a frame that paints the keys it last painted wakes no view of a command's keys", () => {

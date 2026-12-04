@@ -569,7 +569,7 @@ export class MessageEditor {
           // reading through `get` follows the field's words and caret.
           when: (get) => {
             get(fieldCaretAtom);
-            const [start, end] = caretAtKey(this.input) ?? [
+            const [start, end] = caretAtKey(get, this.input) ?? [
               this.input.selectionStart,
               this.input.selectionEnd,
             ];

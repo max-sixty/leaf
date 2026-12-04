@@ -25,7 +25,7 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
-import { createStateAtom } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   eachRenderedElement,
@@ -273,20 +273,21 @@ export const onUserInput                        = (read) => inputs.observe(read)
 // Where the words and caret of Leaf's text fields stand, as a fact a reading follows
 // through `get`. A field's closed root keeps its caret from the page's selection, which
 // stands at the field's edge (native-selection.js, `userCaret`), so no `selectionchange` reaches the page as
-// the caret moves inside it; the field says so itself whenever its words or selection
-// change (annotations/composing/text-field.js).
+// the caret moves inside it; the field says so itself whenever its selection or value
+// changes without an edit (annotations/composing/text-field.js). An edit of any field's
+// words moves it by the `input` the field fires.
 const fieldMoves = createStateAtom(0);
 export const fieldCaretAtom = fieldMoves.atom;
 export const fieldCaretMoved = () => void fieldMoves.set(fieldMoves.peek() + 1);
+document.addEventListener("input", fieldCaretMoved, true);
 
 // Where the caret was, as a key went down, in each box the key went down in, before
 // the box's own handling moved it. A command whose meaning hangs on the caret's place,
 // as ↑ from the start of a box walks out of it, reads this rather than the caret the
 // field has already moved by the time the command's row is asked. It holds until the
-// task after the key's, so a row read outside a key falls back to the live caret, and a
-// reading through `get` that asked it then reads the caret again as it lets go, since
-// the box's caret moves for it (`fieldCaretAtom`).
-let keyCarets                             = null;
+// task after the key's, or the next key, so a row read outside a key reads the live
+// caret, and a reading through `get` reads it again as each key's caret stands or lets go.
+const keyCarets = createStateAtom                                    (null);
 onUserInput((event) => {
   if (event.type !== "keydown") return;
   const carets = new Map                ();
@@ -294,14 +295,12 @@ onUserInput((event) => {
     const caret = isElement(node) && readCaret(node);
     if (caret) carets.set(node, caret);
   }
-  keyCarets = carets;
-  setTimeout(() => {
-    if (keyCarets !== carets) return;
-    keyCarets = null;
-    if (carets.size) fieldCaretMoved();
-  });
+  const held = carets.size ? carets : null;
+  keyCarets.set(held);
+  if (held) setTimeout(() => keyCarets.peek() === held && keyCarets.set(null));
 });
-export const caretAtKey = (node         ) => keyCarets?.get(node) ?? null;
+export const caretAtKey = (get          , node         ) =>
+  get(keyCarets.atom)?.get(node) ?? null;
 
 // Where a printed key becomes text in the box.
 export const typesText = inputs.typesText;

@@ -27,6 +27,10 @@
   background: var(--lf-ok-tint);
   color: var(--lf-ok-ink);
 }
+.lf-chip[data-lf-tone="accent"] {
+  background: var(--lf-accent-tint);
+  color: var(--lf-accent);
+}
 .lf-chip[data-lf-tone="warn"] {
   background: var(--lf-warn-tint);
   color: var(--lf-warn-ink);
@@ -34,10 +38,4 @@
 .lf-chip[data-lf-tone="danger"] {
   background: var(--lf-danger-tint);
   color: var(--lf-danger-ink);
-}
-/* How many passages a version changed, counted on what holds them (a tab, a settled
- * decision): a chip in the tint the changed words wear. */
-.lf-chip.lf-change-count {
-  background: var(--lf-ok-tint);
-  color: var(--lf-ok-ink);
 }

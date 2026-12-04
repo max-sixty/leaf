@@ -750,6 +750,20 @@ function hearTargetChanges(root                       ) {
     attributes: true,
     attributeFilter: ["style", "class", "hidden", "open"],
   });
+  // A popover opens and closes with no attribute written, so the rows read again at its
+  // `toggle`: one whose target or words it holds stands only while it is open (`unshown`).
+  root.addEventListener(
+    "toggle",
+    ({ target }) => {
+      if (
+        target instanceof Element &&
+        target.hasAttribute("popover") &&
+        !inChrome(target)
+      )
+        scheduleMarginLayout();
+    },
+    { capture: true },
+  );
   if (root instanceof ShadowRoot) hearScrollsIn(root);
   // A transition or animation can show a target to the reader, or take it away, with
   // no resize and no mutation after the one that started it, which was read at the old
@@ -844,9 +858,11 @@ function scheduleRowLayout() {
 // Whether a row stands where the page doesn't show its target until the target is drawn
 // (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
-// `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
-// line or quoted words can also sit inside a closed box while its anchor target itself
-// is drawn, as when the target is a closed `<details>` or a section holding one.
+// `hidden` or `open`, which the page's observer hears (`heardPage`), or opens a popover,
+// whose `toggle` is heard (`hearTargetChanges`). A row's pointed line or quoted words
+// can also sit inside a closed box while its anchor target itself is drawn, as when the
+// target is a closed `<details>` or a section holding one, or a paragraph whose gloss
+// keeps its explanation in a closed popover.
 const unshown = (target         , options             ) => {
   if (skippedUntilDrawn(target) || Boolean(closedOver(target))) return true;
   const subject = options && (options.point() ?? wordsStart(options));

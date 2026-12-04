@@ -1585,7 +1585,8 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
 
 
 def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
-    """Search counts rendered words and words its travel can reveal, not hidden data."""
+    """Search counts rendered words and words its travel can reveal, not hidden data:
+    a closed popover's words count, and stepping onto one opens the popover."""
     page = open_page(
         browser,
         serve(
@@ -1598,6 +1599,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
 <section><lf-tabs id="views"><lf-tab id="shown" label="Shown"><p>Shown panel</p></lf-tab>
 <lf-tab id="fold" label="Folded"><p>needle folded</p></lf-tab></lf-tabs></section>
 <details id="details"><summary>Evidence</summary><p>needle disclosed</p></details>
+<p>Popped <span id="pop" popover>needle popped</span></p>
 <p hidden>copper</p><p>copper copper</p>""",
             )
         ),
@@ -1606,16 +1608,19 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("needle")
     status = page.locator(".lf-page-search-status")
-    expect(status).to_have_text("1 of 4")
+    expect(status).to_have_text("1 of 5")
     search.press("Tab")
-    expect(status).to_have_text("2 of 4")
+    expect(status).to_have_text("2 of 5")
     search.press("Tab")
-    expect(status).to_have_text("3 of 4")
+    expect(status).to_have_text("3 of 5")
     expect(page.locator("#fold")).not_to_have_attribute("hidden")
-    wait_for_search_mark(page, matches=4)
+    wait_for_search_mark(page, matches=5)
     search.press("Tab")
-    expect(status).to_have_text("4 of 4")
+    expect(status).to_have_text("4 of 5")
     expect(page.locator("#details")).to_have_attribute("open", "")
+    search.press("Tab")
+    expect(status).to_have_text("5 of 5")
+    expect(page.locator("#pop")).to_be_visible()
     search.fill("copper copper")
     expect(status).to_have_text("1 of 1")
 

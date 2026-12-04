@@ -445,43 +445,48 @@ export const skipper = (element: Element): Element | null => {
 };
 export const skipped = (element: Element) => Boolean(skipper(element));
 
-// The closed box that hides `node` until the user opens it: a closed `<details>` holding
-// it outside its summary, a box `hidden="until-found"` (a file a diff filters out), or a
-// member of a widget's views it doesn't show (`hiddenView`, an unchosen tab's panel),
-// `node` itself or one round it. These are the boxes Leaf's travel opens
-// (dom/widget-elements.js, `reveal`), and the browser's find opens all but the last, so
-// they are read from the markup, whatever a stylesheet draws in their place: a package
-// may keep a hidden fold's layout and only make it invisible. Where closed boxes nest, it
-// is the outermost, the one the page shows. An off-screen `content-visibility: auto`
-// box is no closed box: it draws what it holds as the window nears it.
+// The closed boxes Leaf's travel opens (dom/widget-elements.js, `reveal`): a closed
+// `<details>`, a closed popover, a box `hidden="until-found"` (a file a diff filters
+// out), and a member of a widget's views it doesn't show (an unchosen tab's panel,
+// which the prepaint marks `data-lf-view` and hides; prepaint.js, `lfViews`). The
+// browser's find opens only the disclosure and the fold. Each is read from the markup,
+// whatever a stylesheet draws in its place: a package may keep a hidden fold's layout
+// and only make it invisible. An off-screen `content-visibility: auto` box is none of
+// them: it draws what it holds as the window nears it.
+export type Closing = "details" | "popover" | "until-found" | "view";
+// How `box` is closed where it hides `node`: each of those closed boxes it is, which for
+// a deck card that is also a shut disclosure is two. A closed disclosure hides what it
+// holds outside its own summary, so neither itself nor that summary; each of the others
+// hides itself and all it holds. Without `node`, every closing on `box` answers, as
+// travel opens each one on its way.
+export const closings = (box: Element, node?: Node): Closing[] => {
+  if (!isHTML(box)) return [];
+  const found: Closing[] = [];
+  if (
+    isHTML(box, "details") &&
+    !box.open &&
+    node !== box &&
+    !(node && ownSummary(node))
+  )
+    found.push("details");
+  if (box.hasAttribute("popover") && !box.matches(":popover-open, dialog[open]"))
+    found.push("popover");
+  if (box.hidden === "until-found") found.push("until-found");
+  else if (box.hidden && box.hasAttribute("data-lf-view")) found.push("view");
+  return found;
+};
+// The closed box that hides `node` until the user opens it (`closings`), `node` itself
+// or one round it. Where closed boxes nest, it is the outermost, the one the page shows.
 export const closedOver = (node: Node): Element | null => {
   let closed = null;
   let child: Node = node;
   for (let at = node instanceof Element ? node : renderedParent(node); at;) {
-    if (
-      untilFound(at) ||
-      hiddenView(at) ||
-      (at instanceof HTMLDetailsElement &&
-        !at.open &&
-        child !== at &&
-        !(child instanceof HTMLElement && child.localName === "summary"))
-    )
-      closed = at;
+    if (closings(at, child).length) closed = at;
     child = at;
     at = renderedParent(at);
   }
   return closed;
 };
-// Whether `node` is `hidden="until-found"`, read as the browser reads the attribute.
-export const untilFound = (node: Node | null) =>
-  node instanceof HTMLElement && node.hidden === "until-found";
-// Whether `node` is a member of a widget's views that the widget doesn't show: the
-// prepaint marks each member (`data-lf-view`) and hides those not shown (prepaint.js,
-// `lfViews`).
-export const hiddenView = (node: Node | null) =>
-  node instanceof HTMLElement &&
-  node.hidden === true &&
-  node.hasAttribute("data-lf-view");
 
 // The elements an element's `aria-labelledby` names, found by id in its tree: a
 // control's label, or the tab that names a tab panel. Not its `ariaLabelledByElements`:

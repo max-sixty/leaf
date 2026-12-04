@@ -4962,8 +4962,10 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
 ):
     """Annotations whose target sits inside a closed box (a closed disclosure, an
     unchosen tab or part, a diff file closed again, or an `until-found` box laid out
-    unseen) stay withheld in the margin just like scrolled-away targets. Opening the box
-    — directly or via the Threads panel — reveals the target and its margin marker."""
+    unseen) stay withheld in the margin just like scrolled-away targets, as does a
+    thread whose quoted words a closed popover holds beside its drawn target. Opening
+    the box — directly or via the Threads panel — reveals the target and its margin
+    marker."""
     url = serve(
         leaf_page(
             "closed boxes",
@@ -4973,6 +4975,8 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             '<p id="folded">The retry waits grow without bound.</p></details>'
             '<details id="summary-fold"><summary>Notes summary</summary>'
             "<p>Body behind summary.</p></details>"
+            '<p id="tipped">Tipped <span id="tip" popover>Words a popover holds.</span>'
+            "</p>"
             '<details id="offers"><summary>Offers</summary><p>Plain words '
             '<lf-suggestion id="offer"><lf-old>two</lf-old><lf-new>three</lf-new>'
             "</lf-suggestion> follow.</p></details>"
@@ -4994,6 +4998,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         {"section": "folded"},
         {"section": "direct-fold", "quote": "Direct folded text."},
         {"section": "summary-fold", "quote": "Notes summary"},
+        {"section": "tipped", "quote": "Words a popover holds."},
         {"section": "laid-note"},
         {"section": "unchosen"},
         {"section": "patch", "datum": '["first.py","new",1]'},
@@ -5025,6 +5030,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             "laid-note",
             "folded",
             "direct-fold",
+            "tipped",
             "unchosen",
         ):
             expect(row(key)).to_be_attached()
@@ -5046,6 +5052,10 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         page.locator("#direct-fold > summary").click()
         expect(row("folded")).to_be_visible()
         expect(row("direct-fold")).to_be_visible()
+        page.locator("#tip").evaluate("tip => tip.showPopover()")
+        expect(row("tipped")).to_be_in_viewport()
+        page.locator("#tip").evaluate("tip => tip.hidePopover()")
+        expect(row("tipped")).to_be_hidden()
         page.get_by_role("tab", name="Two").click()
         expect(row("unchosen")).to_be_visible()
         file.evaluate("details => { details.open = true; }")

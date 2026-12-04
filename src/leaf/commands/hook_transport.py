@@ -180,8 +180,7 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     lines = []
     for plan in plans:
         activity = plan.state["activity"]
-        at_work = activity["state"] == "running" or activity["reason"] == "terminal"
-        if not at_work or not activity["ts"]:
+        if activity["state"] != "running" or not activity["ts"]:
             continue
         stood = now - datetime.fromisoformat(activity["ts"])
         if stood < STATUS_RENEWAL:
@@ -388,7 +387,7 @@ def stop_continues(
             not plan.watched
             and (
                 plan.pending
-                or (plan.state["status"]["state"] != "idle" and not plan.preview)
+                or (plan.state["status"]["state"] != "closed" and not plan.preview)
             )
         )
         for plan in plans
@@ -450,7 +449,7 @@ def remedies(
                         None,
                     )
                 )
-            elif plan.state["status"]["state"] != "idle" and not plan.preview:
+            elif plan.state["status"]["state"] != "closed" and not plan.preview:
                 reasons.append(
                     (
                         f"{plan.page}: "

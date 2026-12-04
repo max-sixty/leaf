@@ -207,8 +207,9 @@ def still_answering(state: dict, event_id: str) -> bool:
     its own window, while the comment's own obligation is still on the agent, which
     a wall clock cannot tell."""
     activity = state.get("activity") or {}
-    at_work = activity.get("state") == "running" or activity.get("reason") == "terminal"
-    return at_work and f"update:{event_id}" in (activity.get("obligations") or ())
+    return activity.get("state") == "running" and f"update:{event_id}" in (
+        activity.get("obligations") or ()
+    )
 
 
 class TurnReading(NamedTuple):

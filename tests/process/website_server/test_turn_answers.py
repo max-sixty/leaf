@@ -330,7 +330,7 @@ def test_a_failed_turn_hands_every_kind_of_owed_move_back(
         [reply] = [event for event in events if event["kind"] == "reply"]
         assert (reply["responds"], reply["failure"]) == (move["id"], "turn_failed")
     [workflow] = returned
-    assert (workflow["state"], workflow["reason"]) == ("blocked", "failed")
+    assert (workflow["state"], workflow["reason"]) == ("waiting", "handed_back")
     [record] = [
         item
         for item in state["browser"]["views"][str(state["active"]["revision"])][
@@ -442,7 +442,7 @@ def test_an_unanswered_widget_gesture_is_receipted_on_its_thread(page_dir, monke
         },
     )
     with website_server.PageTransaction(page_dir) as page:
-        set_status(page, "idle")
+        set_status(page, "closed")
     harness = website_server.WebsiteCodexHarness("codex")
     monkeypatch.setattr(
         harness, "_send", lambda *a, **k: {"turn": {"id": "app-server-turn"}}

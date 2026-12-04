@@ -24,7 +24,7 @@ settled, and emits two readings of them, each the one home of its facts:
 
 - A **workflow** for each unsettled update: its delivery, the evidence of how far it
   has reached the agent. `pickup` is the furthest a harness has carried it, `queued` or
-  `opened` into a turn, and `held_by` the start in force on it; `activity` reads them
+  `opened` into a turn, and `start` the start in force on it; `activity` reads them
   with the claim and serves where it stands (`standing`), which the margin, the Page
   Map and a thread's receipt show. `obligation` names the record it serves, or is
   null for an update that owes nothing. `receipt_refs` maps each claim the update was
@@ -117,9 +117,7 @@ def attention_reading(readings) -> dict:
     thread = work.thread
     workflows = work.workflows
     in_hand = [
-        (item["id"], item["subject"])
-        for item in workflows
-        if item["held_by"] is not None
+        (item["id"], item["subject"]) for item in workflows if item["start"] is not None
     ] + [
         (todo["id"], todo["source"]["subject"])
         for todo in work.log.owed
@@ -311,7 +309,7 @@ def handed_over(
     A start in force (`todos.item_starts`) holds an update it names, and a start running
     on an open to-do over a widget holds that widget's actions delivered before it, as
     the work the to-do answers. A `status` declaration in the log, which `leaf page open` and `leaf page close` write, ends every start before it, so the updates they named
-    are no longer in hand. The workflow names the start holding it as `held_by`,
+    are no longer in hand. The workflow names the start holding it as `start`,
     which `activity` takes off before serving.
 
     This is one interaction-scoped projection over the document and log: a harness
@@ -353,8 +351,8 @@ def handed_over(
     widget_starts: dict[str, list[dict]] = {}
     for todo in log.owed:
         subject = todo["source"]["subject"]
-        if todo["line"] and subject["kind"] == "widget":
-            widget_starts.setdefault(subject["id"], []).append(todo["line"])
+        if todo["start"] and subject["kind"] == "widget":
+            widget_starts.setdefault(subject["id"], []).append(todo["start"])
 
     def delivered_at(source: dict) -> int:
         delivery = deliveries.get(source["id"], {})
@@ -427,7 +425,7 @@ def handed_over(
             "session": start.get("session") if start else None,
             "response": None,
             "handed_back": False,
-            "held_by": start,
+            "start": start,
             "started_by": [
                 {
                     "item": held["item"],
@@ -457,7 +455,7 @@ def handed_over(
                 "session": record.get("session"),
                 "response": {"id": record["id"], "attempt": record.get("attempt")},
                 "handed_back": True,
-                "held_by": None,
+                "start": None,
             }
         )
         return returned

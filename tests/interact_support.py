@@ -1912,10 +1912,10 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
 
 
 def declare_idle(page_dir):
-    """Write the page's `idle` declaration directly, past `leaf page close`'s refusal
-    over unanswered moves, for a test whose subject is what an idle page does."""
+    """Write the page's `closed` declaration directly, past `leaf page close`'s refusal
+    over unanswered moves, for a test whose subject is what a closed page does."""
     with transaction_model.PageTransaction(page_dir) as page:
-        return set_status(page, "idle")
+        return set_status(page, "closed")
 
 
 def declared(page_dir):
@@ -1925,7 +1925,7 @@ def declared(page_dir):
     return declaration(events_model.read_events(page_dir))
 
 
-def declare(page_dir, state="waiting", *, ts=None, **voice):
+def declare(page_dir, state="open", *, ts=None, **voice):
     """Seed the agent's declaration as the log holds it, a `status` event, for a test
     of how a page reads it: `state`, dated `ts` (now by default) and
     spoken in `voice` (`agent`, `session`). Raw, so a test can date it in the past;
@@ -1994,10 +1994,10 @@ def end_work(page_dir):
             append_carried_log_record(
                 page_dir,
                 {
-                    "kind": "todo_end",
+                    "kind": "todo_status",
                     "author": "agent",
                     "todo": task["id"],
-                    "outcome": "done",
+                    "state": "done",
                 },
             )
 

@@ -112,7 +112,7 @@ function responseFailures(workflows                          ) {
 
     = new Map();
   for (const workflow of workflows) {
-    if (workflow.state !== "blocked" || workflow.reason !== "failed") continue;
+    if (workflow.reason !== "handed_back") continue;
     const source = workflow.response;
     if (!source) continue;
     const key = identity(source);

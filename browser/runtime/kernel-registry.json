@@ -361,7 +361,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 72,
+    "protocol": 73,
     "draft": {
       "description": "The selection composer's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's section, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, names the protocol at which this payload's shape last changed; the composer reads only its current format.",
       "since": 52,
@@ -755,8 +755,8 @@
           "text": "The widget is in a thread message: continue the work the user's answer selects or unblocks, and answer in that thread."
         },
         {
-          "when": { "required": ["held"] },
-          "text": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
+          "when": { "required": ["on_hold"] },
+          "text": "Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
         }
       ],
       "markup": [
@@ -764,8 +764,8 @@
           "text": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it."
         },
         {
-          "when": { "required": ["held"] },
-          "text": "Your to-dos in the batch's `held` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
+          "when": { "required": ["on_hold"] },
+          "text": "Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
         }
       ]
     },
@@ -1108,25 +1108,44 @@
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
-            "lane": { "enum": ["active", "later", "on_hold"] },
-            "waiting_on": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 30,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
-            "gates": {
-              "type": "array",
-              "items": { "type": "string", "minLength": 1 },
-              "minItems": 1,
-              "uniqueItems": true
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "pattern": "\\S",
+                  "not": { "pattern": "[\\r\\n]" }
+                },
+                "state": { "enum": ["waiting", "later", "on_hold"] },
+                "waiting_on": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 30,
+                  "pattern": "\\S",
+                  "not": { "pattern": "[\\r\\n]" }
+                },
+                "gates": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 },
+                  "minItems": 1,
+                  "uniqueItems": true
+                }
+              },
+              "required": ["title"],
+              "additionalProperties": false,
+              "dependentSchemas": {
+                "state": {
+                  "not": {
+                    "properties": { "state": { "const": "on_hold" } },
+                    "not": { "required": ["waiting_on"] }
+                  }
+                },
+                "waiting_on": {
+                  "required": ["state"],
+                  "properties": { "state": { "const": "on_hold" } }
+                }
+              }
             },
             "ephemeral": { "const": true },
             "unannounced": { "const": true },
@@ -1210,9 +1229,6 @@
                   { "required": ["unannounced"] },
                   { "required": ["failure"] },
                   { "required": ["todo"] },
-                  { "required": ["lane"] },
-                  { "required": ["waiting_on"] },
-                  { "required": ["gates"] },
                   { "required": ["obligation"] },
                   { "required": ["anchor"] }
                 ]
@@ -1221,20 +1237,6 @@
             "todo": {
               "properties": { "author": { "const": "agent" } },
               "not": { "required": ["failure"] }
-            },
-            "lane": {
-              "required": ["todo"],
-              "not": {
-                "properties": { "lane": { "const": "on_hold" } },
-                "not": { "required": ["waiting_on"] }
-              }
-            },
-            "waiting_on": {
-              "required": ["todo", "lane"],
-              "properties": { "lane": { "const": "on_hold" } }
-            },
-            "gates": {
-              "required": ["todo"]
             },
             "failure": {
               "required": ["text", "responds"],
@@ -1264,15 +1266,6 @@
             "anyOf": [
               {
                 "required": ["todo"]
-              },
-              {
-                "required": ["lane"]
-              },
-              {
-                "required": ["waiting_on"]
-              },
-              {
-                "required": ["gates"]
               },
               {
                 "required": ["anchor"]
@@ -1522,7 +1515,7 @@
             },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
-            "lane": { "enum": ["active", "later", "on_hold"] },
+            "state": { "enum": ["waiting", "later", "on_hold"] },
             "waiting_on": {
               "type": "string",
               "minLength": 1,
@@ -1549,15 +1542,15 @@
           ],
           "additionalProperties": false,
           "dependentSchemas": {
-            "lane": {
+            "state": {
               "not": {
-                "properties": { "lane": { "const": "on_hold" } },
+                "properties": { "state": { "const": "on_hold" } },
                 "not": { "required": ["waiting_on"] }
               }
             },
             "waiting_on": {
-              "required": ["lane"],
-              "properties": { "lane": { "const": "on_hold" } }
+              "required": ["state"],
+              "properties": { "state": { "const": "on_hold" } }
             }
           }
         }
@@ -1606,7 +1599,7 @@
             "author": { "const": "agent" },
             "kind": { "const": "status" },
             "seq": { "type": "integer", "minimum": 1 },
-            "state": { "enum": ["waiting", "idle"] },
+            "state": { "enum": ["open", "closed"] },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 }
           },
@@ -1673,7 +1666,9 @@
             "kind": { "const": "todo_status" },
             "seq": { "type": "integer", "minimum": 1 },
             "todo": { "type": "string", "minLength": 1 },
-            "lane": { "enum": ["active", "later", "on_hold"] },
+            "state": {
+              "enum": ["waiting", "later", "on_hold", "done", "failed", "dropped"]
+            },
             "waiting_on": {
               "type": "string",
               "minLength": 1,
@@ -1686,44 +1681,6 @@
               "items": { "type": "string", "minLength": 1 },
               "uniqueItems": true
             },
-            "agent": { "type": "string", "minLength": 1 },
-            "session": { "type": "string", "minLength": 1 }
-          },
-          "required": [
-            "attention",
-            "id",
-            "ts",
-            "author",
-            "kind",
-            "seq",
-            "todo",
-            "lane"
-          ],
-          "oneOf": [
-            {
-              "properties": { "lane": { "const": "on_hold" } },
-              "required": ["waiting_on"]
-            },
-            {
-              "properties": { "lane": { "enum": ["active", "later"] } },
-              "not": { "required": ["waiting_on"] }
-            }
-          ],
-          "additionalProperties": false
-        }
-      },
-      "todo_end": {
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": { "type": "boolean" },
-            "id": { "type": "string", "minLength": 1 },
-            "ts": { "type": "string", "minLength": 1 },
-            "author": { "const": "agent" },
-            "kind": { "const": "todo_end" },
-            "seq": { "type": "integer", "minimum": 1 },
-            "todo": { "type": "string", "minLength": 1 },
-            "outcome": { "enum": ["done", "failed", "dropped"] },
             "detail": {
               "type": "string",
               "minLength": 1,
@@ -1741,7 +1698,26 @@
             "kind",
             "seq",
             "todo",
-            "outcome"
+            "state"
+          ],
+          "oneOf": [
+            {
+              "properties": { "state": { "const": "on_hold" } },
+              "required": ["waiting_on"],
+              "not": { "required": ["detail"] }
+            },
+            {
+              "properties": { "state": { "enum": ["waiting", "later"] } },
+              "not": {
+                "anyOf": [{ "required": ["waiting_on"] }, { "required": ["detail"] }]
+              }
+            },
+            {
+              "properties": { "state": { "enum": ["done", "failed", "dropped"] } },
+              "not": {
+                "anyOf": [{ "required": ["waiting_on"] }, { "required": ["gates"] }]
+              }
+            }
           ],
           "additionalProperties": false
         }

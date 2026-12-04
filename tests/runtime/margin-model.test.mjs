@@ -288,11 +288,11 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   assert.equal(threadMarks(busy, "Claude").workflowReceipt, working);
   // What it holds unread is Leaf's news.
   assert.deepEqual(said(busy), both("2 unread", "leaf"));
-  // A blocked workflow paints no progress, so the line says Threads' word for it, in
+  // A stalled workflow paints no progress, so the line says Threads' word for it, in
   // Leaf's voice, since Leaf observed it.
   const stopped = Object.freeze({
     id: "s",
-    state: "blocked",
+    state: "stalled",
     reason: "stopped",
     seen: true,
   });
@@ -300,7 +300,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     said(
       thread(
         record("update", "agent", {
-          state: "blocked",
+          state: "stalled",
           reason: "stopped",
           workflow: "s",
         }),
@@ -321,12 +321,16 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   const failed = Object.freeze({
     id: "f",
     subject: { kind: "thread", id: "th" },
-    state: "blocked",
-    reason: "failed",
+    state: "waiting",
+    reason: "handed_back",
     seen: true,
   });
   const handedBack = thread(
-    record("update", "user", { state: "blocked", reason: "failed", workflow: "f" }),
+    record("update", "user", {
+      state: "waiting",
+      reason: "handed_back",
+      workflow: "f",
+    }),
     { workflows: [failed] },
   );
   assert.deepEqual(threadMarks(handedBack, "Claude").userAttention, {

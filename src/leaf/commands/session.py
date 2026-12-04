@@ -52,7 +52,7 @@ REVIVAL_CHECK_S = 5
 
 
 def set_status(page: PageTransaction, state: str) -> dict:
-    """Append the page's `waiting` or `idle` declaration, a `status` event in the
+    """Append the page's `open` or `closed` declaration, a `status` event in the
     posting session's voice that `activity.declaration` reads, and return the record.
 
     The work the agent has in hand is no status: it is the log's `start` events, and
@@ -77,7 +77,7 @@ def cmd_waiting(page_dir: Path) -> dict:
 
     with PageTransaction(page_dir) as page:
         activation = activate_source(page_dir, transaction=page)
-        status = set_status(page, "waiting")
+        status = set_status(page, "open")
         context = read_page(page_dir, page.events)
         served = read_served_page(context).state
         owed = context.work.obligations
@@ -152,7 +152,7 @@ def cmd_idle(page_dir: Path) -> dict:
                 '`leaf task status <page> <id> done --text "<where the result is>"`, or '
                 '`leaf task status <page> <id> dropped --text "<why>"`.'
             )
-        return set_status(page, "idle")
+        return set_status(page, "closed")
 
 
 class PageTick(NamedTuple):
@@ -471,7 +471,7 @@ class Watch:
         page_dir = page.page_dir
         watch_state = page.watch_state(self.harness)
         status = page.status
-        live = status["state"] != "idle"
+        live = status["state"] != "closed"
         from leaf.agents.delivery import deliverable
 
         work = read_work(page_dir, page.events) if watch_state != "lost" else None

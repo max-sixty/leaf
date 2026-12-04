@@ -572,24 +572,19 @@
          * is its whole room, since its columns set its width. A block breaks out only
          * where it stands directly in a flow, so a flow counts its own children and
          * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column, two flows deep. Each `:has()` names those flows by their kinds and
-         * reaches them by `>` alone. Through `&` it would carry the flow's `layout-` class
-         * test, and Firefox asks a `:has()` that reads the class attribute again on every
-         * class change on the page; through a descendant combinator, Firefox asks it again
-         * on every insertion anywhere in the flow. Either restyles each flow it asks,
-         * hidden tabs included. */
+         * the column. Each `:has()` names those flows by their kinds, never by `&`, which
+         * would carry the flow's `layout-` class test into it: Firefox asks a `:has()`
+         * that reads the class attribute again on every class change on the page, and
+         * restyles each flow it asks, hidden tabs included. */
         > section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > [data-lf-flow] {
-          --lf-wide-reach: 0px;
-          --lf-reach-start: 0px;
-          --lf-reach-end: min(var(--lf-wide-reach) - 100%, var(--lf-free-end));
           &:where(section):has(
               > [data-lf-space="wide"],
               > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"]
             ),
@@ -597,7 +592,7 @@
               > [data-lf-space="wide"],
               > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"]
             ),
@@ -605,7 +600,7 @@
               > [data-lf-space="wide"],
               > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"]
             ),
@@ -613,21 +608,19 @@
               > [data-lf-space="wide"],
               > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"],
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > [data-lf-space="wide"]
             ) {
-            --lf-wide-reach: var(--lf-wide);
-            margin-inline: calc(-1 * max(0px, var(--lf-reach-start)))
-              calc(-1 * max(0px, var(--lf-reach-end)));
-            padding-inline: max(0px, var(--lf-reach-start))
-              max(0px, var(--lf-reach-end));
+            margin-inline: 0
+              calc(-1 * max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end))));
+            padding-inline: 0 max(0px, min(var(--lf-wide) - 100%, var(--lf-free-end)));
           }
           &:where(section):has(
               > :is([data-lf-space="available"], .layout-sidebar),
               > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar)
             ),
@@ -635,7 +628,7 @@
               > :is([data-lf-space="available"], .layout-sidebar),
               > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar)
             ),
@@ -643,7 +636,7 @@
               > :is([data-lf-space="available"], .layout-sidebar),
               > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar)
             ),
@@ -651,16 +644,14 @@
               > :is([data-lf-space="available"], .layout-sidebar),
               > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar),
-              > :is(section, article, details, [data-lf-flow])
+              :is(section, article, details, [data-lf-flow])
                 > :is(section, article, details, [data-lf-flow])
                 > :is([data-lf-space="available"], .layout-sidebar)
             ) {
-            --lf-reach-start: var(--lf-free-start);
-            --lf-reach-end: var(--lf-free-end);
-            margin-inline: calc(-1 * max(0px, var(--lf-reach-start)))
-              calc(-1 * max(0px, var(--lf-reach-end)));
-            padding-inline: max(0px, var(--lf-reach-start))
-              max(0px, var(--lf-reach-end));
+            margin-inline: calc(-1 * max(0px, var(--lf-free-start)))
+              calc(-1 * max(0px, var(--lf-free-end)));
+            padding-inline: max(0px, var(--lf-free-start))
+              max(0px, var(--lf-free-end));
           }
         }
       }

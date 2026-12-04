@@ -496,6 +496,85 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     expect(press).to_have_accessible_name("Expand all files")
 
 
+def test_diff_filter_steps_and_opens_the_first_matching_file(browser, serve):
+    """ArrowDown in the diff filter lands on the first matching file header without
+    toggling a collapsed file; Enter opens a collapsed first match and lands on its
+    header without collapsing an already-open file."""
+    patch = (
+        "".join(
+            f"diff --git a/src/f{index}.py b/src/f{index}.py\n"
+            f"--- a/src/f{index}.py\n+++ b/src/f{index}.py\n@@ -1 +1 @@\n-old\n+new\n"
+            for index in range(3)
+        )
+        + "diff --git a/src/logo.bin b/src/logo.bin\n"
+        + "new file mode 100644\nBinary files /dev/null and b/src/logo.bin differ\n"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Filter keyboard",
+                f'<h1>Filter keyboard</h1><lf-diff id="patch" collapsed>'
+                f"<pre>{escape(patch)}</pre></lf-diff>",
+            )
+        ),
+    )
+    diff = page.locator("#patch")
+    folds = diff.locator("details.lf-diff-fold")
+    summaries = folds.locator("summary")
+    metadata = diff.locator(".lf-diff-metadata")
+    editor = diff.locator(".lf-diff-search input")
+
+    summaries.nth(0).focus()
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+    assert editor.get_attribute("aria-keyshortcuts") == "ArrowDown Enter"
+
+    # Typing `/` inside the filter writes the character instead of re-invoking `/`.
+    page.keyboard.type("src/f1")
+    expect(editor).to_have_value("src/f1")
+    page.keyboard.press("ArrowDown")
+    expect(summaries.nth(1)).to_be_focused()
+    expect(folds.nth(1)).not_to_have_attribute("open", "")
+
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_value("src/f1")
+    page.keyboard.press("Enter")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(folds.nth(1).locator("[data-line]")).to_have_count(2)
+    expect(summaries.nth(1)).to_be_focused()
+
+    # Pressing Enter on an already-open match lands on its header without closing it.
+    page.keyboard.press("/")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(folds.nth(1)).to_have_attribute("open", "")
+    expect(summaries.nth(1)).to_be_focused()
+
+    # Enter on a metadata-only (binary) match lands on its metadata header.
+    page.keyboard.press("/")
+    editor.fill("logo.bin")
+    page.keyboard.press("Enter")
+    expect(metadata).to_be_focused()
+
+    # With no matching files, neither ArrowDown nor Enter leaves the filter.
+    page.keyboard.press("/")
+    editor.fill("none")
+    rendered(page)
+    assert editor.get_attribute("aria-keyshortcuts") is None
+    page.keyboard.press("ArrowDown")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(editor).to_be_focused()
+
+    page.keyboard.press("Escape")
+    expect(editor).to_have_value("")
+    expect(editor).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(diff).to_be_focused()
+
+
 PATH_PARTS = """head => {
   const path = head.querySelector('.lf-diff-path');
   const room = path.getBoundingClientRect();

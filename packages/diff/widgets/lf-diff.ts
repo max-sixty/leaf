@@ -1213,6 +1213,7 @@ export const DiffMessage = UiSchema.TaggedEnum({
   PressedSearchKey: {},
   PressedClearFilter: {},
   PressedLeaveFilter: {},
+  PressedOpenFirstFile: {},
   PressedFoldAll: {},
   FoldedAll: { paths: Schema.Array(Schema.String), open: Schema.Boolean },
   ToggledFile: { path: Schema.String, open: Schema.Boolean },
@@ -1687,6 +1688,32 @@ export const Land = Command.make(
     }),
 );
 
+/** Open the first matching file if closed, and land on its header. */
+export const OpenFirstFile = Command.make(
+  "OpenFirstDiffFile",
+  {
+    args: {
+      path: Schema.String,
+      open: Schema.Boolean,
+      every: Schema.Boolean,
+    },
+  },
+  ({ path, open, every }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const body = Option.getOrNull(yield* refs.lookup(BodyRef));
+      if (!body) return Component.noop;
+      if (open) {
+        const fold = fileIn(body, path)?.querySelector<HTMLDetailsElement>(
+          ":scope > .lf-diff-fold",
+        );
+        if (fold && !fold.open) fold.open = true;
+      }
+      const words = landOn(body, "file", path, "", every);
+      return words ? DiffMessage.Landed({ words }) : Component.noop;
+    }),
+);
+
 /** Open every file the filter shows, or close them once every one is open, so the
  *  press does what its face says, and say the fold it made. */
 export const FoldAll = Command.make(
@@ -2009,11 +2036,14 @@ const Connect = Mount.makeStream(
 // Model as the user types, with the height the files keep while a query applies: the
 // height the body reached on screen, down to the window's foot, so what follows the
 // diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. The box holds its Expand all control, which counts as in the
-// box for Escape.
-const Search = Mount.makeStream("SearchDiffFiles", {}, (field: HTMLInputElement) =>
+// from under the caret. Mounted on the field's container so the `<input>` itself keeps
+// its single Mount for its exact-element keyboard scope (`Contribute`). The box holds
+// its Expand all control, which counts as in the box for Escape.
+const Search = Mount.makeStream("SearchDiffFiles", {}, (box: HTMLElement) =>
   Stream.callback<DiffMessage>((queue) =>
     Effect.gen(function* () {
+      const field = box.querySelector<HTMLInputElement>("input");
+      if (!field) return;
       asSearchField(field);
       const typed = () => {
         const query = field.value ?? "";
@@ -2604,12 +2634,41 @@ function tools(h: H, derived: Derived, query: string) {
     when: query === "",
     message: DiffMessage.PressedLeaveFilter(),
   };
+  // Exact-element scope on the filter input so ArrowDown and Enter stand ahead of
+  // text-entry claims: ArrowDown lands on the first matching file header without
+  // toggling it, and Enter opens that file if collapsed and lands on its header.
+  const searchKeys: DrawnKeys<DiffMessage> = {
+    title: "In a diff review's filter",
+    rows: [
+      {
+        id: "diff.search.files",
+        keys: ["ArrowDown"],
+        title: "to the first file",
+        travels: true,
+        when: shown > 0,
+        message: DiffMessage.PressedStep({ unit: "file", back: false }),
+      },
+      {
+        id: "diff.search.open",
+        keys: ["Enter"],
+        title: "open first file",
+        travels: true,
+        when: shown > 0,
+        message: DiffMessage.PressedOpenFirstFile(),
+      },
+    ],
+  };
   const field = searchFieldView(h, SEARCH, {
     value: query,
-    input: (input) => input.ref(SearchRef).prop("value", query).onMount(Search()),
+    input: (input) =>
+      input
+        .ref(SearchRef)
+        .prop("value", query)
+        .onMount(Contribute({ keys: searchKeys })),
     onClear: DiffMessage.PressedClearFilter(),
   })
     .key("search")
+    .onMount(Search())
     .children(
       h.span
         .class("lf-diff-progress")
@@ -3183,6 +3242,24 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(ReturnFocus.make({ toSearch: true })),
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
+    PressedOpenFirstFile: ($) => {
+      const first = derive($.props, $.model).shown[0];
+      if (!first) return $.model;
+      const open = first.textual && !first.open;
+      const step = open
+        ? $.evolve({
+            folds: { ...$.model.folds, [first.path]: true },
+            rendered: inView($.props, $.model, [first.path]),
+          })
+        : $;
+      return step.run(
+        OpenFirstFile.make({
+          path: first.path,
+          open,
+          every: $.props.singleFile,
+        }),
+      );
+    },
     PressedFoldAll: ($) =>
       $.run(
         FoldAll.make({

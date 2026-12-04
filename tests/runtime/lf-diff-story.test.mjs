@@ -18,6 +18,7 @@ import {
   FindStep,
   FoldAll,
   Land,
+  OpenFirstFile,
   ReturnFocus,
   expansionForLine,
   foldsOf,
@@ -697,5 +698,38 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
   assert.deepEqual(
     [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
     [[2, { fromStart: 0, fromEnd: 20 }]],
+  );
+});
+
+test("Enter in the filter opens a collapsed first match and lands on it without toggling an open one", () => {
+  story(
+    (s) => {
+      s.send(DiffMessage.Searched({ query: "b.py", hold: "" }))
+        .send(DiffMessage.PressedOpenFirstFile())
+        .expectExact(OpenFirstFile.make({ path: "b.py", open: true, every: false }))
+        .resolve(OpenFirstFile, Component.noop);
+      assert.equal(s.model.folds["b.py"], true);
+      // Pressing Enter again when the first match is already open lands on it without re-opening.
+      s.send(DiffMessage.PressedOpenFirstFile())
+        .expectExact(OpenFirstFile.make({ path: "b.py", open: false, every: false }))
+        .resolve(OpenFirstFile, Component.noop);
+      // A metadata-only (binary) first match lands on its header without recording a fold.
+      s.send(DiffMessage.Searched({ query: "bin.dat", hold: "" }))
+        .send(DiffMessage.PressedOpenFirstFile())
+        .expectExact(OpenFirstFile.make({ path: "bin.dat", open: false, every: false }))
+        .resolve(OpenFirstFile, Component.noop);
+      assert.equal(s.model.folds["bin.dat"], undefined);
+      // With no matches, Enter does nothing.
+      s.send(DiffMessage.Searched({ query: "missing", hold: "" }))
+        .send(DiffMessage.PressedOpenFirstFile())
+        .expectNone();
+    },
+    {
+      collapsed: true,
+      value:
+        patch("a.py") +
+        patch("b.py") +
+        "diff --git a/bin.dat b/bin.dat\nnew file mode 100644\nBinary files /dev/null and b/bin.dat differ\n",
+    },
   );
 });

@@ -216,6 +216,29 @@ lf-tabs[data-lf-views] > lf-tab {
 /* One panel at a time is the whole of what the strip's handler does, so it is
  * offered only in the live page and the rest is what the markup already says.
  * A control whose state the browser owns needs no such block. */
+/* Dual-mode side-list strip: in-flow side column at >= 44rem, native top-layer popover
+ * drawer anchored to `.lf-tabbar` below 44rem (exact pattern of controls.css's
+ * `.lf-react-palette[popover]`). When the bar is near the bottom of a short window and
+ * neither side holds the full drawer height, the `-fit` fallbacks clamp to the space
+ * available on the roomier side without preventing `flip-block` from firing first. */
+@position-try --lf-tabstrip-above {
+  position-area: block-start span-inline-end;
+  margin: var(--lf-landing-room) 0 4px;
+  max-block-size: min(
+    32rem,
+    max(12rem, calc(100% - var(--lf-landing-room) - 4px))
+  );
+}
+@position-try --lf-tabstrip-below-fit {
+  position-area: block-end span-inline-end;
+  margin: 4px 0 5rem;
+  max-block-size: calc(100% - 5rem - 4px);
+}
+@position-try --lf-tabstrip-above-fit {
+  position-area: block-start span-inline-end;
+  margin: var(--lf-landing-room) 0 4px;
+  max-block-size: calc(100% - var(--lf-landing-room) - 4px);
+}
 @media screen {
   @scope (html[data-lf-interactive]) {
     /* :where keeps the frame face below the generic edge trim's specificity. */
@@ -300,7 +323,7 @@ lf-tabs[data-lf-views] > lf-tab {
      open part's ring is this one too. */
     :is(lf-tabs, lf-parts)[data-lf-views] {
       position: relative;
-      anchor-scope: --lf-tab-panel;
+      anchor-scope: --lf-tab-panel, --lf-tabbar;
     }
     :is(lf-tabs, lf-parts)[data-lf-views] > :is(lf-tab, lf-part):not([hidden]) {
       position: relative;
@@ -332,26 +355,22 @@ lf-tabs[data-lf-views] > lf-tab {
       container-type: inline-size;
     }
 
-    /* A list beside its panels (`list="side"`): a queue beside the item it opens. The
-     * list is a column left of the open panel wherever the set holds both, and a row
-     * over it below that, as a narrow window or a phone gives it. That row is one line
-     * of rows scrolled sideways, so however long the queue, the open item stands one
-     * row down rather than below the whole list. The set is the container its own
-     * parts ask, which is why the stacking is written on them and not on the set.
-     *
-     * Summary and outcome each add one line to a horizontal strip, as tall as a line of
-     * the font it is set in: the summary's `--lf-font-compact` and the outcome's
-     * `--lf-font-heading` (tokens.css), each its size times the fonts' shared leading.
-     * With the row's own height they make a tab's (`--lf-tab-row-h`). The same authored
-     * declarations reserve those lines before upgrade, so the panel starts in its final
-     * position. In a column, summaries can wrap to keep their context.
+    /* A list beside its panels (`list="side"`): a queue beside the item it opens. Above
+     * 44rem (704px, just below `--lf-col`'s 720px minus the 2px frame so a desktop
+     * column keeps its side rail), the list is a proportional column (`clamp(12rem, 26%,
+     * 18rem)`) left of the open panel. Below 44rem (narrow panes like a sidecar, a
+     * half-screen split, or a phone), the open
+     * panel takes the full width under a one-line bar (`.lf-tabbar`) showing the current
+     * item, its position and prev/next steppers; pressing the bar opens the same vertical
+     * grouped `.lf-tabstrip` as an overlay drawer anchored below the bar. The set is the
+     * container its own parts ask, which is why the layout rules are written on them and
+     * not on the set.
      *
      * A column can hold more rows than the window. So the list sticks in the window
      * beside the open item and scrolls on its own, as a mail client's list does, over a
      * ground that spans the set's height (below). A walk down a long queue then leaves
      * the item where the user is reading it, and the focused tab stays on screen while
-     * they read. A column that scrolled with the page moved the item at each step and
-     * left the tab off screen, so the next arrow let go of it (panel/page-keys/controller.js). */
+     * they read. */
     lf-tabs[list="side"],
     lf-parts {
       --lf-tab-context-h: 0px;
@@ -369,7 +388,7 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[list="side"][data-lf-views] {
       container-type: inline-size;
       display: grid;
-      grid-template-columns: minmax(10rem, 18rem) minmax(0, 1fr);
+      grid-template-columns: clamp(12rem, 26%, 18rem) minmax(0, 1fr);
       align-items: start;
     }
     lf-tabs[list="side"][data-lf-views]::before {
@@ -377,12 +396,37 @@ lf-tabs[data-lf-views] > lf-tab {
       grid-row: 1;
       min-block-size: 0;
     }
+    .lf-tabbar {
+      display: none;
+    }
+    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
+      grid-column: 1;
+      grid-row: 1;
+      --lf-tabstrip-flow: column;
+      --lf-tabstrip-bg: var(--lf-field);
+      position: static;
+      inset: auto;
+      margin: 0;
+      width: auto;
+      height: auto;
+      color: inherit;
+      border: 0;
+      gap: 0;
+      /* No press stands at a column's edge, so a landing keeps clear of none, and a run
+       * from its heading to a tab, as wide as the column, fits it (lf-tabs.js,
+       * `showTab`). */
+      scroll-padding-inline: 0;
+      padding: 8px;
+      border-bottom: 0;
+      border-radius: 0;
+      align-self: stretch;
+    }
     /* The set's ::before draws the column's tint and the rule between it and the item,
      * and the list over it draws neither, standing clear of the rule. The ::before
      * spans every row of the set, the two a full-height workspace's grid has included
      * (below), so the column reads as one from the frame's top to its foot while the
      * list sticks and stops short of either end. */
-    @container (width >= 36rem) {
+    @container (width >= 44rem) {
       lf-tabs[list="side"][data-lf-views]::before {
         content: "";
         grid-row: 1 / -1;
@@ -397,32 +441,17 @@ lf-tabs[data-lf-views] > lf-tab {
         margin-inline-end: 1px;
       }
     }
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-      grid-column: 1;
-      grid-row: 1;
-      --lf-tabstrip-flow: column;
-      --lf-tabstrip-bg: var(--lf-field);
-      gap: 0;
-      /* No press stands at a column's edge, so a landing keeps clear of none, and a run
-       * from its heading to a tab, as wide as the column, fits it (lf-tabs.js,
-       * `#showTab`). */
-      scroll-padding-inline: 0;
-      padding: 8px;
-      border-bottom: 0;
-      border-radius: 0;
-      align-self: stretch;
-    }
     /* Outside a full-height workspace the page scrolls the open item, and the list
      * sticks beside it. It sticks a landing's room (`--lf-landing-room`) below the
      * sticky-header slot and ends a landing's room above the window's foot, as a
      * column's sidebar does (layouts.css, `.layout-track`). The list is as tall as its rows,
      * up to that band's height, and scrolls on its own beyond it (lf-tabs.js,
-     * `#showTab`). Standing at the top of its cell rather than stretched down it, a
+     * `showTab`). Standing at the top of its cell rather than stretched down it, a
      * short list sticks until the item beside it ends. A tab it lands keeps a tab's
      * room above and below it, so the rows either side of the open one show and the
      * list doesn't look as though it starts or ends there. At either end of the list a
      * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
-    @container (width >= 36rem) {
+    @container (width >= 44rem) {
       @container not style(--lf-full-height: 1) {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
           position: sticky;
@@ -541,9 +570,8 @@ lf-tabs[data-lf-views] > lf-tab {
     }
     /* Each run of rows sharing a group, or sharing none, is a box of its own
      * (lf-tabs.js), ruled off from the run before it, so a row's run is the one the
-     * rule above it opens. A group's label heads its run in the column and is a word
-     * before the run's first tab in the row, centred on the names. It is no tab, so it
-     * takes no aim floor. */
+     * rule above it opens. A group's label heads its run in the column (and in the
+     * thin-width overlay drawer). It is no tab, so it takes no aim floor. */
     lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip > .lf-tab-run {
       display: flex;
       flex-direction: column;
@@ -572,106 +600,160 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
       align-self: stretch;
     }
-    @container (width < 36rem) {
+    @container (width < 44rem) {
       lf-tabs[list="side"][data-lf-views]::before {
         grid-column: 1 / -1;
-        grid-row: auto;
+        grid-row: 1;
+        min-block-size: var(--lf-tabstrip-h);
       }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-        grid-column: 1 / -1;
-        grid-row: auto;
-        --lf-tabstrip-flow: row;
-        --lf-tabstrip-bg: var(--lf-card);
-        gap: 2px;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scroll-padding-inline: var(--lf-tabstrip-press);
-        padding: 8px var(--lf-tabstrip-pad) 0;
-        border-inline-end: 0;
-        border-bottom: 1px solid var(--lf-border);
-        border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
-      }
-      lf-tabs[list="side"][data-lf-views]::before,
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-        min-block-size: var(--lf-tab-row-h);
-      }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip .lf-tab-btn {
-        max-inline-size: 16rem;
-      }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip > .lf-tab-run {
-        flex: none;
-        flex-direction: row;
-        --lf-tab-run-gap: 2px;
-        gap: var(--lf-tab-run-gap);
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip
-        > .lf-tab-run
-        + .lf-tab-run {
-        margin-block-start: 0;
-        padding-block-start: 0;
-        border-block-start: 0;
-        padding-inline-start: 4px;
-        border-inline-start: 1px solid var(--lf-border);
-      }
-      /* The label sticks at the row's start while its run scrolls under it, and the run's
-       * end pushes it out as the next run's label comes in, so the open item's group
-       * stays named however far along a long run the user is. It stands clear of the
-       * start press while that shows (`data-lf-more-before`, dom/reach.js), which is the
-       * only time a label can be stuck, and covers the whole height of the names that
-       * slide under it, its word still centred on theirs, so a tab landing in the row
-       * keeps the label's room before it: the module measures the label for this
-       * margin (lf-tabs.js, `#showTab`). Where the label and the open tab cannot share
-       * the row (`data-lf-group-apart`), the tab lands whole and the label stands in
-       * its own place, scrolling with its run. */
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip .lf-tab-group {
-        flex: none;
+      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
         display: flex;
         align-items: center;
-        padding: 0 4px;
-        position: sticky;
-        inset-inline-start: calc(-1 * var(--lf-tabstrip-pad));
-        z-index: 1;
-        background: var(--lf-tabstrip-bg);
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip[data-lf-more-before]
-        .lf-tab-group {
-        inset-inline-start: calc(var(--lf-tabstrip-press) - var(--lf-tabstrip-pad));
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip
-        > .lf-tab-run:not([data-lf-group-apart])
-        > .lf-tab-group
-        ~ .lf-tab-btn {
-        scroll-margin-inline-start: calc(
-          var(--lf-tab-group-size) + var(--lf-tab-run-gap)
-        );
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip
-        > .lf-tab-run[data-lf-group-apart]
-        > .lf-tab-group {
-        position: static;
-      }
-      lf-tabs[list="side"][data-lf-views]
-        > [data-lf-gen]
-        .lf-tabstrip
-        .lf-tab-btn
-        > :is(.lf-tab-name, .lf-tab-summary) {
-        max-inline-size: 100%;
+        gap: 4px;
+        grid-column: 1 / -1;
+        grid-row: 1;
+        min-block-size: var(--lf-tabstrip-h);
+        padding: 4px 6px;
         box-sizing: border-box;
+        anchor-name: --lf-tabbar;
+        --lf-ground: var(--lf-field);
+        background: var(--lf-ground);
+        border-bottom: 1px solid var(--lf-border);
+        border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
+        z-index: 2;
+      }
+      @container not style(--lf-full-height: 1) {
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
+          position: sticky;
+          top: var(--lf-tabs-top-outer);
+        }
+        lf-tabs[list="side"][data-lf-views] > lf-tab {
+          --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
+        }
+      }
+      .lf-tabbar-toggle {
+        flex: 1 1 0;
+        min-inline-size: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
+        padding: 4px 8px;
+        font: var(--lf-font-ui);
+        text-align: start;
+      }
+      .lf-tabbar-icon,
+      .lf-tabbar-chevron {
+        flex: none;
+        inline-size: 16px;
+        block-size: 16px;
+        color: var(--lf-muted);
+      }
+      .lf-tabbar-icon:dir(rtl) {
+        scale: -1 1;
+      }
+      .lf-tabbar-chevron {
+        inline-size: 14px;
+        block-size: 14px;
+        transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
+      }
+      .lf-tabbar-toggle[aria-expanded="true"] > .lf-tabbar-chevron {
+        rotate: 180deg;
+        color: var(--lf-ink);
+      }
+      .lf-tabbar-group {
+        flex: none;
+        max-inline-size: 30%;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font: var(--lf-font-heading);
+        color: var(--lf-muted);
+      }
+      .lf-tabbar-sep {
+        flex: none;
+        color: var(--lf-muted);
+      }
+      @container (width < 30rem) {
+        .lf-tabbar-group,
+        .lf-tabbar-sep {
+          display: none;
+        }
+      }
+      .lf-tabbar-label {
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+        color: var(--lf-ink);
+      }
+      .lf-tabbar-on-me {
+        flex: none;
+        display: inline-flex;
+        color: var(--lf-ok);
+        & > svg {
+          inline-size: 14px;
+          block-size: 14px;
+        }
+      }
+      .lf-tabbar-count {
+        flex: none;
+        margin-inline-start: auto;
+        font: var(--lf-font-small);
+        color: var(--lf-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .lf-tabbar-steps {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .lf-tabbar-steps:dir(rtl) svg {
+        scale: -1 1;
+      }
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip[popover]:not(:popover-open) {
+        display: none;
+      }
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip[popover]:popover-open {
+        display: flex;
+        position: fixed;
+        position-anchor: --lf-tabbar;
+        position-area: block-end span-inline-end;
+        position-visibility: var(--lf-anchor-visible);
+        position-try-fallbacks:
+          --lf-tabstrip-above, --lf-tabstrip-below-fit, --lf-tabstrip-above-fit;
+        inset: auto;
+        align-self: normal;
+        margin: 4px 0 5rem;
+        inline-size: min(18rem, calc(anchor-size(width) * 0.85));
+        max-block-size: min(32rem, max(12rem, calc(100% - 5rem - 4px)));
+        overflow: hidden auto;
+        overscroll-behavior: contain;
+        scroll-padding-block: var(--lf-tab-row-h);
+        --lf-ground: var(--lf-field);
+        background: var(--lf-ground);
+        border: 1px solid var(--lf-border);
+        border-radius: var(--lf-r);
+        box-shadow: var(--lf-raise-2);
+        --lf-top: 0px;
+        --lf-top-covered: 0px;
+        --lf-head-inset: initial;
+        --lf-holds-height: 1;
+      }
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip[popover]:popover-open::backdrop {
+        background: var(--lf-shade);
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-column: 1 / -1;
-        grid-row: auto;
+        grid-row: 2;
       }
     }
     /* A side list told it has a definite height to fill (`--lf-full-height`, layouts.css),
@@ -679,31 +761,21 @@ lf-tabs[data-lf-views] > lf-tab {
    * item each scroll on their own, as a mail client's do: walking a long queue never
    * moves the item being read, and reading down a long item never moves the queue. Each
    * is a reading region (lf-tabs.js) that holds the height it was given on purpose
-   * (`--lf-holds-height`). Stacked, the list is a row of its own height over
-   * the item, which takes the rest; beside the item, both span the two rows, and an item
-   * spanning the flexible row adds nothing to the row its own height would size. */
+   * (`--lf-holds-height`). Thin (`< 44rem`), the queue bar takes its own row over the
+   * scrolling open item; beside the item (`>= 44rem`), both span the two rows, and an
+   * item spanning the flexible row adds nothing to the row its own height would size. */
     @container style(--lf-full-height: 1) {
       lf-tabs[list="side"][data-lf-views] {
         min-block-size: 0;
         grid-template-rows: auto minmax(0, 1fr);
         --lf-full-height: inherit;
       }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-        grid-row: 1;
-      }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-row: 2;
-      }
-      @container (width >= 36rem) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
-        lf-tabs[list="side"][data-lf-views] > lf-tab {
-          grid-row: 1 / -1;
-        }
       }
       /* Only the open panel stretches: a closed one kept for find-in-page
      * (`hidden="until-found"`) still has a box in the same cell, and stretched it would
      * stand over the open one and take its presses. */
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
@@ -712,6 +784,21 @@ lf-tabs[data-lf-views] > lf-tab {
         overscroll-behavior: contain;
         scrollbar-gutter: stable;
         --lf-holds-height: 1;
+      }
+      @container (width >= 44rem) {
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
+        lf-tabs[list="side"][data-lf-views] > lf-tab {
+          grid-row: 1 / -1;
+        }
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
+          align-self: stretch;
+          min-block-size: 0;
+          overflow: auto;
+          --lf-top: var(--lf-top-start);
+          overscroll-behavior: contain;
+          scrollbar-gutter: stable;
+          --lf-holds-height: 1;
+        }
       }
     }
 

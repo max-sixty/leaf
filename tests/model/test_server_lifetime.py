@@ -26,6 +26,7 @@ from interact_support import (
     append_carried_log_record,
     available_loopback_port,
     fixture_service,
+    neighbour_page,
     read_record,
     serving,
     vendored_at_another_protocol,
@@ -207,6 +208,145 @@ def test_a_restart_for_another_session_refuses_a_held_page_before_it_stops(
         pytest.fail("the restart ran over a held page")
     service = read_record(page_dir / "service.json")
     assert service["enabled"] and "restart" not in service
+
+
+def test_page_list_tracks_restarting_across_restart_phases(
+    tmp_path, monkeypatch, dead_pid
+):
+    """`leaf page list` reports `restarting: True` with the recorded URL across every
+    phase of `restarting_server` (stopped with restart mark, enabled while the
+    replacement server binds, and freshly bound before `RowPublisher` writes its first
+    row), including for an unclaimed persistent page, and clears it on failure, stop,
+    or close."""
+    from leaf.base import rows as rows_model
+    from leaf.serving.server_rows import RowPublisher
+
+    def by_page():
+        return {entry["page"]: entry for entry in presence_model.page_list()}
+
+    # 1. Claimed page restarting through block -> start_server (TIME_WAIT window).
+    # Uses `dead=True` + `fixture_service` so `cmd_stop` does not wait on an
+    # in-process `HELD_LEASES` lock with no serving thread to release it.
+    claimed = tmp_path / "claimed"
+    port = available_loopback_port()
+    neighbour_page(claimed, title="Claimed Page", dead=True, port=port)
+    fixture_service(claimed, port, lifetime="session")
+    transaction_model.claim_page(claimed)
+    claimed_key = str(claimed.resolve())
+    expected_url = server_model.page_url("127.0.0.1", port, server_model.host_key())
+
+    observed = {}
+
+    def fake_start(page, **_kwargs):
+        # During start_server (where TIME_WAIT bind happens), restart mark is still set.
+        observed["during_start"] = by_page()[claimed_key]
+        return hosting_model.PageStart(expected_url, None, page, True)
+
+    monkeypatch.setattr(hosting_model, "start_server", fake_start)
+    with hosting_model.restarting_server(claimed, harness_model.session_harness()):
+        observed["during_block"] = by_page()[claimed_key]
+
+    assert observed["during_block"]["restarting"] is True
+    assert observed["during_block"]["url"] == expected_url
+    assert observed["during_block"]["on_user"] is None
+    assert observed["during_start"]["restarting"] is True
+    assert observed["during_start"]["url"] == expected_url
+    assert observed["during_start"]["on_user"] is None
+    # After restarting_server exits without a live replacement committing, mark is cleared.
+    assert "restart" not in read_record(claimed / "service.json")
+    assert by_page()[claimed_key]["restarting"] is False
+    assert by_page()[claimed_key]["url"] is None
+
+    # A yield failure also clears the restart mark so a stopped page is not stuck restarting.
+    fixture_service(claimed, port, lifetime="session")
+    with (
+        pytest.raises(RuntimeError, match="boom"),
+        hosting_model.restarting_server(claimed, harness_model.session_harness()),
+    ):
+        raise RuntimeError("boom")
+    assert "restart" not in read_record(claimed / "service.json")
+    assert by_page()[claimed_key]["restarting"] is False
+    assert by_page()[claimed_key]["url"] is None
+
+    # 2. Freshly bound server before its first row lands (pre-row window), then closed row.
+    fresh = tmp_path / "fresh"
+    fresh_port = available_loopback_port()
+    fresh_url = neighbour_page(fresh, title="Fresh Page", port=fresh_port)
+    transaction_model.claim_page(fresh)
+    fresh_key = str(fresh.resolve())
+    assert by_page()[fresh_key]["restarting"] is False
+    assert by_page()[fresh_key]["on_user"] == 0
+
+    rows_model.ROW.remove(rows_model.row_path(fresh))
+    pre_row = by_page()[fresh_key]
+    assert pre_row["restarting"] is True
+    assert pre_row["url"] == fresh_url
+    assert pre_row["on_user"] is None
+
+    # Publishing a closed row flips restarting back to False (closed != starting).
+    append_carried_log_record(
+        fresh, {"kind": "status", "author": "agent", "state": "idle", "text": "Done"}
+    )
+    server_id = read_record(fresh / "service.json")["server_id"]
+    RowPublisher(fresh, server_id).refresh()
+    closed = by_page()[fresh_key]
+    assert closed["restarting"] is False
+    assert closed["url"] == fresh_url
+    assert closed["on_user"] is None
+
+    # 3. Unclaimed persistent page stays listed while restarting (row kept until done),
+    # and clears its restart mark when start_server fails.
+    persistent = tmp_path / "persistent"
+    p_port = available_loopback_port()
+    neighbour_page(persistent, title="Persistent Page", dead=True, port=p_port)
+    p_service = fixture_service(persistent, p_port, lifetime="persistent")
+    RowPublisher(persistent, p_service["server_id"]).refresh()
+    p_url = server_model.page_url("127.0.0.1", p_port, server_model.host_key())
+    p_key = str(persistent.resolve())
+
+    def failing_start(_page, **_kwargs):
+        observed["persistent_during_start"] = by_page()[p_key]
+        raise StartRefused("bind failed")
+
+    monkeypatch.setattr(hosting_model, "start_server", failing_start)
+    with (
+        pytest.raises(Refused, match="did not start again"),
+        hosting_model.restarting_server(persistent, None),
+    ):
+        observed["persistent_during_block"] = by_page()[p_key]
+
+    assert observed["persistent_during_block"]["restarting"] is True
+    assert observed["persistent_during_block"]["url"] == p_url
+    assert observed["persistent_during_start"]["restarting"] is True
+    assert observed["persistent_during_start"]["url"] == p_url
+    assert "restart" not in read_record(persistent / "service.json")
+    assert p_key not in by_page()
+
+    # 4. A leftover mark from a killed restarter reads as stopped (and lets
+    # live_servers drop its stale row) unless a detached replacement holds SERVER_LOCK.
+    write_record(
+        persistent / "service.json",
+        {**p_service, "enabled": False, "restart": f"{dead_pid}:deadmark"},
+    )
+    RowPublisher(persistent, p_service["server_id"]).refresh()
+    assert p_key not in by_page()
+    assert not rows_model.ROW.file(rows_model.row_path(persistent)).exists()
+
+    # Same dead restarter pid, but a detached replacement holds SERVER_LOCK (binding):
+    # still reads as restarting until that lease drops or commits.
+    lease = hosting_model._take_server_lease(persistent)
+    try:
+        write_record(
+            persistent / "service.json",
+            {**p_service, "enabled": True, "restart": f"{dead_pid}:deadmark"},
+        )
+        RowPublisher(persistent, p_service["server_id"]).refresh()
+        binding = by_page()[p_key]
+        assert binding["restarting"] is True
+        assert binding["url"] == p_url
+    finally:
+        leases_model.release_lease(lease)
+    assert p_key not in by_page()
 
 
 CODEX_COPY = ("plugins", "cache", "leaf", "leaf", "local")

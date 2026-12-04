@@ -91,7 +91,9 @@ with:
   keeps code complicated (`SOUL.md`, "Keep Leaf's code plain"), tell the
   maintainer what the requirement costs in code and what the user would see with
   less of it, and keep the requirement until they decide.
-- **Taking a feature away.** `.claude/skills/developing-leaf/references/removals.md`
+- **Taking a feature away.** A feature is something a user can do on a page, or a page
+  or widget an author can build, by whatever route—not a package-interface name or an
+  exact look or first paint. `.claude/skills/developing-leaf/references/removals.md`
   says what a proposal to remove one rests on.
 - **Lifting a restriction.** A restriction Leaf imposes, such as a content
   security policy, a validator's refusal, an import allowlist or a markup limit,
@@ -110,29 +112,20 @@ with:
   once and relies on them everywhere, so the maintainer keeps the whole set in
   view. A smaller change within one of these tasks, such as what one press of
   Escape closes, is the change's own to weigh.
-- **Growing the package interface.** Expanding what package authors must learn and
-  follow ("Keep the package interface small"). Review growth directly against git
-  diffs to the canonical contract files (`browser/runtime/widget-api.ts`,
-  `browser/runtime/effect-widget.ts`, `browser/runtime/threads.ts`,
-  `browser/runtime/kernel-registry.json`, `browser/styles/tokens.css`,
-  `browser/registry.json`, `src/leaf/base/schema.py`). Changes that
-  leave authors with no more to learn and follow are the change's own to weigh:
-  shrinking the interface, narrowing a contract to drop an unused case, clarifying
-  existing behavior in prose, renaming, or adding a sibling in an existing family
-  such as a theme token. Modest additions — a new option or field on an existing
-  API, reshaping an existing rule, or a single small addition within an existing
-  kind — land without waiting on the maintainer once an independent review (Tend on
-  a pull request, or an independent reviewer when landing without one) confirms the
-  tradeoff against `packages/AGENTS.md`, "A widget's need of Leaf". Name the
-  addition and why nothing smaller covers it in the commit as a call the maintainer
-  may reverse. Substantial growth waits for the maintainer: a new kind of interface
-  (`module-authoring.md`, "The interface"), a new Leaf element, a new public module,
-  a new data contract, or a broad addition. A modest addition a reviewer declines
-  to approve also waits for the maintainer.
+- **Growing the package interface.** Expanding the package interface's cardinality
+  or complexity ("Keep the package interface small"). Shrinking or clarifying it,
+  renaming, or adding a sibling in an existing family (such as a theme token) is the
+  change's own to weigh. Adding a new interface kind, Leaf element, public module,
+  or data contract waits for the maintainer; other growth waits unless an
+  independent review (Tend on a pull request, or an independent reviewer when
+  landing without one) confirms nothing smaller works (`packages/AGENTS.md`, "A
+  widget's need of Leaf"). The commit names the addition and why nothing smaller
+  works, as a call the maintainer may reverse.
 - **Complicating the core.** Adding to the browser runtime or the server a
   mechanism that later changes there must reason about, such as a mode or state
   several modules read, a special case spread across owners, or a queue with
-  ordering rules of its own. Such code costs every change near it
+  ordering rules of its own. Code woven into the core runtime, server or a shared
+  contract costs every nearby change far more than code in its own module
   (`.claude/skills/developing-leaf/references/removals.md`). A fix that keeps the
   code's existing design, or a change that leaves the core simpler, is the change's
   own to weigh.
@@ -150,14 +143,15 @@ changes, rather than asking about the case in front of you.
 
 When the user acts, draw every result that follows from the act alone (a posted
 message, a widget's new state, whether its own question is answered via `awaits`, or a
-resolved thread) before the next frame. Facts that depend on the rest of the log, such
-as whose turn a thread is or whom an obligation waits on, arrive with the server's
-reading of the gesture (within 100 ms); never predict that reading in the browser—make
-the server path faster instead.
+resolved thread) in the task that handles the act, before the next frame. A disabled
+control, a spinner or a delivery status is not that result. Facts that depend on the
+rest of the log, such as whose turn a thread is or whom an obligation waits on, arrive
+with the server's reading of the gesture within 100 ms even on the largest page; never
+predict that reading in the browser—make the server path faster instead.
 
 An input's work depends on what changed and what the window shows, not on page size or
-session length; page load and reading computation grow no faster than $O(n \log n)$ in
-page size $n$ (server admission may grow with log length). `leaf-dev bench` reports
+session length; page load and reading computation grow no faster than `n log n` in
+page size `n` (server admission may grow with log length). `leaf-dev bench` reports
 growth for a person to judge; no test passes or fails on a timing (`tests/AGENTS.md`,
 "Results do not depend on execution speed"; `browser/runtime/AGENTS.md` holds the
 runtime targets).
@@ -174,10 +168,11 @@ timing, or investigates one.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-is Leaf's only version: bump it only when a logged event schema or persisted record
-changes incompatibly, never for changes to what the serving Leaf supplies
-(`src/leaf/layer-registry.md`, "Page protocol"). While Leaf is in alpha, public package
-APIs may change without a bump.
+is Leaf's only version: the build refuses any change to a logged event's schema until
+it moves, and bump it also when a logged value takes a new meaning or another Leaf at
+the same number would misread a persisted record (`src/leaf/layer-registry.md`, "Page
+protocol"). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
+public package APIs—keep the number.
 
 ## Fix the underlying issue
 
@@ -229,27 +224,35 @@ before changing or reviewing it: `src/`, `browser/`, `browser/runtime/`,
 `browser/runtime/dom/keyboard/`, `packages/`, `tests/`, `examples/`, `dev/`, `build/`
 (plus `worker/README.md` for `leaf.page`).
 
-`docs/` holds the site's Leaf pages (figures there must be reproducible from the tree);
-`notes/` holds research, WIP plans and `notes/TODO.md` (delete a note once its design
-lands and move its contract beside the code). Keep tool config under `.config/` unless
-a tool requires a root file.
+`docs/` holds the site's Leaf pages (figures there must be reproducible from the tree).
+`notes/` holds research, plans for designs not yet built, and `notes/TODO.md`; work
+being built on a branch keeps its contract in its own code, not a note, and once a
+design lands its contract moves beside the code and its note is deleted. Keep tool
+config under `.config/` unless a tool requires a root file.
 
 ### Where instructions live
 
-Place each instruction at the lowest level every actor who needs it reads, and keep one
-home per rule: this file for repo-wide principles and invariants, an area's `AGENTS.md`
-for area contracts, a module header for one module's contract and product decisions
-(with what the maintainer approved and what alternatives cost), a protocol reference
-under `src/leaf/` for cross-module boundaries, a project skill (`/developing-leaf`,
-`running-tend`) for task procedures, and commit messages for history and measurements.
-Other files neither repeat this file's rules nor point back to them. Text in the tree
-says what holds now, never how it came to be, and points to code lists rather than
-copying them into prose.
+Open each section of rules with the goal it serves; a rule whose goal nobody can name
+is a candidate to cut once `git log -S` shows no failure behind it. Place each
+instruction at the lowest level every actor who needs it reads, and keep one home per
+rule. Because skills often do not reach subagents or Tend runs, an `AGENTS.md` holds
+what would break something if missed (this file for repo-wide principles and
+invariants; an area's `AGENTS.md` for area contracts), while `/developing-leaf` holds
+task procedures whose omission only makes a task slower or worse. Put one module's
+contract and product decisions (with what the maintainer approved and what alternatives
+cost) in its module header, cross-module boundaries in `src/leaf/*.md`, and history or
+measurements in commit messages. Other files neither repeat this file's rules nor send
+their reader back to them, though they may point to a detail it holds. A call the
+maintainer makes that will come up again goes into the guidance its next case will
+read, in the change that carries it out; a note in one agent's memory reaches no other
+agent. Text in the tree says what holds now, never how it came to be, and points to
+code lists rather than copying them into prose.
 
 In shipped text and agent instructions, a review reports these defects:
 
-- text written for a reader other than the one it addresses (such as diff-code
-  explanation in maintainer guidance instead of a module header);
+- text written for a reader other than the one it addresses, such as a sentence
+  explaining how the diff's code works in maintainer guidance instead of a module
+  header;
 - a second copy of a rule another text owns;
 - a rule or example that a change to Leaf's own code would make unnecessary, such as
   one that has each caller repeat a step a shared helper or Layout could take, or avoid
@@ -257,8 +260,11 @@ In shipped text and agent instructions, a review reports these defects:
   underlying issue");
 - a sentence its reader can parse only on a second read (undefined coined terms, vague
   pronouns, or a rule joined in one sentence to its mechanism and exceptions);
-- a sentence about how a rule came to be; on `docs/`, also story/thesis headings where
-  a topic name belongs or an opener that restates its heading.
+- a sentence about how a rule came to be.
+
+On the site's pages (`docs/`), a review reports a sentence its reader can parse only on
+a second read, a story or thesis heading where a topic's name belongs, and an opening
+sentence that restates the heading over it.
 
 ## Cross-runtime invariants
 
@@ -291,19 +297,24 @@ only words.
 
 ### Keep the layer open
 
-Core runtime, server, stylesheets and Leaf's own instructions (`skills/leaf/`,
-`browser/registry.json`, `kernel-registry.json`) never branch on or hardcode a content
-widget's tag name; read declared facts from the registry (`developing-leaf`,
-`references/instruction-changes.md`). Packages, tests and `leaf-dev` may name the
-widgets they compose or exercise.
+A content widget is one a package ships, unlike Leaf's own elements in
+`browser/registry.json` (such as `lf-suggestion`), which core code may name. Core
+runtime, server and stylesheets never branch on or list content widgets' tag names;
+they read declared facts from each tag's registry declaration, which is that tag's
+complete schema, so a new content widget needs only its own package's files. Leaf's own
+instructions (`skills/leaf/`, `browser/registry.json`, `kernel-registry.json`) name
+forms or declared facts rather than package widget tags, naming a package widget only
+as an example (`/developing-leaf`, "Keep authoring a page fast"). Packages, tests and
+`leaf-dev` may name the widgets they compose or exercise.
 
 ### Keep the package interface small
 
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
 package interface"); `browser/runtime/lib/` is shared web code outside the interface.
 The interface sprawls through additions that each look reasonable alone, so keep it
-small and coherent. Its size is how much an author has to learn and follow: how many
-names and rules it holds, and how complex each one is. Meet each widget need with the
+small and coherent. Prioritize parsimony of the interface; keep its cardinality low.
+One name with which Leaf does some work itself can leave authors less to learn than a
+rule that every widget needing the work follows. Meet each widget need with the
 smallest interface possible (`packages/AGENTS.md`, "A widget's need of Leaf"); a
 smaller interface is worth a small visible difference.
 
@@ -317,8 +328,8 @@ than failing.
 
 ## Weigh what a change adds
 
-Weigh each addition against what it costs later changes and users (by the same bar
-`.claude/skills/developing-leaf/references/removals.md` sets for keeping code):
+Weigh each addition against what it costs later changes and users, by the same bar
+`.claude/skills/developing-leaf/references/removals.md` sets for keeping existing code:
 
 - **What it adds**: a mode, branch, special case, allowlist/tolerance member, wait,
   retry, timer, public option, speculative layout space, or reliance on dependency
@@ -328,22 +339,38 @@ Weigh each addition against what it costs later changes and users (by the same b
   generate rather than copy.
 - **What it puts between the author and HTML**: add a tag, class, attribute, markup
   reader or rewrite only for what HTML and CSS can't say.
-- **What it buys & where its cost lands**: weigh concrete user benefit (not a green
-  test alone) against everyone who pays for the selector, guard or mechanism; a cost
-  paid on every page usually outweighs a fix for one transition.
-- **The cheaper change**: a platform/dependency primitive, fixing the owning layer, or
-  deleting a stale copy. When `git log -L` shows repeated patches around one gap, ask
-  whether the underlying primitive is wrong.
+- **What it buys**: a behavior a user sees, an outcome the maintainer asked for, or a
+  cost it measurably removes (a green test buys only what it protects).
+- **Where its cost lands**: judge what the change reaches, not what it claims—compare a
+  selector's or guard's scope with its condition, check what inherits from or sits
+  inside the box, and count how often a guard fires on a correct setup. A cost paid on
+  every page usually outweighs a fix for one transition.
+- **The cheaper change**: a platform/dependency primitive, fixing the owning layer,
+  deleting a stale copy, or leaving the gap open with an issue filed. When `git log -L`
+  shows repeated patches around one gap, ask whether the underlying primitive is wrong.
 
-A review tests contract claims with cases of its own. Narrow a claim that fails only on
-untaken paths unless a silent failure would corrupt user-relied state ("Leaf's role").
-When a review fix adds another branch or flag, ask first whether the approach is wrong.
+Keep an addition when its benefit is concrete and no cheaper change buys the same;
+otherwise make the cheaper change, or ask for it in review. A review tests contract
+claims with cases of its own. Where a claim fails only on a path nothing in the tree
+takes, narrow the claim unless package authors can take the path and a break there
+would pass silently into something the user relies on ("Leaf's role"). When a review
+fix adds another branch or flag, ask first whether the approach is wrong.
 
 ## Working on the repository
 
-Run focused tests for what the change touches (`tests/AGENTS.md`, "Run what the change
-needs"; don't run the broad suite or whole browser tiers by hand on a shared host) and
-`pnpm run check` before landing. Score ambiguous instruction changes per
-`/developing-leaf`, "Score an instruction change". Land through a GitHub pull request
-(squash-merges to `main`; use `wt merge` only when asked). An inherited failing check
-blocks nothing; Tend follows `.claude/skills/running-tend/SKILL.md`.
+- Before writing user-visible text or naming a control or identifier, read
+  `.claude/skills/developing-leaf/references/glossary.md`.
+- Before finishing a feature: update the feature gallery when materially changing a
+  core feature (`examples/AGENTS.md`), update `skills/leaf/SKILL.md` or the owning
+  reference when changing what an agent can do or how (`/developing-leaf`,
+  `references/instruction-changes.md`), and score ambiguous instruction changes
+  (`/developing-leaf`, "Score an instruction change").
+- When changing how a harness runs Leaf (hooks or sandbox), run the agent journey on
+  that harness (`/developing-leaf`, "Run the agent journey").
+- Run focused tests for what the change touches (`tests/AGENTS.md`, "Run what the
+  change needs"; don't run the broad suite or whole browser tiers by hand on a shared
+  host). `pnpm run check` runs the three gates pre-commit and pytest skip, and both
+  landing paths run it too (`tests/AGENTS.md`, "Selecting checks").
+- Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
+  asked). An inherited failing check blocks nothing; Tend follows
+  `.claude/skills/running-tend/SKILL.md`.

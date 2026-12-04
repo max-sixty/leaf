@@ -43,16 +43,14 @@ feeds no page's own state or server reading. `leaf page state` reports the same 
 deliveries send (`event_facts.py`), omitting delivery-only fields (`answer`, `handling`,
 `waiting`, `settled`) and showing each message as it now reads.
 
-## Packaging and harnesses
+## Packaging
 
 `bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the
 install must be writable; Leaf writes nothing else into it. A plugin update may replace
 the install directory, so anything that must survive an update belongs in the page
 directory or the state home. Each runtime dependency, including one a bundled package's
 script uses, states a minimum version and no maximum. The host supplies Chrome and `jq`;
-Leaf never downloads a browser. When a change alters how a harness runs Leaf (hooks or
-sandbox), run the agent journey on that harness (`/developing-leaf`, "Run the agent
-journey").
+Leaf never downloads a browser.
 
 ## Protocol references
 

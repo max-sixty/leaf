@@ -153,7 +153,11 @@ in the state where it reads most clearly, naming the states that repeat it, and 
 dark-scheme or phone pair only where the change looks different there. For an
 interaction-only change, compare the same journey on both versions ("Compare checkout
 versions"). A live preview handed to the user carries the fragment of the section it
-is about and stays running.
+is about and stays running. Keep evidence (screenshots, probe captures, recordings and
+raw run output) in `.tmp/` and hand it over on a Leaf page; keep tracked binaries out
+of the repository apart from generated `vendor/` bundles, publishing new images to
+`max-sixty/leaf-assets` as part of the change without separate approval
+(`dev/leaf_dev/leaf_assets.py` covers pin conflicts).
 
 ## Review a UI change
 
@@ -178,11 +182,10 @@ local main branch` means a fast-forward failed.
 
 Installed sessions load harness caches, not the checkout, and follow `main`: an
 install from git copies the tracked tree into the harness's plugin cache. Claude Code
-can also load a checkout in place through `--plugin-dir` or a local-path marketplace,
-and installs a push on its marketplace sweep (loaded at `/reload-plugins`). Point Codex
-at the git source (its local-directory marketplace copies `.venv`); refresh a running
-Codex session with `codex plugin marketplace upgrade leaf`. Nothing is built at install
-time.
+installs a push on its marketplace sweep (loaded at `/reload-plugins`), and can also
+load a checkout in place through `--plugin-dir` or a local-path marketplace. Point
+Codex at the git source (its local-directory marketplace copies `.venv`); refresh a
+running Codex session with `codex plugin marketplace upgrade leaf`.
 
 ## Tasks with their own reference
 

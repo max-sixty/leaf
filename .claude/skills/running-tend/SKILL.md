@@ -41,13 +41,14 @@ not its defect. When a change adds core complexity whose code cost the maintaine
 not approved, leave the decision with the maintainer instead of approving. Their
 earlier pick of a look or design, made before they saw that cost, doesn't approve it.
 
-On another author's pull request, Tend is the independent review for modest
-package-interface additions. When one clears the bar, name what was added and why
-it passed in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
+On another author's pull request, Tend is the independent review for
+package-interface growth that `AGENTS.md` ("Growing the package interface") lets a
+review settle. When it clears the bar, name what was added and why nothing smaller
+works in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
 otherwise withhold approval (`COMMENT`). On Tend's own pull requests (`author:
-self`), self-review is not independent: hold any modest or substantial
-package-interface addition for the maintainer with a `COMMENT`, assign the
-maintainer, and neither push a removal fix nor merge.
+self`), self-review is not independent: hold any package-interface growth for the
+maintainer with a `COMMENT`, assign the maintainer, and neither push a removal fix
+nor merge.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
@@ -86,8 +87,8 @@ when the change causes it: confirm an inherited failure against current `main` p
 `/tend-ci-runner:monitor-ci`, record that evidence in the review, and approve when the
 change has no other findings; "Run what the change needs" governs landing despite that
 failure. Where a test itself is at issue, `tests/AGENTS.md` says
-which boundary it belongs at. For a change that can alter browser startup, apply `browser/runtime/AGENTS.md`'s
-**Startup and presentation** rule to the head and base profiles from CI.
+which boundary it belongs at. For a change that can alter browser startup, apply `browser/AGENTS.md`'s
+**Leaf's interface** startup-bytes rule to the head and base profiles from CI.
 
 A CI repair that changes what a page draws, such as its CSS, layout or a widget's
 rendering, names in its description the states it changes on screen. Before the

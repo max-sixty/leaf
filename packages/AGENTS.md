@@ -21,15 +21,14 @@ package has nothing else, so bundled widgets use nothing else. `browser/runtime/
 no part of the interface: it holds shared web code that calls nothing of Leaf's
 (`../browser/runtime/AGENTS.md`, "The library of shared web code").
 
-A smaller interface is worth a small visible difference: where a name's work is to keep
-a look, first paint or behaviour exactly as it was, remove it and show what a user will
-see differently. A shift as a widget first draws on a loading page breaks no guarantee.
-Leaf keeps `SOUL.md` promises that hold on every widget, such as keeping focus on the
-control in use across redraws, in `defineWidget` or runtime code so widget authors write
-nothing for them. A row a widget moves to another parent is the exception: only the
-widget knows both places hold one row, so it writes such a row as a bound child. A
-helper name kept only for such a promise stays only until Leaf can keep the promise
-itself.
+Where a name's work is to keep a look, first paint or behaviour exactly as it was,
+remove it and show what a user will see differently. A shift as a widget first draws on
+a loading page breaks no guarantee. Leaf keeps `SOUL.md` promises that hold on every
+widget, such as keeping focus on the control in use across redraws, in `defineWidget`
+or runtime code so widget authors write nothing for them. A row a widget moves to
+another parent is the exception: only the widget knows both places hold one row, so it
+writes such a row as a bound child. A helper name kept only for such a promise stays
+only until Leaf can keep the promise itself.
 
 ## A widget's need of Leaf
 
@@ -38,7 +37,7 @@ having each widget follow one more rule, is often the quickest way to finish a c
 So a change that finds a widget needing something of Leaf asks:
 
 - **Whether it is a need.** A look matched exactly and a final box before the module
-  draws are wants (root `AGENTS.md`, "Keep the package interface small"). A widget
+  draws are wants ("The package interface", above). A widget
   meets one with its own stylesheet and the library, or goes without.
 - **Whether the widget needs Leaf for this at all.** HTML, CSS and the browser's own
   APIs add nothing to the interface. Neither does shared web code that keeps none of

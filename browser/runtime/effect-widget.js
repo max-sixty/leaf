@@ -1388,10 +1388,6 @@ export function authoredChildren(element         )         {
 // rather than among the element's own children.
 const leftOf = new WeakMap                  ();
 const NONE_PLACED          = { keys: [], all: false };
-// What a seat whose view places the author's children starts from: the view's places
-// draw what they place in their first draw, and the seat draws none until the view
-// says which it leaves.
-const ALL_PLACED          = { keys: [], all: true };
 
 /** State `declarations` on the widget whose seat drew `node`, until the returned
  *  cleanup runs or that seat ends, and say them, so Leaf reads them again. Each key
@@ -1564,19 +1560,8 @@ export function defineWidget                                  (
     },
     view: (h) => {
       const { given, element } = h.props;
-      // A view that can't draw yet places none of the author's children, so the seat
-      // shows them where the author wrote them.
       if (!given.inputs?.ok || !element.drawable(given))
-        return places
-          ? Placements(h, {
-              onEmit: () => SeatMessage.Placed(NONE_PLACED),
-              view: () =>
-                AuthoredContent(h, {
-                  key: "none",
-                  props: { nodes: [], places: NONE_PLACED },
-                }),
-            })
-          : h.span.attr("hidden", "");
+        return h.span.attr("hidden", "");
       const props = {
         ...given.inputs.value,
         ...given.properties,
@@ -1772,7 +1757,7 @@ export function defineWidget                                  (
     init: () => ({
       element: null,
       box: null,
-      placed: places ? ALL_PLACED : NONE_PLACED,
+      placed: NONE_PLACED,
     }),
     update: {
       Hosted: ($, { element, box }) =>

@@ -1250,6 +1250,8 @@ test("widgets that read the page search are given a new search in rendered order
     await settled();
     seen.given.length = 0;
     publishPageSearch({ ...EMPTY_PAGE_SEARCH, open: true, query: "words" });
+    // Each draws what it is given in the flush the publication queues.
+    await Promise.resolve();
     assert.deepEqual(seen.given, ["first:words", "second:words"]);
   } finally {
     publishPageSearch(EMPTY_PAGE_SEARCH);

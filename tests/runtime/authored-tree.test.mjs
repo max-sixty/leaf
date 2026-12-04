@@ -189,3 +189,42 @@ test("a block a widget draws is not the author's, and one its outlet places is",
     body.remove();
   }
 });
+
+// A page's script runs after the tree's first draw, so a widget it defines arrives
+// after the tree drew its elements, here inside another widget's outlet too.
+test("a widget defined after the tree drew it is seated in that tree", async () => {
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf(
+      '<x-tree-late id="loose"><i>kept</i></x-tree-late><x-tree-places><x-tree-late id="placed"><label><input type="radio" name="f"> F</label></x-tree-late></x-tree-places>',
+    ),
+  );
+  try {
+    await settled();
+    assert.equal(body.querySelectorAll("[data-lf-seat]").length, 1);
+    placings = 0;
+    defineWidget(
+      "x-tree-late",
+      component("Late", { ...authoredProps }, (h) =>
+        h.figure.children(h.figcaption.class("late").children(authored(h))),
+      ),
+      {},
+    );
+    for (let turn = 0; turn < 5; turn++) await settled();
+    for (const id of ["loose", "placed"]) {
+      const late = /** @type {Element} */ (body.querySelector(`#${id}`));
+      const seats = [...late.children].filter((child) => child.hasAttribute("data-lf-seat"));
+      assert.equal(seats.length, 1, `#${id} stands in one seat`);
+      assert.ok(late.querySelector(".late"));
+    }
+    assert.equal(body.querySelector("#loose .late i")?.textContent, "kept");
+    assert.equal(body.querySelectorAll("#placed input[type=radio]").length, 1);
+    assert.ok(body.querySelector("#placed .late input[type=radio]"));
+    assert.ok(placings < 5, `the outer widget drew ${placings} times`);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});

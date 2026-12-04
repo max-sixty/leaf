@@ -463,27 +463,6 @@
       --lf-free-start: var(--lf-free-right);
       --lf-free-end: var(--lf-free-left);
     }
-    /* A flow's box holds the blocks standing in it, so a flow that otherwise keeps a
-     * measure gives it up once one of them, or one in a flow in it, asks for more room,
-     * in a column or in a sidebar page's wider body. */
-    &:where(section):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where(article):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where(details):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ),
-    &:where([data-lf-flow]):has(
-        > :is([data-lf-space], .layout-sidebar),
-        & > :is([data-lf-space], .layout-sidebar)
-      ) {
-      max-inline-size: none;
-    }
   }
   @property --lf-breakout {
     syntax: "<integer>";
@@ -593,7 +572,10 @@
          * is its whole room, since its columns set its width. A block breaks out only
          * where it stands directly in a flow, so a flow counts its own children and
          * those of the flows standing in it, and not a block a plain wrapper keeps in
-         * the column. */
+         * the column. Each `:has()` names those flows by their kinds, never by `&`, which
+         * would carry the flow's `layout-` class test into it: Firefox asks a `:has()`
+         * that reads the class attribute again on every class change on the page, and
+         * restyles each flow it asks, hidden tabs included. */
         > section:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > article:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
         > details:where(:not([class^="layout-"], [class*=" layout-"], [data-lf-space])),
@@ -601,50 +583,78 @@
           --lf-wide-reach: 0px;
           --lf-reach-start: 0px;
           --lf-reach-end: min(var(--lf-wide-reach) - 100%, var(--lf-free-end));
-          &:where(section):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
-          &:where(article):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
-          &:where(details):has(> [data-lf-space="wide"], & > [data-lf-space="wide"]),
+          &:where(section):has(
+              > [data-lf-space="wide"],
+              > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"],
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"]
+            ),
+          &:where(article):has(
+              > [data-lf-space="wide"],
+              > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"],
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"]
+            ),
+          &:where(details):has(
+              > [data-lf-space="wide"],
+              > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"],
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"]
+            ),
           &:where([data-lf-flow]):has(
               > [data-lf-space="wide"],
-              & > [data-lf-space="wide"]
+              > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"],
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > [data-lf-space="wide"]
             ) {
             --lf-wide-reach: var(--lf-wide);
+            margin-inline: calc(-1 * max(0px, var(--lf-reach-start)))
+              calc(-1 * max(0px, var(--lf-reach-end)));
+            padding-inline: max(0px, var(--lf-reach-start))
+              max(0px, var(--lf-reach-end));
           }
           &:where(section):has(
               > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
+              > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar),
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar)
             ),
           &:where(article):has(
               > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
+              > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar),
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar)
             ),
           &:where(details):has(
               > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
+              > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar),
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar)
             ),
           &:where([data-lf-flow]):has(
               > :is([data-lf-space="available"], .layout-sidebar),
-              & > :is([data-lf-space="available"], .layout-sidebar)
+              > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar),
+              :is(section, article, details, [data-lf-flow])
+                > :is(section, article, details, [data-lf-flow])
+                > :is([data-lf-space="available"], .layout-sidebar)
             ) {
             --lf-reach-start: var(--lf-free-start);
             --lf-reach-end: var(--lf-free-end);
-          }
-          &:where(section):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where(article):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where(details):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ),
-          &:where([data-lf-flow]):has(
-              > :is([data-lf-space], .layout-sidebar),
-              & > :is([data-lf-space], .layout-sidebar)
-            ) {
             margin-inline: calc(-1 * max(0px, var(--lf-reach-start)))
               calc(-1 * max(0px, var(--lf-reach-end)));
             padding-inline: max(0px, var(--lf-reach-start))

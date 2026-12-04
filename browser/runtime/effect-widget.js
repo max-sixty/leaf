@@ -632,9 +632,6 @@ const drawerOf = (at             ) => {
 
 
 
-
-
-
 /** A row of the keys a view draws with `Contribute`: the widget command fields (never
  *  chrome-only fields), whose press the view names as data (`message`). `control` and
  *  `bindingBadge` accept an Effect UI `Html.Ref`, a CSS selector string matched at or
@@ -697,8 +694,6 @@ const widgetRowFields = {
 const DrawnRouteSchema = Schema.Struct({
   ...widgetRowFields,
   binding: Schema.optional(Schema.String),
-  run: Schema.optional(FnSchema),
-  runKey: Schema.optional(FnSchema),
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,
@@ -764,18 +759,25 @@ const ContributeMount = Mount.makeStream(
         // Watched once a row names a control by selector or Html.Ref, until the Mount closes.
         let watched                                          = null;
         const controls = () => (watched ??= drawnControls(node, refs));
+        const stopControls = () => {
+          watched?.stop();
+          watched = null;
+        };
         const say = () =>
           at.dispatchEvent(
             new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
           );
         // Withdraws the scope this Mount stated, and none another stated since.
         const withdrawKeys = () => {
+          stopControls();
           if (!installed || at.lfCommands !== installed) return;
           at.lfCommands = installed = null;
           say();
         };
         const stateKeys = (scope                                ) => {
           if (!scope) return withdrawKeys();
+          const prev = watched;
+          watched = null;
           try {
             validateDrawnKeys(scope);
             installed = bindDrawnScope(
@@ -786,9 +788,12 @@ const ContributeMount = Mount.makeStream(
             )                                    ;
           } catch (error) {
             // Refused, the scope standing stays, and the next draw is read again.
+            stopControls();
+            watched = prev;
             reportFailure(at, error);
             return;
           }
+          prev?.stop();
           at.lfCommands = installed;
           say();
         };

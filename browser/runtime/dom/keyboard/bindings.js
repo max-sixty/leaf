@@ -468,13 +468,19 @@ function disabledByFieldset(control         ) {
   }
   return false;
 }
+const isNativeFormControl = (control         ) =>
+  control instanceof HTMLButtonElement ||
+  control instanceof HTMLInputElement ||
+  control instanceof HTMLSelectElement ||
+  control instanceof HTMLTextAreaElement ||
+  control instanceof HTMLFieldSetElement;
 function controlAvailable(control                            ) {
   if (!control?.isConnected) return false;
   const outputs = [...(controlOutputs.get(control)?.values() ?? [])];
   const disabled = outputs.some((fields) => fields.disabled)
     ? disabledByFieldset(control)
     : control.matches(":disabled") ||
-      ("disabled" in control && disabledByFieldset(control));
+      (isNativeFormControl(control) && disabledByFieldset(control));
   const ariaDisabled =
     !outputs.some((fields) => fields.ariaDisabled) &&
     control.getAttribute("aria-disabled") === "true";

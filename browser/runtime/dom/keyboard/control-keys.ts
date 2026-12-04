@@ -57,7 +57,12 @@ import {
   titleOf,
   word,
 } from "./bindings.js";
-import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispatch.js";
+import {
+  activeCommandBinding,
+  availableCommandRoutes,
+  escapeInvocation,
+  pressRuns,
+} from "./dispatch.js";
 import { ELEMENTS, pageScopes } from "./register.js";
 import {
   projectControlShortcuts,
@@ -219,19 +224,35 @@ export const controlKeys = (control: Element): string[][] =>
 // a control's reflection reads them here rather than asking the dispatcher, which may
 // be reading the register as it reflects.
 let painted = new Map<Element, string>();
-projectControlShortcuts((control) => painted.get(control) ?? "");
+let escapeFocused: Element | null = null;
+let escapeWinnerRow: Command | null = null;
+projectControlShortcuts(
+  (control) => painted.get(control) ?? "",
+  (element, row) =>
+    element !== escapeFocused || escapeWinnerRow === null || escapeWinnerRow === row,
+);
 
 export function paintCoreControls() {
   const reading = reachingNow();
   const was = painted;
+  const prevFocused = escapeFocused;
+  const prevWinner = escapeWinnerRow;
+  escapeFocused = focused(readAtom);
+  escapeWinnerRow = escapeInvocation(readAtom)?.declaredRow ?? null;
   painted = new Map(
     [...reading.controls].map(([control, keys]) => [
       control,
       [...new Set(keys.flatMap(ariaBindings))].join(" "),
     ]),
   );
+  const changed = new Set<Element>();
   for (const control of new Set([...was.keys(), ...painted.keys()]))
-    if (was.get(control) !== painted.get(control)) reflectElementShortcuts(control);
+    if (was.get(control) !== painted.get(control)) changed.add(control);
+  if (prevWinner !== escapeWinnerRow || prevFocused !== escapeFocused) {
+    if (prevFocused?.isConnected) changed.add(prevFocused);
+    if (escapeFocused?.isConnected) changed.add(escapeFocused);
+  }
+  for (const control of changed) reflectElementShortcuts(control);
   keysPainted.set(keysPainted.peek() + 1);
 }
 

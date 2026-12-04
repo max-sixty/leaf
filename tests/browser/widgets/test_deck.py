@@ -1081,12 +1081,32 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     expect(
         page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     ).to_have_count(0)
-    page.close()
 
     # An addressed fragment arrival yields autofocus to the fragment.
     fragment_page = open_page(browser, f"{url}#after")
     expect(fragment_page.locator("#store-ask")).not_to_be_focused()
-    fragment_page.close()
+
+    # An `<lf-deck autofocus>` inside a named group lands inside the deck, never on
+    # an enclosing group or an earlier sibling obligation outside the deck.
+    grouped_url = serve(
+        leaf_page(
+            "Grouped autofocus deck",
+            '<lf-group id="triage" label="Release triage">'
+            '<lf-options id="prior-ask">'
+            '<lf-option id="prior-a" label="A">A</lf-option>'
+            '<lf-option id="prior-b" label="B">B</lf-option>'
+            "</lf-options>"
+            '<lf-deck id="deck" autofocus>'
+            '<section id="card-1"><lf-options id="card-choice">'
+            '<lf-option id="card-yes" label="Yes">Yes</lf-option>'
+            '<lf-option id="card-no" label="No">No</lf-option>'
+            "</lf-options></section>"
+            "</lf-deck></lf-group>",
+            layout="workspace",
+        )
+    )
+    grouped_page = open_page(browser, grouped_url)
+    expect(grouped_page.locator("#card-choice")).to_be_focused()
 
     # Inside an unfocused iframe, autofocus does not steal focus from the parent document.
     origin = f"{urlsplit(url).scheme}://{urlsplit(url).netloc}"
@@ -1107,7 +1127,6 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     leaf = host_page.locator("#pane").element_handle().content_frame()
     wait_until_ready(leaf)
     expect(host_page.locator("#chat")).to_be_focused()
-    host_page.close()
 
 
 def test_answering_by_keyboard_never_flickers_focus_onto_the_outer_deck(browser, serve):

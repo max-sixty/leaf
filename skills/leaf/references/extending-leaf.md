@@ -241,18 +241,15 @@ ready?, escape? }`) via `Contribute({ keys })` (`/runtime/effect-widget.js`) on 
 (outermost covers whole widget; inner covers that sub-element), or set `element.lfCommands = scope`
 and dispatch a bubbling, composed `lf-commands` (a new object when rows or titles change).
 
-- **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
-  optional `contextKeys` (forwarded at named group, margin, and thread, e.g. `["1"]`, stable when
-  disabled; `m`/`Shift+m` reserved for On Me), `decision: true` (needs `control`), `when`,
-  `bindingBadge` (empty element, selector, `Html.ref`, or `null` for corner badge), plus optional
-  `control` (element, selector, or `Html.ref`), `description`, `routes`, `repeat`, `native`,
-  `travels`, `keep`, `recommended`, `commits`.
-- **Native button wiring**: views and widgets own their `<button>` click handlers and
-  `aria-disabled`/`disabled` state—Leaf never intercepts button clicks or rewrites disabled
-  attributes. Name a native button as `control` with **no** `run`/`runKey`/`message` (keeping
-  guarded `click` + `aria-disabled`) so shortcuts press the button natively; use
-  `run`/`runKey`/`message` only for commands without a native button. Refresh `Contribute` or
-  re-dispatch `lf-commands` on widget-local state changes.
+- **Rows**: `id`, `title`, `keys` (local, e.g. `["ArrowLeft"]`), optional `contextKeys` (at named
+  group/margin/thread, stable when disabled; `m`/`Shift+m` reserved), `decision: true` (needs
+  `control`), `when`, `bindingBadge` (`Element`, `null` corner badge, or in `Contribute` a
+  selector/`Html.ref`), `control` (`Element`, or in `Contribute` a selector/`Html.ref`),
+  `description`, `routes`, `repeat`, `native`, `travels`, `keep`, `recommended`, `commits`.
+- **Buttons**: views own `<button>` clicks and `aria-disabled`/`disabled`—Leaf never intercepts
+  clicks or rewrites disabled state. Name a button as `control` with no `run`/`runKey`/`message`
+  (guarded `click` + `aria-disabled`) so keys click it natively; use `run`/`runKey`/`message` only
+  without a button. Refresh `Contribute` or re-dispatch `lf-commands` on local state changes.
 - **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
   and type-ahead ARIA widgets (`menu`, `tree`, `listbox`, `combobox`, `application`), handles
   disclosures (`details > summary`, `aria-expanded`; `.lf-disclosure-marker`), and routes

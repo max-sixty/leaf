@@ -79,10 +79,11 @@
    dismissal; only a declared invoker (`popovertarget`, `commandfor`) is spared, so a
    control whose second press puts its layer away declares itself the invoker.
 
-   A declared native button's click and keyboard route invoke the same semantic `run`.
-   Native inputs and links retain their platform activation. Arrival may focus or reveal
-   a control before activation. Modality checks belong only to gesture guards before
-   activation, such as refusing the mouseup that ends a text-selection drag. */
+   A declared native button owns its click and disabled/`aria-disabled` state; a
+   keyboard route naming it as `control` (with no `run`/`runKey`) invokes its native
+   click. Native inputs and links retain their platform activation. Arrival may focus or
+   reveal a control before activation. Modality checks belong only to gesture guards
+   before activation, such as refusing the mouseup that ends a text-selection drag. */
 import {
   answers,
   bindings,
@@ -129,6 +130,7 @@ import {
 // `binding` is the key that resolved the invocation, where one did. A press of that key
 // passes it to `run` as the key the record names (scopes.js, `invoke`); the run keeps
 // the binding its result takes, as a route's own does.
+
 
 
 
@@ -434,6 +436,7 @@ function referencedInvocation(
   get          ,
   reference                         ,
   binding                    ,
+  declaredRow         ,
 )                    {
   if (!reference) return null;
   const current = referencedCommandEntry(get, reference);
@@ -445,6 +448,7 @@ function referencedInvocation(
         {
           id: reference.id,
           row: reference.row,
+          declaredRow,
           entry: current,
           binding,
           native: false,
@@ -464,7 +468,7 @@ function entryInvocation(
   recovered                 = null,
 )                    {
   const reference = routedCommand(current.route);
-  if (reference) return referencedInvocation(get, reference, binding);
+  if (reference) return referencedInvocation(get, reference, binding, row);
   const nativeControl = recovered ?? word(get, current.route?.control ?? row.control);
   const run = commandRun(row, current.route?.binding ?? binding, nativeControl);
   return run
@@ -472,6 +476,7 @@ function entryInvocation(
         {
           id: current.id,
           row,
+          declaredRow: row,
           entry: current,
           binding,
           native: Boolean(row.native),
@@ -723,38 +728,13 @@ export function availableCommandRoutes(
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get, quick);
-  // Physical Escape runs only the winning row in escape order (matching the declared
-  // row itself, including contextual alias rows whose `Invocation.row` points to their
-  // original command), never an outer scope's live Escape behind it. Command-reference
-  // enumeration (`commands: true`) keeps every live Escape command executable by id.
-  let escapeWinner                            ;
+  // Physical Escape runs only the winning row in escape order (`invocationNow`),
+  // never an outer scope's live Escape behind it. Command-reference enumeration
+  // (`commands: true`) keeps every live Escape command executable by id.
+  let escapeWinner                               ;
   const winsEscape = (row         ) => {
-    if (escapeWinner === undefined) {
-      escapeWinner = null;
-      const escNearer = shadow(get, quick);
-      for (const scope of all.escape()) {
-        let pending = false;
-        for (const candidate of scope.rows) {
-          if (
-            !bindings(get, candidate).includes("Escape") ||
-            escNearer.takes("Escape", candidate, scope)
-          )
-            continue;
-          const entries = commandEntries(get, candidate, ["Escape"], {
-            includeUnavailable: true,
-          });
-          pending ||= entries.some(({ route }) => !commandReady(get, candidate, route));
-          const entry = commandEntries(get, candidate, ["Escape"])[0];
-          if (entry && invocationFor(get, candidate, "Escape", entry)) {
-            escapeWinner = candidate;
-            break;
-          }
-        }
-        if (escapeWinner || pending) break;
-        escNearer.past(scope);
-      }
-    }
-    return escapeWinner === row;
+    if (escapeWinner === undefined) escapeWinner = invocationNow(get, "Escape", all);
+    return escapeWinner?.declaredRow === row;
   };
   for (const scope of all.press) {
     for (const row of scope.rows) {

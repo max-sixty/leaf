@@ -1559,7 +1559,13 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(save).to_have_text("Keep this size")
     assert playground.evaluate("root => root.values.tile.size") == 3
 
-    playground.get_by_role("button", name="Reset", exact=True).click()
+    reset = playground.get_by_role("button", name="Reset", exact=True)
+    reset.evaluate(
+        "button => { button.setAttribute('aria-disabled', 'true'); button.click(); }"
+    )
+    assert playground.evaluate("root => root.values.tile.size") == 3
+    reset.evaluate("button => button.removeAttribute('aria-disabled')")
+    reset.click()
     assert playground.evaluate("root => root.values.tile.size") == 2
     playground.get_by_role("button", name="Grow").click()
     page.keyboard.press("Alt+0")

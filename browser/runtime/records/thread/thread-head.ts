@@ -1,7 +1,7 @@
 /* A thread's settlement, held news and next unread reply. The card and floating
    panel place these controls on their own head lines, from the thread actually shown. */
-import { Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { standKeys } from "../../dom/keyboard/scopes.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { DeclareKeys, type DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
 import { PRESS } from "../../lib/keys.js";
@@ -12,8 +12,8 @@ import { newsNoticeView, type NewsNotice } from "./held-news.js";
 // corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
 // word. It is one element whichever it says, so the press that settles the thread keeps
 // the user on it.
-// Its press, by pointer or key, runs `press` on the button itself; `BindSettlement`
-// wires the click listener and declares its Enter/Space keyboard row on the button.
+// Its press, by pointer or key, runs `press` via `.on("click", ...)`; `DeclareKeys`
+// declares its Enter/Space keyboard row on the button.
 const PressFn = Schema.declare(
   (value): value is () => void => typeof value === "function",
 );
@@ -25,50 +25,27 @@ const SettlementProps = Schema.Struct({
 });
 export type SettlementProps = (typeof SettlementProps)["Type"];
 
-const settlementScope = (button: Element, reopen: boolean) => {
-  const word = reopen ? "Reopen" : "Resolve";
-  return {
-    at: button,
-    title: `On a thread's ${word} button`,
-    rows: [
-      {
-        id: reopen ? "thread.reopen" : "thread.resolve",
-        keys: PRESS,
-        title: word.toLowerCase(),
-        control: button,
-      },
-    ],
+const settlementKeys =
+  (reopen: boolean): DeclaredKeys =>
+  (button) => {
+    const word = reopen ? "Reopen" : "Resolve";
+    return {
+      at: button,
+      title: `On a thread's ${word} button`,
+      rows: [
+        {
+          id: reopen ? "thread.reopen" : "thread.resolve",
+          keys: PRESS,
+          title: word.toLowerCase(),
+          control: button,
+        },
+      ],
+    };
   };
+const SETTLEMENT_KEYS = {
+  resolve: settlementKeys(false),
+  reopen: settlementKeys(true),
 };
-
-const BindSettlement = Mount.makeStream(
-  "BindSettlement",
-  { args: { reopen: Schema.Boolean, press: PressFn } },
-  (node: HTMLElement, initial, changes) =>
-    Stream.callback<never>(() =>
-      Effect.gen(function* () {
-        let press = initial.press;
-        const onClick = () => press();
-        yield* Effect.acquireRelease(
-          Effect.sync(() => node.addEventListener("click", onClick)),
-          () => Effect.sync(() => node.removeEventListener("click", onClick)),
-        );
-        let withdraw = () => {};
-        yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
-        yield* Stream.runForEach(changes, ({ reopen, press: next }) =>
-          Effect.sync(() => {
-            press = next;
-            withdraw();
-            withdraw = standKeys(
-              node,
-              () => settlementScope(node, reopen),
-              () => {},
-            );
-          }),
-        );
-      }),
-    ),
-);
 
 export const headControls = {
   news: Schema.NullOr(
@@ -103,7 +80,15 @@ export const settlementView = <M>(
     .attr("data-lf-carry", "settlement")
     .attr("data-lf-disc", "")
     .attr("data-lf-tone", reopen ? "positive" : "ink")
-    .onMount(BindSettlement({ reopen, press }));
+    .on("click", () => {
+      press();
+      return undefined;
+    })
+    .onMount(
+      DeclareKeys({
+        declared: reopen ? SETTLEMENT_KEYS.reopen : SETTLEMENT_KEYS.resolve,
+      }),
+    );
 
 // Next unread, on a head line that holds a place for it (thread-card.js, the header):
 // unoffered once no reply is left unread, so reading moves nothing beside it.

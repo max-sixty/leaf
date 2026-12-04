@@ -6,7 +6,7 @@
    keyboard's own `Command` and `Scope` extend them with the routes a command offers and
    the scope it opens, which name the keyboard's register.
 */
-import { Effect, Exit, Option, type Renderer } from "/vendor/effect-ui.js";
+import { Effect, Exit, Option, Renderer, Schema } from "/vendor/effect-ui.js";
 import type { PageControlGroup } from "./page-controls.js";
 import type { ACTIONS } from "../lib/icon-paths.js";
 import { createStateAtom, type AtomRead } from "./state-atom.js";
@@ -92,12 +92,9 @@ export type ScopeCapability = { scope: DeclaredScope };
 export type ElementRef = Renderer.Ref<any>;
 
 /** Whether `value` is an Effect UI element `Renderer.Ref`. */
-export const isElementRef = (value: unknown): value is ElementRef =>
-  typeof value === "object" &&
-  value !== null &&
-  typeof (value as { name?: unknown }).name === "string" &&
-  typeof (value as { key?: unknown }).key === "string" &&
-  typeof (value as { at?: unknown }).at === "function";
+export const isElementRef = Schema.is(Renderer.Ref) as (
+  value: unknown,
+) => value is ElementRef;
 
 const isPlainObject = (value: object) => {
   const proto = Object.getPrototypeOf(value);
@@ -243,13 +240,13 @@ export const drawnControls = (node: Element, refs?: Renderer.Refs) => {
     },
     ref: (target: Renderer.Ref<Element>) => (get: AtomRead) => {
       get(drawn.atom);
-      const entry = refNodes.get(target.key);
-      if (entry?.el?.isConnected) return entry.el;
       return lookupRef(target);
     },
     refreshRefs,
     stop: () => {
       changed.disconnect();
+      named.clear();
+      refNodes.clear();
       drawn.dispose();
     },
   };
@@ -284,9 +281,33 @@ const bindBadgeTarget = (
   return target;
 };
 
+const bindRoute = (
+  route: DrawnRouteInput,
+  node: Element,
+  controls: () => ReturnType<typeof drawnControls>,
+) => {
+  const {
+    control: routeControl,
+    bindingBadge: routeBadge,
+    when: routeWhen,
+    ...routeRest
+  } = route;
+  const boundRouteWhen = bindWhen(routeWhen);
+  return {
+    ...routeRest,
+    ...(boundRouteWhen !== undefined && { when: boundRouteWhen }),
+    ...(routeControl !== undefined && {
+      control: bindControlTarget(routeControl, node, controls),
+    }),
+    ...(routeBadge !== undefined && {
+      bindingBadge: bindBadgeTarget(routeBadge, node, controls),
+    }),
+  };
+};
+
 /** Bind a data-first drawn scope (`Contribute` or `DeclareKeys`) to `node`, translating
  *  boolean `when`, `message`, CSS selector strings, and `Html.Ref` targets on the scope,
- *  rows, and static `routes`. */
+ *  rows, and routes (both static arrays and `get => [...]` route cells). */
 export function bindDrawnScope<Msg>(
   scope: DrawnScopeInput<Msg>,
   node: Element,
@@ -310,26 +331,11 @@ export function bindDrawnScope<Msg>(
         );
       const boundRowWhen = bindWhen(when);
       const boundRoutes = Array.isArray(routes)
-        ? routes.map((route) => {
-            const {
-              control: routeControl,
-              bindingBadge: routeBadge,
-              when: routeWhen,
-              ...routeRest
-            } = route;
-            const boundRouteWhen = bindWhen(routeWhen);
-            return {
-              ...routeRest,
-              ...(boundRouteWhen !== undefined && { when: boundRouteWhen }),
-              ...(routeControl !== undefined && {
-                control: bindControlTarget(routeControl, node, controls),
-              }),
-              ...(routeBadge !== undefined && {
-                bindingBadge: bindBadgeTarget(routeBadge, node, controls),
-              }),
-            };
-          })
-        : routes;
+        ? routes.map((route) => bindRoute(route, node, controls))
+        : typeof routes === "function"
+          ? (get: AtomRead) =>
+              routes(get).map((route) => bindRoute(route, node, controls))
+          : routes;
       const bound: Record<string, unknown> = {
         ...row,
         ...(message !== undefined && { run: () => send(message) }),

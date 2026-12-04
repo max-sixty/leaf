@@ -142,7 +142,11 @@ import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layer
 import { holdFocus, markTransferring } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
-import { commandScope, projectCommandScope } from "../../dom/keyboard/scopes.js";
+import {
+  commandScope,
+  invoke,
+  projectCommandScope,
+} from "../../dom/keyboard/scopes.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/keyboard/layer-stack.js";
 import { heldObligation } from "../../records/current-target.js";
@@ -1789,20 +1793,6 @@ export function createResponseSurface({
   // Tab to nest it; attachments keep native traversal, and so does a box offering a
   // second send (`fabHoldAt`), which Tab reaches past Send.
   // Project this alongside the input owner's submit scope rather than replacing it.
-  fabOptionsTrigger.addEventListener("click", (event) => {
-    event.preventDefault();
-    if (!fabOptionsAvailable(readAtom)) return;
-    composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
-      focus: "first",
-    });
-  });
-  documentRuntime.registry.subscribe(
-    Atom.make(fabOptionsAvailable),
-    (available) => {
-      keeps(fabOptionsTrigger, "aria-disabled", available ? null : "true");
-    },
-    { immediate: true },
-  );
   const composerOptions = commandScope("In the comment box", [
     {
       id: "comment.options",
@@ -1813,6 +1803,23 @@ export function createResponseSurface({
       when: fabOptionsAvailable,
     },
   ]);
+  const optionsRow = composerOptions.scope.rows[0];
+  fabOptionsTrigger.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!fabOptionsAvailable(readAtom) || !optionsRow) return;
+    invoke({ id: optionsRow.id, row: optionsRow, entry: { route: null } }, () =>
+      composer.setResponseOptions(!composer.responseOptionsAreOpen(), {
+        focus: "first",
+      }),
+    );
+  });
+  documentRuntime.registry.subscribe(
+    Atom.make(fabOptionsAvailable),
+    (available) => {
+      keeps(fabOptionsTrigger, "aria-disabled", available ? null : "true");
+    },
+    { immediate: true },
+  );
   projectCommandScope(fabInput, composerOptions, composerOptions);
 
   // The composer's own rung is its own scope rather than the box's, because the box may not

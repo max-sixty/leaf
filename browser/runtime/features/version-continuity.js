@@ -57,7 +57,6 @@ import {
 
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { releaseFocus } from "../dom/focus-layers.js";
 import { inputCount, onUserInput } from "../dom/focus-targets.js";
 import {
   SCROLL_SLACK,
@@ -1014,8 +1013,10 @@ export function createVersionContinuity({
     intent,
     threadId,
     landAutofocus,
+    releaseInitialFocus,
     wasDraftOpened,
   }
+
 
 
 
@@ -1134,6 +1135,18 @@ export function createVersionContinuity({
       };
     }
 
+    // A page nobody has used starts Tab at the first control, except a fresh
+    // unaddressed page whose native `[autofocus]` already took focus before boot.
+    // Decide from the same `arrival.landsAutofocus` rule used at landing time, before
+    // `restoreCarry` places any handoff focus.
+    const keepNativeAutofocus =
+      arrival.landsAutofocus(
+        Boolean(fragmentTarget(url.hash)),
+        currentRevision,
+        false,
+      ) && Boolean(focused(readAtom)?.matches("[autofocus]"));
+    if (!keepNativeAutofocus) releaseInitialFocus?.();
+
     installReadingContinuity();
     // Where it puts the user back (prepaint.js, `placesUser`).
     const placed = arrival.handoffScope === "placed" ? handoff : null;
@@ -1210,7 +1223,6 @@ export function createVersionContinuity({
             savedView &&
             arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
           ) {
-            if (focused(readAtom)?.matches("[autofocus]")) releaseFocus();
             restoreView(savedView, currentIntent);
           } else landDefaultFocus();
         }

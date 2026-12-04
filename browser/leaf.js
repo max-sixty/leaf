@@ -23,10 +23,7 @@ import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import { chromeRoot, chromeForeground } from "./runtime/base/chrome.js";
 import { landingPlace } from "./runtime/readings/reading-place.js";
 import { arrive, beginArrival, mountHistory } from "./runtime/records/history.js";
-import {
-  isRestoredNavigation,
-  readNavigationKind,
-} from "./runtime/records/document-arrival.js";
+import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
@@ -316,15 +313,6 @@ async function boot() {
     restoreUserView({ setDesignMode: designMode.setActive });
     restoreAnnotations();
     restoreThreadsInPanel();
-    // A page nobody has used starts Tab at the first control, except a fresh
-    // unaddressed page whose native `[autofocus]` already took focus before boot.
-    // Inputs before the module graph arrived already gave this document a place to keep.
-    const keepNativeAutofocus =
-      !isRestoredNavigation(navigationKind) &&
-      !arrivalUrl.hash &&
-      !arrivalUrl.searchParams.get(THREAD_PARAM) &&
-      Boolean(focused(readAtom)?.matches("[autofocus]"));
-    if (!keepNativeAutofocus) recoverComposer.handoff(releaseFocus);
   }
   // The entry's `?thread=` (records/thread/address.js).
   // The thread view standing open: the panel's, else a margin card's.
@@ -392,6 +380,7 @@ async function boot() {
     intent: arrivalIntent,
     threadId: arrivalUrl.searchParams.get(THREAD_PARAM),
     landAutofocus,
+    releaseInitialFocus: () => recoverComposer.handoff(releaseFocus),
     wasDraftOpened: () => draftOpened,
   });
   const savedComposer = offlineInteractive ? null : responseSurface.pendingComposer();

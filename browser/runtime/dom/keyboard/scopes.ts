@@ -746,10 +746,7 @@ export type DrawnCommandRoute = Omit<
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
-} & (
-    | { run?: (() => unknown) | undefined; runKey?: never }
-    | { run?: never; runKey: (binding: string) => unknown }
-  );
+};
 
 export type DrawnCommandRow<Msg = never> = Omit<
   Command,
@@ -832,17 +829,21 @@ const DeclareKeysMount = Mount.makeStream(
         const send = (message: unknown) => void Queue.offerUnsafe(queue, message);
         let watched: ReturnType<typeof drawnControls> | null = null;
         const controls = () => (watched ??= drawnControls(node, refs));
+        const stopControls = () => {
+          watched?.stop();
+          watched = null;
+        };
         let withdraw = () => {};
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             withdraw();
-            watched?.stop();
-            watched = null;
+            stopControls();
           }),
         );
         yield* Stream.runForEach(changes, ({ declared, keys }) =>
           Effect.sync(() => {
             withdraw();
+            stopControls();
             if (keys) {
               const {
                 at = node,
@@ -891,9 +892,9 @@ export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(
 // Nothing hears an element that says its keys before it is placed, and they bind
 // nothing. Reading the property where it is needed instead would find it for a key,
 // along the key's path, but a declaration also acts before any key arrives, wherever
-// the user is: it wires the buttons its rows name and shows their availability, and
-// writes the element's `aria-keyshortcuts`; and the command reference lists every
-// scope in the page. Those need each declaration as it is made, and a property is
+// the user is: it writes the element's `aria-keyshortcuts`, feeds key hints and badges,
+// and lists every scope in the command reference. Those need each declaration as it is
+// made, and a property is
 // found only by a walk. Reading it as each element arrives would be such a walk on
 // every page at every mutation, and would still leave a later change to be said. So
 // the element says it, and the render check walks once for one never heard
@@ -1058,8 +1059,13 @@ export function commandsWithin(get: AtomRead, root: Element) {
 // now, which its preview draws as key chips (control-keys.js, `paintCoreControls`, which
 // says so here with `projectControlShortcuts`, since it reads this module's readings).
 let reaching: (element: Element) => string = () => "";
-export function projectControlShortcuts(read: (element: Element) => string) {
+let escapeOwner: (element: Element, row: Command) => boolean = () => true;
+export function projectControlShortcuts(
+  read: (element: Element) => string,
+  winsEscape: (element: Element, row: Command) => boolean = () => true,
+) {
   reaching = read;
+  escapeOwner = winsEscape;
 }
 // An element heard while it stands is read again (`reflect`), in the pass that asks, so
 // it asks for no frame of its own; any other has its keys read once.
@@ -1111,6 +1117,7 @@ function elementShortcuts(get: AtomRead, element: Element) {
           get,
           scope.title ?? "a scope",
           (binding, entry, row) => {
+            if (binding === "Escape" && !escapeOwner(element, row)) return false;
             if (scope.contextual && (nativeClaims?.(binding) || activation?.(binding)))
               return false;
             const control = word(get, entry.route?.control ?? row.control);

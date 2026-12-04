@@ -1112,11 +1112,18 @@ const Show = Mount.makeStream(
             const onSubmit = (event            ) => {
               if (event.defaultPrevented || event.button !== 0) return;
               event.preventDefault();
-              if (currentChoosable) Queue.offerUnsafe(queue, Message.Chose());
+              if (
+                currentChoosable &&
+                !submit?.disabled &&
+                submit?.getAttribute("aria-disabled") !== "true"
+              )
+                Queue.offerUnsafe(queue, Message.Chose());
             };
             const onReset = (event            ) => {
               if (event.defaultPrevented || event.button !== 0) return;
               event.preventDefault();
+              if (reset?.disabled || reset?.getAttribute("aria-disabled") === "true")
+                return;
               Queue.offerUnsafe(queue, Message.Reset());
             };
             if (interactive && submit) submit.addEventListener("click", onSubmit);

@@ -38,6 +38,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { sameFields } from "../base/snapshot.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
@@ -794,7 +795,6 @@ export const PanelSearchField = Mount.makeStream(
               hasStops: args.hasStops,
               activeRowEl: null as HTMLElement | null,
             });
-            let activeRowEl: HTMLElement | null = null;
             let scrolledStep = args.step;
             const viewEl = () =>
               input
@@ -828,7 +828,7 @@ export const PanelSearchField = Mount.makeStream(
                     touch: false,
                     when: (get) =>
                       Boolean(get(searchState.atom).activeRowEl?.isConnected),
-                    run: () => activeRowEl?.click(),
+                    run: () => searchState.peek().activeRowEl?.click(),
                   },
                   {
                     id: "panel.floating.search.step",
@@ -855,26 +855,26 @@ export const PanelSearchField = Mount.makeStream(
                 searchState.dispose();
                 input.removeEventListener("focus", onFocus);
                 input.removeEventListener("blur", onBlur);
-                activeRowEl = null;
                 input.ariaActiveDescendantElement = null;
                 input.ariaControlsElements = null;
               }),
             );
             yield* Stream.runForEach(changes, (next) =>
               Effect.gen(function* () {
-                const prevRowEl = activeRowEl;
+                const prev = searchState.peek();
                 const stepAdvanced = next.step !== scrolledStep;
-                activeRowEl =
+                const activeRowEl =
                   next.listSearching && next.activeKey !== null
                     ? Option.getOrNull(
                         yield* refs.lookup(PanelRowAnyRef.at(next.activeKey)),
                       )
                     : null;
-                searchState.set({
+                const nextState = {
                   listSearching: next.listSearching,
                   hasStops: next.hasStops,
                   activeRowEl,
-                });
+                };
+                if (!sameFields(prev, nextState)) searchState.set(nextState);
                 const shown =
                   next.listSearching &&
                   next.searchFocused &&
@@ -894,7 +894,7 @@ export const PanelSearchField = Mount.makeStream(
                 )
                   input.ariaControlsElements = nextControls;
                 if (stepAdvanced) scrolledStep = next.step;
-                if (shown && (activeRowEl !== prevRowEl || stepAdvanced)) {
+                if (shown && (activeRowEl !== prev.activeRowEl || stepAdvanced)) {
                   scrollIntoView(shown, { block: "nearest", within: viewEl() });
                 }
               }),

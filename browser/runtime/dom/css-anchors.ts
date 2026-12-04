@@ -557,8 +557,10 @@ export function anchorAt(
   at: Box | null = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
-  const from = (side: string, length: number) =>
-    anchor ? `calc(anchor(${side}, -9999px) + ${layoutPx(length)})` : layoutPx(length);
+  const from = (side: "left" | "top", length: number) =>
+    anchor
+      ? `calc(anchor(${side}, ${visibility === "always" ? "-9999px" : layoutPx(at?.[side] ?? 0)}) + ${layoutPx(length)})`
+      : layoutPx(length);
   Object.assign(node.style, {
     position: "fixed",
     positionAnchor: anchor ? anchorName(anchor) : "",

@@ -3514,3 +3514,201 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     el.remove();
   }
 });
+
+test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects route handlers, and respects Escape and custom disabled controls", async () => {
+  const { keys, reflectFirstScopes, reflectKeys, paintKeys } =
+    await import("/runtime/dom/keyboard/scopes.js");
+  const { dispatchKey } = await import("/runtime/dom/keyboard/dispatch.js");
+  const { paintCoreControls } = await import("/runtime/dom/keyboard/control-keys.js");
+  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
+
+  const ActiveBtn = Html.ref("Swap.active", "button");
+  const swapped = fact(false);
+  const routeLive = fact(false);
+  const badRoute = fact(false);
+  const clicked = [];
+  const tag = `lf-test-swap-${++tags}`;
+  const SwapMsg = UiSchema.TaggedEnum({ Clicked: { which: Schema.String } });
+  const Swap = Html.component({
+    name: "SwapProbe",
+    props: Schema.Struct({
+      ...widgetProps,
+      swapped: Schema.Boolean,
+      routeLive: Schema.Boolean,
+      badRoute: Schema.Boolean,
+    }),
+    model: Schema.Struct({}),
+    message: SwapMsg,
+  }).make({
+    init: () => ({}),
+    update: {
+      Clicked: ($, { which }) => {
+        clicked.push(which);
+        return $.model;
+      },
+    },
+    view: (h) =>
+      h.div
+        .onMount(
+          Contribute({
+            keys: {
+              title: "Swap probe",
+              rows: [
+                {
+                  id: "swap.act",
+                  title: "Act",
+                  keys: ["x"],
+                  control: ActiveBtn,
+                },
+                {
+                  id: "swap.fn-routes",
+                  title: "Fn routes",
+                  keys: ["y"],
+                  routes: h.props.badRoute
+                    ? [
+                        {
+                          id: "swap.fn-route",
+                          title: "Fn route",
+                          binding: "y",
+                          control: ActiveBtn,
+                          run: () => {},
+                        },
+                      ]
+                    : () => [
+                        {
+                          id: "swap.fn-route",
+                          title: "Fn route",
+                          binding: "y",
+                          control: ActiveBtn,
+                          when: h.props.routeLive,
+                        },
+                      ],
+                },
+              ],
+            },
+          }),
+        )
+        .children(
+          (h.props.swapped ? h.button : h.button.ref(ActiveBtn))
+            .key("a")
+            .on("click", SwapMsg.Clicked({ which: "a" }))
+            .children("A"),
+          (h.props.swapped ? h.button.ref(ActiveBtn) : h.button)
+            .key("b")
+            .on("click", SwapMsg.Clicked({ which: "b" }))
+            .children("B"),
+        ),
+  });
+  defineWidget(tag, Swap, {
+    inputs: (_, { get }) => ({
+      swapped: get(swapped.atom),
+      routeLive: get(routeLive.atom),
+      badRoute: get(badRoute.atom),
+    }),
+  });
+  const el = /** @type {any} */ (document.createElement(tag));
+  document.body.append(el);
+  const errors = [];
+  const onFail = (/** @type {Event} */ e) => {
+    e.stopPropagation();
+    errors.push(/** @type {ErrorEvent} */ (e).message);
+  };
+  el.addEventListener("error", onFail);
+  try {
+    await settled();
+    reflectFirstScopes();
+    const [btnA] = [...el.querySelectorAll("button")];
+    btnA.focus();
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(clicked, ["a"]);
+
+    // Swapping Html.Ref between two connected buttons updates immediately without DOM churn.
+    swapped.set(true);
+    await settled();
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
+    assert.deepEqual(clicked, ["a", "b"]);
+
+    // Function-valued routes normalize boolean `when` and `Html.Ref` targets.
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
+    routeLive.set(true);
+    await settled();
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), true);
+    assert.deepEqual(clicked, ["a", "b", "b"]);
+
+    // Static route schema rejects `run` handlers (dispatch reads handlers on the row).
+    const prior = el.lfCommands;
+    badRoute.set(true);
+    await settled();
+    assert.equal(el.lfCommands, prior);
+    assert.equal(errors.length > 0, true);
+
+    // Focused control's Escape is withheld from aria-keyshortcuts when an outer Escape wins.
+    const escBtn = document.createElement("button");
+    document.body.append(escBtn);
+    keys(escBtn, "Local escape", [
+      { id: "probe.local-esc", title: "Local", keys: ["Escape"], run: () => {} },
+    ]);
+    let previewOpen = false;
+    const removePreview = pageScope("preview", {
+      when: () => previewOpen,
+      escape: "inner",
+      rows: [
+        {
+          id: "probe.preview-esc",
+          title: "Close preview",
+          keys: ["Escape"],
+          touch: false,
+          run: () => {},
+        },
+      ],
+    });
+    try {
+      escBtn.focus();
+      reflectFirstScopes();
+      paintCoreControls();
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), "Escape");
+      previewOpen = true;
+      paintKeys();
+      paintCoreControls();
+      reflectKeys();
+      assert.equal(escBtn.getAttribute("aria-keyshortcuts"), null);
+    } finally {
+      removePreview();
+      escBtn.remove();
+    }
+
+    // A non-form custom element exposing `disabled = false` inside a disabled fieldset stays live.
+    const fieldset = document.createElement("fieldset");
+    fieldset.disabled = true;
+    const custom = /** @type {any} */ (document.createElement("div"));
+    custom.tabIndex = 0;
+    custom.disabled = false;
+    let customRan = 0;
+    fieldset.append(custom);
+    document.body.append(fieldset);
+    keys(custom, "Custom", [
+      {
+        id: "probe.custom-disabled",
+        title: "Custom",
+        keys: ["z"],
+        control: custom,
+        run: () => customRan++,
+      },
+    ]);
+    try {
+      reflectFirstScopes();
+      custom.focus();
+      assert.equal(
+        dispatchKey(new window.KeyboardEvent("keydown", { key: "z" })),
+        true,
+      );
+      assert.equal(customRan, 1);
+    } finally {
+      fieldset.remove();
+    }
+  } finally {
+    el.removeEventListener("error", onFail);
+    el.remove();
+  }
+});

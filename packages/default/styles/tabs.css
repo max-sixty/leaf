@@ -986,8 +986,21 @@ lf-tabs[data-lf-views] > lf-tab {
             border-radius: 0;
             --lf-tabstrip-bg: var(--lf-paper);
           }
+          /* Draw the column hairline with an absolute pseudo-element rather than a
+           * border so `<lf-part>` keeps its full content-box width (`60rem - 15rem = 45rem`
+           * at `lf-shell = 60rem`) for child container queries (`layouts.css`). */
           :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]) {
-            border-inline-start: 1px solid var(--lf-rule);
+            position: relative;
+          }
+          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden])::after {
+            content: "";
+            position: absolute;
+            inset-block: 0;
+            inset-inline-start: 0;
+            inline-size: 1px;
+            background: var(--lf-rule);
+            pointer-events: none;
+            z-index: 2;
           }
         }
         @container lf-shell (width < 44rem) {

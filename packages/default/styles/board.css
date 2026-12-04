@@ -113,7 +113,7 @@ lf-column {
    container, so each column takes the first track and sparse placement gives it the
    next row. */
 @media screen {
-  @container lf-board (width <= 640px) {
+  @container lf-board (width <= 40rem) {
     lf-column {
       grid-column: 1;
     }

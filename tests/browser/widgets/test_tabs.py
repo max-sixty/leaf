@@ -2248,3 +2248,89 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page.keyboard.press("Escape")
     expect(field).not_to_be_visible()
     expect(page.locator(".lf-tab-matches[data-lf-tab-matches]")).to_have_count(0)
+
+
+def test_a_workspace_inside_parts_flows_when_its_part_or_root_font_is_narrow(
+    browser, serve
+):
+    """A workspace inside `<lf-part>` reads its part's width in `rem` rather than the
+    viewport's pixels, so beside the parts column it flows until the part itself reaches
+    45rem (60rem shell) and scales in lockstep with `lf-parts` when root font size grows."""
+    body = (
+        "<header><h1>Release check</h1></header>"
+        '<lf-parts id="root-parts">'
+        '<lf-part id="ws-part" label="Board">'
+        '<div id="ws" class="layout-workspace">'
+        '<header id="ws-head"><h2>Board</h2></header>'
+        '<div id="ws-body" style="height: 1200px">Tall workspace body</div>'
+        "</div>"
+        "</lf-part>"
+        '<lf-part id="notes-part" label="Notes">'
+        '<article class="layout-column"><h2>Notes</h2><p>Context.</p></article>'
+        "</lf-part>"
+        "</lf-parts>"
+    )
+    source = leaf_page("Release check", body, layout=None)
+    page = open_page(browser, serve(source))
+    rendered(page)
+
+    def state(target):
+        return target.evaluate("""() => {
+          const part = document.getElementById("ws-part");
+          const ws = document.getElementById("ws");
+          const head = document.getElementById("ws-head");
+          const bar = document.querySelector("#root-parts > [data-lf-gen] .lf-tabbar");
+          return {
+            partContain: getComputedStyle(part).contain,
+            partHeight: Math.round(part.getBoundingClientRect().height),
+            fullHeight: getComputedStyle(ws).getPropertyValue("--lf-full-height").trim(),
+            headPos: getComputedStyle(head).position,
+            barVisible: bar ? getComputedStyle(bar).display !== "none" : false,
+          };
+        }""")
+
+    # 1280×720 (80rem >= 60rem): part is 1040px (>= 45rem), so workspace holds full-height.
+    resized(page, 1280, 720)
+    wide = state(page)
+    assert wide["fullHeight"] == "1", wide
+    assert "size" in wide["partContain"], wide
+    assert wide["headPos"] == "static", wide
+    assert not wide["barVisible"], wide
+
+    # Exact 60rem boundary (960×720 at 16px root): the 15rem parts column leaves an exact
+    # 45rem (720px) content box for `<lf-part>`, so `contain: size` and `--lf-full-height: 1`
+    # engage in lockstep with no 1px dead zone.
+    resized(page, 960, 720)
+    boundary = state(page)
+    assert boundary["fullHeight"] == "1", boundary
+    assert "size" in boundary["partContain"], boundary
+    assert boundary["headPos"] == "static", boundary
+    assert not boundary["barVisible"], boundary
+
+    # 800×720 (50rem): parts column stays beside the part (50rem >= 44rem), leaving the
+    # part ~592px (< 45rem). The workspace flows and its part drops `contain: size`.
+    resized(page, 800, 720)
+    mid = state(page)
+    assert mid["fullHeight"] == "", mid
+    assert "size" not in mid["partContain"], mid
+    assert mid["headPos"] == "sticky", mid
+    assert mid["partHeight"] >= 1200, mid
+    assert not mid["barVisible"], mid
+
+    # 730×600 at 20px root font (36.5rem < 44rem): both parts and workspace use `rem`,
+    # so parts collapses to its thin bar and the workspace flows under it.
+    zoomed_source = leaf_page(
+        "Release check",
+        body,
+        layout=None,
+        head="<style>html { font-size: 20px; }</style>",
+    )
+    zoomed_page = open_page(browser, serve(zoomed_source))
+    rendered(zoomed_page)
+    resized(zoomed_page, 730, 600)
+    zoomed = state(zoomed_page)
+    assert zoomed["barVisible"], zoomed
+    assert zoomed["fullHeight"] == "", zoomed
+    assert "size" not in zoomed["partContain"], zoomed
+    assert zoomed["headPos"] == "sticky", zoomed
+    assert zoomed["partHeight"] >= 1200, zoomed

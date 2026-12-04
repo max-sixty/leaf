@@ -67,8 +67,8 @@ so don't make page CSS or scripts depend on them.
 A page script may define custom elements with shadow DOM of their own. Comments can't
 quote the words only such a shadow root shows, and Leaf reads the element's own children
 in its place, so put words the user should quote in the light DOM and slot them, or
-write the element as a widget declaring `shadow` (`extending-leaf.md`, "Connection and
-Effect lifetimes").
+write the element as a widget (`extending-leaf.md`, "Connection and Effect lifetimes"),
+which draws in the page's own tree.
 
 Reach a widget's methods with `whileInterfaceConnected` (`extending-leaf.md`). The rest of
 `/runtime/widget-api.js` is there where its helpers save work; `extending-leaf.md` covers

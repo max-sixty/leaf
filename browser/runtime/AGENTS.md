@@ -94,8 +94,10 @@ DOM for it after reading its invalidation through `get` (`base/state-atom.js`,
 
 Focus, scroll position, selection, open disclosures, a drag and layout stay out of the
 log and live on their DOM node, so code that replaces a node carries them to its
-replacement by the key the replacement uses. When a revision replaces the document,
-`records/carry.js` carries what an element with an authored id holds. Delay the revision
+replacement by the key the replacement uses. A revision draws its source in the
+page's tree, which keeps each node whose key the revision keeps (`records/leaf-root.js`),
+and `records/carry.js` carries what an element with an authored id holds where the
+revision replaces the element. Delay the revision
 only for a gesture in progress that has no value to carry, such as an open composer
 (`features/version.js`).
 

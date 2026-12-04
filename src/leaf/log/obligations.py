@@ -341,7 +341,7 @@ def discussed(records: list[dict], anchors: list[dict], within: dict) -> None:
     about = discussed_by(records, within)
     for anchor in anchors:
         for record in about(anchor):
-            if is_open(record) and record["next_actor"] == "user":
+            if record["next_actor"] == "user":
                 record["next_actor"] = "agent"
 
 
@@ -354,7 +354,6 @@ def apply_todo_gates(records: list[dict], owed_todos: Sequence[dict]) -> None:
         if (
             record["source"]["kind"] == "widget"
             and record["id"] in gated
-            and is_open(record)
             and record["next_actor"] == "user"
         ):
             record["next_actor"] = "agent"
@@ -497,7 +496,7 @@ def page_obligation_readings(
     settled_away: set[str] | None = None,
     revision: int | None = None,
     events: list | None = None,
-) -> dict:
+) -> list[dict]:
     """Obligations in one document basis; a discussion changes attention, not answer:
     an obligation a thread with the agent is about (`anchors_with_agent`) is the
     agent's."""
@@ -506,7 +505,7 @@ def page_obligation_readings(
     )
     records = reducer.inventory(settled_away or set())
     discussed(records, anchors_with_agent(threads), within)
-    return collection(records)
+    return records
 
 
 def thread_obligation_readings(
@@ -515,7 +514,7 @@ def thread_obligation_readings(
     threads: dict,
     *,
     reading: ThreadMarkupReading,
-) -> dict:
+) -> list[dict]:
     """Message and thread widget obligations retain inventory when their thread closes,
     with no next actor. While the thread is open, a user turn after the message
     that asks hands the obligation to the agent until the agent answers that turn,
@@ -592,7 +591,7 @@ def thread_obligation_readings(
         # theirs.
         elif not in_words and turn is not None and turn["seq"] > asked:
             record["next_actor"] = "agent"
-    return collection(records)
+    return records
 
 
 class ThreadAnswers:

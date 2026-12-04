@@ -1159,7 +1159,7 @@ export function createGoToSequence({
   // Reading the map before checking `pageCodes` lets a fast page-keyed press (`g /`,
   // `g .`, `g 1`) typed before `armingDrawn` still land.
   function onGoToMiss(binding: string) {
-    if (!pageCodes.includes(binding)) hints.ready();
+    hints.ready();
     const key = spell(binding);
     if (pageCodes.includes(binding)) {
       hints.type(key);

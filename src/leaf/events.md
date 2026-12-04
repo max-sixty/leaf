@@ -363,7 +363,7 @@ An answering command declares what it leaves: `--done`, nothing further; `--no-r
 quietly settling the input with no visible message (`no_reply: true`); `--todo
 <title>`, a to-do on the thread for work the reply promises but does not deliver
 (`todos.todo_reading`), with `--later` or `--on-hold` setting its initial state and
-optional repeatable `--gates <id>` (normalized to `widget:<id>`) naming widget
+optional repeatable `--gates widget:<id>` naming widget
 obligations gated off On Me until the to-do ends; or a message obligation or a question in its markup. The
 browser cannot write `todo`, `no_reply`, or `obligation`.
 Any user reply (words or reaction) hands the thread back to the agent ("Reactions").

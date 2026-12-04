@@ -1630,7 +1630,7 @@ def thread_create(
 )
 @click.option(
     "--gates",
-    metavar="WIDGET",
+    metavar="WIDGET:ID",
     multiple=True,
     help="with --todo: keep this widget decision (widget:<id>) off On Me "
     "until the to-do ends; repeatable",
@@ -1848,7 +1848,7 @@ def task() -> None:
 )
 @click.option(
     "--gates",
-    metavar="WIDGET",
+    metavar="WIDGET:ID",
     multiple=True,
     help="keep this widget decision (widget:<id>) off On Me until this to-do "
     "ends; repeatable",
@@ -1903,7 +1903,7 @@ def task_create(
 )
 @click.option(
     "--gates",
-    metavar="WIDGET",
+    metavar="WIDGET:ID",
     multiple=True,
     help="with active, later, or on-hold: set the widget decisions (widget:<id>) "
     "gated off On Me while this to-do is open; repeatable",

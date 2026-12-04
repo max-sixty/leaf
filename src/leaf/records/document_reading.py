@@ -20,7 +20,7 @@ class DocumentReading(NamedTuple):
     projection: StateProjection
     spoken: dict
     passages: Passages
-    items: dict
+    items: list[dict]
     within: dict
     floors: dict
 

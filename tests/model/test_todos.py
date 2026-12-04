@@ -2710,11 +2710,26 @@ def test_todo_gates_cli_and_admission_contract(page_dir):
         != 0
     )
 
-    # Admission refuses bare widget ids, unknown widget ids, and non-widget prefixes.
+    # Admission refuses bare widget ids, unknown widget ids, and non-widget prefixes
+    # on both `task create` and `thread reply --todo`.
     [bare_finding] = command_findings(
         "task", "create", page_dir, "page", "--title", "Audit", "--gates", "decide-a"
     )
     assert bare_finding.code == "unknown-gate-target"
+    [reply_bare_finding] = command_findings(
+        "thread",
+        "reply",
+        ref,
+        "--todo",
+        "Audit",
+        "--gates",
+        "decide-a",
+        "--title",
+        "Audit",
+        "--text",
+        "Auditing.",
+    )
+    assert reply_bare_finding.code == "unknown-gate-target"
     [non_widget_finding] = command_findings(
         "task", "create", page_dir, "page", "--title", "Audit", "--gates", "message:x"
     )

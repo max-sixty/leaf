@@ -92,7 +92,7 @@ class WorkReading:
         return thread_markup_reading(self.events, self.registry)
 
     @cached_property
-    def thread_obligations(self) -> dict:
+    def thread_obligations(self) -> list[dict]:
         return thread_obligation_readings(
             self.events,
             self.registry,
@@ -103,8 +103,11 @@ class WorkReading:
     @cached_property
     def all_obligations(self) -> dict:
         records = [
-            *(self.document.items["all"] if self.document is not None else []),
-            *self.thread_obligations["all"],
+            dict(record)
+            for record in (
+                *(self.document.items if self.document is not None else ()),
+                *self.thread_obligations,
+            )
         ]
         apply_todo_gates(records, self.log.owed)
         return collection(records)

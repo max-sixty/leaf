@@ -90,6 +90,13 @@ const ARRIVE_MS = 280;
 const RETURN_MS = 220;
 const SETTLE_MS = 250;
 const FLOOR = "data-lf-deck-floor";
+const CardMark = Schema.Literals(["", "waiting", "agent", "done"]);
+const PIP_STATES                                       = {
+  "": "",
+  done: "answered",
+  agent: "waiting on agent",
+  waiting: "waiting",
+};
 const TOUCH_CONTROLS =
   "button, a, input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=button], [role=radio], [role=checkbox], [data-lf-offer]";
 
@@ -110,7 +117,7 @@ const CardReading = Schema.Struct({
   waiting: Schema.optional(Schema.String),
   waitingIds: Schema.optional(Schema.Array(Schema.String)),
   recap: Schema.optional(Schema.NullOr(RecapEntry)),
-  mark: Schema.String,
+  mark: CardMark,
 });
 const Reading = Schema.NullOr(
   Schema.Struct({
@@ -966,15 +973,11 @@ export const Deck = Html.component({
     },
     Review: ($) => requestMove($, firstWaiting($.props.reading) ?? 0, "step"),
     Jump: ($, { card }) =>
-      card === $.model.open
-        ? $
-        : requestMove(
-            $,
-            card,
-            card !== null && $.model.open !== null && card < $.model.open
-              ? "back"
-              : "step",
-          ),
+      requestMove(
+        $,
+        card,
+        card !== null && $.model.open !== null && card < $.model.open ? "back" : "step",
+      ),
     SwitchedCard: ($, { id }) => {
       const move = $.model.move;
       return move?.id === id ? openCard($, move.next, $.props.reading) : $;
@@ -1081,17 +1084,12 @@ export const Deck = Html.component({
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
-    const pipStates                         = {
-      done: "answered",
-      agent: "waiting on agent",
-      waiting: "waiting",
-    };
-    const pipLabel = (index        , mark        ) => {
+    const pipLabel = (index        , mark                      ) => {
       const title = reading?.cards[index]?.recap?.name;
       const named = title
         ? `Card ${index + 1} of ${cards}: ${title}`
         : `Card ${index + 1} of ${cards}`;
-      const state = pipStates[mark];
+      const state = PIP_STATES[mark];
       return state ? `${named} (${state})` : named;
     };
     const summaryPress = h.button

@@ -872,7 +872,8 @@ def test_a_comment_on_an_obligation_is_the_agents_turn_until_the_agent_replies(
 
 def test_todo_gates_releases_on_todo_end():
     """Explicit `gates` on a standalone `todo` keeps the named widget off On Me until
-    the to-do closes with any end state."""
+    the to-do closes with any end state, while still allowing an early user answer
+    (and returning to gated if undone while the to-do is open)."""
     todo = {
         "kind": "todo",
         "id": "t1",
@@ -884,6 +885,32 @@ def test_todo_gates_releases_on_todo_end():
         "gates": ["widget:choice"],
     }
     assert lists(model.reading(FRAMED, [todo])) == (
+        ["widget:y-choice"],
+        ["t1"],
+        ["widget:choice"],
+    )
+    pick = {
+        "kind": "action",
+        "id": "a1",
+        "author": "user",
+        "widget": "choice",
+        "action": "choose",
+        "detail": {"value": ["a"]},
+        "answered": True,
+    }
+    early = model.reading(FRAMED, [todo, pick])
+    early_by_id = {item["id"]: item for item in early["views"]["1"]["obligations"]}
+    assert early_by_id["widget:choice"]["state"] == "done"
+    assert early_by_id["widget:choice"]["next_actor"] is None
+    assert early_by_id["t1"]["state"] != "done"
+    undo = {
+        "kind": "undo",
+        "id": "u1",
+        "author": "user",
+        "undoes": "a1",
+        "answered": False,
+    }
+    assert lists(model.reading(FRAMED, [todo, pick, undo])) == (
         ["widget:y-choice"],
         ["t1"],
         ["widget:choice"],

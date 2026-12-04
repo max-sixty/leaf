@@ -184,7 +184,7 @@ Options:
   --on-hold WHAT     with --todo: park the to-do on hold waiting on WHAT
                      (something you don't control, in a few words); stays on
                      hold until you change its status or end it
-  --gates WIDGET     with --todo: keep this widget decision (widget:<id>) off On
+  --gates WIDGET:ID  with --todo: keep this widget decision (widget:<id>) off On
                      Me until the to-do ends; repeatable
   --ephemeral        one-line progress, without answering
   --title TEXT       a few words naming the thread's subject, needed where it
@@ -249,13 +249,14 @@ Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
   no longer applies, resolve its thread with `leaf thread resolve`.
 
 Options:
-  --text TEXT     required with running (what you are doing) and on-hold (what
-                  you wait on); optional with done/failed/dropped (where the
-                  result is, or why); not used with active or later
-  --gates WIDGET  with active, later, or on-hold: set the widget decisions
-                  (widget:<id>) gated off On Me while this to-do is open;
-                  repeatable
-  --help          Show this message and exit.
+  --text TEXT        required with running (what you are doing) and on-hold
+                     (what you wait on); optional with done/failed/dropped
+                     (where the result is, or why); not used with active or
+                     later
+  --gates WIDGET:ID  with active, later, or on-hold: set the widget decisions
+                     (widget:<id>) gated off On Me while this to-do is open;
+                     repeatable
+  --help             Show this message and exit.
 
 ## leaf page report --help
 Usage: leaf page report [OPTIONS] PAGE WIDGET VERB [NAME=VALUE]...

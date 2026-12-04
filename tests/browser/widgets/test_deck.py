@@ -1062,14 +1062,11 @@ def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
     page.locator("#store-yes").click()
     open_card(page, "beta-ask")
     expect(page.locator("#beta-ask")).to_be_focused()
-    # Answering by digit advances immediately without flickering onto lf-deck.
+    # Clicking card text focuses the card (not lf-deck), so rapid consecutive digits
+    # without waiting out the visual confirmation hold advance cleanly to the recap.
+    page.locator("#beta-ask-h").click()
+    expect(page.locator("#beta-ask")).to_be_focused()
     page.keyboard.press("1")
-    open_card(page, "notes-ask")
-    expect(page.locator("#notes-ask")).to_be_focused()
-    page.wait_for_function(LANDED)
-    # Clicking card text focuses the card (not lf-deck), so digits answer it at once.
-    page.locator("#notes-ask-h").click()
-    expect(page.locator("#notes-ask")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator(".lf-deck-again")).to_be_focused()
     page.wait_for_function(LANDED)
@@ -1115,6 +1112,7 @@ def test_pips_jump_between_cards_count_shows_position_and_completed_recap_is_sol
     expect(page.locator("lf-deck .lf-deck-forward")).to_have_attribute(
         "aria-disabled", "true"
     )
+    assert end.evaluate("el => getComputedStyle(el).borderTopStyle") == "solid"
 
     # Clicking a pip from the recap opens that answered card with done status; Summary jumps back.
     pips.nth(1).click()

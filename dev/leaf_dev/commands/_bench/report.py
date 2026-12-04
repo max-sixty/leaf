@@ -332,6 +332,10 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     rounds = 1 + max(r.round for r in records)
     title = f"{name} ({engine}), lowest of {rounds} rounds"
     click.echo(table(title, columns, readings, fits))
+    if counted and len(sizes) < 3:
+        click.echo(
+            "  no exponents and no ! marks: growth is fitted over three sizes or more"
+        )
     for arm, fitted in functions.items():
         echo_functions(f"{arm} ", fitted, "blocks", seen[arm])
     if missing := sorted({m for r in records for m in r.missing}):

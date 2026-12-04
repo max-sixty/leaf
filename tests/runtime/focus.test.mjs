@@ -26,8 +26,13 @@ before.matches = (selector) =>
   selector !== ":focus-visible" && Element.prototype.matches.call(before, selector);
 document.body.append(before);
 before.focus();
-const { focusDestination, focused, onCurrentLocation, onFocusVisibility } =
-  await import("/runtime/dom/focus.js");
+const {
+  focusDestination,
+  focused,
+  inputInFrame,
+  onCurrentLocation,
+  onFocusVisibility,
+} = await import("/runtime/dom/focus.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
   await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
@@ -82,6 +87,17 @@ const click = (target) =>
     new window.MouseEvent("click", { bubbles: true, composed: true, cancelable: true }),
   );
 const settled = () => new Promise((resolve) => setTimeout(resolve));
+// Focus that a frame's own document takes, which reaches this one as no event.
+const unheard = (move) => {
+  const swallow = (event) => event.stopImmediatePropagation();
+  const types = ["focus", "blur", "focusin", "focusout"];
+  for (const type of types) window.addEventListener(type, swallow, true);
+  try {
+    move();
+  } finally {
+    for (const type of types) window.removeEventListener(type, swallow, true);
+  }
+};
 
 test("focus held before the runtime loaded wears its marks, and a pressed frame no ring", async () => {
   await settled();
@@ -708,6 +724,50 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   const restore = holdFocus(box, { key: "data-row", alike: false });
   assert.equal(restore(box), true);
   assert.equal(focused(readAtom), frame);
+});
+
+test("a user going back into a frame a change hid stands in the frame again", async () => {
+  const { box } = scene();
+  const frame = document.createElement("iframe");
+  box.append(frame);
+  frame.focus();
+  await settled();
+  // A change hides the frame, and focus falls to the body: a drop.
+  frame.style.display = "none";
+  frame.blur();
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  assert.deepEqual(heard.at(-1), [null, "drop"]);
+  // Shown again, the frame takes a press inside it, which reaches this document as no
+  // event; the frame's owner reports the press.
+  frame.style.display = "";
+  unheard(() => frame.focus());
+  heard.length = 0;
+  inputInFrame(frame, "pointerdown");
+  assert.equal(focused(readAtom), frame);
+  follows();
+  assert.deepEqual(heard, [[frame, "press"]]);
+});
+
+test("a press into a frame inside a shadow tree stands the user in the frame", async () => {
+  const { first } = scene();
+  const host = document.createElement("div");
+  const frame = document.createElement("iframe");
+  host.attachShadow({ mode: "open" }).append(frame);
+  document.body.append(host);
+  focusDestination(first, "move");
+  await settled();
+  heard.length = 0;
+  // The field the user left blurs for nowhere, and the frame's document takes focus
+  // with no event here.
+  unheard(() => frame.focus());
+  first.dispatchEvent(
+    new window.FocusEvent("focusout", { bubbles: true, composed: true }),
+  );
+  await settled();
+  assert.equal(focused(readAtom), frame);
+  follows();
+  assert.deepEqual(heard, [[frame, "move"]]);
 });
 
 test("a keyed hold lands on the row keyed the same, or the nearest that survived", () => {
@@ -1390,4 +1450,51 @@ test("landAtReading publishes null as a synchronous move and voids pending holds
   const fresh = document.createElement("input");
   first.replaceWith(fresh);
   assert.equal(restore(fresh), false);
+});
+
+test("a landing at the reading that throws still moves readings to where it left the user", async () => {
+  const { declareReading, landAtReading, onLanding } =
+    await import("/runtime/dom/focus-layers.js");
+  const { box, first } = scene();
+  const block = document.createElement("p");
+  block.textContent = "Reading block paragraph.";
+  box.prepend(block);
+  declareReading(() => block);
+  focusDestination(first, "move");
+  heard.length = 0;
+  // The landing moves the user off the field to nothing, and then fails.
+  first.blur = function () {
+    window.HTMLElement.prototype.blur.call(this);
+    throw new Error("a landing that fails");
+  };
+  try {
+    assert.throws(() => landAtReading(first), /a landing that fails/);
+  } finally {
+    delete first.blur;
+  }
+  assert.equal(document.activeElement, document.body);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "move"]]);
+
+  // A reader of the landing that throws is reported, and the readings still move.
+  focusDestination(first, "move");
+  heard.length = 0;
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error.message);
+  const stop = onLanding(() => {
+    throw new Error("a landing reader that fails");
+  });
+  try {
+    landAtReading(first);
+  } finally {
+    stop();
+    globalThis.reportError = report;
+    declareReading(() => null);
+  }
+  assert.deepEqual(reported, ["a landing reader that fails"]);
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "move"]]);
 });

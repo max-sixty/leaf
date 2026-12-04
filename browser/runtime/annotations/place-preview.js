@@ -213,7 +213,7 @@ export function placePreview(place         ) {
 function placeName(place         ) {
   return (
     namedBy(ownNaming(place)) ||
-    partName(partOver(place)) ||
+    partName(partOver(readAtom, place)) ||
     (registry[place.localName] ? capitalized(addressableWord(place)) : "")
   );
 }

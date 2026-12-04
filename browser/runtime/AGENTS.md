@@ -142,8 +142,8 @@ An Effect UI view draws a change a microtask after the call that asked for it, s
 that reads what a draw leaves waits on that draw's promise (`readings/effect-root.ts`).
 A view's owner reads state through selections (`selectPart`) that return exactly what the
 view draws and passes their answers as props, so the view draws again only when an
-answer changes; a Mount that runs a writer which reads state runs it in a signals
-`effect`.
+answer changes; a Mount that runs a writer which reads state runs it again from a
+subscription to what the writer reads.
 
 A runtime or bundled widget module is TypeScript, or JavaScript with JSDoc types until
 it is rewritten (`../../build/AGENTS.md` says how one is compiled and served). Checks:

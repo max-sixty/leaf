@@ -200,12 +200,14 @@ export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null)
 
 /** A filing of the page that every region's reading reads through `get`, made once for
  * all of them by `file`: an atom, which follows the page as it is presented
- * (`presentDocument`) and what `file` reads through it. */
+ * (`presentDocument`) and what `file` reads through it. It stays alive once read, since
+ * a reading made once, as a press or a preview makes, would otherwise file the whole
+ * page again at each read; it files again only once something it read moves. */
 export const pageFiling = <T>(file: (get: AtomRead) => T): Atom.Atom<T> =>
   Atom.make((get) => {
     get(documentChangesAtom);
     return file(get);
-  });
+  }).pipe(Atom.keepAlive);
 
 type PageThreads = ThreadCollection;
 type RegionThreads = PageThreads & {
@@ -321,7 +323,7 @@ export function headingAfter(heading: Element) {
 // The parts are read from the page's reading and the words that name them, which the
 // settlements change as well as the page's nodes, so a reader that takes `get` follows
 // both (readings/passages.js, `followWords`); `partOver` reads once.
-export function partOverWith(get: AtomRead, node: Element) {
+export function partOver(get: AtomRead, node: Element) {
   followWords(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
@@ -344,7 +346,6 @@ export function partOverWith(get: AtomRead, node: Element) {
   }
   return null;
 }
-export const partOver = (node: Element) => partOverWith(readAtom, node);
 // Whether the contract's name for `container` names what it holds: short of the document
 // it stands in and the page's column, never a slot, and never what Leaf generated there.
 const namesWhatItHolds = (container: Element, scope: Element) =>
@@ -358,14 +359,14 @@ const namesWhatItHolds = (container: Element, scope: Element) =>
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
 // `partOver` does, so a trail costs its length times that. It is read through `get`, as
-// `partOverWith` reads each part.
+// `partOver` reads each part.
 export function partTrail(get: AtomRead, node: Element): Element[] {
   followWords(get);
   const over = (at: Element): Element | null => {
     const { above } = outlineOf(at);
-    if (!above.has(at)) return partOverWith(get, at);
+    if (!above.has(at)) return partOver(get, at);
     const container = headed(at);
-    return above.get(at) ?? (container ? partOverWith(get, container) : null);
+    return above.get(at) ?? (container ? partOver(get, container) : null);
   };
   const trail: Element[] = [];
   for (let part = over(node); part; part = over(part)) trail.unshift(part);
@@ -420,7 +421,7 @@ const gatheredConversations = pageFiling((get) => {
     };
     for (let at = element as Element | null; at; at = upFrom(at))
       add(inside, at, these);
-    for (let at = headingOf(element); at; at = parentHeading(at, parents))
+    for (let at = headingOf(get, element); at; at = parentHeading(get, at, parents))
       add(headed, at, these);
   }
   return { inside, headed };
@@ -436,9 +437,9 @@ export function conversationsAbout(get: AtomRead, place: Element) {
 // around it that a heading titles (`titlingHeading`). So a thread about a question is
 // its heading's, though `partOver` puts the question in the part around it, and a
 // sub-heading inside a titled section still heads what follows it there.
-function headingOf(element: Element): Element | null {
-  let over = element.matches(HEADING) ? element : partOver(element);
-  while (over && !over.matches(HEADING)) over = partOver(over);
+function headingOf(get: AtomRead, element: Element): Element | null {
+  let over = element.matches(HEADING) ? element : partOver(get, element);
+  while (over && !over.matches(HEADING)) over = partOver(get, over);
   let titled: Element | null = null;
   for (let at = element as Element | null; at && !titled; at = upFrom(at))
     titled = at.matches(HEADING) ? at : titlingHeading(at);
@@ -449,14 +450,16 @@ function headingOf(element: Element): Element | null {
 }
 // The heading whose part holds `heading`'s: the first heading over it at a higher level.
 function parentHeading(
+  get: AtomRead,
   heading: Element,
   parents: Map<Element, Element | null>,
 ): Element | null {
   const known = parents.get(heading);
   if (known !== undefined) return known;
-  let at = partOver(heading);
-  while (at && !at.matches(HEADING)) at = partOver(at);
-  while (at && headingRank(at) >= headingRank(heading)) at = parentHeading(at, parents);
+  let at = partOver(get, heading);
+  while (at && !at.matches(HEADING)) at = partOver(get, at);
+  while (at && headingRank(at) >= headingRank(heading))
+    at = parentHeading(get, at, parents);
   parents.set(heading, at);
   return at;
 }

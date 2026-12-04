@@ -1190,6 +1190,35 @@ def test_a_comment_on_a_hidden_recording_s_capture_shows_that_recording_at_it(
     expect(after.locator(f'img[data-lf-datum="{key}"]')).to_be_visible()
 
 
+def test_paper_prints_the_recording_a_comparison_hides_laid_out_as_on_screen(
+    browser, serve
+):
+    """Paper has no control to show the other recording, so it prints both, the hidden
+    one in the column its own rules lay a recording out in rather than as a block."""
+    viewers = "".join(
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording"></lf-trace>'
+        for name in ("before", "after")
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Printed comparison",
+                f'<h1>Printed comparison</h1><lf-trace-compare id="pair">{viewers}'
+                "</lf-trace-compare>",
+            ),
+            packages=("playwright",),
+        ),
+    )
+    expect(page.locator("#after")).to_be_hidden()
+    page.emulate_media(media="print")
+    layout = page.evaluate("""() => ['before', 'after'].map((id) => {
+      const style = getComputedStyle(document.getElementById(id));
+      return [style.display, style.flexDirection];
+    })""")
+    assert layout == [["flex", "column"], ["flex", "column"]], layout
+
+
 def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     browser, serve
 ):

@@ -1308,7 +1308,7 @@ export const covered = (box: Box, item: Node) =>
 // `options`) and not hidden until found. An element `hidden="until-found"` keeps a box
 // of its own while the browser skips its contents, until find-in-page or `reveal`
 // (widget-elements.js) opens it, and `checkVisibility` answers only for that box, so
-// it alone would count a folded thread message or an unchosen tab's panel as shown.
+// it alone would count a folded thread message as shown.
 export const showsContents = (node: Element, options?: CheckVisibilityOptions) =>
   node.getAttribute("hidden") !== "until-found" && node.checkVisibility(options);
 // Whether the page puts `node` before the user at all, before any question of where:

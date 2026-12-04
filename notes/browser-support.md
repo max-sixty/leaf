@@ -436,8 +436,8 @@ Widgets fold content with `hidden="until-found"`, which Leaf's own travel reveal
 too (`runtime/dom/widget-elements.js`, `reveal`). WebKit's reported gap is that finding a match reveals folded content without
 scrolling to the match. [WebKit 304174](https://webkit.org/b/304174) remained
 open when checked on 2026-10-22; this is published evidence, not a local Safari
-reproduction. Recheck native find-in-page on text inside a closed panel before
-removing this entry.
+reproduction. Recheck native find-in-page on text inside a fold, such as a diff file
+the filter leaves out, before removing this entry.
 
 ### A `:has()` subject left unrestyled when its match moves out, in Firefox
 
@@ -466,7 +466,7 @@ showing no choices after `m`, and the Chromium arm passes.
 ### An `auto` box under a fold in Firefox
 
 A box with `content-visibility: auto` whose ancestor skips its content, as a
-`hidden="until-found"` panel or a shut `<details>` does, should skip nothing itself
+`hidden="until-found"` box or a shut `<details>` does, should skip nothing itself
 until the fold opens, when the browser decides which such boxes are in view. On
 2026-11-14 Playwright Firefox 159.0 (build 1572) instead reported every such box
 drawn (`contentvisibilityautostatechange` with `skipped: false`) as the fold closed
@@ -479,14 +479,20 @@ Playwright Chromium 158.0.8127.18 (build 1254) reported nothing under a fold eit
 way, then 17 drawn and 33 skipped.
 
 A text document's runs are `visible` under a fold
-(`packages/default/styles/text-document.css`), so a closed tab Firefox opens reads
-and colours only the runs in view; with `auto` there, opening a tab of 95,000 lines
-on #4781's page held the main thread for 6.6 s rather than 2 s, the page reading and
-colouring every line. `test_opening_a_closed_tab_draws_only_the_lines_in_view` in
-`tests/browser/widgets/test_code_and_documents.py` fails in Firefox without the rule,
-drawing all 32 runs of its document in the first frame after the press. Recheck by
-deleting the rule's `content-visibility: visible` and running that test: once its
-Firefox arm passes, the rule can go.
+(`packages/default/styles/text-document.css`), so a fold Firefox opens reads and
+colours only the runs in view; with `auto` there, opening a tab of 95,000 lines on
+#4781's page, when a closed tab was such a fold, held the main thread for 6.6 s rather
+than 2 s, the page reading and colouring every line. A closed tab is `display: none`
+now, which leaves no box to report drawn. On 2026-12-04, in the same Firefox build,
+a text document in a shut `<details>` on a Leaf page showed the gap only once the
+disclosure had been open: shut from the start, it drew only the run in view as it
+opened. So the `details` arm of
+`test_opening_a_tab_or_disclosure_again_draws_only_the_lines_in_view` in
+`tests/browser/widgets/test_code_and_documents.py` opens, shuts and opens the
+disclosure again, and fails in Firefox without the rule, drawing all 32 runs of its
+document in the first frame after the press. Recheck by deleting the rule's
+`content-visibility: visible` and running that arm: once it passes in Firefox, the
+rule can go.
 
 ### Asking another widget to act before Safari 26.2
 
@@ -1307,12 +1313,12 @@ whether it matches or not; a style query doesn't do it. Playwright Firefox 159 d
 for the size container alone. Leaf's `body` is the `lf-shell` inline-size container
 (base.css), and `@container lf-shell (width < 640px)` queries it (`layouts.css`,
 `packages/default/styles/tabs.css`), so on a Leaf page a script's style read inside
-`body` pays for layout too, inside a closed tab's `hidden="until-found"` panel as well,
-which the read unlocks. On 2026-11-16, 20,000 `div` rows in such a panel, shown again
+`body` pays for layout too, inside a `hidden="until-found"` fold as well, which the
+read unlocks. On 2026-11-16, 20,000 `div` rows in such a fold, shown again
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
 Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole read
-with no Leaf sheets. Page search's first read inside a closed tab pays it for the
-whole panel (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
+with no Leaf sheets. Page search's first read inside a fold pays it for the
+whole fold (`readings/passage-search.js`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
 the two `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
@@ -1326,8 +1332,8 @@ ms with either rule or none, against 6 ms without the container.
 ### Styling content Firefox skips
 
 Firefox 157 (Playwright build 1555, macOS) styles every element inside a box whose
-content it skips, a `content-visibility: auto` run out of view and a closed tab's
-`hidden="until-found"` panel included, on each restyle that reaches it. Chromium 156
+content it skips, a `content-visibility: auto` run out of view and a
+`hidden="until-found"` fold included, on each restyle that reaches it. Chromium 156
 leaves skipped content unstyled until it is drawn. So in Firefox a restyle that
 reaches a long text document's listing styles every row and its line number. On
 2026-11-04 the Firefox Profiler's `Styles` marker counted 194,514 elements when the
@@ -1367,7 +1373,9 @@ reveal the fragment's `hidden="until-found"` target as they apply the traversal,
 firing `beforematch`, and WebKit scrolls to it; Chromium 156 does none of this. On
 2026-11-02, Back to a code block in a tab the user had closed since, with a
 disclosure opened above it, landed it 471 px down in Firefox, at the offset the entry
-was left at, where Chromium landed it at 59. So `browser/runtime/records/history.js` places
+was left at, where Chromium landed it at 59. A closed tab was `hidden="until-found"`
+then; it is plain `hidden` now, which neither engine reveals, and Firefox still
+restores the offset. So `browser/runtime/records/history.js` places
 the page before the browser applies the traversal, reading what is hidden before the
 browser reveals it. In the rendering update after the traversal's `popstate`
 (`traversalApplied`), it scrolls the first block on screen back to where its

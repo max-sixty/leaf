@@ -541,8 +541,8 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         expect(member).to_be_visible()
         assert at() == pytest.approx(place, abs=2)
     assert page.url.endswith("#one")
-    # A reveal, as the browser's find makes one, names the member on the entry the
-    # user is on and adds no entry.
+    # A reveal, as Leaf's travel makes one, names the member on the entry the user is
+    # on and adds no entry.
     page.evaluate(
         """async () => {
           const {reveal} = await window.__lfCheckApi();
@@ -558,9 +558,9 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     assert page.evaluate("navigation.currentEntry.index") == arrived - 1
     assert page.evaluate("window.__revealedChapters") == ["one", "two", "one", "two"]
 
-    # Native same-document fragment navigation into an already-hidden member triggers
-    # Chromium's trusted `beforematch`, reveals the owning chapter, preserves `#two-p25`,
-    # emits once on `views.reveals`, and adds only the navigation's own entry (no replay).
+    # Native same-document fragment navigation into an already-hidden member goes through
+    # Leaf's travel, which reveals the owning chapter, preserves `#two-p25`, emits once on
+    # `views.reveals`, and adds only the navigation's own entry (no replay).
     press("One")
     expect(one).to_be_visible()
     expect(two).to_be_hidden()
@@ -587,7 +587,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
 
 def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
     """Revealing a hidden tab panel inside an open shadow root hides the previous panel
-    and selects the revealed tab even though `beforematch` is non-composed."""
+    and selects the revealed tab."""
     url = serve(
         leaf_page(
             "Shadow tabs",
@@ -601,7 +601,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
         """() => {
           const shadow = document.querySelector("#host").attachShadow({ mode: "open" });
           shadow.innerHTML = `
-            <style>lf-tab { display: block; }</style>
+            <style>lf-tab:not([hidden]) { display: block; }</style>
             <lf-tabs id="inner-tabs">
               <lf-tab id="shadow-a" label="Alpha"><p>Alpha body</p></lf-tab>
               <lf-tab id="shadow-b" label="Beta"><p id="shadow-target">Beta body</p></lf-tab>
@@ -611,7 +611,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
     shadow_a = page.locator("#shadow-a")
     shadow_b = page.locator("#shadow-b")
     expect(shadow_a).to_be_visible()
-    expect(shadow_b).to_have_attribute("hidden", "until-found")
+    expect(shadow_b).to_have_attribute("hidden", "")
     expect(shadow_b).to_be_hidden()
     page.evaluate(
         """async () => {
@@ -622,7 +622,7 @@ def test_shadow_root_tabs_reveal_switches_panel_and_tab(browser, serve):
         }"""
     )
     expect(shadow_b).to_be_visible()
-    expect(shadow_a).to_have_attribute("hidden", "until-found")
+    expect(shadow_a).to_have_attribute("hidden", "")
     expect(shadow_a).to_be_hidden()
     expect(
         page.locator('#inner-tabs [role="tab"]').filter(has_text="Beta")

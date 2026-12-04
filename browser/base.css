@@ -454,11 +454,28 @@ body {
  * Templates carry their future content's layout classes but never generate a box. A box
  * shown without its contents takes another state than `hidden`; `until-found` keeps its
  * box for find-in-page, and the owner of that box states it. Shadow trees repeat this
- * (styles/shadow-leading.css). */
+ * (styles/shadow-leading.css).
+ *
+ * Paper has no tab to press, so it prints every member of a view (`data-lf-view`) in
+ * document order, as it prints a shut <details> open (controls.css). A hidden member
+ * there takes the display its own rules give it, such as a recording's flex column.
+ * The `block` below is an ordinary declaration in this early layer, so any other author
+ * rule for the member's display outranks it, while it still outranks the UA's rule that
+ * hides `[hidden]`. */
 @layer {
   template,
-  [hidden]:not([hidden="until-found"]) {
+  [hidden]:not([hidden="until-found"], [data-lf-view]) {
     display: none !important;
+  }
+  @media not print {
+    [data-lf-view][hidden] {
+      display: none !important;
+    }
+  }
+  @media print {
+    [data-lf-view][hidden] {
+      display: block;
+    }
   }
   @media screen {
     /* The chrome's root follows body (above), so it reads body's stamp as a sibling. */

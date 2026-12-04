@@ -139,10 +139,10 @@ export function clippedControls() {
 // left computes as inline: a theme that lost the chip block would silence the
 // check that exists to catch it.
 //
-// [hidden] needs its own exclusion: hidden="until-found" (what a closed tab wears)
-// resolves to content-visibility, which checkVisibility reports as visible while the
-// box measures zero. That collapse is the point of a closed tab; the collapse being
-// hunted here is the one nothing asked for.
+// [hidden] needs its own exclusion: hidden="until-found" (what a fold wears) resolves
+// to content-visibility, which checkVisibility reports as visible while the box
+// measures zero. That collapse is the point of a fold; the collapse being hunted here
+// is the one nothing asked for.
 /** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
 export function tinyBoxes(declarations) {
   const declared = new Set(Object.keys(declarations));

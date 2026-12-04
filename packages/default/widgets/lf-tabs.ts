@@ -23,10 +23,10 @@
  * The open panel. Which tab a set opens on is the runtime's (`viewsOf(host).opening()`), which
  * selects the member before its first paint (`views`); it seeds the Model. Switching is
  * reading, not editing, so it never sends an action and no version carries it, and Leaf
- * keeps the member shown for this browser tab (`viewsOf(host).show`). The upgrade hides inactive
- * panels with hidden="until-found", so browser find-in-page and fragment navigation
- * still reach them, and so does Leaf's travel to a comment anchor, which reveals as they
- * do: `viewsOf(host).reveals` emits the owning panel (`RevealedPanel`). A page can make a panel
+ * keeps the member shown for this browser tab (`viewsOf(host).show`). Leaf hides inactive
+ * panels with plain `hidden`, which draws nothing they hold; Leaf's travel to a fragment,
+ * a comment anchor or a search match opens one, and `viewsOf(host).reveals` emits the
+ * owning panel (`RevealedPanel`). The browser's own find-in-page doesn't reach them. A page can make a panel
  * itself scroll with CSS, so each panel is declared a scroll surface; its CSS still
  * decides whether that panel scrolls. The first tab set placed directly in main is the
  * page's navigation over sections of that page, whatever else main holds, and says so
@@ -399,9 +399,7 @@ export const OpenPanel = Command.make(
         // Leaf shows the panel, names it in the address where the set is the page's
         // navigation, and keeps the user's place in each view of a page-flow set. A
         // tabpanel of prose has no focusable content, so Tab reaches the open panel
-        // itself. hidden="until-found" skips only what a panel holds, not the panel,
-        // and a scrolling panel takes a native stop without tabindex, so closed panels
-        // are taken out of the tab order.
+        // itself.
         if (how !== "reveal") viewsOf(host).show(open);
         rove(panels, open);
         // Switching again ends the highlight a reveal started.
@@ -855,14 +853,12 @@ const Tab = (
 };
 
 // ---------------------------------------------------------------------------
-// What the set hears: the browser's reveals and the strip's size
+// What the set hears: Leaf's reveals and the strip's size
 // ---------------------------------------------------------------------------
 
-// The browser found something inside a panel (find-in-page, an anchor jump), or Leaf
-// is about to scroll a comment anchor into view: the event comes from the hidden panel
-// or one inside it, and bubbles to the set (`RevealedPanel`). The strip's size, which
-// follows the window, is measured as it is delivered, before the resized strip paints
-// (`ResizedStrip`):
+// Leaf's travel opened a panel to reach a fragment, a comment anchor or a search match
+// inside it (`RevealedPanel`). The strip's size, which follows the window, is measured
+// as it is delivered, before the resized strip paints (`ResizedStrip`):
 //
 // - The tablist says which way its names run, the way the theme lays them
 //   (`--lf-tabstrip-flow`): down a column for a side list or root page of parts (both

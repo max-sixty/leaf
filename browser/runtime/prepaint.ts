@@ -480,13 +480,13 @@
       const wasMember = each.hasAttribute("data-lf-view");
       const isMember = members.has(each);
       if (wasMember !== isMember) each.toggleAttribute("data-lf-view", isMember);
-      if (!isMember) {
-        if (wasMember && each.getAttribute("hidden") === "until-found")
-          each.removeAttribute("hidden");
-      } else if (each === member || each === leaving) {
-        if (each.hasAttribute("hidden")) each.removeAttribute("hidden");
-      } else if (each.getAttribute("hidden") !== "until-found")
-        each.setAttribute("hidden", "until-found");
+      if (!wasMember && !isMember) continue;
+      // A member not shown is plain `hidden`, which draws nothing it holds; Leaf's own
+      // travel opens it (dom/widget-elements.js, `reveal`).
+      const hidden = isMember && each !== member && each !== leaving ? "" : null;
+      if (each.getAttribute("hidden") === hidden) continue;
+      if (hidden === null) each.removeAttribute("hidden");
+      else each.setAttribute("hidden", hidden);
     }
   };
   window.lfViews = {
@@ -509,34 +509,6 @@
         );
     },
   };
-  let shown = false;
-  window.addEventListener(
-    "pageshow",
-    () => {
-      shown = true;
-    },
-    { once: true },
-  );
-  document.addEventListener(
-    "beforematch",
-    (event) => {
-      const member = event.target;
-      if (
-        member instanceof HTMLElement &&
-        member.parentElement &&
-        member.hasAttribute("data-lf-view")
-      )
-        if (reloaded && !shown && inputs.count === 0) {
-          // Native reload fragment reveal must not override the saved view. Restore
-          // after the browser removes hidden, before the next paint.
-          requestAnimationFrame(initialViews);
-        } else
-          // The runtime's own reveal once it has loaded, which reads where the user
-          // was before the member they leave is hidden (records/views.js).
-          (window.lfViews.reveal ?? window.lfViews.keep)(member.parentElement, member);
-    },
-    true,
-  );
   const initialViews = () => {
     if (!root.hasAttribute("data-lf-interactive")) return;
     for (const holder of document.querySelectorAll("[data-lf-views]")) {

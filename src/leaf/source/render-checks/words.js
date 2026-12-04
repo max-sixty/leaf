@@ -51,8 +51,8 @@ import { drawnPage, openRoots } from "./open-roots.js";
 // that has to be remembered when the next float is written.
 //
 // checkVisibility knows nothing of content-visibility either, which is what a collapse
-// wears: an inactive tab's panel and a settled group's cards are hidden="until-found"
-// so that find-in-page still reaches inside, and the text in one reports the boxes it
+// wears: a settled group's cards are hidden="until-found" so that find-in-page still
+// reaches inside, and the text in one reports the boxes it
 // last laid out in — every sibling's at the same place. So a page with a collapsed
 // group on it could fail some runs and pass the rest, which is the worst way for a gate
 // to be wrong: the page that goes out is whichever one the coin is kind to. A collapse

@@ -38,11 +38,6 @@ lf-trace {
 .lf-trace-body {
   min-inline-size: 0;
 }
-lf-trace[hidden="until-found"] {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 .lf-trace-stage {
   min-inline-size: 0;
 }

@@ -37,11 +37,11 @@ export const contentsRects = (node      ) =>
 // words included. An element without area can still draw what it holds, as a wrapper
 // that displays as its contents does, or a box of no height round floats. It draws none
 // of it where it displays nothing, and leaves undrawn what a closed disclosure or
-// `content-visibility` skips (`leavesUndrawn`), such as a shut tab's panel holds.
+// `content-visibility` skips (`leavesUndrawn`), such as a `hidden="until-found"` fold holds.
 //
 // So a walk from an element the page draws reads no box in skipped content. Asked for
-// one there, the browser lays the skipped content out to answer: beside a tab list
-// holding fifty shut panels, that took a third of a second a press. A walk that starts
+// one there, the browser lays the skipped content out to answer: beside fifty panels
+// skipped that way, that took a third of a second a press. A walk that starts
 // inside skipped content does read it, as a mark that must stand once the content is
 // drawn needs to. `leave` names a child the walk passes over with all it holds.
 export function eachShownPart(
@@ -97,7 +97,7 @@ export const draws = (element         ) =>
 export function elementBox(el         ) {
   const r = el.getBoundingClientRect();
   // A zero-sized box still belongs to its element. Only a boxless wrapper takes
-  // its bounds from contents, which a hidden-until-found panel deliberately skips.
+  // its bounds from contents, which skipped content, as a fold's, has none of.
   if (r.width || r.height || skipped(el) || getComputedStyle(el).display !== "contents")
     return r;
   return contentsBox(el);
@@ -127,10 +127,10 @@ export function elementBox(el         ) {
 // cannot return through what triggered it: after the unobserve there is no second
 // delivery to the element that was just written.
 //
-// Skipped content, a shut tab's panel or a closed disclosure, has no box either, though
-// asking for its rect would lay it out and answer with one (`skipped`). A widget there
-// waits until the user opens the panel, whichever of its module and the panel's upgraded
-// first, and a chart's bundle waits with it.
+// What a shut tab's panel or a closed disclosure holds has no box either, though asking
+// for a rect in the disclosure would lay it out and answer with one (`skipped`). A widget
+// there waits until the user opens the panel, whichever of its module and the panel's
+// upgraded first, and a chart's bundle waits with it.
 //
 // Paper prints a shut panel open too, but a box laid out for a sheet is not the room
 // the user will see: the screen alone holds an undrawn widget at its stated height

@@ -1502,9 +1502,7 @@ def test_a_tab_strip_keeps_its_open_tab_in_its_one_row(browser, serve):
 
 def test_tab_reaches_the_open_panel_and_no_closed_one(browser, serve):
     """Tab from the open tab lands on its panel, whose prose holds nothing focusable,
-    and never on a closed panel. hidden="until-found" skips what a closed panel holds
-    but not the panel, so each one that kept its own stop put a zero-height stop in
-    the walk: a queue of thirteen items took thirteen invisible presses to leave."""
+    and never on a closed panel, so one more press leaves the queue."""
     views = "".join(
         f'<lf-tab id="item-{i}" label="Item {i}"><p>Item {i} is prose.</p></lf-tab>'
         for i in range(4)
@@ -2126,7 +2124,7 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     browser, serve
 ):
     """Live page search badges matching tabs (row strip) and parts (vertical down list)
-    via PageSearch, moves the active badge across hidden until-found panels as Tab steps,
+    via PageSearch, moves the active badge across hidden panels as Tab steps,
     keeps tab accessible names intact, and clears on Escape."""
     source = leaf_page(
         "Search tabs and parts",

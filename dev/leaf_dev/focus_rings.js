@@ -190,7 +190,8 @@
       !claimed.some((claim) => claim.el === focused)
     )
       claimed.push({ el: focused, cs: getComputedStyle(focused) });
-    // A skipped until-found panel retains stale boxes; only rendered carriers count. A
+    // A skipped `hidden="until-found"` fold retains stale boxes; only rendered carriers
+    // count. A
     // `display: contents` element has no box, so the platform calls it unrendered, but
     // its pseudo-element still renders, in its parent's box: a page of parts' holder
     // draws the open part's ring that way. Such a pseudo is shown where its parent is.

@@ -405,7 +405,6 @@ export async function runPageScripts() {
       if (drawn.isConnected) await runScript(drawn);
     }
   }
-
 }
 
 // Runs a copy of the inert script `drawn` in its place, as the browser would run it.

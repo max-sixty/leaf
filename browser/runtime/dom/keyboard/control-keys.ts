@@ -264,20 +264,19 @@ const painting = Atom.make((get) => {
       sameKeys(a.available, b.available, (reached) => reached.keys()),
   ),
 );
-// The subscription that asks for frames, and the repaint pass that last read the reading.
+// The subscription that asks for a frame as the reading moves between passes. A move in
+// a pass is the pass's to paint: nothing after its key-paint step moves what the reading
+// reads (application.js).
 let follow: Following | null = null;
-let readIn = 0;
 /** The reading the frame paints (`painting`), read again as the document now stands. A
  * subscription made here has just read it. */
 export function paintedReaching() {
   settleKeys();
   const held = follow;
   follow = following(held, painting, () => {
-    const pass = repaintPass();
-    if (!pass || readIn === pass) repaint();
+    if (!repaintPass()) repaint();
   });
   if (follow === held) documentRuntime.registry.refresh(painting);
-  readIn = repaintPass();
   return documentRuntime.registry.get(painting);
 }
 /** The keys that press `control` in `reaching`, each as its chip spells it. */

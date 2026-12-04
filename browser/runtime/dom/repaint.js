@@ -51,20 +51,18 @@ function requestFrame() {
   if (!painters.length || frame) return;
   frame = nextRender(() => {
     frame = 0;
-    pass = ++passes;
+    passing = true;
     try {
       for (const paint of painters) paint();
     } finally {
-      pass = 0;
+      passing = false;
     }
   });
 }
-// The pass running now, numbered, or 0 between passes, so a reading the painters of one
-// pass has yet to read asks for no frame of its own (keyboard/control-keys.js,
-// `paintedReaching`).
-let passes = 0;
-let pass = 0;
-export const repaintPass = () => pass;
+// Whether a pass runs now, so a move its painters will paint asks for no frame of its
+// own (keyboard/control-keys.js, `paintedReaching`).
+let passing = false;
+export const repaintPass = () => passing;
 
 export function repaint() {
   requestFrame();

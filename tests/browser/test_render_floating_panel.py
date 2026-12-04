@@ -2088,7 +2088,8 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.evaluate("() => { window.__stopGaps = true; }")
     gaps = page.evaluate("() => window.__gaps")
     print("GAPS", gaps)
-    assert not [g for g in gaps if not g["same"] or not g["vis"]], gaps
+    painted = any(g["now"] == "about the rooms" for g in gaps)
+    pytest.fail(f"PROBE painted_rooms={painted} gaps={gaps}")
     expect(rows).to_have_count(15)
     expect(view.locator("[aria-selected='true']")).to_have_count(0)
     # Escape from a focused match row closes Threads' search before closing Threads.

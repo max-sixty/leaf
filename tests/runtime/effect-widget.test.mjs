@@ -18,28 +18,29 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { batched } from "/runtime/base/batched.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
   HoldPresentation,
   MemberSets,
   Members,
-  Outlet,
   authored as authoredOutlet,
   authoredChildren,
+  authoredProps,
   declare,
   defineWidget,
+  outlet,
   widgetProps,
   RecordAction,
 } from "/runtime/effect-widget.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountTree, sourceChildren } from "/runtime/readings/authored-tree.js";
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { SourcePairs, patchTree, tree } from "/runtime/dom/dom-children.js";
 import { move } from "/runtime/dom/dom-move.js";
 import { authored } from "/runtime/readings/passages.js";
-import { under } from "/runtime/lib/shadow-tree.js";
 import { setMounted } from "/runtime/host/mounted.js";
 import {
   contributionEntries,
@@ -90,7 +91,7 @@ function widget(options) {
 }
 
 const shown = (/** @type {HTMLElement} */ el) =>
-  (el.shadowRoot ?? el).querySelector("output")?.textContent;
+  el.querySelector("output")?.textContent;
 
 test("an element no host answers draws as it connects, and a set draws by the time its pending task settles", async () => {
   const el = widget();
@@ -110,7 +111,7 @@ test("an element no host answers draws as it connects, and a set draws by the ti
 
 test("an element whose lf-connect a host cancels mounts at the end of the pass that sets its state, with every set of the pass", async () => {
   const el = /** @type {HTMLElement & {state: unknown, note: string}} */ (
-    widget({ shadow: true, properties: ["note"] })
+    widget({ properties: ["note"] })
   );
   const answer = (/** @type {Event} */ event) => event.preventDefault();
   document.addEventListener("lf-connect", answer);
@@ -122,13 +123,16 @@ test("an element whose lf-connect a host cancels mounts at the end of the pass t
   try {
     document.body.append(el);
     assert.equal(shown(el), undefined);
-    // The host's pass sets `state` first, then a recorded property.
-    el.state = { decide: { value: "ship" } };
-    el.note = "recorded";
+    // The host's pass sets `state` first, then a recorded property, in one publication
+    // (base/batched.js).
+    batched(() => {
+      el.state = { decide: { value: "ship" } };
+      el.note = "recorded";
+    });
     assert.equal(pending.length, 1);
     await pending[0];
     assert.equal(shown(el), "ship");
-    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "recorded");
+    assert.equal(el.querySelector(".note")?.textContent, "recorded");
   } finally {
     document.removeEventListener("lf-connect", answer);
     el.remove();
@@ -423,17 +427,17 @@ test("a member set as the draw of the held ones is said lands after every held o
   el.at = 2;
   /** @type {PromiseLike<unknown>[]} */
   const pending = [];
-  // The listener also hears the pending task its own set dispatches, so it sets the
-  // member only the first time. `{ once: true }` wouldn't stop that under happy-dom,
-  // which removes a `once` listener only after the listener returns.
+  // The listener also hears the seat's later pending tasks, so it sets the member only
+  // the first time.
   el.addEventListener("pending-task", (event) => {
     pending.push(/** @type {any} */ (event).complete);
     if (pending.length === 1) el.at = 3;
   });
   document.body.append(el);
   try {
-    assert.equal(pending.length, 2);
-    await pending[1];
+    // The set joins the draw that delivers the held ones, which says it once.
+    assert.equal(pending.length, 1);
+    await pending[0];
     assert.equal(el.at, 3);
     assert.equal(shown(el), "3");
   } finally {
@@ -830,30 +834,26 @@ const Broken = Html.component({
   },
 });
 
-for (const shadow of [false, true])
-  test(`a ${shadow ? "shadow" : "light"} widget whose root fails keeps its authored children in view`, async () => {
-    const tag = `lf-effect-${++tags}`;
-    defineWidget(tag, Broken, { shadow });
-    const el = document.createElement(tag);
-    el.innerHTML = "<p>authored</p>";
-    /** @type {unknown[]} */
-    const errors = [];
-    el.addEventListener("error", (event) =>
-      errors.push(/** @type {ErrorEvent} */ (event).error),
-    );
-    document.body.append(el);
-    try {
-      await Promise.resolve();
-      assert.match(String(errors[0]), /cannot draw/);
-      assert.equal(el.querySelector("p")?.textContent, "authored");
-      assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw/);
-      // A shadow root shows the authored children, and the box among them, through a
-      // bare slot.
-      if (shadow) assert.ok(el.shadowRoot?.querySelector("slot:not([name])"));
-    } finally {
-      el.remove();
-    }
-  });
+test("a widget whose component fails keeps its authored children in view", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Broken);
+  const el = document.createElement(tag);
+  el.innerHTML = "<p>authored</p>";
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {ErrorEvent} */ (event).error),
+  );
+  document.body.append(el);
+  try {
+    await Promise.resolve();
+    assert.match(String(errors[0]), /cannot draw/);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw/);
+  } finally {
+    el.remove();
+  }
+});
 
 for (const failedFirst of [false, true])
   test(`what a Mount moves as the first draw commits reaches the view, and the messages held for it${failedFirst ? " after inputs recover" : ""}`, async () => {
@@ -917,8 +917,8 @@ for (const failedFirst of [false, true])
     }
   });
 
-test("a shadow widget shows its authored children until its root draws, on each connection", async () => {
-  const el = widget({ shadow: true });
+test("a hosted widget shows its authored children until it draws, on each connection", async () => {
+  const el = widget();
   el.innerHTML = "<p>authored</p>";
   const answer = (/** @type {Event} */ event) => event.preventDefault();
   document.addEventListener("lf-connect", answer);
@@ -927,37 +927,25 @@ test("a shadow widget shows its authored children until its root draws, on each 
   el.addEventListener("pending-task", (event) =>
     pending.push(/** @type {any} */ (event).complete),
   );
-  const waiting = () => el.shadowRoot?.querySelectorAll("slot:not([name])").length;
+  const authoredShown = () => el.querySelector("p")?.textContent;
   try {
-    // The host answered and has not set `state`, so the root waits for it.
+    // The host answered and has not set `state`, so the widget waits for it.
     document.body.append(el);
-    // A theme style inserted beside the widget's box survives waiting, mounting,
-    // teardown and reconnection without being cleared by Effect UI.
-    const style = document.createElement("style");
-    style.setAttribute("data-lf-gen", "1");
-    el.shadowRoot?.prepend(style);
     assert.equal(shown(el), undefined);
-    assert.equal(waiting(), 1);
-    assert.equal(style.parentNode, el.shadowRoot);
+    assert.equal(authoredShown(), "authored");
     el.state = { decide: { value: "ship" } };
     await Promise.all(pending.splice(0));
     assert.equal(shown(el), "ship");
-    // The root's drawing takes the waiting slot's place and leaves the theme sibling.
-    assert.equal(waiting(), 0);
-    assert.equal(style.parentNode, el.shadowRoot);
-    // Away long enough for its root to close, it waits again as it returns.
+    assert.equal(authoredShown(), "authored");
+    // Away long enough for its tree to close, it waits again as it returns.
     el.remove();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    assert.equal(style.parentNode, el.shadowRoot);
     document.body.append(el);
     assert.equal(shown(el), undefined);
-    assert.equal(waiting(), 1);
-    assert.equal(style.parentNode, el.shadowRoot);
+    assert.equal(authoredShown(), "authored");
     el.state = { decide: { value: "hold" } };
     await Promise.all(pending.splice(0));
     assert.equal(shown(el), "hold");
-    assert.equal(waiting(), 0);
-    assert.equal(style.parentNode, el.shadowRoot);
   } finally {
     document.removeEventListener("lf-connect", answer);
     el.remove();
@@ -1086,158 +1074,81 @@ test("a node the view drew that inputs returns stays generated", () => {
   }
 });
 
-/** The places of the author's elements among their children.
- * @param {HTMLElement} element */
-const elementPlaces = (element) =>
-  authoredChildren(element).flatMap((node, place) =>
-    node instanceof Element ? [place] : [],
-  );
+/** @param {Iterable<Node>} nodes */
+const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
 
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
 // A view that draws words beside its outlets, which a message takes away, and places
 // the author's later elements in an outlet it draws before the one for the first.
 const Placed = Html.component({
   name: "Placed",
-  props: Schema.Struct({
-    ...widgetProps,
-    first: Schema.Array(Schema.Number),
-    rest: Schema.Array(Schema.Number),
-  }),
+  props: Schema.Struct({ ...widgetProps, ...authoredProps }),
   model: Schema.Struct({ shown: Schema.Boolean }),
   message: PlacedMessage,
 }).make({
   init: () => ({ shown: true }),
   update: { Hid: ($) => $.evolve({ shown: false }) },
-  view: (h, { shown }) =>
-    h.div.children(
+  view: (h, { shown }) => {
+    const [first, ...rest] = h.props.authored.flatMap((node, place) =>
+      typeof node === "string" ? [] : [place],
+    );
+    return h.div.children(
       shown ? h.p.children("drawn") : null,
-      h.div.class("rest").onMount(Outlet({ children: h.props.rest })),
-      h.div.class("first").onMount(Outlet({ children: h.props.first })),
+      outlet(h, h.div.class("rest"), rest),
+      outlet(h, h.div.class("first"), first === undefined ? [] : [first]),
       h.button.on("click", PlacedMessage.Hid()).children("hide"),
-    ),
+    );
+  },
 });
 
 test("an outlet keeps the author's nodes and their words as the view's own drawing changes", async () => {
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Placed, {
-    inputs: (element) => {
-      const [first, ...rest] = elementPlaces(element);
-      return { first: first === undefined ? [] : [first], rest };
-    },
-  });
+  defineWidget(tag, Placed);
   const el = document.createElement(tag);
   el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
   document.body.append(el);
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
   try {
     await settled();
-    const outlet = el.querySelector(".first");
+    const first = el.querySelector(".first");
     assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
     const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
-    assert.equal(typed.parentElement?.parentElement, outlet);
+    assert.equal(typed.parentElement?.parentElement, first);
     typed.value = "kept words";
     el.querySelector("button")?.click();
     await settled();
     assert.equal(el.querySelector("p:not([id])"), null);
     assert.equal(typed.isConnected, true);
     assert.equal(typed.value, "kept words");
-    assert.equal(el.querySelector("#a")?.parentElement, outlet);
-    assert.deepEqual(
-      authoredChildren(el).map((node) => /** @type {Element} */ (node).id),
-      ["a", "b"],
-    );
+    assert.equal(el.querySelector("#a")?.parentElement, first);
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
   } finally {
     el.remove();
   }
-  await settled();
-  assert.deepEqual(
-    [...el.children].map((child) => child.id),
-    ["a", "b"],
-  );
 });
 
-test("a child a script adds after the outlets took the author's comes after them, read and given back, marked or not", async () => {
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Placed, {
-    inputs: (element) => {
-      const [first, ...rest] = elementPlaces(element);
-      return { first: first === undefined ? [] : [first], rest };
-    },
-  });
-  const el = document.createElement(tag);
+// Leaf's boxes are told by identity, since an author's node may be marked generated
+// too, as a playground's output is once a script writes its words.
+test("a widget's own children read as the author's past the boxes Leaf puts among them, one marked generated included", () => {
+  const el = widget();
   el.innerHTML = '<aside id="a"></aside><p id="b">B</p>';
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
-  /** @param {Iterable<Node>} nodes */
-  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
-  document.body.append(el);
-  await settled();
-  // An author's node marked generated stays the author's, as a playground's output
-  // does once a script writes its words.
-  el.querySelector("#b")?.setAttribute("data-lf-gen", "1");
-  const script = document.createElement("p");
-  script.id = "script";
-  el.append(script);
-  assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
-  el.remove();
-  await settled();
-  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
-  // Connected again, the next root reads the order the release left and takes the
-  // script's child with the rest.
+  el.addEventListener("error", () => {});
   document.body.append(el);
   try {
-    await settled();
-    assert.deepEqual(ids(el.querySelector(".rest")?.children ?? []), ["b", "script"]);
-    assert.deepEqual(ids(authoredChildren(el)), ["a", "b", "script"]);
-  } finally {
-    el.remove();
-  }
-  await settled();
-  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
-});
-
-// A view that draws a child inside its outlet, which the outlet refuses.
-const Crowded = Html.component({
-  name: "Crowded",
-  props: Schema.Struct({ ...widgetProps, children: Schema.Array(Schema.Number) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    h.div
-      .onMount(Outlet({ children: h.props.children }))
-      .children(h.p.children("drawn")),
-});
-
-test("an outlet the view drew inside fails the widget and leaves the author's nodes where they were written", async () => {
-  const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Crowded, {
-    inputs: (element) => ({ children: elementPlaces(element) }),
-  });
-  const el = document.createElement(tag);
-  el.innerHTML = '<aside id="a"><input id="typed"></aside>';
-  /** @type {unknown[]} */
-  const errors = [];
-  el.addEventListener("error", (event) =>
-    errors.push(/** @type {ErrorEvent} */ (event).error),
-  );
-  document.body.append(el);
-  try {
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.match(String(errors[0]), /drew inside an outlet/);
-    assert.equal(el.querySelector("#a")?.parentElement, el);
-    assert.ok(el.querySelector("#typed"));
+    el.querySelector("#b")?.setAttribute("data-lf-gen", "1");
+    failSoft(el, new Error("beside the author's"));
+    assert.ok(el.querySelector("[data-lf-seat]"));
+    assert.ok(el.querySelector(".lf-error"));
+    assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
   } finally {
     el.remove();
   }
 });
 
 // A view that shows all the author's children between two lines of its own, as a slot
-// would, and marks the child named `a`, and one a script names `script`.
+// would, and marks the child named `a`.
 const Holding = Html.component({
   name: "Holding",
-  props: Schema.Struct({ ...widgetProps }),
+  props: Schema.Struct({ ...widgetProps, ...authoredProps }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -1246,117 +1157,72 @@ const Holding = Html.component({
   view: (h) =>
     h.div.children(
       h.p.class("before").children("before"),
-      authoredOutlet(h, {
-        attrs: { a: { "data-marked": "" }, script: { "data-marked": "" } },
-      }),
+      authoredOutlet(h, { attrs: { a: { "data-marked": "" } } }),
       h.p.class("after").children("after"),
     ),
 });
 
-test("authored shows the author's children in order between what the view draws, marks those it names, and gives them back in order", async () => {
+test("authored shows the author's children in order between what the view draws, marks those it names, and reads them in order", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Holding);
   const el = document.createElement(tag);
   el.innerHTML = '<aside id="a"><input id="typed"></aside><p id="b">B</p>';
-  const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
-  typed.value = "kept words";
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
-  /** @param {Iterable<Node>} nodes */
-  const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
   document.body.append(el);
   try {
     await settled();
-    const outlet = el.querySelector("[data-lf-authored]");
+    const holder = el.querySelector("[data-lf-authored]");
     assert.deepEqual(
-      [...(outlet?.parentElement?.children ?? [])].map((child) => child.className),
+      [...(holder?.parentElement?.children ?? [])].map((child) => child.className),
       ["before", "", "after"],
     );
-    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b"]);
+    assert.deepEqual(ids(holder?.children ?? []), ["a", "b"]);
     assert.deepEqual(ids(authoredChildren(el)), ["a", "b"]);
     assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
     assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
-    assert.equal(el.querySelector("#typed"), typed);
-    assert.equal(typed.value, "kept words");
-    // A child a script appends to the element joins the rest, and takes what the view
-    // states on it.
-    const script = document.createElement("p");
-    script.id = "script";
-    el.append(script);
-    await settled();
-    assert.deepEqual(ids(outlet?.children ?? []), ["a", "b", "script"]);
-    assert.equal(script.hasAttribute("data-marked"), true);
-  } finally {
-    el.remove();
-  }
-  await settled();
-  assert.deepEqual(ids(el.children), ["a", "b", "script"]);
-  assert.equal(el.querySelector("#typed"), typed);
-  // Connected again, a fresh root holds them again.
-  document.body.append(el);
-  try {
-    await settled();
-    assert.deepEqual(ids(el.querySelector("[data-lf-authored]")?.children ?? []), [
-      "a",
-      "b",
-      "script",
-    ]);
+    assert.ok(el.querySelector("#a #typed"));
   } finally {
     el.remove();
   }
 });
 
-test("a revision that adds or reorders the authored members leaves the drawing before them", () => {
+// The source of `html`, each element keyed by its id, as a revision keys the elements
+// it rewrote (records/leaf-root.js).
+const sourceOf = (/** @type {string} */ html) => {
+  const doc = document.implementation.createHTMLDocument("");
+  doc.body.innerHTML = html;
+  return sourceChildren(doc.body.childNodes, (el) => el.id);
+};
+
+test("a revision that adds or reorders the author's children leaves the seat before them", async () => {
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Verdict);
+  const page = (/** @type {string} */ inner) => sourceOf(`<${tag} id="w">${inner}</${tag}>`);
   const two = '<p id="a">A</p><p id="b">B</p>';
   for (const [members, order] of [
     [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
     [`<p id="z">Z</p>${two}`, ["z", "a", "b"]],
     ['<p id="b">B</p><p id="a">A</p>', ["b", "a"]],
   ]) {
-    const page = (/** @type {string} */ inner) => {
-      const main = document.createElement("main");
-      main.innerHTML = `<${tag} id="w">${inner}</${tag}>`;
-      return main;
-    };
-    const before = page(two);
-    const after = page(members);
-    const live = /** @type {HTMLElement} */ (before.cloneNode(true));
-    const pairs = new SourcePairs();
-    /** @param {Node} source @param {Node} node */
-    const pair = (source, node) => {
-      pairs.pair(source, node);
-      [...source.childNodes].forEach((child, i) => pair(child, node.childNodes[i]));
-    };
-    pair(before, live);
-    document.body.replaceChildren(live);
-    const el = /** @type {HTMLElement} */ (live.querySelector(tag));
-    const isAuthored = authored(live);
-    // A revision keeps the widget and patches its children in place where its class
-    // declares `lfPatch: "members"` and its content is the author's markup with no
-    // `views` (features/version.js, `reachesMembers`); it walks past what the runtime
-    // drew there.
-    patchTree(before, after, {
-      pairs,
-      contains: under,
-      declared: (node) => node.localName === tag,
-      reaches: () => true,
-      traversed: () => false,
-      same: (held, wanted) => held.isEqualNode(wanted),
-      sameValue: (held, wanted) => held === wanted,
-      diffWork: Infinity,
-      touched: () => {},
-      generated: (node) => !isAuthored(node),
-      arrive: (node) => document.importNode(node, true),
-      holder: tree,
-    });
-    const [drawing, ...rest] = el.children;
-    assert.ok(drawing.querySelector("output"), "the drawing stands first");
-    assert.deepEqual(
-      rest.map((child) => child.id),
-      order,
-    );
-    live.remove();
+    const body = document.createElement("div");
+    document.body.append(body);
+    const tree = mountTree(body, page(two));
+    try {
+      await settled();
+      const el = /** @type {HTMLElement} */ (body.querySelector(tag));
+      const seat = el.firstElementChild;
+      tree.revise(page(/** @type {string} */ (members)));
+      await settled();
+      const [drawing, ...rest] = el.children;
+      assert.equal(drawing, seat, "the seat stands first");
+      assert.ok(drawing.querySelector("output"));
+      assert.deepEqual(
+        rest.map((child) => child.id),
+        order,
+      );
+    } finally {
+      tree.close();
+      body.remove();
+    }
   }
 });
 
@@ -1795,7 +1661,7 @@ const Stepping = Html.component({
 test("a view's keys stand on its element, stated again when a draw changes them, until its root closes", async () => {
   const { scopesAt } = await import("/runtime/dom/keyboard/scopes.js");
   const tag = `lf-effect-${++tags}`;
-  defineWidget(tag, Stepping, { shadow: true });
+  defineWidget(tag, Stepping);
   const el = document.createElement(tag);
   const standing = () => scopesAt(el).some((scope) => scope.title === "Here");
   document.body.append(el);
@@ -1806,13 +1672,13 @@ test("a view's keys stand on its element, stated again when a draw changes them,
   assert.equal(first?.title, "Here");
   assert.equal(first?.rows[0].when?.(), false);
   assert.equal(standing(), true);
-  el.shadowRoot?.querySelector("button")?.click();
+  el.querySelector("button")?.click();
   await drawn();
   const second = el.lfCommands;
   assert.notEqual(second, first);
   assert.equal(second?.rows[0].when?.(), true);
   // A draw that writes the same rows states nothing.
-  el.shadowRoot?.querySelector("button")?.click();
+  el.querySelector("button")?.click();
   await drawn();
   assert.equal(el.lfCommands, second);
   el.remove();
@@ -2179,7 +2045,6 @@ test("a Mount that moves an atom the inputs read during first draw updates the o
   });
   const tag = `lf-effect-${++tags}`;
   defineWidget(tag, Reentrant, {
-    shadow: true,
     inputs: (_element, { get }) => ({ note: get(note.atom) }),
   });
   const el = document.createElement(tag);
@@ -2193,18 +2058,18 @@ test("a Mount that moves an atom the inputs read during first draw updates the o
     assert.equal(pending.length, 1);
     await Promise.all(pending.splice(0));
     assert.equal(mountedCount, 1);
-    assert.equal(el.shadowRoot?.querySelectorAll(".note").length, 1);
-    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "from-mount");
+    assert.equal(el.querySelectorAll(".note").length, 1);
+    assert.equal(el.querySelector(".note")?.textContent, "from-mount");
     note.set("after");
     await Promise.all(pending.splice(0));
-    assert.equal(el.shadowRoot?.querySelector(".note")?.textContent, "after");
+    assert.equal(el.querySelector(".note")?.textContent, "after");
   } finally {
     el.remove();
   }
 });
 
 test("disconnecting, reconnecting, and setting state before a scheduled mount schedules the new connection's own mount", async () => {
-  const el = widget({ shadow: true });
+  const el = widget();
   const answer = (/** @type {Event} */ event) => event.preventDefault();
   document.addEventListener("lf-connect", answer);
   /** @type {PromiseLike<unknown>[]} */
@@ -2231,7 +2096,7 @@ test("disconnecting, reconnecting, and setting state before a scheduled mount sc
   }
 });
 
-test("moving a widget whose inputs failed on connect reads inputs again in the new parent", () => {
+test("moving a widget whose inputs failed on connect reads inputs again in the new parent", async () => {
   const el = widget({
     inputs: (host) => {
       if (!host.closest(".ready")) throw new Error("missing host context");
@@ -2247,6 +2112,8 @@ test("moving a widget whose inputs failed on connect reads inputs again in the n
     assert.ok(el.querySelector(".lf-error"));
     move(ready, el, null);
     assert.equal(el.querySelector(".lf-error"), null);
+    // Effect UI draws the new props in its flush.
+    await settled();
     assert.equal(shown(el), "none");
     assert.equal(el.querySelector(".note")?.textContent, "ok");
   } finally {
@@ -2264,11 +2131,6 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
     },
   });
   parent.addEventListener("error", () => {});
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  parent.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
   document.body.append(parent);
   try {
     assert.equal(shown(parent), undefined);
@@ -2277,7 +2139,9 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
     child.textContent = "arrived";
     parent.append(child);
     child.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
-    await Promise.all(pending);
+    // The parent reads its inputs again once the draw that connected the child has
+    // committed, and draws them in Effect UI's flush.
+    await settled();
     assert.equal(parent.querySelector(".lf-error"), null);
     assert.equal(parent.querySelector(".note")?.textContent, "arrived");
   } finally {
@@ -2310,14 +2174,9 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
     inputs: (host) => ({ count: host.querySelectorAll(`:scope > ${childTag}`).length }),
   });
   const firstDrawParent = document.createElement(parentTag);
-  /** @type {PromiseLike<unknown>[]} */
-  const parentPending = [];
-  firstDrawParent.addEventListener("pending-task", (event) =>
-    parentPending.push(/** @type {any} */ (event).complete),
-  );
   document.body.append(firstDrawParent);
   try {
-    await Promise.all(parentPending);
+    await settled();
     assert.equal(shown(firstDrawParent), "1");
   } finally {
     firstDrawParent.remove();
@@ -2337,6 +2196,7 @@ test("an arriving child wakes a parent waiting for inputs, and an error listener
   moved.addEventListener("error", () => ready.append(moved), { once: true });
   document.body.append(moved);
   try {
+    await settled();
     assert.equal(moved.querySelector(".lf-error"), null);
     assert.equal(moved.querySelector(".note")?.textContent, "good");
   } finally {
@@ -2447,8 +2307,8 @@ test("reattaching a widget from its inputs abort listener mounts cleanly from wa
   }
 });
 
-for (const shadow of [false, true])
-  test(`a ${shadow ? "hosted shadow" : "light"} widget moved during its own first draw keeps one root and draws cleanly`, async () => {
+for (const hosted of [false, true])
+  test(`a ${hosted ? "hosted" : "light"} widget moved during its own first draw keeps one root and draws cleanly`, async () => {
     let runs = 0;
     let closed = 0;
     let connects = 0;
@@ -2458,9 +2318,7 @@ for (const shadow of [false, true])
         Effect.sync(() => {
           runs += 1;
           if (runs === 1) {
-            const host = shadow
-              ? /** @type {ShadowRoot} */ (node.getRootNode()).host
-              : node.closest(tag);
+            const host = node.closest(tag);
             host?.remove();
             if (host) document.body.append(host);
           }
@@ -2487,30 +2345,29 @@ for (const shadow of [false, true])
             String(/** @type {any} */ (h.props.state)?.decide?.value ?? "live"),
           ),
     });
-    defineWidget(tag, Moving, { shadow });
+    defineWidget(tag, Moving);
     const el = /** @type {HTMLElement & {state: unknown}} */ (
       document.createElement(tag)
     );
     const answer = (/** @type {Event} */ event) => {
       if (event.composedPath()[0] !== el) return;
       connects += 1;
-      if (shadow) event.preventDefault();
+      if (hosted) event.preventDefault();
     };
     document.addEventListener("lf-connect", answer);
     try {
       document.body.append(el);
-      if (shadow) el.state = { decide: { value: "first" } };
+      if (hosted) el.state = { decide: { value: "first" } };
       await settled();
-      const root = el.shadowRoot ?? el;
       assert.equal(connects, 1);
       assert.equal(runs, 1);
       assert.equal(closed, 0);
-      assert.equal(root.querySelectorAll("output").length, 1);
-      assert.equal(shown(el), shadow ? "first" : "live");
+      assert.equal(el.querySelectorAll("output").length, 1);
+      assert.equal(shown(el), hosted ? "first" : "live");
       el.remove();
       await settled();
       assert.equal(closed, 1);
-      assert.equal(root.querySelectorAll("output").length, 0);
+      assert.equal(el.querySelectorAll("output").length, 0);
     } finally {
       document.removeEventListener("lf-connect", answer);
       el.remove();
@@ -2681,11 +2538,12 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
   });
   document.body.append(el);
   try {
-    // Both keyed holds dispatch synchronously on connect and stay pending while active.
+    // Both keyed holds dispatch synchronously on connect and stay pending while active,
+    // ahead of the seat's announcement of its first draw.
     assert.equal(holds.length, 2);
     await settled();
     assert.deepEqual(
-      holds.map((h) => h.settled),
+      holds.slice(0, 2).map((h) => h.settled),
       [false, false],
     );
     // Dropping key "a" resolves only "a"'s hold; "b" stays pending.
@@ -2700,38 +2558,6 @@ test("HoldPresentation dispatches pending-task when active and resolves when its
   } finally {
     el.remove();
   }
-});
-
-test("defineWidget styles adopts one shared CSSStyleSheet on shadow roots and rejects non-shadow widgets", () => {
-  const Plain = Html.component({
-    name: "StyledPlain",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({}),
-  }).make({
-    init: () => ({}),
-    view: (h) => h.span.children("ok"),
-  });
-
-  assert.throws(
-    () =>
-      defineWidget(`lf-effect-${++tags}`, Plain, {
-        styles: ":host { display: block; }",
-      }),
-    /styles requires shadow: true/,
-  );
-
-  const stringTag = `lf-effect-${++tags}`;
-  defineWidget(stringTag, Plain, {
-    shadow: true,
-    styles: "@layer lf-base { :host { display: block; } }",
-  });
-  const first = document.createElement(stringTag);
-  const second = document.createElement(stringTag);
-  assert.equal(first.shadowRoot?.adoptedStyleSheets.length, 1);
-  assert.equal(
-    first.shadowRoot?.adoptedStyleSheets[0],
-    second.shadowRoot?.adoptedStyleSheets[0],
-  );
 });
 
 test("widgetProps.state schema accepts WidgetState objects and undefined, and rejects non-objects", () => {

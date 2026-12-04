@@ -943,7 +943,13 @@ export function followEnd(
     stood = { top, extent, limit, end: limit - goal <= SCROLL_SLACK };
   };
   const extentNow = () => ({ extent: box.scrollHeight, limit: scrollLimit(box) });
-  const drawn = () => box.checkVisibility({ contentVisibilityAuto: true });
+  // A box drawn as a frame round content it skips, as a closed tab's
+  // `hidden="until-found"` panel is (`content-visibility: hidden`), reads as empty, so a
+  // reading there would stand its reader at an end of zero and send them to the end
+  // when the panel shows again.
+  const drawn = () =>
+    box.checkVisibility({ contentVisibilityAuto: true }) &&
+    getComputedStyle(box).contentVisibility !== "hidden";
   // Whether the reader stands at the end where the last reading found them, neither
   // moved back since, before that scroll's event, nor headed back by a glide.
   const atStoodEnd = () => {

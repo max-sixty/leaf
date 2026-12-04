@@ -3419,20 +3419,9 @@ def compositor_trace(page, categories=()):
 
 
 def restyle_counts(page, act) -> list[int]:
-    """The elements each style recalc restyled while `act` ran, as Chromium's trace
-    counts them (`UpdateLayoutTree`), so a test bounds a change's restyle by its reach
-    rather than its time."""
-    browser = page.context.browser
-    browser.start_tracing(page=page, categories=["devtools.timeline"])
-    try:
-        act()
-    finally:
-        trace = json.loads(browser.stop_tracing())
-    return [
-        event["args"].get("elementCount", 0)
-        for event in trace["traceEvents"]
-        if event["name"] == "UpdateLayoutTree"
-    ]
+    """The elements each style pass restyled while `act` ran (`render_passes`), so a
+    test bounds a change's restyle by its reach rather than its time."""
+    return [n for kind, n in dev_browser.render_passes(page, act) if kind == "style"]
 
 
 def rgb_pixel(image: Image.Image, point) -> tuple[int, int, int]:

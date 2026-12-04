@@ -156,23 +156,16 @@ export function commandBindingsNow(id: string) {
   settleKeys();
   return bindingsNow(readAtom, id);
 }
-/** Those bindings, each spelled as a key chip spells it. */
-export const commandKeysNow = (id: string) => commandBindingsNow(id).map(spell);
-/** Those keys as a view reads them through `get`: one reading for each command, which
- * follows each atom it reads and the painted reading (`painting`), and moves only as
- * the keys do, so a frame that finds the keys it found wakes no view. */
-export const commandKeysNowWith = (get: AtomRead, id: string) => get(commandKeysOf(id));
-const commandKeysOf = Atom.family((id: string) =>
-  Atom.make((get) => {
-    get(painting);
-    return bindingsNow(get, id).map(spell);
-  }).pipe(
-    Atom.withEquality(
-      (a: string[], b: string[]) =>
-        a.length === b.length && a.every((key, at) => key === b[at]),
-    ),
-  ),
-);
+/** Those bindings, each spelled as a key chip spells it, read through `get`: as they
+ * stand for a press, a preview or a box's paint, which reads with `readAtom`, and
+ * followed by a view, through each atom they read and the painted reading (`painting`),
+ * which moves for what no atom holds as the frame reads it again, and only as some key
+ * does, so a frame that finds the keys it found wakes no view. The view's own reading
+ * keeps it still where these keys stay the same. */
+export const commandKeysNow = (get: AtomRead, id: string) => {
+  get(painting);
+  return bindingsNow(get, id).map(spell);
+};
 
 /** The dispatcher's reachable bindings from where the user is now, each control they
  * press and the bindings that run each command, by its id. A surface about to take the

@@ -36,13 +36,22 @@
    evicts a replaced widget before its replacement connects, and a registration only
    one element may hold passes from one to the other. A connection also ends the
    batch, so an element removed before it and put back after it leaves and returns.
-   The runtime's own subscriptions (data, projections, widget controllers) and the
-   host of declared elements (host/element-integration.js) hold it directly.
+   It is the runtime's one watch of an element leaving the page: its own subscriptions
+   (data, projections, widget controllers, the layer stack's layers, a sample's frame)
+   and the host of declared elements (host/element-integration.js) hold it directly.
    Widgets hold it through `whileConnected`, for resources, and `frameFor`, for
-   scheduled paints, which `widget-api.js` exports in its place.
+   scheduled paints, which `widget-api.js` exports in its place. The platform has no
+   event for an element leaving a tree, and a MutationObserver hears only the tree it
+   observes, so an owner stands wherever it is connected, in any shadow tree: as it
+   arrives, the watch enrolls each tree between it and the document that no stage
+   already is (`hearAround`), as a web component's own root, so a change there, or to a
+   host between, is heard, and the walk down from a record enters a closed one as it
+   enters a stage. A tree an owner left stays enrolled, which costs only the records
+   made in it.
 
-   Present means in the document, the page's body and the chrome after it alike, or in
-   a declared shadow stage whose host is connected. No observer crosses a shadow boundary on its own, so shadow-stage.js, the
+   For the other watches, present means in the document, the page's body and the chrome
+   after it alike, or in a declared shadow stage whose host is connected. No observer
+   crosses a shadow boundary on its own, so shadow-stage.js, the
    one door a stage is built through, hands each one it fills to `watchArrivalsIn`. A
    record names the node it moved, and what that node holds is found by walking down
    from it, through open roots and stages; a closed root is entered only once it is a
@@ -83,6 +92,7 @@
    host. */
 import {
   isElement,
+  isShadowRoot,
   openRoot,
   renderedParent,
   shadowHost,
@@ -100,16 +110,22 @@ import {
 } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
-/** The elements a watch holds: whether `is` one, and every one `within` a tree. */
+/** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
+ * `stands` in the page, and whether a shadow tree the walk down from a record reaches
+ * `holds` any. */
 type Kind = {
   is: (el: Element) => boolean;
   within: (root: Element | ShadowRoot) => Iterable<Element>;
+  stands: (el: Element) => boolean;
+  holds: (tree: ShadowRoot) => boolean;
 };
 type ArrivalWatch = {
   kind: Kind;
   attributes: string[];
   observer: MutationObserver;
   offerMany: (elements: Iterable<Element>) => void;
+  // Read the mutations already made, then decide `el` at once (the header).
+  offer: (el?: Element) => void;
 };
 type Connection = { connect(): void; disconnect(): void };
 const watches = new Set<ArrivalWatch>();
@@ -118,8 +134,10 @@ const stageRefs = new Set<WeakRef<ShadowRoot>>();
 // `shadowRoot`.
 const hostStages = new WeakMap<Element, ShadowRoot>();
 export const stageOf = (host: Element) => hostStages.get(host) ?? null;
+// Each tree the owner watch enrolled around an owner (`hearAround`), by its host.
+const heardRoots = new WeakMap<Element, ShadowRoot>();
 const owners = new WeakMap<Element, Set<Connection>>();
-let offerOwner: ((element: Element) => void) | undefined;
+let ownerWatch: ArrivalWatch | undefined;
 
 function notifyOwners(element: Element, method: keyof Connection) {
   for (const subscription of owners.get(element) ?? []) {
@@ -135,16 +153,39 @@ function notifyOwners(element: Element, method: keyof Connection) {
   }
 }
 // The one watch every owner shares, made on first use. It is made here, not in the
-// first owner's call, whose scope its callbacks would otherwise keep alive.
-const ownerWatch = () =>
-  (offerOwner ??= watchKind(ownerKind, [], {
-    arrive: (element) => notifyOwners(element, "connect"),
-    leave: (element) => notifyOwners(element, "disconnect"),
-  }));
+// first owner's call, whose scope its callbacks would otherwise keep alive, and held
+// before it reads the page, since an owner it finds there enrolls trees in it.
+function owned() {
+  if (!ownerWatch) {
+    ownerWatch = watchKind(ownerKind, [], {
+      arrive: (element) => {
+        hearAround(element);
+        notifyOwners(element, "connect");
+      },
+      leave: (element) => notifyOwners(element, "disconnect"),
+    });
+    enrollPage(ownerWatch);
+  }
+  return ownerWatch;
+}
+// Enroll in the owner watch each shadow tree between `owner` and the document that
+// neither a stage nor an earlier owner has enrolled (the header).
+function hearAround(owner: Element) {
+  for (
+    let root = owner.getRootNode();
+    isShadowRoot(root);
+    root = root.host.getRootNode()
+  ) {
+    const { host } = root;
+    if (hostStages.get(host) === root || heardRoots.get(host) === root) continue;
+    heardRoots.set(host, root);
+    enroll(owned(), root);
+  }
+}
 
 /** Synchronously flush pending owner mutations and connect `owner` if it stands. */
 export const connectOwner = (owner: Element) => {
-  if (owners.has(owner)) offerOwner?.(owner);
+  if (owners.has(owner)) ownerWatch?.offer(owner);
 };
 
 // Independent subscriptions share their element's connection lifetime. The arrival
@@ -171,10 +212,10 @@ export function watchOwner(owner: Element, lifecycle: Partial<Connection>) {
       lifecycle.disconnect?.();
     },
   };
-  const offer = ownerWatch();
+  const watch = owned();
   // A synchronous connection can begin and end before the first arrival batch.
   // Offer the owner before setup so that batch still knows its resources must leave.
-  if (owner.isConnected) offer(owner);
+  if (owner.isConnected) watch.offer(owner);
   subscriptions.add(subscription);
   const stop = () => {
     subscriptions.delete(subscription);
@@ -244,35 +285,41 @@ export const isStage = (root: Node): root is ShadowRoot => {
   return host !== null && hostStages.get(host) === root;
 };
 
-const stands = (el: Element) => {
+const staged = (el: Element) => {
   const root = el.getRootNode();
   return root === document || (isStage(root) && root.host.isConnected);
 };
 
 // An owner (`watchOwner`) can be any element, so finding the owners in what a mutation
-// added visits every element there, and offers only the owners.
+// added visits every element there, and offers only the owners. It stands wherever it
+// is connected, so every tree the walk reaches holds owners.
 const ownerKind: Kind = {
   is: (el) => owners.has(el),
   *within(root) {
     for (const el of root.querySelectorAll("*")) if (owners.has(el)) yield el;
   },
+  stands: (el) => el.isConnected,
+  holds: () => true,
 };
 
-// Every match in what a record names, the stages inside it included, found from the
-// node down (`treesUnder`), so a record costs what it names rather than the stages the
+// Every match in what a record names, the trees inside it included, found from the
+// node down (`treesUnder`), so a record costs what it names rather than the trees the
 // page holds. The walk passes through every tree this module can see, including open
-// roots that are no stage, since a stage can stand inside one; only the node's own tree
-// and the stages hold matches. A closed root is seen only once it is enrolled as a stage
-// (`adoptShadowStage`, shadow-stage.js), so a stage behind one that isn't is heard only
-// by records of its own.
+// roots that are no stage, since a stage can stand inside one; the node's own tree and
+// those the kind `holds` hold matches. A closed root is seen only once it is enrolled,
+// as a stage (`adoptShadowStage`, shadow-stage.js) or around an owner (`hearAround`),
+// so a stage behind one that isn't is heard only by records of its own.
 function* matching(node: Node | null, kind: Kind): Generator<Element> {
   if (!isElement(node)) return;
   if (kind.is(node)) yield node;
   for (const tree of treesUnder(node, seenRoot))
-    if (tree === node || isStage(tree)) yield* kind.within(tree);
+    if (tree === node || (isShadowRoot(tree) && kind.holds(tree)))
+      yield* kind.within(tree);
 }
-// The tree a host holds that this module can see: its open root, or its closed stage.
-const seenRoot = (host: Element) => openRoot(host) ?? hostStages.get(host) ?? null;
+// The tree a host holds that this module can see: its open root, or its closed stage
+// or enrolled tree.
+const seenRoot = (host: Element) =>
+  openRoot(host) ?? hostStages.get(host) ?? heardRoots.get(host) ?? null;
 
 /** @param watcher Each arrival goes to `arriveBatch` where there is one, else to `arrive`. */
 export const watchArrivals = (
@@ -280,14 +327,18 @@ export const watchArrivals = (
   attributes: string[],
   watcher: Watcher,
 ) =>
-  watchKind(
-    {
-      is: (el) => el.matches(selector),
-      within: (root) => root.querySelectorAll(selector),
-    },
-    attributes,
-    watcher,
-  );
+  enrollPage(
+    watchKind(
+      {
+        is: (el) => el.matches(selector),
+        within: (root) => root.querySelectorAll(selector),
+        stands: staged,
+        holds: isStage,
+      },
+      attributes,
+      watcher,
+    ),
+  ).offer;
 
 type Watcher = {
   leave: (element: Element) => void;
@@ -299,23 +350,23 @@ function watchKind(
   kind: Kind,
   attributes: string[],
   { arrive, arriveBatch, leave }: Watcher,
-) {
+): ArrivalWatch {
   const arrived = new WeakSet();
   // Every departure a batch shows is decided before any arrival in it.
   const offerMany = (elements: Iterable<Element>) => {
     const present = [];
     for (const el of elements) {
-      if (stands(el) && kind.is(el)) present.push(el);
+      if (kind.stands(el) && kind.is(el)) present.push(el);
       else if (arrived.delete(el)) leave(el);
     }
-    if (!arriveBatch) for (const el of present) offer(el);
+    if (!arriveBatch) for (const el of present) decide(el);
     else if (present.length) {
       for (const el of present) arrived.add(el);
       arriveBatch(present);
     }
   };
-  const offer = (el: Element) => {
-    if (stands(el) && kind.is(el)) {
+  const decide = (el: Element) => {
+    if (kind.stands(el) && kind.is(el)) {
       arrived.add(el);
       if (arriveBatch) arriveBatch([el]);
       else arrive(el);
@@ -344,14 +395,24 @@ function watchKind(
     offerMany(offered);
   };
   const observer = new MutationObserver(read);
-  const watch = { kind, attributes, observer, offerMany };
-  watches.add(watch);
-  for (const root of [document.documentElement, ...liveStages()]) enroll(watch, root);
-  return (el?: Element) => {
-    const made = observer.takeRecords();
-    if (made.length) read(made);
-    if (el) offer(el);
+  const watch = {
+    kind,
+    attributes,
+    observer,
+    offerMany,
+    offer: (el?: Element) => {
+      const made = observer.takeRecords();
+      if (made.length) read(made);
+      if (el) decide(el);
+    },
   };
+  watches.add(watch);
+  return watch;
+}
+// Enroll `watch` in the document and every stage, reading what each holds now.
+function enrollPage(watch: ArrivalWatch) {
+  for (const root of [document.documentElement, ...liveStages()]) enroll(watch, root);
+  return watch;
 }
 
 function enroll(

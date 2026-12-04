@@ -214,9 +214,7 @@ export function landAtReading(from                 = null) {
   } finally {
     // A landing that throws still moves the readings to where it left the user, as a
     // close that throws does (`closeLayer`).
-    publishReadingLanding(() => {
-      for (const read of landingReaders) read(landedAt);
-    });
+    publishReadingLanding(landingReaders, landedAt);
   }
 }
 

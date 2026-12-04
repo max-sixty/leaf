@@ -20,7 +20,6 @@ import {
 } from "/runtime/dom/keyboard/scopes.js";
 import {
   commandKeysNow,
-  commandKeysNowWith,
   controlKeys,
   paintCoreControls,
   paintedReaching,
@@ -250,7 +249,7 @@ test("the keys a control and a command say follow the preference and the control
   keys(owner, "Quick", [
     { id: "probe.quick", title: "Char", keys: ["q"], control: button },
   ]);
-  const view = Atom.make((get) => commandKeysNowWith(get, "probe.quick"));
+  const view = Atom.make((get) => commandKeysNow(get, "probe.quick"));
   const stop = registry.mount(view);
   try {
     reflectFirstScopes();
@@ -260,7 +259,7 @@ test("the keys a control and a command say follow the preference and the control
     assert.deepEqual(
       [
         controlKeys(paintedReaching(), button),
-        commandKeysNow("probe.quick"),
+        commandKeysNow(readAtom, "probe.quick"),
         registry.get(view),
       ],
       [[["q"]], ["q"], ["q"]],
@@ -269,7 +268,7 @@ test("the keys a control and a command say follow the preference and the control
     assert.deepEqual(
       [
         controlKeys(paintedReaching(), button),
-        commandKeysNow("probe.quick"),
+        commandKeysNow(readAtom, "probe.quick"),
         registry.get(view),
       ],
       [[], [], []],
@@ -279,7 +278,7 @@ test("the keys a control and a command say follow the preference and the control
     paintKeys();
     reflectKeys();
     assert.deepEqual(
-      [controlKeys(paintedReaching(), button), commandKeysNow("probe.quick")],
+      [controlKeys(paintedReaching(), button), commandKeysNow(readAtom, "probe.quick")],
       [[], []],
     );
     // A view hears what the frame finds in the document once a frame paints it.
@@ -382,11 +381,11 @@ test("a read of the painted keys keeps its value where nothing it paints moved, 
 });
 
 test("asking for a command's keys keeps nothing", async () => {
-  commandKeysNow("probe.none");
+  commandKeysNow(readAtom, "probe.none");
   reflectKeys();
   for (let turn = 0; turn < 3; turn++) await settled();
   const before = readings();
-  for (let index = 0; index < 20; index++) commandKeysNow(`probe.none-${index}`);
+  for (let index = 0; index < 20; index++) commandKeysNow(readAtom, `probe.none-${index}`);
   await settled();
   assert.equal(readings(), before);
 });
@@ -412,7 +411,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
   const reached = () => reachingNow().commands.has("probe.placed");
   // A view following the command's keys hears the state no atom holds from the frame.
-  const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
+  const view = Atom.make((get) => commandKeysNow(get, "probe.placed"));
   const stop = registry.mount(view);
   try {
     reflectFirstScopes();
@@ -599,7 +598,7 @@ test("a frame that paints the keys it last painted wakes no view of a command's 
   let reads = 0;
   const view = Atom.make((get) => {
     reads += 1;
-    return commandKeysNowWith(get, "probe.unreached");
+    return commandKeysNow(get, "probe.unreached");
   });
   const stop = registry.subscribe(view, () => {});
   try {

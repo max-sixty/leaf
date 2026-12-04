@@ -197,6 +197,52 @@ test("an owner in a stage inside an open root no stage holds leaves and returns 
   }
 });
 
+// A web component's own roots are no stage: an owner there stands while it is
+// connected, and leaves with its own removal or a host's, however deep.
+test("an owner two open roots deep that no stage holds leaves with either host", async () => {
+  const outer = document.createElement("div");
+  const outerRoot = outer.attachShadow({ mode: "open" });
+  const inner = document.createElement("div");
+  const innerRoot = inner.attachShadow({ mode: "open" });
+  const owner = document.createElement("span");
+  innerRoot.append(owner);
+  outerRoot.append(inner);
+  document.body.append(outer);
+  const { log, stop } = connections(owner);
+  try {
+    assert.deepEqual(log, ["connect"]);
+    await mutate(() => inner.remove(), outerRoot);
+    assert.deepEqual(log, ["connect", "disconnect"]);
+    await mutate(() => outerRoot.append(inner), outerRoot);
+    assert.deepEqual(log, ["connect", "disconnect", "connect"]);
+    await mutate(() => owner.remove(), innerRoot);
+    assert.deepEqual(log, ["connect", "disconnect", "connect", "disconnect"]);
+  } finally {
+    stop();
+    outer.remove();
+  }
+});
+
+// A modal seated in a web component's popover moves there in one batch (layer-stack.js,
+// `seatModal`), and keeps its connection.
+test("an owner moved into a closed root no stage holds stays, and leaves with its host", async () => {
+  const host = document.createElement("div");
+  const root = host.attachShadow({ mode: "closed" });
+  const seat = root.appendChild(document.createElement("div"));
+  document.body.append(host);
+  const owner = document.body.appendChild(document.createElement("dialog"));
+  const { log, stop } = connections(owner);
+  try {
+    await mutate(() => seat.append(owner));
+    assert.deepEqual(log, ["connect"]);
+    await mutate(() => host.remove());
+    assert.deepEqual(log, ["connect", "disconnect"]);
+  } finally {
+    stop();
+    host.remove();
+  }
+});
+
 test("a record naming thousands of nested stages is read through to the innermost", () => {
   // The shared watch hears the stage below only once it stands.
   watchOwner(document.createElement("i"), {})();

@@ -128,7 +128,7 @@ import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { under } from "./lib/shadow-tree.js";
-import { paintCoreControls } from "./dom/keyboard/control-keys.js";
+import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
 import { reportCarried, reportPageError } from "./transport/layer-client.js";
@@ -1086,13 +1086,16 @@ function createApplication({
     responseSurface.restFab,
     // Key chips and control bindings. The page-wide key reflection runs once every
     // scope this pass projects stands, so the hints and the controls' shortcuts paint
-    // the buttons it claims and none it releases, and again at the tail for the
-    // buttons the controls' shortcuts name.
+    // the buttons it claims and none it releases, from one reading of the keys, and
+    // again at the tail for the buttons the controls' shortcuts name.
     goToSequence.paintGoToHints,
     targets.paintTargetPickerHints,
     reflectKeys,
-    commandHints.paint,
-    paintCoreControls,
+    () => {
+      const reaching = paintedReaching();
+      commandHints.paint(reaching);
+      paintCoreControls(reaching);
+    },
     reflectKeys,
   ];
   const offlineRepaintPainters = [
@@ -1100,7 +1103,7 @@ function createApplication({
     paintCloseRequests,
     () => publishInputHint(responseSurface.commentHint()),
     reflectKeys,
-    paintCoreControls,
+    () => paintCoreControls(paintedReaching()),
     reflectKeys,
   ];
 

@@ -60,7 +60,8 @@ function requestFrame() {
   });
 }
 // The pass running now, numbered, or 0 between passes, so a reading the painters of one
-// pass share is made once in it (keyboard/control-keys.js, `paintedReaching`).
+// pass has yet to read asks for no frame of its own (keyboard/control-keys.js,
+// `paintedReaching`).
 let passes = 0;
 let pass = 0;
 export const repaintPass = () => pass;

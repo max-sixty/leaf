@@ -424,7 +424,7 @@ function captureCommandReferenceCatalog()                   {
   const available = (rowInfo         , route                     ) => {
     const routes =
       commandRoutesAtOpen[quickShortcuts() ? "on" : "off"].get(rowInfo.row) ??
-      new Set();
+      new Map();
     const alternatives = route ? [route.binding] : rowInfo.rowBindings;
     return rowInfo.declared.length === 0
       ? routes.has(undefined)

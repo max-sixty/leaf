@@ -701,7 +701,8 @@ export function activeCommandBinding(get          , ids                  ) {
           return binding;
   return null;
 }
-// Snapshot executable bindings by row while focus is still on the page. A widget's
+// Snapshot executable bindings by row while focus is still on the page, each with the
+// command entries it runs, so a reader asks no row's predicates again. A widget's
 // intrinsic key and an obligation alias can share a command id while only one is shadowed.
 // The reference is a modal scope and shadows the page once it opens, so callers take
 // this snapshot before opening it. A row is asked whether it is available only for the
@@ -714,7 +715,7 @@ export function availableCommandRoutes(
     quick = quickShortcuts(get),
   }                                          = {},
 ) {
-  const routes = new Map                                  ();
+  const routes = new Map                                                  ();
   const all = stacks(get);
   const unclaimedEscape = unclaimedScopes(get, all.escape(), "Escape");
   const nearer = shadow(get, quick);
@@ -730,8 +731,9 @@ export function availableCommandRoutes(
           binding === undefined ? [] : [binding],
         )) {
           if (!entryInvocation(get, row, binding, entry)) continue;
-          const reached = routes.get(row) ?? new Set                    ();
-          reached.add(binding);
+          const reached =
+            routes.get(row) ?? new Map                                    ();
+          reached.set(binding, [...(reached.get(binding) ?? []), entry]);
           routes.set(row, reached);
         }
     }

@@ -67,7 +67,7 @@
    press marker, which left out Leaf's own ranges and selects, since they wear an empty
    one. */
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
-import { controlKeys, paintedReaching } from "../dom/keyboard/control-keys.js";
+import { controlKeys, reachingNow } from "../dom/keyboard/control-keys.js";
 import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -263,7 +263,7 @@ function faceOf(root: Element, skip: Element | null = null): Face | null {
 // and its quiet words are its own, the words a name from its content holds.
 function controlFace(
   control: Element,
-  reaching: ReturnType<typeof paintedReaching>,
+  reaching: ReturnType<typeof reachingNow>,
 ): Face | null {
   const chosen =
     control instanceof HTMLSelectElement
@@ -460,7 +460,7 @@ function readingOf(
   // A control holding more than a face, as a card a link wraps, is content that says
   // what it holds, so only a name its markup gives can preview over it.
   // One reading of the keys serves the chips the face draws and the keys that press it.
-  const reaching = paintedReaching();
+  const reaching = reachingNow();
   const face = controlFace(node, reaching);
   const markup = markupName(node);
   const keys = controlKeys(reaching, node);

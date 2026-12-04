@@ -11,7 +11,10 @@ import {
   reflectFirstScopes,
   reflectKeys,
 } from "../../browser/runtime/dom/keyboard/scopes.js";
-import { saying } from "../../browser/runtime/dom/keyboard/control-keys.js";
+import {
+  paintedReaching,
+  saying,
+} from "../../browser/runtime/dom/keyboard/control-keys.js";
 import { liveEl } from "../../browser/runtime/transport/notifications.js";
 import {
   activeRows,
@@ -2249,7 +2252,7 @@ test("a scroll's end paints the hints at rest after a paint made while it moved,
   mountRepaint([
     () => {
       paints += 1;
-      hints.paint();
+      hints.paint(paintedReaching());
     },
   ]);
   hints.mount();
@@ -2300,7 +2303,7 @@ test("a lent hint inside a button keeps its out-of-flow seat after withdrawal", 
     presentedControl: (control) => control,
   });
   try {
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.classList.contains("lf-binding-seat"), true);
     assert.equal(badge.classList.contains("lf-key-badge"), true);
     hints.destroy();
@@ -2383,7 +2386,7 @@ test("a face shows over its control or the box that holds it, and is withheld ov
     presentedControl: (control) => control,
   });
   try {
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.deepEqual(
       [cardFace, rowFace, strayFace].map((face) =>
         face.hasAttribute("data-lf-binding-badge"),
@@ -2401,7 +2404,7 @@ test("a face shows over its control or the box that holds it, and is withheld ov
 test("a row with target stays live when absent, maps its mounted target, and skips an undefined bindingBadge", async () => {
   const { createCommandHints } =
     await import("../../browser/runtime/readings/key-badges/command-hints.js");
-  const { paintedReaching: readReaching } =
+  const { reachingNow: readReaching } =
     await import("../../browser/runtime/dom/keyboard/control-keys.js");
   const owner = document.createElement("section");
   const holder = document.createElement("div");
@@ -2451,18 +2454,18 @@ test("a row with target stays live when absent, maps its mounted target, and ski
     current.set(target);
     const mounted = readReaching();
     assert.deepEqual(mounted.controls.get(target), ["c"]);
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
 
     // Returning the badge element lends it the key.
     showBadge = true;
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), true);
     assert.equal(badge.textContent, "c");
 
     // Switching back to undefined restores the badge.
     showBadge = false;
-    hints.paint();
+    hints.paint(paintedReaching());
     assert.equal(badge.hasAttribute("data-lf-binding-badge"), false);
   } finally {
     hints.destroy();

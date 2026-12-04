@@ -26,6 +26,7 @@ import {
   controlKeys,
   paintCoreControls,
   paintedReaching,
+  reachingNow,
 } from "/runtime/dom/keyboard/control-keys.js";
 import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
@@ -270,7 +271,12 @@ test("withdrawing from a control no projector gave a scope keeps no reading", ()
 test("painting a control's keys asks for no second frame", async (t) => {
   const flag = createStateAtom(false);
   let frames = 0;
-  mountRepaint([reflectFirstScopes, () => frames++, paintCoreControls, reflectKeys]);
+  mountRepaint([
+    reflectFirstScopes,
+    () => frames++,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
   const { owner, button } = placed();
   t.after(() => {
     mountRepaint([]);
@@ -299,7 +305,11 @@ test("painting a control's keys asks for no second frame", async (t) => {
 
 test("a reading that moves and moves back within a task writes nothing", async (t) => {
   const flag = createStateAtom(true);
-  mountRepaint([reflectFirstScopes, paintCoreControls, reflectKeys]);
+  mountRepaint([
+    reflectFirstScopes,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
   const { owner, button } = placed();
   t.after(() => {
     mountRepaint([]);
@@ -343,7 +353,7 @@ test("the keys a control and a command say follow the preference and the control
     reflectFirstScopes();
     reflectKeys();
     button.focus();
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(
       [
         controlKeys(paintedReaching(), button),
@@ -370,7 +380,7 @@ test("the keys a control and a command say follow the preference and the control
       [[], []],
     );
     // A view hears what the frame finds in the document once a frame paints it.
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(registry.get(view), []);
   } finally {
     stop();
@@ -496,7 +506,7 @@ test("a button whose availability flips in a key pass costs one frame", async (t
   }
 });
 
-test("the painters of one pass read the one painted reading of the keys, and a read between passes reads them as they stand", async (t) => {
+test("a read of the painted keys keeps its value where nothing it paints moved, and a press reads the keys as they stand", async (t) => {
   const { owner, button } = placed();
   // A package's own state, which no atom holds.
   let live = true;
@@ -526,6 +536,7 @@ test("the painters of one pass read the one painted reading of the keys, and a r
   assert.equal(seen[0], seen[1]);
   assert.equal(seen[0].commands.has("probe.live"), true);
   live = false;
+  assert.equal(reachingNow().commands.has("probe.live"), false);
   assert.equal(paintedReaching().commands.has("probe.live"), false);
 });
 
@@ -558,7 +569,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
   });
   const press = () =>
     dispatchKey(new window.KeyboardEvent("keydown", { key: "F8", cancelable: true }));
-  const reached = () => paintedReaching().commands.has("probe.placed");
+  const reached = () => reachingNow().commands.has("probe.placed");
   // A view following the command's keys hears the state no atom holds from the frame.
   const view = Atom.make((get) => commandKeysNowWith(get, "probe.placed"));
   const stop = registry.mount(view);
@@ -570,7 +581,7 @@ test("a press and a frame ask a page scope's predicates as they stand, with no m
     open = false;
     press();
     assert.equal(reached(), false);
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     assert.deepEqual(registry.get(view), []);
     open = true;
     press();
@@ -751,10 +762,10 @@ test("a frame that paints the keys it last painted wakes no view of a command's 
   });
   const stop = registry.subscribe(view, () => {});
   try {
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
     const after = reads;
-    paintCoreControls();
-    paintCoreControls();
+    paintCoreControls(paintedReaching());
+    paintCoreControls(paintedReaching());
     assert.equal(reads, after);
   } finally {
     stop();
@@ -841,7 +852,7 @@ test("a frame that painted the keys paints them again when a page row it read mo
   mountRepaint([
     () => {
       paints += 1;
-      paintCoreControls();
+      paintCoreControls(paintedReaching());
     },
   ]);
   try {

@@ -31,6 +31,7 @@ import {
 } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 import { readLeavingKeys } from "../../base/field-keys.js";
@@ -77,7 +78,7 @@ export function mountKeyboard({
   const letsGo = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
       return false;
-    const at = focused();
+    const at = focused(readAtom);
     if (!at || at === document.body) return false;
     if (typesText(at) && ev.key !== "Tab") return false;
     if (focusPlace()) return false;
@@ -180,7 +181,7 @@ export function mountKeyboard({
     // `navigation.go-to.open`), so it takes the same answer: two
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
-    const active = focused();
+    const active = focused(readAtom);
     if (reactArmed() && (takesLetters(active) || claimsEsc(active))) setReact(false);
     if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
       setGoToSequence(false);

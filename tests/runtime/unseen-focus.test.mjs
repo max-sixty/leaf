@@ -5,6 +5,7 @@ import test from "node:test";
 import { mountKeyboard } from "../../browser/runtime/panel/page-keys/controller.js";
 import { keys } from "../../browser/runtime/dom/keyboard/scopes.js";
 import { focused } from "../../browser/runtime/dom/focus.js";
+import { readAtom } from "../../browser/runtime/base/state-atom.js";
 
 mountKeyboard({
   goToSequenceActive: () => false,
@@ -58,13 +59,13 @@ test("a key at a control the user scrolled away from lets go of it first", () =>
     widget.focus();
     standAt(widget, 0);
     press(widget, "2");
-    assert.equal(focused(), widget);
+    assert.equal(focused(readAtom), widget);
     standAt(widget, away);
     // Escape takes its own step at the control.
     press(widget, "Escape");
-    assert.equal(focused(), widget);
+    assert.equal(focused(readAtom), widget);
     press(widget, "2");
-    assert.notEqual(focused(), widget, "a key acted at a control out of sight");
+    assert.notEqual(focused(readAtom), widget, "a key acted at a control out of sight");
     // The key that lets go reaches no listener past the document's capture, and Leaf's
     // own command for it still runs. In sight, `2` and Escape reached the widget's own
     // listener and then Leaf's command for them, which the page's listener on the
@@ -86,12 +87,12 @@ test("a key at a control the user scrolled away from lets go of it first", () =>
     radio.focus();
     standAt(radio, away);
     assert.equal(press(radio, "ArrowDown"), false, "an unseen radio took its arrow");
-    assert.notEqual(focused(), radio);
+    assert.notEqual(focused(readAtom), radio);
     // A field keeps its keys out of sight, since typing brings its box back.
     field.focus();
     standAt(field, away);
     press(field, "Enter");
-    assert.equal(focused(), field);
+    assert.equal(focused(readAtom), field);
     assert.deepEqual(runs, ["2", "Esc", "page", "page", "send"]);
   } finally {
     document.removeEventListener("keydown", pageHears);

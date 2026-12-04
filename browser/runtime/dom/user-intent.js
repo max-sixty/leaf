@@ -10,6 +10,7 @@
    the user's inputs. */
 import { carriedFrom } from "./focus-holds.js";
 import { focused } from "./focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { inputCount } from "./focus-targets.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
@@ -52,7 +53,7 @@ const displaced = (source                  , at                ) => {
 // place keeps one, and a source the document has since dropped can neither hold focus
 // nor be what focus was carried from, so it answers nothing a held node would.
 export function retainUserIntent({
-  source = focused(),
+  source = focused(readAtom),
   available = () => true,
   fallback = null,
   count = inputCount,
@@ -67,7 +68,7 @@ export function retainUserIntent({
   const retained = since;
   let held = source instanceof Node ? new WeakRef(source) : null;
   const current = () => {
-    const at = focused();
+    const at = focused(readAtom);
     const from = held?.deref();
     // Containment reads across shadow trees, as a thread a widget draws in its own
     // shadow root stands inside the page that holds the widget.
@@ -89,7 +90,7 @@ export function retainUserIntent({
     if (!available() || retained !== count()) return false;
     const moved = current();
     if (moved) move();
-    const at = focused();
+    const at = focused(readAtom);
     held = at ? new WeakRef(at) : null;
     return moved && current();
   };

@@ -82,6 +82,7 @@
 
 import { releaseFocus, closeLayer, handBack } from "../focus-layers.js";
 import { focused, focusDestination } from "../focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { canPlaceFocus } from "../focus-targets.js";
 import { move } from "../dom-move.js";
 import { renderedUnder } from "../../lib/shadow-tree.js";
@@ -151,7 +152,7 @@ function pushNativeLayer(node             , source                 = null) {
   const existing = at < 0 ? null : entries[at];
   if (existing?.active()) return existing;
   prune();
-  const holding = focused();
+  const holding = focused(readAtom);
   // `beforetoggle` announces a declarative opening before :popover-open applies.
   // A synchronous layer read in that interval must not prune its new entry; the
   // native transition has completed by the next microtask.
@@ -200,7 +201,7 @@ function closing(event             ) {
     entry.fromNowhere &&
     !document.documentElement.inert &&
     canPlaceFocus() &&
-    renderedUnder(focused(), entry.root)
+    renderedUnder(focused(readAtom), entry.root)
   )
     releaseFocus();
 }
@@ -326,7 +327,7 @@ export function closeNativeLayer(layer             ) {
   if (dialog ? !layer.open : !isNativeLayer(layer)) return;
   // A hint never held the user, so closing one hands nobody back.
   if (isHint(layer)) return layer.hidePopover();
-  const currentLocation = focused();
+  const currentLocation = focused(readAtom);
   const returnTo = entries.find((entry) => entry.root === layer)?.opener;
   const returnLocally =
     document.documentElement.lfSample &&
@@ -404,7 +405,7 @@ export function watchLayers(root
         source instanceof HTMLElement &&
         source.matches("[popovertarget], [commandfor]") &&
         canPlaceFocus() &&
-        focused() !== source
+        focused(readAtom) !== source
       )
         focusDestination(source, "press");
       keepExpanded(source, true);
@@ -431,7 +432,7 @@ export function nativeLayers() {
 // manual popover the user is not in, such as a hover card, holds no step of its own and
 // covers none beneath it.
 export function nativeModes() {
-  const active = focused();
+  const active = focused(readAtom);
   return nativeLayers().filter(
     (entry) =>
       entry.kind !== "popover" ||

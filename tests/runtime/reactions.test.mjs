@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
 const { focusDestination, focused } = await import("/runtime/dom/focus.js");
@@ -38,8 +39,8 @@ test("closing the choices hands the user to a trigger the close itself shows", (
   focusDestination(opener, "move");
   list.toggle();
   trigger.style.display = "none";
-  focused()?.blur();
+  focused(readAtom)?.blur();
   list.close();
   // By id: a failing comparison of happy-dom nodes never finishes printing them.
-  assert.equal(focused()?.id || focused()?.localName, "trigger");
+  assert.equal(focused(readAtom)?.id || focused(readAtom)?.localName, "trigger");
 });

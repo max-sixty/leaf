@@ -59,7 +59,8 @@ import { activeCommandBinding, availableCommandRoutes, pressRuns } from "./dispa
 import { ELEMENTS, pageScopes } from "./register.js";
 import { projectControlShortcuts, reflectElementShortcuts } from "./scopes.js";
 import { nativeActivationAt } from "./text-entry.js";
-import { focused, focusRevision } from "../focus.js";
+import { focused } from "../focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { untracked } from "/vendor/signals-core.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
@@ -155,7 +156,7 @@ export function readReaching() {
     const available = availableCommandRoutes();
     // On a control, its own Enter and Space are the platform's press, which every
     // control of its kind takes, and no shortcut of its own.
-    const on = focused();
+    const on = focused(readAtom);
     const activation = on && nativeActivationAt(on);
     const controls = new Map<Element, string[]>();
     const commands = new Map<string, string[]>();
@@ -178,15 +179,15 @@ export function readReaching() {
     return { available, controls, commands };
   });
 }
-type Reaching = ReturnType<typeof readReaching> & { revision: number };
+type Reaching = ReturnType<typeof readReaching> & { place: Element | null };
 let reading: Reaching | null = null;
 /** That reading, made once per task and place unless `fresh`. Read untracked: a
  * reflection that asks it subscribes to none of the page's rows, and
  * `paintCoreControls` reflects what moved. */
 export function reachingNow({ fresh = false } = {}) {
-  const revision = untracked(focusRevision);
-  if (reading && !fresh && reading.revision === revision) return reading;
-  const made = { revision, ...readReaching() };
+  const place = untracked(() => focused(readAtom));
+  if (reading && !fresh && reading.place === place) return reading;
+  const made = { place, ...readReaching() };
   reading = made;
   queueMicrotask(() => {
     if (reading === made) reading = null;

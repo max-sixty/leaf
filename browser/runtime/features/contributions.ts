@@ -22,6 +22,7 @@ import {
   forgetContributionControls,
 } from "./contribution-controls.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import type { ReadingOptions } from "./contribution-controls.js";
 import type {
   ContributionModel,
@@ -235,7 +236,7 @@ export function registerContribution({
         invoke(
           { id: route?.id ?? row.id, row, entry: { route } },
           run,
-          context.origin ?? focused(),
+          context.origin ?? focused(readAtom),
         );
       } else if (!command) {
         const action = offered.unscoped.find(({ entry }) => entry === current);

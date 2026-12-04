@@ -18,6 +18,7 @@ import { pageQueryAll } from "../../readings/passages.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { heldThread } from "../../records/thread/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { heldObligation } from "../../records/current-target.js";
 import { leavesBox } from "../../records/thread/landing.js";
 import { claimsEsc } from "../../dom/keyboard/scopes.js";
@@ -50,12 +51,12 @@ function currentLocationOn(
   rows: readonly Command[],
 ) {
   const at = () => {
-    const el = focused();
+    const el = focused(readAtom);
     return Boolean(el?.matches(sel)) && !inChrome(el);
   };
   pageScope(name, {
     title,
-    root: focused,
+    root: () => focused(readAtom),
     at,
     // Across the declared shadow roots, where the addresses stop at the document: a row on
     // a staged disclosure names a key the browser does not answer, so a scope that could
@@ -89,11 +90,11 @@ currentLocationOn("disclosure", "On a disclosure", DISCLOSURE_SELECTOR, [
   {
     id: "disclosure.toggle",
     touch: false,
-    keys: () => DISCLOSE(focused()),
+    keys: () => DISCLOSE(focused(readAtom)),
     // Read where it is painted rather than named once for both branches: what the press
     // does is whichever way the disclosure is set, and a word fixed at declaration could
     // only ever say one of them.
-    title: () => (disclosureAt(focused())?.open ? "close" : "open"),
+    title: () => (disclosureAt(focused(readAtom))?.open ? "close" : "open"),
     // Through the element's own click, so keyboard and pointer are one behaviour: a
     // <summary>'s click is the toggle the browser was already making, and a widget's
     // control runs the handler its own pointer press runs. Enter and Space are the
@@ -101,7 +102,7 @@ currentLocationOn("disclosure", "On a disclosure", DISCLOSURE_SELECTOR, [
     // and the dispatcher takes the key before the platform sees it. One toggle answers all
     // three: the arrow bound is the one that changes this disclosure, so a press cannot
     // mean anything else.
-    run: () => nativePress(focused())?.(),
+    run: () => nativePress(focused(readAtom))?.(),
   },
 ]);
 
@@ -142,7 +143,7 @@ pageCommand({
 // while focus is in the panel. On the page, a selection or mode unwinds before the
 // destination does. Chrome controls belong to the surface's own Escape ladder.
 const holding = () => {
-  const active = focused(document);
+  const active = focused(readAtom, document);
   return Boolean(active) && active !== document.body;
 };
 let currentLocationFloor: () => HTMLElement | null = () => null;
@@ -151,16 +152,18 @@ export function declareCurrentLocation({ pageState }: { pageState: () => unknown
     if (!holding()) return null;
     if (nativeModes().length) return null;
     if (leavesBox()) return null;
-    if (claimsEsc(focused())) return null;
-    if (inChrome(focused(document))) return null;
+    if (claimsEsc(focused(readAtom))) return null;
+    if (inChrome(focused(readAtom, document))) return null;
     const thread = heldThread();
     if (pageSelection() || pageState()) return null;
-    return thread || heldObligation() || !inUi(focused()) ? document.body : null;
+    return thread || heldObligation() || !inUi(focused(readAtom))
+      ? document.body
+      : null;
   };
   pageScope("current-location", {
     title: "Current location",
     reach: "when on a thread, question, or control",
-    root: focused,
+    root: () => focused(readAtom),
     escape: "inner",
     at: holding,
     rows: [
@@ -197,7 +200,7 @@ pageRung("page", () => {
           title: "back to the page",
           out: letGo,
           // From a control in the page, as the let-go above; the chrome is Leaf's own.
-          waits: !inChrome(focused(document)),
+          waits: !inChrome(focused(readAtom, document)),
         };
   // A sample has one more containing page. Its own controls and current location unwind
   // first; the frame's owner takes the focus back, not another keyboard listener

@@ -101,6 +101,7 @@ import {
 
 import { handBack, closeLayer, openLayer, openerOf } from "../../dom/focus-layers.js";
 import { focused, currentLocationIn } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { blurFocused } from "../../dom/focus-targets.js";
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -862,7 +863,7 @@ export const PlaceWalk = Mount.make(
 
 // The command focus stands on, by its id.
 const focusedCommand = () => {
-  const at = focused();
+  const at = focused(readAtom);
   return at instanceof HTMLButtonElement ? (at.dataset.lfCommand ?? null) : null;
 };
 
@@ -1206,7 +1207,7 @@ function showCommandReference(
   // in hand and focus Close instead; an ordinary opening lands directly in search.
   const preserveSelection = fresh && Boolean(pageSelection());
   const handingBack =
-    !open && restoreFocus && currentLocationIn(commandReferenceDialog);
+    !open && restoreFocus && currentLocationIn(readAtom, commandReferenceDialog);
   const restore = handingBack ? commandReferenceReturn : null;
   if (fresh) {
     commandReferenceInvoke = invokeCommand;
@@ -1268,7 +1269,7 @@ function showCommandReference(
   closeLayer(
     () => {
       if (commandReferenceDialog.open) closeNativeLayer(commandReferenceDialog);
-      if (currentLocationIn(commandReferenceDialog)) blurFocused();
+      if (currentLocationIn(readAtom, commandReferenceDialog)) blurFocused();
       repaint();
     },
     handingBack && (() => handBack(restore)),
@@ -1292,7 +1293,7 @@ let ranked                                                                      
 const inReference = () => {
   if (!commandReferenceDialog.open) return false;
   if (focusedCommand() !== null) return true;
-  const at = focused();
+  const at = focused(readAtom);
   if (
     !(
       at instanceof HTMLInputElement && at.matches(".lf-command-reference-search input")
@@ -1426,7 +1427,7 @@ registerPageControl({
   shortcut: ["?"],
   group: "page",
   press: (held) => {
-    const door = focused();
+    const door = focused(readAtom);
     if (held) returnPlace(held);
     openReference(door);
   },

@@ -129,6 +129,7 @@ import {
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { focusBox } from "../../dom/focus-paint.js";
 import { focusDestination, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
@@ -1144,7 +1145,7 @@ export function createGoToSequence({
     // The window this press stands up always holds at least the page's edges. Armed
     // over a control that has claimed Escape, one press would have two owners, the
     // control's rung and the sequence's cancel, so the sequence doesn't arm there.
-    when: () => !claimsEsc(focused()),
+    when: () => !claimsEsc(focused(readAtom)),
     run: () => setGoToSequence(true),
     opens: () => GO_TO_SCOPE,
   };

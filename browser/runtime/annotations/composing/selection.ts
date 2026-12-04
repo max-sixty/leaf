@@ -23,7 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
-import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -421,7 +421,7 @@ export function createSelectionComposer({
   const responseOptionButtons = () =>
     availableResponseOptions().filter((control) => control.checkVisibility());
   const focusedResponseOption = () =>
-    responseOptionButtons().find((control) => control === focused()) ?? null;
+    responseOptionButtons().find((control) => control === focused(readAtom)) ?? null;
   const responseReactionButtons = () =>
     responseOptionButtons().filter((control) => control.classList.contains("lf-react"));
 
@@ -433,7 +433,7 @@ export function createSelectionComposer({
     focusDestination(
       cycledRow(
         choices,
-        choices.find((control) => control === focused()),
+        choices.find((control) => control === focused(readAtom)),
         backward ? -1 : 1,
       ),
       "move",
@@ -936,7 +936,7 @@ export function createSelectionComposer({
     title: "react",
     when: () =>
       reactionAvailable() &&
-      !takesLetters(focused()) &&
+      !takesLetters(focused(readAtom)) &&
       responseReactionButtons().length > 0,
     runKey: (binding: string) => responseReactionButtons()[+binding - 1]?.click(),
   };
@@ -987,7 +987,7 @@ export function createSelectionComposer({
   pageScope("response options", {
     title: RESPONSE_OPTIONS_TITLE,
     escape: "inner",
-    at: () => responseOptionsAreOpen() && focused() === fabInput,
+    at: () => responseOptionsAreOpen() && focused(readAtom) === fabInput,
     rows: responseOptionRows(),
   });
   function declareResponseOptionKeys() {

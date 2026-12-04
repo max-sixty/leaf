@@ -28,6 +28,7 @@ import { obligationPlace, readObligations } from "../records/obligations/place.j
 import { ON_CARD } from "../records/obligations/view-elements.js";
 
 import { openingPart } from "../records/thread/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 
 
@@ -503,7 +504,7 @@ export function createPanelThreadController({
     const shown = threadOf(top)?.key;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      (currentLocationIn(field) || draftOf(fieldInput()).trim())
+      (currentLocationIn(readAtom, field) || draftOf(fieldInput()).trim())
     )
       return Promise.resolve(false);
     if (wanted) {
@@ -573,7 +574,7 @@ export function createPanelThreadController({
   // changes nothing. A view opened by the user's next visit does not come back
   // (state/restore-state.js); this is not that.
   function captureCurrentLocation() {
-    const at = focused();
+    const at = focused(readAtom);
     const top = getTrail().at(-1);
     const view = openView();
     if (!top?.thread || !view) return null;
@@ -610,7 +611,7 @@ export function createPanelThreadController({
           focusByKey(
             focus,
             () => view,
-            (target) => intent() && !currentLocationIn(target),
+            (target) => intent() && !currentLocationIn(readAtom, target),
           ),
         );
     };
@@ -648,10 +649,11 @@ export function createPanelThreadController({
       yielded: () => {
         const top = getTrail().at(-1);
         if (!top?.thread) return null;
-        const focus = currentLocationIn(host);
+        const focus = currentLocationIn(readAtom, host);
         const message = focus
-          ? (closestAcross(focused(), ".lf-msg")?.getAttribute("data-lf-message") ??
-            null)
+          ? (closestAcross(focused(readAtom), ".lf-msg")?.getAttribute(
+              "data-lf-message",
+            ) ?? null)
           : null;
         const key = top.thread;
         return () => openInPackage(key, { focus, message, travel: false });

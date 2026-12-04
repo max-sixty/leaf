@@ -34,8 +34,6 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
-import { Atom } from "/vendor/effect-ui.js";
-import { computed } from "/vendor/signals-core.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { MODIFIER_KEYS, TAB_STOP } from "./control-selectors.js";
 import { eventSource } from "../base/pointer.js";
@@ -304,33 +302,26 @@ function landLabelPress() {
 // nodes of that tree. Every reading of focus elsewhere in the runtime asks here, so none
 // misses a label press or a shadow tree (eslint's `architecture/current-location-reads`);
 // a package asks the browser.
-// A reading that follows where the user is through `get` and a one-shot query through
-// `readAtom` both read one atom, `standing`, which works the answer out again whenever
-// `locationMoves` moves. So the two agree, and since the atom tells its readers only of
-// a new answer, a press that leaves the user where they were reruns none of the
-// readings of focus, which grow with the page. This module moves `locationMoves`
-// (`locationMoved`) once it has made each change to what the answer reads: a reading it
+// The answer is Leaf's reading of the browser's focus events, where a move has ended, so
+// no view sees the body in the middle of one. So it is state, `standing`, which this
+// module writes (`locationMoved`) at each change to what the answer reads, and a
+// reading that follows where the user is through `get` and a one-shot query through
+// `readAtom` both read it. They agree, and since writing the answer already standing
+// tells nobody, a press that leaves the user where they were reruns none of the
+// readings of focus, which grow with the page. The changes it makes: a reading it
 // publishes, a press's `pointerdown` with any label press it starts, a press's release,
 // a label press landing or ended by a key, and a tab panel's press passing on. A change
-// it doesn't make moves it where the browser tells of it: a focus move to nowhere at
+// it doesn't make it writes where the browser tells of it: a focus move to nowhere at
 // its `blur` (`blurred`), and a change to the tree that takes the answer's node out of
-// the document at the change's record (`treeChanged`). Until that record a read gives the
-// body in the node's place, since no node out of the document is where the user is.
-const locationMoves = createStateAtom(0);
-const standing = Atom.make((get) => {
-  get(locationMoves.atom);
-  return heldByLabel() ?? standingFor(deepFocus());
-});
+// the document at the change's record (`treeChanged`), so a read in the script that
+// took the node out still finds it.
+const standing = createStateAtom<Element | null>(deepFocus());
 function locationMoved() {
-  tell(() => locationMoves.set(locationMoves.peek() + 1));
+  tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
 }
-// The keyboard's Preact readings follow `standing` through this computed, which moves
-// only where the answer does; `focused` reads it while `followingFocus` runs.
-const standingMirror = computed(() => {
-  locationMoves.read();
-  return readAtom(standing);
-});
-export const focusRevision = () => standingMirror.value;
+// The keyboard's Preact readings follow `standing` through its mirror; `focused` reads
+// it while `followingFocus` runs.
+export const focusRevision = () => standing.read();
 let following = 0;
 export function followingFocus<T>(read: () => T): T {
   following += 1;
@@ -342,9 +333,8 @@ export function followingFocus<T>(read: () => T): T {
 }
 export const focused = (get: AtomRead, tree: Node | null = null) => {
   if (following) focusRevision();
-  const at = get(standing);
-  const here = at?.isConnected === false ? document.body : at;
-  return tree ? hostIn(here, tree) : here;
+  const at = get(standing.atom);
+  return tree ? hostIn(at, tree) : at;
 };
 
 // Whether the user is in `scope`, across every shadow tree between them.
@@ -589,7 +579,7 @@ const painter = createFocusPainter({
 export const { visibleFocus, onFocusVisibility } = painter;
 
 // Run `notify`, which tells readers what moved: the subscribers of an atom written here,
-// such as `locationMoves`, or a reader `onCurrentLocation` names. What a reader places is
+// such as `standing`, or a reader `onCurrentLocation` names. What a reader places is
 // its own act: it names its own cause, and it is a newer word to a hold even inside a
 // hold's restore. Each reader answers alone: one that throws is reported, and the other
 // readers and this module's own work go on.
@@ -718,7 +708,7 @@ export function watchCurrentLocationIn(root: Node) {
 function treeChanged() {
   const at = published?.deref();
   if (at && !at.isConnected && !departed) readDeparture(at);
-  if (readAtom(standing)?.isConnected === false) locationMoved();
+  if (standing.peek()?.isConnected === false) locationMoved();
   painter.queueFocusPaint();
 }
 watchCurrentLocationIn(document);

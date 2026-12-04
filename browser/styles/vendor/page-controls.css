@@ -320,7 +320,7 @@
 :where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])) {
   border-color: var(--lf-accent);
   color: var(--lf-accent);
-  background: var(--lf-chip);
+  background: var(--lf-accent-tint);
 }
 
 :where(button:not([data-lf-offer], .lf-chrome *):is([aria-pressed="true"], [aria-checked="true"])[data-lf-partial]) {
@@ -329,8 +329,8 @@
 
 :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"][aria-pressed="true"]) {
   color: var(--lf-ink);
-  border-color: var(--lf-ink-2);
-  background: var(--lf-chip);
+  border-color: var(--lf-ok);
+  background: var(--lf-ok-wash);
 }
 
 /* Region "Face: Field" */

@@ -91,9 +91,14 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
     );
     // Each step is a landing of its own, a step onto the row the walk stands on too.
     assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
+    // ArrowUp on the first shown row returns focus to the search input instead of clamping.
+    s.send({ _tag: "Walked", binding: "ArrowUp", from: "ask" });
+    assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
+    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
     s.send({ _tag: "Searched", query: "plan" });
-    assert.equal(walk("ArrowUp", "thread"), "thread");
-    assert.equal(s.model.walk.step, 8);
+    s.send({ _tag: "Walked", binding: "ArrowUp", from: "thread" });
+    assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
+    assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));
 
 test("clearing the search empties the query and returns focus to the search input", () =>

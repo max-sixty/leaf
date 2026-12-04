@@ -41,6 +41,20 @@ export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowLinkRef = Html.ref(ROW_REF_NAME, "a");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);
+export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
+
+/** Combobox option attributes shared across Menu and Threads rows. */
+export const optionAttrs = (
+  combobox: boolean,
+  selected: boolean,
+  disabled = false,
+): Record<string, string | undefined> =>
+  combobox
+    ? {
+        role: "option",
+        ...(disabled ? {} : { "aria-selected": selected ? "true" : "false" }),
+      }
+    : {};
 
 export const SaidPart = Schema.Struct({
   text: Schema.String,

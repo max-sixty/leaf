@@ -213,14 +213,10 @@ lf-tabs[data-lf-views] > lf-tab {
 .lf-tab-matches::before {
   content: attr(data-lf-tab-matches) / "";
 }
-/* One panel at a time is the whole of what the strip's handler does, so it is
- * offered only in the live page and the rest is what the markup already says.
- * A control whose state the browser owns needs no such block. */
-/* Dual-mode side-list strip: in-flow side column at >= 44rem, native top-layer popover
- * drawer anchored to `.lf-tabbar` below 44rem (exact pattern of controls.css's
- * `.lf-react-palette[popover]`). When the bar is near the bottom of a short window and
- * neither side holds the full drawer height, the `-fit` fallbacks clamp to the space
- * available on the roomier side without preventing `flip-block` from firing first. */
+/* A side list's strip is a column beside the item from 44rem up, and below that a
+ * top-layer popover drawer anchored to its queue bar (`.lf-tabbar`): under the bar, or
+ * over it where the window has no room below. Where neither side holds the drawer's
+ * full height, the `-fit` fallbacks clamp it to the room there is. */
 @position-try --lf-tabstrip-above {
   position-area: block-start span-inline-end;
   margin: var(--lf-landing-room) 0 4px;
@@ -236,6 +232,9 @@ lf-tabs[data-lf-views] > lf-tab {
   margin: var(--lf-landing-room) 0 4px;
   max-block-size: calc(100% - var(--lf-landing-room) - 4px);
 }
+/* One panel at a time is the whole of what the strip's handler does, so it is
+ * offered only in the live page and the rest is what the markup already says.
+ * A control whose state the browser owns needs no such block. */
 @media screen {
   @scope (html[data-lf-interactive]) {
     /* :where keeps the frame face below the generic edge trim's specificity. */
@@ -367,7 +366,8 @@ lf-tabs[data-lf-views] > lf-tab {
      * beside the open item and scrolls on its own, as a mail client's list does, over a
      * ground that spans the set's height (below). A walk down a long queue then leaves
      * the item where the user is reading it, and the focused tab stays on screen while
-     * they read. */
+     * they read. A column that scrolled with the page moved the item at each step and
+     * left the tab off screen, so the next arrow let go of it (panel/page-keys/controller.js). */
     lf-tabs[list="side"],
     lf-parts {
       --lf-tab-context-h: 0px;

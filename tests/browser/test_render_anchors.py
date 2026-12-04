@@ -5057,7 +5057,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     page = open_page(browser, url)
     resized(page, 800, 800)
 
-    # Step past card-one (card-two waits on agent so forward lands on card-three).
+    # Forward steps in authored order, so two steps reach card three.
+    page.locator(".lf-deck-forward").click()
+    expect(page.locator("#card-two")).to_be_visible()
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
 
@@ -5083,9 +5085,9 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     # Stepping away withholds card one again.
     page.keyboard.press("Escape")
     page.locator(".lf-deck-forward").click()
-    expect(page.locator("#card-three")).to_be_visible()
+    expect(page.locator("#card-two")).to_be_visible()
     expect(row("card-one")).to_be_hidden()
-    expect(row("card-two")).to_be_hidden()
+    expect(row("card-three")).to_be_hidden()
 
 
 def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(

@@ -129,8 +129,7 @@
 
    A label names this press, not the broad feature. Prefer "Resume writing" or "Hide
    comments" to "Comment" or "Toggle". Compute the word through `word` when visible state
-   chooses the sentence. Request a repaint when any fact used by a word or
-   liveness predicate changes.
+   chooses the sentence, reading that state through the `get` the cell is given.
 
    A run-less row may still project a native press when that meaning is worth naming in
    help. An explicit control delegates the keyboard route to that platform activation;
@@ -144,11 +143,21 @@
    and Control because the dispatcher accepts both. The attribute cannot express a
    sequential sequence: spaces separate alternatives. A sequence's destination is reached
    only once its first key is pressed, so the complete route stays in the keyboard command
-   reference. Call `paintKeys` when a state change moves row liveness so this projection
-   and the visible surfaces change together. */
+   reference. A predicate or cell reads its state through `get`, so this projection and
+   the visible surfaces follow it together; a press and a frame ask it as it stands.
+   One that reads the page as presented reads the presentation through `get`
+   as well (state/semantic-state.js, `documentChangesAtom`); one that reads other state
+   of the document is followed at the next press or frame, and its writer can ask for
+   that frame at once by calling `paintKeys`, or saying `lf-commands` (scopes.js). */
 import { coarsePointer } from "../../base/pointer.js";
-import { documentHoldsKeys } from "../focus-targets.js";
-import { runtime } from "../../state/context.js";
+import { documentHoldsKeysAtom } from "../focus-targets.js";
+import { runtimeAtoms } from "../../state/context.js";
+import {
+  invalidate,
+  invalidation,
+  readAtom,
+
+} from "../../base/state-atom.js";
 
 
 
@@ -253,7 +262,8 @@ export const submitBindings = () =>
 // badge, a menu's shortcut, a preview's chip — asks this rather than the pointer. A map
 // the user armed from a keyboard (Go-to, the target picker) is an answer, not an advert,
 // and draws whenever this document holds keyboard focus.
-export const advertisesKeys = () => !coarsePointer.matches && documentHoldsKeys();
+export const advertisesKeys = (get          ) =>
+  !coarsePointer.matches && get(documentHoldsKeysAtom);
 // Speech keeps every declared modifier explicit. A compact keycap may show Shift+t as T,
 // which is the keyboard's face, while a listener needs the physical press because many
 // speech configurations do not distinguish letter case. The maintainer chose to keep that
@@ -269,40 +279,69 @@ export const spokenBinding = (binding        ) => {
   return [...mods.map(spokenModifier), spokenKey].join("+");
 };
 // A cell is read where it is painted, never where it is written, so it may be a function
-// of the page. That is what lets a key whose meaning moves say the meaning it has: the
-// surfaces render this press rather than the set of presses the key could be.
+// of the page, read through the `get` its reader is given. That is what lets a key whose
+// meaning moves say the meaning it has: the surfaces render this press rather than the
+// set of presses the key could be, and a reading that follows its rows follows the cell.
 export const word =
 
+
+
+
+
+
+
+
+
  (
+  get          ,
   cell         ,
-)    => (typeof cell === "function" ? cell() : cell);
-export const declaredBindings = (row         ) => word(row.keys) ?? [];
-export const contextBindings = (row         ) => word(row.contextKeys) ?? [];
-export const titleOf = (row                                      ) => {
-  const title = word(row.title);
+)    => (typeof cell === "function" ? cell(get) : cell);
+// A predicate a declaration writes, a scope's `at`, `when` or `ready` or a row's or
+// route's `when` or `ready`, is asked by whoever reads it, with the `get` that reading
+// holds. A press and a frame's paint ask it with `readAtom`, so it answers from what
+// stands at that moment, the document and a package's own state included. A reading
+// that follows it, as an element's reflection or a button's claim (scopes.js), asks it
+// inside its own atom, which reads again when something the predicate read through
+// `get` moves, and when a writer marks what the predicate reads outside it (scopes.js,
+// `paintKeys`, `lf-commands`). Nothing keeps a predicate's answer
+// between readings.
+export const declaredBindings = (get          , row         ) =>
+  word(get, row.keys) ?? [];
+export const contextBindings = (get          , row         ) =>
+  word(get, row.contextKeys) ?? [];
+export const titleOf = (get          , row                                      ) => {
+  const title = word(get, row.title);
   if (typeof title !== "string" || !title.trim())
     throw new TypeError(
       `leaf: ${row.id} has no command title; expected non-empty text`,
     );
   return title;
 };
-export const descriptionOf = (row                              ) =>
-  word(row.description) ?? "";
-export const allBindings = (row         ) => [
+export const descriptionOf = (get          , row                              ) =>
+  word(get, row.description) ?? "";
+export const allBindings = (get          , row         ) => [
   ...new Set([
-    ...declaredBindings(row),
-    ...contextBindings(row),
-    ...commandRoutes(row).flatMap(contextBindings),
+    ...declaredBindings(get, row),
+    ...contextBindings(get, row),
+    ...commandRoutes(get, row).flatMap((route) => contextBindings(get, route)),
   ]),
 ];
-export const commandRoutes = (row         ) => word(row.routes) ?? [];
+export const commandRoutes = (get          , row         ) =>
+  word(get, row.routes) ?? [];
 /** The visible element a command row or route names: its gating `control` or non-gating `target`. */
-export const commandElement = (row         , route                      = null) =>
-  word(route?.control ?? route?.target ?? row.control ?? row.target);
-export const commandBinding = (row         , route                      = null) =>
+export const commandElement = (
+  get          ,
+  row         ,
+  route                      = null,
+) => word(get, route?.control ?? route?.target ?? row.control ?? row.target);
+export const commandBinding = (
+  get          ,
+  row         ,
+  route                      = null,
+) =>
   route
-    ? (route.binding ?? contextBindings(route)[0])
-    : (declaredBindings(row)[0] ?? contextBindings(row)[0]);
+    ? (route.binding ?? contextBindings(get, route)[0])
+    : (declaredBindings(get, row)[0] ?? contextBindings(get, row)[0]);
 // A contextual route may invoke a command declared in another scope. Brand that private
 // edge with a Symbol so an unrelated package route field cannot accidentally become an
 // executable cross-scope reference. The dispatcher still validates the reference at use.
@@ -315,7 +354,15 @@ export const routedCommand = (route                                 ) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-export const quickShortcuts = () => window.lfKeyboard.quick;
+// The preference as a fact every reader reads through `get`, press and reaction alike:
+// Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
+// (`lf-keyboard-preference`), and this reads it from there as a reading asks.
+const preferenceMoves = invalidation();
+document.addEventListener("lf-keyboard-preference", () => invalidate(preferenceMoves));
+export const quickShortcuts = (get           = readAtom) => {
+  get(preferenceMoves);
+  return window.lfKeyboard.quick;
+};
 export const setQuickShortcuts = (on         ) => window.lfKeyboard.setQuick(on);
 export const isCharacterBinding = (binding        ) => {
   const { key, mods } = parsed(binding);
@@ -335,32 +382,38 @@ export function characterBindingOf(ev               )                {
 }
 export const bindingEnabled = (binding        ) =>
   bindingEnabledFor(binding, quickShortcuts());
-export const bindings = (row         ) => declaredBindings(row).filter(bindingEnabled);
+export const bindings = (get          , row         ) => {
+  const quick = quickShortcuts(get);
+  return declaredBindings(get, row).filter((binding) =>
+    bindingEnabledFor(binding, quick),
+  );
+};
 // The command identities under one row. Equivalent bindings keep the row's identity
 // and share its implementation; distinct results are routes and expose only those exact
 // identities. Dispatch and every command-facing projection consume this split.
 export const commandEntries = (
+  get          ,
   row         ,
-  active                    = bindings(row),
+  active                    = bindings(get, row),
   { includeUnavailable = false }                                   = {},
 )                 => {
-  const routes = commandRoutes(row);
+  const routes = commandRoutes(get, row);
   if (!routes.length)
-    return includeUnavailable || commandAvailable(row)
+    return includeUnavailable || commandAvailable(get, row)
       ? [{ id: row.id, binding: active[0], route: null }]
       : [];
   return routes
     .filter(
       (route) =>
-        (includeUnavailable || commandAvailable(row, route)) &&
+        (includeUnavailable || commandAvailable(get, row, route)) &&
         ((route.binding !== undefined && active.includes(route.binding)) ||
-          contextBindings(route).some((binding) => active.includes(binding))),
+          contextBindings(get, route).some((binding) => active.includes(binding))),
     )
     .map((route) => ({
       id: route.id,
       binding:
         route.binding ??
-        active.find((binding) => contextBindings(route).includes(binding)),
+        active.find((binding) => contextBindings(get, route).includes(binding)),
       route,
     }));
 };
@@ -370,21 +423,22 @@ export const commandEntries = (
 // both consume this projection so route additions cannot reach one surface without the
 // other.
 export const commandPresentations = (
+  get          ,
   row         ,
-  active                    = bindings(row),
+  active                    = bindings(get, row),
   options                                   = {},
 ) => {
   if (row.runFromCommandReference === false) return [{ id: row.id, route: null }];
-  return commandEntries(row, active, options);
+  return commandEntries(get, row, active, options);
 };
 // A row's rendering is made of its own bindings, so it cannot advertise a key it does not
 // answer. Three rows existed only to carry a partner key — `u`, `k` and `]`, each
 // invisible on both surfaces and reachable only through a sibling's hand-typed spelling —
 // and folded into the rows that name them when this replaced those labels.
-export const labelOf = (row         ) => {
-  const label = word(row.label);
+export const labelOf = (get          , row         ) => {
+  const label = word(get, row.label);
   if (label !== undefined && label !== null) return label;
-  return bindings(row).map(spell).join(" / ");
+  return bindings(get, row).map(spell).join(" / ");
 };
 // Whether a row is live right now, asked through one predicate by the dispatcher and
 // every surface that names a press, so none can promise a press the dispatcher refuses.
@@ -437,82 +491,87 @@ function controlAvailable(control                            ) {
   return !disabled && !ariaDisabled;
 }
 export const declaredCommandAvailable = (
+  get          ,
   row         ,
   route                      = null,
 ) =>
-  commandReady(row, route) &&
-  (!row.when || row.when()) &&
-  (!route?.when || route.when());
+  commandReady(get, row, route) &&
+  (!row.when || row.when(get)) &&
+  (!route?.when || route.when(get));
 // Unlike `when`, readiness says a command's input has not arrived yet, so the
 // dispatcher declines the key until that input can be read without letting an outer
 // scope's binding take its place.
-const scopeReadiness                                 = new WeakMap();
+const scopeReadiness                                              = new WeakMap();
 // Terminal absence is known input too. Availability still comes from the owner's
 // `when` (widget actions require a complete reading); only unfinished input queues.
-export const savedReadingSettled = () => runtime.statePhase !== "waiting";
+export const savedReadingSettled = (get          ) =>
+  get(runtimeAtoms.phase) !== "waiting";
 // A scope supplies a shared input contract without replacing its rows or their identity.
 export function declareCommandReadiness(
   rows                    ,
-  ready                             ,
+  ready                                          ,
 ) {
   if (ready !== undefined && typeof ready !== "function")
     throw new TypeError("leaf: scope readiness must be a function");
   if (ready) for (const row of rows) scopeReadiness.set(row, ready);
 }
 export const commandReady = (
+  get          ,
   row                                              ,
   route                      = null,
 )          => {
-  const saved = savedReadingSettled();
+  const saved = savedReadingSettled(get);
   if ((row.decision || route?.decision) && !saved) return false;
   const reference = routedCommand(route);
   if (reference) {
-    const entry = referencedCommandEntry(reference, { includeUnavailable: true });
-    if (entry && !commandReady(reference.row, entry.route)) return false;
+    const entry = referencedCommandEntry(get, reference, { includeUnavailable: true });
+    if (entry && !commandReady(get, reference.row, entry.route)) return false;
   }
   const ready = route?.ready ?? row.ready ?? scopeReadiness.get(row);
-  return ready ? ready() : true;
+  return ready ? ready(get) : true;
 };
 // A pending scope keeps its declarations until its capability input can be read.
-export const scopeAvailable = (scope                               ) =>
-  !commandReady(scope) || !scope.when || scope.when();
+export const scopeAvailable = (get          , scope                               ) =>
+  !commandReady(get, scope) || !scope.when || scope.when(get);
 export const commandAvailable = (
+  get          ,
   row         ,
   route                      = null,
 )          => {
   const control = route?.control ?? row.control;
   const reference = routedCommand(route);
   return (
-    declaredCommandAvailable(row, route) &&
-    (control === undefined || controlAvailable(word(control))) &&
-    (!reference || referencedCommandEntry(reference) !== null)
+    declaredCommandAvailable(get, row, route) &&
+    (control === undefined || controlAvailable(word(get, control))) &&
+    (!reference || referencedCommandEntry(get, reference) !== null)
   );
 };
 export function referencedCommandEntry(
+  get          ,
   reference                  ,
   options                                   ,
 )                      {
   if (
     !reference.source.isConnected ||
     !reference.scope.rows.includes(reference.row) ||
-    !scopeAvailable(reference.scope)
+    !scopeAvailable(get, reference.scope)
   )
     return null;
   return (
-    commandEntries(reference.row, allBindings(reference.row), options).find(
+    commandEntries(get, reference.row, allBindings(get, reference.row), options).find(
       ({ id, binding }) =>
         id === reference.id && (binding ?? null) === reference.binding,
     ) ?? null
   );
 }
-export const live = (row         ) => {
-  const routes = commandRoutes(row);
+export const live = (get          , row         ) => {
+  const routes = commandRoutes(get, row);
   return routes.length
-    ? routes.some((route) => commandAvailable(row, route))
-    : commandAvailable(row);
+    ? routes.some((route) => commandAvailable(get, row, route))
+    : commandAvailable(get, row);
 };
-const availableBindings = (row         , declared                   ) =>
-  declared.filter((binding) => commandEntries(row, [binding]).length > 0);
+const availableBindings = (get          , row         , declared                   ) =>
+  declared.filter((binding) => commandEntries(get, row, [binding]).length > 0);
 
 // The press a finger needs a row of the menu for: a page command's, under its `touch`
 // words. `id` is the command the press invokes.
@@ -549,6 +608,7 @@ export const canonicalBinding = (binding        ) => {
 };
 
 function validateActive(
+  get          ,
   active           ,
   where        ,
   bindingOf                                     ,
@@ -561,7 +621,7 @@ function validateActive(
       if (prior)
         throw new Error(
           `leaf: ${where} has two live meanings for ${binding}: ` +
-            `${titleOf(prior)}; ${titleOf(row)}`,
+            `${titleOf(get, prior)}; ${titleOf(get, row)}`,
         );
       owners.set(identity, row);
     }
@@ -571,13 +631,19 @@ function validateActive(
 // A scope's own validation, run when its first paint reads the rows, checks the declared
 // vocabulary rather than a projection of it. A projection must not conceal an ambiguous
 // register and let it fail only after the projection changes.
-export const validateRows = (rows                    , where         = "a scope") => {
-  const active = rows.filter(live);
-  validateActive(active, where, (row) => availableBindings(row, declaredBindings(row)));
-  return validateActive(active, where, (row) =>
-    availableBindings(row, [
-      ...contextBindings(row),
-      ...commandRoutes(row).flatMap(contextBindings),
+export const validateRows = (
+  get          ,
+  rows                    ,
+  where         = "a scope",
+) => {
+  const active = rows.filter((row) => live(get, row));
+  validateActive(get, active, where, (row) =>
+    availableBindings(get, row, declaredBindings(get, row)),
+  );
+  return validateActive(get, active, where, (row) =>
+    availableBindings(get, row, [
+      ...contextBindings(get, row),
+      ...commandRoutes(get, row).flatMap((route) => contextBindings(get, route)),
     ]),
   );
 };
@@ -585,9 +651,15 @@ export const validateRows = (rows                    , where         = "a scope"
 // A scope may reuse a key across mutually exclusive states, but never in the scene the
 // user is in. Resolve liveness before any surface projects the rows, and refuse an
 // ambiguous scene instead of letting declaration order choose a meaning silently.
-export function activeRows(rows                    , where         = "a scope") {
-  const active = rows.filter((row) => live(row) && bindings(row).length > 0);
-  return validateActive(active, where, (row) => availableBindings(row, bindings(row)));
+export function activeRows(
+  get          ,
+  rows                    ,
+  where         = "a scope",
+) {
+  const active = rows.filter((row) => live(get, row) && bindings(get, row).length > 0);
+  return validateActive(get, active, where, (row) =>
+    availableBindings(get, row, bindings(get, row)),
+  );
 }
 
 // The controls one ordered command set contributes to an obligation. `decision: true` marks
@@ -599,30 +671,35 @@ export function activeRows(rows                    , where         = "a scope") 
 // owns a family of parameterized bindings. Each result retains its scoped identity so
 // two declarations cannot present different meanings through the same control.
 export function decisionControls(
+  get          ,
   commands                                                           ,
   where         = "an obligation",
 ) {
   const controls = new Map();
   for (const { source, scope, row } of commands) {
-    const routes = commandRoutes(row);
+    const routes = commandRoutes(get, row);
     const candidates = [
       ...(row.decision ? [{ row, route: null }] : []),
       ...routes.filter((route) => route.decision).map((route) => ({ row, route })),
     ];
     for (const { route } of candidates) {
       const contribution = route ?? row;
-      const control = word(contribution.control ?? row.control);
-      const label = titleOf(contribution);
-      const description = descriptionOf(route?.description !== undefined ? route : row);
+      const control = word(get, contribution.control ?? row.control);
+      const label = titleOf(get, contribution);
+      const description = descriptionOf(
+        get,
+        route?.description !== undefined ? route : row,
+      );
       const bindingBadge =
         word(
+          get,
           contribution.bindingBadge !== undefined
             ? contribution.bindingBadge
             : row.bindingBadge,
         ) ?? null;
       const active = route
-        ? [route.binding, ...contextBindings(route)].filter(Boolean)
-        : allBindings(row);
+        ? [route.binding, ...contextBindings(get, route)].filter(Boolean)
+        : allBindings(get, row);
       // A semantic command may temporarily have no presented control: a compact
       // margin cluster can give its seat to another contribution, or the owning
       // widget can replace one state with the next. The obligation projects only controls
@@ -690,21 +767,23 @@ export const ariaBindings = (binding        ) => {
       .join("+"),
   );
 };
+// `current` is the `get` the rows' liveness is read through, or null for every key
+// the rows declare.
 export const ariaShortcuts = (
   rows                    ,
-  current          = true,
+  current                 ,
   where         ,
   includes                                                                  = () =>
     true,
 ) =>
   [
     ...new Set(
-      (current ? activeRows(rows, where) : rows).flatMap((row) =>
-        bindings(row)
+      (current ? activeRows(current, rows, where) : rows).flatMap((row) =>
+        bindings(current ?? readAtom, row)
           .filter(
             (binding) =>
               !current ||
-              commandEntries(row, [binding]).some((entry) =>
+              commandEntries(current, row, [binding]).some((entry) =>
                 includes(binding, entry, row),
               ),
           )
@@ -748,7 +827,7 @@ export function answers(binding        , ev               ) {
 export function checked                              (
   rows   ,
   where        ,
-  ready                ,
+  ready                             ,
 )    {
   declareCommandReadiness(rows, ready);
   const ids = new Map();
@@ -809,12 +888,12 @@ export function checked                              (
       throw new Error(
         `leaf: ${row.id} stands in for its keys under a finger, so it needs a run and makes one press, with no routes`,
       );
-    const routes = commandRoutes(row);
-    if (routes.length && contextBindings(row).length)
+    const routes = commandRoutes(readAtom, row);
+    if (routes.length && contextBindings(readAtom, row).length)
       throw new Error(
         `leaf: ${row.id} owns distinct routes; declare contextKeys on each route`,
       );
-    const declared = declaredBindings(row);
+    const declared = declaredBindings(readAtom, row);
     const routed = new Map                      ();
     const contextual = new Map                      ();
     for (const route of routes) {
@@ -842,7 +921,7 @@ export function checked                              (
         );
       if (
         (route.binding === undefined || !declared.includes(route.binding)) &&
-        !contextBindings(route).length
+        !contextBindings(readAtom, route).length
       )
         throw new Error(
           `leaf: route ${route.id} uses ${String(route.binding)}, which ${row.id} does not bind`,
@@ -852,7 +931,7 @@ export function checked                              (
 
            = [
         [route.binding === undefined ? [] : [route.binding], routed],
-        [contextBindings(route), contextual],
+        [contextBindings(readAtom, route), contextual],
       ];
       for (const [bindings, owners] of routeBindings) {
         for (const binding of bindings) {
@@ -868,7 +947,7 @@ export function checked                              (
       if (missing.length)
         throw new Error(`leaf: ${row.id} has no route for ${missing.join(", ")}`);
     }
-    for (const binding of allBindings(row)) {
+    for (const binding of allBindings(readAtom, row)) {
       for (const mod of parsed(binding).mods)
         if (!MODIFIERS.includes(mod))
           throw new Error(
@@ -952,7 +1031,7 @@ export function nativePress(control                            ) {
 export function commandRun(
   row         ,
   binding                           ,
-  control                             = word(row.control),
+  control                             = word(readAtom, row.control),
 ) {
   const keyed = row.runKey;
   const action = row.run;

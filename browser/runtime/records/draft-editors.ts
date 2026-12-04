@@ -18,7 +18,7 @@
 
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -40,7 +40,7 @@ import type { DraftPayload } from "./drafts.js";
 export type DraftField = HTMLElement & { value: string };
 type InputSync = {
   load: (value: string) => void;
-  closed: () => boolean;
+  closed: (get: AtomRead) => boolean;
   composition: () => { frame: Element };
 };
 export type EditorDestination = {
@@ -76,7 +76,7 @@ export type DraftEditor = {
   input: DraftField | null;
   mirrored: boolean;
   resume: (() => EditorDestination | null) | null;
-  closed: () => boolean;
+  closed: (get: AtomRead) => boolean;
   box: () => Element | null;
 };
 
@@ -343,7 +343,7 @@ export function watchDraft(
     input?: DraftField | null;
     mirrored?: boolean;
     resume?: (() => EditorDestination | null) | null;
-    closed?: () => boolean;
+    closed?: (get: AtomRead) => boolean;
     box?: () => Element | null;
   } = {},
 ) {

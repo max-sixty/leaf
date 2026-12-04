@@ -1641,12 +1641,12 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
     live_commands = set(
         page.evaluate(
             """async () => {
-              const {pageScopes} = await window.__lfCheckApi();
-              const {live, commandPresentations} = await window.__lfCheckApi();
+              const {pageScopes, live, commandPresentations, readAtom} =
+                await window.__lfCheckApi();
               const scope = pageScopes().find(scope => scope.rows?.some(
                 row => row.id === 'navigation.target'));
-              return scope.rows.filter(live).flatMap(row =>
-                commandPresentations(row).map(({id}) => id));
+              return scope.rows.filter(row => live(readAtom, row)).flatMap(row =>
+                commandPresentations(readAtom, row).map(({id}) => id));
             }"""
         )
     )

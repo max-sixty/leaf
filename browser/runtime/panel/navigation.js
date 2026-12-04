@@ -52,7 +52,7 @@ import {
 
 } from "../records/current-target.js";
 import { focused } from "../dom/focus.js";
-import { draftAnchor, draftsReading } from "../records/drafts.js";
+import { draftAnchor, draftsAtom } from "../records/drafts.js";
 import { closeDraft, standsOnDraft } from "../records/draft-editors.js";
 
 import { pageSelection } from "../annotations/composing/capture.js";
@@ -112,7 +112,7 @@ function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
   const drafted = new Set        ();
-  for (const draft of draftsReading()) {
+  for (const draft of readAtom(draftsAtom)) {
     const anchor = draftAnchor(draft);
     const thread = anchor ? null : threadNamed(draft.name);
     if (thread) drafted.add(thread.id);
@@ -218,7 +218,8 @@ function stepThread(
       const targetId =
         !current &&
         settled.kind !== "enter" &&
-        (settled.thread ?? destinations.threadAtCurrentLocation(settled.node));
+        (settled.thread ??
+          destinations.threadAtCurrentLocation(readAtom, settled.node));
       const atTarget = targetId && keys.includes(targetId) ? targetId : null;
       const next = current
         ? cycledRow(keys, current, dir)
@@ -451,14 +452,14 @@ export function createNavigation({
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
     const at = heldPagePlace() ?? focused(readAtom);
-    const item = heldObligation(at);
+    const item = heldObligation(readAtom, at);
     if (item && under(at, item)) return item;
     const thread = closestAcross(at, THREAD);
     if (thread) return thread;
     const region = readingRegionFor(at) ?? userReadingRegion();
     const inReading = (node                         ) =>
       !region || under(node ?? null, region.body);
-    const place = placeOf(at);
+    const place = placeOf(readAtom, at);
     const focusedItem = blockAt(place) ?? place;
     if (
       focusedItem &&
@@ -472,7 +473,9 @@ export function createNavigation({
     if (start && inReading(start)) return blockAt(start);
     // Else the block the caret stands in, while it is in the reading region.
     const caret = userCaret()?.element;
-    return (inReading(caret) && blockAt(placeOf(caret))) || readingBlock(region);
+    return (
+      (inReading(caret) && blockAt(placeOf(readAtom, caret))) || readingBlock(region)
+    );
   };
   // Like page scrolling, alignment stays offered at the edge of its useful range.
   // Resolve the current reading only when invoked, not on every controls repaint.
@@ -503,7 +506,8 @@ export function createNavigation({
     // A walk needs a visible destination, not the complete saved inventory: local
     // sends, and the drafts the document was served with, are usable destinations while
     // the first reading is still loading.
-    ready: () => savedReadingSettled() || anyOpenThread() || draftsReading().length > 0,
+    ready: (get) =>
+      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0,
     touch: false,
     // A walk's letter names its category; Shift reverses it. The page's walks therefore
     // share one compact, repeatable grammar.

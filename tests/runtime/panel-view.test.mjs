@@ -13,7 +13,7 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
-  PANEL_KEYS,
+  PanelKeys,
   PanelSearchField,
   PanelWalk,
   PresentView,
@@ -52,6 +52,7 @@ const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     const walkModel = panelWalkModel(props.stage);
+    const listed = walkModel.stops.length > 0;
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
@@ -62,7 +63,13 @@ const scene = (props, steps) =>
               ...props.stage.body.props.open.map((t) => t.key),
             ]
           : [];
-    s.expectMount(DeclareKeys({ declared: PANEL_KEYS }));
+    s.expectMount(
+      PanelKeys({
+        listed,
+        tabs: (props.controls?.tabs.length ?? 0) > 0,
+        comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
+      }),
+    );
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,

@@ -2146,7 +2146,7 @@ def into_the_page(page):
             const {closestAcross} = await import("/runtime/lib/shadow-tree.js");
             const at = focused(readAtom);
             if (!at || !closestAcross(at, 'main')) return false;
-            for (const [row, keys] of availableCommandRoutes())
+            for (const [row, keys] of availableCommandRoutes(readAtom))
               if (row.id === 'comment.create' && keys.has('c')) return true;
             return false;
         }"""):

@@ -14,7 +14,7 @@ import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -107,7 +107,7 @@ export function contributionEntry(offered            ) {
       contributionOwnsCommand(offered)
         ? {
             ...offered,
-            disabled: commandDisabled(command),
+            disabled: commandDisabled(readAtom, command),
           }
         : offered,
     ),
@@ -123,15 +123,18 @@ export function contributionCommand(record                                ) {
   const scope = commandScopes.get(record);
   return entryCommand(scope, record.activation);
 }
-export function contributionCommandDisabled(record                                ) {
+export function contributionCommandDisabled(
+  get          ,
+  record                                ,
+) {
   const command = contributionCommand(record);
-  return contributionOwnsCommand(record) && commandDisabled(command);
+  return contributionOwnsCommand(record) && commandDisabled(get, command);
 }
-const commandDisabled = (command                                 ) =>
+const commandDisabled = (get          , command                                 ) =>
   Boolean(
     !command ||
-    (command.scope.scope.when && !command.scope.scope.when()) ||
-    !commandAvailable(command.row, command.route),
+    (command.scope.scope.when && !command.scope.scope.when(get)) ||
+    !commandAvailable(get, command.row, command.route),
   );
 function entryCommand(
   scope                                 ,
@@ -140,11 +143,12 @@ function entryCommand(
   if (!scope) return null;
   for (const row of scope.scope.rows) {
     if (!row.run && !row.runKey) continue;
-    const routes = commandRoutes(row);
+    const routes = commandRoutes(readAtom, row);
     if (!routes.length && row.id === id)
-      return { scope, row, route: null, binding: commandBinding(row) };
+      return { scope, row, route: null, binding: commandBinding(readAtom, row) };
     const route = routes.find((route) => route.id === id);
-    if (route) return { scope, row, route, binding: commandBinding(row, route) };
+    if (route)
+      return { scope, row, route, binding: commandBinding(readAtom, row, route) };
   }
   return null;
 }

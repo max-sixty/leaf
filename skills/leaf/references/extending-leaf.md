@@ -118,16 +118,15 @@ write only the declared `lf-*` tag.
 
 `defineWidget` mounts on connect, keeps its root across DOM moves, stops drawing while detached
 (closing root and Model a microtask after disconnect), and remounts on return with the latest
-`state`, bound `properties`, and `inputs` (including `readHistory(get)` and `readObligations(get)`).
+`state`, bound `properties`, and `inputs`.
 
 - **No manual subscriptions for `state`, bound `properties`, or `inputs`**: read them via
-  `widgetProps`, `options.properties`, and `options.inputs` — never add watchers or stop/recreate
-  them on disconnect/reconnect.
+  `widgetProps`, `options.properties`, and `options.inputs` — no watchers, and nothing stopped or
+  recreated on reconnect.
 - **Scope native resources to connection lifetime**: register `window` listeners (e.g. `resize`),
   observers, or timers in a **Mount's scope** via `Effect.acquireRelease` or a `Stream` — or via
   `whileConnected(element, start)` outside a Mount (also needed for singleton host registrations
-  across revisions, since `whileConnected` cleans up synchronously before replacement). Never
-  leave native listeners active while detached.
+  across revisions, since `whileConnected` cleans up synchronously before replacement).
 - **Effect primitives**: `Subscription` for DOM-less sources/guards (`beforeunload`,
   `HoldPresentation()`); `Query` for async derived view data (all inputs in `args`; check
   `waiting`); `Mount` for DOM work (find host via `closestAcross` in `shadow-tree.js`; await
@@ -201,8 +200,8 @@ choices persist across revisions unless marked `restated`).
 
 ### Time readings
 
-- **Relative ages (`"12m ago"`, `"3h ago"`)**: **always draw `<lf-age datetime="…">`** (no import
-  needed, works in shadow trees, updates live, full timestamp on hover). **Never** compute or
+- **Relative ages (`"12m ago"`, `"3h ago"`)**: **always draw `<lf-age datetime="…">`** (no import;
+  works in shadow trees, updates live, full timestamp on hover). **Never** compute or
   format ages via `Date.now()`, `new Date()`, `performance.now()`, `Clock.atom`,
   `Intl.RelativeTimeFormat`, or timers (`setInterval`, `setTimeout`, `requestAnimationFrame`), and
   never define a custom age element.
@@ -237,9 +236,12 @@ for naming, Markdown, code, media, and copy helpers, and `icon-paths.js` for `AC
 
 Never install `keydown` listeners for widget shortcuts, calculate focus/hint visibility yourself,
 or renumber choices dynamically from enabled actions. Declare a scope (`{ title, rows, when?,
-ready?, escape? }`) via `Contribute({ keys })` (`/runtime/effect-widget.js`) on a drawn node
-(outermost covers whole widget; inner covers that sub-element), or set `element.lfCommands = scope`
-and dispatch a bubbling, composed `lf-commands` (a new object when rows or titles change).
+ready?, escape? }`) via `Contribute({ keys })` on a drawn node (outermost covers whole widget;
+inner covers that sub-element), or set `element.lfCommands = scope` and dispatch a bubbling,
+composed `lf-commands` (a new object when rows or titles change). Predicates (`when`, `ready`,
+`at`) and fields written as functions (`keys`, `control`, `title`) take `get`, and Leaf reruns
+one when what it read through `get` moves; `Contribute` follows a `control` or `bindingBadge`
+selector through each draw.
 
 - **Rows**: stable dotted `id`, concise `title`, `keys` (local inside scope, e.g. `["ArrowLeft"]`),
   optional `contextKeys` (forwarded at named group, margin, and thread, e.g. `["1"]`, stable when
@@ -250,7 +252,7 @@ and dispatch a bubbling, composed `lf-commands` (a new object when rows or title
 - **One route per button**: either name `control` with **no** `run`/`runKey`/`message` (keeping
   guarded `click` + `aria-disabled`), **or** give `run`/`runKey`/`message` + `when` and omit the
   click handler and disabled painter (never call `control.click()`). Refresh `Contribute` or
-  re-dispatch `lf-commands` on widget-local state changes.
+  re-dispatch `lf-commands` for state read outside `get`.
 - **Precedence, walks & controls**: Leaf leaves typing/editing keys to focused inputs, selects,
   and type-ahead ARIA widgets (`menu`, `tree`, `listbox`, `combobox`, `application`), handles
   disclosures (`details > summary`, `aria-expanded`; `.lf-disclosure-marker`), and routes
@@ -270,8 +272,7 @@ label a return `"move"`). Focusing never scrolls.
   - Stepping through a **pile of cards holding questions** lands on the next card's question
     (answered or unanswered) via `Navigate` to `{ obligation: id }` (`readObligations(get, card).all`),
     or `focusDestination` on the question element/button **after** `viewsOf(holder).show` returns
-    (never before `show`, never left on the hidden card, `body`, card wrapper, or Prev/Next
-    buttons). Put pile arrows on the outermost node / host so they still act on the question.
+    (never left on the hidden card, `body`, card wrapper, or Prev/Next buttons). Put pile arrows on the outermost node / host so they still act on the question.
 - **Automatic focus hold on `defineWidget` redraws**: around every `state`, bound-input, or
   `options.members` draw, `defineWidget` preserves focus by `data-lf-datum` (keeping the node,
   else that datum, else nearest surviving `data-lf-datum`, else host). Mark rows `data-lf-datum`
@@ -342,9 +343,8 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
   `ComposeThread.make({ datum })` (checking `readThreads(get, host).commentable`) to open Leaf's
   comment box. **No registry key declares seats** (instances still need `id`). Core retains
   thread/composer/draft identities, rescues editors on unmount, and falls back to the margin for
-  filtered/unloaded rows — never hand-build thread/editor DOM, enumerate threads to draw cards, or
-  use retired `threadOutlets`/`threadSurface`. Resolved disclosures: `.lf-resolved-threads` /
-  `.lf-resolved-summary` (`--lf-thread-card-min`).
+  filtered/unloaded rows — never hand-build thread/editor DOM or enumerate threads to draw cards.
+  Resolved disclosures: `.lf-resolved-threads` / `.lf-resolved-summary` (`--lf-thread-card-min`).
 - **Primary reader, visual parts & margin**: mount `PrimaryReader({ ready, release? })` (one per
   page; echo `token` in `ready`) and keyed `ThreadPart({ thread, kind, message? })` on empty
   outlets (`data-annotations="page"` on `body` hides Leaf's overlay margin). Declare `visual: {

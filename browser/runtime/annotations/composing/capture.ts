@@ -24,7 +24,8 @@ import { sentenceUnits, textUnits } from "../../lib/text-alignment.js";
 import { anchorForRange, anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { focused } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
+import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { raiseError } from "../../transport/errors.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -52,6 +53,13 @@ export const pageSelection = () => {
   const sel = getSelection();
   return drawn(sel) && pageWords(sel.anchorNode) ? sel : null;
 };
+// Whether the page holds a selection of its words, as the browser has it now; a reading
+// through `get` reads it again as the selection moves (dom/native-selection.js,
+// `selectionAtom`).
+export const selectsPageWords = (get: AtomRead) => {
+  get(selectionAtom);
+  return pageSelection() !== null;
+};
 
 export function createPassageSelection({
   restore,
@@ -61,15 +69,18 @@ export function createPassageSelection({
     options: { backward: boolean; intent: UserIntent },
   ) => Promise<boolean>;
 }) {
-  let previous: {
+  // The passage last selected, which Restore selection's `when` reads through `get`, so
+  // its key follows the first passage remembered.
+  const previous = createStateAtom<{
     anchor: NonNullable<ReturnType<typeof selectionAnchor>>;
     backward: boolean;
-  } | null = null;
+  } | null>(null);
   return {
     remember(selection = pageSelection()) {
       if (!anchoringIsReady() || !selection || takesLetters(focused(readAtom))) return;
       const anchor = selectionAnchor(selection);
-      if (anchor?.quote) previous = { anchor, backward: selectionBackward(selection) };
+      if (anchor?.quote)
+        previous.set({ anchor, backward: selectionBackward(selection) });
     },
     command: {
       id: "selection.restore",
@@ -77,9 +88,9 @@ export function createPassageSelection({
       title: "Restore selection",
       touch: "Restore selection",
       menu: "keys",
-      when: () => previous !== null,
+      when: (get) => get(previous.atom) !== null,
       run: async () => {
-        const saved = previous;
+        const saved = previous.peek();
         if (!saved) return;
         const intent = retainUserIntent();
         const restored = await restore(saved.anchor, {

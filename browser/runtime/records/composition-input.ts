@@ -4,6 +4,7 @@
    from below the composer, so the contract is named here. */
 
 import type { Cell } from "../base/command-declaration.js";
+import type { AtomRead } from "../base/state-atom.js";
 import type { Command } from "../dom/keyboard/bindings.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
@@ -42,7 +43,7 @@ export type InputOptions = {
   hintLead?: () => HintWords | null;
   enters?: () => string | BoxPress | null;
   accessibleName?: Cell<string> | null;
-  closed?: () => boolean;
+  closed?: (get: AtomRead) => boolean;
   cornerAtRest?: () => boolean;
   save: (value: string) => unknown;
   send: Sender;
@@ -70,7 +71,7 @@ export type InputSync = {
   (): void;
   cancelDictation: () => void;
   value: () => string;
-  closed: () => boolean;
+  closed: (get: AtomRead) => boolean;
   hasMedia: () => boolean;
   arrive: () => void;
   load: (value: string) => void;
@@ -79,7 +80,10 @@ export type InputSync = {
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
   writing: () => boolean;
   writingAtom: Atom.Atom<boolean>;
-  covered: () => { frame: HTMLElement; key: HTMLElement } | null;
+  // Whether the box holds no words, read through `get`.
+  empty: (get: AtomRead) => boolean;
+  // The box's frame and its key while its words cover its placeholder, read through `get`.
+  covered: (get: AtomRead) => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;
 export {};

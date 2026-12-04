@@ -10,7 +10,7 @@ import { commandSteps } from "../dom/keyboard/control-keys.js";
 import {
   versionPicker,
   versionsAtom,
-  type versionsReading,
+  type VersionsReading,
 } from "../features/version-picker.js";
 import { actionName } from "../lib/icon-paths.js";
 import type { readPlace } from "../records/history.js";
@@ -42,7 +42,7 @@ import type { HeldMenuLines } from "./panel-state.js";
 import type { VersionsListEvents, VersionsListProps } from "./versions-list.js";
 
 type PageControlEntry = ReturnType<typeof pageControls>[number];
-type VersionRowEntry = ReturnType<typeof versionsReading>["rows"][number];
+type VersionRowEntry = VersionsReading["rows"][number];
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
 export interface MenuReading {
@@ -145,7 +145,7 @@ export function createMenuController({
       row: entry.key,
       label: entry.label,
       value: entry.value ?? "",
-      shortcut: steps.length && advertisesKeys() ? [...steps] : [],
+      shortcut: steps.length && advertisesKeys(readAtom) ? [...steps] : [],
       command: entry.command,
       urgent: Boolean(entry.urgent),
       disabled: entry.disabled,
@@ -162,7 +162,7 @@ export function createMenuController({
       return {
         ...row,
         disabled: true,
-        shortcut: advertisesKeys() ? row.shortcut : [],
+        shortcut: advertisesKeys(readAtom) ? row.shortcut : [],
       };
     return row;
   }

@@ -26,6 +26,7 @@ import {
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { saying } from "../dom/keyboard/control-keys.js";
 import { repaint } from "../dom/repaint.js";
+import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { announce } from "../transport/notifications.js";
 import { inChrome } from "../base/ui-marks.js";
 
@@ -55,7 +56,7 @@ legendRoot.setAttribute("aria-hidden", "true");
  * picker: a remark on it has no reader who can act on it, and a mode that took it
  * would take the way out of whatever the mode's own send opened. Prose keeps the
  * browser's selection — words are still the way to point at words — and a plain click on
- * prose comments on the block it is in. `designModeOn` is the state; the legend, the toggle's
+ * prose comments on the block it is in. `designMode.peek()` is the state; the legend, the toggle's
  * pressed face and the name under the pointer are its renderings,
  * written by the one setter, and every comment opened while it stands carries
  * `about: "design"`, which is how the agent tells design intent from a remark about
@@ -77,12 +78,14 @@ export function createDesignMode({
  ) {
   // Live activation belongs to this controller. Historical travel restores it through
   // DESIGN_MODE_KEY; commands and renderers receive `active` rather than sharing mutable state.
-  let designModeOn = false;
+  // Whether the user is in Design mode, which the mode's scope and its door read through
+  // `get`, so their keys follow it.
+  const designMode = createStateAtom(false);
 
   function setDesignMode(on         , { spoken = true }                       = {}) {
     if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
     else leavePageMode("design");
-    designModeOn = on;
+    designMode.set(on);
     tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
     // The renderings above are the eye's copy; the mode change is spoken, or it is silent
     // to exactly the user who can't see them. Restoring after a reload changes nothing
@@ -199,14 +202,14 @@ export function createDesignMode({
   // the tag sits inside.
   let legendTagH = 0;
   function queueLegend() {
-    if (!designModeOn || legendFrame) return;
+    if (!designMode.peek() || legendFrame) return;
     legendFrame = nextRender(() => {
       legendFrame = 0;
       paintLegend();
     });
   }
   function paintLegend() {
-    if (!designModeOn) {
+    if (!designMode.peek()) {
       legend.clear();
       legendRoot.replaceChildren();
       legendBoxes.clear();
@@ -350,7 +353,7 @@ export function createDesignMode({
     }
   }
   const legendScrolled = () => {
-    if (designModeOn && legendBoxes.size) placeTags(true);
+    if (designMode.peek() && legendBoxes.size) placeTags(true);
   };
 
   const targetOptions = { design: true, marginTargetAt };
@@ -365,7 +368,7 @@ export function createDesignMode({
   // the handler in the entry module rather than being taken here.
   function designPress(target             ) {
     const at = target instanceof Element ? target : target?.parentElement;
-    if (!designModeOn || !at) return false;
+    if (!designMode.peek() || !at) return false;
     return Boolean(leafSurface(at) ? designTarget(at) : designPressAt(at));
   }
 
@@ -385,7 +388,7 @@ export function createDesignMode({
     legendBoxes.clear();
     legendRoot.replaceChildren();
     leavePageMode("design");
-    designModeOn = false;
+    designMode.set(false);
   }
 
   // A page mode the user is in for a batch of design remarks. The press the mode
@@ -394,7 +397,7 @@ export function createDesignMode({
   const DESIGN_MODE        = {
     title: "In Design mode",
     says: "Design",
-    at: () => designModeOn,
+    at: (get) => get(designMode.atom),
     rows: [
       {
         id: "design.mode.comment",
@@ -418,8 +421,8 @@ export function createDesignMode({
   // takes it off from the ladder last, before the page itself: a composer opened in the
   // mode closes first, its own scope being nearer, then a panel the mode's own send
   // opened, then the mode.
-  pageRung("design mode", () =>
-    designModeOn
+  pageRung("design mode", (get) =>
+    get(designMode.atom)
       ? {
           title: "exit Design mode",
 
@@ -436,13 +439,13 @@ export function createDesignMode({
     title: "design mode",
     touch: "Design mode",
     menu: "annotate",
-    when: () => !designModeOn,
+    when: (get) => !get(designMode.atom),
     run: () => setDesignMode(true),
   });
 
   return {
     destroy,
-    active: () => designModeOn,
+    active: (get           = readAtom) => get(designMode.atom),
     setActive: setDesignMode,
     queueLegend,
     legendScrolled,

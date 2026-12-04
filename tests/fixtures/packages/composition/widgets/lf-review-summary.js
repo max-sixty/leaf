@@ -89,11 +89,7 @@ customElements.define(
       keepsText(this.#result, result);
       if (this.isConnected)
         this.dispatchEvent(
-          new CustomEvent(COMMANDS, {
-            bubbles: true,
-            composed: true,
-            detail: { within: true },
-          }),
+          new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
         );
     }
   },

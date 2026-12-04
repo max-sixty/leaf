@@ -51,7 +51,8 @@ import {
   hasRows,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import { createStateAtom } from "../../base/state-atom.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText, type WordPart } from "../../base/voice.js";
 import {
   keySequenceElement,
@@ -746,17 +747,21 @@ export function createHintSession<C extends { code: string }>({
   words,
 }: HintSessionOptions<C>) {
   let armed = false;
-  let prefix = "";
+  // What the caller's rows read of the map, which they read through `get`, so their keys
+  // follow it: the letters typed, where the walk stands, and whether the map may hold a
+  // member (`offered`), which is whether it is yet to be read or what it keeps.
+  // The letters typed toward a code.
+  const typed = createStateAtom("");
   let candidates: C[] = [];
   // Where the audible walk stands in `hinted()`, or -1 when no hint has been heard.
-  let at = -1;
+  const walkAt = createStateAtom(-1);
   let stale = false;
   // Whether an armed map is yet to be read (`arm`).
-  let unread = false;
+  const unread = createStateAtom(false);
   // Whether the caller has narrowed the map since it was armed (`narrow`).
   let narrowed = false;
   // The members `kept` keeps, taken when the map is read or `kept` changes.
-  let mapped: C[] = [];
+  const mapped = createStateAtom<C[]>([]);
   // What the seats were measured against, until a new reading: the chrome's barriers,
   // and the members withheld.
   let seating: { barriers: HintBarrier[]; withheld: Set<C> } | null = null;
@@ -843,18 +848,22 @@ export function createHintSession<C extends { code: string }>({
     return Boolean(match && flashChip(match));
   }
 
-  const hinted = () => mapped.filter(({ code }) => code.startsWith(prefix));
+  const hinted = () =>
+    mapped.peek().filter(({ code }) => code.startsWith(typed.peek()));
   // Reads a map armed but not yet read, for a key that needs it before the scene arming
   // paints has been drawn (`arm`).
   const ready = () => {
-    if (!unread) return;
-    unread = false;
+    if (!unread.peek()) return;
+    unread.set(false);
     hold(read());
   };
   // Whether the map may hold a member: until it is read, it may, so a caller's rows and
   // words stand as they will for a map that holds members, and change only where the
   // reading finds none.
-  const offered = () => unread || mapped.length > 0;
+  const offeredAtom = Atom.make(
+    (get) => get(unread.atom) || get(mapped.atom).length > 0,
+  );
+  const offered = (get: AtomRead = readAtom) => get(offeredAtom);
   const enabled = (candidate: C) => [...candidate.code].every(bindingEnabled);
   // Whether a plan's chip shows, the walk standing on `heard`.
   const shown = (plan: { candidate: C }, heard: C | undefined) =>
@@ -862,7 +871,7 @@ export function createHintSession<C extends { code: string }>({
   // What `plan`'s chip says (`HintChip`), the walk standing on `heard`.
   const chip = (plan: { candidate: C; face: ChipFace }, heard: C | undefined) => ({
     code: plan.candidate.code,
-    typed: prefix,
+    typed: typed.peek(),
     current: plan.candidate === heard,
     native: !enabled(plan.candidate),
     className: plan.face.className,
@@ -874,26 +883,28 @@ export function createHintSession<C extends { code: string }>({
   // typed and nothing heard. Whether the page is moving is a fact about the page rather
   // than about the map (dom/arrivals.js, `scrolling`).
   function hold(found: C[]) {
-    prefix = "";
-    at = -1;
+    typed.set("");
+    walkAt.set(-1);
     stale = false;
     seating = null;
     candidates = found;
-    mapped = found.filter(kept);
+    mapped.set(found.filter(kept));
     return found;
   }
 
   // Read the scene again, keeping the walk on the target it had heard where the target
   // keeps its code.
   function readAgain() {
-    const heard = hinted()[at];
+    const heard = hinted()[walkAt.peek()];
     hold(read());
-    at = heard
-      ? hinted().findIndex(
-          (candidate) =>
-            identity(candidate) === identity(heard) && candidate.code === heard.code,
-        )
-      : -1;
+    walkAt.set(
+      heard
+        ? hinted().findIndex(
+            (candidate) =>
+              identity(candidate) === identity(heard) && candidate.code === heard.code,
+          )
+        : -1,
+    );
   }
 
   // The map stands on the scene arming draws. A scroll a script has just written, as
@@ -919,7 +930,7 @@ export function createHintSession<C extends { code: string }>({
     clearMiss();
     armed = true;
     hold([]);
-    unread = true;
+    unread.set(true);
     narrowed = false;
     const drawn: Promise<unknown> = (reading = armingDrawn(
       () => armed && reading === drawn,
@@ -929,9 +940,10 @@ export function createHintSession<C extends { code: string }>({
       reading = null;
       // A letter, a walk, a narrowing or a miss meanwhile has answered in its own words,
       // which the map's would cut off.
-      const answered = prefix !== "" || at >= 0 || narrowed || miss.peek() > 0;
-      if (unread) ready();
-      else if (!prefix) readAgain();
+      const answered =
+        typed.peek() !== "" || walkAt.peek() >= 0 || narrowed || miss.peek() > 0;
+      if (unread.peek()) ready();
+      else if (!typed.peek()) readAgain();
       if (!answered) then(candidates);
       repaint();
     });
@@ -940,7 +952,7 @@ export function createHintSession<C extends { code: string }>({
   function disarm() {
     armed = false;
     reading = null;
-    unread = false;
+    unread.set(false);
     clearMiss();
     hold([]);
     seats.clear();
@@ -952,20 +964,20 @@ export function createHintSession<C extends { code: string }>({
   function narrow() {
     ready();
     clearMiss();
-    prefix = "";
-    at = -1;
+    typed.set("");
+    walkAt.set(-1);
     narrowed = true;
-    mapped = candidates.filter(kept);
+    mapped.set(candidates.filter(kept));
     repaint();
-    return mapped;
+    return mapped.peek();
   }
 
   // The scene the caller reads has changed meaning, as the character routes it may
   // show have: the frame that paints reads it again.
   function invalidate() {
     clearMiss();
-    prefix = "";
-    at = -1;
+    typed.set("");
+    walkAt.set(-1);
     stale = true;
     repaint();
   }
@@ -998,16 +1010,16 @@ export function createHintSession<C extends { code: string }>({
 
   function type(key: string) {
     ready();
-    const next = prefix + key;
-    if (!mapped.some(({ code }) => code.startsWith(next))) {
+    const next = typed.peek() + key;
+    if (!mapped.peek().some(({ code }) => code.startsWith(next))) {
       if (onMiss) onMiss(key);
-      else reportMiss([...prefix, key]);
+      else reportMiss([...typed.peek(), key]);
       return;
     }
     clearMiss();
-    prefix = next;
-    at = -1;
-    const complete = hinted().find(({ code }) => code === prefix);
+    typed.set(next);
+    walkAt.set(-1);
+    const complete = hinted().find(({ code }) => code === next);
     if (complete) return take(complete);
     announce(`${hinted().length} targets remain.`);
     repaint();
@@ -1020,8 +1032,8 @@ export function createHintSession<C extends { code: string }>({
     clearMiss();
     // Nothing heard yet, the walk starts at whichever end it walks from. Every hint
     // stands on screen, so the step says no position.
-    const target = cycledRow(targets, targets[at], direction);
-    at = targets.indexOf(target);
+    const target = cycledRow(targets, targets[walkAt.peek()], direction);
+    walkAt.set(targets.indexOf(target));
     const said = words.describe(target);
     const stop = /[.!?]$/.test(said) ? "" : ".";
     const heard = `${enabled(target) ? `Hint ${target.code}: ` : ""}${said}${stop}`;
@@ -1032,11 +1044,12 @@ export function createHintSession<C extends { code: string }>({
   // One letter back, or nothing to give back. The caller's Escape rung continues to its
   // own next step on false.
   function backOneLetter() {
-    if (!prefix) return false;
+    const letters = typed.peek();
+    if (!letters) return false;
     clearMiss();
-    prefix = prefix.slice(0, -1);
-    at = -1;
-    announce(prefix ? `Hint ${prefix}.` : words.all);
+    typed.set(letters.slice(0, -1));
+    walkAt.set(-1);
+    announce(typed.peek() ? `Hint ${typed.peek()}.` : words.all);
     repaint();
     return true;
   }
@@ -1050,7 +1063,7 @@ export function createHintSession<C extends { code: string }>({
     choose,
   }: {
     id: string;
-    when?: () => boolean;
+    when?: (get: AtomRead) => boolean;
     choose: { description?: string; title: string };
   }): Command[] {
     choosing = [
@@ -1061,8 +1074,8 @@ export function createHintSession<C extends { code: string }>({
         description: choose.description,
         title: choose.title,
         travels: true,
-        when: () => at >= 0,
-        run: () => take(hinted()[at]),
+        when: (get) => get(walkAt.atom) >= 0,
+        run: () => take(hinted()[walkAt.peek()]),
       },
     ];
     return [
@@ -1095,7 +1108,7 @@ export function createHintSession<C extends { code: string }>({
   // routes leave showing, and shows those that show (`revealed`), so a walk or a letter
   // that shows another chip finds it seated and drawn synchronously in this pass.
   function draw(plans: ReturnType<typeof layout>, barriers: HintBarrier[]) {
-    const browsed = hinted()[at];
+    const browsed = hinted()[walkAt.peek()];
     // What each member keeps clear of is read before any chip draws, so the reads share
     // the layout the paint began with rather than each forcing one after a chip's write.
     const kept = plans.map((plan) => coverBoxes(identity(plan.candidate)));
@@ -1126,7 +1139,7 @@ export function createHintSession<C extends { code: string }>({
   // routes show them.
   function showable(plans: ReturnType<typeof layout>) {
     const narrowed = hinted();
-    const heard = narrowed[at];
+    const heard = narrowed[walkAt.peek()];
     const kept = new Set(narrowed);
     return plans.filter((plan) => kept.has(plan.candidate) && shown(plan, heard));
   }
@@ -1138,7 +1151,7 @@ export function createHintSession<C extends { code: string }>({
   // `browsed`).
   function standing(plans: ReturnType<typeof layout>, barriers: HintBarrier[]) {
     if (!seating) return false;
-    const heard = hinted()[at];
+    const heard = hinted()[walkAt.peek()];
     return (
       !(heard && seating.withheld.has(heard)) &&
       showable(plans).every(({ face }) => seats.seated(face.key)) &&
@@ -1151,7 +1164,7 @@ export function createHintSession<C extends { code: string }>({
   // the walk has left it, though it no longer shows, so no hidden chip says it is where
   // the user is.
   function show(plans: ReturnType<typeof layout>) {
-    const heard = hinted()[at];
+    const heard = hinted()[walkAt.peek()];
     const showing = showable(plans);
     const left =
       drawnCurrent === heard
@@ -1187,7 +1200,7 @@ export function createHintSession<C extends { code: string }>({
     }
     // A page in flight, or a map whose arming hasn't yet been drawn (`arm`).
     const moving = scrolling() || scrollDrawn() !== null || reading !== null;
-    const wasWalking = at >= 0;
+    const wasWalking = walkAt.peek() >= 0;
     const offeredBefore = offered();
     const detached = candidates.some((candidate) => !identity(candidate).isConnected);
     const barriers = coverBoxes();
@@ -1196,7 +1209,11 @@ export function createHintSession<C extends { code: string }>({
     const covered = seating !== null && !sameBoxes(barriers, seating.barriers);
     // Only at rest and with no letters typed: a partly typed code freezes the map until
     // the user completes or backs out of that prefix.
-    if (!moving && !prefix && (stale || covered || detached || !candidates.length))
+    if (
+      !moving &&
+      !typed.peek() &&
+      (stale || covered || detached || !candidates.length)
+    )
       readAgain();
     const plans = layout(candidates);
     // A scroll holds the seats, and so does every paint while they stand, the map the
@@ -1206,7 +1223,7 @@ export function createHintSession<C extends { code: string }>({
     if (moving) return;
     // The keys were painted before a reading retired the browsed hint, and a map that
     // has just emptied or filled changes which of the caller's rows stand.
-    if ((wasWalking && at < 0) || offeredBefore !== offered()) repaint();
+    if ((wasWalking && walkAt.peek() < 0) || offeredBefore !== offered()) repaint();
   }
 
   // A page that moves under an armed map makes opaque labels temporarily untrustworthy,
@@ -1231,7 +1248,6 @@ export function createHintSession<C extends { code: string }>({
 
   return {
     arm,
-    armed: () => armed,
     backOneLetter,
     confirm,
     disarm,
@@ -1240,7 +1256,7 @@ export function createHintSession<C extends { code: string }>({
     narrow,
     offered,
     paint,
-    prefix: () => prefix,
+    prefix: (get: AtomRead = readAtom) => get(typed.atom),
     ready,
     reportMiss,
     type,

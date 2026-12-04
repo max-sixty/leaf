@@ -94,14 +94,9 @@ export const obligationsAtom = pageObligationsPart.atom;
  * read from the page as well, so the reader follows the page as it is presented
  * (`presentDocument`), and the queue, the threads and their placement it files them by.
  * Its lazy `places` and `asks` read through the same `get`, so a widget's `inputs`
- * follows only what it reads of them there.
- *
- * `get` alone has a default, the Preact mirrors (`mirrored`), so a keyboard command's
- * `when` that reads the page's obligations, as lf-option.js's `groupThread` does,
- * follows them through the Preact reflection it is read in, until `when` is given a
- * `get` of its own. */
+ * follows only what it reads of them there. */
 export function readObligations(
-  get           = mirrored,
+  get          ,
   region       ,
 )                                      {
   const page = get(obligationsAtom);
@@ -151,7 +146,7 @@ export const obligationSource = (item                                     ) =>
 
 export function obligationPlace(
   item                                     ,
-  items                              = readObligations().all,
+  items                              = readObligations(mirrored).all,
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
   const source = obligationSource(item);

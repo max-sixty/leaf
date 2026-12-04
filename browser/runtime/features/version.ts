@@ -17,7 +17,7 @@
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
- * `comparisonBase` names the current base. `comparisonChanges(owner)` selects the
+ * `comparisonBaseAtom` names the current base. `comparisonChanges(owner)` selects the
  * changes inside `owner` from the same comparison reading. Its signal advances after
  * the marked DOM and comparison selection have changed together; a pending picker
  * choice stays separate from that committed reading.
@@ -46,12 +46,12 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { holdRendering } from "../base/rendering.js";
-import { createStateAtom, type AtomRead } from "../base/state-atom.js";
+import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { SourcePairs, patchRetains, patchTree } from "../dom/dom-children.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import type { Scope } from "../dom/keyboard/bindings.js";
-import { paintKeys, pruneScopedElements } from "../dom/keyboard/scopes.js";
+import { pruneScopedElements } from "../dom/keyboard/scopes.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -247,7 +247,8 @@ export function changeAccount(change: Change) {
 
 /** What a change did and since which version: "1 paragraph removed since v1". */
 export function changeSince(change: Change) {
-  const base = comparisonBase();
+  const { on, base: compared } = comparisonState.read();
+  const base = on ? compared : null;
   return `${changeAccount(change)}${base ? ` since ${base.name}` : ""}`;
 }
 
@@ -279,8 +280,8 @@ export const changeCard = (change: Change) => {
 };
 
 /** The change whose card stands open, or null. */
-export const openedChange = () => {
-  const state = comparisonState.read();
+export const openedChange = (get: AtomRead) => {
+  const state = get(comparisonState.atom);
   return state.on ? state.opened : null;
 };
 
@@ -294,7 +295,6 @@ export function toggleChangeCard(change: Change) {
   const current = comparisonState.peek();
   const opened = current.opened === change ? null : change;
   comparisonState.set(Object.freeze({ ...current, opened }));
-  paintKeys();
   return opened ? "showing the change" : "change hidden";
 }
 
@@ -302,7 +302,6 @@ export function closeChangeCard() {
   const current = comparisonState.peek();
   if (!current.opened) return;
   comparisonState.set(Object.freeze({ ...current, opened: null }));
-  paintKeys();
 }
 
 // In-flight preparation hold for `showComparison`, so async comparison marks (like tab
@@ -344,7 +343,6 @@ function setDiff(
       opened: null,
     }),
   );
-  paintKeys();
 }
 
 // The one way a comparison starts, from a row's Compare, from the return notice's Show
@@ -376,7 +374,6 @@ export async function showComparison(base: ComparisonBase) {
       if (current.pendingBase !== null)
         comparisonState.set(Object.freeze({ ...current, pendingBase: null }));
       leavePageMode("comparison");
-      paintKeys();
       raiseError(`Couldn't load ${base.name}`);
     }
     if (diffHold === hold) releaseDiffHold("cancel");
@@ -430,7 +427,7 @@ export async function changesSince(base: ComparisonBase, wanted: () => boolean) 
 // screen reader hears the marks go rather than keeping the comparison's count; the page
 // field's standing words go with it, so it shows where they don't.
 export const endComparison = ({ spoken = true }: { spoken?: boolean } = {}) => {
-  if (selectedBase() === null) return;
+  if (readAtom(selectedBaseAtom) === null) return;
   setDiff(false);
   if (spoken)
     notice("Changes hidden", {
@@ -446,25 +443,16 @@ const pressComparison = (version: number | null) => {
   if (version === null) return;
   const entry = stamped(version);
   if (!entry) return;
-  return selectedBase()?.revision === entry.revision
+  return readAtom(selectedBaseAtom)?.revision === entry.revision
     ? endComparison()
     : showComparison(revisionBase(entry));
 };
 
-/** The base the page's marks compare with, or null where nothing is compared. */
-export const comparisonBase = () => {
-  const state = comparisonState.read();
-  return state.on ? state.base : null;
-};
-// Selection leads the documents it needs. Menu focus follows that immediate reading,
-// while the public projection above stays paired with the marks that have settled.
-export const selectedBase = () => {
-  const state = comparisonState.read();
-  return state.pendingBase ?? (state.on ? state.base : null);
-};
-
 bindComparisonSelection({
-  read: () => ({ base: selectedBase(), on: comparisonState.read().on }),
+  read: () => {
+    const state = comparisonState.read();
+    return { base: state.pendingBase ?? (state.on ? state.base : null), on: state.on };
+  },
   atom: comparisonSelectionAtom,
 });
 
@@ -524,7 +512,7 @@ export function createVersionController({
   patchLocations: readonly LocationKeeper[];
   captureObligationCurrentLocation: () => string | null;
   restoreObligationCurrentLocation: (currentLocation: string | null) => void;
-  versions: { press: () => void; shows: () => boolean; scope: Scope };
+  versions: { press: () => void; shows: (get: AtomRead) => boolean; scope: Scope };
 }) {
   bindVersionsShown(versions.shows);
   let {
@@ -549,7 +537,7 @@ export function createVersionController({
     restoreObligationCurrentLocation,
     getAuthoredSource: () => authoredSource,
     getReloadRevision: () => reloadRevision,
-    selectedBase,
+    selectedBase: () => readAtom(selectedBaseAtom),
     setPendingComparison: (base) => setDiff(false, null, base),
     showComparison,
   });
@@ -560,7 +548,7 @@ export function createVersionController({
     id: "version.open",
     ready: savedReadingSettled,
     keys: ["Shift+v"],
-    title: () => (versions.shows() ? "close Versions" : "Versions"),
+    title: (get: AtomRead) => (versions.shows(get) ? "close Versions" : "Versions"),
     run: () => versions.press(),
     opens: () => versions.scope,
     // The same predicate the menu's Escape stands on, so the key cannot open a layer the
@@ -599,7 +587,7 @@ export function createVersionController({
     const editingContinuity = continuity.captureEditingContinuity();
     // A pending selection counts too: cancel its old-document request before the
     // authored page changes, then restore that base against the arriving revision.
-    const comparedFrom = selectedBase();
+    const comparedFrom = readAtom(selectedBaseAtom);
     if (comparedFrom !== null) setDiff(false);
     const live = pageDocument();
     const outgoing = authoredSource;
@@ -850,7 +838,7 @@ export function createVersionController({
           (node) =>
             // Installation turns a selected comparison off and back on, and its marks
             // can own the comment’s rendered subject independently of the authored patch.
-            selectedBase() === null &&
+            readAtom(selectedBaseAtom) === null &&
             patchRetains(
               outgoing,
               source,
@@ -883,7 +871,7 @@ export function createVersionController({
     versionPicker.configure({
       activate: (entry) => {
         if (entry.current) {
-          if (selectedBase() !== null) endComparison();
+          if (readAtom(selectedBaseAtom) !== null) endComparison();
           if (entry.active && !LIVE_ROOT) goActive();
           return;
         }

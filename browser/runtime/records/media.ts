@@ -36,7 +36,7 @@ import { handBack, closeLayer, openLayer, openerOf } from "../dom/focus-layers.j
 import { focusDestination } from "../dom/focus.js";
 import { closeControl } from "../dom/widget-elements.js";
 import { offer, offerAction } from "../lib/controls.js";
-import { keys, paintKeys } from "../dom/keyboard/scopes.js";
+import { keys } from "../dom/keyboard/scopes.js";
 import {
   nativeLayers,
   showNativeLayer,
@@ -49,6 +49,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { createStateAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { Effect, Exit } from "/vendor/effect-ui.js";
 import type PhotoSwipe from "/vendor/photoswipe.esm.js";
@@ -133,7 +134,18 @@ function showZoom(enlarged: boolean) {
   keeps(viewerZoom, "aria-label", enlarged ? "Fit image" : "Zoom to actual size");
 }
 
-let inspector: PhotoSwipe | null = null;
+// The open image's PhotoSwipe, and whether a press of zoom would change what it shows,
+// which the viewer's rows read through `get`. Its preparation and its zoom events write them.
+const inspector = createStateAtom<PhotoSwipe | null>(null);
+const zoomable = createStateAtom(false);
+const readZoom = (slide: PhotoSwipe["currSlide"]) =>
+  zoomable.set(
+    Boolean(
+      slide &&
+      (slide.zoomLevels.initial < 1 ||
+        Math.abs(slide.currZoomLevel - slide.zoomLevels.initial) > 0.01),
+    ),
+  );
 let loading: Promise<typeof PhotoSwipe> | null = null;
 let stopPreview: (() => void) | null = null;
 
@@ -189,26 +201,20 @@ keys(
       keys: ["z"],
       title: "zoom / fit",
       control: viewerZoom,
-      when: () => {
-        const slide = inspector?.currSlide;
-        return Boolean(
-          slide &&
-          (slide.zoomLevels.initial < 1 ||
-            Math.abs(slide.currZoomLevel - slide.zoomLevels.initial) > 0.01),
-        );
-      },
-      run: () => inspector?.toggleZoom(),
+      when: (get) => get(zoomable.atom),
+      run: () => inspector.peek()?.toggleZoom(),
     },
     {
       id: "image.pan",
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       title: "pan image",
       repeat: true,
-      when: () => Boolean(inspector),
+      when: (get) => Boolean(get(inspector.atom)),
       // PhotoSwipe owns the native key's directional panning.
     },
   ],
-  { when: () => mediaViewer.open },
+  // While the viewer stands among the browser's layers.
+  { when: (get) => nativeLayers(get).some(({ root }) => root === mediaViewer) },
 );
 
 // A capture in a table cell is named by the heads it stands under and beside, since a
@@ -350,7 +356,8 @@ const preparePreview = Effect.fnUntraced(function* (
   });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      inspector = null;
+      inspector.set(null);
+      zoomable.set(false);
       // PhotoSwipe also signals close when Leaf disposes it. Remove that callback
       // before destruction, and leave an in-progress PhotoSwipe close to itself.
       current.off("close", closeViewer);
@@ -358,7 +365,7 @@ const preparePreview = Effect.fnUntraced(function* (
       if (!current.isDestroying) current.destroy();
     }),
   );
-  inspector = current;
+  inspector.set(current);
   current.addFilter("useContentPlaceholder", () => false);
   current.on("keydown", (event) => {
     // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
@@ -376,7 +383,7 @@ const preparePreview = Effect.fnUntraced(function* (
   current.on("close", closeViewer);
   current.on("zoomPanUpdate", ({ slide }) => {
     showZoom(slide.currZoomLevel > slide.zoomLevels.initial + 0.01);
-    paintKeys();
+    readZoom(slide);
   });
   current.init();
   // Modality belongs to the containing native dialog, not a second ARIA dialog.
@@ -384,7 +391,7 @@ const preparePreview = Effect.fnUntraced(function* (
   if (!root) throw new Error("PhotoSwipe did not create its image inspection surface");
   root.removeAttribute("role");
   root.removeAttribute("aria-modal");
-  paintKeys();
+  readZoom(current.currSlide);
 });
 
 const open = (source: string | HTMLCanvasElement, alt: string, from: Element) => {

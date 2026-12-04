@@ -9,7 +9,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { dispatchKey } from "/runtime/dom/keyboard/dispatch.js";
+import { Atom } from "/vendor/effect-ui.js";
+import {
+  dispatchKey,
+  escapeInvocation,
+  innermostStance,
+} from "/runtime/dom/keyboard/dispatch.js";
+import { word } from "/runtime/dom/keyboard/bindings.js";
+import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import {
   gestureReading,
@@ -18,6 +26,7 @@ import {
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 
 applicationState.setPhase("ready");
 
@@ -56,8 +65,9 @@ pageCommand({
 });
 
 // A saved-reading destination (like `g V` for Versions) whose `ready` stays false until
-// startup finishes, and an unavailable destination (`g i` with no draft).
-let versionsReady = true;
+// startup finishes, and an unavailable destination (`g i` with no draft). Its readiness
+// is an atom its `ready` reads through `get`, as a declared predicate's input is.
+const versionsReady = createStateAtom(true);
 const door = { shows: () => false, press: () => {} };
 const goTo = createGoToSequence({
   doors: {
@@ -80,7 +90,7 @@ const goTo = createGoToSequence({
       id: "version.open",
       keys: ["Shift+v"],
       title: "versions",
-      ready: () => versionsReady,
+      ready: (get) => get(versionsReady.atom),
       when: () => false,
       run: () => {},
     },
@@ -113,7 +123,7 @@ test("a letter is the page command's until Go-to is armed, then a hint miss boun
 test("unavailable or unbound Go-to chords disarm with standard keycaps via dispatchKey, handling CapsLock, filters, startup readiness, and fast page-keyed targets", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => {
-    versionsReady = true;
+    versionsReady.set(true);
     searchControl.remove();
     goTo.setGoToSequence(false);
   });
@@ -155,14 +165,14 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(wordsText(noticeReading().message), "No g h Z shortcut");
 
   // Startup INPUT_PENDING (`ready() === false`) must not trigger a false miss notice.
-  versionsReady = false;
+  versionsReady.set(false);
   assert.equal(press("g").handled, true);
   assert.deepEqual(press("V", { shiftKey: true }), {
     handled: false,
     prevented: false,
   });
   assert.equal(noticeReading().visible, false);
-  versionsReady = true;
+  versionsReady.set(true);
   goTo.setGoToSequence(false);
 
   // Fast page-keyed target (`g /`) pressed before armingDrawn resolves reads the map and
@@ -188,4 +198,44 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(press(" ").handled, false);
   assert.equal(goTo.goToSequenceActive(), true);
   assert.equal(noticeReading().visible, false);
+});
+
+// The sequence's rows and words read the filter and the letters typed through `get`, so
+// what Escape would do and what the stance says follow a filter as it comes and goes,
+// with no paint of the keys.
+test("a filter moves Escape's step and the stance's words", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { registry } = documentRuntime;
+  const reading = Atom.make((get) => {
+    const stance = innermostStance(get);
+    return {
+      escape: escapeInvocation(get)?.row.id ?? null,
+      says: stance && word(get, stance.scope.says),
+    };
+  });
+  const stop = registry.mount(reading);
+  const link = document.createElement("a");
+  link.href = "#top";
+  link.textContent = "Top";
+  document.body.append(link);
+  t.after(() => {
+    stop();
+    link.remove();
+    goTo.setGoToSequence(false);
+  });
+  const now = () => {
+    reflectKeys();
+    return registry.get(reading);
+  };
+
+  assert.equal(press("g").handled, true);
+  assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });
+  assert.equal(press("h").handled, true);
+  assert.deepEqual(now(), {
+    escape: "navigation.go-to.back",
+    says: "Go to · hyperlinks",
+  });
+  assert.equal(press("Escape").handled, true);
+  assert.equal(goTo.goToSequenceActive(), true);
+  assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });
 });

@@ -29,7 +29,7 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
 import { touchPresses } from "../../dom/keyboard/register.js";
-import { untrackedRead } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { clockPulseAtom } from "../../state/presence.js";
 
@@ -72,7 +72,7 @@ function place(press: TouchPress) {
         get(runtimeAtoms.view);
         get(runtimeAtoms.unresolved);
       }
-      const value = untrackedRead(() => word(record.press.row.touchValue) ?? "");
+      const value = word(get, record.press.row.touchValue) ?? "";
       if (value && record.press.row.touchValue) get(clockPulseAtom);
       return value;
     },
@@ -85,7 +85,7 @@ function place(press: TouchPress) {
     press: (held: Parameters<typeof returnPlace>[0] | null) => {
       const current = record.press;
       if (current.row.retainCurrentLocation && held) returnPlace(held);
-      if (live(current.row)) invokePress(current);
+      if (live(readAtom, current.row)) invokePress(current);
     },
   });
   return press.id;
@@ -108,7 +108,7 @@ function placeStanceExit() {
     offered: () => Boolean(stance),
     disabled: () => stance?.disabled ?? true,
     press: () => {
-      if (stance && live(stance.press.row)) invokePress(stance.press);
+      if (stance && live(readAtom, stance.press.row)) invokePress(stance.press);
     },
   });
 }
@@ -124,13 +124,13 @@ const same = (a: Face | undefined, b: Face | undefined) =>
 export function paintTouchControls() {
   const shown = new Set(touchPresses().map(place));
   let changed = false;
-  const held = innermostStance();
+  const held = innermostStance(readAtom);
   if (held) placeStanceExit();
-  const title = held ? titleOf(held.exit) : "";
+  const title = held ? titleOf(readAtom, held.exit) : "";
   const nextStance: StanceFace | null = held
     ? {
         label: capitalized(title),
-        disabled: !live(held.exit),
+        disabled: !live(readAtom, held.exit),
         press: { id: held.exit.id, row: held.exit, binding: undefined },
       }
     : null;
@@ -138,12 +138,12 @@ export function paintTouchControls() {
   stance = nextStance;
   for (const [id, record] of presses) {
     const { press } = record;
-    const [binding] = bindings(press.row);
+    const [binding] = bindings(readAtom, press.row);
     const next = shown.has(id)
       ? {
-          label: word(press.words),
+          label: word(readAtom, press.words),
           shortcut: binding ? [spell(binding)] : [],
-          disabled: !live(press.row),
+          disabled: !live(readAtom, press.row),
         }
       : undefined;
     if (same(next, record.face)) continue;

@@ -22,7 +22,7 @@
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { quickShortcuts } from "../../dom/keyboard/bindings.js";
-import { claimsEsc, paintKeys } from "../../dom/keyboard/scopes.js";
+import { claimsEsc } from "../../dom/keyboard/scopes.js";
 import {
   controlNavigationKeys,
   onDocumentKeyboardFocus,
@@ -168,7 +168,6 @@ export function mountKeyboard({
     if (ev.key.length !== 1 && !ev.defaultPrevented && !ev.isComposing) run(ev, true);
   });
   document.addEventListener("lf-keyboard-preference", () => {
-    paintKeys();
     if (!quickShortcuts()) disarm();
   });
   // Focus entering a box, or a control that claims Escape, disarms the sequence — a
@@ -182,8 +181,9 @@ export function mountKeyboard({
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
     const active = focused(readAtom);
-    if (reactArmed() && (takesLetters(active) || claimsEsc(active))) setReact(false);
-    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
+    if (reactArmed() && (takesLetters(active) || claimsEsc(readAtom, active)))
+      setReact(false);
+    if (goToSequenceActive() && (takesLetters(active) || claimsEsc(readAtom, active))) {
       setGoToSequence(false);
     }
   });

@@ -174,8 +174,8 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   document.body.innerHTML = "<main></main>";
   const collection = document.createElement("lf-worktree-diffs");
   const host = document.createElement("lf-worktree");
-  const evidence = document.createElement("p");
-  evidence.textContent = "Kept evidence";
+  const written = document.createElement("p");
+  written.textContent = "Kept evidence";
   const attributes = {
     id: "tree",
     label: "Changes",
@@ -187,9 +187,13 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   };
   for (const [name, value] of Object.entries(attributes))
     host.setAttribute(name, value);
-  host.append(evidence);
+  host.append(written);
   collection.append(host);
   document.querySelector("main").append(collection);
+  // A widget that places the author's children and that no tree draws draws them, in
+  // a tree of its own, from what the author wrote, as its seat stands.
+  await new Promise((resolve) => setTimeout(resolve));
+  const evidence = /** @type {HTMLElement} */ (host.querySelector("p"));
   // The collection draws its overview before its members.
   const overview = /** @type {Element} */ (collection.firstElementChild);
   const disclosure = /** @type {HTMLDetailsElement} */ (host.querySelector("details"));
@@ -209,7 +213,8 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   assert.equal(host.querySelector("details"), disclosure);
   assert.equal(disclosure.open, true);
   assert.equal(document.activeElement, summary);
-  // The evidence is the author's node, held in the disclosure's body.
+  // The evidence is the author's, held in the disclosure's body.
+  assert.equal(evidence.textContent, "Kept evidence");
   assert.deepEqual(authoredChildren(host), [evidence]);
   assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
   assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);

@@ -1,0 +1,158 @@
+/* The page drawn as one Effect UI tree (readings/authored-tree.js), and the seats it
+   draws for widgets (effect-widget.js). */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Effect, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
+import {
+  authored,
+  authoredChildren,
+  authoredProps,
+  defineWidget,
+  outlet,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { mountTree, sourceChildren } from "/runtime/readings/authored-tree.js";
+import { mountRoot } from "/runtime/readings/effect-root.js";
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+// The source of `html`, each element keyed by its id where it has one, so a second
+// source names the same elements.
+const sourceOf = (html) => {
+  const doc = document.implementation.createHTMLDocument("");
+  doc.body.innerHTML = html;
+  let fresh = 0;
+  return sourceChildren(doc.body.childNodes, (el) => el.id || `n${++fresh}`);
+};
+
+const component = (name, props, view) =>
+  Html.component({
+    name,
+    props: Schema.Struct({ ...widgetProps, ...props }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({ init: () => ({}), update: {}, view });
+
+defineWidget(
+  "x-tree-shout",
+  component("Shout", { words: Schema.String }, (h) =>
+    h.b.class("shout").children(h.props.words.toUpperCase()),
+  ),
+  { inputs: (element) => ({ words: element.getAttribute("words") ?? "" }) },
+);
+
+test("a tree seats a widget, draws its author's children after the seat, and keeps both across a revision", async () => {
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    sourceOf('<p id="p">hi <x-tree-shout id="s" words="hello"><i id="i">a</i></x-tree-shout></p>'),
+  );
+  try {
+    await settled();
+    const shout = /** @type {Element} */ (body.querySelector("x-tree-shout"));
+    const kept = shout.querySelector("i");
+    assert.ok(shout.firstElementChild?.hasAttribute("data-lf-seat"));
+    assert.equal(shout.querySelector(".shout")?.textContent, "HELLO");
+    assert.equal(kept?.textContent, "a");
+    tree.revise(
+      sourceOf('<p id="p">hi <x-tree-shout id="s" words="bye"><i id="i">a</i></x-tree-shout></p>'),
+    );
+    await settled();
+    assert.equal(body.querySelector("x-tree-shout"), shout);
+    assert.equal(shout.querySelector("i"), kept);
+    assert.equal(shout.querySelector(".shout")?.textContent, "BYE");
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+// A widget that places its author's children reads them again once they stand placed,
+// so a child its outlet never takes would move its reading on every draw, without end.
+let placings = 0;
+defineWidget(
+  "x-tree-places",
+  component("Places", { ...authoredProps, count: Schema.Number }, (h) => {
+    placings++;
+    return h.section.children(
+      h.p.class("count").children(String(h.props.count)),
+      outlet(h, h.div.class("stage"), [0, 1, 2]),
+    );
+  }),
+  { inputs: (element) => ({ count: authoredChildren(element).length }) },
+);
+
+test("a widget's outlet places the author's loose words, and the widget settles", async () => {
+  placings = 0;
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, sourceOf("<x-tree-places>loose <b>bold</b> tail</x-tree-places>"));
+  try {
+    for (let turn = 0; turn < 5; turn++) await settled();
+    const stage = /** @type {Element} */ (body.querySelector(".stage"));
+    assert.equal(stage.textContent, "loose bold tail");
+    assert.equal(body.querySelector(".count")?.textContent, "3");
+    assert.ok(placings < 5, `drew ${placings} times`);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+// A widget another widget's view draws by its tag stands in that view's tree, which
+// owns its children: the widget draws beside them in a seat of its own.
+test("a widget another view draws keeps the children that view draws", async () => {
+  const Outer = Html.component({
+    name: "Outer",
+    props: Schema.Struct({ words: Schema.String }),
+    model: Schema.Struct({}),
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) =>
+      h.div.children(
+        h.el("x-tree-shout")
+          .key("inner")
+          .attr("words", "inner")
+          .children(h.span.class("kid").children(h.props.words)),
+      ),
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(Outer, { words: "one" }, container, { key: "outer" }).pipe(
+      Scope.provide(scope),
+    ),
+  );
+  try {
+    await settled();
+    const inner = container.querySelector("x-tree-shout");
+    assert.equal(inner?.querySelector(".shout")?.textContent, "INNER");
+    root.setProps({ words: "two" });
+    await settled();
+    assert.equal(container.querySelector("x-tree-shout"), inner);
+    assert.deepEqual(
+      [...container.querySelectorAll(".kid")].map((kid) => kid.textContent),
+      ["two"],
+    );
+  } finally {
+    container.remove();
+  }
+});
+
+test("a widget no tree draws draws in a tree of its own and keeps the author's children", async () => {
+  const shout = document.createElement("x-tree-shout");
+  shout.setAttribute("words", "own");
+  shout.innerHTML = "<i>kept</i>";
+  const kept = shout.firstElementChild;
+  document.body.append(shout);
+  try {
+    assert.equal(shout.querySelector(".shout")?.textContent, "OWN");
+    assert.equal(shout.querySelector("i"), kept);
+  } finally {
+    shout.remove();
+  }
+});

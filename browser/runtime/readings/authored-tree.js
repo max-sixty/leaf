@@ -17,9 +17,12 @@
    whose content is a fragment no view reaches; MathML, which a view would draw in the
    HTML namespace; and a code block or formula, whose words Leaf dresses into lines,
    tokens and typeset forms (readings/code-dressing.js) that a view's text would fight.
-   The element's `HoldMarkup` Mount writes the markup as the element arrives and again
-   as a revision changes it, and tells `dressed` of each later write, so whoever dressed
-   the first dresses it again.
+   The view sets the markup as the element's `innerHTML` property, which Effect UI
+   writes as it makes the element, before the element is in the document, and again as
+   a revision changes it. So whoever reads the element as it connects, such as Leaf
+   setting a data widget's body from its `<pre>` (host/element-data.js), reads the
+   markup. The element's `Redressed` Mount tells `dressed` of each later write, so
+   whoever dressed the first dresses it again.
 
    Widgets. An element whose tag a widget defines draws a seat in place of its children
    (`registerSeat`, effect-widget.ts): the widget's component and the author's children
@@ -125,20 +128,14 @@ let dressAgain                             = () => {};
 /** Hear each element whose markup a revision wrote again (the header). */
 export const dressed = (hear                            ) => void (dressAgain = hear);
 
-/** Writes the element's markup as it arrives, and again as it changes. */
-export const HoldMarkup = Mount.make(
-  "leaf/Markup",
-  { args: { markup: Schema.String }, beforeCommit: true },
-  (element         , _args, changes) => {
-    let written = false;
-    return Stream.runForEach(changes, ({ markup }) =>
-      Effect.sync(() => {
-        element.innerHTML = markup;
-        if (written) dressAgain(element);
-        written = true;
-      }),
-    ).pipe(Effect.as(Component.noop));
-  },
+/** Tells `dressed` of each write of the element's markup after its first (the header). */
+const Redressed = Mount.make(
+  "leaf/Redressed",
+  { args: { markup: Schema.String } },
+  (element         , _args, changes) =>
+    Stream.runForEach(Stream.drop(changes, 1), () =>
+      Effect.sync(() => dressAgain(element)),
+    ).pipe(Effect.as(Component.noop)),
 );
 
 /** The views of `nodes` as `h` draws them. */
@@ -150,7 +147,9 @@ const drawElement = (h               , node               )          => {
   for (const [name, value] of Object.entries(node.props ?? {}))
     element = element.prop(name         , value         );
   if (node.markup !== undefined)
-    return element.onMount(HoldMarkup({ markup: node.markup })         );
+    return element
+      .prop("innerHTML"         , node.markup         )
+      .onMount(Redressed({ markup: node.markup })         );
   const seat = seats.get(node.tag);
   if (seat) return element.children(seat(h, node)         );
   return element.children(...(drawNodes(h, node.children)           ));

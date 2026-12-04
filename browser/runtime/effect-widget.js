@@ -32,7 +32,7 @@
 
    Trees of their own. A widget element no tree draws, as on a page without Leaf, in an
    agent's message, or one a script makes, connects with no seat among its children;
-   a microtask later it draws a tree of its own over them, from their source, and that
+   as it connects it draws a tree of its own over them, and that
    tree closes a microtask after the element leaves the document, unless it has come
    back. A move keeps it (`connectedMoveCallback`).
 
@@ -900,6 +900,11 @@ export const authored =      (h             , states                 = {}) =>
  *  the order the `authored` prop gives them. The children stand in `element` as its
  *  only children, marked the author's (`data-lf-authored`), with what `states` states
  *  on each. The component's props declare `authored` (`authoredProps`). */
+// What names an author's child in a placement: an element's key, or a text's place
+// among the children, which has no key of its own.
+const placeKey = (node            , place        ) =>
+  typeof node === "string" ? `#${place}` : node.key;
+
 export const outlet =         (
   h             ,
   element   ,
@@ -918,19 +923,15 @@ function place        (
   const kept = places.filter((place) => nodes[place] !== undefined);
   const placing = placingOf(h);
   const left = new Set(placing.keys);
-  const released = kept.filter((place) => {
-    const node = nodes[place] ;
-    return placing.all || (typeof node !== "string" && left.has(node.key));
-  });
+  const released = kept.filter(
+    (place) => placing.all || left.has(placeKey(nodes[place] , place)),
+  );
   const drawn = [
     ...released.map((place) => nodes[place] ),
     ...(states.more ?? []).map(sourceOfDrawn),
   ].map((node) => stated(node, states));
   const reported          = {
-    keys: kept.flatMap((place) => {
-      const node = nodes[place] ;
-      return typeof node === "string" ? [] : [node.key];
-    }),
+    keys: kept.map((place) => placeKey(nodes[place] , place)),
     all,
   };
   const holder = element
@@ -1305,7 +1306,7 @@ export function authoredChildren(element         )         {
   if (!seat?.places) return own;
   // The children the seat draws where the author wrote them stand among the element's
   // own, in order; the rest stand where the view placed them.
-  const children = seat.source().children;
+  const children = seat.source.children;
   const placing = leftOf.get(element) ?? NONE_PLACED;
   const keys = new Set(placing.keys);
   const placed = placedChildren(element);
@@ -1434,7 +1435,7 @@ export function defineWidget                                  (
     if (name in HTMLElement.prototype || (DECLARED                     ).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
   // Whether the component draws the author's children itself (`authoredProps`).
-  const places = definition.props?.fields?.authored !== undefined;
+  const places = definition.props?.fields?.authored === authoredProps.authored;
   const keptNames = named.flatMap(([name, { kept }]) => (kept ? [name] : []));
   const child = component
 
@@ -1453,9 +1454,9 @@ export function defineWidget                                  (
   const SeatEvent = UiSchema.TaggedEnum({
     Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
   });
-  // The seat once its element stands: the element's sets and what its inputs read as
-  // messages, and the widget drawn from them. It tells the seat which of the author's
-  // children the view places.
+  // The widget drawn from what its element was given, under Leaf's services for that
+  // element (`SeatedWidget`). It tells the seat which of the author's children the view
+  // places.
   const Seated = Html.component({
     name: `${tag}:seated`,
     props: Schema.Struct({
@@ -1463,47 +1464,21 @@ export function defineWidget                                  (
       box: Schema.Any,
       source: Schema.Any,
       placed: Schema.Any,
+      given: Schema.Any,
+      kept: Schema.Any,
     }),
-    model: Schema.Struct({ given: Schema.Any, kept: Schema.Any }),
+    model: Schema.Null,
     message: SeatMessage,
     events: SeatEvent,
   }).make({
-    init: ($) => ({
-      given: null,
-      kept: keptNames.length
-        ? keptMembers($.props.element           , keptNames)
-        : undefined,
-    }),
+    init: () => null,
     update: {
       Hosted: ($) => $.model,
-      Gave: ($, { given }) => $.evolve({ given: () => given }),
+      Gave: ($) => $.model,
       Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
     },
-    subscriptions: ($) => [
-      Subscription.direct                                    (
-        `${tag}:sets`,
-        [$.props.element],
-        undefined,
-        (_context, controls) =>
-          ($.props.element                               ).seated(
-            $.props.box           ,
-            () => $.props.source                 ,
-            (given) => controls.emit(SeatMessage.Gave({ given })),
-          ),
-      ),
-      // A revision that changes what the tree draws the element from is read again.
-      Subscription.direct                                    (
-        `${tag}:source`,
-        [$.props.source],
-        undefined,
-        () => ({
-          close: () => {},
-          start: () => seatOf.get($.props.element           )?.reread(),
-        }),
-      ),
-    ],
-    view: (h, model) => {
-      const given = model.given                ;
+    view: (h) => {
+      const given = h.props.given                ;
       const element = h.props.element                               ;
       if (!given?.inputs?.ok || !element.drawable(given))
         return h.span.attr("hidden", "");
@@ -1511,7 +1486,7 @@ export function defineWidget                                  (
         ...given.inputs.value,
         ...given.properties,
         state: given.state,
-        ...(keptNames.length > 0 && { kept: model.kept }),
+        ...(keptNames.length > 0 && { kept: h.props.kept }),
         ...(places && {
           authored: (h.props.source                 ).children,
           placing: h.props.placed,
@@ -1547,6 +1522,66 @@ export function defineWidget                                  (
         view: drawn,
       });
     },
+  });
+
+  // The seat once its element stands: the element's sets and what its inputs read,
+  // which it follows above Leaf's services for the element, so they begin once and run
+  // for the seat's life, and the widget drawn from them.
+  const SeatSets = Html.component({
+    name: `${tag}:sets`,
+    props: Schema.Struct({
+      element: Schema.Any,
+      box: Schema.Any,
+      source: Schema.Any,
+      placed: Schema.Any,
+    }),
+    model: Schema.Struct({ given: Schema.Any, kept: Schema.Any }),
+    message: SeatMessage,
+    events: SeatEvent,
+  }).make({
+    // The seat begins as it is made, so the widget draws in the draw that makes it.
+    init: ($) => ({
+      given: ($.props.element                               ).begin(
+        $.props.box           ,
+        $.props.source                 ,
+      ),
+      kept: keptNames.length
+        ? keptMembers($.props.element           , keptNames)
+        : undefined,
+    }),
+    update: {
+      Hosted: ($) => $.model,
+      Gave: ($, { given }) => $.evolve({ given: () => given }),
+      Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
+    },
+    subscriptions: ($) => [
+      // Keyed by name alone: a seat's element stands for the seat's life, and a key
+      // made of the element would be its string, which some DOMs make of its markup.
+      Subscription.direct                                    (
+        `${tag}:sets`,
+        undefined,
+        undefined,
+        (_context, controls) =>
+          ($.props.element                               ).seated(
+            $.props.box           ,
+            $.props.source                 ,
+            (given) => controls.emit(SeatMessage.Gave({ given })),
+          ),
+      ),
+    ],
+    view: (h, model) =>
+      (SeatedWidget                        )(h, {
+        key: "seated",
+        props: {
+          element: h.props.element,
+          box: h.props.box,
+          source: h.props.source,
+          placed: h.props.placed,
+          given: model.given,
+          kept: model.kept,
+        },
+        onEmit: { Placed: (placing         ) => SeatMessage.Placed(placing) },
+      })         ,
   });
 
   // Leaf's services for the element a seat seats.
@@ -1592,18 +1627,30 @@ export function defineWidget                                  (
               for (const node of arranged) node.parentNode?.removeChild(node);
             }),
           );
+          // A revision that changes what the tree draws the element from, or which of
+          // the author's children the view places, has the inputs read again.
           yield* Stream.runForEach(changes, ({ placed, source }) =>
             Effect.sync(() => {
-              if (source && source !== from) {
+              const link = seatOf.get(element);
+              let moved = false;
+              if (source !== from) {
                 from = source;
-                for (const node of arranged) node.parentNode?.removeChild(node);
-                arranged = servedNodes((source                 ).children, document);
-                element.append(...arranged);
-                seatOf.get(element)?.reread();
+                if (arranges) {
+                  for (const node of arranged) node.parentNode?.removeChild(node);
+                  arranged = servedNodes((source                 ).children, document);
+                  element.append(...arranged);
+                  moved = true;
+                }
+                if (link && link.source !== source) {
+                  link.source = source                 ;
+                  moved = true;
+                }
               }
-              if (leftOf.get(element) === placed) return;
-              leftOf.set(element, placed           );
-              seatOf.get(element)?.reread();
+              if (leftOf.get(element) !== placed) {
+                leftOf.set(element, placed           );
+                moved = true;
+              }
+              if (moved) link?.reread();
             }),
           );
         }),
@@ -1631,9 +1678,7 @@ export function defineWidget                                  (
       const keys = new Set(placed.keys);
       const own = placed.all
         ? []
-        : source.children.filter(
-            (node) => typeof node === "string" || !keys.has(node.key),
-          );
+        : source.children.filter((node, place) => !keys.has(placeKey(node, place)));
       return Contents(h, {
         slots: {
           content: [
@@ -1645,10 +1690,10 @@ export function defineWidget                                  (
                 "--lf-full-height": "inherit",
                 ...(placed.all && FRAME_CLAIMS),
               })
-              .onMount(SeatBox({ placed, source: arranges ? source : null })         )
+              .onMount(SeatBox({ placed, source })         )
               .children(
                 model.element
-                  ? (SeatedWidget                        )(h, {
+                  ? (SeatSets                        )(h, {
                       key: "seated",
                       props: {
                         element: model.element,
@@ -1730,6 +1775,8 @@ export function defineWidget                                  (
     #failed = false;
     // Whether the host cancelled this connection's `lf-connect`, so it sets `state`.
     #hosted = false;
+    // Whether the element left the document since it last connected.
+    #away = false;
     // What keeps the user's place across each draw the seat starts, while one stands.
     #keeper                                       = null;
     // Whether a draw the seat starts this task has been announced.
@@ -1781,27 +1828,32 @@ export function defineWidget                                  (
     }
 
     connectedCallback() {
+      // An element whose seat still stands as it comes back, moved within a task, is
+      // the one the host already drives, so it says nothing, and reads its inputs
+      // again where it now stands.
+      const moved = this.#away && this.#seat !== null;
+      this.#away = false;
+      if (moved) return seatOf.get(this)?.reread();
       // The host drives the element from this event, and cancels it where it will set
       // `state` (host/element-integration.js).
       this.#hosted = !this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
-      if (this.#tree || this.#drawn()) return;
-      // A tree draws its elements' seats with them, so an element that connects with
-      // none is one no tree draws.
-      queueMicrotask(() => {
-        if (!this.isConnected || this.#tree || this.#drawn()) return;
-        this.#tree = mountOwnTree(this, sourceElement(this));
-        drewOwnTree(this);
-      });
+      // A tree draws an element's seat among its children before it puts the element
+      // in, so an element that connects with none is one no tree draws.
+      if (this.#tree || this.#drawn() || !this.isConnected) return;
+      this.#tree = mountOwnTree(this);
     }
 
-    // With `moveBefore()`, a move calls only this, so the seat stays.
+    // With `moveBefore()`, a move calls only this, so the seat stays, and the inputs
+    // are read again where the element now stands.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
+      seatOf.get(this)?.reread();
     }
 
     disconnectedCallback() {
+      this.#away = true;
       const tree = this.#tree;
       if (!tree) return;
       queueMicrotask(() => {
@@ -1824,10 +1876,44 @@ export function defineWidget                                  (
       return !this.#hosted || given.state !== undefined;
     }
 
-    // The sets a seat gives its component: the element's `state` and properties, and
-    // what its inputs read, given as they move, keeping the user's place across each
-    // draw they start. Gives the seat what stands once it starts, and ends with it.
-    seated(box         , source                     , give                        ) {
+    // What a seat beginning and the seat standing follow of the element, until it ends:
+    // what it was last given, where it gives the next, and whether a seat's
+    // subscription has claimed it.
+    #seat
+
+
+
+
+             = null;
+
+    // What a seat beginning is given: the sets as they stand and the first reading of
+    // the inputs, so the widget draws in the draw that makes the seat. The seat's
+    // subscription claims what this begins (`seated`).
+    begin(box         , source               )        {
+      const seat = this.#seat;
+      if (seat && !seat.claimed) return seat.given;
+      return this.#begin(box, source).given;
+    }
+
+    // The sets the seat's subscription gives as they move, from the seat `begin`
+    // began, or a new one where a subscription that started over ended it, and the
+    // seat's end.
+    seated(box         , source               , give                        ) {
+      const seat =
+        this.#seat && !this.#seat.claimed ? this.#seat : this.#begin(box, source);
+      seat.claimed = true;
+      return {
+        start: () => {
+          seat.give = give;
+          give(seat.given);
+        },
+        close: () => seat.end(),
+      };
+    }
+
+    // Links the element to a new seat and reads its inputs.
+    #begin(box         , source               ) {
+      this.#seat?.end();
       this.#failed = false;
       this.#reported = false;
       const keeper = keepAcross(this, {
@@ -1845,22 +1931,37 @@ export function defineWidget                                  (
         properties: this.#properties,
         inputs: inputsRead,
       });
-      let given = current();
-      // Gives the seat the sets as they stand where they differ from those it holds,
-      // announcing the draw they start, once the publication that made them has made
-      // all it makes (base/batched.js).
-      const offer = () =>
+      // A set that moves the sets announces the draw it starts as it is made, inside
+      // the host's pass that made it, and the seat is given them once the publication
+      // that made them has made all it makes (base/batched.js).
+      let owed                                    = null;
+      const offer = () => {
+        const seat = this.#seat;
+        if (owed || !seat || sameFields(current(), seat.given)) return;
+        const announced = (owed = Promise.withResolvers      ());
+        this.dispatchEvent(new PendingTaskEvent(announced.promise));
         owe(this, "props", () => {
-          const next = current();
-          if (sameFields(next, given)) return;
-          given = next;
-          // A draw the seat starts is the widget's next attempt, so a failure its
-          // drawing reported goes, and one this draw meets stands again (Failure,
-          // above).
-          if (!this.#failed && next.inputs?.ok) this.#mended();
-          give(next);
-          this.#redraws();
+          owed = null;
+          // The announced draw settles whatever the pass meets.
+          let drawn                           ;
+          try {
+            const now = this.#seat;
+            if (now !== seat) return;
+            const next = current();
+            if (sameFields(next, seat.given)) return;
+            seat.given = next;
+            // A draw the seat starts is the widget's next attempt, so a failure its
+            // drawing reported goes, and one this draw meets stands again (Failure,
+            // above).
+            if (!this.#failed && next.inputs?.ok) this.#mended();
+            if (!seat.give) return;
+            seat.give(next);
+            drawn = keeper.drawn();
+          } finally {
+            announced.resolve(drawn);
+          }
         });
+      };
 
       // The inputs, read through one atom, which reads what they read through `get`:
       // its first build is the reading the seat draws from, and each later one is
@@ -1901,6 +2002,8 @@ export function defineWidget                                  (
           inputsRead = result;
           offer();
         };
+        // A subscription builds the atom before it listens, so its listener hears only
+        // the readings after the first.
         const unsubscribe = registry.subscribe(inputsAtom, read);
         unwatch = () => {
           ended = true;
@@ -1910,11 +2013,13 @@ export function defineWidget                                  (
         const first = registry.get(inputsAtom);
         if (first.ok) inputsRead = first;
         else failSoft(this, first.error);
-        given = current();
       }
-      return {
-        start: () => give(given),
-        close: () => {
+      const seat = {
+        given: current(),
+        give: null                                   ,
+        claimed: false,
+        end: () => {
+          if (this.#seat === seat) this.#seat = null;
           if (seatOf.get(this) === link) seatOf.delete(this);
           unwatch();
           keeper.cancel();
@@ -1929,6 +2034,8 @@ export function defineWidget                                  (
           this.#emit = undefined;
         },
       };
+      this.#seat = seat;
+      return seat;
     }
 
     // `MemberSets` standing, or gone.
@@ -2021,7 +2128,6 @@ export function defineWidget                                  (
     }
   };
   Object.assign(Widget, statics);
-  customElements.define(tag, Widget);
 
   // A tree of the element's own, drawing its seat as the element's children in place of
   // what it held.
@@ -2036,14 +2142,50 @@ export function defineWidget                                  (
     view: (h) =>
       Seat(h         , { key: "own", props: { source: h.props.source } })         ,
   });
-  const mountOwnTree = (element             , source               ) => {
+  // A tree of the element's own. A widget whose view draws none of the author's
+  // children leaves them where they stand, whoever drew them, as another widget's view
+  // draws the members of a tab strip it holds, and seats itself in a box put before
+  // them. One whose view places them draws them from their source, in place of what the
+  // element held, so the readings bound to those nodes are bound again
+  // (`drewOwnTree`).
+  const mountOwnTree = (element                             ) => {
     const scope = Scope.makeUnsafe();
-    element.replaceChildren();
-    Effect.runSync(
-      mountRoot(OwnTree         , { source }, element, {
-        key: `${tag}:${++trees}`,
-      }).pipe(Scope.provide(scope))                          ,
-    );
-    return { close: () => void Effect.runFork(Scope.close(scope, Exit.void)) };
+    const source = sourceElement(element);
+    let box                     = null;
+    if (places) {
+      element.replaceChildren();
+      Effect.runSync(
+        mountRoot(OwnTree         , { source }, element, {
+          key: `${tag}:${++trees}`,
+        }).pipe(Scope.provide(scope))                          ,
+      );
+      drewOwnTree(element);
+    } else {
+      const own = (box = document.createElement("div"));
+      own.setAttribute("data-lf-gen", "1");
+      own.setAttribute("data-lf-seat", "");
+      own.style.display = "contents";
+      own.style.setProperty("--lf-full-height", "inherit");
+      element.prepend(own);
+      drawsInto(own, element);
+      elementOf.set(own, element);
+      boxes.add(own);
+      Effect.runSync(
+        mountRoot(
+          SeatSets         ,
+          { element, box: own, source, placed: NONE_PLACED },
+          own,
+          { key: `${tag}:${++trees}` },
+        ).pipe(Scope.provide(scope))                          ,
+      );
+    }
+    return {
+      close: () => {
+        void Effect.runFork(Scope.close(scope, Exit.void));
+        box?.remove();
+      },
+    };
   };
+  // Defined last: an element already in the document draws as the tag is defined.
+  customElements.define(tag, Widget);
 }

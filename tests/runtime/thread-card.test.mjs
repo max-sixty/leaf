@@ -3,6 +3,7 @@ import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import { effect } from "/vendor/signals-core.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
 
@@ -245,14 +246,14 @@ test("a thread preview registers its keyboard routes before any conversation is 
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: () => ({ drawn: [], stop: () => {} }),
+    renderMarginThread: () => [],
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
     onClose() {},
   });
   assert.equal(preview.isOpen(), false);
-  assert.equal(preview.selection(), null);
+  assert.equal(preview.selection(readAtom), null);
   assert.equal(Atom.isWritable(preview.shownThreadAtom), false);
   assert.equal(documentRuntime.registry.get(preview.shownThreadAtom), null);
   assert.deepEqual(
@@ -274,7 +275,7 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
       entryPoint: () => null,
       entryPlace: () => null,
     },
-    renderMarginThread: () => ({ drawn: [], stop: () => {} }),
+    renderMarginThread: () => [],
     placedAt: () => undefined,
     openPageThread() {},
     openInPanel() {},
@@ -315,4 +316,49 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
   preview.close();
 
   assert.deepEqual(seen, ["t-a", "t-b", "t-b-server", null]);
+});
+
+// A key asking whether the user is on the entry the card hangs from reads what the card
+// shows through `get` (`onOpener`), so it follows the card onto another control.
+test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
+  const { createThreadPreview } =
+    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const first = document.createElement("button");
+  const second = document.createElement("button");
+  document.body.append(first, second);
+  const preview = createThreadPreview({
+    inventory: {
+      targetFor: () => null,
+      entryPoint: () => null,
+      entryPlace: () => null,
+    },
+    renderMarginThread: () => [],
+    placedAt: () => undefined,
+    openPageThread() {},
+    openInPanel() {},
+    onClose() {},
+  });
+  const controls = [];
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => preview.selection(get)?.control ?? null),
+    (control) => controls.push(control),
+    { immediate: true },
+  );
+  t.after(() => {
+    stop();
+    preview.close();
+    preview.element.remove();
+    first.remove();
+    second.remove();
+  });
+  const entry = { key: "e", title: "e" };
+  const choice = {
+    items: [
+      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
+    ],
+  };
+  preview.show({ entry, choice, control: first });
+  preview.refresh(entry, choice, second);
+  preview.close();
+  assert.deepEqual(controls, [null, first, second, null]);
 });

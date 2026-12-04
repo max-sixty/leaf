@@ -475,6 +475,13 @@ export function createAnchorPlacement() {
       hearers.add(hear);
       return () => void hearers.delete(hear);
     },
+    // Where every thread and saved draft stands, as a reading of all of them follows it,
+    // as the margin's does: placement settled first, then a count that moves whenever
+    // one of them is placed again.
+    placementsWith: (get          ) => {
+      settledFor(get, version);
+      return version.peek();
+    },
     placedAt: (id                           ) => placedAtWith(mirrored, id),
     placedAtWith,
     // Where the saved comment draft with this context stands, placed as a thread is.

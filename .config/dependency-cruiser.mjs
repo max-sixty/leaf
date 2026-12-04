@@ -37,7 +37,6 @@ const library = `^${runtime}lib/`;
 // composes.
 const applicationState = [
   "state/semantic-state.js",
-  "state/version-signal.js",
   "state/semantic-application.js",
   "base/snapshot.js",
   "base/presentation.js",

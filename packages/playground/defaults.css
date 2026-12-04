@@ -303,9 +303,6 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       margin-block: 0;
       --lf-full-height: inherit;
     }
-    lf-playground > :has(> .lf-playground-split) {
-      --lf-full-height: inherit;
-    }
     lf-playground:has(> * > .lf-playground-split) {
       grid-template-rows: minmax(min-content, 1fr);
     }

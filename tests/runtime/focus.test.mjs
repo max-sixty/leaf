@@ -1169,6 +1169,23 @@ test("a failed focus arrival publishes the departure to the document", async () 
   assert.deepEqual(heard, [[null, "move"]]);
 });
 
+test("a failed focus arrival inside a shadow tree moves readings through get", async () => {
+  scene();
+  const host = document.createElement("div");
+  const from = document.createElement("button");
+  const to = document.createElement("button");
+  host.attachShadow({ mode: "open" }).append(from, to);
+  document.body.append(host);
+  focusDestination(from, "move");
+  heard.length = 0;
+  to.addEventListener("focus", () => to.remove(), { once: true });
+  to.focus();
+  await settled();
+  assert.equal(focused(readAtom), document.body);
+  follows();
+  assert.deepEqual(heard, [[null, "move"]]);
+});
+
 test("a hold's restore whose arrival fails drops the user, and is no newer word to a hold", async () => {
   const { box, first } = scene();
   const strip = document.createElement("dialog");

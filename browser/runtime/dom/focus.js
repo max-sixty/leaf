@@ -709,6 +709,7 @@ export function watchCurrentLocationIn(root      ) {
   root.addEventListener("focus", enter, true);
   root.addEventListener("blur", blurred, true);
   root.addEventListener("focusin", readFocusEvent, true);
+  root.addEventListener("focusout", departing, true);
   new MutationObserver(treeChanged).observe(root, { childList: true, subtree: true });
   root.addEventListener("slotchange", painter.queueFocusPaint);
 }
@@ -745,18 +746,18 @@ watchCurrentLocationAround(deepFocus());
 // above rather than a move, and a window losing focus leaves the document's focus where
 // it was. A hold's restore that leaves the user nowhere, as one does whose arrival goes
 // from under it, is no newer word either: it drops them, and every hold keeps its place.
-document.addEventListener(
-  "focusout",
-  (event) => {
-    if (focusEventsSuppressed) return;
-    // A component can forward entry and leave nobody focused, without a focusin.
-    // The related target names an intended arrival; read where focus ended below.
-    if (event.relatedTarget !== null) departed = true;
-    const left = eventSource(event);
-    if (isElement(left)) readDeparture(left);
-  },
-  true,
-);
+// Each watched root hears it, since a move inside one shadow tree reaches no node
+// outside the tree, a failed one included.
+function departing(event       ) {
+  if (read.has(event)) return;
+  read.add(event);
+  if (focusEventsSuppressed) return;
+  // A component can forward entry and leave nobody focused, without a focusin.
+  // The related target names an intended arrival; read where focus ended below.
+  if ((event              ).relatedTarget !== null) departed = true;
+  const left = eventSource(event);
+  if (isElement(left)) readDeparture(left);
+}
 function readDeparture(left         ) {
   lastLocation = new WeakRef(left);
   const restore = restoring;

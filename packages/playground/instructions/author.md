@@ -7,7 +7,8 @@ page"), and give it room with `data-width="available"` (or place the group as a
 workspace body; `references/page-layout.md`). Use `lf-options` for a fixed choice
 needing no controls or composed preview, comments/`lf-diff` for prose or source
 critique, and before/after captures for static visible changes. Keep single-page scripts
-inline; reusable widgets belong in a package (`references/packages.md`).
+inline; reusable widgets belong in a package (`references/extending-leaf.md`, "Layout
+and commands").
 
 ## Shape the instrument
 
@@ -145,7 +146,8 @@ Write preview logic in an inline `<script type="module">` (`references/page-beha
 distinct from field names, and leave `name` off slice editor controls). Write slices
 with `playground.values = { filters: next }` and set `playground.instruction` to plain
 text when generating the instruction in script. Wrap setup in `whileInterfaceConnected`
-so first paint waits and slices re-declare on reconnect:
+so first paint waits (`references/extending-leaf.md`, "Connection and Effect lifetimes")
+and slices re-declare on reconnect:
 
 ```html
 <script type="module">
@@ -186,6 +188,7 @@ route, give each item a stable element `id` for Design mode, keep native inputs 
 without rewriting unchanged values, and dispatch `lf-layout` after geometry changes.
 
 Before handoff, verify comparison, submission, Reset, reload, and `leaf page export
---runtime`: previews and measurements match values, the standalone instruction makes
-sense on its own, focus lands cleanly after adding/removing rows, and decisions survive
-filtering, reordering, Reset, and reload.
+--runtime` (capturing any fixtures locally so reopening and exporting need no network):
+previews and measurements match values, the standalone instruction makes sense on its
+own, focus lands cleanly after adding/removing rows, and decisions survive filtering,
+reordering, Reset, and reload.

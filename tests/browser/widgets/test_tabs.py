@@ -2008,7 +2008,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
     expect(tabs.nth(1)).to_have_accessible_description("Answered")
     expect(tally_words).to_have_text("Answered")
-    expect(next_on_me).to_be_disabled()
+    expect(next_on_me).to_have_count(0)
 
 
 @pytest.mark.watch_shifts

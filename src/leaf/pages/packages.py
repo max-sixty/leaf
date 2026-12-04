@@ -118,7 +118,7 @@ def rollback_package_files(created: list) -> None:
 # author reads all of it and changes it into the widget they need, so each key of the
 # declaration is one this widget uses, and `package check --render` finds nothing to
 # advise in it. It is an Effect UI component that `defineWidget` defines, the one way
-# a widget that draws is written (module-widgets.md).
+# a widget that draws is written (extending-leaf.md).
 
 
 def starter_element_declaration(tag: str) -> dict:
@@ -144,7 +144,7 @@ import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
 import {{ defineWidget, RecordAction, widgetProps }} from "/runtime/effect-widget.js";
 import {{ pressAttributes }} from "/runtime/lib/controls.js";
 
-// A widget's module: references/module-widgets.md in the Leaf skill.
+// A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({{ Pressed: {{ value: Schema.String }} }});
 
 const Choice = Html.component({{
@@ -183,7 +183,7 @@ def starter_widget_styles(tag: str) -> bytes:
     """The starter's styles: the box the module's row of buttons takes, held from
     first paint, and the room between the buttons."""
     return f"""\
-/* The first box: references/packages.md, "Seeing it", in the Leaf skill. */
+/* The first box: references/extending-leaf.md, "Checking before handoff", in the Leaf skill. */
 {tag} {{
   display: block;
   min-block-size: var(--lf-line);

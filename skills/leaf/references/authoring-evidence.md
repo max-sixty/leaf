@@ -54,7 +54,7 @@ entry says which of its boxes can take a comment.
 
 A comment's mark stays where its part was when the mark was drawn, so a part that moves
 leaves its mark behind. Draw moving parts in a page widget that declares `visual`
-parts (`module-annotations.md`, "Visual parts").
+parts (`extending-leaf.md`, "Threads, visual parts, and margin contributions").
 
 ## Source files and media
 

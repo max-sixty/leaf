@@ -322,9 +322,10 @@ def ended(page: Page) -> None:
 
 
 def told(page: Page) -> None:
-    """Wait until the page has taken in what its server now holds, as after an
-    agent's command that made the thread or to-do an input then uses, so that taking
-    it in falls outside the input's window."""
+    """Wait until the page has taken in what its server now holds: after an agent's
+    command that made the thread or to-do an input then uses, so that taking it in
+    falls outside the input's window, and at the end of a count's window, so that the
+    work the server's answer starts falls inside it (`count_pass`)."""
     origin = urlsplit(page.url)
     state = page.request.get(f"{origin.scheme}://{origin.netloc}/api/state")
     wait_until_ready(page, state.json(), through="state")

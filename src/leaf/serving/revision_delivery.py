@@ -364,7 +364,14 @@ def mark_declared(
         if (location := element.source_location) is not None
         and element.closest("template") is None
     ]
-    marks = {element: _declared_marks(element, registry) for element, _ in located}
+    declarations = {
+        element: registry.get(element.tag, {}) if is_element_name(element.tag) else {}
+        for element, _ in located
+    }
+    marks = {
+        element: _declared_marks(element, declaration)
+        for element, declaration in declarations.items()
+    }
     # A flow's reach reads the reach of the flows standing in it, so they come first.
     for element, _ in reversed(located):
         if reach := _reach(element, marks):
@@ -376,10 +383,8 @@ def mark_declared(
                 (attribute_insertion(element, index), _attributes(marks[element]))
             )
         # Declared Markdown words first paint as the rendering their module will draw.
-        declaration = (
-            registry.get(element.tag, {}) if is_element_name(element.tag) else {}
-        )
-        text = pre_body(element) if declaration.get("content") == "markdown" else None
+        markdown = declarations[element].get("content") == "markdown"
+        text = pre_body(element) if markdown else None
         if text is not None:
             edits.append(
                 (
@@ -394,9 +399,8 @@ def mark_declared(
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
-def _declared_marks(element, registry: Mapping) -> dict:
+def _declared_marks(element, declaration: Mapping) -> dict:
     """The attributes painting what the element's registry entry declares."""
-    declaration = registry.get(element.tag, {}) if is_element_name(element.tag) else {}
     attrs = element_attrs(element)
     content = element.tag not in {"html", "body", "main"} and (
         element.closest("body") is not None
@@ -437,11 +441,13 @@ def _reach(element, marks: Mapping) -> str | None:
     flow's whole subtree on every write inside it, as each widget makes while it draws.
     """
     own = marks[element]
-    classes = element_attrs(element).get("class", "").split()
     if "data-lf-flow" not in own and not (
         element.tag in {"section", "article", "details"}
         and "data-lf-space" not in own
-        and not any(name.startswith("layout-") for name in classes)
+        and not any(
+            name.startswith("layout-")
+            for name in element_attrs(element).get("class", "").split()
+        )
     ):
         return None
     found = set()

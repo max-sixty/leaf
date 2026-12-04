@@ -2,8 +2,8 @@
  * a narrow screen or under touch, or in a sidebar track stacked above or below the body,
  * it is a native disclosure. In a sidebar track standing beside the body with room for
  * words, it is an open outline. In a reading column (`--lf-measure` set, outside a
- * sidebar) on a screen at least 480px tall under a mouse, with room in the start gutter
- * (`width >= 880px`), it is a fixed reading map: each section's marker stands at the
+ * sidebar) on a screen at least 30rem tall under a mouse, with room in the start gutter
+ * (`width >= 55rem`), it is a fixed reading map: each section's marker stands at the
  * section's place on the document's scale (`--lf-toc-at`, lf-toc.js), and the lens on
  * the spine shows the band currently in view. Crowded labels bend that scale just enough
  * to stay distinct, and a route too long for its labels leaves its deepest levels off
@@ -291,8 +291,8 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
 }
 
 /* In a reading column (`--lf-measure` set, outside a sidebar) with room in its start
- * gutter (`width >= 880px`, giving at least 80px beside the 720px column) on a screen at
- * least 480px tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
+ * gutter (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at
+ * least 30rem tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
  * retains the column's static start edge (including inside `<lf-part>` and `<lf-tab>`),
  * and the negative start margin shifts the 40px spine to `--lf-sp-4 + --lf-focus-region-room`
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
@@ -301,9 +301,9 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * (within `leaf-css/page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
-@media screen and (hover: hover) and (pointer: fine) and (min-height: 480px) {
+@media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
   @container style(--lf-measure) and (not style(--lf-wide-page)) {
-    @container (width >= 880px) and style(--lf-track-beside: 0) {
+    @container (width >= 55rem) and style(--lf-track-beside: 0) {
       lf-toc {
         --lf-toc-height: calc(var(--lf-view-height) - 2 * var(--lf-sp-4));
         position: fixed;

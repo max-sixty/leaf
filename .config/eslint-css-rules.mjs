@@ -1857,6 +1857,104 @@ const reducedMotionOwnerRule = {
   },
 };
 
+// 21. leaf-css/responsive-query
+// Responsive size queries (`@media` and `@container`) use font-relative `rem`/`em`
+// units and Media Queries Level 4 range syntax (`width >= 45rem`, `height >= 30rem`)
+// so breakpoints stay aligned under zoom and browser text-size settings and read in one
+// syntax across the codebase. With `{ disallowMediaWidth: true }` (Layouts and widget
+// packages), viewport `@media` width/inline-size queries are also refused so components
+// and Layouts adapt to the container holding them rather than the window (`browser/AGENTS.md`,
+// `extending-leaf.md`). Viewport `height` / `block-size` stays allowed because
+// `inline-size` containers cannot answer height queries.
+const LEGACY_SIZE_FEATURE_RE = /^(?:min|max)-(?:width|height|inline-size|block-size)$/;
+const SIZE_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/;
+const INLINE_WIDTH_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|inline-size)$/;
+const ALLOWED_BREAKPOINT_UNITS = new Set(["rem", "em"]);
+
+function collectDimensions(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (node.type === "Dimension") {
+    out.push(node);
+    return out;
+  }
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) collectDimensions(child, out);
+  }
+  return out;
+}
+
+const responsiveQueryRule = {
+  meta: {
+    type: "problem",
+    schema: [
+      {
+        type: "object",
+        properties: { disallowMediaWidth: { type: "boolean" } },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const disallowMediaWidth = Boolean(context.options[0]?.disallowMediaWidth);
+
+    function checkUnits(kind, nodes) {
+      for (const node of nodes) {
+        for (const dim of collectDimensions(node)) {
+          if (!ALLOWED_BREAKPOINT_UNITS.has(dim.unit.toLowerCase())) {
+            context.report({
+              node: dim,
+              message: `Use font-relative \`rem\` or \`em\` units instead of \`${dim.value}${dim.unit}\` in \`@${kind}\` size queries so breakpoints scale with text size.`,
+            });
+          }
+        }
+      }
+    }
+
+    function checkMediaWidth(node, kind, name) {
+      if (
+        disallowMediaWidth &&
+        kind === "media" &&
+        INLINE_WIDTH_FEATURE_RE.test(name)
+      ) {
+        context.report({
+          node,
+          message: `Query \`@container\` instead of viewport \`@media\` width (\`${name}\`) in widgets and Layouts so they adapt to the box that holds them.`,
+        });
+      }
+    }
+
+    return {
+      Feature(node) {
+        if (node.kind !== "media" && node.kind !== "container") return;
+        const name = node.name.toLowerCase();
+        if (!SIZE_FEATURE_RE.test(name)) return;
+        checkMediaWidth(node, node.kind, name);
+        if (LEGACY_SIZE_FEATURE_RE.test(name)) {
+          context.report({
+            node,
+            message: `Use range syntax (such as \`(width >= ...)\` or \`(width <= ...)\`) instead of legacy \`${name}\` in \`@${node.kind}\` queries.`,
+          });
+        }
+        checkUnits(node.kind, [node.value]);
+      },
+      FeatureRange(node) {
+        if (node.kind !== "media" && node.kind !== "container") return;
+        const operands = [node.left, node.middle, node.right].filter(Boolean);
+        const feature = operands.find(
+          (o) => o.type === "Identifier" && SIZE_FEATURE_RE.test(o.name.toLowerCase()),
+        );
+        if (!feature) return;
+        const name = feature.name.toLowerCase();
+        checkMediaWidth(node, node.kind, name);
+        checkUnits(
+          node.kind,
+          operands.filter((o) => o !== feature),
+        );
+      },
+    };
+  },
+};
+
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
@@ -1878,6 +1976,7 @@ export const cssRules = {
   "kernel-no-package-tag": kernelNoPackageTagRule,
   "kernel-no-coined-class": kernelNoCoinedClassRule,
   "layout-style-isolation": layoutStyleIsolationRule,
+  "responsive-query": responsiveQueryRule,
 };
 
 export const cssPlugin = { rules: cssRules };

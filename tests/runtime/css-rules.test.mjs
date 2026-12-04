@@ -399,6 +399,59 @@ test("kernel-no-package-tag, kernel-no-coined-class, and layout-style-isolation 
   );
 });
 
+test("responsive-query enforces rem/em units, range syntax, and container queries in widgets/Layouts", () => {
+  const good = `
+    @media screen and (height >= 30rem) { .a { color: inherit; } }
+    @media screen and (width <= 40rem) { .a { color: inherit; } }
+    @media (hover: hover) and (pointer: fine) { .a { color: inherit; } }
+    @container lf-shell (width >= 44rem) { .a { color: inherit; } }
+    @container (width >= calc(9.5em + 1rem + 20em)) { .a { color: inherit; } }
+    @container (30rem <= inline-size <= 60rem) { .a { color: inherit; } }
+    @container style(--lf-full-height: 1) { .a { color: inherit; } }
+  `;
+  assert.deepEqual(reports("responsive-query", good, { filename: kernelSheet }), []);
+
+  const badUnitsAndPrefix = `
+    @media screen and (max-width: 640px) { .a { color: inherit; } }
+    @media screen and (width <= 640px) { .a { color: inherit; } }
+    @container (min-width: 43.5rem) { .a { color: inherit; } }
+    @container (width >= calc(9.5em + 16px + 20em)) { .a { color: inherit; } }
+    @media screen and (height >= 480px) { .a { color: inherit; } }
+    @container (width <= 50vw) { .a { color: inherit; } }
+  `;
+  // max-width: 640px reports both legacy prefix and px unit (2); the other 5 report 1 each.
+  assert.equal(
+    reports("responsive-query", badUnitsAndPrefix, { filename: kernelSheet }).length,
+    7,
+  );
+
+  // With disallowMediaWidth: viewport height and device features stay allowed,
+  // while viewport width / inline-size @media queries are refused.
+  const widgetGood = `
+    @media screen and (height >= 30rem) { .a { color: inherit; } }
+    @media (hover: hover) and (pointer: fine) and (height >= 30rem) { .a { color: inherit; } }
+    @container (width <= 36rem) { .a { color: inherit; } }
+  `;
+  assert.deepEqual(
+    reports("responsive-query", widgetGood, {
+      options: [{ disallowMediaWidth: true }],
+    }),
+    [],
+  );
+
+  const widgetBad = `
+    @media (width <= 36rem) { .a { color: inherit; } }
+    @media screen and (inline-size >= 45rem) { .a { color: inherit; } }
+    @media (30rem <= width <= 60rem) { .a { color: inherit; } }
+  `;
+  assert.equal(
+    reports("responsive-query", widgetBad, {
+      options: [{ disallowMediaWidth: true }],
+    }).length,
+    3,
+  );
+});
+
 test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", () => {
   const repoRoot = file("");
   const htmlFiles = [];

@@ -224,25 +224,6 @@
         > :not([data-lf-gen], [hidden]) {
         align-self: stretch;
       }
-      /* A full-height workspace's height is its part's, not its content's, so the part
-       * contributes none of its own to the row it fills. */
-      @media (min-width: 720px) and (min-height: 480px) {
-        html[data-lf-interactive]
-          body
-          > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-          > [data-lf-views="parts"]
-          > :not([data-lf-gen], [hidden]):has(> .layout-workspace) {
-          contain: size;
-        }
-        html[data-lf-interactive]
-          body
-          > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-          > [data-lf-views="parts"]
-          > :not([data-lf-gen], [hidden])
-          > .layout-workspace {
-          block-size: 100%;
-        }
-      }
     }
     @container lf-shell (width < 44rem) {
       html[data-lf-interactive]
@@ -799,7 +780,7 @@
       1
     );
   }
-  @media screen and (min-height: 480px) {
+  @media screen and (height >= 30rem) {
     .layout-sidebar {
       --lf-top-outer: var(--lf-top);
     }
@@ -883,8 +864,8 @@
    * footer take their content's height and the body the rest, arranged as the body says:
    * a grid of panes, a pane, or a widget composing its own regions. Each pane's body
    * scrolls on its own, and `--lf-full-height` on the workspace tells a body widget it has a
-   * definite height to fill. Where the window is too small, the workspace flows and the
-   * page scrolls. A workspace is a screen for pages that act like a dashboard or a TUI,
+   * definite height to fill. Where the workspace's shell is too narrow or the window too
+   * short, the workspace flows and the page scrolls. A workspace is a screen for pages that act like a dashboard or a TUI,
    * and a pane that runs past its region is trimmed or split by its author
    * (page-layout.md, "A workspace"); a long read beside a panel is a sidebar page.
    * Rejected: the main region flowing with the root while the other regions
@@ -911,10 +892,12 @@
   /* Held, the root workspace reaches the window's foot, short only by the gap it keeps
    * at its head, and the floating panel stands over whatever it crosses there, as it
    * stands over a document's end. Where it flows, it ends as a document does. */
-  @media screen and (min-width: 720px) and (min-height: 480px) {
-    html[data-lf-live][data-lf-layout~="workspace"] body > main.layout-workspace {
-      block-size: calc(100dvh - var(--lf-head-room));
-      padding-block-end: var(--lf-sp-2);
+  @media screen and (height >= 30rem) {
+    @container lf-shell (width >= 45rem) {
+      html[data-lf-live][data-lf-layout~="workspace"] body > main.layout-workspace {
+        block-size: calc(100dvh - var(--lf-head-room));
+        padding-block-end: var(--lf-sp-2);
+      }
     }
   }
   /* The header is one row: the title with the page's status beside it, wrapping only
@@ -968,65 +951,73 @@
       box-shadow: 0 0 0 1px var(--lf-rule);
     }
   }
-  /* Where the window is too small to be the screen, the workspace flows and the page
-   * scrolls, and the header sticks at the window's top, so the page's status and its
-   * tally stay in view as they do on the screen: a Next pressed in the tally leaves the
-   * tally under the finger. As it sticks, the header covers the workspace's gutters with
-   * shadows in its ground colour, which paint without moving its box out of the column.
-   * What it stands over adds its height to the sticky-header slot (`--lf-top`,
-   * base.css), so a landing and a sticky box below clear it; no CSS reads a box's
-   * height, so readings/content-layout.js writes it once modules load (`--lf-layout-head-h`). The workspace
-   * passes its own slot down as `--lf-workspace-top`. The body is a stacking context of
-   * its own, so nothing it lifts paints over the header. */
-  @media screen and ((width < 720px) or (height < 480px)) {
+  /* Where the workspace's shell is too narrow or the window too short to hold the screen,
+   * the workspace flows and the page scrolls, and the header sticks at the window's top,
+   * so the page's status and its tally stay in view as they do on the screen: a Next
+   * pressed in the tally leaves the tally under the finger. As it sticks, the header
+   * covers the workspace's gutters with shadows in its ground colour, which paint without
+   * moving its box out of the column. What it stands over adds its height to the
+   * sticky-header slot (`--lf-top`, base.css), so a landing and a sticky box below clear
+   * it; no CSS reads a box's height, so readings/content-layout.js writes it once modules
+   * load (`--lf-layout-head-h`). The workspace passes its own slot down as
+   * `--lf-workspace-top`. The body is a stacking context of its own, so nothing it lifts
+   * paints over the header. */
+  @media screen {
     :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
       --lf-workspace-top: var(--lf-top);
       padding-block-start: 0;
     }
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-      > header {
-      position: sticky;
-      --lf-head-inset: 0px;
-      top: var(--lf-top);
-      z-index: 1;
-      padding-block: var(--lf-sp-2);
-      background: var(--lf-paper);
-      box-shadow:
-        calc(-1 * var(--lf-workspace-gutter)) 0 var(--lf-paper),
-        var(--lf-workspace-gutter) 0 var(--lf-paper);
-    }
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-      > :not(header) {
-      --lf-top: calc(var(--lf-workspace-top) + var(--lf-layout-head-h, 0px));
-      isolation: isolate;
+    @container not style(--lf-full-height: 1) {
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
+        > header {
+        position: sticky;
+        --lf-head-inset: 0px;
+        top: var(--lf-top);
+        z-index: 1;
+        padding-block: var(--lf-sp-2);
+        background: var(--lf-paper);
+        box-shadow:
+          calc(-1 * var(--lf-workspace-gutter)) 0 var(--lf-paper),
+          var(--lf-workspace-gutter) 0 var(--lf-paper);
+      }
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
+        > :not(header) {
+        --lf-top: calc(var(--lf-workspace-top) + var(--lf-layout-head-h, 0px));
+        isolation: isolate;
+      }
     }
   }
-  @media screen and (min-width: 720px) and (min-height: 480px) {
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
-      --lf-full-height: 1;
-      display: flex;
-      flex-direction: column;
-      block-size: var(--lf-view-height);
-      padding-block-end: 0;
-      box-sizing: border-box;
+  @media screen and (height >= 30rem) {
+    @container (width >= 45rem) {
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
+        --lf-full-height: 1;
+        display: flex;
+        flex-direction: column;
+        block-size: var(--lf-view-height);
+        padding-block-start: var(--lf-sp-2);
+        padding-block-end: 0;
+        box-sizing: border-box;
+      }
     }
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-      > :is(header, footer) {
-      flex: none;
-    }
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-      > :not(header, footer) {
-      flex: 1 1 0;
-      min-block-size: 0;
-      margin-block: 0;
-    }
-    /* A box holding the page's panes told the height it has to fill, as the body is and
-     * as a page tab's one block or a question group's answer (below) is, shares that
-     * height among its rows and gives its panes a definite height. Unlike the frame of a
-     * grid of panes (above), this holds for a box whose rows mix panes with boxes of
-     * panes, and passes the height on, so a pane above a row of two splits the window
-     * with that row. A body widget lays out its own tracks. */
+  }
+  @media screen {
     @container style(--lf-full-height: 1) {
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
+        > :is(header, footer) {
+        flex: none;
+      }
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
+        > :not(header, footer) {
+        flex: 1 1 0;
+        min-block-size: 0;
+        margin-block: 0;
+      }
+      /* A box holding the page's panes told the height it has to fill, as the body is and
+       * as a page tab's one block or a question group's answer (below) is, shares that
+       * height among its rows and gives its panes a definite height. Unlike the frame of a
+       * grid of panes (above), this holds for a box whose rows mix panes with boxes of
+       * panes, and passes the height on, so a pane above a row of two splits the window
+       * with that row. A body widget lays out its own tracks. */
       :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
         :not([data-lf-reading-role="pane"] > *):has(
           > [data-lf-reading-role="pane"]:not([data-lf-generated])
@@ -1035,27 +1026,25 @@
         min-block-size: 0;
         --lf-full-height: 1;
       }
-    }
-    /* The body passes the window's height to its panes; one that is not a pane scrolls
-     * as a whole. Each box that scrolls here stops sticking boxes at its own top
-     * (`--lf-top: 0px`; the theme's head room is the window's) and holds its height
-     * on purpose (`--lf-holds-height`, base.css). The workspace leaves it only its
-     * gutter's room on top and at the sides, too little for a region's gap, so its
-     * marks stand at a control's gap (base.css, "Where it stands"), as the location
-     * ring round a question filling the workspace does; the run along its foot falls
-     * below the window, which the body meets. Inside it, a mark ran over its first
-     * words and under the panes it holds, which paint over their holder's outline. */
-    :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
-      > :not(header, footer, [data-lf-reading-role="pane"]) {
-      overflow: auto;
-      --lf-top: 0px;
-      --lf-holds-height: 1;
-      --lf-ring-at: var(--lf-focus-ring-gap);
-    }
-    /* A pane (a grid of header, body and footer, base.css) told it has a definite height
-     * by its holder may shrink below its content and scrolls its body; a pane not told,
-     * inside a section or another pane's body, is content and scrolls with its holder. */
-    @container style(--lf-full-height: 1) {
+      /* The body passes the window's height to its panes; one that is not a pane scrolls
+       * as a whole. Each box that scrolls here stops sticking boxes at its own top
+       * (`--lf-top: 0px`; the theme's head room is the window's) and holds its height
+       * on purpose (`--lf-holds-height`, base.css). The workspace leaves it only its
+       * gutter's room on top and at the sides, too little for a region's gap, so its
+       * marks stand at a control's gap (base.css, "Where it stands"), as the location
+       * ring round a question filling the workspace does; the run along its foot falls
+       * below the window, which the body meets. Inside it, a mark ran over its first
+       * words and under the panes it holds, which paint over their holder's outline. */
+      :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace
+        > :not(header, footer, [data-lf-reading-role="pane"]) {
+        overflow: auto;
+        --lf-top: 0px;
+        --lf-holds-height: 1;
+        --lf-ring-at: var(--lf-focus-ring-gap);
+      }
+      /* A pane (a grid of header, body and footer, base.css) told it has a definite height
+       * by its holder may shrink below its content and scrolls its body; a pane not told,
+       * inside a section or another pane's body, is content and scrolls with its holder. */
       [data-lf-reading-role="pane"] {
         min-block-size: 0;
         --lf-full-height: inherit;

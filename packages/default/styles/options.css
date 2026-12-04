@@ -77,12 +77,13 @@ lf-options {
   --lf-option-pad-min: 5px;
   --lf-option-pad-block: var(--lf-option-pad-min);
   /* The width a row of its options needs, set only where the group lays them across,
-   * and the rows a reserve holds for the cells the runtime adds, set only where the
-   * group is missing them (below), so a group nested in an option does not inherit its
-   * holder's. */
+   * and the rows a reserve holds for the cells the runtime adds and its ground, set
+   * only where the group is missing them or joins its cells (below), so a group nested
+   * in an option does not inherit its holder's. */
   --lf-options-row-width: initial;
   --lf-missing-add: initial;
   --lf-missing-cells: initial;
+  --lf-reserve-ground: initial;
   /* A picked row's or cell's ground: the user's green wash in light and a lifted dark
    * sage in dark, keeping --lf-muted words above 4.5:1 (tokens.css) and staying
    * lighter than --lf-chip in light so tags and inline code keep their contrast against
@@ -584,6 +585,7 @@ lf-options:has(
         position: relative;
         grid-column: 1 / -1;
         height: var(--lf-missing-cells);
+        background: var(--lf-reserve-ground);
       }
       & > lf-option {
         --lf-option-over-reserve: 1;
@@ -694,9 +696,10 @@ lf-options:has(
       /* Clip, not hidden: a hidden box is a scroll container, which would take a sticky
        * header inside an option (a diff's file header) off the window's top. */
       overflow: clip;
-      &::after {
-        background: var(--lf-card);
-      }
+      /* The reserve (above) reads its ground from the group, since a rule for the
+       * group's pseudo-element under this `:has()` made Firefox's parser restyle far
+       * more than the group for each element it inserted. */
+      --lf-reserve-ground: var(--lf-card);
       /* The joined group draws a frame (--lf-block-frame, base.css), and says its cells
        * are joined for the rules that dress an option standing alone. */
       --lf-block-frame: 1;

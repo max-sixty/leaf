@@ -113,6 +113,7 @@ import {
 import { EVERYTHING, nativeActivationAt, nativeClaimAt } from "./text-entry.js";
 import { takesLetters } from "../focus-targets.js";
 import { focused, recoveredLabelFocus } from "../focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { invoke, scopesAt, scopesFor, scopeIdentity } from "./scopes.js";
 import { nativeModes } from "./layer-stack.js";
 import {
@@ -246,7 +247,7 @@ const escapeOrder = (scopes: Scope[], active: Element | null) => {
 };
 
 export function stack(binding: string | null = null): Scope[] {
-  const active = focused();
+  const active = focused(readAtom);
   const elementStack = scopesFor(active);
   const typing = takesLetters(active);
   const TYPING = textEntryScopes();
@@ -402,7 +403,7 @@ const shadow = (quick: boolean = quickShortcuts()) => {
 const invocation = (fields: Omit<Invocation, "run">, run: () => unknown) => {
   const made: Invocation = {
     ...fields,
-    run: (key) => invoke(made, run, focused(), { key }),
+    run: (key) => invoke(made, run, focused(readAtom), { key }),
   };
   return made;
 };
@@ -543,7 +544,7 @@ export function answerCloseRequest() {
   if (!matched) return;
   const keep = matched.row.keep;
   // The log names what ran: a row's `keep` is not its title's step.
-  if (keep) invoke(matched, keep, focused(), { title: "keep" });
+  if (keep) invoke(matched, keep, focused(readAtom), { title: "keep" });
   else matched.run();
 }
 
@@ -567,14 +568,9 @@ export function dispatchKey(ev: KeyboardEvent, waiting: boolean = false) {
         scope.onMiss &&
         (!scope.claims || scope.claims(binding))
       ) {
-        if (ev.repeat) {
-          ev.preventDefault();
-          return true;
-        }
-        if (scope.onMiss(binding)) {
-          ev.preventDefault();
-          return true;
-        }
+        if (!ev.repeat) scope.onMiss(binding);
+        ev.preventDefault();
+        return true;
       }
       nearer.past(scope);
     }

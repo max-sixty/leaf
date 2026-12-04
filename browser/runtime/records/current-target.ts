@@ -67,6 +67,7 @@ import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { scrollChoices, scrollsFor } from "../dom/scrolling.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { announce } from "../transport/notifications.js";
@@ -314,7 +315,7 @@ export function currentLocationOrigin(): WalkOrigin | null {
 // Last comes the place the panel's hold read as the user stepped in, since what showed
 // it then, such as a margin card, may be put away by the step.
 function* locations(): Generator<[Element, Element | null]> {
-  const at = focused();
+  const at = focused(readAtom);
   const caret = userCaret()?.element;
   for (const node of [
     at === document.body ? null : at,
@@ -599,6 +600,6 @@ export function stepFrom<T>(
 
 // The obligation holding the user's place, answered or not: where letting go lands, and
 // the extent of what `c` counts as the element they are at.
-export function heldObligation(node = focused()) {
+export function heldObligation(node = focused(readAtom)) {
   return obligationPlace(obligationAt(node)).node;
 }

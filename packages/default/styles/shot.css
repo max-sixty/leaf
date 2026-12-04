@@ -144,7 +144,7 @@ lf-shot {
 }
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
-@container lf-shot (max-width: 450px) {
+@container lf-shot (width <= 28.125rem) {
   .lf-shot-toolbar {
     inline-size: 100%;
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -93,10 +93,7 @@ import {
 import { readingBlock } from "../readings/reading-place.js";
 import { readingRegionFor } from "../readings/reading-regions.js";
 import { byRenderedOrder, under, closestAcross } from "../lib/shadow-tree.js";
-import {
-  hasObligationSource,
-  type AnswerableObligation,
-} from "../state/obligations/source.js";
+import type { AnswerableObligation } from "../state/obligations/source.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import { obligationEnding, obligationWord } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
@@ -575,16 +572,10 @@ export function createQueueWalk({
 
   // An answered obligation is arrived at the same way, which is how On Me's Done
   // rows return the user to one to review or revise it.
-  function arriveAt(stop: Stop, options?: { from?: Element | null }) {
+  function arriveAt(stop: Stop) {
     if (stop.kind === "obligation") {
       const record = readObligations().byId.get(stop.id);
-      if (
-        !record ||
-        hasObligationSource(record, "update") ||
-        hasObligationSource(record, "todo")
-      )
-        return Promise.resolve(false);
-      return arriveAtRecord(record, options);
+      return record ? arriveAtRecord(record) : Promise.resolve(false);
     }
     if (stop.kind === "thread") return arriveAtThread(stop.id, stop.message);
     return arriveAtElement(() => stopElement(mirrored, stop));
@@ -680,21 +671,15 @@ export function createQueueWalk({
   // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
-  function goToObligation(record: Obligation, options?: { from?: Element | null }) {
-    const stop: Stop = {
-      kind: "obligation",
-      id: record.id,
-      thread: record.thread,
-      obligation: record,
-    };
-    const key = `${stop.kind}:${stop.id}`;
+  function goToObligation(record: Obligation, from: Element | null = null) {
+    const key = `obligation:${record.id}`;
     // Read where the obligation's own stop is the one the user stands on, and nowhere
     // else, so a position another stop declared ends here too.
     const own = () => {
       const at = position(null);
       return at?.target === key ? at : null;
     };
-    const ready = arriveAt(stop, options).then((arrived) => {
+    const ready = arriveAtRecord(record, from).then((arrived) => {
       if (!arrived) return false;
       const said =
         beginWalk("queue", null, own) ??

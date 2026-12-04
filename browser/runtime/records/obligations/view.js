@@ -35,7 +35,7 @@ import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { decisionControls, nativePress } from "../../dom/keyboard/bindings.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -73,7 +73,6 @@ import {
   readObligations,
 } from "./place.js";
 import { inChrome } from "../../base/ui-marks.js";
-
 
 
 
@@ -232,7 +231,8 @@ export function createObligationView({
   // from its own local meaning to the whole obligation again.
   let reviewedThrough                 = null;
   function hasReviewedFocus() {
-    if (reviewedThrough?.isConnected && focused() === reviewedThrough) return true;
+    if (reviewedThrough?.isConnected && focused(readAtom) === reviewedThrough)
+      return true;
     reviewedThrough = null;
     return false;
   }
@@ -251,7 +251,7 @@ export function createObligationView({
   // answered obligation leaves both worklists but stays in the active inventory: the
   // On Me's Done rows can return the user to it, and being there restores
   // the same numeric action route so they can revise the recorded answer.
-  function currentLocationObligation(held = focused()) {
+  function currentLocationObligation(held = focused(readAtom)) {
     if (!held || held === document.body) return null;
     const record = obligationIn(held);
     if (!record) return null;
@@ -405,7 +405,7 @@ export function createObligationView({
   // margin entry for the same obligation are keyed by that id already, so a patch hands each of
   // them back as the same element, still holding the focus the user put on it.
   function captureCurrentLocation() {
-    const held = focused(document);
+    const held = focused(readAtom, document);
     if (!held || held === document.body || inChrome(held)) return null;
     return currentLocationObligation()?.id ?? null;
   }
@@ -489,22 +489,19 @@ export function createObligationView({
     readable                            ,
     within = false,
   ) {
-    if (within) {
-      return whereGlidesLand(scrollersOf(region), () => {
-        const band = landingBand(box);
-        if (!band) return false;
-        const { top } = shownBox(region);
-        return top >= band.top && top < band.bottom;
-      });
-    }
     return (
       whereGlidesLand(scrollersOf(region), () => {
         const band = landingBand(box);
-        return !!band && shownBox(region).top >= band.top;
+        if (!band) return false;
+        const { top } = shownBox(region);
+        return top >= band.top && (!within || top < band.bottom);
       }) &&
-      readable(item) &&
-      readable(source) &&
-      actionsOf(record).every(({ control }) => readable(presentedControl(control)))
+      (within ||
+        (readable(item) &&
+          readable(source) &&
+          actionsOf(record).every(({ control }) =>
+            readable(presentedControl(control)),
+          )))
     );
   }
 
@@ -516,8 +513,8 @@ export function createObligationView({
   // focus rule changed. It answers whether the user arrived; the caller announces where,
   // since it is the one that knows which list it walked.
   async function arriveAtRecordNow(
-    next                      ,
-    { from = null }                            = {},
+    next                                                     ,
+    from                 = null,
   ) {
     const mayArrive = retainUserIntent({
       available: () => hasObligation(readObligations().all, next),
@@ -530,8 +527,7 @@ export function createObligationView({
     // arrival commits the departure.
     const departure = prepareNavigationStep();
     // A thread source must exist before the walk can arrive at it.
-    if (hasObligationSource(next, "widget") && next.thread)
-      await materializeObligation(next, next.message, mayArrive);
+    if (next.thread) await materializeObligation(next, next.message, mayArrive);
     // A thread obligation uses the same retained destination as every other thread
     // arrival. The selected reader may need to disclose a different conversation.
     const { target } = reachObligation(next);
@@ -637,12 +633,9 @@ export function createObligationView({
 
   // A widget's obligation, which its thread draws first where it stands in one; the
   // rest are their thread owner's.
-  function arriveAtRecord(
-    next                      ,
-    options                            ,
-  ) {
-    if (next.source.kind !== "widget") return Promise.resolve(false);
-    const ready = arriveAtRecordNow(next, options);
+  function arriveAtRecord(next            , from                 = null) {
+    if (!hasObligationSource(next, "widget")) return Promise.resolve(false);
+    const ready = arriveAtRecordNow(next, from);
     void ready.catch(() => {});
     return ready;
   }

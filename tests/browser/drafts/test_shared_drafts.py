@@ -763,6 +763,57 @@ def test_a_stale_cancel_cannot_settle_a_newer_durable_generation(
     expect(stale_draft.locator("leaf-text")).to_have_js_property("value", newer)
 
 
+def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, one_user):
+    """The retry of a saved draft whose answer was lost can reach the server after
+    another tab discarded it and began a new draft in its place."""
+    url = serve(JOURNEY_V1)
+    stale_reads = held_stale(one_user)
+    stale = open_page(browser, url, context=stale_reads)
+    current = open_page(browser, url, context=one_user)
+    stale_draft = stale.locator("#draft-ops")
+    current_draft = current.locator("#draft-ops")
+    stale_draft.locator(".lf-draft-body").dblclick()
+    current_draft.locator(".lf-draft-body").dblclick()
+    field = stale_draft.locator("leaf-text")
+    writes = []
+    stale.route("**/api/draft", lambda route: writes.append(route))
+    original = "The edit the other tab will discard."
+    write(field, original)
+    holding(stale, writes, 1, "the save whose answer goes missing")
+    first = writes.pop()
+    assert first.fetch().json()["written"]
+    attempt = first.request.post_data_json["record"]["attempt"]
+    with stale.expect_event("requestfailed"):
+        refuse(first)
+    expect(current_draft.locator("leaf-text")).to_have_js_property("value", original)
+
+    cancel_draft(current)
+    until_draft_settled(current, "edit:draft-ops")
+    newer = "A new edit in the other tab."
+    write_draft_elsewhere(current, "edit:draft-ops", newer)
+    sentinel = "A reply in the same drafts reading as the new edit."
+    write_draft_elsewhere(current, "reply:sentinel", sentinel)
+
+    stale_reads.restore()
+    holding(stale, writes, 1, "the retry of the cancelled save")
+    assert writes[0].request.post_data_json["record"]["attempt"] == attempt
+    heard_draft(stale, "reply:sentinel", sentinel)
+    expect(field).to_have_js_property("value", original)
+    retry = writes.pop()
+    answer = retry.fetch()
+    assert answer.json()["record"]["text"] == newer
+
+    latest = "Words saved after the server answered the retry."
+    write_draft_elsewhere(current, "edit:draft-ops", latest)
+    sentinel = "The stale tab read the latest draft before it heard the retry answer."
+    write_draft_elsewhere(current, "reply:sentinel", sentinel)
+    heard_draft(stale, "reply:sentinel", sentinel)
+    retry.fulfill(response=answer)
+    heard_draft(stale, "edit:draft-ops", latest)
+    assert stored_draft_text(current, "edit:draft-ops") == latest
+    expect(field).to_have_js_property("value", latest)
+
+
 def test_the_log_taking_an_older_attempt_leaves_a_newer_generation_standing(
     browser, serve, one_user
 ):

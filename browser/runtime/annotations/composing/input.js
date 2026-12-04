@@ -119,16 +119,11 @@ import {
 
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { mountChrome } from "../../readings/effect-root.js";
 import "./text-field.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focused,
-  focusRevisionAtom,
-} from "../../dom/focus.js";
+import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
 import { documentHoldsKeysAtom } from "../../dom/focus-targets.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 
@@ -325,12 +320,10 @@ export function wireInput(
   else ta.replaceWith(seat);
   // Changes elsewhere in the page reach a field only when its own reading changes.
   const focusedHereAtom = Atom.make((get) => {
-    get(focusRevisionAtom);
-    return focused() === ta;
+    return focused(get) === ta;
   });
   const focusInBoxAtom = Atom.make((get) => {
-    get(focusRevisionAtom);
-    return currentLocationIn(seat);
+    return currentLocationIn(get, seat);
   });
   const enteringHintAtom = Atom.make((get) =>
     get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
@@ -376,7 +369,8 @@ export function wireInput(
     get(dictatingRevision.atom);
     return get(focusedHereAtom) || get(focusInBoxAtom) || isDictating;
   });
-  const writing = () => focused() === ta || currentLocationIn(seat) || isDictating;
+  const writing = () =>
+    focused(readAtom) === ta || currentLocationIn(readAtom, seat) || isDictating;
   const dictationStatus = () =>
     loadingDictation
       ? "Starting microphone…"
@@ -460,8 +454,9 @@ export function wireInput(
     shelfSeen = null;
   };
   hydrate(ta.value);
-  // Whether the box's words are the user's own: those it was made holding, or ones
-  // they wrote in it since it was last empty, not ones loaded into it empty.
+  // Whether the box's words are the user's own: those it was made holding, or ones it
+  // held while they wrote in it since it was last empty; words loaded while they weren't
+  // writing there are not.
   let ownWords = hasContent(draftValue());
   // Keep the full native placeholder, but paint a copy so only the key can use mono.
   // The accessible name stays independent of that changing hint. The send button's
@@ -717,6 +712,7 @@ export function wireInput(
       else watchError.unobserve(ta);
     }
     const corner = cornerAtRest() || writingNow;
+    if (writingNow && hasWords) ownWords = true;
     const micShown =
       offersDictation && !shut && (phase !== "idle" || (!hasWords && corner));
     const sendProps            = {
@@ -848,10 +844,6 @@ export function wireInput(
     if (!value) ownWords = false;
     refresh();
   };
-  sync.own = () => {
-    ownWords = hasContent(draftValue());
-    refresh();
-  };
   // The frame's nodes as its latest draw left them, read when asked, since the frame
   // draws them again as the box comes back, and one that failed to draw has none. The
   // frame is the seat, which stands where the editor stood.
@@ -861,7 +853,8 @@ export function wireInput(
     );
   sync.composition = () => ({ field: drawnField(), frame: seat });
   sync.covered = () => {
-    const field = focused() !== ta && hasContent(draftValue()) ? drawnField() : null;
+    const field =
+      focused(readAtom) !== ta && hasContent(draftValue()) ? drawnField() : null;
     const key = field?.querySelector             (":scope > .lf-compose-key");
     return field && key ? { frame: field, key } : null;
   };
@@ -894,7 +887,7 @@ export function wireInput(
           title: "write",
           control: box,
           bindingBadge: key,
-          when: () => focused() === box,
+          when: () => focused(readAtom) === box,
           run: () => {
             const end = ta.value.length;
             focusDestination(ta, "move", { caret: [end, end] });
@@ -998,7 +991,7 @@ export function wireInput(
     // after they scrolled away, or a draft mirrored from another tab, must not pull the
     // page back. Instant, not smooth — a line typed while the last line's glide is still
     // running lands where that glide was going, two lines short of the box it is now.
-    if (focused() === ta) followBoxGrowth(ta);
+    if (focused(readAtom) === ta) followBoxGrowth(ta);
   });
   ta.addEventListener("focus", () => readBoxPlace(ta));
   // A press on a box that takes no words leaves the caret where it was (`closed`),
@@ -1158,9 +1151,9 @@ export function wireInput(
   // sends nothing (`uncover`).
   const pressed = (alternate = false) => {
     if (errorOver(ta)) return uncover();
-    const from = focused();
+    const from = focused(readAtom);
     void submit(alternate);
-    if (from !== ta && focused() === from) focusDestination(ta, "return");
+    if (from !== ta && focused(readAtom) === from) focusDestination(ta, "return");
   };
   // The box's first paint draws its controls at once, since wiring declares their
   // keys, names its send button and placeholder, and keeps the focus bookkeeping if a

@@ -49,6 +49,7 @@
  */
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { likeSelector, readCaret } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
 import {
@@ -247,7 +248,7 @@ export type CarryRecord = {
 // an element by its id or its owner's key carries focus here (the header).
 export function captureCarry(root: ParentNode, authored: ParentNode) {
   // The focused control in whichever tree holds it, a widget's shadow root included.
-  const key = focusKey(focused());
+  const key = focusKey(focused(readAtom));
   const focus = key?.id && !key.at && !key.thread ? key : null;
   const records = [];
   const held = new Map();

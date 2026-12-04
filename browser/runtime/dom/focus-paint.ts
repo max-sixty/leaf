@@ -195,8 +195,9 @@ export function createFocusPainter({
   }
 
   // Retained moves preserve native focus without emitting a focus event. Recompute
-  // only its derived ancestry when the rendered tree changes, including slot moves.
-  // Attribute paint is outside this observation, so it cannot schedule itself.
+  // only its derived ancestry when the rendered tree changes, including slot moves
+  // (dom/focus.js, `watchCurrentLocationIn`). Attribute paint is outside that
+  // observation, so it cannot schedule itself.
   //
   // A destination still drawn into the tree but no longer holding focus, and not held
   // by a label press, has had focus leave it for nowhere, and the `focusout` reading
@@ -225,17 +226,6 @@ export function createFocusPainter({
     returnPaintPending = true;
     nextRender(flushFocusPaint);
   };
-  const paintRoots = new WeakSet<Node>();
-  function watchFocusPaintIn(root: Node) {
-    if (paintRoots.has(root)) return;
-    paintRoots.add(root);
-    new MutationObserver(queueFocusPaint).observe(root, {
-      childList: true,
-      subtree: true,
-    });
-    root.addEventListener("slotchange", queueFocusPaint);
-  }
-
   // A command-reference return may precede the command's own focus move in this
   // gesture. Its ring waits for the frame; a forward move supersedes that return
   // and still paints after the current script, before the next frame is shown.
@@ -251,7 +241,6 @@ export function createFocusPainter({
   return {
     visibleFocus,
     onFocusVisibility,
-    watchFocusPaintIn,
     queueFocusPaint,
     schedulePaint,
   };

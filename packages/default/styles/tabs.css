@@ -755,6 +755,9 @@ lf-tabs[data-lf-views] > lf-tab {
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-row: 2;
       }
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        .lf-tabstrip:not(:popover-open),
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
@@ -768,15 +771,6 @@ lf-tabs[data-lf-views] > lf-tab {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab {
           grid-row: 1 / -1;
-        }
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
-          align-self: stretch;
-          min-block-size: 0;
-          overflow: auto;
-          --lf-top: var(--lf-top-start);
-          overscroll-behavior: contain;
-          scrollbar-gutter: stable;
-          --lf-holds-height: 1;
         }
       }
     }

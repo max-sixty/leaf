@@ -265,7 +265,6 @@ export const TabsMessage = UiSchema.TaggedEnum({
   PressedTab: { id: Schema.String, pointer: Schema.Boolean },
   FocusedTab: { id: Schema.String },
   SteppedToTab: { id: Schema.String },
-  SteppedBar: { by: Schema.Literals([-1, 1]) },
   DrawerChanged: { open: Schema.Boolean },
   LeftDrawer: {},
   RevealedPanel: { id: Schema.String },
@@ -275,7 +274,6 @@ export const TabsMessage = UiSchema.TaggedEnum({
     vertical: Schema.Boolean,
     holds: Schema.Boolean,
     thin: Schema.Boolean,
-    show: Schema.Boolean,
   },
 });
 type TabsMessage = typeof TabsMessage.Type;
@@ -284,11 +282,10 @@ type TabsMessage = typeof TabsMessage.Type;
 // names. Its `lf-` keeps it out of the ids a comment anchors to.
 const tabId = (id: string) => `lf-tab-${id}`;
 
-// The nodes the view draws that the Commands act on: the strip, the thin-width bar and
-// its toggle button, and each tab, by its panel's id.
+// The nodes the view draws that the Commands act on: the strip, the thin-width bar,
+// and each tab, by its panel's id.
 const StripRef = Html.ref("TabSet.strip", "div");
 const BarRef = Html.ref("TabSet.bar", "div");
-const ToggleRef = Html.ref("TabSet.toggle", "button");
 const TabRef = Html.ref("TabSet.tab", "span");
 const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
@@ -445,6 +442,8 @@ export const OpenPanel = Command.make(
           open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
         if (how === "reveal" && switched && previous && name) backgroundFlash(name);
       }
+      if ((how === "press" || how === "reveal") && strip.matches(":popover-open"))
+        strip.hidePopover();
       if (pinned) scrollIntoView(host, { block: "start", behavior: "instant" });
       // A set that shows another panel says so on each panel that changed and on
       // itself, so what the panels hold, such as a widget that fills its panel, and
@@ -480,11 +479,6 @@ export const FocusDrawer = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
-      const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-      if (strip?.matches(":popover-open") && (!bar || !bar.checkVisibility())) {
-        strip.hidePopover();
-        return Component.noop;
-      }
       const tab =
         id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
       if (strip && tab && strip.checkVisibility()) {
@@ -495,22 +489,14 @@ export const FocusDrawer = Command.make(
     }),
 );
 
-/** Close a thin side list or page of parts' open popover drawer, optionally returning
- *  focus to the bar's toggle button. */
-export const HideDrawer = Command.make(
-  "HideDrawer",
-  { args: { restoreFocus: Schema.Boolean } },
-  ({ restoreFocus }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const strip = Option.getOrNull(yield* refs.lookup(StripRef));
-      if (strip?.matches(":popover-open")) strip.hidePopover();
-      if (restoreFocus) {
-        const toggle = Option.getOrNull(yield* refs.lookup(ToggleRef));
-        if (toggle && toggle.checkVisibility()) focusDestination(toggle, "return");
-      }
-      return Component.noop;
-    }),
+/** Close a thin side list or page of parts' open popover drawer. */
+export const HideDrawer = Command.make("HideDrawer", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+    if (strip?.matches(":popover-open")) strip.hidePopover();
+    return Component.noop;
+  }),
 );
 
 /** A press at the strip's edge pages the names that run past it, four fifths of the
@@ -656,6 +642,24 @@ function runsOf(panels: readonly TabsPanel[]) {
   return runs;
 }
 
+// A step past either end comes round to the other; from no open tab, it takes the
+// end it faces.
+function stepPanelId(
+  panels: readonly TabsPanel[],
+  from: string | null,
+  by: 1 | -1,
+): string | undefined {
+  if (panels.length === 0) return undefined;
+  const at = from === null ? -1 : panels.findIndex((panel) => panel.id === from);
+  return panels[
+    at < 0
+      ? by > 0
+        ? 0
+        : panels.length - 1
+      : (at + by + panels.length) % panels.length
+  ]?.id;
+}
+
 /** The keys on a tab, which step from the tab focus is on, as in the ARIA tabs
  *  pattern. The keys apply only while focus is on a tab, which says so as it arrives
  *  (`FocusedTab`). The open tab already shows its panel, so the press that opens the
@@ -664,14 +668,9 @@ function tabKeys(
   props: typeof TabsProps.Type,
   model: TabsModel,
 ): DrawnKeys<TabsMessage> {
-  const ids = props.panels.map((panel) => panel.id);
   const { focused, open } = model;
   const from = focused ?? open;
-  const at = from === null ? -1 : ids.indexOf(from);
-  // A step past either end comes round to the other; from no open tab, it takes the
-  // end it faces.
-  const step = (by: 1 | -1) =>
-    ids[at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length];
+  const step = (by: 1 | -1) => stepPanelId(props.panels, from, by);
   const to = (id: string | undefined) =>
     id === undefined ? {} : { message: TabsMessage.SteppedToTab({ id }) };
   // Across the row, back is the way the names run from; a list standing beside its
@@ -728,14 +727,14 @@ function tabKeys(
         keys: ["Home"],
         title: "First tab",
         travels: true,
-        ...to(ids[0]),
+        ...to(props.panels[0]?.id),
       },
       {
         id: "tab.last",
         keys: ["End"],
         title: "Last tab",
         travels: true,
-        ...to(ids.at(-1)),
+        ...to(props.panels.at(-1)?.id),
       },
     ],
   };
@@ -920,7 +919,6 @@ export const TrackStrip = Mount.makeStream(
                   vertical: style.flexDirection === "column",
                   holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
                   thin,
-                  show: stripResized,
                 }),
               );
             });
@@ -1039,42 +1037,20 @@ export const TabSet = Html.component({
   update: {
     PressedTab: ($, { id, pointer }) => {
       const next = opened($.props, $.model, id, "press", pointer);
-      if (!next) return $.model;
-      return $.model.drawerOpen
-        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: true }))
-        : $.set(next.model).run(next.command);
+      return next ? $.set(next.model).run(next.command) : $.model;
     },
     SteppedToTab: ($, { id }) => {
       const next = opened($.props, $.model, id, "step", false);
       return next ? $.set(next.model).run(next.command) : $.model;
     },
-    SteppedBar: ($, { by }) => {
-      const ids = $.props.panels.map((panel) => panel.id);
-      if (ids.length === 0) return $.model;
-      const at = $.model.open === null ? -1 : ids.indexOf($.model.open);
-      const id =
-        ids[
-          at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length
-        ];
-      if (id === undefined) return $.model;
-      const next = opened($.props, $.model, id, "press", false);
-      if (!next) return $.model;
-      return $.model.drawerOpen
-        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
-        : $.set(next.model).run(next.command);
-    },
     DrawerChanged: ($, { open }) => {
       const next = $.evolve({ drawerOpen: open });
       return open ? next.run(FocusDrawer.make({ id: $.model.open })) : next;
     },
-    LeftDrawer: ($) =>
-      $.model.drawerOpen ? $.run(HideDrawer.make({ restoreFocus: false })) : $.model,
+    LeftDrawer: ($) => ($.model.drawerOpen ? $.run(HideDrawer.make()) : $.model),
     RevealedPanel: ($, { id }) => {
       const next = opened($.props, $.model, id, "reveal", false);
-      if (!next) return $.model;
-      return $.model.drawerOpen
-        ? $.set(next.model).run(next.command, HideDrawer.make({ restoreFocus: false }))
-        : $.set(next.model).run(next.command);
+      return next ? $.set(next.model).run(next.command) : $.model;
     },
     FocusedTab: ($, { id }) =>
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
@@ -1083,17 +1059,14 @@ export const TabSet = Html.component({
     // Scrolling or resizing the strip ends the underline's travel at its open tab,
     // and the open tab stays in the strip as its width changes. Widening a thin side
     // list or page of parts back to a side rail closes the overlay popover drawer.
-    ResizedStrip: ($, { vertical, holds, thin, show }) => {
+    ResizedStrip: ($, { vertical, holds, thin }) => {
       const down = $.props.side || ($.props.parts && $.props.root);
-      const closeDrawer = !thin && down;
       const measured = $.evolve({ travel: false, vertical, holds });
-      const { open: id } = $.model;
-      const showCmd = show && id !== null ? ShowTab.make({ id }) : null;
-      const hideCmd = closeDrawer ? HideDrawer.make({ restoreFocus: false }) : null;
-      if (showCmd && hideCmd) return measured.run(hideCmd, showCmd);
-      if (hideCmd) return measured.run(hideCmd);
-      if (showCmd) return measured.run(showCmd);
-      return measured;
+      const commands = [
+        ...(!thin && down ? [HideDrawer.make()] : []),
+        ...($.model.open !== null ? [ShowTab.make({ id: $.model.open })] : []),
+      ];
+      return commands.length ? measured.run(...commands) : measured;
     },
   },
   view: (h, model) => {
@@ -1150,7 +1123,6 @@ export const TabSet = Html.component({
           .attr("data-lf-root-header", props.flow ? "" : undefined)
           .children(
             h.button
-              .ref(ToggleRef)
               .attrs(pressAttributes("word", "lf-tabbar-toggle"))
               .attr("popovertarget", stripId)
               // Leaf's native layer stack updates aria-expanded with the popover.
@@ -1194,10 +1166,20 @@ export const TabSet = Html.component({
               ? h.span.class("lf-tabbar-steps").children(
                   actionPress(h, "symbol", "lf-tabbar-step", "Previous tab", {
                     action: "previous",
-                  }).on("click", () => TabsMessage.SteppedBar({ by: -1 })),
+                  }).on("click", () =>
+                    TabsMessage.PressedTab({
+                      id: stepPanelId(props.panels, model.open, -1)!,
+                      pointer: false,
+                    }),
+                  ),
                   actionPress(h, "symbol", "lf-tabbar-step", "Next tab", {
                     action: "next",
-                  }).on("click", () => TabsMessage.SteppedBar({ by: 1 })),
+                  }).on("click", () =>
+                    TabsMessage.PressedTab({
+                      id: stepPanelId(props.panels, model.open, 1)!,
+                      pointer: false,
+                    }),
+                  ),
                 )
               : null,
           )

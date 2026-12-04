@@ -28,6 +28,7 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
 import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
@@ -59,7 +60,7 @@ export function createCurrentTarget({
   currentLocationIn: () => Element | null;
 }) {
   function heldTarget() {
-    const held = focused();
+    const held = focused(readAtom);
     if (!held || held === document.body) return null;
     if (inChrome(held) && heldThread()) return null;
     const place = placeOf(held);

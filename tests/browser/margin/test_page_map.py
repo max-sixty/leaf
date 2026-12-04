@@ -1168,6 +1168,14 @@ def test_a_margin_entry_says_where_it_stands_only_while_focus_is_on_it(browser, 
     marker = page.locator(f'[data-lf-margin-for="{left}"] > .lf-margin-marker')
     expect(marker).not_to_be_focused()
     assert not re.search(place, marker.get_attribute("aria-label")), left
+    # So does focus moving from the entry straight to another control.
+    marker.focus()
+    expect(marker).to_have_attribute("aria-label", re.compile(place))
+    page.keyboard.press("Tab")
+    expect(marker).not_to_be_focused()
+    expect(page.locator(":focus")).not_to_have_count(0)
+    expect(marker).not_to_have_attribute("aria-label", re.compile(place))
+    page.locator("main h1").click()
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     expect(page.locator(".lf-page-map-group h3", has_text=subject)).to_have_count(1)

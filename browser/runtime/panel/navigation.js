@@ -61,6 +61,7 @@ import { readingBlock } from "../readings/reading-place.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { threadIn } from "../records/thread/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
@@ -320,7 +321,7 @@ const readingStep = (box         , clips           ) => {
   return bottom > top ? { box, shown, height: bottom - top } : null;
 };
 const stepStart = (region                                      ) => {
-  const at = focused();
+  const at = focused(readAtom);
   if (region && under(at, region.host) && !under(at, region.body)) {
     const containing = scrollChainOf(at).next().value;
     if (
@@ -449,7 +450,7 @@ export function createNavigation({
   const currentItem = () => {
     // The place the floating panel holds while the user is in it is the same current location,
     // read without moving focus merely to paint whether its row is available.
-    const at = heldPagePlace() ?? focused();
+    const at = heldPagePlace() ?? focused(readAtom);
     const item = heldObligation(at);
     if (item && under(at, item)) return item;
     const thread = closestAcross(at, THREAD);
@@ -538,7 +539,7 @@ export function createNavigation({
   // frame's word is trusted as a page script's would be.
   document.addEventListener("lf-sample-step", (event) => {
     const frame = event.composedPath()[0];
-    if (frame instanceof Element && focused() === frame)
+    if (frame instanceof Element && focused(readAtom) === frame)
       stepAlong(frame, event.detail.amount, event.detail.unit);
   });
   pageCommand({

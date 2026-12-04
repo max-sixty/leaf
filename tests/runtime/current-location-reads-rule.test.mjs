@@ -38,14 +38,14 @@ test("a shadow root's or another document's reading is refused too", () => {
 test("a frame's own document is its page's question", () => {
   for (const code of [
     "const at = frame.contentDocument.activeElement;",
-    "const at = focused(document);",
+    "const at = focused(readAtom, document);",
   ])
     assert.equal(reports(code), 0, code);
 });
 
 test("whether the user stands in a scope is currentLocationIn's question", () => {
-  assert.equal(reports("if (panel.contains(focused())) go();"), 1);
-  assert.equal(reports("if (panel.contains(focused(document))) go();"), 1);
-  assert.equal(reports("if (currentLocationIn(panel)) go();"), 0);
+  assert.equal(reports("if (panel.contains(focused(readAtom))) go();"), 1);
+  assert.equal(reports("if (panel.contains(focused(readAtom, document))) go();"), 1);
+  assert.equal(reports("if (currentLocationIn(readAtom, panel)) go();"), 0);
   assert.equal(reports("if (panel.contains(node)) go();"), 0);
 });

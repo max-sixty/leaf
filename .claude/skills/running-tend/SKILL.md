@@ -337,20 +337,23 @@ and the daily scheduled `ci` run's `bench` job measures those costs. Nothing pas
 fails on its readings, so this review weighs them in place of a cutoff.
 
 Read the report of the latest scheduled run (`gh run list -w ci -e schedule`). Its
-`bench-report-*` artifact holds the browser, documents and server tables, each reading
-by size, each count with the exponent of its growth, and below each table the
+`bench-report-*` artifact holds the browser, documents, Firefox and server tables, each
+reading by size, each count with the exponent of its growth, and below each table the
 functions growing past their limit. Earlier runs' artifacts go back 30 days, and
 `dev/bench/data.js` on the `gh-pages` branch holds each run's CPU and `shown` readings
 at 64 sections.
 
-The table marks `!` beside each exponent above its count's `limit`. A slow runner
-scarcely changes a count, so a run marks what the run before it would have, and the
-first run to make a mark follows the commit that added the cost. Judge from several
-runs whether a time rises at the same size by more than the runner's noise explains;
-the header of `dev/leaf_dev/commands/bench.py` says which readings a busy runner
-stretches. While the browser runtime moves onto idiomatic Effect
-(**Responsiveness**), a browser reading that rises at the same size is the move's to
-remove, not an issue, where a step of the move landed between the runs compared.
+The table marks `!` beside each exponent above its count's `limit`. The Firefox table
+reads only CPU, which takes no exponent, since Firefox counts none of its own style and
+layout work. A reading there that more than triples each time the page doubles grows
+faster than the page, and counts as a mark. A slow runner scarcely changes a count, so a
+run marks what the run before it would have, and the first run to make a mark follows
+the commit that added the cost. Judge from several runs whether a time rises at the same
+size by more than the runner's noise explains; the header of
+`dev/leaf_dev/commands/bench.py` says which readings a busy runner stretches. While the
+browser runtime moves onto idiomatic Effect (**Responsiveness**), a browser reading that
+rises at the same size is the move's to remove, not an issue, where a step of the move
+landed between the runs compared.
 
 Where a run makes a mark the run before didn't, open an issue that names the reading
 and the functions the report names under it, their values at each size, the runs

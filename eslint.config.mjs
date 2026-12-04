@@ -784,15 +784,15 @@ const nativeLayersRule = {
   },
 };
 
-// Where the user stands is read through `focused()` in dom/focus.js, or `focused(tree)` for
-// the node representing it in one tree, as `tree.activeElement` retargets focus. A raw
+// Where the user stands is read through `focused(get)` in dom/focus.js, or
+// `focused(get, tree)` for the node representing it in one tree, as `tree.activeElement` retargets focus. A raw
 // `activeElement`, of the document or of a shadow root, misses a label press that holds
 // the user on the element they stood on, and the document's stops at the host of the
 // shadow tree they stand in, so a copy of that reading answers differently from every
 // other at exactly those edges. A frame's `contentDocument.activeElement` is the frame
 // page's own question. The option names the files that may still read it.
 const CURRENT_LOCATION_READ_MESSAGE =
-  "Read the user’s current location with focused() (runtime/dom/focus.js), or focused(tree) for the node representing it in one document or shadow root: a raw activeElement misses a label press holding them and focus inside shadow trees.";
+  "Read the user’s current location with focused(get) (runtime/dom/focus.js), or focused(get, tree) for the node representing it in one document or shadow root: a raw activeElement misses a label press holding them and focus inside shadow trees.";
 export const currentLocationReadsRule = {
   meta: { type: "problem", schema: [{ type: "array", items: { type: "string" } }] },
   create(context) {
@@ -812,8 +812,9 @@ export const currentLocationReadsRule = {
         )
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
-      // `scope.contains(focused())`, in either reading, stops at a shadow root and misses a
-      // node slotted into the scope, where `currentLocationIn(scope)` climbs as rendered.
+      // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
+      // a node slotted into the scope, where `currentLocationIn(get, scope)` climbs as
+      // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
         const first = unwrap(args[0]);
@@ -829,7 +830,7 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with currentLocationIn(scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with currentLocationIn(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };
@@ -2044,7 +2045,7 @@ export default [
         "error",
         {
           // The owner of every focus event.
-          "browser/runtime/dom/focus.js": ["focus", "focusin", "focusout"],
+          "browser/runtime/dom/focus.js": ["focus", "blur", "focusin", "focusout"],
           // Records the raw events of a session for the interaction log, the one
           // exception that is not one element's or one subtree's own question: it is a
           // recorder of events, and does not read the current location from them.
@@ -2378,6 +2379,16 @@ export default [
       "leaf-css/no-has-focus": "error",
       "leaf-css/has-sibling-rare-subject": "error",
       "leaf-css/layout-style-isolation": "error",
+      "leaf-css/responsive-query": "error",
+    },
+  },
+  {
+    // Widgets and Layouts adapt to the box that holds them rather than the viewport's
+    // width (`browser/AGENTS.md`, `extending-leaf.md`). Viewport height `@media` stays
+    // allowed because `inline-size` containers cannot answer height queries.
+    files: ["browser/layouts.css", "packages/*/**/*.css"],
+    rules: {
+      "leaf-css/responsive-query": ["error", { disallowMediaWidth: true }],
     },
   },
   {
@@ -2456,13 +2467,15 @@ export default [
     },
   },
   {
-    // Authored site and example stylesheets follow the no-rounded-side-edge rule too.
+    // Authored site and example stylesheets follow the no-rounded-side-edge and
+    // responsive-query rules too.
     files: ["docs/**/*.css", "examples/**/*.css"],
     plugins: { css, "leaf-css": cssPlugin },
     language: "css/css",
     languageOptions: cssLanguageOptions,
     rules: {
       "leaf-css/no-rounded-side-edge": "error",
+      "leaf-css/responsive-query": "error",
     },
   },
 ];

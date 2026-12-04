@@ -82,7 +82,7 @@ import {
   selectEnds,
   selectionBackward,
 } from "../../dom/native-selection.js";
-import { createStateAtom,                } from "../../base/state-atom.js";
+import { createStateAtom, readAtom,                } from "../../base/state-atom.js";
 import { addressableWord } from "../../lib/element-word.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {
@@ -286,7 +286,7 @@ export function createResponseSurface({
     fabInlineOutletAtom.set(outlet);
   };
   let fabPositionWaiters                               = [];
-  const fabFocused = () => focused(fabInlineOutlet ? null : document);
+  const fabFocused = () => focused(readAtom, fabInlineOutlet ? null : document);
 
   const fabDrawn = () => drawn(composerOpen() ? fabInput : fabBar);
   const answerFabPosition = (positioned         ) => {
@@ -542,7 +542,8 @@ export function createResponseSurface({
       // The shared return tests each place in turn: a subject that cannot take focus
       // yields to its proxy. If neither remains, it lands on the page.
       if (leavingBar && !toPage) handBack(...places);
-      else if (leavingBar || (toPage && places.includes(focused(document)))) letGo();
+      else if (leavingBar || (toPage && places.includes(focused(readAtom, document))))
+        letGo();
     });
   }
   function putAwayFab() {
@@ -1204,7 +1205,7 @@ export function createResponseSurface({
       return;
     }
     // Words selected in a box are the box's, so a box holding focus offers no passage.
-    if (takesLetters(focused())) {
+    if (takesLetters(focused(readAtom))) {
       offerSelection(null);
       retireBarePassage();
       return;
@@ -1485,7 +1486,7 @@ export function createResponseSurface({
   // at the median, and they backed out of 4 presses in 7 (panel/page-keys/controller.js lets go
   // of it on any key).
   function focusedPlace() {
-    const at = focused();
+    const at = focused(readAtom);
     if (at && at !== document.body && !focusPlace())
       return { here: null, threadId: null, said: null };
     const inline = threadHere();

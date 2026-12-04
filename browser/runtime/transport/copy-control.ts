@@ -12,6 +12,7 @@ import { keeps } from "../lib/keeps.js";
 import { notice } from "./notifications.js";
 import { raiseError } from "./errors.js";
 import { focused, focusDestination } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
@@ -36,7 +37,7 @@ function copyThroughSelection(value: string, trigger: Element) {
   const ranges = selection
     ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i))
     : [];
-  const before = focused();
+  const before = focused(readAtom);
   const field = document.createElement("textarea");
   field.value = value;
   // iOS Safari raises the keyboard for an editable field and zooms into one set

@@ -125,8 +125,9 @@
    No first paint can size such a region, so a widget keeps its rows closed until the
    reader opens them through that control, as the activity feed's disclosure does
    (`packages/default/widgets/lf-activity.ts`). The conversation
-   workspace (`examples/corpus.page/widgets/lf-conversation-workspace.js`) is a known
-   exception: it draws its lists at first paint, with "Lists current" as the control.
+   workspace (`examples/developer/feature-gallery.page/widgets/lf-conversation-workspace.js`)
+   is a known exception: it draws its lists at first paint, with "Show updated lists" as
+   the control.
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { counted } from "../../lib/words.js";
@@ -143,6 +144,7 @@ import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   onReadingInterrupted,
   readingIsContinuous,
@@ -154,7 +156,6 @@ import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { PRESS } from "../../lib/keys.js";
 import type { ThreadReading, ThreadRecord } from "./thread-card.js";
-import { readAtom } from "../../base/state-atom.js";
 import type { messageReading } from "./messages.js";
 
 type MessageReading = ReturnType<typeof messageReading>;
@@ -569,7 +570,7 @@ export function newsNotice() {
 function pressNews(node: HTMLElement, open: () => Element | null) {
   node.addEventListener("mousedown", (event) => event.preventDefault());
   const show = () => {
-    const currentLocation = focused() === node;
+    const currentLocation = focused(readAtom) === node;
     const landing = open();
     if (currentLocation && landing) focusThread(landing, "move");
   };

@@ -14,6 +14,7 @@ import { agentName, readPart } from "../state/semantic-state.js";
 import { offerActionElement } from "../lib/controls.js";
 import { keeps, keepsText, inlineStyle } from "../lib/keeps.js";
 import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -695,7 +696,7 @@ export function contributionContains(offered: ContributionSource, node: Node | n
 
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered: ContributionSource) =>
-  presentedControls(offered).some(currentLocationIn);
+  presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
 function releaseContributionControl(control: Element) {
   controlAvailabilityOutput(control, CONTRIBUTION_ENTRY);

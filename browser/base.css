@@ -692,7 +692,7 @@ main {
   }
 }
 /* A phone's vertical rhythm is a fact about the device, so this asks the window. */
-@media screen and (max-width: 640px) {
+@media screen and (width <= 40rem) {
   :root {
     --lf-page-pad-start: 28px;
     --lf-page-pad-end: calc(72px + var(--lf-safe-bottom));

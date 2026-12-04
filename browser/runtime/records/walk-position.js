@@ -54,6 +54,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { WALK } from "../lib/widget-events.js";
 
@@ -214,7 +215,7 @@ addEventListener(WALK, (event) => {
     said = {
       walk,
       stop,
-      held: currentLocationIn(stop),
+      held: currentLocationIn(readAtom, stop),
       unwatch: () => {
         stopWatch();
         stopStep();
@@ -280,7 +281,7 @@ export function landOn(
 
    ,
 ) {
-  const was = focused();
+  const was = focused(readAtom);
   focusDestination(row, "move");
   // After the focus paint this move queued, since a landing measures the box wearing
   // the row's ring, which that paint marks (dom/focus-paint.js, `ringBox`).
@@ -363,8 +364,8 @@ export function rowWalk({
   noun,
   plural,
   rows,
-  position = () => listWalkPosition(rows(), focused()),
-  from = focused,
+  position = () => listWalkPosition(rows(), focused(readAtom)),
+  from = () => focused(readAtom),
   steps = STEPS,
   landed,
   scroll = true,

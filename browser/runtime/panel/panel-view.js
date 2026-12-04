@@ -34,7 +34,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { keepFieldKeys } from "../base/field-keys.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  getLastLocation,
+  onCurrentLocation,
+} from "../dom/focus.js";
+import { drawn, focusLost } from "../dom/focus-targets.js";
+import { readAtom } from "../base/state-atom.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
 import {
   DeclareKeys,
@@ -390,7 +397,7 @@ export function panelWalkModel(stage                        ) {
 // list view itself when it holds at least one stop. Shared by `PANEL_KEYS` and
 // `floating-panel.ts` (`threads-controller.ts`).
 export function isInPanelList(host         )          {
-  const at = focused();
+  const at = focused(readAtom);
   if (!isHTML(at) || !host.contains(at)) return false;
   if (at.dataset.lfWalkKey !== undefined) return true;
   return (
@@ -439,7 +446,7 @@ const activeSearchKey = (
 };
 
 const focusedWalkKey = (within         )                => {
-  const at = focused();
+  const at = focused(readAtom);
   return isHTML(at) && within.contains(at) ? (at.dataset.lfWalkKey ?? null) : null;
 };
 
@@ -469,12 +476,12 @@ export const PANEL_KEYS                                     = (shell, send) => {
   const host = shell.parentElement ?? shell;
   const viewElement = () => host.querySelector             (".lf-fp-view");
   const atView = () => {
-    const at = focused();
+    const at = focused(readAtom);
     return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
   };
   const inList = () => isInPanelList(host);
   const tabAt = ()                                        => {
-    const el = focused()?.closest             ("[data-lf-tab]") ?? null;
+    const el = focused(readAtom)?.closest             ("[data-lf-tab]") ?? null;
     const id = el && host.contains(el) ? (el.dataset.lfTab         ) : null;
     return id !== null ? { el: el , id } : null;
   };
@@ -519,7 +526,7 @@ export const PANEL_KEYS                                     = (shell, send) => {
         touch: false,
         travels: true,
         when: () => {
-          const at = focused();
+          const at = focused(readAtom);
           return (
             isHTML(at) && host.contains(at) && at.hasAttribute("data-lf-comparable")
           );
@@ -622,23 +629,35 @@ export const PanelWalk = Mount.make(
           ? [...viewEl.querySelectorAll             ("[data-lf-walk-key]")]
           : [];
       };
+      // A draw that removed the stop row with the user on it left their focus on the
+      // body. The panel's hold puts them on a neighbouring row once the draw commits,
+      // and `onCurrentLocation` roves the stop there, so the walk leaves the stop to
+      // that landing rather than lending it to a row the user won't land on.
+      const droppedFromStop = () => {
+        if (stopKey === undefined || !focusLost()) return false;
+        const last = getLastLocation();
+        return isHTML(last) && last.dataset.lfWalkKey === stopKey && !drawn(last);
+      };
       const syncRove = (
         landingKeys                   ,
         defaultAtKey               ,
       ) => {
         const listed = roveElements();
         if (!listed.length) return;
-        const stop =
+        const kept =
           (landingKeys.length
             ? listed.find((el) => {
                 const key = el.dataset.lfKey;
                 return key !== undefined && landingKeys.includes(key);
               })
             : undefined) ??
-          listed.find((el) => el === focused()) ??
+          listed.find((el) => el === focused(readAtom)) ??
           (stopKey !== undefined
             ? listed.find((el) => el.dataset.lfWalkKey === stopKey)
-            : undefined) ??
+            : undefined);
+        if (!kept && droppedFromStop()) return;
+        const stop =
+          kept ??
           (defaultAtKey !== null
             ? listed.find((el) => el.dataset.lfWalkKey === defaultAtKey)
             : undefined) ??
@@ -736,7 +755,7 @@ export const PanelSearchField = Mount.makeStream(
               send(FloatingPanelMessage.ChangedSearchFocus({ focused: false }));
             input.addEventListener("focus", onFocus);
             input.addEventListener("blur", onBlur);
-            if (focused() === input) onFocus();
+            if (focused(readAtom) === input) onFocus();
             const withdraw = standKeys(
               input,
               () => ({

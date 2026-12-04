@@ -254,7 +254,7 @@ lf-options:has(
       margin: 0 0 var(--lf-sp-2);
       --lf-block-frame: 1;
     }
-    @container (min-width: calc(9.5em + 16px + 20em)) {
+    @container (width >= calc(9.5em + 1rem + 20em)) {
       :is(&, & :where([data-lf-authored])) > dl.lf-facts {
         float: right;
         clear: right;
@@ -1058,7 +1058,7 @@ lf-options:has(
       }
     }
     /* A narrow group takes the compact gap, leaving its width to the words. */
-    @container (max-width: 20rem) {
+    @container (width <= 20rem) {
       :is(&, & :where([data-lf-authored])) > lf-option {
         --lf-row-gap: var(--lf-sp-1);
       }
@@ -1088,7 +1088,7 @@ lf-options:has(
       gap: 0;
       padding-block: var(--lf-option-pad-block);
     }
-    @container (max-width: 20rem) {
+    @container (width <= 20rem) {
       & [part~="another"] {
         --lf-row-gap: var(--lf-sp-1);
       }

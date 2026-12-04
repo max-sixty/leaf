@@ -2130,7 +2130,7 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
     source = structure_model.SourceDocument("")
     passages = passages_model.page_passages(source, {})
     document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, {}, {}, {}
+        source, empty, {}, passages, [], {}, {}
     )
     undo_reading = event_folds_model.UndoReading(events, absorbed=frozenset())
 
@@ -2175,7 +2175,7 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
     source = structure_model.SourceDocument("")
     passages = passages_model.page_passages(source, {})
     document = document_reading_model.DocumentReading(
-        source, empty, {}, passages, {}, {}, {}
+        source, empty, {}, passages, [], {}, {}
     )
 
     def walk(log):

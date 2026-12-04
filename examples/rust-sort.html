@@ -16,12 +16,12 @@
       .sort-source-link {
         display: none;
       }
-      @media (height < 800px) {
+      @media (height < 50rem) {
         #sort-regions {
           grid-template-columns: minmax(780px, 3fr) minmax(0, 2fr);
         }
       }
-      @media (width < 720px), (width < 1200px) and (height < 800px) {
+      @media (width < 44rem), (width < 75rem) and (height < 50rem) {
         .sort-source-link {
           display: inline;
         }
@@ -45,8 +45,8 @@
         gap: 10px;
         align-content: start;
       }
-      @media (height < 800px) {
-        @container sort-pane (min-width: 760px) {
+      @media (height < 50rem) {
+        @container sort-pane (width >= 47.5rem) {
           lf-sort-film {
             grid-template-columns: minmax(0, 1fr) 280px;
             gap: 16px;
@@ -62,7 +62,7 @@
           }
         }
       }
-      @media (width < 720px) {
+      @media (width < 44rem) {
         lf-sort-film .sort-controls {
           grid-row: 1;
         }

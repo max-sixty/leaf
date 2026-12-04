@@ -31,7 +31,7 @@
     display: none;
   }
   @media screen and (pointer: coarse) {
-    @container lf-board (width <= 640px) {
+    @container lf-board (width <= 40rem) {
       :scope .lf-board-destinations {
         display: flex;
         align-items: center;

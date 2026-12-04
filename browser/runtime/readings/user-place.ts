@@ -101,6 +101,7 @@ import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tre
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { onUserInput, typesText } from "../dom/focus-targets.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
@@ -156,7 +157,7 @@ const boxStoodAt = (node: Element) => {
 // that must leave the screen. It reads the page as it stands, with no record of how
 // focus got there.
 export function focusPlace() {
-  const node = focused();
+  const node = focused(readAtom);
   if (!node || node === document.body) return null;
   const box = boxStoodAt(node);
   if (box && seenAhead(box)) return node;
@@ -437,7 +438,7 @@ const pointed = () => {
   return document.elementFromPoint(x, y)?.closest(PRESSES) ?? null;
 };
 export function holdUserPlace() {
-  const node = focused();
+  const node = focused(readAtom);
   const pointer = pointed();
   const first = recentPlaceInput() === "pointer" && !typesText(node);
   const named = first ? [pointer, node] : [node, pointer];
@@ -460,7 +461,8 @@ export function holdUserPlace() {
   let acted = false;
   const unwatch = onUserInput((event) => {
     if (event.type === "pointerdown" || event.type === "touchstart") acted = true;
-    else if (event.type === "keydown" && !(field && focused() === field)) acted = true;
+    else if (event.type === "keydown" && !(field && focused(readAtom) === field))
+      acted = true;
   });
   const holds = places.map(({ place, focus }) => ({
     place,
@@ -476,7 +478,7 @@ export function holdUserPlace() {
       if (carriers.some((box) => browserScrolls(box) || chosenSince(box, choices)))
         return;
       const [scroller] = scrollersOf(place);
-      if ((focus && focused() !== node) || still.has(scroller)) continue;
+      if ((focus && focused(readAtom) !== node) || still.has(scroller)) continue;
       if (hold()) return;
       still.add(scroller);
     }

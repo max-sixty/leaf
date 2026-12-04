@@ -28,11 +28,7 @@ import {
 } from "../base/voice.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { claimReleaseClick, pressHolds, pressRecords } from "../dom/press.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focusRevisionAtom,
-} from "../dom/focus.js";
+import { currentLocationIn, focused } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { documentHoldsKeysAtom, inputCount, readCaret } from "../dom/focus-targets.js";
 import {
@@ -57,6 +53,7 @@ import { sectionsInView } from "../readings/reading-place.js";
 import type { BoxPress, Hint, HintView } from "../records/composition-input.js";
 import {
   draftsAtom,
+  latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
   PAGE_DRAFT,
@@ -65,7 +62,7 @@ import {
 } from "../records/drafts.js";
 import { mirrorDraft } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
-import { parkPageDraft, popPageDraft } from "../records/draft-resume.js";
+import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
 import { RESOLVED } from "../records/thread/workflow.js";
@@ -156,7 +153,7 @@ function passingFacts(says: ReadonlySet<string>, get: AtomRead) {
   let offers = false;
   if (notice.press !== null) {
     get(documentHoldsKeysAtom);
-    if (notice.about !== null && says.has(notice.about)) get(focusRevisionAtom);
+    if (notice.about !== null && says.has(notice.about)) focused(get);
     offers = pressKeys(get, notice.press).length > 0;
   }
   const said = notice.about !== null && !offers && says.has(notice.about);
@@ -215,6 +212,7 @@ export interface FieldControllerOptions {
   paint: () => Promise<void>;
   whenCommitted: () => Promise<void>;
   focusPageField: (source?: unknown) => void;
+  resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   onReplySent: (key: string) => void;
 }
 
@@ -237,6 +235,7 @@ export function createFieldController({
   paint,
   whenCommitted,
   focusPageField,
+  resumeDraft,
   onReplySent,
 }: FieldControllerOptions) {
   // The errors the field can say now, newest first (transport/errors.js): about
@@ -420,10 +419,12 @@ export function createFieldController({
   const reopenPress = (): BoxPress => ({
     word: actionName(REOPEN_THREAD.action),
     get keys() {
-      return currentLocationIn(host) ? pressKeys(readAtom, REOPEN_THREAD) : [];
+      return currentLocationIn(readAtom, host)
+        ? pressKeys(readAtom, REOPEN_THREAD)
+        : [];
     },
     run: () => {
-      if (currentLocationIn(host) && REOPEN_THREAD.command !== null)
+      if (currentLocationIn(readAtom, host) && REOPEN_THREAD.command !== null)
         pressCommand(REOPEN_THREAD.command);
     },
   });
@@ -501,7 +502,7 @@ export function createFieldController({
     // A walk gone on to the page, leaving the thread's view open above the stop it
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
-    const away = Boolean(position) && !currentLocationIn(host);
+    const away = Boolean(position) && !currentLocationIn(readAtom, host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
     const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
     const lead = !word
@@ -624,24 +625,20 @@ export function createFieldController({
               passErrorsAt(input);
               return;
             }
-            const raw = sync.value();
-            if (raw.trim()) {
-              sync.cancelDictation();
-              if (!parkPageDraft(raw, readCaret(input))) return;
+            if (sync.value().trim()) {
+              if (!parkPageDraft(readCaret(input))) return;
               noticeDraftKept();
               letGo(host);
               retype();
-              void paint();
               return;
             }
-            const popped = popPageDraft();
-            if (!popped) {
+            const saved = latestSavedPageDraft();
+            if (!saved) {
               notice("No saved drafts");
               return;
             }
-            focusDestination(input, "move", { caret: popped.selection });
+            void resumeDraft(saved, { travel: false });
             retype();
-            void paint();
           },
         },
       ],

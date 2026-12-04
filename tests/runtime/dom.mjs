@@ -156,6 +156,48 @@ for (const [name, read] of Object.entries({
 }))
   Object.defineProperty(viewport, name, { configurable: true, get: read });
 window.visualViewport ??= viewport;
+// Nor does it answer `reportError`, which every engine ships and the runtime calls where
+// one reader's failure must not stop the rest. As in a browser, it fires a cancelable
+// `error` event at the window, and the console shows an error no listener cancelled.
+globalThis.reportError ??= (error) => {
+  const message = error instanceof Error ? error.message : String(error);
+  const event = new window.ErrorEvent("error", { error, message, cancelable: true });
+  if (window.dispatchEvent(event)) console.error(error);
+};
+// Nor does it end an event's path where its related target does, as the DOM's dispatch
+// does in every engine: a node hears an event only where the event's target and its
+// related target, each retargeted against that node, differ. So focus moving between
+// two nodes of one shadow tree reaches no node outside that tree. happy-dom's window
+// dispatches through a method of its own, which this leaves as it is.
+/** @param {Node} root @param {Node} node */
+const shadowIncludingAncestor = (root, node) => {
+  let at = /** @type {Node | null} */ (node);
+  while (at && at !== root)
+    at = at.parentNode ?? (at instanceof ShadowRoot ? at.host : null);
+  return at === root;
+};
+/** @param {Node} node @param {Node} against */
+const retargeted = (node, against) => {
+  let root = node.getRootNode();
+  while (root instanceof ShadowRoot && !shadowIncludingAncestor(root, against)) {
+    node = root.host;
+    root = node.getRootNode();
+  }
+  return node;
+};
+// The EventTarget class happy-dom's nodes inherit, which the global one extends.
+const eventTargets = Object.getPrototypeOf(window.Node.prototype);
+const { dispatchEvent } = eventTargets;
+eventTargets.dispatchEvent = function (/** @type {Event} */ event) {
+  const related = /** @type {{relatedTarget?: unknown}} */ (event).relatedTarget;
+  if (event.eventPhase !== Event.NONE && related instanceof Node) {
+    const [target] = event.composedPath();
+    const at = this instanceof Node ? this : document;
+    if (target instanceof Node && retargeted(target, at) === retargeted(related, at))
+      return !event.defaultPrevented;
+  }
+  return dispatchEvent.call(this, event);
+};
 // Nor does it run animations, so none is under way.
 document.getAnimations ??= () => [];
 // Nor does it load fonts, so its document has no font set to hear one load from.

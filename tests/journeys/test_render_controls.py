@@ -1355,13 +1355,31 @@ def test_the_stop_reading_names_a_control_with_nothing_drawn_on_it(browser, serv
     assert lost and "lf-tab-btn" in lost, lost
 
 
+def test_every_ring_scope_samples_an_example_the_walk_visits():
+    """Each surface the ring cases open is sampled on at least one example the walk
+    visits, so no surface's keys go unread while its cases look complete. A sampled
+    scope that fails to open its surface fails in the walk itself."""
+    assert not (missing := set(RING_EXAMPLES) - set(RING_EXAMPLE_FILES)), (
+        "the ring cases name examples that no longer exist: "
+        + ", ".join(sorted(missing))
+    )
+    unsampled = [
+        scope
+        for scope, _keys, cases in RING_CASES
+        if scope in RING_SCOPE_SURFACE and not cases
+    ]
+    assert not unsampled, "no example samples " + ", ".join(unsampled)
+
+
+@pytest.mark.parametrize("name", RING_EXAMPLE_FILES)
 def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
-    browser, serve, live_leaf
+    name, browser, serve, live_leaf
 ):
     """Where the keyboard stands in each surface a key opens, the user sees its ring
     whole: not cut by a box that clips it, and not under a neighbour. And every stop
-    in every example's ordinary Tab order, the feature gallery's included, shows
-    keyboard focus with its rings whole, read by walking it once on arrival.
+    in the example's ordinary Tab order shows keyboard focus with its rings whole,
+    read by walking it once on arrival. Each example is its own case, since walking
+    them all in one test outlasts a worker's `faulthandler_timeout` on CI's Mac.
 
     `RING_CASES` walks the layer's surfaces by their real keys and stands on a sample in
     each; every ring drawn there is measured, not only the sample's. Which rings get a
@@ -1379,37 +1397,30 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
     faults, seen_faults = [], set()
     unseen = set()
     undrawn = set()
-    opened = set()
     stops = 0
     unindicated = []
-    assert not (missing := set(RING_EXAMPLES) - set(RING_EXAMPLE_FILES)), (
-        "the ring cases name examples that no longer exist: "
-        + ", ".join(sorted(missing))
-    )
-    for name, example in RING_EXAMPLE_FILES.items():
-        # Serving the path lays in the example's shipped log and message widgets.
-        # The chrome's page also carries a passage's thread, which the Page Map lists.
-        anchored = [("triage-lede", "Migration 0041")] if name == RING_CHROME else ()
-        url = serve(example, comments=2, anchored=anchored)
-        if name == RING_CHROME:
-            match = re.search(r"/v(\d+)\.html", url)
-            assert match is not None
-            current_version = int(match.group(1))
-            next_version = current_version + 1
-            _publish(
-                serve.page_dir,
-                next_version,
-                example.read_text(),
-                "Same page, said twice.",
-            )
-            url = url.replace(f"/v{current_version}.html", f"/v{next_version}.html")
-        page = open_page(browser, url)
-        walked_unindicated, walked_faults = _tab_walk(page, example.stem)
-        unindicated += walked_unindicated
-        faults += walked_faults
-        if name not in RING_EXAMPLES:
-            page.close()
-            continue
+    example = RING_EXAMPLE_FILES[name]
+    # Serving the path lays in the example's shipped log and message widgets.
+    # The chrome's page also carries a passage's thread, which the Page Map lists.
+    anchored = [("triage-lede", "Migration 0041")] if name == RING_CHROME else ()
+    url = serve(example, comments=2, anchored=anchored)
+    if name == RING_CHROME:
+        match = re.search(r"/v(\d+)\.html", url)
+        assert match is not None
+        current_version = int(match.group(1))
+        next_version = current_version + 1
+        _publish(
+            serve.page_dir,
+            next_version,
+            example.read_text(),
+            "Same page, said twice.",
+        )
+        url = url.replace(f"/v{current_version}.html", f"/v{next_version}.html")
+    page = open_page(browser, url)
+    walked_unindicated, walked_faults = _tab_walk(page, example.stem)
+    unindicated += walked_unindicated
+    faults += walked_faults
+    if name in RING_EXAMPLES:
         if name == "wt-merge":
             # The shipped steps now contain buttons, so the scrollable body needs no
             # stop of its own. Make this ring specimen prose-only; it still overflows
@@ -1502,7 +1513,6 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
                     f"{scope} on {example.stem}, which "
                     "offers it"
                 )
-                opened.add(scope)
 
             where = f"in {scope} of {example.stem}"
             for selector, expected in samples:
@@ -1591,7 +1601,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
                 resized(page, *RING_VIEWPORT)
                 page_at_rest(page)
 
-        page.close()
+    page.close()
 
     assert not unindicated, "keyboard stops with no visible indication: " + "; ".join(
         unindicated
@@ -1601,14 +1611,6 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
         "so a user arriving by Tab has no way to tell: "
         f"{sorted(unseen)}"
     )
-    # Across the causal cases, because a scope can be dead on a page with nothing to put
-    # in it. What cannot happen is a scope no selected example ever opens or exercises: then its
-    # keys are unread and everything below is silent about the controls behind them.
-    expected_surfaces = {
-        scope for scope, _keys, _cases in RING_CASES if scope in RING_SCOPE_SURFACE
-    }
-    missing = expected_surfaces - opened
-    assert not missing, "no selected example reached " + ", ".join(sorted(missing))
     assert not faults, "\n  ".join(
         [f"{len(faults)} faults over {stops} samples:"] + faults
     )

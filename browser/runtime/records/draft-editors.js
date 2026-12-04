@@ -18,6 +18,7 @@
 
 import { randomId } from "../base/ids.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
@@ -36,8 +37,6 @@ import {
 
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
-
-
 
 
 
@@ -173,7 +172,7 @@ export function forgetWritingPlace(ctx        ) {
   );
 }
 
-const writingEditor = () => editorForField(focused());
+const writingEditor = () => editorForField(focused(readAtom));
 const keepWritingCaret = () => {
   const editor = writingEditor();
   const place = currentWritingPlace();
@@ -226,7 +225,7 @@ export function registerDraftHost(prefix        , host           ) {
 // user on to another stop (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsOnDraft(ctx        ) {
   const frame = findDraftHost(ctx)?.destination?.(ctx)?.frame?.();
-  return Boolean(frame) && focused() === frame;
+  return Boolean(frame) && focused(readAtom) === frame;
 }
 export const closeDraft = (ctx        ) =>
   findDraftHost(ctx)?.destination?.(ctx)?.close?.();
@@ -235,7 +234,7 @@ export const closeDraft = (ctx        ) =>
 // the box it is written in directly, which takes the caret back after a revision.
 // Replies explicitly declare mirrors and land through their thread owner.
 // A revision carries mechanical editing, never another copy of the draft's words.
-export function captureDraftEditing(at                 = focused()) {
+export function captureDraftEditing(at                 = focused(readAtom)) {
   const editor = editorForField(at);
   const input = editor?.input;
   if (!editor || !input || input !== at) return null;
@@ -258,7 +257,7 @@ export function captureDraftEditing(at                 = focused()) {
 // history names by the thread. The words stay in the drafts store, which brings them
 // back with the box.
 export function draftFocus(
-  at                 = focused(),
+  at                 = focused(readAtom),
 )                                                                          {
   const editing = captureDraftEditing(at);
   if (editing && !editing.mirrored)
@@ -320,7 +319,7 @@ export function restoreDraftEditing(editing              , input                
       !field.isConnected ||
       !field.checkVisibility() ||
       field.value !== editing.words ||
-      focused() !== field
+      focused(readAtom) !== field
     )
       return false;
     focusDestination(field, "return", { caret: editing.selection });
@@ -338,11 +337,9 @@ export function watchDraft(
     input = null,
     mirrored = false,
     resume = null,
-    own = null,
     closed = () => false,
     box = () => null,
   }
-
 
 
 
@@ -356,7 +353,6 @@ export function watchDraft(
     input,
     mirrored,
     resume,
-    own,
     closed,
     box,
   };
@@ -409,7 +405,6 @@ export function mirrorDraft(
       input: ta,
       mirrored,
       resume,
-      own: sync.own ?? null,
       closed: sync.closed,
       box: () => sync.composition().frame,
     },

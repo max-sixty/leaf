@@ -19,6 +19,7 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
 import { focusElement } from "../dom/focus-targets.js";
 import { letGo } from "../dom/focus-layers.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
@@ -64,7 +65,7 @@ export function isLatestVersionOffered(reading = versionsReading())          {
 // The version the user stands on in Versions: the row holding focus, else the one
 // Versions opened at (versions-list.js, `versionsListView`).
 const standingVersionIn = (view                    ) => {
-  const on = view && currentLocationIn(view) ? focused() : null;
+  const on = view && currentLocationIn(readAtom, view) ? focused(readAtom) : null;
   return (
     on?.closest(".lf-fp-version") ??
     view?.querySelector(".lf-fp-version[data-lf-at]") ??
@@ -224,7 +225,7 @@ export function createPanelKeyboardController({
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
     if (
-      focused()?.matches(".lf-fp-search") ||
+      focused(readAtom)?.matches(".lf-fp-search") ||
       (top?.view === "threads" && threadsSearching()) ||
       (top?.view === "menu" && getQuery())
     )
@@ -260,7 +261,7 @@ export function createPanelKeyboardController({
     // user is in the panel; from the page, where `m` took them, Escape puts the view
     // away as it always has.
     const openItem = getOpenItem();
-    if (top.view === "queue" && currentLocationIn(host) && openItem)
+    if (top.view === "queue" && currentLocationIn(readAtom, host) && openItem)
       return { root: host, title: "collapse card", out: () => foldItem(openItem) };
     return {
       root: host,
@@ -341,7 +342,7 @@ export function createPanelKeyboardController({
   // presses it to name (`opens`, dom/keyboard/bindings.js): the view's own keys, standing
   // while `shows` says so.
   function putVersionsAway() {
-    const inside = currentLocationIn(host);
+    const inside = currentLocationIn(readAtom, host);
     close();
     if (inside) focusDestination(leaf, "return");
   }
@@ -449,7 +450,7 @@ export function createPanelKeyboardController({
   function giveWay() {
     const node = reached;
     reached = null;
-    if (!node || node !== focused() || prefs().rest === "mark") return;
+    if (!node || node !== focused(readAtom) || prefs().rest === "mark") return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");

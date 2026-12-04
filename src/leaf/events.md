@@ -363,7 +363,7 @@ An answering command declares what it leaves: `--done`, nothing further; `--no-r
 quietly settling the input with no visible message (`no_reply: true`); `--todo
 <title>`, a to-do on the thread for work the reply promises but does not deliver
 (`todos.todo_reading`), with `--later` or `--on-hold` setting its initial state and
-optional repeatable `--gates <id>` (normalized to `widget:<id>`) naming widget
+optional repeatable `--gates widget:<id>` naming widget
 obligations gated off On Me until the to-do ends; or a message obligation or a question in its markup. The
 browser cannot write `todo`, `no_reply`, or `obligation`.
 Any user reply (words or reaction) hands the thread back to the agent ("Reactions").
@@ -412,8 +412,7 @@ that obligation to the agent, still open, until the agent answers that turn
 the same, so an obligation the user has commented on leaves their On Me list while the
 reply owed to the comment stands on the agent's, through the user's resolve
 (`obligations.anchors_with_agent`). Once the agent replies, the obligation returns to On
-Me unless an open to-do names it in `gates` (`obligations.apply_todo_gates`,
-`gated_by` in `state.schema.json`). A question asked in words (`obligation: true`)
+Me unless an open to-do names it in `gates` (`obligations.apply_todo_gates`). A question asked in words (`obligation: true`)
 is answered by that message instead, words or a reaction, along with every open
 question before it. That answer doesn't resolve the thread, and a `resolve` by either
 side ends every question asked before it, however the thread

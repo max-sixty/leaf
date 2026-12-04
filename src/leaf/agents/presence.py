@@ -14,6 +14,7 @@ from leaf.base.harness import claim_harness
 from leaf.base.leases import lock_is_held, wait_is_live, waiter_lease_path
 from leaf.base.machine import pid_alive
 from leaf.base.page_memory import memo
+from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.rows import ROW, read_row, row_path
 from leaf.base.schema import SERVER_LOCK, UNNAMED_AGENT
 from leaf.base.server import host_key, page_url, read_service, running_server
@@ -487,11 +488,11 @@ def session_turn_running(session_id: str) -> bool:
     (`claimant_reading`), each page read under its own transaction."""
     for page_dir in owned_pages(session_id):
         try:
-            with PageTransaction(page_dir) as page:
+            with reading_page(), PageTransaction(page_dir) as page:
                 present, turn = claimant_reading(page_dir, page.events)
                 if present["claim_session"] == session_id and turn.running:
                     return True
-        except FileNotFoundError:
+        except (FileNotFoundError, PageUnreadable):
             continue
     return False
 

@@ -31,6 +31,7 @@ import {
 } from "../../dom/focus-targets.js";
 import { letGo } from "../../dom/focus-layers.js";
 import { onCurrentLocation, focused } from "../../dom/focus.js";
+import { readAtom } from "../../base/state-atom.js";
 import { focusPlace } from "../../readings/user-place.js";
 import { landForKey } from "../../dom/scrolling.js";
 import { readLeavingKeys } from "../../base/field-keys.js";
@@ -62,14 +63,12 @@ export function mountKeyboard({
   const press = (ev: KeyboardEvent) => {
     if (ev.isComposing) return;
     if (run(ev)) return;
-    // Any key neither a live command nor a scope's `onMiss` consumed disarms the sequence
-    // and keeps its ordinary meaning — modified and named keys under Go-to (which consumes
-    // unmatched character presses via `Scope.onMiss`), and any unmatched key under
-    // reactions (which declares no `onMiss`). Spelled as walking again rather than as a
-    // rule, so the meaning a key keeps is the meaning the register gives it. A modifier
-    // alone is half a press rather than a key: the Shift that capitalizes G arrives as a
-    // keydown of its own ahead of it, and disarming on that took the window down before
-    // the G it was armed for.
+    // Any key the armed sequence doesn't consume disarms it and keeps its ordinary
+    // meaning. Spelled as walking again rather than as a rule, so the meaning a key
+    // keeps is the meaning the register gives it. A modifier alone is half a press
+    // rather than a key: the Shift that capitalizes G arrives as a keydown of its own
+    // ahead of it, and disarming on that took the window down before the G it was
+    // armed for.
     if (armed() && !MODIFIER_KEYS.includes(ev.key)) {
       disarm();
       run(ev);
@@ -79,7 +78,7 @@ export function mountKeyboard({
   const letsGo = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
       return false;
-    const at = focused();
+    const at = focused(readAtom);
     if (!at || at === document.body) return false;
     if (typesText(at) && ev.key !== "Tab") return false;
     if (focusPlace()) return false;
@@ -94,10 +93,8 @@ export function mountKeyboard({
   // `body` with nothing focused, since no element of the page's has the user's focus to
   // answer it, so Leaf's command for it runs first and keeps it from a page listener
   // whatever that listener prevents; and, while Go-to or reactions are armed, a key they
-  // answer, since they own the keyboard (including character presses Go-to consumes via
-  // `Scope.onMiss`). Any key left unconsumed — modified or named keys under Go-to, or any
-  // unmatched key under reactions — disarms them there and keeps its ordinary meaning,
-  // read below.
+  // answer, since they own the keyboard; any other key disarms them there and keeps its
+  // ordinary meaning, read below.
   document.addEventListener(
     "keydown",
     (ev) => {
@@ -184,7 +181,7 @@ export function mountKeyboard({
     // `navigation.go-to.open`), so it takes the same answer: two
     // readings of where the user is would refuse to arm somewhere they then
     // failed to disarm.
-    const active = focused();
+    const active = focused(readAtom);
     if (reactArmed() && (takesLetters(active) || claimsEsc(active))) setReact(false);
     if (goToSequenceActive() && (takesLetters(active) || claimsEsc(active))) {
       setGoToSequence(false);

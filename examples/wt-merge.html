@@ -12,7 +12,7 @@
         display: grid;
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
       }
-      @media (width < 720px) {
+      @container (width < 45rem) {
         #merge-regions {
           grid-template-columns: minmax(0, 1fr);
         }
@@ -231,7 +231,7 @@
         font-size: var(--lf-t-6);
       }
 
-      @container merge-film (width < 560px) {
+      @container merge-film (width < 35rem) {
         lf-merge-film .film-stage .film-desktop {
           display: none;
         }

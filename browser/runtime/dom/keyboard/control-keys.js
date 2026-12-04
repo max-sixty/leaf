@@ -194,7 +194,9 @@ function readReaching(get          ) {
       for (const { id, route } of commandEntries(get, row, [binding])) {
         add(commands, id, binding);
         const badge =
-          route && route.bindingBadge !== undefined ? route.bindingBadge : row.bindingBadge;
+          route && route.bindingBadge !== undefined
+            ? route.bindingBadge
+            : row.bindingBadge;
         badges.set(id, [
           ...(badges.get(id) ?? []),
           badge === undefined ? undefined : word(get, badge),

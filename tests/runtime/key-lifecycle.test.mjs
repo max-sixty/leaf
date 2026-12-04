@@ -715,7 +715,10 @@ test("a reading of a box's caret as a key went down follows the next key's caret
 });
 
 test("a field's moves wake only that field's readings, and cost nothing while none reads", async (t) => {
-  const [typed, read] = [document.createElement("input"), document.createElement("input")];
+  const [typed, read] = [
+    document.createElement("input"),
+    document.createElement("input"),
+  ];
   document.body.append(typed, read);
   t.after(() => [typed, read].forEach((box) => box.remove()));
   await settled();

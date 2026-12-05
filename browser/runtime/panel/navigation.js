@@ -166,6 +166,7 @@ async function arriveAtThread(
 }
 
 const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
+const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next" });
 
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
@@ -235,6 +236,7 @@ function stepThread(
       noun,
       read: position,
       qualifier,
+      press: NEXT_THREAD,
     },
     onLanded: (closeLeft) => {
       // Every comment box stepped off or through goes, as the last thread's view does

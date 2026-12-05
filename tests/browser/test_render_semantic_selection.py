@@ -821,6 +821,7 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator(".lf-page-search")).to_be_hidden()
     expect_panel_says(page, "Match 1 of 1")
+    expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     expect(page.locator(".lf-composer")).to_be_visible()
     assert page.evaluate("() => getSelection().toString()") == "button the key"
@@ -916,6 +917,15 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     }"""
     assert page.evaluate(selected_in) == "first"
     expect_panel_says(page, "Match 1 of 2")
+    next_match = page.locator(".lf-fp-field .lf-compose-press")
+    expect(next_match.locator(".lf-compose-press-word")).to_have_text("Next match")
+    expect(next_match.locator("kbd")).to_have_text("n")
+    next_match.click()
+    assert page.evaluate(selected_in) == "second"
+    expect_panel_says(page, "Match 2 of 2")
+    next_match.click()
+    assert page.evaluate(selected_in) == "first"
+    expect_panel_says(page, "Match 1 of 2")
 
     # A new query owns the field while it is open. Canceling it retires that position
     # without replacing the accepted query that n/N will resume.
@@ -925,6 +935,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     page.keyboard.press("Escape")
     expect(search).to_be_hidden()
     expect_panel_says(page, "Match", says=False)
+    expect(next_match).to_have_count(0)
 
     page.keyboard.press("?")
     help_el = page.locator(".lf-command-reference")
@@ -961,6 +972,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
 
     composer = page.locator(".lf-fab-input")
     composer.focus()
+    expect(next_match).to_have_count(0)
     page.keyboard.type("nN")
     expect(composer).to_have_js_property("value", "nN")
     assert (

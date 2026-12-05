@@ -26,7 +26,9 @@ const same = (a: StatusContext, b: StatusContext) =>
   a.stance === b.stance &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
-  a.walk?.target === b.walk?.target;
+  a.walk?.target === b.walk?.target &&
+  a.walk?.press === b.walk?.press &&
+  a.walk?.stance === b.walk?.stance;
 
 const context = createStateAtom<StatusContext>(EMPTY, { equals: same });
 export const statusContextAtom = context.atom;

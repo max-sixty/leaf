@@ -44,8 +44,14 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { clampedRow } from "../dom/keyboard/bindings.js";
-import { answerStep, answeringStepAtom, gesture } from "../transport/notifications.js";
+import { clampedRow,            } from "../dom/keyboard/bindings.js";
+import { innermostStance } from "../dom/keyboard/dispatch.js";
+import {
+  answerStep,
+  answeringStepAtom,
+  gesture,
+
+} from "../transport/notifications.js";
 import { afterScript } from "../base/rendering.js";
 import { repaint } from "../dom/repaint.js";
 import {
@@ -57,6 +63,12 @@ import {
 import { readAtom } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { WALK } from "../lib/widget-events.js";
+
+
+
+
+
+
 
 
 
@@ -129,6 +141,8 @@ export function walkPosition() {
     ),
     place: walkPositionLabel(null, position.position, position.total),
     about: walking.about,
+    press: walking.press,
+    stance: walking.stance,
   };
 }
 
@@ -178,18 +192,33 @@ function stepTo(walk         , ends                             ) {
 // whose stops all stand in view whenever it can be walked, as Go-to's hints do,
 // declares no walk. `about` names the fact where the user stands whose list the walk
 // is over (panel/field-controller.ts, `standing`), as "comparison" does for its changes.
+// `press` names the action and keyboard route that steps the walk forward, which the
+// floating panel's field offers at its end while the walk stays live over more than one
+// stop, recording the active stance so a walk begun before a mode yields to Close
+// (panel/field-readings.ts).
 export function beginWalk(
   key        ,
   noun               ,
   read                           ,
-  { list = null, about = null }            = {},
+  { list = null, about = null, press = null }            = {},
 ) {
   const position = read();
   if (!position) {
     walking = null;
     return null;
   }
-  stepTo({ key, noun, read, about, target: position.target }, list?.());
+  stepTo(
+    {
+      key,
+      noun,
+      read,
+      about,
+      press,
+      stance: innermostStance(readAtom)?.scope ?? null,
+      target: position.target,
+    },
+    list?.(),
+  );
   return walkPositionLabel(noun, position.position, position.total, position.qualifier);
 }
 
@@ -205,7 +234,15 @@ addEventListener(WALK, (event) => {
   }
   const { noun, position, total, list } = event.detail;
   const place = { target: stop, position, total, qualifier: "" };
-  const walk = { key: "said", noun, read: () => place, about: null, target: stop };
+  const walk = {
+    key: "said",
+    noun,
+    read: () => place,
+    about: null,
+    press: null,
+    stance: null,
+    target: stop,
+  };
   stepTo(walk, list);
   if (walking === walk) {
     const stopWatch = watchOwner(stop, { disconnect: endSaid });

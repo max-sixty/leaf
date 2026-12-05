@@ -93,6 +93,7 @@ export type NoticePress = {
   run?: () => unknown;
   stands: NoticePremise;
 };
+export type FieldPress = Omit<NoticePress, "stands">;
 
 export const liveEl = el("div", "lf-ui lf-live");
 liveEl.setAttribute("aria-live", "polite");

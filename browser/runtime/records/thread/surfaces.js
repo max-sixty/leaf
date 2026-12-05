@@ -453,13 +453,14 @@ export function seatThreads(
       for (const [outlet, threads] of byOutlet) {
         const response =
           outlet === commands.composition.outlet() ? commands.composition.node() : null;
-        const drawn = new Map(
-          renderThreadSurface(outlet, threads, commands, context, response).map(
-            ({ descriptor, view }) => [descriptor.id, view.node],
-          ),
-        );
-        for (const thread of threads)
-          nextClaimed.set(thread.id, drawn.get(thread.id) ?? null);
+        for (const { descriptor, view } of renderThreadSurface(
+          outlet,
+          threads,
+          commands,
+          context,
+          response,
+        ))
+          nextClaimed.set(descriptor.id, view.node);
       }
     }
     for (const { registration, byOutlet } of plans) {

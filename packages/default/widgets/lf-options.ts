@@ -463,6 +463,8 @@ interface DrawnOption {
 
 interface ShowArgs {
   readonly added: readonly { id: string; text: string }[];
+  // Whether the view draws the added options' words as their Markdown.
+  readonly markdown: boolean;
   readonly collapsed: boolean;
   readonly numbered: boolean;
   readonly fresh: readonly string[];
@@ -621,6 +623,7 @@ export const Options = Html.component({
             ShowChoice({
               show: {
                 added: additions(state),
+                markdown: model.markdown,
                 collapsed,
                 numbered: choosable,
                 fresh,
@@ -719,8 +722,8 @@ class GroupLight {
   show(args: ShowArgs) {
     this.args = args;
     // An added option's words are the user's inline Markdown, which draw as typed until
-    // the renderer loads, and again as its Markdown once it has.
-    if (args.added.length && !markdownReady())
+    // the renderer has loaded, whoever loaded it, and again as its Markdown once it has.
+    if (args.added.length && !args.markdown)
       void loadMarkdown().then((loaded) => {
         if (loaded) this.send(OptionsMessage.LoadedMarkdown());
       });

@@ -241,7 +241,16 @@
     // Leaf's root draws the page's body from its source once, as the page boots, in
     // place of the nodes the document parsed, which are equal where no script changed
     // them: an Effect UI tree draws only nodes it made (runtime/records/leaf-root.js).
-    (what, node) => what === "children" && node === node.ownerDocument.body,
+    // Only that first draw: a later write of equal nodes to the body would lose what
+    // the user was doing in them.
+    (() => {
+      let booted = false;
+      return (what, node) =>
+        !booted &&
+        what === "children" &&
+        node === node.ownerDocument.body &&
+        (booted = true);
+    })(),
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),

@@ -469,6 +469,8 @@ const choose = (next          , says        ) =>
 
 
 
+
+
 export const Options = Html.component({
   name: "Options",
   props: OptionsProps,
@@ -621,6 +623,7 @@ export const Options = Html.component({
             ShowChoice({
               show: {
                 added: additions(state),
+                markdown: model.markdown,
                 collapsed,
                 numbered: choosable,
                 fresh,
@@ -719,8 +722,8 @@ class GroupLight {
   show(args          ) {
     this.args = args;
     // An added option's words are the user's inline Markdown, which draw as typed until
-    // the renderer loads, and again as its Markdown once it has.
-    if (args.added.length && !markdownReady())
+    // the renderer has loaded, whoever loaded it, and again as its Markdown once it has.
+    if (args.added.length && !args.markdown)
       void loadMarkdown().then((loaded) => {
         if (loaded) this.send(OptionsMessage.LoadedMarkdown());
       });

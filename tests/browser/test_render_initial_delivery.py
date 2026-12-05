@@ -215,11 +215,12 @@ PROGRESSIVE_REGISTRY = {
 def test_native_input_survives_progressive_render_revision_and_export(
     browser, serve, tmp_path
 ):
-    """Upgrade keeps native focus, and what was typed in a control with no id;
-    explicit revision activation preserves edits."""
+    """Upgrade keeps native focus, and what was typed in a control with no id or
+    opened in a disclosure with none; explicit revision activation preserves edits."""
     source = leaf_page(
         "Progressive rendering",
         "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>"
+        "<details class='unnamed'><summary>Unnamed notes</summary><p>Opened early</p></details>"
         '<lf-progressive-proof id="proof" label="first">'
         '<p id="prose">Authored evidence.</p>'
         '<details id="early-details"><summary>Early options</summary><p>Native reading</p></details>'
@@ -247,6 +248,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         page.locator("#early-details summary").click()
         page.locator("#early-tick").check()
         page.locator("textarea:not([id])").fill("Unnamed words")
+        page.locator("details.unnamed summary").click()
         page.locator("#early-draft").fill("Typed before upgrade")
         page.locator("#early-draft").evaluate(
             "e => {e.setSelectionRange(2,7);window.earlyInput=e;}"
@@ -266,6 +268,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         )
         expect(page.locator("#early-tick")).to_be_checked()
         expect(page.locator("textarea:not([id])")).to_have_value("Unnamed words")
+        expect(page.locator("details.unnamed")).to_have_attribute("open", "")
         assert page.locator("#leading-code").text_content() == "\nAuthored code"
         expect(page.locator("#authored-area")).to_have_value("\nAuthored area")
 

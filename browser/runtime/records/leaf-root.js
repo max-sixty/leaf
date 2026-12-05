@@ -356,7 +356,7 @@ function carryUnnamed(body         , source         ) {
   const active = focused(readAtom);
   const moves                                                                      = [];
   for (const control of body.querySelectorAll(
-    "input, textarea, select, [contenteditable]",
+    "input, textarea, select, details, [contenteditable]",
   )) {
     if (control.id) continue;
     const at = sameIn(body, control, source);
@@ -452,21 +452,17 @@ export async function runPageScripts() {
     if (drawn.isConnected) await runScript(drawn);
 }
 
-// The listeners each page script's copy added as it ran for an event the document said
-// before it ran, which hear it once the copy has run (`heard`).
-
-
-
-
-
-const owed = new Map                           ();
-// The copy a listener added now is owed to. A classic copy runs as
-// `document.currentScript`; a module runs with none, so an inline module's copy is the
-// one running between the marks its text says around its body, and a module file's
-// copy the one loading from its insertion to its `load`.
-const modules = new Map                           ();
+// The copy running, which Leaf waits on before it starts the next. A listener added
+// while it runs for an event the document said before it ran (`said`) is its own, and
+// hears the event once it has run (`heard`): a module runs with no
+// `document.currentScript`, so this is how a listener names its script.
 let running                           = null;
-let loading                           = null;
+
+
+
+
+
+let owed         = [];
 const MARK = "leaf.pageScript";
 
 const said = (target             , type        ) =>
@@ -474,7 +470,7 @@ const said = (target             , type        ) =>
     ? (target === document || target === window) && document.readyState !== "loading"
     : type === "load" && target === window && document.readyState === "complete";
 
-// Notes each listener a page script's copy adds as it runs for an event already said.
+// Notes each listener the running copy adds for an event already said.
 function hearLate() {
   const add = window.EventTarget.prototype.addEventListener;
   for (const target of [document, window]                 )
@@ -485,25 +481,17 @@ function hearLate() {
       options                                    ,
     ) {
       add.call(this, type, listener, options);
-      const late = owed.get(
-        (document.currentScript ?? running ?? loading)                     ,
-      );
-      if (late && listener && said(this, type))
-        late.push({ target: this, type, listener });
+      if (running && listener && said(this, type))
+        owed.push({ target: this, type, listener });
     };
-  Reflect.set(window, Symbol.for(MARK), (id        , starts         ) => {
-    const script = modules.get(id) ;
-    running = starts ? script : null;
-    if (starts) return;
-    modules.delete(id);
-    heard(script);
-  });
 }
 
-// Each listener `script` added for an event already said hears it, as dispatch would
-// call it, a failure reported as dispatch reports one.
-function heard(script                   ) {
-  for (const { target, type, listener } of owed.get(script) ?? []) {
+// Each listener owed an event already said hears it, as dispatch would call it, a
+// failure reported as dispatch reports one.
+function heard() {
+  const late = owed;
+  owed = [];
+  for (const { target, type, listener } of late) {
     const event = new Event(type);
     try {
       if (typeof listener === "function") listener.call(target, event);
@@ -512,39 +500,40 @@ function heard(script                   ) {
       reportError(error);
     }
   }
-  owed.delete(script);
 }
 
-let copies = 0;
-// Runs a copy of the inert script `drawn` in its place, as the browser would run it.
+// Runs a copy of the inert script `drawn` in its place, as the browser would run it,
+// and returns once it has run.
 async function runScript(drawn                   ) {
   const live = document.createElement("script");
   for (const { name, value } of drawn.attributes)
     if (name !== "type" && name !== "data-lf-type") live.setAttribute(name, value);
   if (drawn.dataset.lfType) live.type = drawn.dataset.lfType;
-  owed.set(live, []);
-  // An inline module says where its body starts, on its first line, so its lines keep
-  // their numbers, and where it ends, on a line after its last.
-  if (live.type === "module" && !live.src) {
-    const id = ++copies;
-    modules.set(id, live);
-    const mark = `globalThis[Symbol.for("${MARK}")]`;
-    live.text = `${mark}(${id}, true);${drawn.text}\n;${mark}(${id}, false);`;
-  } else live.text = drawn.text;
-  // A script from a file, as delivery makes every classic one, runs after insertion
-  // and says so (`load`, or `error`), so the next waits for it and order holds. An
-  // inline module says nothing as it runs, so it runs as a module always does, once
-  // what it imports has loaded.
+  const inline = live.type === "module" && !live.src;
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
+  // A script from a file, as delivery makes every classic one, says `load` once it has
+  // run, or `error`, as an inline module also says where an import fails to load. An
+  // inline module says nothing once it has run, so its copy says so on a line after
+  // its last, and one that throws is over once the window hears the throw.
+  const ran = new Promise((done) => {
+    live.addEventListener("load", done, { signal });
+    live.addEventListener("error", done, { signal });
+    if (!inline) return;
+    Reflect.set(window, Symbol.for(MARK), done);
+    window.addEventListener("error", done, { signal });
+  });
+  live.text = inline
+    ? `${drawn.text}\n;globalThis[Symbol.for("${MARK}")]();`
+    : drawn.text;
+  running = live;
+  drawn.before(live);
+  if (live.src || inline) await ran;
+  lifetime.abort();
+  running = null;
+  heard();
   // An inline module leaves in a later task, so its coming and going is no write that
   // changes nothing.
-  const ran = live.src
-    ? new Promise((done) => (live.onload = live.onerror = done))
-    : null;
-  if (ran && live.type === "module") loading = live;
-  drawn.before(live);
-  if (!ran) return void setTimeout(() => live.remove());
-  await ran;
-  loading = null;
-  heard(live);
-  live.remove();
+  if (inline) setTimeout(() => live.remove());
+  else live.remove();
 }

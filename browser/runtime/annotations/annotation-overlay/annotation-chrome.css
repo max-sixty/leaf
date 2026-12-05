@@ -338,8 +338,7 @@
     flex-direction: column;
   }
   /* The face fills the card and draws its own border, paper ground, and lift directly,
-     transitioning height smoothly on sends and thread switches while keeping `height: auto`
-     at rest for instant typing. */
+     expanding smoothly on sends while keeping `height: auto` at rest for instant typing. */
   .lf-margin-preview-card {
     box-sizing: border-box;
     min-height: 0;

@@ -668,6 +668,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     write(editor, "And the mobile cohort too.\nAnd the weekend shift.")
     rendered(page)
     stood = preview.evaluate(CARD_DRAWN)
+    stood_height = preview.locator(".lf-margin-preview-card").bounding_box()["height"]
     page.evaluate("() => {" + HOLD_MOTION + "}")
     with sending(page, "the reply"):
         editor.press("Enter")
@@ -684,18 +685,30 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
                     a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
                 ),
                 cardTop: Math.round(face.getBoundingClientRect().top),
+                faceHeight: face.getBoundingClientRect().height,
+                faceAnimating: face.getAnimations().length > 0,
             };
         }"""
     )
     page.evaluate("() => window.__lfHeld.splice(0).forEach(motion => motion.finish())")
     page.wait_for_function(CARD_AT_REST)
     rest = preview.evaluate(CARD_DRAWN)
+    rest_height = preview.locator(".lf-margin-preview-card").bounding_box()["height"]
     assert ring_state["fieldMarked"] is False, ring_state
     assert ring_state["fieldOutlineHeld"] is False, ring_state
+    assert ring_state["faceAnimating"] is True, ring_state
+    assert ring_state["faceHeight"] == pytest.approx(stood_height, abs=1), (
+        stood_height,
+        ring_state,
+    )
     assert ring_state["cardTop"] == pytest.approx(stood[0], abs=2), (stood, ring_state)
     assert drawn[:3] == pytest.approx(stood, abs=1), (stood, drawn)
     assert rest[:3] == pytest.approx(stood, abs=1), (stood, rest)
     assert rest[3] > stood[2] + 10, (stood, rest)
+    assert rest_height > stood_height + 10, (stood_height, rest_height)
+    assert not preview.locator(".lf-thread-transcript").evaluate(
+        "el => el.hasAttribute('data-lf-overflows')"
+    )
 
 
 # Where a card's outline, its head row, each turn and each turn's name are drawn now.

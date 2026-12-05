@@ -37,6 +37,7 @@ const baseProps = (overrides = {}) => ({
   searchMode: "",
   searchPrompt: "Find a thread or message…",
   query: "",
+  queryEdit: 0,
   mode: null,
   modePreview: null,
   exit: null,
@@ -1274,11 +1275,22 @@ test("story: combobox search steps cycle Menu and Threads matches and guard no-o
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.scrollIntoView", "FloatingPanel.row[t-first]"],
       ]);
-      s.send({ _tag: "UpdatedQuery", value: "first" }).emitted({
+      s.send({ _tag: "SteppedSearch", direction: 1 });
+      assert.equal(s.model.searchSelection?.key, "t-last");
+      settleHtmlCommands(s);
+      // Typing writes no Model, so the field keeps the letter just typed until the
+      // props carrying it arrive. Those props advance `queryEdit`, which ends the
+      // highlight's hold: stepping forward starts again from the first row.
+      s.send({ _tag: "UpdatedQuery", value: "match" }).emitted({
         _tag: "UpdatedQuery",
-        value: "first",
+        value: "match",
       });
-      assert.equal(s.model.searchSelection, null);
+      assert.equal(s.model.searchSelection?.key, "t-last");
+      s.props((props) => ({ ...props, query: "match", queryEdit: 1 }));
+      s.send({ _tag: "SteppedSearch", direction: 1 });
+      assert.equal(s.model.searchSelection?.key, "t-last");
+      assert.equal(s.model.searchSelection?.queryEdit, 1);
+      settleHtmlCommands(s);
     },
   );
 

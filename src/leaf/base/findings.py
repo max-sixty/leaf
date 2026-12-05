@@ -390,6 +390,31 @@ def _drawn_height(at: str, v: dict) -> str:
     )
 
 
+def _preview_shift(at: str, v: dict) -> str:
+    label = f" ({v['label']!r})" if v["label"] else ""
+    control = v["control"]
+    subject = (
+        f"{control}{label}"
+        if control.endswith(f" in {at}")
+        else f"{control}{label} in {at}"
+    )
+    head = f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
+    if v.get("in_bar") and v["direction"] in ("left", "right"):
+        return (
+            f"{head}; keep control sizes constant across states"
+            " (page-layout.md, Space for changing text)"
+        )
+    if v.get("in_bar"):
+        return (
+            f"{head}; place controls above the preview or hold the preview's"
+            " height across states (page-layout.md, Space for changing text)"
+        )
+    return (
+        f"{head}; hold the preview's height across states"
+        " (page-layout.md, Space for changing text)"
+    )
+
+
 def _scroll_mark(v: dict) -> str:
     """What scrolls a box sideways, for whoever wrote the box: the page's markup names
     its own boxes `class="lf-scroll"`, and a module marks a box it builds
@@ -970,6 +995,7 @@ _TEXT = {
     "squeezed-table": _squeezed,
     "broken-name": _broken_names,
     "drawn-height": _drawn_height,
+    "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
         f"{at} draws labels below {v['threshold']}px, {v['labels']} at"
         f" {v['width']}px, the smallest ({v['words']!r}) at {v['drawn']:g}px from"

@@ -347,9 +347,23 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
-  appearance: auto;
-  background-image: none;
-  padding-inline-end: var(--wa-form-control-padding-inline);
+  background-blend-mode: normal;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  padding-inline-end: 30px;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *):dir(rtl)) {
+  background-position: 8px;
+}
+
+@media (forced-colors: active) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--wa-form-control-padding-inline);
+  }
 }
 
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder {

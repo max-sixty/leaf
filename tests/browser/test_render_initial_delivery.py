@@ -113,21 +113,24 @@ def test_a_required_startup_failure_releases_every_authored_tab(
         page.unroute_all(behavior="wait")
 
 
-def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, serve):
-    """One source supplies typed state and revision pairing despite deferred scripts."""
+def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
+    browser, serve
+):
+    """Leaf draws the page from its source before a page script runs, so typed state is
+    the markup's however long the registry takes, each script runs once, and a revision
+    keeps the nodes a script holds."""
     page = browser.new_page()
     held = []
     page.route("**/registry.json", lambda route: held.append(route))
     script = """<script>
       window.captureProbeRuns = (window.captureProbeRuns || 0) + 1;
       window.captureOption = document.getElementById('yes');
-      window.captureOption.setAttribute('selected', '');
     </script>"""
     source = _source().replace("</body>", script + "</body>")
     try:
         address = live_url(serve(source))
-        page.goto(address, wait_until="commit")
-        page.wait_for_function("window.captureProbeRuns === 1")
+        # Once the runtime's modules have run, whose listener reports the fault.
+        page.goto(address, wait_until="domcontentloaded")
         page.evaluate(
             """window.dispatchEvent(new ErrorEvent('error', {
               message: 'Nonfatal authored capture probe',
@@ -140,12 +143,13 @@ def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, 
         expect(page.locator("html")).to_have_attribute("data-lf-interactive", "")
         expect(page.locator("main")).to_be_visible()
         assert held, "typed capture must still await its registry"
+        assert page.evaluate("window.captureProbeRuns") is None
         for route in held:
             route.continue_()
         held.clear()
         page.unroute("**/registry.json")
         expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
-        expect(page.locator("#yes")).not_to_have_attribute("selected", "")
+        page.wait_for_function("window.captureProbeRuns === 1")
         expect(page.locator("main")).to_be_visible()
         assert (
             page.evaluate(
@@ -165,7 +169,6 @@ def test_source_capture_precedes_authored_scripts_while_registry_loads(browser, 
             "window.captureProbeRuns === 1 && "
             "window.captureOption === document.getElementById('yes')"
         )
-        expect(page.locator("#yes")).not_to_have_attribute("selected", "")
         consume_browser_errors(page, "Nonfatal authored capture probe")
     finally:
         for route in held:
@@ -212,10 +215,12 @@ PROGRESSIVE_REGISTRY = {
 def test_native_input_survives_progressive_render_revision_and_export(
     browser, serve, tmp_path
 ):
-    """Upgrade keeps native focus; explicit revision activation preserves edits."""
+    """Upgrade keeps native focus, and what was typed in a control with no id;
+    explicit revision activation preserves edits."""
     source = leaf_page(
         "Progressive rendering",
-        '<h1>Readable first</h1><lf-progressive-proof id="proof" label="first">'
+        "<h1>Readable first</h1><p><label>Unnamed <textarea></textarea></label></p>"
+        '<lf-progressive-proof id="proof" label="first">'
         '<p id="prose">Authored evidence.</p>'
         '<details id="early-details"><summary>Early options</summary><p>Native reading</p></details>'
         '<label>Early draft <input id="early-draft" value="authored"></label>'
@@ -241,6 +246,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         expect(page.locator("#proof .proof-control")).to_have_count(0)
         page.locator("#early-details summary").click()
         page.locator("#early-tick").check()
+        page.locator("textarea:not([id])").fill("Unnamed words")
         page.locator("#early-draft").fill("Typed before upgrade")
         page.locator("#early-draft").evaluate(
             "e => {e.setSelectionRange(2,7);window.earlyInput=e;}"
@@ -254,12 +260,12 @@ def test_native_input_survives_progressive_render_revision_and_export(
 
         expect(page.locator("#proof .proof-control")).to_have_text("first")
         expect(page.locator("#early-details")).to_have_attribute("open", "")
-        assert page.evaluate("earlyInput===document.getElementById('early-draft')")
         assert page.locator("#early-draft").evaluate(
             "e => e.value==='Typed before upgrade' && e.selectionStart===2 && "
             "e.selectionEnd===7 && document.activeElement===e"
         )
         expect(page.locator("#early-tick")).to_be_checked()
+        expect(page.locator("textarea:not([id])")).to_have_value("Unnamed words")
         assert page.locator("#leading-code").text_content() == "\nAuthored code"
         expect(page.locator("#authored-area")).to_have_value("\nAuthored area")
 

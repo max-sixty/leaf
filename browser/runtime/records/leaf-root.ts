@@ -9,7 +9,9 @@
    widget modules have loaded, `mountPage` draws the body from that same HTML, as the
    version controller holds it (features/version-patch.js, `captureInitialDocument`),
    in place of what the browser painted, and carries across what a user already did to
-   the painted nodes, as a reload's handoff does (records/carry.js).
+   the painted nodes, as a reload's handoff does (records/carry.js), and to the controls
+   with no id that a handoff can't name, through the source node standing where each
+   stood (`carryUnnamed`).
 
    A revision. `revisePage` gives the tree the source of the revision arriving. Each
    element of it keeps the key of the element it rewrote, so Effect UI keeps that
@@ -58,6 +60,11 @@ import { authoredParents } from "./projection/authored.js";
 import { captureCarry, restoreCarry } from "./carry.js";
 import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
+import { inputs } from "../base/inputs.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
+import { readCaret } from "../dom/focus-targets.js";
+import type { Caret } from "../base/held-place.js";
 
 // ---------- the source ----------
 
@@ -327,6 +334,7 @@ let page: Page | null = null;
 export function mountPage(source: Element, pairs: SourcePairs) {
   const body = document.body;
   const carry = captureCarry(body, source);
+  const unnamed = carryUnnamed(body, source);
   const nodes = freshChildren(source);
   // A tree that can't draw a revision, as where a page's script took a node it drew out
   // of its place, is drawn afresh by reloading the page, which carries what the user was
@@ -335,10 +343,52 @@ export function mountPage(source: Element, pairs: SourcePairs) {
   pairing = pairs;
   bind(source, body, pairs);
   restoreCarry(carry.records)();
+  unnamed(pairs);
   // A block whose markup a revision writes again is dressed again, as the first was.
   dressed((element) => void paintDeclaredWords(element));
   page = { tree, nodes };
 }
+
+// What a user did, before the root drew the body, to a control with no id, which a carry
+// record can't name: its state, and focus with its caret, move to the node the tree drew
+// for the source node standing where the control stood.
+function carryUnnamed(body: Element, source: Element) {
+  const active = focused(readAtom);
+  const moves: { at: Element; state: ControlState | null; caret?: Caret | null }[] = [];
+  for (const control of body.querySelectorAll(
+    "input, textarea, select, [contenteditable]",
+  )) {
+    if (control.id) continue;
+    const at = sameIn(body, control, source);
+    if (!(at instanceof Element) || at.localName !== control.localName) continue;
+    const state = inputs.controlState(control);
+    const changed =
+      state !== null &&
+      JSON.stringify(state) !== JSON.stringify(inputs.controlState(at));
+    if (!changed && control !== active) continue;
+    moves.push({
+      at,
+      state: changed ? state : null,
+      ...(control === active && { caret: readCaret(control) }),
+    });
+  }
+  return (pairs: SourcePairs) => {
+    for (const { at, state, caret } of moves) {
+      const live = pairs.get(at);
+      if (!live) continue;
+      if (state) inputs.putControlState(live, state);
+      if (caret !== undefined) focusDestination(live, "return", { caret });
+    }
+  };
+}
+
+// The node under `to` standing where `node` stands under `from`, child by child.
+const sameIn = (from: Node, node: Node, to: Node): Node | undefined => {
+  const parent = node.parentNode;
+  if (node === from) return to;
+  const peer = parent && sameIn(from, parent, to);
+  return peer && sourceNodes(peer)[sourceNodes(parent).indexOf(node as ChildNode)];
+};
 
 /** Draw the revision whose body is `after` in place of the one whose body is `before`,
  *  and pair each node of `after` with the live node standing for it once the tree has

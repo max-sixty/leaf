@@ -2737,9 +2737,16 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     expect(work_button).to_have_attribute("data-lf-kinds", "activity")
     display = work_button.evaluate("el => getComputedStyle(el).display")
 
+    # The visual takes the card where it stood, and grows to show it rather than clip
+    # its stage to its own drawing, so the card keeps its width and its row its place.
     page.evaluate(
-        """() => document.getElementById('shadow-visual').shadowRoot.append(
-            document.getElementById('shadow-card'))"""
+        """() => {
+            const host = document.getElementById('shadow-visual');
+            const card = document.getElementById('shadow-card');
+            Object.assign(host.style, { width: 'auto', height: 'auto', overflow: 'visible' });
+            card.before(host);
+            host.shadowRoot.append(card);
+        }"""
     )
     expect(work_button).to_have_count(1)
     with subtests.test("it keeps its button's face across the boundary"):

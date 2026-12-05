@@ -31,8 +31,10 @@
    page's script defines after the tree drew its elements, as rule A runs every script
    after the first draw (records/leaf-root.js), seats them then: every view that draws
    source reads how many tags have seats (`Seats`), so it draws again as one registers.
-   Until then such an element stands drawn and unseated (`drawnUnseated`), and draws no
-   tree of its own. */
+   Until then such an element stands held for its seat (`heldForTree`), and draws no
+   tree of its own. So do the elements a tree is about to draw in place of
+   (`holdForTree`), as the page as served stands while the modules its widgets need
+   load, so none draws a widget the tree draws again a moment later. */
 import {
   Atom,
   Component,
@@ -155,18 +157,24 @@ export const registerSeat = (tag        , draw             ) => {
   for (const heard of registering) heard();
 };
 
-// The custom elements a tree drew before their tag had a seat (the header).
-const unseated = new WeakSet         ();
+// The custom elements a tree holds for a seat: those it drew before their tag had one,
+// and those it is about to draw in place of (the header).
+const held = new WeakSet         ();
 const Unseated = Mount.make("leaf/Unseated", {}, (element         ) =>
   Effect.gen(function* () {
-    unseated.add(element);
-    yield* Effect.addFinalizer(() => Effect.sync(() => unseated.delete(element)));
+    held.add(element);
+    yield* Effect.addFinalizer(() => Effect.sync(() => held.delete(element)));
     return Component.noop;
   }),
 );
-/** Whether a tree drew `element` before its tag had a seat, which it draws once the tag
- *  registers one (the header). */
-export const drawnUnseated = (element         ) => unseated.has(element);
+/** Hold the custom elements in `container`, which a tree is about to draw in place of,
+ *  so none whose tag defines meanwhile draws a tree of its own (the header). */
+export const holdForTree = (container         ) => {
+  for (const element of container.querySelectorAll("*"))
+    if (element.localName.includes("-")) held.add(element);
+};
+/** Whether a tree holds `element` for a seat it draws (the header). */
+export const heldForTree = (element         ) => held.has(element);
 
 let dressAgain                             = () => {};
 /** Hear each element whose markup a revision wrote again (the header). */

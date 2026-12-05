@@ -24,6 +24,7 @@ import {
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 import { fencePassageParts } from "../readings/passages.js";
+import { holdForTree } from "../readings/authored-tree.js";
 import { mountPage, runPageScripts } from "./leaf-root.js";
 import type { SourcePairs } from "../dom/dom-children.js";
 import {
@@ -137,6 +138,9 @@ async function installDocument(captured: InitialSource) {
   try {
     const { source } = captured;
     if (!source) throw new Error("The initial document has no authored root");
+    // The body as served stands until the root draws it, the modules its widgets need
+    // loaded, so its widgets draw only there.
+    holdForTree(document.body);
     await preloadWidgets(source);
     mountPage(source, captured.pairs);
     await runPageScripts();

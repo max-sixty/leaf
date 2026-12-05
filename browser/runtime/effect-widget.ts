@@ -222,7 +222,7 @@ import { keepAcross, mountRoot } from "./readings/effect-root.js";
 import {
   Contents,
   drawNodes,
-  drawnUnseated,
+  heldForTree,
   registerSeat,
   Seats,
   sealed,
@@ -1961,10 +1961,9 @@ export function defineWidget<Props extends object, Model, Msg>(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
       // A tree draws an element's seat among its children before it puts the element
-      // in, and seats one it drew before its tag was defined once the tag is, so an
-      // element that connects with neither is one no tree draws.
-      if (this.#tree || this.#drawn() || drawnUnseated(this) || !this.isConnected)
-        return;
+      // in, and seats one it holds once the tag is defined, so an element that
+      // connects with neither is one no tree draws.
+      if (this.#tree || this.#drawn() || heldForTree(this) || !this.isConnected) return;
       this.#tree = mountOwnTree(this);
     }
 

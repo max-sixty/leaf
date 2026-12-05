@@ -3,7 +3,6 @@
 // accidentally render against a second clock.
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
-import { agedRunOf, saidBy, type AgedWords, type WordPart } from "../base/voice.js";
 import type { Preview } from "../base/preview-declaration.js";
 import type { ServedState } from "../../types/contract.js";
 
@@ -139,14 +138,6 @@ export const ago = (get: AtomRead, ts: string | null | undefined) =>
   ageWith(get, ts, false);
 export const shortAgo = (get: AtomRead, ts: string | null | undefined) =>
   ageWith(get, ts, true);
-/** `words` with each age they say (base/voice.js, `AgePart`) worded at `now`, by its
- * speaker where it has one, for a reading taken once, as a preview is. */
-export const agedAt = (words: AgedWords, now: number): readonly WordPart[] =>
-  agedRunOf(words).map((part) => {
-    if (typeof part === "string" || !("age" in part)) return part;
-    const said = agoAt(part.age, now);
-    return part.voice ? saidBy(part.voice, said) : said;
-  });
 // The figure and unit of an age, none under 45 seconds. The rounded figure picks the
 // unit, so 59 minutes and 40 seconds reads "1h", never "60m".
 const elapsed = (then: number, now: number): [number, "m" | "h" | "d"] | null => {

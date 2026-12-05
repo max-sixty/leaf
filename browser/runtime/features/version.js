@@ -286,12 +286,6 @@ export const changeCard = (change        , { base, opened, stamp }           ) =
       }
     : null;
 
-/** The change whose card stands open, or null. */
-export const openedChange = (get          ) => {
-  const state = get(comparisonState.atom);
-  return state.on ? state.opened : null;
-};
-
 // The id of the one card, which the margin entry controls.
 export const CHANGE_CARD = "lf-change-card";
 

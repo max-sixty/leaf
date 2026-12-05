@@ -176,7 +176,13 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -343,41 +349,37 @@ export function createThreadPreview({
   openInPanel: (id: string) => unknown;
   onClose: (selection: Selection | null) => void;
 }) {
-  // The open card's session, else null.
-  let open: Session | null = null;
-  const current = () => open;
   // What the open card shows, one value each time that changes (`reselect`): it opens,
   // closes, moves to another entry or thread, or hangs from another control. A row
   // asking whether the user is on the entry the card hangs from reads it through `get`
-  // (`onOpener`, `atCardEdge`), as it reads where the user is, and asks the card's own
-  // nodes, such as its tab stops, so it is published once the card is built
-  // (`buildThreadCard`), and never while the card is hidden for its session to be made.
+  // (`onOpener`, `atCardEdge`), as it reads where the user is.
   const showing = createStateAtom<Shown | null>(null, { equals: sameFields });
+  // The open card's session, else null.
+  const current = () => showing.peek()?.session ?? null;
   // What the open card shows, else null.
   const selection = (get: AtomRead): Selection | null => get(showing.atom);
-  const publish = () =>
+  const publish = (session: Session | null) =>
     showing.set(
-      open &&
+      session &&
         Object.freeze({
-          session: open,
-          entry: open.entry,
-          choice: open.choice,
-          item: open.item,
-          threadItem: open.threadItem,
-          control: open.control,
-          accompanies: open.accompanies,
-          forced: open.forced,
-          disclosed: open.disclosed,
+          session,
+          entry: session.entry,
+          choice: session.choice,
+          item: session.item,
+          threadItem: session.threadItem,
+          control: session.control,
+          accompanies: session.accompanies,
+          forced: session.forced,
+          disclosed: session.disclosed,
         }),
     );
-  // Changes what `session` shows, and where it is the open card's and the card stands
-  // shown, what the card shows.
+  // Changes what `session` shows, and where it is the open card's, what the card shows.
   const reselect = (
     session: Session,
     selected: Partial<Pick<Shown, keyof Selection | "item">>,
   ) => {
     Object.assign(session, selected);
-    if (session === open && !preview.hidden) publish();
+    if (session === current()) publish(session);
   };
   // The thread the open card shows.
   const shownThreadAtom = Atom.make((get) => get(showing.atom)?.item.thread.id ?? null);
@@ -540,9 +542,19 @@ export function createThreadPreview({
     const target = opener(get);
     return Boolean(target) && focused(get) === target;
   };
+  // Moved as the card's own nodes change, as it is built and as it is shown or made
+  // inert to fade out, so a reading of its tab stops asks them again (base/state-atom.js,
+  // "Invalidations"). The card's readiness is this fact of its own: what it shows is
+  // published as the selection changes (`showing`), before the card is built, since the
+  // margin reads the card being opened as it prepares the card's entry.
+  const cardDrawn = invalidation();
+  const cardStops = (get: AtomRead, root: Element) => {
+    get(cardDrawn);
+    return tabStops(root);
+  };
   // The stops in `root` before (-1) or after (1) `at`, in the browser's order.
-  const stopsBeside = (root: Element, at: Element, side: number) =>
-    tabStops(root).filter(
+  const stopsBeside = (get: AtomRead, root: Element, at: Element, side: number) =>
+    cardStops(get, root).filter(
       (stop) =>
         stop !== at &&
         !renderedUnder(at, stop) &&
@@ -551,7 +563,9 @@ export function createThreadPreview({
   const atCardEdge = (get: AtomRead, side: number) => {
     const at = focused(get);
     return (
-      at !== null && Boolean(opener(get)) && stopsBeside(preview, at, side).length === 0
+      at !== null &&
+      Boolean(opener(get)) &&
+      stopsBeside(get, preview, at, side).length === 0
     );
   };
   keys(preview, null, [
@@ -589,7 +603,7 @@ export function createThreadPreview({
       title: "into the thread card",
       repeat: true,
       runFromCommandReference: false,
-      when: (get: AtomRead) => onOpener(get) && tabStops(preview).length > 0,
+      when: (get: AtomRead) => onOpener(get) && cardStops(get, preview).length > 0,
       run: () => {
         const [target] = tabStops(preview);
         if (target) focusDestination(target, "step");
@@ -605,7 +619,8 @@ export function createThreadPreview({
       when: (get: AtomRead) => {
         const target = onOpener(get) ? opener(get) : null;
         return (
-          target !== null && under(stopsBeside(chromeRoot, target, -1).at(-1), preview)
+          target !== null &&
+          under(stopsBeside(get, chromeRoot, target, -1).at(-1), preview)
         );
       },
       run: () => focusDestination(preview, "return"),
@@ -625,6 +640,7 @@ export function createThreadPreview({
     session.settled = settled;
     session.answering = answering;
     session.placesEnd = placesEnd;
+    invalidate(cardDrawn);
     if (transcript === session.transcript) {
       session.bar?.(true);
       return;
@@ -754,12 +770,8 @@ export function createThreadPreview({
     session.stopRegion?.();
     session.end?.stop();
     preview.style.removeProperty("visibility");
-    // A selection switching to another publishes the next once its card is shown
-    // (`reselect`).
-    if (!switching) {
-      open = null;
-      publish();
-    }
+    // A selection switching to another publishes the next as it is made (`select`).
+    if (!switching) publish(null);
   }
 
   // The line a card on `side` keeps still now (the header's rule): the edge it is
@@ -1293,8 +1305,7 @@ export function createThreadPreview({
       };
       cardAway.set(session.away);
     } finally {
-      open = session;
-      if (!session) publish();
+      publish(session);
     }
     // Another selection chooses its width afresh, from the least width the stylesheet
     // stands an unsized card at, so its first fit reads its messages there rather than
@@ -1333,7 +1344,7 @@ export function createThreadPreview({
       arriving && standing.threadItem !== selected.id
         ? select({ ...standing, entry, choice, item: selected })
         : standing;
-    Object.assign(session, { entry, choice, item: selected });
+    reselect(session, { entry, choice, item: selected });
     session.reading = session.transcript && {
       input: inputCount(),
       scroll: session.transcript.scrollTop,
@@ -1382,7 +1393,7 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
-    if (session === open) publish();
+    invalidate(cardDrawn);
   }
 
   function stepPreviewThread(step: number) {
@@ -1523,7 +1534,7 @@ export function createThreadPreview({
             forced,
             disclosed,
           });
-    Object.assign(session, { entry, accompanies, forced, disclosed });
+    reselect(session, { entry, accompanies, forced, disclosed });
     session.preparing = true;
     let preparedControl: Element | null;
     try {
@@ -1582,6 +1593,7 @@ export function createThreadPreview({
       shownBody = null;
       setChildren(previewList, []);
       if (shown) pruneThreadSeat(shown);
+      invalidate(cardDrawn);
     };
     const fade = preview.hidden
       ? null
@@ -1594,6 +1606,7 @@ export function createThreadPreview({
           );
     if (fade) {
       keeps(preview, "inert", "");
+      invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
     // The widgets of a reply the card held go back to another drawing of it.

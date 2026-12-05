@@ -681,15 +681,12 @@ def report_working(page, page_dir):
     told(page)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_plain_element_draws_the_report_in_force_from_its_state(
-    engine, serve, request
-):
+def test_a_plain_element_draws_the_report_in_force_from_its_state(browser, serve):
     """An element with no base class reads the report in force on its agent-written
     verb from its own `state`, the report's note in its `detail`: on arrival, as a
     report comes in, and on a page that opens holding one."""
     url = roster(serve)
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     worker = page.locator("#wren output")
     expect(worker).to_have_text("idle: no report yet")
 

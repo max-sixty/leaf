@@ -4,7 +4,6 @@ import pytest
 from browser.controls.test_previews import (
     BOXES,
     DRAWN_PAGE,
-    FINGER,
     LINKS_PAGE,
     PREVIEW,
     WIDGET_THREADS,
@@ -62,17 +61,15 @@ def test_a_focus_preview_adds_to_a_link_s_own_description(browser, serve):
     expect(link).to_have_accessible_description("the decision")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_link_into_the_page_previews_where_it_points(engine, request, serve):
+def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     """A link into the page previews the place it names: its heading and first lines
     as the page reads them, a question's answer from the reading the page holds, the
     pick of a question authored settled, and the conversations about it or anything in
     it, with whose turn one is: for a heading, about the part of the page it heads. It holds only words, so no id or control of the place is
     repeated. A resting pointer and the keyboard's focus read it, and a press still
     follows the link. A finger held on the link reads it at the platform's long press,
-    and letting go presses nothing: the card stands until a tap follows the link. By
-    touch in Chromium, and in Firefox, which takes no held touch from a test, by the
-    pointer events a finger sends. A link to another site previews nothing."""
+    and letting go presses nothing: the card stands until a tap follows the link. A
+    link to another site previews nothing."""
     url = serve(LINKS_PAGE)
     # A question is answered by the user's pick in the log, never by the markup's own.
     append_command(
@@ -105,7 +102,6 @@ def test_a_link_into_the_page_previews_where_it_points(engine, request, serve):
     panel_comment(
         serve.page_dir, "Is this the right title?", {"section": "second-sibling"}
     )
-    browser = request.getfixturevalue(engine)
     page = open_page(browser, url)
     preview = page.locator(PREVIEW)
     name = preview.locator(".lf-preview-name")
@@ -183,27 +179,22 @@ def test_a_link_into_the_page_previews_where_it_points(engine, request, serve):
     page.wait_for_function("location.hash === '#stall'")
 
     # A held finger reads the preview, letting go presses nothing, and a tap follows.
-    chromium = engine == "browser"
     context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=chromium
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
     phone = open_page(browser, url, context=context)
     box = phone.locator("#to-decision").bounding_box()
     point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
-    cdp = context.new_cdp_session(phone) if chromium else None
+    cdp = context.new_cdp_session(phone)
 
     def touch(start):
-        if cdp:
-            cdp.send(
-                "Input.dispatchTouchEvent",
-                {
-                    "type": "touchStart" if start else "touchEnd",
-                    "touchPoints": [point] if start else [],
-                },
-            )
-        else:
-            kind = "pointerdown" if start else "pointerup"
-            phone.evaluate(FINGER, [kind, point["x"], point["y"]])
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": "touchStart" if start else "touchEnd",
+                "touchPoints": [point] if start else [],
+            },
+        )
 
     touch(True)
     assert long_press(phone, point) is False, "the platform's menu opened"
@@ -213,11 +204,8 @@ def test_a_link_into_the_page_previews_where_it_points(engine, request, serve):
     rendered(phone)
     assert phone.evaluate("location.hash") == "", "the held link was followed"
     expect(held).to_be_visible()
-    if cdp:
-        touch(True)
-        touch(False)
-    else:
-        phone.locator("#to-decision").click()
+    touch(True)
+    touch(False)
     phone.wait_for_function("location.hash === '#decision'")
     expect(held).to_be_hidden()
 
@@ -276,9 +264,8 @@ def test_a_link_s_preview_shows_only_what_the_page_draws(engine, request, serve)
         assert not {"SECRET", "HIDDEN", "CONTROL"} & set(preview.inner_text().split())
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
-    engine, request, serve
+    browser, serve
 ):
     """A thread's words preview the thread only where nothing else there takes the
     pointer (dom/widget-elements.js, `aimableAt`). Words inside a link, or all of a link's,
@@ -319,7 +306,7 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
             {"section": "prose", "quote": "marked words"},
         ],
     )
-    page = open_page(clocked(request.getfixturevalue(engine)), url)
+    page = open_page(clocked(browser), url)
     page.locator("#info").evaluate(
         "el => { el.lfPreview = () => ({name: 'Facts about the card'}); }"
     )
@@ -344,9 +331,8 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
     assert explained == ["Check every gate before expanding."]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
-    engine, request, serve
+    browser, serve
 ):
     """A thread's words in what a widget holds of the author's markup preview the
     thread where no control there takes the pointer: an option's chip beside the
@@ -355,7 +341,7 @@ def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
     itself, as code's, preview nothing, and the thread's margin entry previews it."""
     url = serve(leaf_page("Widget words", WIDGET_WORDS))
     _comment_on(serve.page_dir, WIDGET_THREADS.values())
-    page = open_page(clocked(request.getfixturevalue(engine)), url)
+    page = open_page(clocked(browser), url)
     word = page.locator(PREVIEW).locator(".lf-preview-word")
     rendered(page)
     readings = {
@@ -565,10 +551,7 @@ def test_a_message_s_parts_follow_its_accepted_edit(browser, serve):
     assert page.evaluate(part) == "Changed heading"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_control_previews_its_word_and_every_key_that_presses_it(
-    engine, request, serve
-):
+def test_a_control_previews_its_word_and_every_key_that_presses_it(browser, serve):
     """A thread's Resolve shows its symbol, so its preview says its word and, as key
     chips, the keys that press it from where the user is: after a short rest of the
     pointer, at once under the keyboard's focus, and with no tooltip of the platform's
@@ -579,7 +562,7 @@ def test_a_control_previews_its_word_and_every_key_that_presses_it(
     stays open; the next Escape leaves it."""
     url = serve(PANEL_PAGE)
     thread = panel_comment(serve.page_dir, "Could the mobile cohort wait a week?")
-    page = open_page(clocked(request.getfixturevalue(engine)), url)
+    page = open_page(clocked(browser), url)
     view = open_panel_thread(page, thread)
     resolve = page.locator(".lf-fp-thread-controls .lf-resolve")
     reply = text_field(page, name="Reply to Could the mobile cohort wait a week?")

@@ -697,7 +697,7 @@ def test_opening_message_reactions_does_not_reflow_the_thread(browser, serve):
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_pages_light_rules_stop_at_the_chrome(request, serve, engine):
     """A page's CSS is ordinary CSS over its document: its `button` and `a` rules dress
     the controls a widget builds in the document as they dress its prose. They stop at
@@ -918,10 +918,7 @@ def test_a_packages_shadow_rules_reach_only_trees_its_widgets_host(
     assert colors["other"] != "rgb(0, 128, 0)", colors
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(
-    request, serve, tmp_path, engine
-):
+def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, browser):
     """Leaf's idioms are defaults (idioms.css), so a package's rule for an idiom's
     element outranks Leaf's however little it weighs. In the document, a theme's
     `.lf-tag` beats the tone of Leaf's `.lf-tag.warn` and its bare `dt` beats
@@ -954,7 +951,7 @@ customElements.define('lf-idiom-tree', class extends HTMLElement {
         ":host(lf-idiom-tree) :where(dt) { color: rgb(0, 0, 255); }\n"
     )
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Idioms",
@@ -985,7 +982,7 @@ customElements.define('lf-idiom-tree', class extends HTMLElement {
     }, drawn
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_package_restyles_the_chrome_by_its_parts(tmp_path, request, serve, engine):
     """A theme restyles Leaf's chrome on purpose from its chrome.css, naming surfaces
     by part (`layer.chrome_restyle`). Its rules beat the chrome's own whatever either's

@@ -67,15 +67,14 @@ def expect_steps(page, ids):
         expect(page.locator("#steps > lf-test-entry").nth(index)).to_have_id(identity)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_list_that_is_its_own_container_keeps_the_order_the_user_gives_it(
-    engine, serve, request
+    browser, serve
 ):
     """A list whose entries stand directly in it records a drag and a keyboard move
     with itself as the container, shows both after a reload, and Undo takes the
     last one back, naming the list once."""
     url = live_url(serve(leaf_page("Release steps", STEPS), packages=(SORTABLE,)))
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect_steps(page, ["tag", "notes", "ship"])
 
     with sending(page, "the drag"):

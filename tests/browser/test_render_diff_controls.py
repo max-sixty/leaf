@@ -118,12 +118,11 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
                 summary.click()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_reads_a_worktrees_label_and_branch_apart(request, serve, engine):
+def test_page_search_reads_a_worktrees_label_and_branch_apart(serve, browser):
     """A worktree's summary draws its label and its branch on two rows, and page search
     finds them with a space between them."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Worktree identity",

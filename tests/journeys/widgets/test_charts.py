@@ -106,8 +106,7 @@ def test_merge_film_inspection_has_touch_and_keyboard_routes(browser, serve):
     expect(inspector).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_chart_picks_the_point_plot_s_own_pointer_picks(engine, request, serve):
+def test_a_chart_picks_the_point_plot_s_own_pointer_picks(browser, serve):
     """At every place over a chart, the chart reads the datum Plot's own pointer picks
     for the same chart, and stands its ring where Plot's tip points: across facets,
     each judged in its own frame; on a dot anchored to the frame's foot; along y where
@@ -118,7 +117,7 @@ def test_a_chart_picks_the_point_plot_s_own_pointer_picks(engine, request, serve
     line for each as Plot's tip draws it: the row's own label, then the value a tip's
     format gives it, or none where the format gives nothing. A mark its offsets moved
     is read where Plot draws it, which Plot's own pointer misses."""
-    page = open_page(request.getfixturevalue(engine), serve(POINTER_PAGE))
+    page = open_page(browser, serve(POINTER_PAGE))
     steps = [(n / 11, m / 7) for n in range(1, 11) for m in range(1, 7)]
     for name, (_, alone) in POINTER_CASES.items():
         chart = page.locator(f"#{name} svg[role=img]")

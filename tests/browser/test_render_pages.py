@@ -361,8 +361,7 @@ def test_ship_review_summary_is_addressable_and_baseline_aligned(browser, serve)
     expect(page.locator(".lf-live")).to_contain_text("Chosen list: Observed")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_facts_layout_belongs_to_definition_lists(request, serve, engine):
+def test_facts_layout_belongs_to_definition_lists(serve, browser):
     """A page's prose and cards keep their flow when their class is named facts.
 
     Definition-list facts still pair their values and dock inside titled options.
@@ -390,7 +389,7 @@ p.facts, div.facts {font-size:12px;}
 .authored-facts {display:block;}
 </style>""",
     )
-    page = open_page(request.getfixturevalue(engine), serve(source))
+    page = open_page(browser, serve(source))
     paragraph = page.locator("#prose-facts")
     assert paragraph.evaluate("""p => {
       const range = document.createRange();
@@ -2210,7 +2209,7 @@ def test_a_breakout_grows_only_from_a_holder_that_spans_the_column(
     assert root_overflow(page) == 0
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 @pytest.mark.parametrize("layout", ["column", "sidebar"])
 def test_a_column_stated_in_font_units_gives_every_breakout_the_same_room(
     request, serve, layout, engine

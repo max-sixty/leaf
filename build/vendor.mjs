@@ -335,6 +335,7 @@ const bundles = {
                 "  }",
             ],
           ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
             (edited, [original, replacement, count]) =>
               seam(edited, original, replacement, "Effect UI owner lookup", count),
             source,
@@ -368,6 +369,7 @@ const bundles = {
                 "    }",
             ],
           ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
             (edited, [original, replacement, count]) =>
               seam(
                 edited,

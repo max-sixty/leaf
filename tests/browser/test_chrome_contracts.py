@@ -1048,17 +1048,22 @@ window.__leafReadyHeard = 0;
 document.addEventListener("DOMContentLoaded", () => {
   window.__leafReadyHeard += 1;
 });
+</script>
+<script type="module" src="data:text/javascript,window.__fileReadyHeard = 0;
+document.addEventListener('DOMContentLoaded', () => (window.__fileReadyHeard += 1));">
 </script>""",
 )
 
 
 def test_page_scripts_hear_dom_content_loaded_and_load_once(browser, serve):
     """Pages wire their behavior on `DOMContentLoaded` and `load`, so a listener a page
-    script adds for either hears it once, a module's and a classic script's alike,
-    though Leaf runs the scripts after the document has said both."""
+    script adds for either hears it once, an inline module's, a module file's and a
+    classic script's alike, though Leaf runs the scripts after the document has said
+    both."""
     page = open_page(browser, serve(ORDERED_PAGE))
     page.wait_for_function("() => document.readyState === 'complete'")
     assert page.evaluate("() => window.__leafReadyHeard") == 1
+    assert page.evaluate("() => window.__fileReadyHeard") == 1
     assert page.evaluate("() => window.__classicHeard") == ["ready", "load"]
 
 

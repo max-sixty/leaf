@@ -410,10 +410,13 @@ export async function runPageScripts() {
 
 
 const owed = new Map                           ();
-// The inline module copy running, between the marks its text says around its body: a
-// module runs with no `document.currentScript`, which names a classic copy as it runs.
+// The copy a listener added now is owed to. A classic copy runs as
+// `document.currentScript`; a module runs with none, so an inline module's copy is the
+// one running between the marks its text says around its body, and a module file's
+// copy the one loading from its insertion to its `load`.
 const modules = new Map                           ();
 let running                           = null;
+let loading                           = null;
 const MARK = "leaf.pageScript";
 
 const said = (target             , type        ) =>
@@ -432,14 +435,18 @@ function hearLate() {
       options                                    ,
     ) {
       add.call(this, type, listener, options);
-      const late = owed.get((document.currentScript ?? running)                     );
+      const late = owed.get(
+        (document.currentScript ?? running ?? loading)                     ,
+      );
       if (late && listener && said(this, type))
         late.push({ target: this, type, listener });
     };
   Reflect.set(window, Symbol.for(MARK), (id        , starts         ) => {
     const script = modules.get(id) ;
     running = starts ? script : null;
-    if (!starts) heard(script);
+    if (starts) return;
+    modules.delete(id);
+    heard(script);
   });
 }
 
@@ -483,9 +490,11 @@ async function runScript(drawn                   ) {
   const ran = live.src
     ? new Promise((done) => (live.onload = live.onerror = done))
     : null;
+  if (ran && live.type === "module") loading = live;
   drawn.before(live);
   if (!ran) return void setTimeout(() => live.remove());
   await ran;
+  loading = null;
   heard(live);
   live.remove();
 }

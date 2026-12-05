@@ -241,7 +241,7 @@ export function seatsBy(
   };
   // A passage's highlight identifies its last word, even beside another line.
   // A block's pin below it reads as that block's only where the band is empty.
-  const endRight = Math.min(end?.right ?? home.right, home.right, bounds.right);
+  const endRight = Math.min(end?.right ?? home.right, bounds.right);
   const below =
     passage && end
       ? { ...under, left: endRight - size, right: endRight }

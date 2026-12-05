@@ -34,12 +34,11 @@ Put shared tuning or inspection controls in a direct `<aside>` child so Leaf kee
 sticky and docks Reset, Instruction, and Submit beside them (never duplicate candidate
 selection in `<aside>`; omit `<aside>` when there are no shared controls):
 
-- **Toolbar (`controls="toolbar"`):** Use when candidates need the full width. `<aside>`
-  renders as a sticky top bar above a frameless stage, where inline `<fieldset>` radios
-  (wrapping their `<input type="radio">`) and `<button type="button" aria-pressed="…">`
-  toggles sit on recessed tracks. Put page-local preview controls in a
-  `<form method="dialog">` inside `<aside>` so Leaf places them in a tinted **Preview**
-  band with neutral active chips above the **Options** band and action bar.
+- **Toolbar (`controls="toolbar"`):** Use when candidates need the full width. Shared
+  `<aside>` options and actions sit sticky above the stage in one Choice frame, with a
+  direct `<form method="dialog">` child lifted above it as a detached Preview lens.
+  Write small option and state sets as `<fieldset>` radios (wrapping `<input
+  type="radio">`) or `<button type="button" aria-pressed="…">` toggles.
 - **Right rail (default):** Omit `controls` for multi-parameter tuning forms so
   `<aside>` sits in a sticky right rail (stacking sticky on top on narrow screens).
 - **Per-item controls:** When tuning several independent items against supplied
@@ -76,8 +75,8 @@ toggle (`button[aria-pressed]`) in the toolbar:
   the preview.
 - **Explain non-obvious options on hover.** Whenever a parameter or choice needs more
   context than its label (breakpoints, cutoffs, modes, trade-offs), put `<div popover>`
-  directly inside its `<label>` or `<legend>`. Leaf opens it on hover/focus (below in a
-  toolbar, beside in a rail) and adds an info button to pin it open.
+  directly inside its `<label>` or `<legend>`. Leaf opens it on hover/focus and adds an
+  info button to pin it open.
 - **Use presets only for multi-parameter combinations.** Never mirror candidate names.
   Set every field a preset's look depends on, verify it in both colour schemes, and name
   it for its outcome (`Compact`, not `Preset 2`).
@@ -104,8 +103,8 @@ labels and outer controls outside the samples. For animation comparisons, compos
 
 Submitted fields are native `input`, `select`, or `textarea` elements with lowercase
 hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (states, test cases,
-viewport widths) in a `<form method="dialog">` inside `<aside>` so Leaf separates them
-visually from submitted options and excludes them from submitted values and Reset;
+viewport widths) in a direct `<form method="dialog">` child of `lf-playground` so Leaf
+separates them from submitted options and excludes them from submitted values and Reset;
 switching a case keeps the configuration, applying a preset keeps the case, and every
 candidate shows the same case. Use inline `<fieldset>` radios or
 `button[aria-pressed]` toggles for states and cases rather than `<select>`, reserving

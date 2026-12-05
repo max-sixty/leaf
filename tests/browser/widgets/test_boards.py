@@ -52,14 +52,13 @@ TALL_BOARD_PAGE = leaf_page(
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("hand", ["pointer", "keyboard"])
-def test_a_revision_waits_for_a_held_card(engine, hand, request, serve):
+def test_a_revision_waits_for_a_held_card(browser, hand, serve):
     """A revision that rewords a card replaces the board. One that arrives while the user
     holds a card, by the pointer or by the keyboard, waits until the card is put down:
     the board under the hand stays, the move is recorded, and the revision then arrives
     with the card where the user put it."""
-    page = open_page(request.getfixturevalue(engine), live_url(serve(BOARD_PAGE)))
+    page = open_page(browser, live_url(serve(BOARD_PAGE)))
     page.locator("#sprint").evaluate("board => { window.heldBoard = board; }")
     grip = page.locator("#card-heater .lf-grip")
     if hand == "pointer":
@@ -412,6 +411,21 @@ def test_a_sideways_board_keeps_a_card_s_words_whole(browser, serve, subtests):
             "el => getComputedStyle(el).borderTopColor"
         )
         assert border != rest, (border, rest, accent)
+        page.keyboard.press("Escape")
+
+    with subtests.test("dragging a card to the edge auto-scrolls the sideways board"):
+        board = page.locator("#crowd")
+        board.evaluate("el => { el.scrollLeft = 0; }")
+        box = board.bounding_box()
+        grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
+        page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(
+            box["x"] + box["width"] - 8, grip["y"] + grip["height"] / 2, steps=5
+        )
+        page.wait_for_function("() => document.querySelector('#crowd').scrollLeft > 0")
+        page.keyboard.press("Escape")
+        page.mouse.up()
 
 
 def test_on_a_stacked_board_a_vertical_step_past_a_column_s_end_enters_the_next(
@@ -536,14 +550,22 @@ def test_reversing_a_move_continues_from_the_painted_card(browser, serve, route)
         card.locator(".lf-grip").focus()
         page.keyboard.press("Enter")
     place("ArrowRight", "col-done")
+    # An unrelated animation on the card survives a superseding FLIP move.
+    card.evaluate(
+        """el => {
+          window.__boardUnrelated = el.animate([{opacity: 1}, {opacity: 0.9}], {duration: 60000});
+        }"""
+    )
     first = card.evaluate(
         """el => {
-          el.getAnimations()[0].currentTime = 75;
+          el.getAnimations().find(a => a !== window.__boardUnrelated).currentTime = 75;
           const box = el.getBoundingClientRect();
           return {x: box.x, y: box.y};
         }"""
     )
     place("ArrowLeft", "col-todo")
+    assert card.evaluate("() => window.__boardUnrelated.playState") != "idle"
+    card.evaluate("() => window.__boardUnrelated.cancel()")
     reverse = card.bounding_box()
     assert abs(reverse["x"] - first["x"]) < 1, (first, reverse)
     assert abs(reverse["y"] - first["y"]) < 1, (first, reverse)

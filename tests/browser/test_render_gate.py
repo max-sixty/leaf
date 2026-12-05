@@ -205,9 +205,11 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
 
 def test_preview_controls_report_layout_shift_across_states(browser, serve):
     """Advice names each `<form method="dialog">` whose controls shift its bar or
-    sibling candidate controls when toggled, permits downward growth below controls
-    that moves no other control, skips `<form method="dialog">` inside `<dialog>`,
-    and stays quiet for CSS Grid-stacked states."""
+    sibling candidate controls when toggled (including a toggle that scrolls its own
+    pane under the control), permits downward growth below controls, symmetric in-place
+    growth that carries no box, and scroll-anchored growth that keeps the control still
+    on screen, skips `<form method="dialog">` inside `<dialog>`, and stays quiet for
+    CSS Grid-stacked states."""
     findings = []
 
     _, _, completed = render_gate_model._render_page(
@@ -243,6 +245,26 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     <button type="button" id="bar-neighbor" aria-pressed="false">Neighbor</button>
   </form>
 </section>
+<section id="grow-section">
+  <form method="dialog" id="grow-form" style="display: flex; justify-content: center">
+    <button type="button" id="grow-toggle" aria-pressed="false">Center</button>
+  </form>
+</section>
+<section id="nested-scroll-section" style="block-size: 120px; overflow-y: auto">
+  <div style="block-size: 40px"></div>
+  <form method="dialog" id="nested-scroll-form">
+    <button type="button" id="nested-scroll-toggle" aria-pressed="false">Scroll pane</button>
+  </form>
+  <div style="block-size: 240px"></div>
+</section>
+<section id="anchored-scroll-section" style="block-size: 120px; overflow-y: auto">
+  <div id="anchored-above" style="block-size: 160px"></div>
+  <div style="block-size: 40px">Anchor</div>
+  <form method="dialog" id="anchored-scroll-form">
+    <button type="button" id="anchored-scroll-toggle" aria-pressed="false">Anchored</button>
+  </form>
+  <div style="block-size: 200px"></div>
+</section>
 <section id="filter-section">
   <form method="dialog" id="filter-form">
     <label><input type="checkbox" id="show-more"> Show more rows</label>
@@ -273,6 +295,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   </form>
 </dialog>
 <script type="module">
+  document.getElementById("anchored-scroll-section").scrollTop = 180;
   document.getElementById("jumping-form").addEventListener("change", (event) => {
     document.getElementById("jump-stage").style.blockSize =
       event.target.value === "tall" ? "180px" : "40px";
@@ -285,6 +308,21 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   document.getElementById("bar-shift-form").addEventListener("change", (event) => {
     document.getElementById("bar-b").style.paddingInline =
       event.target.value === "b" ? "30px" : "";
+  });
+  document.getElementById("grow-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    event.currentTarget.style.paddingInline = next ? "24px" : "";
+  });
+  document.getElementById("nested-scroll-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("nested-scroll-section").scrollTop = next ? 30 : 0;
+  });
+  document.getElementById("anchored-scroll-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("anchored-above").style.blockSize = next ? "220px" : "160px";
   });
   document.getElementById("show-more").addEventListener("change", (event) => {
     document.getElementById("filter-rows").style.blockSize =
@@ -317,6 +355,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
         "<form id=jumping-form>",
         "<form id=below-form>",
         "<form id=bar-shift-form>",
+        "<form id=nested-scroll-form>",
     }, findings
 
     jump = by_form["<form id=jumping-form>"]
@@ -343,6 +382,13 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert bar.values["in_bar"] is True
     assert "keep control sizes constant" in str(bar)
     assert str(bar).count("<form id=bar-shift-form>") == 1
+
+    nested = by_form["<form id=nested-scroll-form>"]
+    assert nested.severity == "advice"
+    assert nested.values["moved"] == "<button id=nested-scroll-toggle>"
+    assert nested.values["direction"] == "up"
+    assert nested.values["px"] == 30
+    assert nested.values["in_bar"] is True
 
 
 EARLY_KEYS_WIDGET = """
@@ -2048,22 +2094,24 @@ SURFACES = {
 # its walk, is open only where this reading finds it.
 SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
 UNWIND = 3
-# Round trips after the first, which may build what the surface keeps for next time:
-# three, so a count that climbs on each of them is a leak rather than a late build. With
-# two, CI read the feature gallery's command reference at 53,317, 53,352 and 53,353
-# nodes, a build finishing, as a leak.
-AGAIN = 3
+# Round trips after the first that a leak reading takes, since the first may build what
+# the surface keeps for next time: three, so a count that climbs on each of them is a
+# leak rather than a late build. With two, CI read the feature gallery's command
+# reference at 53,317, 53,352 and 53,353 nodes, a build finishing, as a leak.
+LEAK_TRIPS = 3
 
 
-def surface_findings(page):
+def surface_findings(page, *, leaks=False):
     """Opening a surface from the page and closing it again returns the page the first
-    round trip left, and holds no more than it did. The first trip may build what the
-    surface keeps for next time and leave what it changed on purpose, such as threads
-    read or the last announcement; a later trip that leaves more is leaving something
-    behind, and a count of nodes or listeners that climbs on every trip is a leak.
-    Later trips preserve accessible content, control values, focus, caret, and layout.
-    DOM nodes and listeners, including invisible markers and detached cached nodes,
-    are measured separately for accumulation.
+    round trip left. The first trip may build what the surface keeps for next time and
+    leave what it changed on purpose, such as threads read or the last announcement; a
+    later trip that leaves more is leaving something behind. Later trips preserve
+    accessible content, control values, focus, caret, and layout.
+
+    With `leaks`, each surface takes `LEAK_TRIPS` later trips, and a count of DOM nodes
+    or listeners, invisible markers and detached cached nodes included, that climbs on
+    every trip is a leak. The surfaces are the layer's own, so a leak shows on any page
+    that offers them, and one page reads it (`test_closing_a_surface_leaks_nothing`).
 
     Each surface the page offers must open, so a key that stopped opening one fails
     here rather than passing for having left nothing behind. The keys start from the
@@ -2116,24 +2164,24 @@ def surface_findings(page):
         if not opened:
             findings.append(f"{'+'.join(keys)} opened no {surface}")
             continue
-        trips = [live_counts(page)]
-        for _ in range(AGAIN):
+        trips = [live_counts(page)] if leaks else []
+        for _ in range(LEAK_TRIPS if leaks else 1):
             press(keys)
             left = unwind()
-            trips.append(live_counts(page))
+            if leaks:
+                trips.append(live_counts(page))
             if changes := state_changes(first, settled_state(left)):
                 findings.append(
                     f"the {surface} closed again leaving\n" + "\n".join(changes[:12])
                 )
                 break
-        for what in trips[0]:
-            held = [trip[what] for trip in trips]
-            if len(trips) == AGAIN + 1 and all(
-                later > earlier for earlier, later in itertools.pairwise(held)
-            ):
-                findings.append(
-                    f"the {surface} leaks {what}: {held} after each round trip"
-                )
+        if len(trips) == LEAK_TRIPS + 1:
+            for what in trips[0]:
+                held = [trip[what] for trip in trips]
+                if all(later > earlier for earlier, later in itertools.pairwise(held)):
+                    findings.append(
+                        f"the {surface} leaks {what}: {held} after each round trip"
+                    )
     return findings
 
 

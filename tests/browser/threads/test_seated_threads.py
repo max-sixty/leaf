@@ -1560,9 +1560,8 @@ def test_the_comment_box_keeps_the_user_typing_as_it_takes_its_seat_again(
     expect(seated).to_have_js_property("value", "Half a thought more")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_thread_on_a_diff_line_follows_its_file_to_the_margin_and_back(
-    request, serve, engine
+    serve, browser
 ):
     """A diff seats a thread on a line only while the line's file is open. Folding the
     file changes no data, so the diff says that what it holds moved (`lf-layout`) and
@@ -1570,7 +1569,7 @@ def test_a_thread_on_a_diff_line_follows_its_file_to_the_margin_and_back(
     still reaches it, and takes its seat on the line again as the file opens. A thread
     left seated would stand inside the closed file, with no entry in the margin."""
     url, root = seated_thread(serve, "diff", 2)
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     entry = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')

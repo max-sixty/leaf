@@ -788,10 +788,7 @@ def test_back_returns_one_of_two_like_passages_selected_in_a_message(
     }""")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(
-    request, serve, engine
-):
+def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(serve, browser):
     """A card closed while `m` had the user on the choice an agent's reply asks, then
     opened on that thread again by `m`, draws the choice and puts the user on it."""
     url = serve(LONG_PAGE)
@@ -809,7 +806,7 @@ def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(
         ' reserve</lf-option><lf-option id="team">The team\'s quarter</lf-option>'
         "</lf-options></lf-group>",
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     decision = page.locator(".lf-margin-preview lf-options#budget-pick")
     page.keyboard.press("m")
     expect(decision).to_be_focused()

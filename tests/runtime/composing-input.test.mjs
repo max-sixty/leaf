@@ -517,3 +517,38 @@ test("writesInWith ignores unrelated focus moves elsewhere on the page", async (
   assert.equal(notifications, 2);
   assert.equal(documentRuntime.registry.get(derived), false);
 });
+
+test("LeafText placeholder setter skips unchanged attribute writes and clears absent values", async (t) => {
+  const { textField } = await import("/runtime/annotations/composing/text-field.js");
+  const field = textField();
+  document.body.append(field);
+  t.after(() => field.remove());
+  field.placeholder = "Comment";
+  await Promise.resolve();
+
+  const writes = [];
+  const observer = new MutationObserver((records) => writes.push(...records));
+  observer.observe(field, { attributes: true, attributeOldValue: true });
+  t.after(() => observer.disconnect());
+
+  // Re-assigning the same value writes nothing (no unchanged-write finding).
+  field.placeholder = "Comment";
+  await Promise.resolve();
+  assert.deepEqual(
+    writes.map((r) => r.attributeName),
+    [],
+  );
+
+  // Setting to empty removes the attribute; repeating empty writes nothing.
+  field.placeholder = "";
+  await Promise.resolve();
+  assert.equal(field.hasAttribute("placeholder"), false);
+  assert.equal(field.placeholder, "");
+  writes.length = 0;
+  field.placeholder = "";
+  await Promise.resolve();
+  assert.deepEqual(
+    writes.map((r) => r.attributeName),
+    [],
+  );
+});

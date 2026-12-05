@@ -288,14 +288,19 @@ export const controlKeys = (reaching          , control         )             =>
   (reaching.controls.get(control) ?? []).map((binding) => [spell(binding)]);
 // Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
 // a control's reflection reads them here rather than asking the dispatcher, which may
-// be reading the register as it reflects.
+// be reading the register as it reflects. The Escape winner is matched by its row's
+// `id`: a scope stated again, as a held card's grip is on each draw that changes its
+// face, brings new rows for the same commands, and the frame's first reflection of it
+// reads this before the frame's reading names the new row.
 let shortcuts = new Map                 ();
 let escapeFocused                 = null;
 let escapeWinner                             = null;
 projectControlShortcuts(
   (control) => shortcuts.get(control) ?? "",
   (element, row) =>
-    element !== escapeFocused || escapeWinner === null || escapeWinner === row,
+    element !== escapeFocused ||
+    escapeWinner === null ||
+    (escapeWinner !== "pending" && escapeWinner.id === row.id),
 );
 
 export function paintCoreControls(reading          ) {

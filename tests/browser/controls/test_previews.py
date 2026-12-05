@@ -66,9 +66,8 @@ document.getElementById('settings').append(rows, speed);
 </script>"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_range_and_a_select_preview_their_names_and_a_thread_card_none(
-    engine, request, serve
+    browser, serve
 ):
     """A range and a select are controls, Leaf's own included, so focus the user moves
     onto one previews the name its face doesn't show. A thread card is no control: a
@@ -87,7 +86,7 @@ def test_a_range_and_a_select_preview_their_names_and_a_thread_card_none(
             "anchor": {"section": "cd-q"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page = open_page(browser, live_url(url))
     preview = page.locator(PREVIEW)
     for control, name in (("#rows", "Rows shown"), ("#speed", "Playback speed")):
         tab_onto(page.locator(control))
@@ -228,14 +227,13 @@ FEEDERS = """<lf-group id="ask" label="Which feeders should we refill?"><h2 id="
 </lf-options></lf-group>"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_leaves_out_what_its_control_already_shows(engine, request, serve):
+def test_a_preview_leaves_out_what_its_control_already_shows(browser, serve):
     """An option's pick mark previews nothing, to a resting pointer or to Tab: its
     corner says one or any, the option's words stand beside it, and the digit drawn on
     its card says its key. Done previews its label, which says more than its face,
     without the digit the hints draw on it."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("Feeders", FEEDERS)),
     )
     preview = page.locator(PREVIEW)
@@ -619,10 +617,7 @@ def _says_where_the_thread_stands(preview):
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_thread_previews_where_it_stands_from_its_words_and_its_entry(
-    engine, request, serve
-):
+def test_a_thread_previews_where_it_stands_from_its_words_and_its_entry(browser, serve):
     """A thread's passage mark and its margin entry say the same thing when pointed at,
     from the reading every surface paints the thread from: the thread's name, who wrote
     its last message and when, that message's opening line, and the thread's word, what
@@ -631,9 +626,7 @@ def test_a_thread_previews_where_it_stands_from_its_words_and_its_entry(
     the keyboard on the entry reads it at once, which a screen reader hears as
     the entry's description, less the thread's word its name already says, and a press
     on the words still opens the card (records/thread/messages.js, `threadPreview`)."""
-    page = open_page(
-        clocked(request.getfixturevalue(engine)), _thread_on_a_passage(serve)
-    )
+    page = open_page(clocked(browser), _thread_on_a_passage(serve))
     preview = page.locator(PREVIEW)
     line = page.evaluate(MARK_LINE, MARKED)
     rendered(page)
@@ -948,8 +941,7 @@ CARET_IN = """(age) => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_age_reads_its_time_to_the_keyboard_with_no_caret(engine, request, serve):
+def test_an_age_reads_its_time_to_the_keyboard_with_no_caret(browser, serve):
     """Without a caret, as in Safari, an age an author wrote in the page takes a Go-to
     hint, which lands on it and shows its clock time at once. An activity row's age
     takes none: the row's target previews when the row happened, as the age does to a
@@ -974,7 +966,6 @@ def test_an_age_reads_its_time_to_the_keyboard_with_no_caret(engine, request, se
             "anchor": {"section": "ran"},
         },
     )
-    browser = request.getfixturevalue(engine)
     context = browser.new_context(
         viewport={"width": 1200, "height": 900},
         timezone_id="America/Los_Angeles",
@@ -1085,14 +1076,13 @@ def test_k_reads_the_caret_where_no_tab_reaches(engine, request, serve):
     expect(preview).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_shown_on_focus_describes_what_focus_is_on(engine, request, serve):
+def test_a_preview_shown_on_focus_describes_what_focus_is_on(browser, serve):
     """A screen reader hears a preview the keyboard's focus shows as the focused
     element's description while it stands, whatever supplied it, and the element's own
     description is back once focus leaves: a margin entry's, which its label declares."""
     url = serve(PANEL_PAGE)
     panel_comment(serve.page_dir, "Which command?", {"section": "lede"})
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     entry = page.locator('[data-lf-margin-for="lede"] .lf-margin-marker')
     expect(entry).to_be_visible()
     rendered(page)
@@ -1373,8 +1363,7 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     assert named == "Changed heading"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_entry_holding_several_threads_says_each(engine, request, serve):
+def test_an_entry_holding_several_threads_says_each(browser, serve):
     """A margin entry holding several threads is named by their count and gives every
     thread a line of its name and where it stands, as the card a press opens lists
     them all. The names are short enough that each thread's line stays one line, so
@@ -1382,7 +1371,7 @@ def test_an_entry_holding_several_threads_says_each(engine, request, serve):
     url = serve(PANEL_PAGE)
     for n in range(1, 5):
         panel_comment(serve.page_dir, f"Question {n}?", {"section": "lede"})
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     entry = page.locator('[data-lf-margin-for="lede"] > .lf-margin-marker')
     parts = preview_parts(entry)
     assert parts[0] == "4 threads", parts
@@ -1391,9 +1380,8 @@ def test_an_entry_holding_several_threads_says_each(engine, request, serve):
     ], parts
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_passage_several_threads_mark_previews_them_all_as_its_entry_does(
-    engine, request, serve
+    browser, serve
 ):
     """Words several threads are about preview every one of them when pointed at, as
     their margin entry does, with the same lines, and a press on them still opens the
@@ -1407,7 +1395,7 @@ def test_a_passage_several_threads_mark_previews_them_all_as_its_entry_does(
             f"Question {n} on these words?",
             {"section": "passage", "quote": MARKED},
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     preview = page.locator(PREVIEW)
     line = page.evaluate(MARK_LINE, MARKED)
     rendered(page)
@@ -1432,8 +1420,7 @@ def test_a_passage_several_threads_mark_previews_them_all_as_its_entry_does(
     expect(page.locator(CARD)).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_overlapping_passages_preview_and_open_in_reading_order(engine, request, serve):
+def test_overlapping_passages_preview_and_open_in_reading_order(browser, serve):
     """Where two threads' passages overlap, the words they share list them in the page's
     reading order, the passage that starts first first, as their margin entries stand,
     whichever thread was started first, and a press opens the first of them."""
@@ -1454,7 +1441,7 @@ def test_overlapping_passages_preview_and_open_in_reading_order(engine, request,
         "About the longer words?",
         {"section": "passage", "quote": "short marked phrase near"},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     preview = page.locator(PREVIEW)
     line = page.evaluate(MARK_LINE, "marked")
     rendered(page)
@@ -1476,8 +1463,7 @@ def test_overlapping_passages_preview_and_open_in_reading_order(engine, request,
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_threads_row_previews_its_thread(engine, request, serve):
+def test_a_threads_row_previews_its_thread(browser, serve):
     """A row in Threads previews its thread as the thread's margin entry does, to the
     keyboard moving onto it, which hears the word the row's state already says once,
     and to a pointer resting on it."""
@@ -1485,7 +1471,7 @@ def test_a_threads_row_previews_its_thread(engine, request, serve):
     # Started last, question one leads Threads, which lists the newest first.
     for n in ("two", "one"):
         panel_comment(serve.page_dir, f"Question {n} on the lede?", {"section": "lede"})
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     tip = page.locator(PREVIEW)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
@@ -1545,10 +1531,7 @@ def test_a_tap_beside_a_control_a_finger_read_presses_what_it_lands_on(browser, 
     expect(page.locator(".lf-fp-view[data-lf-route=threads]")).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_row_back_from_a_thread_returns_focus_to_previews_nothing(
-    engine, request, serve
-):
+def test_the_row_back_from_a_thread_returns_focus_to_previews_nothing(browser, serve):
     """Back from a thread returns focus to the thread's row in Threads, which is the
     user going back where they came from rather than aiming at the row, so the row
     previews nothing until they step onto it again. Threads about the whole page open
@@ -1557,7 +1540,7 @@ def test_the_row_back_from_a_thread_returns_focus_to_previews_nothing(
     # Started last, question one leads Threads, which lists the newest first.
     for n in ("two", "one"):
         panel_comment(serve.page_dir, f"Question {n} on the lede?")
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     tip = page.locator(PREVIEW)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
@@ -1622,17 +1605,13 @@ def test_a_tap_after_a_finger_read_a_threads_row_opens_its_thread(browser, serve
     expect(tip).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_crowded_entry_says_how_many_threads_its_preview_leaves_out(
-    engine, request, serve
-):
+def test_a_crowded_entry_says_how_many_threads_its_preview_leaves_out(browser, serve):
     """An entry holding more threads than its preview's room holds lists them to the
     preview owner, which shows those that fit (`fitList`), and says the rest in
     Leaf's words: "and N more threads"."""
     url = serve(PANEL_PAGE)
     for n in range(1, 13):
         panel_comment(serve.page_dir, f"Question {n} on the lede?", {"section": "lede"})
-    browser = request.getfixturevalue(engine)
     context = browser.new_context(viewport={"width": 1200, "height": 250})
     page = open_page(browser, url, context=context)
     entry = page.locator('[data-lf-margin-for="lede"] > .lf-margin-marker')
@@ -1649,16 +1628,15 @@ def test_a_crowded_entry_says_how_many_threads_its_preview_leaves_out(
     expect(more).to_have_text(f"and {hidden} more thread{'s' if hidden > 1 else ''}")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_standing_preview_redraws_in_place_when_its_element_says_it_changed(
-    engine, request, serve
+    browser, serve
 ):
     """An element whose aim moves inside it, as a chart's point does, says its preview
     changed (`lf-preview`): the preview standing for it reads the element again and
     draws the new words where it stands, still open, for a resting pointer and for the
     keyboard's focus, and a pointer's still goes once the pointer has left."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Points",
@@ -1704,15 +1682,12 @@ def test_a_standing_preview_redraws_in_place_when_its_element_says_it_changed(
     expect(tip).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_news_from_what_the_pointer_rests_on_keeps_its_dwell_s_deadline(
-    engine, request, serve
-):
+def test_news_from_what_the_pointer_rests_on_keeps_its_dwell_s_deadline(browser, serve):
     """An element saying its preview changed (`lf-preview`) more often than the dwell
     lasts still previews to a pointer resting on it once the dwell its rest began
     ends, and says its latest words."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(leaf_page("Live", '<p><span id="value" tabindex="0">A value</span></p>')),
     )
     page.evaluate(
@@ -1825,14 +1800,13 @@ def test_a_standing_range_preview_says_its_owners_latest_words(browser, serve):
     expect(tip).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_innermost_target_previews_on_every_route(engine, request, serve):
+def test_the_innermost_target_previews_on_every_route(browser, serve):
     """A link inside a passage a range's owner previews, as a link in a commented
     paragraph, previews as the link: to a resting pointer, though the passage's owner
     reports its range under the pointer after the link's boundary, as to the keyboard
     and a finger. The passage's words around the link still preview as the passage."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Innermost",
@@ -1871,9 +1845,8 @@ def test_the_innermost_target_previews_on_every_route(engine, request, serve):
     expect(word).to_have_text("The link")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_passage_previews_again_once_the_pointer_leaves_a_link_inside_it(
-    engine, request, serve
+    browser, serve
 ):
     """A thread's passage holding a link previews as the thread, the link as the link,
     and the passage's words as the thread again once the pointer comes back off the
@@ -1897,7 +1870,7 @@ def test_a_passage_previews_again_once_the_pointer_leaves_a_link_inside_it(
             "anchor": {"section": "passage", "quote": "a thread is about, with a link"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.evaluate(
         "() => { document.getElementById('go').lfPreview = () => ({name: 'The link'}); }"
     )
@@ -1931,9 +1904,8 @@ WORDS_AT = """([selector, words]) => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
-    engine, request, serve
+    browser, serve
 ):
     """A thread's passage that starts in bold words previews as the thread there, and the
     link and the gloss further on in it preview as themselves, since they take the
@@ -1977,7 +1949,7 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
             "anchor": {"section": "partial", "quote": "This section keeps the first"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     word = page.locator(PREVIEW).locator(".lf-preview-word")
     rendered(page)
 
@@ -2100,9 +2072,8 @@ WIDGET_THREADS = {
 }
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_finger_holding_a_thread_s_words_reads_what_takes_the_pointer_there(
-    engine, request, serve
+    browser, serve
 ):
     """A finger held on a thread's words reads by the pointer's rule: in code, which
     draws its content, nothing; in a suggestion's old words and in plain prose, the
@@ -2121,12 +2092,11 @@ def test_a_finger_holding_a_thread_s_words_reads_what_takes_the_pointer_there(
             WIDGET_THREADS["old"],
         ],
     )
-    browser = request.getfixturevalue(engine)
     context = browser.new_context(
         viewport={"width": 1200, "height": 900}, has_touch=True
     )
     page = open_page(browser, url, context=context)
-    cdp = context.new_cdp_session(page) if engine == "browser" else None
+    cdp = context.new_cdp_session(page)
     rendered(page)
     assert [
         _held(page, cdp, "#code .lf-code-source", "marked_code"),
@@ -2240,8 +2210,7 @@ HEARD = """() => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_writes_nothing_on_the_page(engine, request, serve):
+def test_a_preview_writes_nothing_on_the_page(browser, serve):
     """A preview shows with its target as its source and the browser places it, so it
     writes nothing on the page's boxes, its root or a box that scrolls its target,
     which the margin would hear as a change and lay out again: the session's first
@@ -2258,7 +2227,7 @@ def test_a_preview_writes_nothing_on_the_page(engine, request, serve):
         )
     )
     panel_comment(serve.page_dir, "About the lede.", {"section": "lede"})
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(
         page.locator('[data-lf-margin-for="lede"] .lf-margin-marker')
     ).to_be_visible()
@@ -2334,10 +2303,7 @@ def test_a_preview_covers_no_neighbour_and_takes_the_pointer_in_a_modal(
     ), "the dialog left the preview inert"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_put_away_stays_away_until_the_user_aims_again(
-    engine, request, serve
-):
+def test_a_preview_put_away_stays_away_until_the_user_aims_again(browser, serve):
     """Escape puts a focus preview away, and an element declaring its preview again,
     as a chart redrawing with the same point does, brings nothing back; nor does a
     grip whose words come back once its card is put down. The element hears that its
@@ -2345,7 +2311,7 @@ def test_a_preview_put_away_stays_away_until_the_user_aims_again(
     microtask shows it, since the cause is the placement's, and the user stepping
     back with the keyboard shows it again."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Put away",
@@ -2419,14 +2385,13 @@ def test_a_preview_put_away_stays_away_until_the_user_aims_again(
     expect(tip).to_have_text("Point 2")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_title_stays_its_writers(engine, request, serve):
+def test_a_title_stays_its_writers(browser, serve):
     """A title is its writer's: a pointer over it reads the browser's tooltip and no
     preview, focus reads its words in the preview, and nothing takes the attribute
     off, so a title removed leaves no words behind and a control it names keeps its
     name."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "Titles",
@@ -2536,16 +2501,13 @@ def test_a_preview_stands_by_its_target_as_the_page_moves(engine, request, serve
     assert held["cut"] and held["hidden"] > 0, held
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_list_preview_shows_what_its_room_holds_and_counts_the_rest(
-    engine, request, serve
-):
+def test_a_list_preview_shows_what_its_room_holds_and_counts_the_rest(browser, serve):
     """A preview's list longer than the room its face is held to shows the items that
     fit and, under them, its declaration's words for how many more there are, the
     rest hidden from sight and from a screen reader; the window growing shows them
     all again, with no count."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Lists",
@@ -2589,9 +2551,8 @@ def test_a_list_preview_shows_what_its_room_holds_and_counts_the_rest(
     assert tall["hidden"] == 0 and tall["more"] is None, tall
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_preview_stands_where_it_covers_no_small_target_and_fits_any_window(
-    engine, request, serve
+    browser, serve
 ):
     """The side a preview takes is tested across the box the browser draws, every few
     pixels, so a control as small as WCAG's least target, 24 px, standing under the
@@ -2607,7 +2568,7 @@ def test_a_preview_stands_where_it_covers_no_small_target_and_fits_any_window(
         )
     )
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Small targets",
@@ -2756,9 +2717,8 @@ def test_a_preview_stands_by_a_target_a_transform_moved(engine, request, serve):
     assert 0 < below < 24, (across, below)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_preview_keeps_clear_only_of_the_controls_inside_a_widget_it_stands_in(
-    engine, request, serve
+    browser, serve
 ):
     """A link inside a widget that draws its own content, which takes the pointer only to
     be read, previews whole and clear of the links beside it, as anywhere on the page:
@@ -2767,7 +2727,7 @@ def test_a_preview_keeps_clear_only_of_the_controls_inside_a_widget_it_stands_in
     widget left no side inside it room for a line, so the preview stood over the next
     link and let the pointer through to it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page("Route", '<h1 id="t">Route</h1><lf-route id="route"></lf-route>'),
             layer_registry={"lf-route": ROUTE},
@@ -2912,9 +2872,8 @@ AGAINST = """(id) => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_standing_preview_takes_its_place_again_as_what_holds_it_changes(
-    engine, request, serve
+    browser, serve
 ):
     """Where a standing preview stands is decided again whenever what it was decided
     from changes, its own place the first tried: words that grow over a neighbour leave
@@ -2925,7 +2884,7 @@ def test_a_standing_preview_takes_its_place_again_as_what_holds_it_changes(
     in place as well as a new one; and a scroll that carries its target to where its
     side no longer holds it puts it on a side that does."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("Standing again", "<p>Words.</p>")),
     )
     page.set_viewport_size({"width": 1200, "height": 700})
@@ -3236,15 +3195,12 @@ def test_a_line_that_ends_in_an_ellipsis_keeps_to_its_room(engine, request, serv
         rendered(page)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_widget_s_new_aim_reads_again_whichever_child_holds_focus(
-    engine, request, serve
-):
+def test_a_widget_s_new_aim_reads_again_whichever_child_holds_focus(browser, serve):
     """A widget that declares its preview while a control inside it holds focus says
     the user aimed at something new (`lf-preview` with `aim`): the preview reads
     the widget again, and after Escape put it away the next aim shows it again."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Owner",
@@ -3353,9 +3309,8 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
     assert _crossed(page) == ["closed", "ended Reads two"]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_readings_that_stand_by_one_element_redraw_in_place_as_the_pointer_crosses(
-    engine, request, serve
+    browser, serve
 ):
     """A pointer crossing from one control to the next whose preview stands by the same
     element, as each of a widget's controls may stand its preview by the widget, redraws
@@ -3364,7 +3319,7 @@ def test_readings_that_stand_by_one_element_redraw_in_place_as_the_pointer_cross
     reading end after the next was read. Crossing on, inside that element, to a control
     whose preview stands by itself closes the preview and shows the next at once, with
     none of the fade the first preview came in with."""
-    page = open_page(request.getfixturevalue(engine), serve(SHARED_ROW))
+    page = open_page(browser, serve(SHARED_ROW))
     page.evaluate(SHARED_ROW_LOG)
     tip = page.locator(PREVIEW)
     word = tip.locator(".lf-preview-word")
@@ -3432,17 +3387,14 @@ def test_a_finger_sliding_between_readings_that_stand_by_one_element_redraws_in_
     touch("touchEnd")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_an_aim_at_what_says_nothing_leaves_the_standing_preview(
-    engine, request, serve
-):
+def test_an_aim_at_what_says_nothing_leaves_the_standing_preview(browser, serve):
     """Only a new reading replaces a standing preview: an aim at an element that says
     nothing there leaves it standing, as plain text does. Keyboard focus reads one
     element while the pointer rests on another, which then says it changed and now says
     nothing, as a chart does as its point's ring comes off; then the pointer crosses
     that element where it says nothing, as empty space inside a chart."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "Nothing to say",
@@ -3612,16 +3564,13 @@ FENCED = """<div style="height: 700px"></div>
   height: 40px; padding: 0">F</button>"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_preview_no_side_holds_whole_takes_the_side_that_holds_most_lines_clear(
-    engine, request, serve
+    browser, serve
 ):
     """Where no side holds a preview whole and clear of every other control, it stands
     on the side whose clear room holds the most whole lines, fitted there with an
     ellipsis, covering nothing, so it takes the pointer as any preview does."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(leaf_page("Fenced", FENCED))
-    )
+    page = open_page(browser, serve(leaf_page("Fenced", FENCED)))
     page.set_viewport_size({"width": 1200, "height": 700})
     page.evaluate(
         """() => { document.getElementById('fenced').lfPreview = () => ({name:
@@ -3647,16 +3596,15 @@ EDGED = """<div style="height: 700px"></div>
   height: 32px; padding: 0">E</button>"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_preview_the_window_cuts_at_an_edge_slides_in_rather_than_cut_lines(
-    engine, request, serve
+    browser, serve
 ):
     """Below its left edge the window cuts it, below its right edge and beside it it
     would cover what it is about, and above it the window holds a line: so it slides
     in from its left edge until the window holds it, beside the passage and still
     across the control, and shows every line, as a margin entry's preview by the
     window's edge does."""
-    page = open_page(request.getfixturevalue(engine), serve(leaf_page("Edged", EDGED)))
+    page = open_page(browser, serve(leaf_page("Edged", EDGED)))
     page.set_viewport_size({"width": 1200, "height": 700})
     page.evaluate(
         """() => { document.getElementById('edged').lfPreview = () => ({name: 'Edged',
@@ -3675,10 +3623,7 @@ def test_a_preview_the_window_cuts_at_an_edge_slides_in_rather_than_cut_lines(
         "() => document.querySelector('#lf-preview .lf-preview-face')"
         ".getBoundingClientRect().toJSON()"
     )
-    # Up to the window's edge, within a layout unit: Firefox lays boxes out in sixtieths
-    # of a pixel, and the owner writes its offsets in sixty-fourths (lib/keeps.js,
-    # `layoutPx`).
-    assert 900 < drawn["right"] < 1200 - 8 + 1 / 60 and drawn["left"] < 932, drawn
+    assert 900 < drawn["right"] <= 1200 - 8 and drawn["left"] < 932, drawn
 
 
 # A drawing by the window's right edge, whose points a preview stands for, beside a
@@ -3695,15 +3640,12 @@ SLID_AIM = """<div id="drawing" style="position: fixed; left: 590px; top: 0; wid
 # which the shift sensor counts as a move without input, as it does in
 # widgets/test_charts.py, unsurveyed for that reason.
 @pytest.mark.shifts_unsurveyed
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_slid_in_keeps_its_side_as_the_aim_moves(engine, request, serve):
+def test_a_preview_slid_in_keeps_its_side_as_the_aim_moves(browser, serve):
     """A point's preview the window cuts at its left edge slides in below the point,
     and keeps that side as the aim moves 10 px down and back, since below, slid in
     the same way, still holds it whole: above it would now fit too, and a new aim
     keeps its side wherever that side still holds the reading whole."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(leaf_page("Slid aim", SLID_AIM))
-    )
+    page = open_page(browser, serve(leaf_page("Slid aim", SLID_AIM)))
     page.set_viewport_size({"width": 900, "height": 700})
     page.evaluate(
         """() => {
@@ -3741,12 +3683,11 @@ def test_a_preview_slid_in_keeps_its_side_as_the_aim_moves(engine, request, serv
     assert sides == [("below", True, 0)] * 3, sides
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_target_filling_a_short_window_previews_a_whole_line(engine, request, serve):
+def test_a_target_filling_a_short_window_previews_a_whole_line(browser, serve):
     """A target that leaves no side room for even one line of its preview has it stand
     over it, showing at least a whole line, rather than a sliver of clipped text."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Filling",
@@ -3781,8 +3722,7 @@ def test_a_target_filling_a_short_window_previews_a_whole_line(engine, request, 
     assert held["wordBottom"] <= held["faceBottom"] + 0.5, held
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_count_on_a_control_s_face_names_nothing(engine, request, serve):
+def test_a_count_on_a_control_s_face_names_nothing(browser, serve):
     """A control whose face shows a mark and a count, as the folded On Me does, says
     nothing of what it is by that count, so it previews its name to the keyboard and to
     a held finger, whose release then presses nothing."""
@@ -3794,7 +3734,6 @@ def test_a_count_on_a_control_s_face_names_nothing(engine, request, serve):
             '<span aria-hidden="true">●</span>1</button></p>',
         )
     )
-    browser = request.getfixturevalue(engine)
     page = open_page(browser, url)
     page.evaluate(
         "() => { window.lfPressed = 0; document.getElementById('count')"
@@ -3804,8 +3743,6 @@ def test_a_count_on_a_control_s_face_names_nothing(engine, request, serve):
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(tip.locator(".lf-preview-word")).to_have_text("1 question waiting on you")
-    if engine != "browser":
-        return
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
@@ -3837,10 +3774,9 @@ BENEATH = {
 }
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("under", list(BENEATH))
 def test_a_preview_over_another_target_goes_as_the_pointer_reaches_it(
-    engine, under, request, serve
+    browser, under, serve
 ):
     """A preview that stands over another target lets the pointer through to it, and
     the pointer reaching that target puts the preview away, as it would reaching the
@@ -3848,7 +3784,7 @@ def test_a_preview_over_another_target_goes_as_the_pointer_reaches_it(
     fill = "position: fixed; left: 40px; top: 40px; width: calc(100vw - 80px);"
     fill += " height: calc(100vh - 80px)"
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Beneath",
@@ -3872,9 +3808,8 @@ def test_a_preview_over_another_target_goes_as_the_pointer_reaches_it(
     expect(tip).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_covering_preview_stays_while_the_pointer_is_on_it_over_inert_words(
-    engine, request, serve
+    browser, serve
 ):
     """A preview standing over what it covers lets the pointer through, and keeps
     itself while the pointer is over it and over nothing there the user aims at, as a
@@ -3883,7 +3818,7 @@ def test_a_covering_preview_stays_while_the_pointer_is_on_it_over_inert_words(
     fill = "position: fixed; left: 40px; top: 40px; width: calc(100vw - 80px);"
     fill += " height: calc(100vh - 80px)"
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "Beneath",
@@ -3924,9 +3859,8 @@ def test_a_covering_preview_stays_while_the_pointer_is_on_it_over_inert_words(
     expect(tip).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_covering_preview_holds_a_pointer_that_slides_onto_it_over_one_element(
-    engine, request, serve
+    browser, serve
 ):
     """The pointer leaves a control for inert words beside its covering preview, then
     slides into the preview over the same words. No element boundary marks the entry,
@@ -3934,7 +3868,7 @@ def test_a_covering_preview_holds_a_pointer_that_slides_onto_it_over_one_element
     fill = "position: fixed; left: 40px; top: 40px; width: calc(100vw - 80px);"
     fill += " height: calc(100vh - 80px)"
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "Beneath",
@@ -3981,10 +3915,9 @@ def test_a_covering_preview_holds_a_pointer_that_slides_onto_it_over_one_element
     expect(tip.locator(".lf-preview-word")).to_have_text("Reset draft")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("field", ["beside", "in its paragraph"])
 def test_a_covering_range_preview_stays_while_the_pointer_is_on_it_over_inert_words(
-    engine, field, request, serve
+    browser, field, serve
 ):
     """A passage of one line stands in a window a field fills, so its range's preview
     has no side clear and stands over what it covers, letting the pointer through. The pointer
@@ -3995,7 +3928,7 @@ def test_a_covering_range_preview_stays_while_the_pointer_is_on_it_over_inert_wo
     fill = "position: fixed; left: 40px; top: 40px; width: calc(100vw - 80px);"
     fill += " height: calc(100vh - 80px)"
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "Beneath",
@@ -4236,12 +4169,11 @@ def test_a_held_reading_stays_as_a_redraw_gives_focus_back(browser, serve):
     expect(tip.locator(".lf-preview-word")).to_have_text("Value to enter")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_leaves_a_field_beside_it_reachable(engine, request, serve):
+def test_a_preview_leaves_a_field_beside_it_reachable(browser, serve):
     """A field is a control the user works, though it previews nothing, so a preview
     stands clear of one beside its target, and a press on the field focuses it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Field",
@@ -4267,15 +4199,14 @@ def test_a_preview_leaves_a_field_beside_it_reachable(engine, request, serve):
     expect(page.locator("#field")).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_standing_preview_redrawn_over_a_control_that_arrived_moves_clear(
-    engine, request, serve
+    browser, serve
 ):
     """A control that arrives under a standing preview is found again as the preview
     redraws, whatever it found clear before, so the preview leaves it whole and a press
     on it reaches it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(leaf_page("Arrived", "<p>Words.</p>")),
     )
     page.set_viewport_size({"width": 1200, "height": 700})

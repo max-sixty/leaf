@@ -8,8 +8,28 @@
 // change can arrive from another tab or the agent. A resolved thread leaves the
 // open-thread vocabulary at once, folds in place, then moves under the resolved
 // disclosure. A message leaving a thread, as a reply the log refuses does, folds where
-// it stood (records/thread/transcript.js), and the thread gives its room back as it folds
-// (records/thread/reply-continuity.js).
+// it stood (records/thread/transcript.js), and the thread gives its room back as it folds.
+//
+// Code that measures layout once a change has drawn—such as `holdUserPlace`
+// (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
+// `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
+// inserts it. If an arrival animation starts `block-size` or `height` from zero before
+// those readers run, they measure the collapsed height, and the place they hold or the
+// answer they scroll to shifts as the node grows. Arrival motion keeps final size
+// readable when those readers run. It can mark arrival with colour, opacity or a
+// transform (`arrivalTint` in records/thread/messages.js, `backgroundFlash` here). It
+// can unfold height only after those readers have measured the settled layout, and only
+// on a surface where the unfold can't move a place hold. Or a container tween can
+// report its final height through `createHeightTransition`'s `targetHeight()` (read by
+// `restRect()` in panel/box-motion-controller.js). Each thread surface has its own layout reader, so
+// test a change to arrival or container motion on every surface: the `-k new_reply`
+// cases in tests/browser/test_render_floating_panel.py,
+// tests/journeys/test_render_floating_panel.py,
+// tests/browser/margin/test_card_reply.py and tests/journeys/margin/test_card_reply.py
+// for the panel and margin card; and the `-k arriving` cases in
+// tests/browser/threads/test_seated_threads.py, the `-k seat_send` cases in
+// tests/browser/threads/test_composing.py and the `-k reply-above` cases in
+// tests/journeys/test_page_holds_still.py for seated threads and place holds.
 //
 // Projection composes the complete final state before rendering. Ordered containers
 // measure once around that composition and show one FLIP from the current layout to the
@@ -157,6 +177,7 @@ export function foldBlock(
   el             ,
   allocation                                                   = null,
 ) {
+  if (!motionPlays()) return null;
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;

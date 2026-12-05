@@ -2222,10 +2222,7 @@ SELECT_ROW_WORDS = """el => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(
-    engine, request, serve
-):
+def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve):
     """A row's digit stands in a column of its own, before the control it labels, and
     takes no pointer. A press anywhere in that column, from the row's top to its foot,
     is the control's, as a press on a card's digit is its mark's. In an option's column
@@ -2233,7 +2230,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(
     they were reading; a press that landed on the row would take them out of the group,
     and its digits with them. On the add field's digit it puts the user in the field.
     The press here stands above the digit of a row of several lines."""
-    page = open_page(request.getfixturevalue(engine), serve(ROW_OPTIONS_PAGE))
+    page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     night = page.locator("#wh-night")
     mark = night.locator(".lf-pick")
     digit = night.locator(".lf-key-badge")

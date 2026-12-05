@@ -29,7 +29,7 @@
    (`observeRenderingWork`) and asks whether any callback still waits
    (`callbacksPending`), as Leaf's settled reading does (base/rendering.js). What it hears is
    work toward a resting state. Motion that may run until the user stops it, such as
-   playback, calls the browser's `requestAnimationFrame` instead, and an observer of
+   playback, uses `nextAnimation` and `cancelAnimation` here instead, and an observer of
    boxes that may move for as long as the page plays says `counted: false`. */
 
 import { enqueueWork, runWork, cancelWork } from "./queued-work.js";
@@ -93,6 +93,12 @@ export function cancelRender(id: number | null | undefined) {
     return;
   }
 }
+
+/** Continuous mechanical motion, such as a playing film, does not hold resting
+ *  proof open. Its owner cancels this browser frame when stopped or retired. */
+export const nextAnimation = (callback: FrameRequestCallback) =>
+  requestAnimationFrame(callback);
+export const cancelAnimation = (id: number) => cancelAnimationFrame(id);
 
 async function pass(time: number) {
   frame = 0;

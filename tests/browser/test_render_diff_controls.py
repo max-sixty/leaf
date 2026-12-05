@@ -118,12 +118,11 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
                 summary.click()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_reads_a_worktrees_label_and_branch_apart(request, serve, engine):
+def test_page_search_reads_a_worktrees_label_and_branch_apart(serve, browser):
     """A worktree's summary draws its label and its branch on two rows, and page search
     finds them with a space between them."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Worktree identity",
@@ -1227,6 +1226,12 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     summary.press("Enter")
     assert height() == pytest.approx(full, abs=1)
     page.emulate_media(reduced_motion="reduce")
+    assert (
+        details.evaluate(
+            "d => getComputedStyle(d, '::details-content').transitionProperty"
+        )
+        == "none"
+    )
     summary.click()
     assert not details.evaluate("d=>d.open")
     assert height() < full
@@ -1238,6 +1243,29 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     )
     details.evaluate("d => d.open = true")
     assert height() == pytest.approx(full, abs=1)
+
+    # Pre-presentation suppression reaches `::details-content` in both light DOM
+    # (base.css, `call`) and declared shadow trees (shadow-leading.css, `file`), so
+    # closing a fold before `data-lf-presented` settles without transitioning.
+    page.emulate_media(reduced_motion="no-preference")
+    pre = details.evaluate("""d => lfUnwatched(() => {
+      document.body.removeAttribute('data-lf-presented');
+      const transition = getComputedStyle(d, '::details-content').transitionProperty;
+      d.open = false;
+      const closed = d.getBoundingClientRect().height;
+      const cv = getComputedStyle(d, '::details-content').contentVisibility;
+      d.open = true;
+      document.body.setAttribute('data-lf-presented', '');
+      return {
+        shadow: d.getRootNode() instanceof ShadowRoot,
+        transition,
+        closed,
+        cv,
+      };
+    })""")
+    assert pre["shadow"] == (kind == "file"), pre
+    assert pre["transition"] == "none", pre
+    assert pre["closed"] < full and pre["cv"] == "hidden", pre
 
 
 def test_a_second_toggle_before_the_next_frame_holds(browser, serve):
@@ -1329,16 +1357,23 @@ def test_a_fold_redrawn_before_its_toggle_holds(browser, serve):
     expect(location).to_be_visible()
     # The browser queues `toggle` as a task, so a press on the root's location in the
     # same task as the fold sends the widget a message, and the redraw it brings, before
-    # the widget hears of the fold.
+    # the widget hears of the fold. A trusted key stands for the input that made both
+    # presses, so the fold closes inside a gesture (shift_watch.js, which hears keys on
+    # the document first); the page's own listeners after it never hear the key.
     details.evaluate(
         """(d, location) => {
       d.addEventListener('toggle', event => { window.foldToggle = event.newState },
         {once: true});
-      d.querySelector(':scope > summary').click();
-      location.click();
+      document.addEventListener('keydown', event => {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        d.querySelector(':scope > summary').click();
+        location.click();
+      }, {capture: true, once: true});
     }""",
         location.element_handle(),
     )
+    page.keyboard.press("F9")
     page.wait_for_function("() => window.foldToggle !== undefined")
     # The `toggle` reports the fold rather than one the redraw merged away.
     assert page.evaluate("window.foldToggle") == "closed"

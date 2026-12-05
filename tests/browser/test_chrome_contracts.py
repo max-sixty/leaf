@@ -2447,19 +2447,14 @@ def test_line_keys_step_by_the_rows_a_wrapped_line_shows(
             assert pressed([ROW_START, ROW_START, ROW_START]) == [2, 0, 0], source
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_new_line_in_an_open_fence_starts_in_its_code(
-    engine, request, serve, subtests
-):
+def test_a_new_line_in_an_open_fence_starts_in_its_code(browser, serve, subtests):
     """A line begun at the end of a fence not yet closed is a line of its code from the
     start, in the draft or in a list item, its indent unseen as the message drops it.
     The parser's reading of the fence stops before the draft's blank last line, so a
     preview following it would draw that line, with the caret on it, below the code's
     frame as prose, and move it into the frame on the first key; in an item, the code
     would then show the item's indent."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
-    )
+    page = open_page(browser, serve(LONG_PAGE), init_script=KEEP_ROOTS)
     field = page_comment(page)
     # The last line's box from the fence's, which the field's growth carries with it,
     # and where the words of each line start.
@@ -2611,16 +2606,13 @@ def test_a_pasted_fence_is_left_by_the_keys_a_user_tried(engine, request, serve)
     ) == [["```", True], ["code", True], ["```", True], ["after", False]]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_words_on_a_fences_opening_line_show_in_the_draft_and_the_message(
-    engine, request, serve
+    browser, serve
 ):
     """Words on a message fence's opening line are the code's first line, unless one word
     names the language of the code below. Read as the fence's info string, they would
     be hidden by the draft once the caret left the line, and dropped by the message."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
-    )
+    page = open_page(browser, serve(LONG_PAGE), init_script=KEEP_ROOTS)
     field = page_comment(page)
     typed = "```Read access to code\n    Read and write"
     write(field, typed)

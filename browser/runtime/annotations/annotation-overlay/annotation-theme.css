@@ -118,19 +118,27 @@
 .lf-margin-options [data-lf-margin-entry-overflow] {
   display: none;
 }
-/* A pin's entries stand at the aim floor, smaller than a rail marker's under a mouse
-   (the entry face's pin, controls.css).
-
-   TODO(#4041): under a finger, draw the pin at 26px inside a 44px aim given by a reach
-   (surfaces.css), so it covers fewer words. Seating that needs two boxes per pin, which
-   margin-placement.js doesn't have: the face, kept off words and touching its target,
-   and the aim, kept off controls and other rows. CSS alone gives a pin one box. With
-   margins making the row the aim, every seat stays, but a pin seated outside its
-   target can draw further from it than the 12px `leaf-dev placement pins` allows at
-   390px. With the row the face, the aim can lie over a neighbouring control's
-   press. */
+/* Seating measures the whole tap target. A thread marker draws a smaller paper
+   face within it; its margin reserves the reach in the row, including among pins. */
 .lf-margin-cluster[data-lf-place="pin"] {
   --lf-margin-entry: max(26px, var(--lf-aim-floor));
+}
+@media (pointer: coarse) {
+  .lf-margin-cluster[data-lf-place="pin"] .lf-margin-marker[data-lf-kinds~="comment"] {
+    --lf-margin-entry: 26px;
+    position: relative;
+    --lf-pin-reach-room: calc((var(--lf-aim-floor) - var(--lf-margin-entry)) / 2);
+    margin: var(--lf-pin-reach-room);
+    /* At the row's end, its focus-ring padding already reserves part of the reach. */
+    &:nth-last-child(1 of :not([hidden])) {
+      margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
+    }
+    min-width: var(--lf-margin-entry);
+    min-height: var(--lf-margin-entry);
+    &::after {
+      content: "";
+    }
+  }
 }
 .lf-margin-receipt {
   color: var(--lf-ink-2);

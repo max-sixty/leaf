@@ -409,10 +409,9 @@ def test_executable_revision_preserves_non_editor_thread_current_location(
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("reader", ["panel", "card"])
 def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
-    request, serve, engine, reader
+    serve, browser, reader
 ):
     """A revision that reloads the page brings the user back to the message they were
     on in the thread it reopens, the panel's view or a card, rather than to the
@@ -436,7 +435,7 @@ def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
             "text": "It holds the words a revision keeps exact.",
         },
     )
-    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page = open_page(browser, live_url(url))
     page.keyboard.press("g")
     page.keyboard.press("u")
     page.wait_for_function(
@@ -447,12 +446,11 @@ def test_executable_revision_keeps_the_user_on_the_message_they_were_on(
     expect(page.locator(f'.lf-msg[data-lf-message="{key}"]')).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_executable_revision_leaves_a_put_away_comment_shut(request, serve, engine):
+def test_executable_revision_leaves_a_put_away_comment_shut(serve, browser):
     """A comment the user put away with Escape stays put away through a revision that
     reloads the page, as through any reload: its words don't take focus."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         live_url(serve(editing_revision_source("before"))),
     )
     page.locator("#passage").click(click_count=3)

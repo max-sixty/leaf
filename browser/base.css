@@ -483,10 +483,17 @@ body {
     html[data-lf-interactive] body:not([data-lf-presented]) *,
     html[data-lf-interactive] body:not([data-lf-presented]) *::before,
     html[data-lf-interactive] body:not([data-lf-presented]) *::after,
+    html[data-lf-interactive] body:not([data-lf-presented]) *::backdrop,
+    html[data-lf-interactive] body:not([data-lf-presented]) details::details-content,
     html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome,
     html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *,
     html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::before,
-    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::after {
+    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::after,
+    html[data-lf-interactive] body:not([data-lf-presented]) ~ .lf-chrome *::backdrop,
+    html[data-lf-interactive]
+      body:not([data-lf-presented])
+      ~ .lf-chrome
+      details::details-content {
       animation: none !important;
       transition: none !important;
     }

@@ -132,7 +132,6 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
     sent = card.locator('.lf-msg[data-lf-event^="pending:"]')
     expect(sent).to_be_visible()
     rendered(page)
-    space = card.locator(".lf-reply-space")
 
     def whole():
         return box.evaluate(
@@ -164,12 +163,10 @@ def test_a_refused_reply_folds_away_and_its_words_return_whole(browser, serve, s
     )
     one_frame(page)
     assert 0 < folding.evaluate("node => node.getBoundingClientRect().height")
-    assert space.evaluate("node => node.getBoundingClientRect().height") == 0
     assert whole()
     page.evaluate("() => window.retirement.play()")
     expect(folding).to_have_count(0)
     rendered(page)
-    assert space.evaluate("node => node.getBoundingClientRect().height") == 0
     assert whole()
     page.unroute("**/api/event", hold)
     consume_browser_errors(page, http_error_console(400))

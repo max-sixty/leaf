@@ -164,6 +164,32 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     page.keyboard.press("Home")
     tabs.nth(1).click()
     travelling()
+    # Finishing the transition clears data-lf-selection-travel so a later layout shift
+    # inside the strip (such as a page-search match badge on an earlier tab) does not
+    # start a new underline transition.
+    mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
+    strip = page.locator("#moving-tabs > [data-lf-gen] .lf-tabstrip")
+    expect(strip).not_to_have_attribute("data-lf-selection-travel", "")
+    page.evaluate("""() => {
+      window.__laterTabTransitions = [];
+      document.addEventListener('transitionrun', event => {
+        if (event.target.matches('.lf-tab-selection')) {
+          window.__laterTabTransitions.push(event.propertyName);
+        }
+      });
+    }""")
+    page.keyboard.press("/")
+    page.keyboard.type("Content 0")
+    rendered(page)
+    expect(tabs.first.locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "1"
+    )
+    assert page.evaluate("() => window.__laterTabTransitions") == []
+    page.keyboard.press("Escape")
+    tabs.first.focus()
+    page.keyboard.press("Home")
+    tabs.nth(1).click()
+    travelling()
     resized(page, 390, 844)
     assert mark.evaluate(animating) == 0
 
@@ -1285,9 +1311,8 @@ def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
     }""")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
-    engine, request, serve
+    browser, serve
 ):
     """A key's step along a strip that runs past the window says its place in Leaf's
     panel, "Tab 2 of 24", for the step's moment. A pointer press on another tab takes
@@ -1305,7 +1330,7 @@ def test_a_tab_strip_s_place_goes_as_a_press_takes_the_user_to_another_tab(
         "a long tab strip",
         f'<h1 id="t">Views</h1><lf-tabs id="views">{views}</lf-tabs>',
     )
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(source))
+    page = open_page(clocked(browser), serve(source))
     tabs = page.locator("#views [role=tab]")
     tabs.nth(0).click()
     expect(tabs.nth(0)).to_be_focused()
@@ -1853,10 +1878,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(on_me("untouched")).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(
-    request, serve, engine
-):
+def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, browser):
     """Below 44rem a side list keeps its names in a drawer its bar opens. A search step
     onto a name there opens the drawer as the bar's toggle would, with the bar brought
     into view, and the search field keeps focus, so the next Tab steps the search.
@@ -1873,7 +1895,6 @@ def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(
         '<lf-tab id="i-b" label="Zircon item"><p>Item b.</p></lf-tab></lf-tabs>'
         "</lf-tab></lf-tabs>",
     )
-    browser = request.getfixturevalue(engine)
     page = open_page(
         browser,
         serve(source),

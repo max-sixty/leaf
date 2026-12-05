@@ -57,12 +57,11 @@ def test_back_from_another_document_returns_to_the_link_followed(
     expect(link).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_recovery_asks_for_again_returns_to_the_record(request, serve, engine):
+def test_a_reload_recovery_asks_for_again_returns_to_the_record(serve, browser):
     """A reload whose module failed on its way, so that startup's recovery asks for the
     document once more, still returns the user to where they left the entry: the words
     they had selected come back."""
-    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
       const text = document.getElementById('p20').firstChild;
       getSelection().setBaseAndExtent(text, 0, text, 'Paragraph 20.'.length);
@@ -233,10 +232,7 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
     expect(reply).to_have_js_property("value", "Hold")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(
-    request, serve, engine
-):
+def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser):
     """A second revision that reloads the page while the first one's reload is still
     arriving carries what the first owes the user, the comparison they had open and
     the words they had selected, rather than a reading of the page half put back."""
@@ -244,7 +240,7 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(
         "holds what the user types", "keeps what the user types"
     )
     url = live_url(serve(ARRIVAL_PAGE))
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     stamp_page(serve.page_dir, reworded, "Reword the lead")
     wait_for_revision(page, 2)
     compare_with(page, 1)

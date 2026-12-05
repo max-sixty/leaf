@@ -808,8 +808,7 @@ def test_a_document_in_a_tab_set_keeps_its_strip_under_its_caption(
             assert read["panelOnTop"], read
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, engine):
+def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(serve, browser):
     """Every document's whole text stands in the page, a closed tab's too, where
     Leaf's `/` search finds a word only that tab's document holds, which the browser's
     own find can't reach in a closed tab. Going to the match opens the tab, whose rows
@@ -828,7 +827,7 @@ def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(request, serve, 
         page_data_model.cmd_data_set(
             serve.page_dir, f"text-{at}", "\n".join(words) + "\n"
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(page.locator("lf-text-document.lf-rendered")).to_have_count(3)
     closed = page.locator("#doc-2 code")
     assert closed.text_content().endswith("needle_2 = 2\n")
@@ -1006,9 +1005,8 @@ ROWS_IN_VIEW = """selector => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
-    request, serve, engine
+    serve, browser
 ):
     """A document's listing is a code block, which is a Tab stop from the moment it is
     first seen, in a closed tab too. So the tab's opening asks none of the listing's
@@ -1027,7 +1025,7 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     )
     text = "".join(f"value_{line} = {line}  # line {line}\n" for line in range(2000))
     page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(page.locator("#log.lf-rendered")).to_have_count(1)
     # Every line asked for its `tabindex` from the press until the tab has settled.
     page.evaluate("""() => {

@@ -50,7 +50,6 @@ import { inputs } from "../base/inputs.js";
 import { pointerAt, restorePointer } from "../base/pointer.js";
 import {
   afterSettling,
-  nextAnimation,
   observePreparations,
   renderingState,
 } from "../base/rendering.js";
@@ -69,7 +68,12 @@ import {
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 
 import { reveal } from "../dom/widget-elements.js";
-import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
+import {
+  cancelRender,
+  nextAnimation,
+  nextRender,
+  sizeObserver,
+} from "../lib/frame-pass.js";
 import { closedOver, under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,

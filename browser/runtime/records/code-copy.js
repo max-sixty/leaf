@@ -51,8 +51,7 @@ import { leafSurface } from "../readings/passages.js";
 import { authorWrote } from "../base/ui-marks.js";
 import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { focusDestination, onCurrentLocation } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { claimReachStop, releaseReachStop } from "../dom/reach.js";
 import { commandScope, projectCommandScope } from "../dom/keyboard/scopes.js";
@@ -77,8 +76,26 @@ const revealed = sizeObserver((entries) => {
 const COPY_SCOPE = Symbol("code copy");
 
 // Focus can reveal and scroll a source before the observer's next task. Its keyboard
-// route must see the control in that same gesture, widgets included.
+// route must see the control in that same gesture, widgets included. A document
+// block's control stands in chrome, outside its block, so it shows for the block's
+// focus by following this reading. A copy through the selection command leaves the
+// block for its own field and comes back in one task, so the class follows where that
+// task leaves the user rather than each reading in it.
+let focusedCopy                     = null;
+let wantedCopy                     = null;
+let showing = false;
 onCurrentLocation((node) => {
+  wantedCopy = node && wired.has(node) ? (controls.get(node) ?? null) : null;
+  if (!showing) {
+    showing = true;
+    queueMicrotask(() => {
+      showing = false;
+      if (wantedCopy === focusedCopy) return;
+      focusedCopy?.classList.remove("lf-code-copy-focused");
+      wantedCopy?.classList.add("lf-code-copy-focused");
+      focusedCopy = wantedCopy;
+    });
+  }
   for (let at = node; at; at = upFrom(at)) {
     if (deferred.has(at) && !skipped(at)) prepareDocumentBlocks([at]);
     const copy = controls.get(at);
@@ -300,20 +317,6 @@ export function watchCodeBlocks() {
           () => copy.classList.toggle("lf-code-copy-hover", false),
           options,
         );
-        pre.addEventListener(
-          "focus",
-          () => copy.classList.toggle("lf-code-copy-focused", true),
-          options,
-        );
-        pre.addEventListener(
-          "blur",
-          () =>
-            queueMicrotask(() => {
-              if (focused(readAtom) !== pre)
-                copy.classList.toggle("lf-code-copy-focused", false);
-            }),
-          options,
-        );
       }
     }
   };
@@ -326,6 +329,8 @@ export function watchCodeBlocks() {
       wired.get(pre)?.abort();
       wired.delete(pre);
       const copy = controls.get(pre);
+      if (copy === focusedCopy) focusedCopy = null;
+      if (copy === wantedCopy) wantedCopy = null;
       if (copy?.matches(".lf-code-copy-hover, .lf-code-copy-focused"))
         copy.classList.remove("lf-code-copy-hover", "lf-code-copy-focused");
       if (copy) releaseControl(copy);

@@ -17,6 +17,7 @@ from browser.test_render_gate import (
     _added,
     adopted_sheet_findings,
     axe_findings,
+    has_open_thread,
     held_scroller_findings,
     pressable_paper_findings,
     resize_findings,
@@ -576,7 +577,7 @@ def test_page_fixture_renders(browser, serve, source):
 
     The still_page then goes through each journey that must leave it as it found it:
     left alone (`rest_findings`), read for framing and the runtime's apparatus,
-    scrolled (`scroll_findings`), every surface opened and closed
+    scrolled (`scroll_findings`), every surface opened and closed twice
     (`surface_findings`), resized to a phone's width and back (`resize_findings`), and
     each typed box scrolled away and back (`typed_box_findings`). The page those
     journeys hand back, at the width it opened at, is then read for commands whose
@@ -669,6 +670,18 @@ def test_page_fixture_renders(browser, serve, source):
     assert failed == {}, "\n\n".join(
         f"{journey}:\n" + "\n".join(found) for journey, found in failed.items()
     )
+
+
+def test_closing_a_surface_leaks_nothing(browser, serve):
+    """A surface opened from the page and closed again, trip after trip, leaves no
+    more DOM nodes or listeners than the trip before (`surface_findings` with
+    `leaks`). The surfaces are the layer's own, so one page reads them all: one with
+    a seeded thread, which opens every surface a page offers alone."""
+    page = still_page(
+        browser, serve(named_source("log-retention")), width=RESIZE_PATH[0]
+    )
+    assert has_open_thread(page), "the page's log holds no open thread for a card"
+    assert surface_findings(page, leaks=True) == []
 
 
 @pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)

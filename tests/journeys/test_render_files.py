@@ -34,7 +34,20 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         packages=["file-editor"],
     )
     bind_file(serve.page_dir, "notes", file)
-    page = open_page(primed(browser, lambda page: page.clock.install()), live_url(url))
+
+    # The clock runs the editor's save timers. Playwright's clock also takes
+    # requestAnimationFrame onto its own timers, which moves CodeMirror's measuring
+    # frame off the browser's: a starved host then paints the lines' estimated
+    # heights and corrects them after the watch has closed the keystroke's rendering,
+    # a move no user's browser makes. So frames stay the browser's.
+    def prepare(page):
+        page.clock.install()
+        page.add_init_script(
+            """for (const name of ["requestAnimationFrame", "cancelAnimationFrame"])
+              window[name] = window.__pwClock.builtins[name].bind(window);"""
+        )
+
+    page = open_page(primed(browser, prepare), live_url(url))
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     status = widget.locator(".lf-file-editor-status")

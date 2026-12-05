@@ -147,9 +147,8 @@ export const bindComparisonSelection = (selection
 // those states remain in the menu, class, title, and accessible name. A state arriving
 // on the poll therefore cannot resize this control and displace controls to its left.
 // The visible label prefixes this token with Showing; comparisons keep the bare token.
-const versionToken = (currentStamp               ) =>
+export const versionToken = (currentStamp               ) =>
   currentStamp === null ? "Draft" : `v${currentStamp}`;
-export const currentVersionToken = () => versionToken(runtime.currentStamp);
 
 // Whether there is a menu to open is not whether there is anywhere to walk: a first
 // version has no neighbour, but its menu still explains that version. The browser owns

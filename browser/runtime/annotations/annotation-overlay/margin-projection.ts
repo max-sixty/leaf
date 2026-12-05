@@ -85,10 +85,12 @@ import {
 } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
 
+import { clockNow } from "../../state/presence.js";
 import {
   contributionEntry,
   contributionEntryRecord,
   contributionEntrySource,
+  contributionPreview,
   presentContributionReading,
   activateContributionControl as activateSharedContribution,
   syncContributionSelection,
@@ -761,6 +763,11 @@ export function createMarginProjection({
     const face = readingFace(choice);
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
+    // A lone item's line that says how long ago something was, as a receipt's or a
+    // to-do's does, worded as the preview reads it, as a thread's age is.
+    const lone = items.length === 1 ? items[0] : null;
+    const says =
+      lone && line === (lone.context ?? null) ? sourceItem(lone)?.says : null;
     node.lfEntry = entry;
     presentContributionReading(
       node,
@@ -808,7 +815,9 @@ export function createMarginProjection({
                     readAtom(draftsAtom).filter(({ context }) => contexts.has(context)),
                   );
                 }
-              : null,
+              : says
+                ? () => contributionPreview(node, says(clockNow()))
+                : null,
       },
     );
     syncReadingRelation(node, choice);

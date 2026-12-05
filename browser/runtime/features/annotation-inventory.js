@@ -20,8 +20,7 @@
    they changed (`passageRows`). An entry stays the same object from one collection to
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
-import { Atom } from "/vendor/effect-ui.js";
-import { sameFields, share } from "../base/snapshot.js";
+import { share } from "../base/snapshot.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { repliesTo, replySessionsAtom } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -30,7 +29,7 @@ import { contributionEntries } from "./contributions.js";
 import { marginEntry, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
-import { ago } from "../state/presence.js";
+import { agoAt, namesMoment } from "../state/presence.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
   elementById,
@@ -88,6 +87,7 @@ import {
   changeAccount,
   changeCard,
   changeSince,
+  comparingWith,
   comparisonBaseAtom,
   comparisonChangesAtom,
   openedChangeAtom,
@@ -127,20 +127,8 @@ const inProgressAtom = selectPart(
       ),
     ),
 ).atom;
-// The words of each age a row can say, by its moment: when a workflow was last heard
-// of, and when a to-do's start last checked in. Each follows the clock only as far as
-// its words (state/presence.js, `ago`), so a tick that leaves every one as it was leaves
-// this as it was.
-const agesAtom = Atom.make((get) => {
-  const ages                         = {};
-  const say = (ts                           ) => {
-    if (ts && !Object.hasOwn(ages, ts)) ages[ts] = ago(get, ts);
-  };
-  for (const workflow of get(runtimeAtoms.workflows)) say(workflow.ts);
-  for (const item of get(obligationsAtom).all)
-    if (item.source.kind === "todo") say(item.start?.ts);
-  return Object.freeze(ages);
-}).pipe(Atom.withEquality(sameFields));
+
+
 
 
 
@@ -189,10 +177,12 @@ const agesAtom = Atom.make((get) => {
  * resolved one keeps its row, and those a widget seats; where placement puts each thread
  * and saved draft, which the thread pass decides (`placed`); the drafts; the
  * obligations, the to-dos among them; the projection, and the authored state its
- * provenance is read against; the workflows, those in progress, the revision shown and
- * the ages rows say; what the page calls its agent; and the comparison's changes, the
- * version they are against and the one whose card stands open, which a change's row
- * says. */
+ * provenance is read against; the workflows, those in progress, and the revision
+ * shown; what the page calls its agent; and the comparison's changes, the version they
+ * are against, the one whose card stands open and the stamp of the version shown, which
+ * a change's row says (features/version.js, `Comparing`). A row's line that says how
+ * long ago something was is worded as its preview reads it (`says`), so the clock moves
+ * none of this. */
 export const inventoryReading = (get          ) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
@@ -205,11 +195,11 @@ export const inventoryReading = (get          ) => ({
   workflows: get(runtimeAtoms.workflows),
   inProgress: get(inProgressAtom),
   revision: get(runtimeAtoms.revision),
-  ages: get(agesAtom),
   agent: get(agentAtom),
   changes: get(comparisonChangesAtom),
   comparedTo: get(comparisonBaseAtom),
   openedChange: get(openedChangeAtom),
+  currentStamp: get(runtimeAtoms.currentStamp),
 });
 
 
@@ -360,7 +350,7 @@ export function createAnnotationInventory({
     item          ,
     last                            ,
   ) {
-    const { activate, discloses, change, ...data } = item;
+    const { activate, discloses, change, says, ...data } = item;
     const snapshot = Object.freeze(
       share(last, {
         ...data,
@@ -371,6 +361,7 @@ export function createAnnotationInventory({
       activate,
       ...(discloses ? { discloses } : {}),
       ...(change ? { change } : {}),
+      ...(says ? { says } : {}),
     });
     return snapshot;
   }
@@ -521,11 +512,13 @@ export function createAnnotationInventory({
 
   // A receipt's face is its category's icon and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
-  // line says when, in the interface's words, and what the agent said of it.
+  // line says when, in the interface's words, and what the agent said of it; its context
+  // is what the agent said.
   function agentWorkflowFace(
-    { agent, ages }                  ,
+    { agent }                  ,
     receipt                             ,
   )
+
 
 
 
@@ -533,7 +526,7 @@ export function createAnnotationInventory({
     if (!receipt) return null;
     const word = workflowWord(receipt, agent);
     if (!word) return null;
-    const when = receipt.ts ? (ages[receipt.ts] ?? "") : "";
+    const { ts } = receipt;
     const said = receipt.detail ? [agentSays(receipt.detail)] : [];
     return {
       kind:
@@ -546,10 +539,10 @@ export function createAnnotationInventory({
               ? "pickup"
               : "sent",
       word,
-      context:
-        when || said.length
-          ? [...(when ? [when] : []), ...(when && said.length ? [" · "] : []), ...said]
-          : null,
+      context: said.length ? said : null,
+      says: namesMoment(ts)
+        ? (now) => [agoAt(ts, now), ...(said.length ? [" · ", ...said] : [])]
+        : null,
     };
   }
 
@@ -848,6 +841,7 @@ export function createAnnotationInventory({
         }),
         workflowReceipt: receipt,
         ...(face.context ? { context: face.context } : {}),
+        ...(face.says ? { says: face.says } : {}),
         activate: () => revealTarget(target, `${face.word.text}: ${account}`),
       });
     }
@@ -883,13 +877,18 @@ export function createAnnotationInventory({
     // with, or the block beside its gap where it only took blocks out, so a section
     // rewritten whole gets one entry rather than one per paragraph. It says what the
     // change did in blocks (`changeAccount`): "2 paragraphs replaced by 3". Its words
-    // and card read the comparison as it stands, which the reading follows (`changes`,
-    // `comparedTo`, `openedChange`).
+    // and card read the comparison the reading holds (`changes`, `comparedTo`,
+    // `openedChange`, `currentStamp`).
+    const comparing = {
+      base: reading.comparedTo,
+      opened: reading.openedChange,
+      stamp: reading.currentStamp,
+    };
     reading.changes.forEach((change, index) => {
       const target = change.at;
       const did = changeAccount(change);
-      const account = changeSince(change);
-      const card = changeCard(change);
+      const account = changeSince(change, comparing);
+      const card = changeCard(change, comparing);
       const mapAccount = card ? did : account;
       add(groups, target, {
         kind: "change",
@@ -917,7 +916,7 @@ export function createAnnotationInventory({
         // and without the page moving. Where it kept none, the press is the travel it
         // always was, and `discloses` answering null is what says so — to the margin
         // entry's relation, to the hint's word for the press, and to the reference.
-        discloses: () => changeCard(change),
+        discloses: () => changeCard(change, comparingWith(readAtom)),
         // Hovering or focusing the entry outlines the whole change
         // (margin-projection.js, `refreshHighlight`).
         change,
@@ -964,9 +963,15 @@ export function createAnnotationInventory({
           label: word.text,
           voice: word.voice,
         }),
-        context: line
-          ? [leafSays(`Checked in ${reading.ages[line.ts] ?? ""} · `), agentSays(title)]
-          : null,
+        context: line ? agentSays(title) : null,
+        ...(line
+          ? {
+              says: (now        ) => [
+                leafSays(`Checked in ${agoAt(line.ts, now)} · `),
+                agentSays(title),
+              ],
+            }
+          : {}),
         activate: () => revealTarget(target, account),
       });
     }

@@ -86,8 +86,9 @@ import { counted } from "/runtime/lib/words.js";
 const SWIPE = 80;
 const FLICK = 0.11;
 const REST_MS = 100;
+// Card glide duration, shared with the rapid-step suppression window.
 const ARRIVE_MS = 280;
-const RETURN_MS = 220;
+// Brief pointer-shield window after an answer so a double-click doesn't answer the next card.
 const SETTLE_MS = 250;
 const FLOOR = "data-lf-deck-floor";
 const CardMark = Schema.Literals(["", "waiting", "agent", "done"]);
@@ -586,7 +587,12 @@ const Return = Mount.make(
     Effect.gen(function* () {
       const card = cardAt(deckOf(count).cards, index);
       const animation =
-        card && motion(card, [{ transform: from }, { transform: "none" }], RETURN_MS);
+        card &&
+        motion(
+          card,
+          [{ transform: from }, { transform: "none" }],
+          motionTime("--lf-motion-fold", card),
+        );
       if (animation) {
         yield* Effect.addFinalizer(() => Effect.sync(() => animation.cancel()));
         yield* Effect.promise(() => Promise.allSettled([animation.finished]));

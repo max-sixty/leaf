@@ -68,6 +68,7 @@ import {
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
+import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const RATES = [1, 0.5, 0.25];
@@ -215,12 +216,12 @@ const DriveStudy = Mount.makeStream(
           ended: list.every((video) => video.ended),
         });
         const stop = () => {
-          if (frame !== null) cancelAnimationFrame(frame);
+          if (frame !== null) cancelAnimation(frame);
           frame = null;
           for (const video of videos()) video.pause();
         };
         const tick = () => {
-          frame = requestAnimationFrame(tick);
+          frame = nextAnimation(tick);
           const list = videos();
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };
@@ -247,7 +248,7 @@ const DriveStudy = Mount.makeStream(
               reportFailure(host, new Error(`Playback failed: ${error.message}`));
               send(MotionMessage.FailedPlayback());
             });
-          frame = requestAnimationFrame(tick);
+          frame = nextAnimation(tick);
         };
 
         const apply = (args: StudyArgs) => {

@@ -162,6 +162,32 @@ def test_pointer_tab_underline_moves_without_delaying_the_view(browser, serve):
     page.keyboard.press("Home")
     tabs.nth(1).click()
     travelling()
+    # Finishing the transition clears data-lf-selection-travel so a later layout shift
+    # inside the strip (such as a page-search match badge on an earlier tab) does not
+    # start a new underline transition.
+    mark.evaluate("node => node.getAnimations().forEach(a => a.finish())")
+    strip = page.locator("#moving-tabs > [data-lf-gen] .lf-tabstrip")
+    expect(strip).not_to_have_attribute("data-lf-selection-travel", "")
+    page.evaluate("""() => {
+      window.__laterTabTransitions = [];
+      document.addEventListener('transitionrun', event => {
+        if (event.target.matches('.lf-tab-selection')) {
+          window.__laterTabTransitions.push(event.propertyName);
+        }
+      });
+    }""")
+    page.keyboard.press("/")
+    page.keyboard.type("Content 0")
+    rendered(page)
+    expect(tabs.first.locator(".lf-tab-matches")).to_have_attribute(
+        "data-lf-tab-matches", "1"
+    )
+    assert page.evaluate("() => window.__laterTabTransitions") == []
+    page.keyboard.press("Escape")
+    tabs.first.focus()
+    page.keyboard.press("Home")
+    tabs.nth(1).click()
+    travelling()
     resized(page, 390, 844)
     assert mark.evaluate(animating) == 0
 

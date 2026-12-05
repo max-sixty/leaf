@@ -207,6 +207,7 @@ import { differing } from "./field-editor-reading.js";
 import { inputs } from "../../base/inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
+import { keeps } from "../../lib/keeps.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
@@ -883,8 +884,7 @@ class LeafText extends HTMLElement {
     const wanted = this.#contentAttributes();
     for (const name of ["aria-label", "aria-placeholder"])
       if (!(name in wanted)) this.#rest.removeAttribute(name);
-    for (const [name, value] of Object.entries(wanted))
-      if (this.#rest.getAttribute(name) !== value) this.#rest.setAttribute(name, value);
+    for (const [name, value] of Object.entries(wanted)) keeps(this.#rest, name, value);
     if (this.#rest.readOnly !== this.#readOnly) this.#rest.readOnly = this.#readOnly;
   }
 
@@ -1256,14 +1256,16 @@ class LeafText extends HTMLElement {
     return this.getAttribute("placeholder") ?? "";
   }
   set placeholder(text) {
-    this.setAttribute("placeholder", text);
+    keeps(this, "placeholder", text || null);
   }
 
   get readOnly() {
     return this.#readOnly;
   }
   set readOnly(on) {
-    this.#readOnly = Boolean(on);
+    const locked = Boolean(on);
+    if (locked === this.#readOnly) return;
+    this.#readOnly = locked;
     this.#dressRest();
     this.#change((module) => module.readOnly(this.#readOnly));
   }

@@ -359,9 +359,9 @@ export function createReactionController({
     const target = anchor && fabTargetAt();
     const commands = pageCommands;
     if (!commands || !target || !openMarginEntryOptions) return false;
+    lowerMarginSurface();
     // `e` is an explicit reaction mode. Comment remains on `c`, so this temporary
     // contribution contains reactions alone.
-    fabBar.dataset.lfMarginRaised = "1";
     marginAnchor = structuredClone(anchor);
     marginOffer = registerContribution({
       key: "responses",
@@ -383,13 +383,11 @@ export function createReactionController({
     marginTarget = target;
     const release = openMarginEntryOptions(target, "responses");
     if (release) {
+      keeps(fabBar, "data-lf-margin-raised", "1");
       releaseMarginOptions = release;
       return true;
     }
-    marginOffer.unregister();
-    marginOffer = null;
-    marginTarget = null;
-    marginAnchor = null;
+    lowerMarginSurface();
     return false;
   }
 
@@ -401,7 +399,7 @@ export function createReactionController({
     marginOffer = null;
     marginTarget = null;
     marginAnchor = null;
-    delete fabBar.dataset.lfMarginRaised;
+    keeps(fabBar, "data-lf-margin-raised", null);
   }
 
   function closeSurface(surface                                       ) {
@@ -427,8 +425,7 @@ export function createReactionController({
   ) {
     if (on && !reactionAvailable(readAtom)) return;
     if (!on && !reactArmed.peek()) {
-      const residue = marginOffer || fabBar.hasAttribute("data-lf-margin-raised");
-      if (!residue) return;
+      if (!marginOffer) return;
       // Off is also the invariant repair path. A projection can retire the target and
       // its option group before the response scope observes the close; remove any
       // contributed surface that outlived that ordering.

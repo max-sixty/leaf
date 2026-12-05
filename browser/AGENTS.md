@@ -427,8 +427,9 @@ land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
-Call an API every engine ships directly, with no fallback, and record remaining gaps in
-`notes/browser-support.md`.
+Call an API every engine ships directly, with no fallback. Where an engine draws a page
+differently but its content stays readable and its controls work, leave the difference
+and add no styling to make engines match. Record gaps in `notes/browser-support.md`.
 
 ## The widget vocabulary stays open
 

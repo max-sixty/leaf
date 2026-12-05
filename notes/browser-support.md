@@ -1667,3 +1667,12 @@ still cascade after the theme. Recheck by adopting one constructed `CSSStyleShee
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
 no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet again
 and shadow widgets can mount directly into `shadowRoot`.
+
+### `text-decoration: line-through` on MathML in Firefox
+
+On 2026-12-05, Playwright Firefox 159.0 (build 1572) drew no strikethrough across a
+typeset `<math>` inside `<del>` in `lf-prose-diff` (`packages/diff/styles/prose-diff.css`).
+The red tint, and a display formula's red left border, still mark it as deleted.
+Playwright Chromium 159.0.8154.6 (build 1255) struck through each row of a stacked
+fraction separately. Left as it is. Recheck with `uv run leaf-dev probe … --browser
+firefox` on an `lf-prose-diff` whose after-text drops a display `\frac`.

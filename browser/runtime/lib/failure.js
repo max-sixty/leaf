@@ -31,9 +31,17 @@ export function failSoft(el         , err         , source         ) {
   reportFailure(el, err);
 }
 
+// The reasons a widget has reported, which no later report of the same failure repeats
+// (base/effect-runtime.js).
+const reported = new WeakSet        ();
+/** Whether `reason` is one a widget has reported (`reportFailure`). */
+export const reportedFailure = (reason         ) =>
+  typeof reason === "object" && reason !== null && reported.has(reason);
+
 /** Dispatch `err` as `el`'s `error` event, on the window while `el` stands in no
  * document. */
 export function reportFailure(el         , err         ) {
+  if (typeof err === "object" && err !== null) reported.add(err);
   const event = Object.assign(
     new ErrorEvent("error", {
       error: exceptionError(err),

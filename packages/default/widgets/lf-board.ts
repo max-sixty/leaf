@@ -1146,7 +1146,7 @@ class BoardLight {
       this.#at = null;
     }
     this.#follow = follow;
-    if (startedDrag) this.#queueEdgeScroll();
+    if (startedDrag && !this.#frame) this.#frame = nextFrame(this.#scrolled);
   }
 
   #move = (event: PointerEvent) => {
@@ -1159,7 +1159,7 @@ class BoardLight {
     }
     this.#at = { x: event.clientX, y: event.clientY };
     this.#moved(event.timeStamp);
-    this.#queueEdgeScroll();
+    if (this.#follow.dragging && !this.#frame) this.#frame = nextFrame(this.#scrolled);
   };
 
   #scroll = (event: Event) => this.#moved(event.timeStamp);
@@ -1172,10 +1172,14 @@ class BoardLight {
     this.send(BoardMessage.MovedPointer({ at, to, time }));
   }
 
-  #edgeStep() {
+  // The board scrolls sideways where its columns run past its width, and its scroller,
+  // the document or a panel's list, scrolls down the page, each until it can go no
+  // further.
+  #scrolled = (time: number) => {
+    this.#frame = 0;
     const { host } = this;
     const at = this.#at;
-    if (!at || !this.#follow?.dragging) return null;
+    if (!at || !this.#follow?.dragging) return;
     const board = host.getBoundingClientRect();
     const scroller = scrollerFor(host);
     const { top, bottom } =
@@ -1186,25 +1190,11 @@ class BoardLight {
     const down = scroller.scrollTop + edgeScroll(at.y, top, bottom);
     const sideways = scrollMoves(host, { left });
     const downwards = scrollMoves(scroller, { top: down });
-    if (!sideways && !downwards) return null;
-    return { scroller, left, down, sideways, downwards };
-  }
-
-  #queueEdgeScroll() {
-    if (!this.#frame && this.#edgeStep()) this.#frame = nextFrame(this.#scrolled);
-  }
-
-  // The board scrolls sideways where its columns run past its width, and its scroller,
-  // the document or a panel's list, scrolls down the page, each until it can go no
-  // further.
-  #scrolled = (time: number) => {
-    this.#frame = 0;
-    const step = this.#edgeStep();
-    if (!step) return;
-    if (step.sideways) this.host.scrollTo({ left: step.left, behavior: "instant" });
-    if (step.downwards) step.scroller.scrollTo({ top: step.down, behavior: "instant" });
+    if (!sideways && !downwards) return;
+    if (sideways) host.scrollTo({ left, behavior: "instant" });
+    if (downwards) scroller.scrollTo({ top: down, behavior: "instant" });
     this.#moved(time);
-    this.#queueEdgeScroll();
+    this.#frame = nextFrame(this.#scrolled);
   };
 
   // A press of a grip, a press of a phone button, and focus leaving a grip, each said

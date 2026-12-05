@@ -543,9 +543,10 @@ def test_a_message_s_parts_follow_its_accepted_edit(browser, serve):
     view = open_panel_thread(page, thread)
     part = """async () => {
       const {partOver} = await import('/runtime/records/thread/placement.js');
+      const {readAtom} = await import('/runtime/base/state-atom.js');
       const words = [...document.querySelectorAll('.lf-msg-body p')]
         .find((p) => p.textContent.includes('Words after the heading'));
-      return partOver(words)?.textContent.trim() ?? null;
+      return partOver(readAtom, words)?.textContent.trim() ?? null;
     }"""
     expect(view.locator("h2")).to_have_text("Original heading")
     assert page.evaluate(part) == "Original heading"

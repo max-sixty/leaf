@@ -4,6 +4,7 @@
    folding. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import temml from "/vendor/temml.esm.js";
 import {
   buildFoldedProseTree,
   diffProseFragments,
@@ -280,4 +281,154 @@ test("detects indentation-only changes in code blocks nested in lists and blockq
   assert.equal(box.querySelector("li pre ins")?.textContent, "        return 1\n");
   assert.equal(box.querySelector("blockquote pre del")?.textContent, "  val: 1\n");
   assert.equal(box.querySelector("blockquote pre ins")?.textContent, "    val: 1\n");
+});
+
+/** @param {Element} root */
+function assertAllFormulasTypeset(root) {
+  const formulas = [...root.querySelectorAll("code.language-math")];
+  assert.ok(formulas.length > 0);
+  for (const code of formulas) {
+    temml.renderToString(code.textContent ?? "", {
+      displayMode: code.parentElement?.localName === "pre",
+      wrap: "tex",
+      throwOnError: true,
+    });
+  }
+}
+
+test("diffs inline code.language-math atomically without splitting formulas", () => {
+  const before = frag(`
+    <p>Context starts at <code class="language-math">K</code> and grows by <code class="language-math">g</code>.</p>
+    <p>Use <code>X*(0)</code>, max, <code>β = 0.75</code>, <code>x</code>, and <code class="language-math">x^2</code> beside <code class="language-math">y = 2</code>.</p>
+    <p>Threshold <code class="language-math">K</code> stays.</p>
+    <p>Icon \uE000 becomes a formula.</p>
+    <table>
+      <thead><tr><th>Most efficient threshold, X*(0.5)</th></tr></thead>
+      <tbody><tr><td><code>c(x) = h x + c_0</code></td></tr></tbody>
+    </table>
+  `);
+  const after = frag(`
+    <p>Context begins at <code class="language-math">K</code> and grows by <code class="language-math">g</code>.</p>
+    <p>Use <code class="language-math">X^*(0)</code>, <code class="language-math">\\max</code>, <code class="language-math">\\beta = 0.75</code>, <code class="language-math">x</code>, and <code class="language-math">x^3</code> beside <code class="language-math">y = 2</code>.</p>
+    <p>Threshold <strong><code class="language-math">K</code></strong> stays.</p>
+    <p>Icon <code class="language-math">a</code> becomes a formula.</p>
+    <table>
+      <thead><tr><th>Most efficient threshold, <code class="language-math">X^*(0.5)</code></th></tr></thead>
+      <tbody><tr><td><code class="language-math">c(x) = h\\,x + c_0</code></td></tr></tbody>
+    </table>
+  `);
+  const res = diffProseFragments(before, after, document);
+  assert.equal(res.changedBlocks, 5);
+  const box = containerOf(res);
+  assertAllFormulasTypeset(box);
+
+  const [p1, p2, p3, p4, table] = [...box.children];
+  // Unchanged inline formulas in a changed sentence stay bare without diff marks.
+  assert.deepEqual(
+    [...p1.querySelectorAll("code.language-math")].map((el) => [
+      el.parentElement?.localName,
+      el.textContent,
+    ]),
+    [
+      ["p", "K"],
+      ["p", "g"],
+    ],
+  );
+  // Plain text, plain code, and changed formulas replace whole units; unchanged y = 2 stays intact.
+  assert.deepEqual(
+    [...p2.querySelectorAll("del")].map((el) => el.innerHTML),
+    [
+      "<code>X*(0)</code>",
+      "max",
+      "<code>β = 0.75</code>",
+      "<code>x</code>",
+      '<code class="language-math">x^2</code>',
+    ],
+  );
+  assert.deepEqual(
+    [...p2.querySelectorAll("ins")].map((el) => el.innerHTML),
+    [
+      '<code class="language-math">X^*(0)</code>',
+      '<code class="language-math">\\max</code>',
+      '<code class="language-math">\\beta = 0.75</code>',
+      '<code class="language-math">x</code>',
+      '<code class="language-math">x^3</code>',
+    ],
+  );
+  const yFormula = [...p2.querySelectorAll("code.language-math")].find(
+    (el) => el.textContent === "y = 2",
+  );
+  assert.equal(yFormula?.parentElement?.localName, "p");
+
+  // Formatting swap around an unchanged formula marks .lf-prose-diff-attr.
+  assert.equal(
+    p3.querySelector(".lf-prose-diff-attr strong > code.language-math")?.textContent,
+    "K",
+  );
+  // A formula replacing a literal PUA character (\uE000) does not collide with its sentinel.
+  assert.equal(p4.querySelector("del")?.textContent, "\uE000");
+  assert.equal(p4.querySelector("ins > code.language-math")?.textContent, "a");
+
+  // Table header and cell formulas stay whole.
+  assert.equal(table.querySelector("th del")?.textContent, "X*(0.5)");
+  assert.equal(
+    table.querySelector("th ins > code.language-math")?.textContent,
+    "X^*(0.5)",
+  );
+  assert.equal(table.querySelector("td del > code")?.textContent, "c(x) = h x + c_0");
+  assert.equal(
+    table.querySelector("td ins > code.language-math")?.textContent,
+    "c(x) = h\\,x + c_0",
+  );
+});
+
+test("diffs display math blocks atomically and ignores line-wrap reflows without comments", () => {
+  const before = frag(`
+    <pre><code class="language-math">c(x) = h\\,x +\nc_0\n</code></pre>
+    <pre><code class="language-math">15\\% +\n5\\%\n</code></pre>
+    <pre><code class="language-math">a % keep\n+ b\n</code></pre>
+    <pre><code class="language-math">J(X) = \\frac{g\\,F(X)}{X - K}\n</code></pre>
+    <pre><code>y = m x + b\n</code></pre>
+  `);
+  const after = frag(`
+    <pre><code class="language-math">c(x) = h\\,x + c_0\n</code></pre>
+    <pre><code class="language-math">15\\% + 5\\%\n</code></pre>
+    <pre><code class="language-math">a % keep + b\n</code></pre>
+    <pre><code class="language-math">J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n</code></pre>
+    <pre><code class="language-math">y = m x + b\n</code></pre>
+  `);
+  const res = diffProseFragments(before, after, document);
+  assert.deepEqual(
+    res.blocks.map((block) => block.changed),
+    [false, false, true, true, true],
+  );
+  const box = containerOf(res);
+  assert.equal(box.querySelector("pre.lf-prose-diff-pre"), null);
+  assertAllFormulasTypeset(box);
+
+  // Changed display math wraps whole before/after <pre><code class="language-math"> blocks.
+  const changedEq = res.blocks[3].node;
+  assert.equal(changedEq.className, "lf-prose-diff-replaced");
+  assert.equal(
+    changedEq.querySelector("del.lf-prose-diff-block-del > pre > code.language-math")
+      ?.textContent,
+    "J(X) = \\frac{g\\,F(X)}{X - K}\n",
+  );
+  assert.equal(
+    changedEq.querySelector("ins.lf-prose-diff-block-ins > pre > code.language-math")
+      ?.textContent,
+    "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n",
+  );
+
+  // Converting plain <pre><code> to <pre><code class="language-math"> with identical text is a change.
+  const codeToMath = res.blocks[4].node;
+  assert.equal(
+    codeToMath.querySelector("del.lf-prose-diff-block-del > pre > code")?.className,
+    "",
+  );
+  assert.equal(
+    codeToMath.querySelector("ins.lf-prose-diff-block-ins > pre > code.language-math")
+      ?.textContent,
+    "y = m x + b\n",
+  );
 });

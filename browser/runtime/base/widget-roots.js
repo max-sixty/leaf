@@ -67,6 +67,7 @@ export const hearPlacements = (hear                           ) =>
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node      )                 {
   for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (at instanceof Element && at.hasAttribute("data-lf-seat")) return at.parentElement;
+    if (at instanceof Element && at.hasAttribute("data-lf-seat"))
+      return at.parentElement;
   return null;
 }

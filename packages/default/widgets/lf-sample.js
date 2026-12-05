@@ -4,8 +4,11 @@
  *
  * A visible block starts in the task that shows it. Other frames wait until near.
  * The host owns document lifetime, the log, and frame sizing. Reset draws a new
- * iframe. Full view keeps the iframe in a native modal and reserves its embedded
- * height. The child's last Escape returns to the sample or leaves Full view.
+ * iframe. So does the sample's return to the document after a page's script took it
+ * out, since the frame's document went with it. Full view keeps the iframe in a native
+ * modal and reserves its embedded height; a sample that returns stands out of it, as
+ * its modal left the top layer. The child's last Escape returns to the sample or
+ * leaves Full view.
  *
  * `threadTarget` shows a thread once the child is ready. Assigning the current object
  * again does nothing. A fresh object repeats the request, and a replacement or null
@@ -41,6 +44,7 @@ import {
   growthIsSeen,
   mountSample,
   whenNear,
+  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -73,6 +77,7 @@ const Message = UiSchema.TaggedEnum({
   SucceededLoad: {},
   FailedLoad: { failure: Schema.String },
   DepartedDocument: {},
+  ReenteredDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
   ClickedReset: {},
   ClickedFullView: {},
@@ -196,11 +201,19 @@ const LivePage = Mount.makeStream(
           }, failed);
         };
         let stopNear                          ;
+        let departed = false;
+        const unwatch = whileConnected(host, () => {
+          if (departed && !signal.aborted) send(Message.ReenteredDocument());
+          return () => {
+            departed = true;
+          };
+        });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             lifetime.abort();
             selection?.abort();
             stopNear?.();
+            unwatch();
           }),
         );
         yield* Stream.runForEach(changes, (next) =>
@@ -311,6 +324,14 @@ export const SampleComponent = Html.component({
     FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
+    ReenteredDocument: ($) =>
+      $.evolve({
+        frame: $.model.frame + 1,
+        loadState: "idle",
+        failure: null,
+        expanded: false,
+        focusedContent: false,
+      }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"

@@ -977,10 +977,10 @@ const partTarget = (
 // chart on the point its keys reached (`focusedVisualPart`), else the target a press
 // on `node` takes. Only focus asks the visual itself, so a reading of the picture as
 // a whole, as the target picker's, keeps it whole.
-export function focusTargetAt(get: AtomRead, node: Element): AimTarget | null {
+export function focusTargetAt(node: Element): AimTarget | null {
   const visual = visualAt(node, { unclaimed: false });
   const admits = visual?.element === node ? visualAdmission(node) : null;
-  const part = admits && focusedVisualPart(get, node, (found) => admits(found.id));
+  const part = admits && focusedVisualPart(node, (found) => admits(found.id));
   return visual && part ? partTarget(visual, part) : aimTargetAt(node);
 }
 

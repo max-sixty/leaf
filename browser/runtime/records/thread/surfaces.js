@@ -27,7 +27,7 @@ import {
   datumAimTarget,
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
-import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
+import { drawnThreadId } from "./selectors.js";
 import { renderThreadSurface, clearThreadSurface,                  } from "./inline.js";
 import {
 
@@ -172,6 +172,25 @@ function createOwner(owner         , commands                 )                 
   return registration;
 }
 
+function clearOutlet(outlet         ) {
+  clearThreadSurface(outlet);
+  outlet.removeAttribute("data-lf-thread-surface");
+}
+
+// The threads the seats in `outlets` drew, which they are about to take down, stay
+// claimed, drawn nowhere, until the next commit seats them again or lets them go
+// (`seatThreads`), so the margin goes on leaving them out while no route lands on the
+// nodes taken down.
+function releaseDrawn(outlets                    ) {
+  const claims = claimedIds.peek();
+  const drawnIn = (node                ) =>
+    node !== null && outlets.some((outlet) => under(node, outlet));
+  if ([...claims.values()].some(drawnIn))
+    claimedIds.set(
+      new Map([...claims].map(([id, node]) => [id, drawnIn(node) ? null : node])),
+    );
+}
+
 function clearOwner(registration                   ) {
   registration.stopSide();
   if (
@@ -180,16 +199,14 @@ function clearOwner(registration                   ) {
     )
   )
     registration.composition.restore();
-  for (const outlet of registration.outlets) {
-    clearThreadSurface(outlet);
-    outlet.removeAttribute("data-lf-thread-surface");
-  }
+  for (const outlet of registration.outlets) clearOutlet(outlet);
   registration.outlets.clear();
 }
 
 function retireOwner(registration                   ) {
   if (registrations.get(registration.owner) !== registration) return;
   registrations.delete(registration.owner);
+  releaseDrawn([...registration.outlets]);
   clearOwner(registration);
   scheduleReconcile(registration);
 }
@@ -248,8 +265,8 @@ export function registerThreadSeat(
       if (registration.composition.outlet() === outlet)
         registration.composition.restore();
       if (registration.outlets.delete(outlet)) {
-        clearThreadSurface(outlet);
-        outlet.removeAttribute("data-lf-thread-surface");
+        releaseDrawn([outlet]);
+        clearOutlet(outlet);
       }
       if (registration.byOutlet.size === 0) retireOwner(registration);
       else scheduleReconcile(registration);
@@ -272,10 +289,10 @@ export function releaseThreadSeats(node      ) {
     const compOutlet = registration.composition.outlet();
     if (compOutlet && registration.outlets.has(compOutlet) && under(compOutlet, node))
       registration.composition.restore();
-    for (const outlet of [...registration.outlets]) {
-      if (!under(outlet, node)) continue;
-      clearThreadSurface(outlet);
-      outlet.removeAttribute("data-lf-thread-surface");
+    const released = [...registration.outlets].filter((outlet) => under(outlet, node));
+    releaseDrawn(released);
+    for (const outlet of released) {
+      clearOutlet(outlet);
       registration.outlets.delete(outlet);
     }
   }
@@ -436,9 +453,13 @@ export function seatThreads(
       for (const [outlet, threads] of byOutlet) {
         const response =
           outlet === commands.composition.outlet() ? commands.composition.node() : null;
-        renderThreadSurface(outlet, threads, commands, context, response);
+        const drawn = new Map(
+          renderThreadSurface(outlet, threads, commands, context, response).map(
+            ({ descriptor, view }) => [descriptor.id, view.node],
+          ),
+        );
         for (const thread of threads)
-          nextClaimed.set(thread.id, drawnThreadsWithId(outlet, thread.id)[0] ?? null);
+          nextClaimed.set(thread.id, drawn.get(thread.id) ?? null);
       }
     }
     for (const { registration, byOutlet } of plans) {

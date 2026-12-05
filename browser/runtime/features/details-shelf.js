@@ -45,7 +45,7 @@ import { chromeRoot } from "../base/chrome.js";
 import { move } from "../dom/dom-move.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { invalidate, invalidation, readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -81,7 +81,14 @@ function standsFor(node         ) {
   const owner = noteOf(node);
   return owner && (owner.standsFor(node) ?? owner.element);
 }
-declareSide((_get, node) => standsFor(node));
+// Moved as a note is shelved under another element or taken off, so a reading of what a
+// node on the shelf stands for through `get` reads it again while focus stays on it
+// (base/state-atom.js, "Invalidations").
+const shelved = invalidation();
+declareSide((get, node) => {
+  get(shelved);
+  return standsFor(node);
+});
 // A proxy shows nothing of its own, so the user is where what it stands for is.
 standsAt(".lf-details-shelf *", standsFor);
 
@@ -151,6 +158,7 @@ export function shelve(
   const before = owners.get(note)?.element;
   if (before && before !== element) forget(before, note);
   owners.set(note, { element, standsFor, presents });
+  if (before !== element) invalidate(shelved);
   let record = records.get(element);
   if (!record) {
     record = { notes: [], authored: null };
@@ -166,6 +174,7 @@ export function unshelve(element         , note         ) {
   forget(element, note);
   note.remove();
   owners.delete(note);
+  invalidate(shelved);
 }
 
 // Take `note` out of `element`'s relation. The element's authored `aria-details` comes

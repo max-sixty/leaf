@@ -654,7 +654,7 @@ function createApplication({
   });
   threadDestinations = createThreadDestinations({
     primaryPresentation: () => threadPresenter.primaryPresentation(),
-    threadIdsAt: annotations.threadIdsAt,
+    threadsAround: annotations.threadsAround,
     scrollToThread: anchorTravel.scrollToThread,
     revealThread: anchorTravel.revealThread,
     arrive: anchorTravel.arrive,

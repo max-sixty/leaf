@@ -223,6 +223,12 @@ function receiptOf(
 
 // A resolved thread leaves the margin, unless a reply is being written in it: saved
 // words and an editing session are distinct, and only an active session keeps it.
+// A thread whose target holds a place, where placement put it (`threadsAround`).
+
+
+
+
+
 const hasDiscussion = (replies                     , thread              ) =>
   !thread.resolved || repliesTo(replies, threadKey(thread));
 
@@ -584,28 +590,42 @@ export function createAnnotationInventory({
   // as a chart's keys stand on a point (`focusedVisualPart`), and at no other place in
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
-  function threadIdsAt(get          , node             ) {
+  //
+  // Finding the threads at a place walks every thread for those whose target holds the
+  // place (`threadsAround`), read through `get`, which follows the threads, the replies
+  // being written and placement, so one reading for the place the user stands at serves
+  // every reader of it. Which of those the user is at depends on where each stands now,
+  // its pointed row's box and the part of a picture focus stands on, which the page
+  // holds and no atom follows, so `ids()` reads them each time it is asked.
+  function threadsAround(get          , node             ) {
     const place = placeOf(get, node);
+    const around           = [];
     // A node at no place on the page, as a field in the chrome, has no thread there.
-    if (!place) return [];
+    if (place) {
+      const replies = get(replySessionsAtom);
+      for (const thread of get(threadCollectionAtom).threads) {
+        if (!hasDiscussion(replies, thread)) continue;
+        const placement = placedAt(get, thread.id);
+        const target = placement?.place;
+        if (target && under(place, target)) around.push({ thread, placement, target });
+      }
+    }
+    return { ids: () => (place ? threadsAt(place, around) : []) };
+  }
+  function threadsAt(place         , around                   ) {
     let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
     const partRank = ({ anchor }              , element         , target         ) => {
       if (!anchor?.visual || element === target) return undefined;
-      if (place && under(place, element)) return 3;
+      if (under(place, element)) return 3;
       if (place !== target) return null;
-      if (standsOn === undefined) standsOn = focusedVisualPart(get, target)?.id ?? null;
+      if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
       return standsOn === anchor.visual ? 3 : null;
     };
     let best = null;
-    const replies = get(replySessionsAtom);
-    for (const thread of get(threadCollectionAtom).threads) {
-      if (!hasDiscussion(replies, thread)) continue;
-      const placement = placedAt(get, thread.id);
-      const target = placement?.place;
-      if (!target || !under(place, target)) continue;
+    for (const { thread, placement, target } of around) {
       const part =
         placement.kind === "element"
           ? partRank(thread, placement.element, target)
@@ -630,6 +650,8 @@ export function createAnnotationInventory({
     }
     return best?.ids ?? [];
   }
+  const threadIdsAt = (get          , node             ) =>
+    threadsAround(get, node).ids();
 
   // Each collection builds every group on the page again from every record, and sorts
   // them all, though a gesture changes few of them, a cost that grows with the page
@@ -1104,6 +1126,7 @@ export function createAnnotationInventory({
     targetPath,
     threadItem: marginThreadItem,
     threadIdsAt,
+    threadsAround,
     activate: (item                , route                       ) =>
       sourceItem(item)?.activate(route),
   });

@@ -228,12 +228,12 @@ test("a reading follows the threads a declarative seat claims and releases", asy
 });
 
 test("the thread the user is at follows each seat drawn beside them after they land", () => {
-  // Every reader of the thread the user is at shares one reading of it
-  // (records/thread/destination.js, `threadHere`), made again only as what it reads
-  // moves, so it follows the node each seat draws for a thread: a seat drawn beside the
+  // Every reader of the thread the user is at shares one walk of the threads around
+  // their place (records/thread/destination.js, `threadHere`), and a reader through
+  // `get` follows the node each seat draws for a thread: a seat drawn beside the
   // element the user stands on after focus landed there, the thread drawn again in
-  // another outlet, and the same outlet mounted again, each move it, while focus stays
-  // where it was. The threads at that element are read once for all of its readers.
+  // another outlet, a seat taken down and the same outlet mounted again each move it,
+  // while focus stays where it was.
   const owner = document.createElement("section");
   owner.id = "seated-after-landing";
   owner.tabIndex = 0;
@@ -249,9 +249,9 @@ test("the thread the user is at follows each seat drawn beside them after they l
   const seats = [seat(outlet)];
   let walks = 0;
   const destinations = createThreadDestinations({
-    threadIdsAt: (_get, node) => {
+    threadsAround: (_get, node) => {
       walks += 1;
-      return node === owner ? [thread.id] : [];
+      return { ids: () => (node === owner ? [thread.id] : []) };
     },
   });
   let here;
@@ -285,6 +285,11 @@ test("the thread the user is at follows each seat drawn beside them after they l
     assert.equal(here, drawnIn(other));
     const before = here;
     seats[1].unregister();
+    assert.equal(
+      here,
+      null,
+      "a seat taken down draws the thread nowhere until redrawn",
+    );
     seats.push(seat(other));
     seatAll([thread], placements, commands);
     assert.ok(drawnIn(other)?.isConnected);

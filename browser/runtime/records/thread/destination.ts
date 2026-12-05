@@ -203,7 +203,7 @@ export type PrimaryPresentation = {
 export function createThreadDestinations({
   placedAt = placedThread,
   primaryPresentation = () => null,
-  threadIdsAt,
+  threadsAround,
   scrollToThread,
   revealThread,
   arrive,
@@ -211,7 +211,13 @@ export function createThreadDestinations({
 }: {
   placedAt?: (get: AtomRead, id: string) => ReturnType<ThreadPlacements["placedAt"]>;
   primaryPresentation?: () => PrimaryPresentation | null;
-  threadIdsAt: (get: AtomRead, node: Element) => readonly string[];
+  // The threads whose targets hold the place `node` stands at, read through `get`, and
+  // which of them the node is at (`ids`), read as it is asked
+  // (features/annotation-inventory.js).
+  threadsAround: (
+    get: AtomRead,
+    node: Element | null,
+  ) => { ids: () => readonly string[] };
   scrollToThread: (
     id: string,
     options: {
@@ -255,8 +261,7 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  // `ids` gives the threads at the place (`threadIdsAt`), which only a user holding no
-  // thread asks for.
+  // `ids` gives the threads at the place, which only a user holding no thread asks for.
   const threadAt = (
     get: AtomRead,
     active: Element | null,
@@ -295,29 +300,29 @@ export function createThreadDestinations({
     const last = get(lastIn.atom);
     return (there.some((id) => id === last) ? last : there[0]) ?? null;
   };
-  // The threads at the place the user stands at, and the thread they are at. Every
-  // thread key, the comment box and the key hints read these on each keystroke, and
-  // the first walks every thread, so each is an atom: its readers share one reading,
-  // made again only when something it reads moves. Besides focus, the thread follows
-  // the margin card's nodes (`accompanied`), the node a seat draws for each thread
-  // (surfaces.js, `surfaceFocusTarget`) and the part a focused picture stands on
-  // (state/visual-parts.js), each of which can change while focus stays where it is.
-  const threadsHereAtom = Atom.make((get) => {
-    const active = focused(get);
-    return active ? threadIdsAt(get, active) : [];
-  });
-  const threadHereAtom = Atom.make((get) =>
-    threadAt(get, focused(get), () => get(threadsHereAtom)),
-  );
-  const threadHere = (get: AtomRead) => get(threadHereAtom);
+  // The threads whose targets hold the place the user stands at (`threadsAround`). Every
+  // thread key, the comment box and the key hints ask for the thread the user is at on
+  // each keystroke, and finding those threads walks every thread, so the walk is an
+  // atom: its readers share one, made again only when focus, the threads or placement
+  // move. The rest of each reading, which of those threads the user is at and the
+  // thread drawn there, is read as it is asked, since it reads boxes, pictures and
+  // drawn nodes that no atom follows.
+  const aroundHereAtom = Atom.make((get) => threadsAround(get, focused(get)));
+  const threadHere = (get: AtomRead) =>
+    threadAt(get, focused(get), () => get(aroundHereAtom).ids());
   // The id of the thread the user is at, or of the thread at `node`, which a walk asks
   // of the node its origin was read from.
   const threadAtCurrentLocation = (get: AtomRead, node?: Element | null) => {
-    if (node === undefined)
-      return threadIdAt(get, get(threadHereAtom), () => get(threadsHereAtom));
     let there: readonly string[] | undefined;
-    const ids = () => (there ??= node ? threadIdsAt(get, node) : []);
-    return threadIdAt(get, threadAt(get, node, ids), ids);
+    const ids = () =>
+      (there ??= (
+        node === undefined ? get(aroundHereAtom) : threadsAround(get, node)
+      ).ids());
+    return threadIdAt(
+      get,
+      threadAt(get, node === undefined ? focused(get) : node, ids),
+      ids,
+    );
   };
   const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
     part,

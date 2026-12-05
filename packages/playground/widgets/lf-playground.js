@@ -47,23 +47,24 @@
  * script's edit whose events never reach the playground. So a drag or a word being
  * typed records once, and submitting records them first. Leaving the page records the
  * edits the pause hasn't yet, and nothing else. An element leaving the document records
- * nothing (host/widget-controller.js, `hearRecords`) and closes its root, so the edits
- * it hasn't recorded wait beside the element (`unsentOf`) and come back as edits when
- * it returns, recorded as it draws again, since no input since could have continued
- * them. A root draws once more after its element leaves, so an edit made as it leaves
- * waits too. That draw adds to the edits waiting and removes none, since what it
- * records reaches no log: a gesture the leaving ends, as the browser's `change` for a
- * focused field it removes does, records nothing. Only a tune the controls haven't drawn
- * replaces the values: another tab's, or one an undo makes current, which steps the
- * controls back a gesture. It leaves the edits this tab hasn't recorded yet (`unsent`),
- * so words being typed stay put. Choosing never changes them, so undoing a choice
- * leaves the controls as the user set them, ready to adjust and resubmit; Reset records
- * the authored defaults. Rejected: tab-local storage, which lost the settings with the
- * tab and kept them from the agent, who answered comments on the preview without
- * knowing what it showed. Each tune records the whole configuration, so a preset or
- * Reset is one gesture Undo takes back whole; when two tabs' records cross in flight,
- * the later one sets every field. Rejected: a tune per field, which would split those
- * gestures.
+ * nothing (host/widget-controller.js, `hearRecords`), so the edits it hasn't recorded
+ * wait beside the element (`unsentOf`) and are recorded as it returns, since no input
+ * since could have continued them: by the root of its own it draws again, where its
+ * root closed, or by the seat the page's tree kept for it while a script held it out
+ * (`Show`). The playground draws once more after its element leaves, so an edit made
+ * as it leaves waits too. That draw adds to the edits waiting and removes none, since
+ * what it records reaches no log: a gesture the leaving ends, as the browser's `change`
+ * for a focused field it removes does, records nothing. Only a tune the controls
+ * haven't drawn replaces the values: another tab's, or one an undo makes current, which
+ * steps the controls back a gesture. It leaves the edits this tab hasn't recorded yet
+ * (`unsent`), so words being typed stay put. Choosing never changes them, so undoing a
+ * choice leaves the controls as the user set them, ready to adjust and resubmit; Reset
+ * records the authored defaults. Rejected: tab-local storage, which lost the settings
+ * with the tab and kept them from the agent, who answered comments on the preview
+ * without knowing what it showed. Each tune records the whole configuration, so a
+ * preset or Reset is one gesture Undo takes back whole; when two tabs' records cross in
+ * flight, the later one sets every field. Rejected: a tune per field, which would split
+ * those gestures.
  *
  * The submit control withdraws the current choice while its values and instruction
  * match the working configuration; editing either makes it submit a replacement. Its
@@ -186,6 +187,7 @@ import {
   readAtom,
   says,
   wear,
+  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAction, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -551,6 +553,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Ended: {},
   Paused: {},
   Left: {},
+  Returned: { unsent: Configuration },
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
   Chose: {},
@@ -1184,6 +1187,26 @@ const Show = Mount.makeStream(
             restoreOutput();
           }),
         );
+        // The edits waiting beside an element a page's script held out of the
+        // document come back as it stands there again (the header).
+        let away = false;
+        if (interactive)
+          yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              whileConnected(host, () => {
+                if (away)
+                  Queue.offerUnsafe(
+                    queue,
+                    Message.Returned({ unsent: unsentOf.get(host) ?? {} }),
+                  );
+                away = false;
+                return () => {
+                  away = true;
+                };
+              }),
+            ),
+            (stop) => Effect.sync(stop),
+          );
         let said                = null;
         const draw = (next             ) => {
           currentChoosable = next.choosable;
@@ -1588,6 +1611,17 @@ export const Playground = Html.component({
       if (!$.model.unsent.length) return $;
       const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
+    },
+    // The edits that waited while a script held the playground out of the document
+    // record as it comes back (Show).
+    Returned: ($, { unsent: waited }) => {
+      const next = {
+        ...$.model,
+        unsent: Object.keys(waited).reduce(adding, $.model.unsent),
+      };
+      if (!next.unsent.length) return $;
+      const { unsent, commands } = commit($.props, next);
+      return $.set({ ...next, unsent }).run(...commands);
     },
     // Edits made before the page could record them, such as while its state loads,
     // record once it can.

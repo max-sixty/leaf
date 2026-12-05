@@ -299,6 +299,16 @@ const isKept = (value: unknown): value is Kept =>
  *  sets one and off a Leaf page, and what the tab kept for its kept members (Members,
  *  above), undefined where it declares none. A component's own `props` Schema extends
  *  it. */
+// What a seat asks of its element, by symbols rather than names, so no member or
+// property an author names on the element meets them.
+const drawable: unique symbol = Symbol("leaf.drawable");
+const begin: unique symbol = Symbol("leaf.begin");
+const seated: unique symbol = Symbol("leaf.seated");
+const memberSets: unique symbol = Symbol("leaf.memberSets");
+const fell: unique symbol = Symbol("leaf.fell");
+const collected: unique symbol = Symbol("leaf.collected");
+const said: unique symbol = Symbol("leaf.said");
+
 export const widgetProps = {
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
   kept: Schema.optional(strictRef<Kept>(isKept)),
@@ -1576,7 +1586,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     },
     view: (h) => {
       const { given, element } = h.props;
-      if (!given.inputs?.ok || !element.drawable(given))
+      if (!given.inputs?.ok || !element[drawable](given))
         return h.span.attr("hidden", "");
       const props = {
         ...given.inputs.value,
@@ -1590,19 +1600,19 @@ export function defineWidget<Props extends object, Model, Msg>(
       };
       const options = {
         props,
-        onEmit: (event: { readonly _tag: string }) => void element.said(event),
+        onEmit: (event: { readonly _tag: string }) => void element[said](event),
         // Effect UI stands the fallback in the task the component fails in, where
         // its `onFailure` comes a microtask later, so a set made after the failure
         // in that task finds the seat failed.
         fallback: (result: { readonly _tag: string; readonly cause?: unknown }) => {
-          if (result._tag === "Failure") element.fell(result.cause);
+          if (result._tag === "Failure") element[fell](result.cause);
           return h.span;
         },
       };
       const drawn = () =>
         reported
           ? Members(h, {
-              onEmit: ({ reports }) => void element.collected(reports),
+              onEmit: ({ reports }) => void element[collected](reports),
               view: () => child(h, options),
             })
           : child(h, options);
@@ -1635,7 +1645,7 @@ export function defineWidget<Props extends object, Model, Msg>(
   }).make({
     // The seat begins as it is made, so the widget draws in the draw that makes it.
     init: ($) => ({
-      given: $.props.element.begin($.props.box, $.props.source, $.props.placed),
+      given: $.props.element[begin]($.props.box, $.props.source, $.props.placed),
       kept: keptNames.length ? keptMembers($.props.element, keptNames) : undefined,
     }),
     update: {
@@ -1651,7 +1661,7 @@ export function defineWidget<Props extends object, Model, Msg>(
         undefined,
         undefined,
         (_context, controls) =>
-          $.props.element.seated($.props.box, $.props.source, $.props.placed, (given) =>
+          $.props.element[seated]($.props.box, $.props.source, $.props.placed, (given) =>
             controls.emit(SeatMessage.Gave({ given })),
           ),
       ),
@@ -1684,7 +1694,7 @@ export function defineWidget<Props extends object, Model, Msg>(
           leafServices(props.element)(Effect.context<LeafServices>()),
         ),
         Layer.succeed(SetsHost, ({ emit }: { emit: unknown }) =>
-          Effect.sync(() => props.element.memberSets(emit as never)),
+          Effect.sync(() => props.element[memberSets](emit as never)),
         ),
         Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
           Effect.sync(() => {
@@ -2003,7 +2013,7 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     // Whether the component may draw from what the element was given: where the host
     // cancelled `lf-connect`, once it has set `state`.
-    drawable(given: Given) {
+    [drawable](given: Given) {
       return !this.#hosted || given.state !== undefined;
     }
 
@@ -2021,7 +2031,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // What a seat beginning is given: the sets as they stand and the first reading of
     // the inputs, so the widget draws in the draw that makes the seat. The seat's
     // subscription claims what this begins (`seated`).
-    begin(box: Element, source: SourceElement, placed: unknown): Given {
+    [begin](box: Element, source: SourceElement, placed: unknown): Given {
       const seat = this.#seat;
       if (seat && !seat.claimed) return seat.given;
       return this.#begin(box, source, placed).given;
@@ -2030,7 +2040,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // The sets the seat's subscription gives as they move, from the seat `begin`
     // began, or a new one where a subscription that started over ended it, and the
     // seat's end.
-    seated(
+    [seated](
       box: Element,
       source: SourceElement,
       placed: unknown,
@@ -2210,7 +2220,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // `MemberSets` standing, or gone.
-    memberSets(emit: ((message: Msg) => void) | undefined) {
+    [memberSets](emit: ((message: Msg) => void) | undefined) {
       this.#emit = emit;
       if (!emit) return;
       const held = this.#failed ? [] : this.#held;
@@ -2232,7 +2242,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     }
 
     // The component's failure.
-    fell(cause: unknown) {
+    [fell](cause: unknown) {
       this.#failed = true;
       queueMicrotask(() => {
         if (this.#failed) failSoft(this, Cause.squash(cause as Cause.Cause<unknown>));
@@ -2244,7 +2254,7 @@ export function defineWidget<Props extends object, Model, Msg>(
     // `#sayMoved`. A kept member that gives another value is kept, an entry at a time
     // where it gives a record (state/tab-store.js), except in the report of the seat's
     // first draw (Members, above). A value JSON can't hold is the widget's failure.
-    collected(reports: ReadonlyArray<Record<string, unknown>>) {
+    [collected](reports: ReadonlyArray<Record<string, unknown>>) {
       if (reports.length === 0) return;
       const keeps = this.#reported;
       this.#reported = true;
@@ -2285,7 +2295,7 @@ export function defineWidget<Props extends object, Model, Msg>(
 
     // An event the component emitted, said on the element past the flush that reports
     // the members (Members, above).
-    said(event: { _tag: string }) {
+    [said](event: { _tag: string }) {
       const say = () =>
         this.dispatchEvent(
           new CustomEvent(event._tag.toLowerCase(), {

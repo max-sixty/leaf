@@ -24,7 +24,9 @@
    element's classes stays where the author's change to them moves only the author's.
    A widget no seat draws, a custom element its module defines with nothing of Leaf's,
    builds from its children as it connects and holds what it built, so one the revision
-   rewrites is drawn anew, as a reload would draw it (`drawnAnew`).
+   rewrites is drawn anew, as a reload would draw it (`drawnAnew`). So is a widget whose
+   markup the revision binds to other data, since its inputs keep the binding they first
+   read (host/data.js, `dataReader`).
    The revision presents as one region (`document:revision`): a ticket is taken before
    the tree is given the source, and resolved once Effect UI's flush has committed, and
    the document's readers then hear that it changed (`presentDocument`).
@@ -54,14 +56,14 @@ import {
   attachApplicationPresentation,
   presentDocument,
 } from "../state/semantic-state.js";
-import { declarationFor, upgrades } from "../state/registry.js";
+import { bindingAttributes, declarationFor, upgrades } from "../state/registry.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { fencePassageParts, LEAF_SURFACE } from "../readings/passages.js";
 import { hearPlacements, placedChildren } from "../base/widget-roots.js";
 import { pageLinks } from "./page-markdown.js";
 import { authoredParents } from "./projection/authored.js";
-import { captureCarry, restoreCarry } from "./carry.js";
+import { captureCarry, restoreCarry, type CarryRecord } from "./carry.js";
 import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
 import { inputs } from "../base/inputs.js";
@@ -173,9 +175,15 @@ function sameTemplates(before: Element, after: Element): boolean {
   );
 }
 
-// Whether a revision that rewrites `element` draws it anew (the header).
-const drawnAnew = (element: Element) =>
-  upgrades(element.localName) && !seated(element.localName);
+// Whether a revision that rewrites `before` as `after` draws it anew (the header).
+const drawnAnew = (before: Element, after: Element) => {
+  if (!upgrades(after.localName)) return false;
+  if (!seated(after.localName)) return true;
+  const inputs = Object.values(declarationFor(after)?.inputs ?? {});
+  return inputs
+    .flatMap(bindingAttributes)
+    .some((name) => before.getAttribute(name) !== after.getAttribute(name));
+};
 
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
@@ -199,7 +207,7 @@ function reviseSource(
       const prior = match && heldOf.get(match);
       if (!match || !prior || typeof prior === "string") return freshTree(element);
       if (sameMarkup(match, element, roots)) return prior;
-      if (drawnAnew(element)) return freshTree(element);
+      if (drawnAnew(match, element)) return freshTree(element);
       rewrote(match, element);
       const markdown = markdownBody(element, prior.key);
       if (markdown) return markdown;
@@ -328,7 +336,8 @@ export function retains(
       sameMarkup(step, next, roots)
     )
       return true;
-    if (next instanceof Element && drawnAnew(next)) return false;
+    if (next instanceof Element && step instanceof Element && drawnAnew(step, next))
+      return false;
     held = step;
     wanted = next;
   }
@@ -342,6 +351,8 @@ type Page = {
   nodes: readonly SourceNode[];
 };
 let page: Page | null = null;
+// What the user did to the page's controls before the root drew it (`mountPage`).
+let carried: readonly CarryRecord[] = [];
 
 /** Draw the body from `source`, the inert copy of the document as served, in place of
  *  what the browser painted, and pair each source node with what the tree drew. */
@@ -363,6 +374,7 @@ export function mountPage(source: Element, pairs: SourcePairs) {
   pairing = pairs;
   bind(source, body, pairs);
   restoreCarry(carry.records.map(({ focus, ...record }) => record))();
+  carried = carry.records;
   unnamed(pairs);
   const drawn = standing && pairs.get(standing);
   if (place && drawn instanceof Element) place.restore(drawn);
@@ -467,6 +479,16 @@ export async function runPageScripts() {
     'script[type="text/x-leaf-inert"]',
   ))
     if (drawn.isConnected) await runScript(drawn);
+  // What the user did before the root drew the page is newer than the value a script
+  // starts a control with, as where scripts ran while the page parsed, so it stands
+  // again where the user hasn't changed the control since (base/document-inputs.js,
+  // `edited`).
+  for (const { id, name, state } of carried) {
+    const node = document.getElementById(id);
+    if (state && node?.localName === name && !inputs.edited(node))
+      inputs.putControlState(node, state);
+  }
+  carried = [];
 }
 
 // The copy running, which Leaf waits on before it starts the next. A listener added

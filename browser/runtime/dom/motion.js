@@ -15,13 +15,13 @@
 // `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
 // inserts it. If an arrival animation starts `block-size` or `height` from zero before
 // those readers run, they measure the collapsed height, and the place they hold or the
-// answer they scroll to shifts as the node grows. Arrival motion therefore keeps final
-// size readable when those readers run: mark arrival with colour, opacity or a
-// transform (`arrivalTint` in records/thread/messages.js, `backgroundFlash` here),
-// start a height unfold only after post-draw readers have measured the settled layout
-// on surfaces that do not disturb place holds, or report a container tween's final
-// height through `createHeightTransition`'s `targetHeight()` (read by `restRect()` in
-// panel/box-motion-controller.js). Each thread surface has its own layout reader, so
+// answer they scroll to shifts as the node grows. Arrival motion keeps final size
+// readable when those readers run. It can mark arrival with colour, opacity or a
+// transform (`arrivalTint` in records/thread/messages.js, `backgroundFlash` here). It
+// can unfold height only after those readers have measured the settled layout, and only
+// on a surface where the unfold can't move a place hold. Or a container tween can
+// report its final height through `createHeightTransition`'s `targetHeight()` (read by
+// `restRect()` in panel/box-motion-controller.js). Each thread surface has its own layout reader, so
 // test a change to arrival or container motion on every surface: the `-k new_reply`
 // cases in tests/browser/test_render_floating_panel.py,
 // tests/journeys/test_render_floating_panel.py,

@@ -74,7 +74,7 @@ import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
 
@@ -226,31 +226,38 @@ const sameList = (a                   , b                   ) => {
   const [mine, other] = [[...a], [...b]];
   return other.length === mine.length && mine.every((each, at) => each === other[at]);
 };
+// Two maps compare entry by entry in order, since the painters read their order: two
+// faces at one place go to the earlier route (readings/key-badges/command-hints.js,
+// `reserve`).
 const sameKeys =       (
   a           ,
   b           ,
   items                                 ,
-) =>
-  a.size === b.size &&
-  [...a].every(([key, value]) => {
-    const other = b.get(key);
-    return other !== undefined && sameList(items(value), items(other));
-  });
+) => {
+  const [mine, other] = [[...a], [...b]];
+  return (
+    other.length === mine.length &&
+    mine.every(([key, value], at) => {
+      const [otherKey, otherValue] = other[at] ;
+      return key === otherKey && sameList(items(value), items(otherValue));
+    })
+  );
+};
 const listed = (items                   ) => items;
-let lastPainting           = {
+const NOTHING_PAINTED           = {
   available: new Map(),
   controls: new Map(),
   commands: new Map(),
   badges: new Map(),
   escapeWinner: null,
 };
-const painting = Atom.make((get) => {
+const painting = Atom.make((get)           => {
   try {
-    lastPainting = readReaching(get);
+    return readReaching(get);
   } catch (error) {
     reportError(error);
+    return Option.getOrElse(get.self          (), () => NOTHING_PAINTED);
   }
-  return lastPainting;
 }).pipe(
   Atom.withEquality(
     (a          , b          ) =>
@@ -281,14 +288,19 @@ export const controlKeys = (reaching          , control         )             =>
   (reaching.controls.get(control) ?? []).map((binding) => [spell(binding)]);
 // Each control's keys as `aria-keyshortcuts` spells them, as of the frame's reading:
 // a control's reflection reads them here rather than asking the dispatcher, which may
-// be reading the register as it reflects.
+// be reading the register as it reflects. The Escape winner is matched by its row's
+// `id`: a scope stated again, as a held card's grip is on each draw that changes its
+// face, brings new rows for the same commands, and the frame's first reflection of it
+// reads this before the frame's reading names the new row.
 let shortcuts = new Map                 ();
 let escapeFocused                 = null;
 let escapeWinner                             = null;
 projectControlShortcuts(
   (control) => shortcuts.get(control) ?? "",
   (element, row) =>
-    element !== escapeFocused || escapeWinner === null || escapeWinner === row,
+    element !== escapeFocused ||
+    escapeWinner === null ||
+    (escapeWinner !== "pending" && escapeWinner.id === row.id),
 );
 
 export function paintCoreControls(reading          ) {

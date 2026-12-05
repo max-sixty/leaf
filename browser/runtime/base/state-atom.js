@@ -66,12 +66,17 @@ export function createStateAtom   (
 
    An invalidation is an atom whose value means nothing. `invalidate` moves it only while
    the registry holds its node, which it does while some reading follows it, and then in
-   one batch (batched.js). So a move that no reading follows allocates nothing and
+   one batch (batched.js). So a move that no reading follows builds no registry node and
    schedules no eviction, however often its event fires, as `input` does on each
    keystroke in a field nobody reads; a reading that starts later asks for the fact
-   anyway. A fact held for each node, such as a field's caret, takes an invalidation of
-   that node's own (`nodeInvalidations`), held weakly by the node, so a move in one node
-   wakes no reading of another. */
+   anyway. An invalidation that an event moves (`eventInvalidation`) listens for the
+   event only while the registry holds its node.
+
+   A fact held for each node, such as a field's caret, takes an invalidation of that
+   node's own from an `Atom.family`, so a move in one node wakes no reading of another.
+   The family looks a key up by `Equal`, which compares a node by every property it
+   reaches, the document included. So the caller marks the node with
+   `Equal.byReferenceUnsafe` first, and the family compares it as itself. */
 
 
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */
@@ -84,19 +89,21 @@ export function invalidate(moved              ) {
     batched(() => registry.update(moved, (n) => n + 1));
 }
 
-/** An invalidation for each node: `of(node)` is the node's, made as a reading first
- *  follows it, and `invalidate(node)` moves it where one was made. */
-export function nodeInvalidations                  () {
-  const made = new WeakMap                 ();
-  return {
-    of(node   ) {
-      let moved = made.get(node);
-      if (!moved) made.set(node, (moved = invalidation()));
-      return moved;
-    },
-    invalidate(node   ) {
-      const moved = made.get(node);
-      if (moved) invalidate(moved);
-    },
-  };
-}
+/** An invalidation that moves at each `type` event on `target`, listening while the
+ *  registry holds its node, as Effect's `windowFocusSignal` does: while a reading
+ *  follows it, and until the eviction a one-shot read schedules. The listener joins the
+ *  event's listeners as the node is built, so a listener for the same event added
+ *  earlier runs before the invalidation moves. Code in such a listener reads the fact by
+ *  calling its reading with `readAtom`, which asks the DOM, rather than through an atom
+ *  that keeps a reading of it. */
+export const eventInvalidation = (
+  target             ,
+  type        ,
+)                    =>
+  Atom.make((get) => {
+    let moves = 0;
+    const moved = () => batched(() => get.setSelf(++moves));
+    target.addEventListener(type, moved);
+    get.addFinalizer(() => target.removeEventListener(type, moved));
+    return moves;
+  });

@@ -156,7 +156,7 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 
-import { annotationsHidden, watchAnnotations } from "../annotation-layer.js";
+import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { repaint } from "../../dom/repaint.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
@@ -720,7 +720,7 @@ export function createMarginProjection({
 
   // The keyboard arrival waiting for its margin row to show (`accompany`).
   let awaitingRow                 = null;
-  watchAnnotations((hidden) => {
+  documentRuntime.registry.subscribe(annotationsHiddenAtom, (hidden) => {
     if (hidden) {
       const holding = closestAcross(focused(readAtom), ".lf-margin-cluster");
       if (
@@ -1925,10 +1925,10 @@ export function createMarginProjection({
   const accompaniedThreadHere = (get          ) => card.accompanied(get);
   // The page target this owner's chrome shows (records/current-target.js): a margin cluster
   // control's and the card's — its threads and its own controls.
-  declareSide((node) => {
+  declareSide((get, node) => {
     const projected = marginTargetAt(node);
     if (projected) return projected;
-    if (under(node, preview)) return targetFor(card.selection(readAtom)?.entry);
+    if (under(node, preview)) return targetFor(card.selection(get)?.entry);
     return null;
   });
   // A live revision may replace the browser document, and DOM identity cannot carry a

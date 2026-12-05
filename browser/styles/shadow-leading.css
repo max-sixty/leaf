@@ -32,7 +32,8 @@
     @container style(--lf-before-presentation: 1) {
       *,
       *::before,
-      *::after {
+      *::after,
+      details::details-content {
         animation: none !important;
         transition: none !important;
       }

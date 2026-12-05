@@ -156,6 +156,7 @@ import {
   RecordAction,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -866,6 +867,9 @@ function structure(host: HTMLElement) {
   }
 }
 
+// The active FLIP motion for each card, so a superseding move cancels only it.
+const cardMotion = new WeakMap<HTMLElement, Animation>();
+
 // Place every card where `placement` says, measuring once around the placement so
 // FLIP animates the resulting layout together, from where each card paints now, so a
 // reversal continues where the user sees the card. The card the user is put on is
@@ -894,7 +898,7 @@ function arrange(
         const card = cards.get(cardId);
         if (!card) return [];
         const painted = card.getBoundingClientRect();
-        for (const animation of card.getAnimations()) animation.cancel();
+        cardMotion.get(card)?.cancel();
         return [[card, painted] as const];
       }),
     ),
@@ -936,7 +940,10 @@ function arrange(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
         motionTime("--lf-motion-mark", card),
       );
-      if (played) movements.push(played.finished);
+      if (played) {
+        cardMotion.set(card, played);
+        movements.push(played.finished);
+      }
     }
   }
   const layout = () =>
@@ -1122,6 +1129,7 @@ class BoardLight {
   // These go through the one queue the press and its release take, so the board hears
   // them in the order the pointer made them.
   #following(follow: Follow | null) {
+    const startedDrag = Boolean(follow?.dragging && !this.#follow?.dragging);
     if (follow && !this.#follow) {
       this.#listening = new AbortController();
       const heard = { capture: true, signal: this.#listening.signal };
@@ -1133,11 +1141,12 @@ class BoardLight {
     } else if (!follow && this.#follow) {
       this.#listening?.abort();
       this.#listening = null;
-      cancelAnimationFrame(this.#frame);
+      cancelRender(this.#frame);
       this.#frame = 0;
       this.#at = null;
     }
     this.#follow = follow;
+    if (startedDrag && !this.#frame) this.#frame = nextFrame(this.#scrolled);
   }
 
   #move = (event: PointerEvent) => {
@@ -1150,7 +1159,7 @@ class BoardLight {
     }
     this.#at = { x: event.clientX, y: event.clientY };
     this.#moved(event.timeStamp);
-    if (!this.#frame) this.#frame = requestAnimationFrame(this.#scrolled);
+    if (this.#follow.dragging && !this.#frame) this.#frame = nextFrame(this.#scrolled);
   };
 
   #scroll = (event: Event) => this.#moved(event.timeStamp);
@@ -1185,7 +1194,7 @@ class BoardLight {
     if (sideways) host.scrollTo({ left, behavior: "instant" });
     if (downwards) scroller.scrollTo({ top: down, behavior: "instant" });
     this.#moved(time);
-    this.#frame = requestAnimationFrame(this.#scrolled);
+    this.#frame = nextFrame(this.#scrolled);
   };
 
   // A press of a grip, a press of a phone button, and focus leaving a grip, each said

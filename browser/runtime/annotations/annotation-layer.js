@@ -19,18 +19,21 @@
    its standing words say the layer is hidden ("Annotations hidden", panel/field-controller.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
-   `setAnnotationsHidden` is the one writer. It states the fact on the chrome's root
-   (`data-lf-annotations-hidden`) for the stylesheets, keeps it for the tab, and tells
-   each watcher, so the margin can take focus and its card off what it hides and the
-   passage paint can empty the durable marks (anchor-paint.js, `paintDurable`). Readers
-   ask `annotationsHidden()` rather than the attribute, which is a rendering; a renderer
-   that reads it repaints when it changes. The margin's pins and change bars stand in
+   This module alone sets the atom, as the toggle runs and as the tab restores it. Its
+   own subscription, the atom's first, states the fact on the chrome's root
+   (`data-lf-annotations-hidden`) for the stylesheets and keeps it for the tab. The
+   subscribers after it find the attribute in place: the margin, which takes focus and
+   its card off what the layer hides, and the passage paint, which empties the durable
+   marks (anchor-paint.js, `paintDurable`). Readers ask `annotationsHidden()` or read the
+   atom, rather than the attribute, which is a rendering; a renderer that reads the atom
+   repaints when it changes. The margin's pins and change bars stand in
    the chrome and read the attribute through its root; the contents map's changed
    stretch, in the page, reads it through `:root:has()` (toc.css). On `html`, a custom
    property the attribute set restyled every element of the page each time the layer
    changed, and a rule reading it through a descendant combinator made Firefox visit
    every element: 2 to 3 s of Firefox's main thread on a page of 1.5 million. */
 import {                createStateAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import { tabStore } from "../state/tab-store.js";
 import { chromeRoot } from "../base/chrome.js";
 import { notice } from "../transport/notifications.js";
@@ -39,14 +42,14 @@ import { ANNOTATIONS_KEY } from "../state/restore-state.js";
 
 
 const hidden = createStateAtom(false);
-const watchers                                 = new Set();
 
 export const annotationsHiddenAtom = hidden.atom;
 export const annotationsHidden = hidden.peek;
 
-export function watchAnnotations(watcher                           ) {
-  watchers.add(watcher);
-}
+documentRuntime.registry.subscribe(hidden.atom, (on) => {
+  chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);
+  tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
+});
 
 // Go-to's row for the layer, which Go-to also declares to the page (leaf.js,
 // `directDestinations`), so the leaf's menu and a finger reach it as `g H` does.
@@ -60,7 +63,7 @@ export const ANNOTATIONS_TOGGLE          = {
   // `about`); hiding them offers Show annotations as its press.
   run: () => {
     const on = !hidden.peek();
-    setAnnotationsHidden(on);
+    hidden.set(on);
     const stands = (get          ) => get(hidden.atom) === on;
     notice(on ? "Annotations hidden" : "Annotations shown", {
       about: "annotations",
@@ -76,14 +79,7 @@ export const ANNOTATIONS_TOGGLE          = {
   },
 };
 
-function setAnnotationsHidden(on         ) {
-  if (!hidden.set(on)) return;
-  chromeRoot.toggleAttribute("data-lf-annotations-hidden", on);
-  tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
-  for (const watcher of watchers) watcher(on);
-}
-
 // Restore before presentation, after the actual overlay has installed its readers.
 export function restoreAnnotations() {
-  if (tabStore.get(ANNOTATIONS_KEY) === "hidden") setAnnotationsHidden(true);
+  if (tabStore.get(ANNOTATIONS_KEY) === "hidden") hidden.set(true);
 }

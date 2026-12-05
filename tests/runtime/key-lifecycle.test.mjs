@@ -2,7 +2,8 @@
    preference they read move: a scope refused on its first reading leaves no reading
    behind, and one that replaces another the same moment stands validated; a key pass
    asks for no frame of its own; a reading that moves and moves back within a task
-   writes nothing; the keys a control and a command say follow the preference and a
+   writes nothing, nor does a focused control's scope stated again with the Escape it
+   wins; the keys a control and a command say follow the preference and a
    control's `disabled`, as a view reading them through `get` does; asking for keys
    keeps nothing; and a press and a frame ask a scope's predicates as they stand,
    whatever they read, with no mark. */
@@ -651,6 +652,39 @@ test("a frame that paints the keys it last painted wakes no view of a command's 
   } finally {
     stop();
   }
+});
+
+test("a focused control's scope stated again with its Escape writes nothing", async (t) => {
+  mountRepaint([
+    reflectFirstScopes,
+    () => paintCoreControls(paintedReaching()),
+    reflectKeys,
+  ]);
+  const { owner, button } = placed();
+  t.after(() => {
+    mountRepaint([]);
+    owner.remove();
+  });
+  // A held board card's grip states its rows again on each draw that changes its face:
+  // new row objects for the same commands.
+  const rows = (title) => [
+    { id: "probe.drop", title, keys: ["F9"], run: () => {} },
+    { id: "probe.cancel", title: "Cancel", keys: ["Escape"], run: () => {} },
+  ];
+  keys(button, "Held", rows("Drop"));
+  button.focus();
+  for (let turn = 0; turn < 3; turn++) await frame();
+  assert.equal(button.getAttribute("aria-keyshortcuts"), "F9 Escape");
+  const writes = [];
+  const watch = new MutationObserver((records) =>
+    writes.push(...records.map((record) => record.attributeName)),
+  );
+  watch.observe(button, { attributes: true, attributeFilter: ["aria-keyshortcuts"] });
+  keys(button, "Held", rows("Drop it"));
+  for (let turn = 0; turn < 3; turn++) await frame();
+  await settled();
+  watch.disconnect();
+  assert.deepEqual(writes, []);
 });
 
 test("a reading of Escape follows a step that joins its ladder or leaves it", async () => {

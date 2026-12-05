@@ -463,8 +463,8 @@ class MapFit {
         marker?.style.removeProperty("--lf-toc-reach");
       } else {
         for (const node of [row, marker])
-          node?.style.setProperty("--lf-toc-at", `${at}px`);
-        marker?.style.setProperty("--lf-toc-reach", `${Math.max(0, next - at)}px`);
+          node?.style.setProperty("--lf-toc-at", layoutPx(at));
+        marker?.style.setProperty("--lf-toc-reach", layoutPx(Math.max(0, next - at)));
         next = at;
       }
     }

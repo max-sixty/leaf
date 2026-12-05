@@ -3,17 +3,22 @@
  * Authored previews often toggle between states of different heights or widths inside a
  * `<form method="dialog">`, moving toolbar controls under the user's aim or jumping
  * candidate radios beside the preview. The render gate steps through each eligible
- * control at the desktop viewport after the width sweep, comparing document-space rects
- * just before and after each toggle.
+ * control at the desktop viewport after the width sweep, holding window scroll constant
+ * and comparing viewport boxes just before and after each toggle with the same carry
+ * rule (`carriedBy` in `runtime/lib/rect.js`) that `tests/shift_watch.js` uses.
  *
  * Direct rect diffing is used instead of `PerformanceObserver("layout-shift")` because
- * Firefox emits no `layout-shift` entries and Chromium marks shifts within 500ms of
- * input as `hadRecentInput: true`. It watches the bar's controls and the candidate
- * radios beside the preview, which the user aims at while switching states. Content
- * below the preview may move, as `browser/AGENTS.md` ("Controls stay where the user
- * aims") lets a press's growth move what lies past it. Candidates are held stiller than
- * that rule asks, because the user compares them across states. */
+ * Firefox and WebKit emit no `layout-shift` entries and Chromium marks shifts within
+ * 500ms of input as `hadRecentInput: true`. Unlike `tests/shift_watch.js`—which credits
+ * layout changes during a user click and watches passive moves, typing, and
+ * scroll-carried aim across every frame—this probe tests a toggle's own shift on the
+ * bar's controls and sibling candidate radios (including a toggle that scrolls a nested
+ * pane under its button, while letting browser scroll anchoring hold a toolbar still).
+ * Content below the preview may move, as `browser/AGENTS.md` ("Controls stay where the
+ * user aims") lets a press's growth move what lies past it. Candidates are held stiller
+ * than that rule asks, because the user compares them across states. */
 import { inPage, pageDocument, readAtom } from "/runtime/check-api.js";
+import { carriedBy } from "/runtime/lib/rect.js";
 import { skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
 import { at } from "./locate.js";
@@ -38,7 +43,7 @@ const isGenerated = (el) =>
  * }} ShiftAction */
 
 /** @typedef {{ el: Element, inBar: boolean }} WatchedTarget */
-/** @typedef {{ el: Element, inBar: boolean, left: number, top: number }} WatchedSnapshot */
+/** @typedef {{ el: Element, inBar: boolean, box: DOMRect }} WatchedSnapshot */
 
 /** @typedef {{
  *   formAt: string,
@@ -142,7 +147,7 @@ function collectActions(form, budget) {
 
 /** @param {Element} el */
 function measurableBox(el) {
-  if (!el.checkVisibility() || getComputedStyle(el).position === "fixed") return null;
+  if (!el.checkVisibility()) return null;
   const rect = el.getBoundingClientRect();
   return rect.width > 1 && rect.height > 1 ? rect : null;
 }
@@ -188,14 +193,9 @@ function snapshot(targets) {
   const out = [];
   for (const { el, inBar } of targets) {
     if (!el.isConnected) continue;
-    const rect = measurableBox(el);
-    if (!rect) continue;
-    out.push({
-      el,
-      inBar,
-      left: rect.left + window.scrollX,
-      top: rect.top + window.scrollY,
-    });
+    const box = measurableBox(el);
+    if (!box) continue;
+    out.push({ el, inBar, box });
   }
   return out;
 }
@@ -256,7 +256,7 @@ export function previewShiftApply(formIndex, actionIndex) {
   } else {
     action.element.click();
   }
-  // Keep sticky bars and document coordinates aligned to the pre-toggle scroll position.
+  // Hold window scroll steady so sticky bars and before/after screen positions stay comparable.
   keepScroll(plan);
 }
 
@@ -270,10 +270,10 @@ export function previewShiftMeasure(formIndex, actionIndex) {
   let worst = null;
   for (const item of plan.before) {
     if (!item.el.isConnected) continue;
-    const rect = measurableBox(item.el);
-    if (!rect) continue;
-    const dx = Math.round(rect.left + window.scrollX - item.left);
-    const dy = Math.round(rect.top + window.scrollY - item.top);
+    const box = measurableBox(item.el);
+    if (!box) continue;
+    const dx = Math.round(carriedBy(item.box, box, "x"));
+    const dy = Math.round(carriedBy(item.box, box, "y"));
     const px = Math.max(Math.abs(dx), Math.abs(dy));
     if (px < SHIFT_THRESHOLD_PX || (worst && px <= worst.px)) continue;
     const direction =

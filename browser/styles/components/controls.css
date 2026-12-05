@@ -290,13 +290,15 @@ svg[data-lf-icon] {
    inside it or one of its pickers is open, and not for a press's focus alone: a pressed
    Copy keeps focus, and its message's controls stayed lit while the pointer read the
    next message. Whatever else stands with them reads the same switch. */
-.lf-msg:is(
-  :hover,
-  [data-lf-focus-visible-within],
-  :has(.lf-msg-control[aria-expanded="true"])
-) {
-  --lf-msg-offered: 1;
-  --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
+@media (hover: hover) {
+  .lf-msg:is(
+    :hover,
+    [data-lf-focus-visible-within],
+    :has(.lf-msg-control[aria-expanded="true"])
+  ) {
+    --lf-msg-offered: 1;
+    --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
+  }
 }
 /* Where a thread's own controls (Resolve or Reopen) follow its first message's on that
    message's head line, a rule stands in the gap between them while the message's show:
@@ -402,10 +404,11 @@ svg[data-lf-icon] {
   padding: 0;
   font: var(--lf-font-emoji);
 }
+/* Under a finger the controls stay shown with no reveal fade, so mounting or unhiding a
+   message never replays `@starting-style`. */
 @media (hover: none) {
   .lf-msg {
     --lf-msg-offered: 1;
-    --lf-msg-control-fade: opacity var(--lf-motion-disclosure);
   }
 }
 .lf-msg-meta {

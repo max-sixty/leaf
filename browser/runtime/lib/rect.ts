@@ -38,6 +38,20 @@ export const shifted = (box: Box, dx: number, dy: number) => ({
   right: box.right + dx,
   bottom: box.bottom + dy,
 });
+
+// How far `to` was carried past `from` along `axis`, or 0 when the box held still or
+// only grew or shrank in place (one edge still, or edges moving apart). Both edges must
+// move in the same direction by at least 1 px; when the box also resized while carried,
+// returns the smaller edge move, which is the translation component.
+export function carriedBy(from: Box, to: Box, axis: "x" | "y") {
+  const [start, end] =
+    axis === "x" ? (["left", "right"] as const) : (["top", "bottom"] as const);
+  const near = to[start] - from[start];
+  const far = to[end] - from[end];
+  if (Math.abs(near) < 1 || Math.abs(far) < 1 || Math.sign(near) !== Math.sign(far))
+    return 0;
+  return Math.abs(near) <= Math.abs(far) ? near : far;
+}
 export const hasArea = (box: Box) => box.right > box.left && box.bottom > box.top;
 
 // The box that covers every one of some boxes, or null for none.

@@ -184,14 +184,15 @@ def _javascript_imports(data: bytes, path: str):
         data.decode("utf-8")
     except UnicodeDecodeError:
         return (), (capture_finding("script-not-utf8", path),)
-    from tree_sitter import QueryCursor
+    from tree_sitter import Parser, QueryCursor
 
-    parser, import_nodes = _import_reader()
-    tree = parser.parse(data)
+    # A parser serves one parse at a time and raises on a second, and a server reads
+    # modules on several request threads at once, so each read builds its own.
+    tree = Parser(javascript_language()).parse(data)
     # Document order, a node before the nodes it holds, as a walk of the tree meets
     # them, so the spans come back in the order the file states them.
     nodes = sorted(
-        QueryCursor(import_nodes).captures(tree.root_node).get("node", []),
+        QueryCursor(_import_query()).captures(tree.root_node).get("node", []),
         key=lambda node: (node.start_byte, -node.end_byte),
     )
     imports = []
@@ -243,16 +244,13 @@ def javascript_language():
 
 
 @cache
-def _import_reader():
-    """A parser and the query for the nodes `javascript_imports` reads, matched in the
-    parser's own code rather than by visiting every node of a vendored bundle in
-    Python."""
-    from tree_sitter import Parser, Query
+def _import_query():
+    """The query for the nodes `javascript_imports` reads, matched in tree-sitter's
+    own code rather than by visiting every node of a vendored bundle in Python."""
+    from tree_sitter import Query
 
-    language = javascript_language()
-    query = Query(
-        language,
+    return Query(
+        javascript_language(),
         "(import_statement) @node (export_statement) @node "
         "(call_expression function: (import)) @node",
     )
-    return Parser(language), query

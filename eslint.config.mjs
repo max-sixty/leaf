@@ -228,20 +228,15 @@ const browserGlobalsRule = {
 };
 
 const RENDERING_MESSAGE =
-  "Use nextRender, nextFrame, cancelRender, or sizeObserver (runtime/lib/frame-pass.js) so the settled reading counts it.";
+  "Use nextRender, nextFrame, cancelRender, or sizeObserver (runtime/lib/frame-pass.js) so the settled reading counts it; playback that runs until the user stops it uses nextAnimation/cancelAnimation there.";
 const RENDERING_NAMES = [
   "requestAnimationFrame",
   "cancelAnimationFrame",
   "ResizeObserver",
 ];
-// The one of them a package still reaches through runtime/lib/frame-pass.js alone.
-const PACKAGE_RENDERING_NAMES = ["ResizeObserver"];
-/** @param {string[]} names */
-const renderingProperties = (names) =>
-  ["window", "globalThis"].flatMap((object) =>
-    names.map((property) => ({ object, property, message: RENDERING_MESSAGE })),
-  );
-const RENDERING_PROPERTIES = renderingProperties(RENDERING_NAMES);
+const RENDERING_PROPERTIES = ["window", "globalThis"].flatMap((object) =>
+  RENDERING_NAMES.map((property) => ({ object, property, message: RENDERING_MESSAGE })),
+);
 const HISTORY_PROPERTIES = ["pushState", "replaceState"].map((property) => ({
   object: "history",
   property,
@@ -1755,6 +1750,7 @@ export default [
           "interactive",
           "pressControls",
           "caretKeys",
+          "carriedBy",
           "clippingAxes",
           "renderedParent",
           "skipped",
@@ -2015,8 +2011,8 @@ export default [
   {
     // The settled reading answers only for the rendering callbacks and size observers it
     // counts, so the layer and its packages reach both through the library's pass
-    // (runtime/lib/frame-pass.js), which the reading hears (runtime/base/rendering.js). The
-    // packages' block below names the calls a package makes itself.
+    // (runtime/lib/frame-pass.js), which the reading hears (runtime/base/rendering.js),
+    // and continuous playback uses `nextAnimation`/`cancelAnimation` there.
     files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     // Prepaint runs before the module graph, so it cannot call the scheduler.
     ignores: [
@@ -2272,7 +2268,7 @@ export default [
     // Properties the layer and its packages reach only through their owner. A file
     // takes a rule's options from the last block matching it, not a merge of every
     // block's, so all of them stand in this one list, and the history owners' block
-    // and the packages' block below repeat the others.
+    // below repeats the others.
     files: ["browser/**/*.{js,ts}", "packages/*/**/*.{js,ts}"],
     rules: {
       "no-restricted-properties": [
@@ -2298,9 +2294,7 @@ export default [
   },
   {
     // Where a package writes the browser's own call, because the runtime's function
-    // adds nothing to it. Motion that may run until the user stops it, such as
-    // playback, calls the browser's frame, which the settled reading doesn't count; a
-    // size observer stays counted. The open-layers and current-location-reads rules hold
+    // adds nothing to it. The open-layers and current-location-reads rules hold
     // the runtime to one reading of every node and of where the user is, and a package
     // asks its own popover or dialog whether it is open, and its own tree's
     // `activeElement` what is focused there, so both rules are off here whole. A package
@@ -2308,23 +2302,9 @@ export default [
     // return Leaf reads as a return, so the native-layers and layer-returns rules are
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
-    // scroll-writes rule the layer keeps. Each other rule repeats what it keeps of the
-    // layer's, since a file takes a rule's options from the last block matching it.
+    // scroll-writes rule the layer keeps.
     files: ["packages/*/**/*.{js,ts}"],
     rules: {
-      "no-restricted-globals": [
-        "error",
-        ...PACKAGE_RENDERING_NAMES.map((name) => ({
-          name,
-          message: RENDERING_MESSAGE,
-        })),
-      ],
-      "no-restricted-properties": [
-        "error",
-        ...renderingProperties(PACKAGE_RENDERING_NAMES),
-        ...HISTORY_PROPERTIES,
-        ...ID_PROPERTIES,
-      ],
       "architecture/open-layers": "off",
       "architecture/current-location-reads": "off",
       "architecture/native-layers": "off",

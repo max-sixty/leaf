@@ -1827,26 +1827,13 @@ const reducedMotionOwnerRule = {
         const info = ancestorInfo(node, sourceCode);
         if (info.inKeyframes) return;
         if (!info.media.some((m) => m.includes("prefers-reduced-motion"))) return;
-        // Platform boundaries `state.css`'s `*, *::before, *::after` cannot reach:
-        // closed shadow `::part()` and native `<details>` `interpolate-size` folding.
+        // Closed shadow `::part()` is the one platform boundary `state.css` cannot reach.
         if (
           info.selectors.length > 0 &&
           info.selectors.every((s) => s.includes("::part("))
         ) {
           return;
         }
-        const inCalcSizeSupports = sourceCode
-          .getAncestors(node)
-          .some(
-            (a) =>
-              a.type === "Atrule" &&
-              a.name.toLowerCase() === "supports" &&
-              a.prelude &&
-              normalizeWs(sourceCode.getText(a.prelude)).includes(
-                "block-size: calc-size(auto, size)",
-              ),
-          );
-        if (inCalcSizeSupports) return;
         context.report({
           node: node.prelude ?? node,
           message:

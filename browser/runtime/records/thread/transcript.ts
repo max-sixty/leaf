@@ -1185,15 +1185,6 @@ export class Transcript {
     return this.#handles.get(key)?.node ?? null;
   }
 
-  // The drawn messages `model` no longer holds, which leave as it is presented.
-  leaving(model: ThreadViewModel) {
-    const wanted = new Set(model.messages.map(({ key }) => key));
-    return [...this.#handles.keys()].flatMap((key) => {
-      const node = wanted.has(key) ? null : this.messageNode(key);
-      return node ? [node] : [];
-    });
-  }
-
   // The checkpoint a summary stands in.
   summaryNode(id: string) {
     return this.node.querySelector(`:scope > [data-lf-summary-id="${CSS.escape(id)}"]`);

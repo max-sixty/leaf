@@ -2163,33 +2163,37 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
 def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_details(
     browser, serve
 ):
-    """With `controls="toolbar"`, `<aside>` renders in reading order as a sticky
-    full-width top bar above a frameless stage with actions docked inline, page-local
-    `<form method="dialog">` controls inside `<aside>` stay out of submitted values and
-    survive Reset, inline radio fieldsets share the segmented toggle face with
-    `aria-pressed` buttons, `<select>` switches stay width-stable, and `[popover]`
-    detail cards open below while leaving candidate-body selection working."""
+    """With `controls="toolbar"`, a direct `<form method="dialog">` lifts into a
+    detached Preview lens (stacked labels over borderless underline tabs, bottom-aligned
+    across controls) above one unified Choice frame that fuses stacked `<aside>` options
+    plus a pinned right actions column directly onto the stage below, stays sticky on
+    scroll, keeps local controls out of submitted values and Reset, keeps `<select>`
+    width-stable, and opens `[popover]` detail cards below their whole fieldset in normal
+    casing while leaving candidate-body selection working."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
   <h2>Which thin-layout design should tabs use?</h2>
   <lf-playground id="tb-playground" controls="toolbar" submit-label="Build selected" data-width="available">
+    <form method="dialog" id="tb-inspect">
+      <label id="tb-state-label">State
+        <select id="tb-state-select" name="local-state">
+          <option value="long" selected>Match 1 of 7 (just stepped)</option>
+          <option value="short">At rest</option>
+        </select>
+      </label>
+      <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
+      <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
+      <fieldset id="tb-case">
+        <legend>
+          Case
+          <div popover><p>Which length fixture drives the preview.</p></div>
+        </legend>
+        <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
+        <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
+      </fieldset>
+    </form>
     <aside>
-      <form method="dialog" id="tb-inspect">
-        <label id="tb-state-label">State
-          <select id="tb-state-select" name="local-state">
-            <option value="long" selected>Match 1 of 7 (just stepped)</option>
-            <option value="short">At rest</option>
-          </select>
-        </label>
-        <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
-        <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
-        <fieldset id="tb-case">
-          <legend>Case</legend>
-          <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
-          <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
-        </fieldset>
-      </form>
       <fieldset id="tb-cutoff">
         <legend>
           Thin cutoff
@@ -2219,11 +2223,13 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     resized(page, 1280, 720)
     playground = page.locator("#tb-playground")
     rail = playground.locator(".lf-playground-rail")
-    stage = playground.locator(".lf-playground-stage")
+    lens = playground.locator(".lf-playground-lens")
+    choice_head = playground.locator(".lf-playground-choice-head")
+    preview = playground.locator(".lf-playground-preview-region")
     submit = playground.get_by_role("button", name="Build selected")
 
-    # Toolbar precedes stage in both DOM reading order and layout, actions dock inside it,
-    # and the stage is frameless.
+    # Toolbar precedes preview in both DOM reading order and layout; the Choice header
+    # fuses flush onto the bordered preview body below with Submit pinned on the right.
     assert page.evaluate(
         """() => {
           const r = document.querySelector('#tb-playground .lf-playground-rail');
@@ -2232,27 +2238,46 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
         }"""
     )
     rail_box = rail.bounding_box()
-    stage_box = stage.bounding_box()
+    lens_box = lens.bounding_box()
+    head_box = choice_head.bounding_box()
+    preview_box = preview.bounding_box()
     submit_box = submit.bounding_box()
-    assert rail_box["width"] == pytest.approx(stage_box["width"], abs=2)
-    assert rail_box["y"] + rail_box["height"] <= stage_box["y"] + 1
-    assert submit_box["y"] >= rail_box["y"] - 1
-    assert (
-        submit_box["y"] + submit_box["height"] <= rail_box["y"] + rail_box["height"] + 1
-    )
-    assert stage.evaluate("node => getComputedStyle(node).borderTopWidth") == "0px"
-
-    # `<form method="dialog">` spans the top Preview band above submitted options and
-    # actions without horizontal overflow; its active radios and `aria-pressed` toggles
-    # share one neutral face distinct from submitted options' accent face, and toggling
-    # causes zero width shift.
-    form_box = playground.locator("#tb-inspect").bounding_box()
     cutoff_box = playground.locator("#tb-cutoff").bounding_box()
-    assert form_box["width"] == pytest.approx(rail_box["width"] - 2, abs=2)
-    assert form_box["y"] == pytest.approx(rail_box["y"] + 1, abs=1)
-    assert form_box["y"] + form_box["height"] <= cutoff_box["y"] + 1
-    assert form_box["y"] + form_box["height"] <= submit_box["y"] + 1
+    assert rail_box["width"] == pytest.approx(preview_box["width"], abs=2)
+    assert head_box["y"] + head_box["height"] == pytest.approx(preview_box["y"], abs=1)
+    assert submit_box["y"] >= head_box["y"] - 1
+    assert (
+        submit_box["y"] + submit_box["height"] <= head_box["y"] + head_box["height"] + 1
+    )
+    assert submit_box["x"] >= cutoff_box["x"] + cutoff_box["width"]
+    assert preview.evaluate(
+        "node => { const s = getComputedStyle(node); return [s.borderTopWidth, s.borderLeftWidth, s.borderBottomWidth]; }"
+    ) == ["0px", "1px", "1px"]
+
+    # `<form method="dialog">` lifts into a detached full-width Preview lens above the
+    # Choice frame with stacked legends and borderless monochrome underline tabs, distinct
+    # from submitted options' accent segmented tracks, with zero width shift on toggle.
+    form_box = playground.locator("#tb-inspect").bounding_box()
+    assert lens_box["width"] == pytest.approx(rail_box["width"], abs=2)
+    assert lens_box["y"] + lens_box["height"] <= head_box["y"] - 2
+    assert form_box["y"] >= lens_box["y"] - 1
+    assert form_box["y"] + form_box["height"] <= lens_box["y"] + lens_box["height"] + 1
     assert rail.evaluate("node => node.scrollWidth <= node.clientWidth")
+
+    for legend_sel, first_sel in (
+        ("#tb-case > legend", "#tb-case-short"),
+        ("#tb-cutoff > legend", "#tb-cutoff-42"),
+    ):
+        leg_box = playground.locator(legend_sel).bounding_box()
+        item_box = playground.locator(first_sel).bounding_box()
+        assert leg_box["y"] + leg_box["height"] <= item_box["y"] + 1
+
+    # Bare lens buttons align along the same bottom edge as labeled lens tabs beside them.
+    btn_box = playground.locator("#tb-width-narrow").bounding_box()
+    tab_box = playground.locator("#tb-case-short").bounding_box()
+    assert btn_box["y"] + btn_box["height"] == pytest.approx(
+        tab_box["y"] + tab_box["height"], abs=2
+    )
 
     case_on, btn_on, cutoff_on, case_off, btn_off, cutoff_off = page.evaluate(
         """() => ['#tb-case-long', '#tb-width-narrow', '#tb-cutoff-45',
@@ -2260,20 +2285,25 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
           const el = document.querySelector(sel);
           const s = getComputedStyle(el);
           const pill = getComputedStyle(el, '::before');
-          return [s.color, pill.backgroundColor, pill.borderTopColor];
+          return [s.color, s.boxShadow, pill.backgroundColor, pill.borderTopColor];
         })"""
     )
     assert case_on == btn_on
-    assert case_off == btn_off == cutoff_off
+    assert case_off == btn_off
     assert case_on != case_off
     assert cutoff_on != cutoff_off
     assert cutoff_on != case_on
 
-    width_before = page.locator("#tb-cutoff-42").bounding_box()["width"]
-    page.locator("#tb-cutoff-42").click()
-    width_after = page.locator("#tb-cutoff-42").bounding_box()["width"]
-    assert width_after == pytest.approx(width_before, abs=0.5)
-    page.locator("#tb-cutoff-45").click()
+    for sel, back in (
+        ("#tb-cutoff-42", "#tb-cutoff-45"),
+        ("#tb-case-short", "#tb-case-long"),
+    ):
+        width_before = page.locator(sel).bounding_box()["width"]
+        page.locator(sel).click()
+        assert page.locator(sel).bounding_box()["width"] == pytest.approx(
+            width_before, abs=0.5
+        )
+        page.locator(back).click()
 
     # Switching a `<select>` between long and short options keeps both the control and
     # its neighbors in place (guarded by shift_watch as well), while drawing Leaf's
@@ -2316,9 +2346,10 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")
 
-    # Detail popovers mount in both toolbar and stage, opening below the toolbar trigger,
-    # while clicking Candidate A's body still selects it despite its detail popover.
-    expect(playground.locator(".lf-playground-detail-trigger")).to_have_count(2)
+    # Detail popovers mount in lens, Choice options, and stage; toolbar legend cards open
+    # below their whole fieldset (clearing their choices) in normal text casing, while
+    # clicking Candidate A's body still selects it despite its detail popover.
+    expect(playground.locator(".lf-playground-detail-trigger")).to_have_count(3)
     page.locator("#tb-cand-b-body").click()
     expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
     page.locator("#tb-cand-a-body").click()
@@ -2329,8 +2360,18 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     open_card = playground.locator(".lf-playground-detail:popover-open")
     expect(open_card).to_have_count(1)
     card_box = open_card.bounding_box()
-    trigger_box = cutoff_trigger.bounding_box()
-    assert card_box["y"] >= trigger_box["y"] + trigger_box["height"] - 1
+    assert card_box["y"] >= cutoff_box["y"] + cutoff_box["height"] - 1
+    page.keyboard.press("Escape")
+    expect(open_card).to_have_count(0)
+
+    case_box = playground.locator("#tb-case").bounding_box()
+    playground.get_by_role("button", name="Details: Case").click()
+    expect(open_card).to_have_count(1)
+    case_card_box = open_card.bounding_box()
+    assert case_card_box["y"] >= case_box["y"] + case_box["height"] - 1
+    assert open_card.evaluate(
+        "el => { const s = getComputedStyle(el); return [s.textTransform, s.letterSpacing]; }"
+    ) == ["none", "normal"]
     page.keyboard.press("Escape")
     expect(open_card).to_have_count(0)
 

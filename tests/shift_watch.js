@@ -142,10 +142,11 @@
 // composed effects receive no inferred translation credit.
 //
 // Runs of motion. Movement without input is judged from the sensor's own readings,
-// which add up a slow animation's steps, rather than from Chrome's layout-shift
-// entries. Chrome reports a shift only of layout, never of a transform, and only for a
-// box that moved at least 3 CSS px between two paints, so its report alone would judge
-// a slow animation by the frame rate that draws it. A run of motion starts at a frame
+// which add up a slow animation's steps and run in every engine, rather than relying on
+// Chrome's layout-shift entries. Chrome reports a shift only of layout, never of a
+// transform, and only for a box that moved at least 3 CSS px between two paints, so its
+// report alone would judge a slow animation by the frame rate that draws it. A run of
+// motion starts at a frame
 // whose reading changed while no input, typing or presentation owned it. It goes on
 // while each frame's reading changes or a box keeps moving on its own clock, as a
 // running animation that moves a box or a closing disclosure does. A frame that reads
@@ -197,10 +198,11 @@
 // report, a transform's or one under 3 px a frame, fails on a fast host, which reads it
 // in several frames, and may pass on a starved host, which reads it once. A landmark's
 // move in frames where a scroll also moves it stands only on Chrome's report, so one
-// under 3 px a frame, or a transform's, passes on a fast host and may fail on a
-// starved one. A step that moves a landmark less than a pixel is asked only for append
-// growth's permission, so a region declared to widen or reflow that slowly fails what
-// follows it on a fast host and passes on a starved one, whose steps are larger.
+// under 3 px a frame, a transform's, or one in Firefox or WebKit (which emit no
+// layout-shift entries) passes on a fast host and may fail on a starved one. A step
+// that moves a landmark less than a pixel is asked only for append growth's
+// permission, so a region declared to widen or reflow that slowly fails what follows
+// it on a fast host and passes on a starved one, whose steps are larger.
 //
 // Unchanged frames. A reading appends to the ledger only where a node's reading
 // differs from its last, so a frame on which nothing could have changed keeps the
@@ -357,15 +359,6 @@
   };
   // Where a node stands (write_watch.js, `place`); null once the API no longer names it.
   const name = (node) => (node ? window.lfPlace(node) : null);
-  // Both edges moved the same way. A box that grew moved one edge, or both apart, as
-  // the painted box of a field does when it gains its focus ring.
-  const carried = (from, to, start, end) => {
-    const near = to[start] - from[start];
-    const far = to[end] - from[end];
-    return (
-      Math.abs(near) >= 1 && Math.abs(far) >= 1 && Math.sign(near) === Math.sign(far)
-    );
-  };
   const moved = (from, to) =>
     ["left", "top", "right", "bottom"].some(
       (edge) => Math.abs(to[edge] - from[edge]) >= 1,
@@ -467,10 +460,13 @@
     const known = cached.get(property);
     if (known?.length === length) return known.rules;
     const rules = [];
+    let order = 0;
     const visit = (list, conditions) => {
       for (const rule of list) {
         if (rule instanceof CSSStyleRule) {
-          if (rule.style.getPropertyValue(property)) rules.push({ rule, conditions });
+          const index = order++;
+          if (rule.style.getPropertyValue(property))
+            rules.push({ rule, conditions, order: index });
         } else if (rule.cssRules)
           visit(
             rule.cssRules,
@@ -495,26 +491,37 @@
     style.getPropertyPriority(property) || style.getPropertyPriority("all");
   // An inline inset loses only to an important rule, so a box with one reads those
   // alone: the comment box's placer writes its insets on every frame it moves.
-  const declaredRules = (node, property, importantOnly) => {
+  // Declarations across aliased properties keep stylesheet and rule order.
+  const declaredRules = (node, properties, importantOnly) => {
     const root = node.getRootNode();
     const found = { important: [], normal: [] };
     for (const sheet of [
       ...(root.styleSheets ?? []),
       ...(root.adoptedStyleSheets ?? []),
-    ])
-      for (const { rule, conditions } of rulesStating(sheet, property)) {
-        const value = rule.style.getPropertyValue(property);
-        if (!value || (importantOnly && !priority(rule.style, property))) continue;
-        if (!conditions.every(holds)) continue;
-        let matches = false;
-        try {
-          matches = node.matches(rule.selectorText);
-        } catch {
-          // A selector `matches` cannot take, such as a pseudo-element's.
+    ]) {
+      const matched = [];
+      for (const property of properties)
+        for (const { rule, conditions, order } of rulesStating(sheet, property)) {
+          const value = rule.style.getPropertyValue(property);
+          if (!value || (importantOnly && !priority(rule.style, property))) continue;
+          if (!conditions.every(holds)) continue;
+          let matches = false;
+          try {
+            matches = node.matches(rule.selectorText);
+          } catch {
+            // A selector `matches` cannot take, such as a pseudo-element's.
+          }
+          if (matches)
+            matched.push({
+              order,
+              important: Boolean(priority(rule.style, property)),
+              value,
+            });
         }
-        if (matches)
-          found[priority(rule.style, property) ? "important" : "normal"].push(value);
-      }
+      matched.sort((a, b) => a.order - b.order);
+      for (const { important, value } of matched)
+        found[important ? "important" : "normal"].push(value);
+    }
     return found;
   };
   // The anchor names a `::part()` rule in its host's tree gives `node`. Those names
@@ -576,14 +583,9 @@
       .map((property) => ({ property, value: node.style.getPropertyValue(property) }));
     const forced = inline.filter(({ property }) => priority(node.style, property));
     if (forced.length) return forced.map(({ value }) => value);
-    const rules = properties.map((property) =>
-      declaredRules(node, property, inline.length > 0),
-    );
-    const important = rules.flatMap((found) => found.important);
-    if (important.length) return important;
-    return inline.length
-      ? inline.map(({ value }) => value)
-      : rules.flatMap((found) => found.normal);
+    const rules = declaredRules(node, properties, inline.length > 0);
+    if (rules.important.length) return rules.important;
+    return inline.length ? inline.map(({ value }) => value) : rules.normal;
   };
   const inheritedConsumers = new WeakMap();
   const findConsumers = (target, keys) => {
@@ -777,13 +779,17 @@
     if (forced.length) return forced.every((value) => anchorInset(value, axis));
     if (!style.positionAnchor.startsWith("--") && !implicitAnchor(node, style))
       return inline.length > 0 && inline.every((value) => anchorInset(value, axis));
+    const declared = declaredValues(node, ...names);
     // A rule that leaves the inset `auto`, as one undoing a popover's default inset
-    // does, is in force only where the inset is still `auto`, which Typed OM keeps as
-    // the keyword where CSSOM's resolved style gives a used pixel position; an engine
-    // without Typed OM proves nothing past such a rule.
-    const auto = (node.computedStyleMap?.().get(side)?.toString() ?? "auto") === "auto";
+    // does, is in force only where the inset is still `auto`. Typed OM keeps `auto`
+    // distinct from a resolved pixel position; Firefox lacks `computedStyleMap`, so
+    // fall back to whether the winning tier's last matching declaration in sheet and
+    // rule order is `auto` or `revert-layer` (ignoring specificity and cascade layers).
+    const auto = node.computedStyleMap
+      ? node.computedStyleMap().get(side)?.toString() === "auto"
+      : /^(?:auto|revert-layer)$/.test((declared.at(-1) ?? "auto").trim());
     const possible = (value) => auto || value.trim() !== "auto";
-    const candidates = declaredValues(node, ...names).filter(possible);
+    const candidates = declared.filter(possible);
     if (candidates.every((value) => anchorInset(value, axis)))
       return candidates.length > 0;
     if (!candidates.some((value) => value.trim() === "revert-layer")) return false;
@@ -791,13 +797,10 @@
     // stands under every chrome rule (styles/chrome-guard.css). Prove every declared
     // alternative that can be in force, including normal rules under an important
     // rollback, before allowing it. With none left, an inset is auto.
-    const values = [
-      ...names.flatMap((name) => {
-        const rules = declaredRules(node, name, false);
-        return [...rules.normal, ...rules.important];
-      }),
-      ...inline,
-    ].filter((value) => value.trim() !== "revert-layer" && possible(value));
+    const rules = declaredRules(node, names, false);
+    const values = [...rules.normal, ...rules.important, ...inline].filter(
+      (value) => value.trim() !== "revert-layer" && possible(value),
+    );
     return (
       values.length > 0 && values.every((value) => anchorInset(value, axis)) && !auto
     );
@@ -901,7 +904,14 @@
       )
         continue;
       const duration = durationMs(style.transitionDuration);
-      if (duration) nativeClosures.set(node, { until: at + duration, settledAt: null });
+      if (duration)
+        nativeClosures.set(node, {
+          until: at + duration,
+          settledAt: null,
+          owned:
+            Boolean(open && !open.told) ||
+            [...landing].some((rendering) => !rendering.told),
+        });
     }
     announce();
   };
@@ -1347,8 +1357,9 @@
         playbackRate: animation.playbackRate,
         startTime: animation.startTime,
       },
+      // Firefox lacks CSSUnitValue.
       (_, value) =>
-        value instanceof CSSUnitValue
+        typeof CSSUnitValue === "function" && value instanceof CSSUnitValue
           ? { value: value.value, unit: value.unit }
           : value,
     );
@@ -2041,11 +2052,6 @@
         ["left", "top", "right", "bottom"].every(
           (edge) => last.rect[edge] === rect[edge],
         );
-      const sameCoordinates =
-        last &&
-        ["position", "block", "anchor", "anchorX", "anchorY", "insetX", "insetY"].every(
-          (key) => last.paint[key] === paint[key],
-        );
       if (
         last?.rect.left === rect.left &&
         last.rect.top === rect.top &&
@@ -2084,7 +2090,6 @@
       written++;
       seen.push({
         at,
-        poseAt: sameBox && sameCoordinates ? last.poseAt : at,
         nativeOrigin,
         rect,
         fragments,
@@ -2103,9 +2108,6 @@
     return at;
   };
   const readingAt = (node, at) => placed.get(node)?.findLast((item) => item.at <= at);
-  // A coordinate binding can stand longer than the retained ledger. Its origin
-  // begins at the shared history boundary once the earlier samples are retired.
-  const poseAt = (node, at) => Math.max(readingAt(node, at).poseAt, retainedFrom);
   const boxAt = (node, at) => readingAt(node, at)?.rect;
   const paintAt = (node, at) => readingAt(node, at)?.paint;
   const ancestryAt = (node, at) => {
@@ -2357,9 +2359,15 @@
     innerHeight,
     ...presentationMedia.map((query) => query.matches),
   ];
-  let presentation = presentationState();
+  // Defer the first read until a frame or event arrives: reading `innerWidth` during
+  // init-script startup forces layout before stylesheets load in Firefox child frames.
+  let presentation = null;
   const presentationChanged = () => {
     const next = presentationState();
+    if (!presentation) {
+      presentation = next;
+      return;
+    }
     if (next.every((value, index) => value === presentation[index])) return;
     presentation = next;
     // Layout can precede the native event, so this observation also makes the
@@ -2512,11 +2520,11 @@
     const now = aimPose(aim.node);
     if (!now) return;
     const scrolled = { left: 0, top: 0 };
-    let carriedBy = false;
+    let carriedByScroll = false;
     const [from, to] = [aim.rect, now.rect].map((rect) => ringed(aim.node, rect));
-    for (const [axis, far] of [
-      ["left", "right"],
-      ["top", "bottom"],
+    for (const [axis, far, dim] of [
+      ["left", "right", "x"],
+      ["top", "bottom", "y"],
     ]) {
       for (const [box, offset] of now.scrolls) {
         const was = aim.scrolls.get(box);
@@ -2532,13 +2540,13 @@
         if (!reveals) scrolled[axis] -= offset[axis] - was[axis];
       }
       if (
-        carried(aim.rect, now.rect, axis, far) &&
+        carriedBy(aim.rect, now.rect, dim) !== 0 &&
         Math.abs(scrolled[axis]) >= 1 &&
         Math.sign(scrolled[axis]) === Math.sign(now.rect[axis] - aim.rect[axis])
       )
-        carriedBy = true;
+        carriedByScroll = true;
     }
-    if (!carriedBy) return;
+    if (!carriedByScroll) return;
     rendering.aim = null;
     const input =
       aim.event.type === "keydown"
@@ -3314,6 +3322,15 @@
     motion[axis] += amount;
     motion.terms.push({ branch, owner, axis, amount, inputs });
   };
+  // How far `moved` lies within `[0, travel]` (direction-preserving), or null when
+  // `travel` is negligible or `moved` falls outside the 1px rounding margin.
+  const clampTravel = (moved, travel) => {
+    if (Math.abs(travel) <= 1e-3) return null;
+    const low = Math.min(0, travel),
+      high = Math.max(0, travel);
+    if (moved < low - 1 || moved > high + 1) return null;
+    return Math.min(high, Math.max(low, moved));
+  };
   const nativeScrollMotion = (node, from, to) => {
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const sticky = ancestryAt(element, to).find(
@@ -3355,12 +3372,9 @@
       const shifted = after[axis] - before[axis];
       // Scroll carries the sticky owner on that axis, through at most its native
       // scroll delta. Descendants retain their local position relative to it.
-      if (
-        scroll &&
-        shifted >= Math.min(0, -scroll) - 1 &&
-        shifted <= Math.max(0, -scroll) + 1
-      )
-        credit(motion, "sticky_scroll", sticky, axis, shifted, {
+      const amount = clampTravel(shifted, -scroll);
+      if (amount !== null)
+        credit(motion, "sticky_scroll", sticky, axis, amount, {
           before,
           after,
           scroll,
@@ -3399,16 +3413,18 @@
     const offset = (at, by) => boxAt(node, at)?.[axis] - boxAt(anchor, by)?.[axis];
     const place = (at) => layoutAt(anchor, at)?.[axis];
     for (const end of ends(to))
-      for (const start of ends(from))
+      for (const start of ends(from)) {
+        const amount =
+          boxAt(anchor, end)?.[axis] -
+          boxAt(anchor, start)?.[axis] -
+          (place(end) - place(start));
         if (
+          Math.abs(amount) > 1e-3 &&
           Math.abs(offset(to, end) - offset(from, start)) < 1 &&
           Math.abs(place(end) - place(start)) < 1
         )
-          return {
-            start,
-            end,
-            amount: boxAt(anchor, end)[axis] - boxAt(anchor, start)[axis],
-          };
+          return { start, end, amount };
+      }
     return null;
   };
   const scrollMotion = (node, from, to, animations = []) => {
@@ -3416,61 +3432,100 @@
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const anchored = { left: false, top: false };
     const ancestors = ancestryAt(element, to);
+    let crossesFixed = false,
+      crossesViewportFixed = false;
+    const matchesAttachment = (a, b) =>
+      Boolean(a && b) &&
+      a.tenure === b.tenure &&
+      a.subject === b.subject &&
+      a.anchor === b.anchor;
     for (const owner of ancestors) {
       const selections = floating.get(owner);
       const was = selections?.findLast((reading) => reading.at <= from)?.selection;
       const now = selections?.findLast((reading) => reading.at <= to)?.selection;
-      const crossesFixed = ancestors
-        .slice(0, ancestors.indexOf(owner))
-        .some(
-          (node) =>
-            paintAt(node, from)?.position === "fixed" ||
-            paintAt(node, to)?.position === "fixed",
-        );
-      const sameAttachment =
-        was &&
-        now &&
-        !crossesFixed &&
-        was.tenure === now.tenure &&
-        was.subject === now.subject &&
-        was.anchor === now.anchor;
+      const sameAttachment = !crossesFixed && matchesAttachment(was, now);
       if (sameAttachment && was.frame && was.frame === now.frame) {
         const before = readingAt(owner, from)?.nativeOrigin;
         const after = readingAt(owner, to)?.nativeOrigin;
+        const beforeBox = boxAt(was.frame, from);
+        const afterBox = boxAt(now.frame, to);
         const beforeLayout = layoutAt(was.frame, from);
         const afterLayout = layoutAt(now.frame, to);
+        const times = [
+          from,
+          ...selections
+            .filter((reading) => reading.at > from && reading.at < to)
+            .map((reading) => reading.at),
+          to,
+        ];
         for (const axis of ["left", "top"]) {
           if (
             !Number.isFinite(before?.[axis]) ||
             !Number.isFinite(after?.[axis]) ||
+            !beforeBox ||
+            !afterBox ||
             !beforeLayout ||
             !afterLayout ||
             Math.abs(beforeLayout[axis] - afterLayout[axis]) >= 1
           )
             continue;
           // An attachment limiter can release or constrain the same page-plane
-          // surface as its target enters the viewport. Its declared world point
-          // must still follow within the exact native source travel it consumed.
-          const travel = after[axis] - before[axis];
-          const placed = writtenPoint(now, axis) - writtenPoint(was, axis) + travel;
-          if (
-            Math.abs(travel) > 1e-3 &&
-            placed >= Math.min(0, travel) - 1 &&
-            placed <= Math.max(0, travel) + 1
-          ) {
-            credit(motion, "native_camera", owner, axis, placed, {
-              before,
-              after,
-              before_layout: beforeLayout,
-              after_layout: afterLayout,
-              before_selection: was,
-              after_selection: now,
-              crosses_fixed: crossesFixed,
-              travel,
-              placed,
-            });
-            anchored[axis] = true;
+          // surface as its target scrolls. Sum each step's bounded credit against
+          // the frame's pure scroll travel so later unpermitted drift cannot spend
+          // an earlier frame's scroll, nor can a reversing scroll drop it.
+          let hadTravel = false;
+          let credited = 0;
+          let valid = true;
+          for (let i = 1; i < times.length; i++) {
+            const t0 = times[i - 1],
+              t1 = times[i];
+            const s0 = selections.findLast((r) => r.at <= t0)?.selection;
+            const s1 = selections.findLast((r) => r.at <= t1)?.selection;
+            const b0 = boxAt(was.frame, t0),
+              b1 = boxAt(was.frame, t1);
+            const l0 = layoutAt(was.frame, t0),
+              l1 = layoutAt(was.frame, t1);
+            if (
+              !matchesAttachment(s0, was) ||
+              !matchesAttachment(s1, was) ||
+              s0.frame !== was.frame ||
+              s1.frame !== was.frame ||
+              !b0 ||
+              !b1 ||
+              !l0 ||
+              !l1 ||
+              Math.abs(l1[axis] - l0[axis]) >= 1
+            ) {
+              valid = false;
+              break;
+            }
+            const stepTravel = b1[axis] - b0[axis] - (l1[axis] - l0[axis]);
+            if (Math.abs(stepTravel) <= 1e-3) continue;
+            hadTravel = true;
+            const stepPlaced =
+              writtenPoint(s1, axis) - writtenPoint(s0, axis) + stepTravel;
+            const stepCredit = clampTravel(stepPlaced, stepTravel);
+            if (stepCredit !== null) credited += stepCredit;
           }
+          // The floating surface lags its anchor by the same frame the camera does,
+          // so add the endpoint camera-vs-box lag delta directly to the step sum.
+          const lag = after[axis] - afterBox[axis] - (before[axis] - beforeBox[axis]);
+          if (!valid || (!hadTravel && Math.abs(lag) <= 1e-3)) continue;
+          const amount = credited + lag;
+          credit(motion, "native_camera", owner, axis, amount, {
+            before,
+            after,
+            before_layout: beforeLayout,
+            after_layout: afterLayout,
+            before_selection: was,
+            after_selection: now,
+            crosses_fixed: crossesFixed,
+            credited,
+            lag,
+          });
+          // Mark the axis owned even on a 0-credit limiter hold so `native_anchor`
+          // below does not credit raw scroll over a stationary clamped surface.
+          anchored[axis] = true;
         }
       }
       if (sameAttachment && was.plane !== now.plane) {
@@ -3528,58 +3583,70 @@
       const prior = paintAt(owner, from),
         next = paintAt(owner, to);
       const anchor = prior?.anchor;
-      if (!anchor || anchor !== next?.anchor) continue;
-      // Native anchor layout can follow its scroller in the next frame. Credit the
-      // anchor's travel the node kept its place by (`laggedTravel`), and failing that,
-      // source scrolling since this retained portal pose was first observed.
-      const start = poseAt(owner, from);
-      const before = boxAt(anchor, start),
-        after = boxAt(anchor, to);
-      const beforeLayout = layoutAt(anchor, start),
-        afterLayout = layoutAt(anchor, to);
-      if (!before || !after || !beforeLayout || !afterLayout) continue;
-      const carried = nativeScrollMotion(anchor, start, to);
-      // An anchored surface follows its source's owned native translation too.
-      // Effects on a shared ancestor already carry the surface itself, so only the
-      // source's independent effects belong to this placement credit.
-      const owners = ancestryAt(owner, to);
-      const translated = animationMotion(
-        anchor,
-        start,
-        to,
-        animations.filter((animation) => !owners.includes(animation.effect.target)),
-      );
-      for (const [axis, held] of [
-        ["left", "anchorX"],
-        ["top", "anchorY"],
-      ]) {
-        if (!prior[held] || !next[held] || anchored[axis]) continue;
-        anchored[axis] = true;
-        const lag = laggedTravel(node, anchor, from, to, axis);
-        if (lag) {
-          credit(motion, "native_anchor", owner, axis, lag.amount, { anchor, ...lag });
-          continue;
-        }
-        const layoutStable =
-          Math.abs(afterLayout[axis] - beforeLayout[axis] - translated[axis]) < 1;
-        credit(
-          motion,
-          "native_anchor",
-          owner,
-          axis,
-          layoutStable ? after[axis] - before[axis] : carried[axis] + translated[axis],
-          {
+      if (anchor && anchor === next?.anchor && !crossesViewportFixed) {
+        // Native anchor layout can follow its scroller in the next frame. Credit the
+        // anchor's travel the node kept its place by (`laggedTravel`), and failing that,
+        // source scrolling or owned translation between `from` and `to`.
+        const before = boxAt(anchor, from),
+          after = boxAt(anchor, to);
+        const beforeLayout = layoutAt(anchor, from),
+          afterLayout = layoutAt(anchor, to);
+        if (before && after && beforeLayout && afterLayout) {
+          const carried = nativeScrollMotion(anchor, from, to);
+          // An anchored surface follows its source's owned native translation too.
+          // Effects on a shared ancestor already carry the surface itself, so only the
+          // source's independent effects belong to this placement credit.
+          const owners = ancestryAt(owner, to);
+          const translated = animationMotion(
             anchor,
-            pose_at: start,
-            before,
-            after,
-            before_layout: beforeLayout,
-            after_layout: afterLayout,
-            layout_stable: layoutStable,
-            sticky_terms: carried.terms,
-            animation_terms: translated.terms,
-          },
-        );
+            from,
+            to,
+            animations.filter((animation) => !owners.includes(animation.effect.target)),
+          );
+          for (const [axis, held] of [
+            ["left", "anchorX"],
+            ["top", "anchorY"],
+          ]) {
+            if (!prior[held] || !next[held] || anchored[axis]) continue;
+            const lag = laggedTravel(node, anchor, from, to, axis);
+            if (lag) {
+              credit(motion, "native_anchor", owner, axis, lag.amount, {
+                anchor,
+                ...lag,
+              });
+              anchored[axis] = true;
+              continue;
+            }
+            const layoutStable =
+              Math.abs(afterLayout[axis] - beforeLayout[axis] - translated[axis]) < 1;
+            const amount = layoutStable
+              ? after[axis] -
+                before[axis] -
+                (afterLayout[axis] - beforeLayout[axis]) +
+                translated[axis]
+              : carried[axis] + translated[axis];
+            if (Math.abs(amount) <= 1e-3) continue;
+            credit(motion, "native_anchor", owner, axis, amount, {
+              anchor,
+              before,
+              after,
+              before_layout: beforeLayout,
+              after_layout: afterLayout,
+              layout_stable: layoutStable,
+              sticky_terms: carried.terms,
+              animation_terms: translated.terms,
+            });
+            anchored[axis] = true;
+          }
+        }
+      }
+      if (prior?.position === "fixed" || next?.position === "fixed") {
+        crossesFixed = true;
+        if (
+          (prior?.position === "fixed" && !prior.block) ||
+          (next?.position === "fixed" && !next.block)
+        )
+          crossesViewportFixed = true;
       }
     }
     return motion;
@@ -3896,7 +3963,8 @@
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const motion = { left: 0, top: 0, terms: [], sizePropagation: [] };
     if (!element) return motion;
-    for (const details of nativeClosures.keys()) {
+    for (const [details, closure] of nativeClosures) {
+      if (!closure.owned) continue;
       const before = boxAt(details, from),
         after = boxAt(details, to),
         first = layoutAt(element, from),
@@ -4280,18 +4348,18 @@
             }
           }
           if (
-            !carried(previousRect, currentRect, "top", "bottom") &&
-            !carried(previousRect, currentRect, "left", "right")
+            !carriedBy(previousRect, currentRect, "y") &&
+            !carriedBy(previousRect, currentRect, "x")
           )
             continue;
           const x =
-            carried(previousRect, currentRect, "left", "right") &&
+            carriedBy(previousRect, currentRect, "x") !== 0 &&
             Math.abs(layoutLeft - nextLeft) >= 1 &&
             Math.abs(
               currentRect.left - previousRect.left - scroll.left - motion.left,
             ) >= 1;
           const y =
-            carried(previousRect, currentRect, "top", "bottom") &&
+            carriedBy(previousRect, currentRect, "y") !== 0 &&
             Math.abs(layoutTop - nextTop) >= 1 &&
             Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
           if (!x && !y) continue;
@@ -4514,8 +4582,8 @@
           drawn &&
           unmoved(drawn, last.permitted?.get(node)?.[fragment] ?? { left: 0, top: 0 });
         const net =
-          carried(first.previousRect, last.currentRect, "top", "bottom") ||
-          carried(first.previousRect, last.currentRect, "left", "right");
+          carriedBy(first.previousRect, last.currentRect, "y") !== 0 ||
+          carriedBy(first.previousRect, last.currentRect, "x") !== 0;
         // A node gone from the next reading stood only if Chrome painted its move.
         const stable =
           net && (current ? moved(current, first.previousRect) : entry !== null);
@@ -4562,11 +4630,11 @@
       const scroll = scrollMotion(node, typing.at, painted, typing.moving);
       const motion = animationMotion(node, typing.at, painted, typing.moving);
       const x =
-        carried(before, after, "left", "right") &&
+        carriedBy(before, after, "x") !== 0 &&
         Math.abs(from.left - to.left) >= 1 &&
         Math.abs(after.left - before.left - scroll.left - motion.left) >= 1;
       const y =
-        carried(before, after, "top", "bottom") &&
+        carriedBy(before, after, "y") !== 0 &&
         Math.abs(from.top - to.top) >= 1 &&
         Math.abs(after.top - before.top - scroll.top - motion.top) >= 1;
       if (!x && !y) continue;
@@ -4678,8 +4746,11 @@
     }
     judge(entries);
   };
-  const observer = new PerformanceObserver((list) => received(list.getEntries()));
-  observer.observe({ type: "layout-shift" });
+  // Firefox and WebKit lack layout-shift entries and warn on observing them.
+  const observer = PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+    ? new PerformanceObserver((list) => received(list.getEntries()))
+    : null;
+  observer?.observe({ type: "layout-shift" });
   // Once two native frames and their task checkpoint complete, Chrome has painted
   // the work preceding `through`. Drain its native records before retiring that
   // history. Keep the entering pose and active typing's origin, whose comparison
@@ -4738,7 +4809,7 @@
   };
   const drained = (through) => {
     judge(waiting.splice(0));
-    const records = observer.takeRecords();
+    const records = observer?.takeRecords() ?? [];
     if (records.length) received(records);
     retire(through);
   };
@@ -4774,7 +4845,9 @@
       read(nativePerformance.now());
       drained(through);
     };
-    if (document.hidden) {
+    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
+    // child frame (`display: none`), leaving it zero-sized.
+    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
       unseen();
       return Promise.resolve();
     }

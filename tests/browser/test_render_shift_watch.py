@@ -5993,3 +5993,410 @@ def test_a_native_closure_carries_each_block_level_box_after_it(browser, display
     paint(page)
     judge_watches()
     assert take_browser_errors(page) == []
+
+
+@pytest.mark.parametrize("engine", ["firefox_browser", "webkit_browser"])
+def test_shift_watch_judges_moves_without_layout_shift_entries(engine, request):
+    """Engines without PerformanceObserver `layout-shift` entries (Firefox, WebKit)
+    run the same watch with no console warning and fail a gesture scroll carrying its
+    aim, typing carrying its field, and a passive move without input."""
+    page = request.getfixturevalue(engine).new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><body style='margin:0'>"
+            "<div id='pane' style='height:120px;overflow-y:auto'>"
+            "<div style='height:60px'></div>"
+            "<button id='aim' type='button'>Press</button>"
+            "<div style='height:400px'></div>"
+            "</div>"
+            "<div style='height:120px;overflow:hidden'>"
+            "<div id='above-field'></div>"
+            "<textarea id='field' rows='1' style='display:block'></textarea>"
+            "</div>"
+            "<div style='height:120px;overflow:hidden'>"
+            "<div id='above-passive'></div>"
+            "<p id='passive'>Words</p>"
+            "</div>"
+            "<script>"
+            "document.getElementById('aim').addEventListener('click', () => {"
+            "  document.getElementById('pane').scrollTop = 40;"
+            "});"
+            "document.getElementById('field').addEventListener('beforeinput', () => {"
+            "  document.getElementById('above-field').style.height = '40px';"
+            "});"
+            "</script>"
+        )
+    )
+    paint(page)
+    page.locator("#aim").click()
+    page.wait_for_function("() => !window.lfInputRenderingOpen()")
+    page.locator("#field").fill("a")
+    page.wait_for_function("() => !window.lfInputRenderingOpen()")
+    page.evaluate("document.getElementById('above-passive').style.height = '50px'")
+    judge_watches()
+    errors = take_browser_errors(page)
+    expected = [
+        {"code": "gesture-scrolled", "node": ["button#aim"], "by": [0, -40]},
+        {
+            "code": "typing-moved",
+            "field": ["textarea#field"],
+            "node": ["textarea#field"],
+            "by": [0, 40],
+        },
+        moved_within("p#passive", by=[0, 50]),
+    ]
+    assert len(errors) == len(expected), errors
+    for matcher in expected:
+        assert any(is_problem(error, matcher) for error in errors), (matcher, errors)
+
+
+def test_native_anchor_zero_travel_layout_drift_is_not_credited(browser):
+    """Sub-pixel layout drift on an un-scrolled anchor cannot join a portal's own
+    drift to hide a >= 1px passive shift."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="scroller" style="height:140px;width:300px;overflow:auto">'
+            '<div style="height:400px">'
+            '<div id="target" style="anchor-name:--target;margin-top:60px;width:70px;height:30px">Target</div>'
+            "</div></div>"
+            '<button id="portal" style="position:fixed;position-anchor:--target;left:100px;top:calc(anchor(top) + 10px)">Portal</button>'
+            "</body>"
+        )
+    )
+    paint(page)
+    before = page.locator("#portal").bounding_box()
+    page.evaluate(
+        """() => {
+          target.style.marginTop = '60.8px';
+          portal.style.marginTop = '0.9px';
+        }"""
+    )
+    paint(page)
+    after = page.locator("#portal").bounding_box()
+    assert after["y"] - before["y"] == pytest.approx(1.7, abs=0.1)
+    judge_watches()
+    errors = take_browser_errors(page)
+    assert names_move(errors, "button#portal"), (before, after, errors)
+
+
+@pytest.mark.parametrize("inner_position", ["absolute", "fixed"])
+def test_nested_anchored_surface_keeps_outer_anchor_scroll_credit(
+    browser, inner_position
+):
+    """An inner absolute element anchored inside an outer anchored surface keeps
+    the outer surface's native scroll credit; a viewport-fixed descendant escapes
+    the outer containing block and cannot borrow that scroll credit."""
+    page = browser.new_page()
+    inner_anchor = (
+        '<div id="inner-anchor" style="anchor-name:--inner;width:40px;height:20px">Pin</div>'
+        if inner_position == "absolute"
+        else ""
+    )
+    outer_static = (
+        ""
+        if inner_position == "absolute"
+        else '<div id="static-anchor" style="anchor-name:--inner;position:fixed;left:100px;top:94px;width:40px;height:20px">Pin</div>'
+    )
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="scroller" style="height:140px;width:300px;overflow:auto">'
+            '<div style="height:400px">'
+            '<div id="outer-anchor" style="anchor-name:--outer;margin-top:60px;width:70px;height:30px">Outer</div>'
+            "</div></div>"
+            f"{outer_static}"
+            '<div id="outer" style="position:fixed;position-anchor:--outer;left:100px;top:calc(anchor(top) + 10px);width:120px;height:80px">'
+            f"{inner_anchor}"
+            f'<div id="inner" style="position:{inner_position};position-anchor:--inner;left:100px;top:calc(anchor(top) + 24px)">'
+            '<button id="act">Act</button></div></div></body>'
+        )
+    )
+    paint(page)
+    before = page.locator("#act").bounding_box()
+    if inner_position == "absolute":
+        page.evaluate("scroller.scrollTop = 20")
+    else:
+        page.evaluate(
+            "() => { scroller.scrollTop = 20; inner.style.marginTop = '-20px'; }"
+        )
+    paint(page)
+    after = page.locator("#act").bounding_box()
+    assert after["y"] - before["y"] == pytest.approx(-20, abs=0.5)
+    judge_watches()
+    errors = take_browser_errors(page)
+    if inner_position == "absolute":
+        assert errors == [], errors
+    else:
+        assert names_move(errors, "button#act"), errors
+
+
+def test_native_anchor_does_not_credit_stale_pre_from_scroll(browser):
+    """A scroll that occurred before `from` while an anchored portal held still
+    cannot later credit an unpermitted shift when the anchor no longer scrolls."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="scroller" style="height:140px;width:300px;overflow:auto">'
+            '<div style="height:400px">'
+            '<div id="target" style="anchor-name:--target;margin-top:60px;width:70px;height:30px">Target</div>'
+            "</div></div>"
+            '<button id="portal" style="position:fixed;position-anchor:--target;left:100px;--y:10px;top:calc(anchor(top) + var(--y))">Portal</button>'
+            "</body>"
+        )
+    )
+    paint(page)
+    before = page.locator("#portal").bounding_box()
+    # Frame 1 scrolls the anchor (-40px) while Chrome lags the portal by one frame
+    # (portal stays at y=70); Frame 1's rAF compensates `--y` (+40px) so portal stays
+    # stationary at y=70 through Frame 2 too. Frame 3 then drops `--y` passively with
+    # NO scroll at all (-40px shift).
+    tops = page.evaluate(
+        """() => new Promise((done) => {
+          const seen = [];
+          scroller.scrollTop = 40;
+          requestAnimationFrame(() => {
+            seen.push(portal.getBoundingClientRect().top);
+            portal.style.setProperty('--y', '50px');
+            requestAnimationFrame(() => {
+              seen.push(portal.getBoundingClientRect().top);
+              portal.style.setProperty('--y', '10px');
+              requestAnimationFrame(() => {
+                seen.push(portal.getBoundingClientRect().top);
+                done(seen);
+              });
+            });
+          });
+        })"""
+    )
+    paint(page)
+    after = page.locator("#portal").bounding_box()
+    assert tops[:2] == [before["y"]] * 2, tops
+    assert after["y"] - before["y"] == pytest.approx(-40, abs=0.5)
+    judge_watches()
+    errors = take_browser_errors(page)
+    assert names_move(errors, "button#portal"), (tops, before, after, errors)
+
+
+@pytest.mark.parametrize("case", ["drift", "limiter_return", "zero_travel"])
+def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
+    """A floating page-plane surface cannot spend an earlier frame's scroll travel on
+    a later frame's passive drift or zero-travel shift, and keeps valid credit when a
+    second scroll reverses while a limiter holds the surface still."""
+    source = leaf_page(
+        "Native camera run",
+        '<div style="height:2400px">'
+        '<p id="subject" style="position:absolute;left:100px;top:400px;'
+        'width:80px;height:30px;margin:0">Exact subject</p></div>'
+        '<div id="holder" style="visibility:hidden;position:fixed;width:220px;height:90px;'
+        'padding:12px;border:1px solid;box-sizing:border-box;background:white">'
+        '<textarea id="field" style="display:block;width:160px;height:36px;'
+        'box-sizing:border-box;resize:none"></textarea></div>',
+        layout=None,
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 900, 600)
+    paint(page)
+    page.evaluate(
+        """async () => {
+          const module = await window.__lfOverlayApi();
+          const ui = await module.floatingUi();
+          const holder = document.querySelector('#holder');
+          const subject = document.querySelector('#subject');
+          window.cameraOffset = 0;
+          window.cameraClampTop = null;
+          const owner = module.floatingPlacement({floating: holder, update: () => void place()});
+          async function place() {
+            owner.begin();
+            const clamp = {
+              name: 'clamp',
+              fn: ({x, y}) => ({
+                x,
+                y: window.cameraClampTop !== null
+                  ? Math.min(y, window.cameraClampTop)
+                  : y + window.cameraOffset,
+              }),
+            };
+            const placed = await owner.position(
+              ui.computePosition,
+              subject,
+              {placement: 'right-start', middleware: [clamp]},
+              () => 'page',
+              subject,
+            );
+            if (placed) owner.stand(placed);
+          }
+          window.cameraPlace = place;
+          owner.watch(subject, subject, ui.autoUpdate, ui.getOverflowAncestors);
+          await place();
+          holder.style.removeProperty('visibility');
+        }"""
+    )
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []
+    before = page.locator("#field").bounding_box()
+    if case == "drift":
+        page.evaluate(
+            """() => new Promise((done) => {
+              scrollBy(0, 20);
+              requestAnimationFrame(() => {
+                window.cameraOffset = 8;
+                cameraPlace().then(() => requestAnimationFrame(done));
+              });
+            })"""
+        )
+    elif case == "limiter_return":
+        page.evaluate(
+            """() => new Promise((done) => {
+              const targetTop = document.querySelector('#holder').getBoundingClientRect().top - 20;
+              scrollBy(0, 20);
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                window.cameraClampTop = targetTop;
+                scrollBy(0, -10);
+                cameraPlace().then(() => requestAnimationFrame(() => {
+                  scrollBy(0, -5);
+                  cameraPlace().then(() => requestAnimationFrame(() => requestAnimationFrame(done)));
+                }));
+              }));
+            })"""
+        )
+    else:
+        page.evaluate(
+            """async () => {
+              window.cameraOffset = 0.9;
+              await cameraPlace();
+              document.querySelector('#field').style.marginTop = '0.9px';
+            }"""
+        )
+    paint(page)
+    after = page.locator("#field").bounding_box()
+    judge_watches()
+    errors = take_browser_errors(page)
+    if case == "limiter_return":
+        assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
+        assert errors == [], (before, after, errors)
+    else:
+        assert names_move(errors, "textarea#field"), (case, before, after, errors)
+        if case == "drift":
+            field_error = next(
+                e for e in errors if is_problem(e, moved_within("textarea#field"))
+            )
+            evidence = shift_evidence(field_error)
+            terms = [
+                term
+                for comparison in evidence["comparisons"]
+                for term in comparison["scroll_terms"]
+                if term["branch"] == "native_camera"
+            ]
+            assert any(
+                term["axis"] == "top"
+                and term["amount"] == pytest.approx(-20, abs=0.5)
+                and term["amount"]
+                == pytest.approx(term["inputs"]["credited"] + term["inputs"]["lag"])
+                for term in terms
+            ), terms
+
+
+@pytest.mark.parametrize("direction", ["wrong_way", "overshoot"])
+def test_sticky_scroll_subpixel_jitter_does_not_credit_passive_drift(
+    browser, direction
+):
+    """Sub-pixel scroll jitter (0.2px) cannot open a +/-1px false-credit window on a
+    sticky element that drifts unpermitted."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div style="transform:scale(0.2);transform-origin:left top">'
+            '<div id="scroller" style="zoom:5;height:200px;width:300px;overflow:auto">'
+            '<div style="height:200px"></div>'
+            '<header id="bar" style="position:sticky;top:20px;height:50px">'
+            '<button id="action" style="position:relative;top:0;height:30px">Act</button>'
+            "</header>"
+            '<div style="height:800px">Following</div>'
+            "</div></div></body>"
+        )
+    )
+    page.evaluate("scroller.scrollTop = 300")
+    paint(page)
+    before = page.locator("#action").bounding_box()
+    if direction == "wrong_way":
+        # Viewport scroll = +0.2px; sticky drifts +1.0px downward (wrong direction).
+        page.evaluate("() => { scroller.scrollTop = 300.2; bar.style.top = '21px'; }")
+    else:
+        # Viewport scroll = +0.2px; sticky drifts -1.1px upward + child -0.5px (-1.6px).
+        page.evaluate(
+            "() => { scroller.scrollTop = 300.2; bar.style.top = '18.9px'; action.style.top = '-0.5px'; }"
+        )
+    paint(page)
+    assert page.evaluate("scroller.scrollTop") == pytest.approx(300.2, abs=0.01)
+    after = page.locator("#action").bounding_box()
+    expected = 1.0 if direction == "wrong_way" else -1.6
+    assert after["y"] - before["y"] == pytest.approx(expected, abs=0.1)
+    judge_watches()
+    errors = take_browser_errors(page)
+    assert names_move(errors, "button#action"), (direction, before, after, errors)
+
+
+@pytest.mark.parametrize("owned", [False, True], ids=["passive", "unsettled_gesture"])
+def test_native_closure_credit_requires_input_ownership(browser, owned):
+    """Closing a disclosure passively without input must fail shift_watch; closing it
+    several frames into a still-unsettled user gesture remains credited."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><style>body{margin:0}"
+            "#fold{interpolate-size:allow-keywords}"
+            "#fold::details-content{block-size:auto;overflow:clip;"
+            "transition:block-size 300ms linear,content-visibility 300ms allow-discrete}"
+            "#fold:not([open])::details-content{block-size:0}</style>"
+            "<script data-lf-entry>window.doneSettling = true;"
+            "document.currentScript.lfRenderingState = () => "
+            "({updatesSettled: window.doneSettling, preparationsSettled: true});</script>"
+            '<button id="act">Act</button>'
+            '<details id="fold" open><summary>Fold</summary>'
+            '<div style="height:200px">Folded lines</div></details>'
+            '<div id="after" style="display:block"><a href="#">after.py:10</a></div>'
+            "<script>act.addEventListener('click', () => {"
+            "  window.doneSettling = false;"
+            "  let frames = 4;"
+            "  const next = () => {"
+            "    if (--frames) return requestAnimationFrame(next);"
+            "    fold.open = false; window.doneSettling = true;"
+            "  };"
+            "  requestAnimationFrame(next);"
+            "});</script>"
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    top = page.locator("#after").evaluate("node => node.getBoundingClientRect().top")
+    if owned:
+        page.locator("#act").click()
+    else:
+        page.evaluate("document.querySelector('#fold').open = false")
+    page.wait_for_function(
+        "top => document.querySelector('#after').getBoundingClientRect().top < top - 150",
+        arg=top,
+    )
+    page.wait_for_function(
+        """() => getComputedStyle(document.querySelector('#fold'), '::details-content')
+          .contentVisibility === 'hidden'"""
+    )
+    paint(page)
+    judge_watches()
+    errors = take_browser_errors(page)
+    if owned:
+        assert errors == [], errors
+    else:
+        assert names_move(errors, "a"), errors
+        assert {error.code for error in errors} == {"moved-without-input"}, errors

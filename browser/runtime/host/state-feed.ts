@@ -521,6 +521,9 @@ export function createStateFeed({
         return;
       }
       const returned = readingReturn();
+      // The clock stood still while the page was hidden, so it reads the time again
+      // before the return presents anything that says an age.
+      void tickClock(reportCarried);
       // Revealing cached news needs no network round trip. A live page keeps
       // continuity interrupted until its freshness/state answer is presented;
       // offline pages already have their complete reading.

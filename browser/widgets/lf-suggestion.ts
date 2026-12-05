@@ -32,7 +32,7 @@
 import { keeps } from "/runtime/lib/keeps.js";
 import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 import { currentLocationIn } from "../runtime/dom/focus.js";
-import { foldBlock } from "../runtime/dom/motion.js";
+import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import {
   elementReading,
@@ -226,6 +226,7 @@ customElements.define(
     #margin: ReturnType<typeof registerContribution> | null = null;
     #commands: HTMLElement["lfCommands"] = null;
     #presentedOutcome: Outcome | null = null;
+    #folding: Animation | null = null;
     // Whether a press of the suggestion is running: one of its controls, on any surface,
     // or one of its keys (`activate`), which the draw it causes reads (`#draw`).
     #pressing = false;
@@ -489,6 +490,9 @@ customElements.define(
           (going && currentLocationIn(readAtom, going)),
         );
       if (changing) {
+        // Cancel only the fold this suggestion started so any author animation on a slot survives.
+        this.#folding?.cancel();
+        this.#folding = null;
         if (outcome) this.#settle(outcome);
         else this.#reopen();
       }
@@ -511,16 +515,14 @@ customElements.define(
       // whoever is listening.
       clearEmphasis(this);
       this.#voice();
-      fold?.();
+      this.#folding = fold?.() ?? null;
       // The only remaining circle is Undo, which still acts; the fold and surviving
       // content carry the outcome without leaving another status beside them.
     }
 
     // An undo, from this tab or another: the slots stand as proposed again, with their
-    // words and emphasis, and a fold still playing stops.
+    // words and emphasis, and any fold still playing was stopped above.
     #reopen() {
-      for (const slot of this.querySelectorAll(":scope > lf-old, :scope > lf-new"))
-        for (const animation of slot.getAnimations()) animation.cancel();
       this.#presentedOutcome = null;
       // The page's settlement paint (paintSettlements) writes the same marks, but only
       // in a later pass, so an Undo pressed here shows the slots in the press's task.
@@ -542,6 +544,7 @@ customElements.define(
     // pixels fold, starts from its intrinsic size and releases every override when the
     // effect ends or Undo cancels it.
     #fold(outcome: Outcome) {
+      if (!motionPlays()) return null;
       const going = this.querySelector<HTMLElement>(SLOTS[outcome].going);
       if (!going) return null;
       const style = getComputedStyle(going);

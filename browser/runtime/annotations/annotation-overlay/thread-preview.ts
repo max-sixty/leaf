@@ -106,10 +106,9 @@
    calling those controls secondary. They chose where a message outgrows its width, a
    block taller than it is wide, over four lines, a count that widens far more
    comments at Send and answers. Another selection chooses afresh, from the least
-   width. Floating UI supplies room from the held edge; native
-   grid tracks share it between transcript and reply, growing to their words before
-   scrolling. Reply continuity retains removed turns as flexible space and lets the
-   transcript yield writing room without losing the visible lines. Rejected: holding
+   width. Floating UI supplies room from the held edge; native grid tracks share it
+   between transcript and reply, growing to their words before scrolling, so the
+   transcript yields writing room without losing the visible lines. Rejected: holding
    the transcript's height as a `min-height` while writing in a top-held card, which
    locked a full card's reply box to one line and clipped its first line as soon as a
    draft wrapped.

@@ -32,6 +32,7 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
             leaf_page(
                 "Readable controls",
                 '<h1>Readable controls</h1><p id="prose">Body words.</p>'
+                '<h4 id="sub">Subheading</h4>'
                 '<pre id="code">const answer = 42;</pre>'
                 '<span id="badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">A</span>'
                 '<label><input type="checkbox">Include notes</label>',
@@ -48,6 +49,12 @@ def test_the_type_scale_follows_root_font_size_with_rounded_key_badges(browser, 
 
     before = sizes(reading_page)
     assert before == {"prose": 17, "code": 13.5, "badge": 19}
+    assert (
+        reading_page.locator("#sub").evaluate(
+            "el => parseFloat(getComputedStyle(el).fontSize)"
+        )
+        >= before["prose"]
+    )
     reading_page.add_style_tag(content=":root { font-size: 20px; }")
     after = sizes(reading_page)
     for name in ("prose", "code"):
@@ -207,26 +214,36 @@ def test_stylesheet_motion_inputs_drive_css_and_web_animations(browser, serve):
     page.emulate_media(reduced_motion="reduce")
     reduced = page.evaluate("""() => {
       const chrome = document.querySelector('.lf-chrome');
+      const style = document.createElement('style');
+      style.textContent = '.lf-chrome details::details-content { transition: block-size 1s ease; }';
+      document.head.append(style);
       const arrival = document.createElement('button');
       arrival.className = 'lf-margin-face';
       arrival.dataset.lfAgentArrival = '1';
       const busy = document.createElement('button');
       busy.setAttribute('aria-busy', 'true');
-      chrome.append(arrival, busy);
+      const fold = document.createElement('details');
+      fold.innerHTML = '<summary>More</summary><p>Body</p>';
+      chrome.append(arrival, busy, fold);
       const arrivalStyle = getComputedStyle(arrival);
       const busyStyle = getComputedStyle(busy);
+      const foldTransition = getComputedStyle(fold, '::details-content').transitionProperty;
       const out = {
         name: arrivalStyle.animationName,
         duration: Number.parseFloat(arrivalStyle.animationDuration),
         busyDelay: busyStyle.animationDelay,
+        foldTransition,
       };
       arrival.remove();
       busy.remove();
+      fold.remove();
+      style.remove();
       return out;
     }""")
     assert reduced["name"] != "none", reduced
     assert 0 < reduced["duration"] <= 0.001, reduced
     assert reduced["busyDelay"] == "0.2s", reduced
+    assert reduced["foldTransition"] == "none", reduced
 
 
 def test_motion_preference_changes_are_heard_without_reloading(browser, serve):

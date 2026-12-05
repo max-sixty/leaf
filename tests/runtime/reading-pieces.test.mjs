@@ -1403,6 +1403,18 @@ test("only a change to what the page's filings read presents the document's read
     const named = document.createElement("div");
     named.append(Object.assign(document.createElement("p"), { id: "inner" }));
     assert.equal(await after(() => section.prepend(named)), 1);
+    // A wrapper holding only what Leaf generated, its id and name Leaf's.
+    const wrapper = document.createElement("div");
+    wrapper.append(
+      Object.assign(document.createElement("span"), {
+        className: "lf-ui",
+        id: "lf-generated",
+      }),
+    );
+    assert.equal(await after(() => section.append(wrapper)), 0);
+    // A name given to a container, as a revision labelling the box round a passage
+    // names the part it holds.
+    assert.equal(await after(() => named.setAttribute("aria-label", "Inner box")), 1);
   } finally {
     stop();
     delete registry["lf-drawing"];

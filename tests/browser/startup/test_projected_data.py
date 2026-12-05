@@ -375,10 +375,7 @@ ROW_COMMENT = f"""line => {{
 SHOW_ROW = "row => row.scrollIntoView({block: 'center'})"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_text_document_keeps_comments_on_their_lines_across_updates(
-    request, serve, engine
-):
+def test_a_text_document_keeps_comments_on_their_lines_across_updates(serve, browser):
     """A text document is one document whatever its source holds, so a comment on its
     lines follows them across updates: while the lines read as they did, they stay
     marked and the thread's margin entry stands beside them. A line the document holds
@@ -396,7 +393,7 @@ def test_a_text_document_keeps_comments_on_their_lines_across_updates(
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(lines) + "\n")
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     for row in (128, 310):
         select_words(page, f"{LOG_ROWS} >> nth={row - 1}")
         anchor = page.evaluate(

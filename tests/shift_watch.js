@@ -142,10 +142,11 @@
 // composed effects receive no inferred translation credit.
 //
 // Runs of motion. Movement without input is judged from the sensor's own readings,
-// which add up a slow animation's steps, rather than from Chrome's layout-shift
-// entries. Chrome reports a shift only of layout, never of a transform, and only for a
-// box that moved at least 3 CSS px between two paints, so its report alone would judge
-// a slow animation by the frame rate that draws it. A run of motion starts at a frame
+// which add up a slow animation's steps and run in every engine, rather than relying on
+// Chrome's layout-shift entries. Chrome reports a shift only of layout, never of a
+// transform, and only for a box that moved at least 3 CSS px between two paints, so its
+// report alone would judge a slow animation by the frame rate that draws it. A run of
+// motion starts at a frame
 // whose reading changed while no input, typing or presentation owned it. It goes on
 // while each frame's reading changes or a box keeps moving on its own clock, as a
 // running animation that moves a box or a closing disclosure does. A frame that reads
@@ -197,10 +198,11 @@
 // report, a transform's or one under 3 px a frame, fails on a fast host, which reads it
 // in several frames, and may pass on a starved host, which reads it once. A landmark's
 // move in frames where a scroll also moves it stands only on Chrome's report, so one
-// under 3 px a frame, or a transform's, passes on a fast host and may fail on a
-// starved one. A step that moves a landmark less than a pixel is never asked for a
-// declaration's permission, so a declared region growing that slowly fails what
-// follows it on a fast host and passes on a starved one, whose steps are larger.
+// under 3 px a frame, a transform's, or one in Firefox or WebKit (which emit no
+// layout-shift entries) passes on a fast host and may fail on a starved one. A step
+// that moves a landmark less than a pixel is never asked for a declaration's
+// permission, so a declared region growing that slowly fails what follows it on a fast
+// host and passes on a starved one, whose steps are larger.
 //
 // Unchanged frames. A reading appends to the ledger only where a node's reading
 // differs from its last, so a frame on which nothing could have changed keeps the
@@ -357,15 +359,6 @@
   };
   // Where a node stands (write_watch.js, `place`); null once the API no longer names it.
   const name = (node) => (node ? window.lfPlace(node) : null);
-  // Both edges moved the same way. A box that grew moved one edge, or both apart, as
-  // the painted box of a field does when it gains its focus ring.
-  const carried = (from, to, start, end) => {
-    const near = to[start] - from[start];
-    const far = to[end] - from[end];
-    return (
-      Math.abs(near) >= 1 && Math.abs(far) >= 1 && Math.sign(near) === Math.sign(far)
-    );
-  };
   const moved = (from, to) =>
     ["left", "top", "right", "bottom"].some(
       (edge) => Math.abs(to[edge] - from[edge]) >= 1,
@@ -467,10 +460,13 @@
     const known = cached.get(property);
     if (known?.length === length) return known.rules;
     const rules = [];
+    let order = 0;
     const visit = (list, conditions) => {
       for (const rule of list) {
         if (rule instanceof CSSStyleRule) {
-          if (rule.style.getPropertyValue(property)) rules.push({ rule, conditions });
+          const index = order++;
+          if (rule.style.getPropertyValue(property))
+            rules.push({ rule, conditions, order: index });
         } else if (rule.cssRules)
           visit(
             rule.cssRules,
@@ -495,26 +491,37 @@
     style.getPropertyPriority(property) || style.getPropertyPriority("all");
   // An inline inset loses only to an important rule, so a box with one reads those
   // alone: the comment box's placer writes its insets on every frame it moves.
-  const declaredRules = (node, property, importantOnly) => {
+  // Declarations across aliased properties keep stylesheet and rule order.
+  const declaredRules = (node, properties, importantOnly) => {
     const root = node.getRootNode();
     const found = { important: [], normal: [] };
     for (const sheet of [
       ...(root.styleSheets ?? []),
       ...(root.adoptedStyleSheets ?? []),
-    ])
-      for (const { rule, conditions } of rulesStating(sheet, property)) {
-        const value = rule.style.getPropertyValue(property);
-        if (!value || (importantOnly && !priority(rule.style, property))) continue;
-        if (!conditions.every(holds)) continue;
-        let matches = false;
-        try {
-          matches = node.matches(rule.selectorText);
-        } catch {
-          // A selector `matches` cannot take, such as a pseudo-element's.
+    ]) {
+      const matched = [];
+      for (const property of properties)
+        for (const { rule, conditions, order } of rulesStating(sheet, property)) {
+          const value = rule.style.getPropertyValue(property);
+          if (!value || (importantOnly && !priority(rule.style, property))) continue;
+          if (!conditions.every(holds)) continue;
+          let matches = false;
+          try {
+            matches = node.matches(rule.selectorText);
+          } catch {
+            // A selector `matches` cannot take, such as a pseudo-element's.
+          }
+          if (matches)
+            matched.push({
+              order,
+              important: Boolean(priority(rule.style, property)),
+              value,
+            });
         }
-        if (matches)
-          found[priority(rule.style, property) ? "important" : "normal"].push(value);
-      }
+      matched.sort((a, b) => a.order - b.order);
+      for (const { important, value } of matched)
+        found[important ? "important" : "normal"].push(value);
+    }
     return found;
   };
   // The anchor names a `::part()` rule in its host's tree gives `node`. Those names
@@ -576,14 +583,9 @@
       .map((property) => ({ property, value: node.style.getPropertyValue(property) }));
     const forced = inline.filter(({ property }) => priority(node.style, property));
     if (forced.length) return forced.map(({ value }) => value);
-    const rules = properties.map((property) =>
-      declaredRules(node, property, inline.length > 0),
-    );
-    const important = rules.flatMap((found) => found.important);
-    if (important.length) return important;
-    return inline.length
-      ? inline.map(({ value }) => value)
-      : rules.flatMap((found) => found.normal);
+    const rules = declaredRules(node, properties, inline.length > 0);
+    if (rules.important.length) return rules.important;
+    return inline.length ? inline.map(({ value }) => value) : rules.normal;
   };
   const inheritedConsumers = new WeakMap();
   const findConsumers = (target, keys) => {
@@ -777,13 +779,17 @@
     if (forced.length) return forced.every((value) => anchorInset(value, axis));
     if (!style.positionAnchor.startsWith("--") && !implicitAnchor(node, style))
       return inline.length > 0 && inline.every((value) => anchorInset(value, axis));
+    const declared = declaredValues(node, ...names);
     // A rule that leaves the inset `auto`, as one undoing a popover's default inset
-    // does, is in force only where the inset is still `auto`, which Typed OM keeps as
-    // the keyword where CSSOM's resolved style gives a used pixel position; an engine
-    // without Typed OM proves nothing past such a rule.
-    const auto = (node.computedStyleMap?.().get(side)?.toString() ?? "auto") === "auto";
+    // does, is in force only where the inset is still `auto`. Typed OM keeps `auto`
+    // distinct from a resolved pixel position; Firefox lacks `computedStyleMap`, so
+    // fall back to whether the winning tier's last matching declaration in sheet and
+    // rule order is `auto` or `revert-layer`.
+    const auto = node.computedStyleMap
+      ? node.computedStyleMap().get(side)?.toString() === "auto"
+      : /^(?:auto|revert-layer)$/.test((declared.at(-1) ?? "auto").trim());
     const possible = (value) => auto || value.trim() !== "auto";
-    const candidates = declaredValues(node, ...names).filter(possible);
+    const candidates = declared.filter(possible);
     if (candidates.every((value) => anchorInset(value, axis)))
       return candidates.length > 0;
     if (!candidates.some((value) => value.trim() === "revert-layer")) return false;
@@ -791,13 +797,10 @@
     // stands under every chrome rule (styles/chrome-guard.css). Prove every declared
     // alternative that can be in force, including normal rules under an important
     // rollback, before allowing it. With none left, an inset is auto.
-    const values = [
-      ...names.flatMap((name) => {
-        const rules = declaredRules(node, name, false);
-        return [...rules.normal, ...rules.important];
-      }),
-      ...inline,
-    ].filter((value) => value.trim() !== "revert-layer" && possible(value));
+    const rules = declaredRules(node, names, false);
+    const values = [...rules.normal, ...rules.important, ...inline].filter(
+      (value) => value.trim() !== "revert-layer" && possible(value),
+    );
     return (
       values.length > 0 && values.every((value) => anchorInset(value, axis)) && !auto
     );
@@ -1333,8 +1336,9 @@
         playbackRate: animation.playbackRate,
         startTime: animation.startTime,
       },
+      // Firefox lacks CSSUnitValue.
       (_, value) =>
-        value instanceof CSSUnitValue
+        typeof CSSUnitValue === "function" && value instanceof CSSUnitValue
           ? { value: value.value, unit: value.unit }
           : value,
     );
@@ -2320,9 +2324,15 @@
     innerHeight,
     ...presentationMedia.map((query) => query.matches),
   ];
-  let presentation = presentationState();
+  // Defer the first read until a frame or event arrives: reading `innerWidth` during
+  // init-script startup forces layout before stylesheets load in Firefox child frames.
+  let presentation = null;
   const presentationChanged = () => {
     const next = presentationState();
+    if (!presentation) {
+      presentation = next;
+      return;
+    }
     if (next.every((value, index) => value === presentation[index])) return;
     presentation = next;
     // Layout can precede the native event, so this observation also makes the
@@ -2475,11 +2485,11 @@
     const now = aimPose(aim.node);
     if (!now) return;
     const scrolled = { left: 0, top: 0 };
-    let carriedBy = false;
+    let carriedByScroll = false;
     const [from, to] = [aim.rect, now.rect].map((rect) => ringed(aim.node, rect));
-    for (const [axis, far] of [
-      ["left", "right"],
-      ["top", "bottom"],
+    for (const [axis, far, dim] of [
+      ["left", "right", "x"],
+      ["top", "bottom", "y"],
     ]) {
       for (const [box, offset] of now.scrolls) {
         const was = aim.scrolls.get(box);
@@ -2495,13 +2505,13 @@
         if (!reveals) scrolled[axis] -= offset[axis] - was[axis];
       }
       if (
-        carried(aim.rect, now.rect, axis, far) &&
+        carriedBy(aim.rect, now.rect, dim) !== 0 &&
         Math.abs(scrolled[axis]) >= 1 &&
         Math.sign(scrolled[axis]) === Math.sign(now.rect[axis] - aim.rect[axis])
       )
-        carriedBy = true;
+        carriedByScroll = true;
     }
-    if (!carriedBy) return;
+    if (!carriedByScroll) return;
     rendering.aim = null;
     const input =
       aim.event.type === "keydown"
@@ -4168,8 +4178,8 @@
             permits.set(node, held);
           };
           if (
-            !carried(previousRect, currentRect, "top", "bottom") &&
-            !carried(previousRect, currentRect, "left", "right")
+            !carriedBy(previousRect, currentRect, "y") &&
+            !carriedBy(previousRect, currentRect, "x")
           )
             continue;
           const from = layoutAt(node, around[before].at),
@@ -4179,13 +4189,13 @@
           const nextLeft = drawnRect.left - next.rect.left + to.left - shift.left;
           const nextTop = drawnRect.top - next.rect.top + to.top - shift.top;
           const x =
-            carried(previousRect, currentRect, "left", "right") &&
+            carriedBy(previousRect, currentRect, "x") !== 0 &&
             Math.abs(layoutLeft - nextLeft) >= 1 &&
             Math.abs(
               currentRect.left - previousRect.left - scroll.left - motion.left,
             ) >= 1;
           const y =
-            carried(previousRect, currentRect, "top", "bottom") &&
+            carriedBy(previousRect, currentRect, "y") !== 0 &&
             Math.abs(layoutTop - nextTop) >= 1 &&
             Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
           if (!x && !y) continue;
@@ -4435,8 +4445,8 @@
           drawn &&
           unmoved(drawn, last.permitted?.get(node)?.[fragment] ?? { left: 0, top: 0 });
         const net =
-          carried(first.previousRect, last.currentRect, "top", "bottom") ||
-          carried(first.previousRect, last.currentRect, "left", "right");
+          carriedBy(first.previousRect, last.currentRect, "y") !== 0 ||
+          carriedBy(first.previousRect, last.currentRect, "x") !== 0;
         // A node gone from the next reading stood only if Chrome painted its move.
         const stable =
           net && (current ? moved(current, first.previousRect) : entry !== null);
@@ -4483,11 +4493,11 @@
       const scroll = scrollMotion(node, typing.at, painted, typing.moving);
       const motion = animationMotion(node, typing.at, painted, typing.moving);
       const x =
-        carried(before, after, "left", "right") &&
+        carriedBy(before, after, "x") !== 0 &&
         Math.abs(from.left - to.left) >= 1 &&
         Math.abs(after.left - before.left - scroll.left - motion.left) >= 1;
       const y =
-        carried(before, after, "top", "bottom") &&
+        carriedBy(before, after, "y") !== 0 &&
         Math.abs(from.top - to.top) >= 1 &&
         Math.abs(after.top - before.top - scroll.top - motion.top) >= 1;
       if (!x && !y) continue;
@@ -4599,8 +4609,11 @@
     }
     judge(entries);
   };
-  const observer = new PerformanceObserver((list) => received(list.getEntries()));
-  observer.observe({ type: "layout-shift" });
+  // Firefox and WebKit lack layout-shift entries and warn on observing them.
+  const observer = PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+    ? new PerformanceObserver((list) => received(list.getEntries()))
+    : null;
+  observer?.observe({ type: "layout-shift" });
   // Once two native frames and their task checkpoint complete, Chrome has painted
   // the work preceding `through`. Drain its native records before retiring that
   // history. Keep the entering pose and active typing's origin, whose comparison
@@ -4659,7 +4672,7 @@
   };
   const drained = (through) => {
     judge(waiting.splice(0));
-    const records = observer.takeRecords();
+    const records = observer?.takeRecords() ?? [];
     if (records.length) received(records);
     retire(through);
   };
@@ -4695,7 +4708,9 @@
       read(nativePerformance.now());
       drained(through);
     };
-    if (document.hidden) {
+    // Firefox stops both requestAnimationFrame and IntersectionObserver in a hidden
+    // child frame (`display: none`), leaving it zero-sized.
+    if (document.hidden || (window !== top && (!innerWidth || !innerHeight))) {
       unseen();
       return Promise.resolve();
     }

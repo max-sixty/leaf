@@ -5960,3 +5960,59 @@ def test_a_native_closure_carries_each_block_level_box_after_it(browser, display
     paint(page)
     judge_watches()
     assert take_browser_errors(page) == []
+
+
+@pytest.mark.parametrize("engine", ["firefox_browser", "webkit_browser"])
+def test_shift_watch_judges_moves_without_layout_shift_entries(engine, request):
+    """Engines without PerformanceObserver `layout-shift` entries (Firefox, WebKit)
+    run the same watch with no console warning and fail a gesture scroll carrying its
+    aim, typing carrying its field, and a passive move without input."""
+    page = request.getfixturevalue(engine).new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><body style='margin:0'>"
+            "<div id='pane' style='height:120px;overflow-y:auto'>"
+            "<div style='height:60px'></div>"
+            "<button id='aim' type='button'>Press</button>"
+            "<div style='height:400px'></div>"
+            "</div>"
+            "<div style='height:120px;overflow:hidden'>"
+            "<div id='above-field'></div>"
+            "<textarea id='field' rows='1' style='display:block'></textarea>"
+            "</div>"
+            "<div style='height:120px;overflow:hidden'>"
+            "<div id='above-passive'></div>"
+            "<p id='passive'>Words</p>"
+            "</div>"
+            "<script>"
+            "document.getElementById('aim').addEventListener('click', () => {"
+            "  document.getElementById('pane').scrollTop = 40;"
+            "});"
+            "document.getElementById('field').addEventListener('beforeinput', () => {"
+            "  document.getElementById('above-field').style.height = '40px';"
+            "});"
+            "</script>"
+        )
+    )
+    paint(page)
+    page.locator("#aim").click()
+    page.wait_for_function("() => !window.lfInputRenderingOpen()")
+    page.locator("#field").fill("a")
+    page.wait_for_function("() => !window.lfInputRenderingOpen()")
+    page.evaluate("document.getElementById('above-passive').style.height = '50px'")
+    judge_watches()
+    errors = take_browser_errors(page)
+    expected = [
+        {"code": "gesture-scrolled", "node": ["button#aim"], "by": [0, -40]},
+        {
+            "code": "typing-moved",
+            "field": ["textarea#field"],
+            "node": ["textarea#field"],
+            "by": [0, 40],
+        },
+        moved_within("p#passive", by=[0, 50]),
+    ]
+    assert len(errors) == len(expected), errors
+    for matcher in expected:
+        assert any(is_problem(error, matcher) for error in errors), (matcher, errors)

@@ -165,7 +165,7 @@ def shift_watch_source():
     """Bind the sensor to the runtime's control, clipping, scroll-space and
     skipped-content readings."""
     source = (
-        'import { clippingAxes } from "./browser/runtime/lib/rect.js";\n'
+        'import { carriedBy, clippingAxes } from "./browser/runtime/lib/rect.js";\n'
         'import { elementAxes, scrollAxes } from "./browser/runtime/dom/element-axes.js";\n'
         'import { renderedParent, skipped } from "./browser/runtime/lib/shadow-tree.js";\n'
         + WATCH_PLATFORM_SOURCE.read_text()
@@ -1785,10 +1785,7 @@ def watched(page, *, java_script_enabled=True):
     page.expose_binding(
         "__leafWatchFinding", lambda _source, found: errors.append(Finding.read(found))
     )
-    # The watch reads the Layout Instability API, which only Chromium implements.
-    shifts = page.context.browser.browser_type.name == "chromium" and (
-        _TEST is None or watches_shifts(_TEST)
-    )
+    shifts = _TEST is None or watches_shifts(_TEST)
     page.add_init_script(script=watch_sources(shifts))
     return errors
 

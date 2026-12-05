@@ -63,7 +63,7 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { notice } from "../transport/notifications.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
 import { threadName } from "../records/thread/messages.js";
-import { outlineContexts } from "../records/thread/placement.js";
+import { outlineContexts, pageFiling } from "../records/thread/placement.js";
 import {
   isPageWidgetWorkflow,
   isWorkflowProgress,
@@ -73,7 +73,12 @@ import {
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentSays, leafSays } from "../base/voice.js";
-import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
+import {
+  composedParentNode,
+  renderedOrdering,
+  shadowHost,
+  under,
+} from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import {
   obligationPlace,
@@ -223,8 +228,8 @@ function receiptOf(
 
 // A resolved thread leaves the margin, unless a reply is being written in it: saved
 // words and an editing session are distinct, and only an active session keeps it.
-// A thread whose target holds a place, where placement put it (`threadsAround`).
-
+// A thread with a discussion, filed under the element placement put it at, and its
+// placement (`threadsByPlace`).
 
 
 
@@ -591,33 +596,47 @@ export function createAnnotationInventory({
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
   //
-  // Finding the threads at a place walks every thread for those whose target holds the
-  // place (`threadsAround`), read through `get`, which follows the threads, the replies
-  // being written and placement, so one reading for the place the user stands at serves
-  // every reader of it. Which of those the user is at depends on where each stands now,
-  // its pointed row's box and the part of a picture focus stands on, which the page
-  // holds and no atom follows, so `ids()` reads them each time it is asked.
-  function threadsAround(get          , node             ) {
-    const place = placeOf(get, node);
-    const around           = [];
-    // A node at no place on the page, as a field in the chrome, has no thread there.
-    if (place) {
-      const replies = get(replySessionsAtom);
-      for (const thread of get(threadCollectionAtom).threads) {
-        if (!hasDiscussion(replies, thread)) continue;
-        const placement = placedAt(get, thread.id);
-        const target = placement?.place;
-        if (target && under(place, target)) around.push({ thread, placement, target });
-      }
+  // The threads with a discussion are filed under the element placement put each at,
+  // which is Leaf's own state: filed once for every reader, read through `get`, which
+  // follows the threads, the replies being written and placement. A reading of the
+  // threads at a node climbs from the place it stands for through the page as it stands
+  // now, so a node moved while focus stays on it is read where it is, and takes the
+  // threads filed under the nearest element that holds one about where it stands.
+  const threadsByPlace = pageFiling((get) => {
+    const byPlace = new Map                  ();
+    const replies = get(replySessionsAtom);
+    for (const thread of get(threadCollectionAtom).threads) {
+      if (!hasDiscussion(replies, thread)) continue;
+      const placement = placedAt(get, thread.id);
+      const target = placement?.place;
+      if (!target) continue;
+      const filed = byPlace.get(target);
+      if (filed) filed.push({ thread, placement });
+      else byPlace.set(target, [{ thread, placement }]);
     }
-    return { ids: () => (place ? threadsAt(place, around) : []) };
+    return byPlace;
+  });
+  function threadIdsAt(get          , node             ) {
+    const place = placeOf(get, node);
+    // A node at no place on the page, as a field in the chrome, has no thread there.
+    if (!place) return [];
+    const byPlace = get(threadsByPlace);
+    for (let at              = place; at; at = composedParentNode(at)) {
+      const filed = at instanceof Element ? byPlace.get(at) : undefined;
+      const ids = filed ? threadsAt(place, at           , filed) : [];
+      if (ids.length) return ids;
+    }
+    return [];
   }
-  function threadsAt(place         , around                   ) {
+  // Which of the threads filed under `target`, an element holding `place`, are at the
+  // place, read off where each stands now: its pointed row's box and the part of a
+  // picture focus stands on.
+  function threadsAt(place         , target         , filed                  ) {
     let standsOn                           ;
     // How a thread on part `element` of picture `target` stands at the place: 3 where
     // it is about where the user stands, null where it is about another part, and
     // undefined for any other thread.
-    const partRank = ({ anchor }              , element         , target         ) => {
+    const partRank = ({ anchor }              , element         ) => {
       if (!anchor?.visual || element === target) return undefined;
       if (under(place, element)) return 3;
       if (place !== target) return null;
@@ -625,33 +644,20 @@ export function createAnnotationInventory({
       return standsOn === anchor.visual ? 3 : null;
     };
     let best = null;
-    for (const { thread, placement, target } of around) {
+    for (const { thread, placement } of filed) {
       const part =
-        placement.kind === "element"
-          ? partRank(thread, placement.element, target)
-          : undefined;
+        placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
       const point = livePoint(target, placement.point);
       const rank = part ?? (!point ? 1 : under(place, point) ? 2 : 0);
-      if (
-        best &&
-        target === best.target &&
-        point === best.point &&
-        rank === best.rank
-      ) {
+      if (best && point === best.point && rank === best.rank) {
         best.ids.push(thread.id);
         continue;
       }
-      if (
-        !best ||
-        (target === best.target ? rank >= best.rank : under(target, best.target))
-      )
-        best = { target, point, rank, ids: [thread.id] };
+      if (!best || rank >= best.rank) best = { point, rank, ids: [thread.id] };
     }
     return best?.ids ?? [];
   }
-  const threadIdsAt = (get          , node             ) =>
-    threadsAround(get, node).ids();
 
   // Each collection builds every group on the page again from every record, and sorts
   // them all, though a gesture changes few of them, a cost that grows with the page
@@ -1126,7 +1132,6 @@ export function createAnnotationInventory({
     targetPath,
     threadItem: marginThreadItem,
     threadIdsAt,
-    threadsAround,
     activate: (item                , route                       ) =>
       sourceItem(item)?.activate(route),
   });

@@ -30,7 +30,7 @@ test("Thread destinations without a page preview retain canonical targets and sh
   shadow.append(thread);
   document.body.append(owner);
   const destinations = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: (_get, id) => (id === thread.dataset.lfThread ? { place: owner } : null),
   });
   control.focus();
@@ -492,7 +492,7 @@ test("a thread the primary declines and nothing on the page shows is asked of it
     },
   };
   const router = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
   });
@@ -527,7 +527,7 @@ test("a primary reader receives request.page only once the page commits to showi
     },
   };
   const fallbackRouter = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => fallbackPrimary,
     preview: {
@@ -562,7 +562,7 @@ test("a primary reader receives request.page only once the page commits to showi
     },
   };
   const previewRouter = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => previewPrimary,
     preview: {
@@ -620,7 +620,7 @@ test("a declining returnToPage does not abort an in-flight primary route", async
     },
   };
   const router = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
     preview: {
@@ -685,7 +685,7 @@ function lastResortRouter({
     },
   };
   const router = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
     preview: {
@@ -846,7 +846,7 @@ test("a primary reader returning a thenable waits for layout before update and d
     },
   };
   const router = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
   });
@@ -884,7 +884,7 @@ test("cancelOpen aborts an in-flight primary thread navigation", async () => {
     },
   };
   const router = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     primaryPresentation: () => primary,
   });

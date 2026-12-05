@@ -426,7 +426,7 @@ test("a route to a held message lands though another stage fails meanwhile", asy
     },
   });
   const destinations = createThreadDestinations({
-    threadsAround: () => ({ ids: () => [] }),
+    threadIdsAt: () => [],
     placedAt: () => null,
     scrollToThread: async () => true,
     revealThread: async () => true,

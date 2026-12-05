@@ -228,12 +228,12 @@ test("a reading follows the threads a declarative seat claims and releases", asy
 });
 
 test("the thread the user is at follows each seat drawn beside them after they land", () => {
-  // Every reader of the thread the user is at shares one walk of the threads around
-  // their place (records/thread/destination.js, `threadHere`), and a reader through
-  // `get` follows the node each seat draws for a thread: a seat drawn beside the
-  // element the user stands on after focus landed there, the thread drawn again in
-  // another outlet, a seat taken down and the same outlet mounted again each move it,
-  // while focus stays where it was.
+  // A reading of the thread the user is at through `get` (records/thread/destination.js,
+  // `threadHere`) follows the node each seat draws for a thread (`claimedThreadsAtom`):
+  // a seat drawn beside the element the user stands on after focus landed there, the
+  // thread drawn again in another outlet, and a seat taken down and the same outlet
+  // mounted again each move it, while focus stays where it was. A seat taken down draws
+  // its thread nowhere until a commit draws it again, so no route lands on its old node.
   const owner = document.createElement("section");
   owner.id = "seated-after-landing";
   owner.tabIndex = 0;
@@ -247,12 +247,8 @@ test("the thread the user is at follows each seat drawn beside them after they l
   const seat = (at) =>
     registerThreadSeat(owner, { outlet: at, datum: null, hold: null }, commands);
   const seats = [seat(outlet)];
-  let walks = 0;
   const destinations = createThreadDestinations({
-    threadsAround: (_get, node) => {
-      walks += 1;
-      return { ids: () => (node === owner ? [thread.id] : []) };
-    },
+    threadIdsAt: (_get, node) => (node === owner ? [thread.id] : []),
   });
   let here;
   let id;
@@ -270,11 +266,9 @@ test("the thread the user is at follows each seat drawn beside them after they l
   ];
   const drawnIn = (at) => at.querySelector(".lf-page-thread");
   try {
-    walks = 0;
     owner.focus();
     assert.equal(here, null);
     assert.equal(id, thread.id);
-    assert.equal(walks, 1, "both readers share one walk of the threads");
     seatAll([thread], placements, commands);
     assert.ok(drawnIn(outlet));
     assert.equal(here, drawnIn(outlet));

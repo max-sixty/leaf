@@ -45,7 +45,7 @@ import { chromeRoot } from "../base/chrome.js";
 import { move } from "../dom/dom-move.js";
 import { declareSide } from "../records/current-target.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
-import { nodeInvalidations, readAtom } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -57,12 +57,7 @@ import { offer } from "../lib/controls.js";
 
 type ShelfRecord = { notes: Element[]; authored: string | null };
 type StandsFor = (node: Element) => Element | null;
-type ShelfOwner = {
-  note: Element;
-  element: Element;
-  standsFor: StandsFor;
-  presents: boolean;
-};
+type ShelfOwner = { element: Element; standsFor: StandsFor; presents: boolean };
 
 // element -> { notes, authored }; a note -> its element and the reading of what a
 // node in it stands for.
@@ -86,15 +81,7 @@ function standsFor(node: Element) {
   const owner = noteOf(node);
   return owner && (owner.standsFor(node) ?? owner.element);
 }
-// Each note's, moved as it is shelved under another element or taken off, so a reading
-// of what a node in it stands for through `get` reads it again while focus stays on it
-// (base/state-atom.js, "Invalidations").
-const reshelved = nodeInvalidations<Element>();
-declareSide((get, node) => {
-  const owner = noteOf(node);
-  if (owner) get(reshelved.of(owner.note));
-  return standsFor(node);
-});
+declareSide((_get, node) => standsFor(node));
 // A proxy shows nothing of its own, so the user is where what it stands for is.
 standsAt(".lf-details-shelf *", standsFor);
 
@@ -163,8 +150,7 @@ export function shelve(
   if (note.parentNode !== shelf) move(shelf, note, null);
   const before = owners.get(note)?.element;
   if (before && before !== element) forget(before, note);
-  owners.set(note, { note, element, standsFor, presents });
-  if (before !== element) reshelved.invalidate(note);
+  owners.set(note, { element, standsFor, presents });
   let record = records.get(element);
   if (!record) {
     record = { notes: [], authored: null };
@@ -180,7 +166,6 @@ export function unshelve(element: Element, note: Element) {
   forget(element, note);
   note.remove();
   owners.delete(note);
-  reshelved.invalidate(note);
 }
 
 // Take `note` out of `element`'s relation. The element's authored `aria-details` comes

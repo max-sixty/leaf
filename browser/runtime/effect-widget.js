@@ -779,6 +779,8 @@ const HoldAuthored = Mount.make(
   {
     args: {
       places: Schema.Array(Schema.Number),
+      // Which of `places` hold elements, which the holder's elements stand for in turn.
+      elements: Schema.Array(Schema.Number),
       all: Schema.Boolean,
       live: Schema.optional(strictRef                 (Array.isArray)),
       states: Schema.optional(
@@ -810,7 +812,7 @@ const HoldAuthored = Mount.make(
       );
       // A Mount runs once the draw has committed, so the holder holds what the view
       // placed, and the inputs read it again before anything else can.
-      return yield* Stream.runForEach(changes, ({ places, live, states }) =>
+      return yield* Stream.runForEach(changes, ({ places, elements, live, states }) =>
         Effect.sync(() => {
           if (live) {
             const nodes = places.flatMap((place) => (live[place] ? [live[place]] : []));
@@ -825,9 +827,11 @@ const HoldAuthored = Mount.make(
             }
             held = nodes;
           }
-          const drawn = [...holder.childNodes].filter(authoredNode);
+          // Elements only, which stand one for each the view placed, where a text may
+          // join the text beside it.
+          const drawn = [...holder.children].filter(authoredNode);
           const nodes = new Map              ();
-          places.forEach((place, at) => {
+          elements.forEach((place, at) => {
             const node = drawn[at];
             if (node) nodes.set(place, node);
           });
@@ -985,7 +989,15 @@ function place        (
   if (placing.live)
     return holder
       .attr(AUTHORED, "")
-      .onMount(HoldAuthored({ places: kept, all, live: placing.live, states }))
+      .onMount(
+        HoldAuthored({
+          places: kept,
+          elements: kept.filter((place) => typeof nodes[place] !== "string"),
+          all,
+          live: placing.live,
+          states,
+        }),
+      )
       .children(
         states.more?.length
           ? AuthoredContent(h         , {
@@ -1001,7 +1013,13 @@ function place        (
       );
   return holder
     .attr(AUTHORED, "")
-    .onMount(HoldAuthored({ places: released, all }))
+    .onMount(
+      HoldAuthored({
+        places: released,
+        elements: released.filter((place) => typeof nodes[place] !== "string"),
+        all,
+      }),
+    )
     .children(
       kept.length || drawn.length
         ? AuthoredContent(h         , {
@@ -1374,7 +1392,10 @@ export function authoredChildren(element         )         {
   let next = 0;
   return children.map((node, at) => {
     const drawnHere = !placing.all && !keys.has(placeKey(node, at));
-    return (drawnHere ? own[next++] : placed?.get(at)) ?? served[at] ;
+    // A text the view placed reads as served: the drawing may join it to the text
+    // beside it, so no node of the drawing stands for it alone.
+    if (drawnHere) return own[next++] ?? served[at] ;
+    return (typeof node === "string" ? undefined : placed?.get(at)) ?? served[at] ;
   });
 }
 
@@ -1680,9 +1701,7 @@ export function defineWidget                                  (
   // since they may read the children it moved.
   const SeatBox = Mount.makeStream(
     "leaf/SeatBox",
-    // Before the commit's other work, so what reads the author's children reads which
-    // of them the view places as the draw that moved them lands (`authoredChildren`).
-    { args: { placed: PlacingRef, source: SourceElementRef }, beforeCommit: true },
+    { args: { placed: PlacingRef, source: SourceElementRef } },
     (box             , _args, changes) =>
       Stream.callback                         ((queue) =>
         Effect.gen(function* () {
@@ -1700,6 +1719,7 @@ export function defineWidget                                  (
           // its code then moves where it will.
           let arranged                  = [];
           let from          = null;
+          let left          = null;
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               for (const node of arranged) node.parentNode?.removeChild(node);
@@ -1724,8 +1744,8 @@ export function defineWidget                                  (
                   moved = true;
                 }
               }
-              if (leftOf.get(element) !== placed) {
-                leftOf.set(element, placed);
+              if (left !== placed) {
+                left = placed;
                 moved = true;
               }
               if (moved) link?.reread();
@@ -1762,6 +1782,9 @@ export function defineWidget                                  (
     view: (h, model) => {
       const { source } = h.props;
       const { placed } = model;
+      // Noted as the draw that leaves them to the view is made, so a reading after it,
+      // however soon, finds the author's children where they stand (`authoredChildren`).
+      if (model.element) leftOf.set(model.element, placed);
       const keys = new Set(placed.keys);
       const own = placed.all
         ? []

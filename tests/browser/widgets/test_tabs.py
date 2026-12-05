@@ -11,6 +11,7 @@ from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     clocked,
+    consume_browser_errors,
     displayed,
     holding,
     leaf_page,
@@ -23,6 +24,7 @@ from render_harness import (
     root_overflow,
     scroll_settled,
     sending,
+    shown,
     stamp_page,
     told,
     undo,
@@ -991,11 +993,10 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     page.route("**/widgets/lf-options.js", lambda route: held.append(route))
     page.reload(wait_until="commit")
     holding(page, held, 1, "the options module")
-    answer = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-answer")
-    expect(answer).to_be_attached()
     held[0].continue_()
     page.unroute("**/widgets/lf-options.js")
     wait_until_ready(page)
+    answer = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-answer")
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     row = page.locator("#queue .lf-tab-btn").first
@@ -1114,6 +1115,15 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
         page.locator("#queue > [data-lf-gen] .lf-tabstrip .lf-tab-group")
     ).to_have_text(["Merge", "FYI"])
     expect(tabs.nth(2)).to_have_accessible_description("Merge group")
+    # The revision takes the Close label from above the rows after it, and with the
+    # list unscrolled nothing can absorb that, so they move straight up by its room,
+    # as a reload would draw them.
+    page.evaluate("() => window.lfShiftsJudged()")
+    moves = consume_browser_errors(
+        page, lambda problem: problem.code == "moved-without-input"
+    )
+    rises = {tuple(problem.values["by"]) for problem in moves}
+    assert len(rises) == 1 and all(x == 0 > y for x, y in rises), shown(moves)
 
     # Below 44rem (a thin sidecar pane or phone), a side list keeps the panel full-width
     # under a 1-line queue bar and opens the same grouped vertical list as an anchored

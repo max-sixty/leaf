@@ -2365,10 +2365,7 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
           colors: [...l.querySelectorAll('[data-lf-syn]')]
             .map(s => [s.style.color, s.textContent, getComputedStyle(s).fontStyle]),
         })),
-        separators: [...d.querySelectorAll('[data-separator]')].map(s => ({
-          text: s.textContent.trim(),
-          chrome: s.classList.contains('lf-ui'),
-        })),
+        separators: [...d.querySelectorAll('[data-separator]')].map(s => s.textContent.trim()),
         numbers: [...d.querySelectorAll('.lf-diff-line-comment')].map(n => ({
           text: n.textContent,
           chrome: n.classList.contains('lf-ui'),
@@ -2398,7 +2395,6 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     )
     separators = [separator for file in files for separator in file["separators"]]
     assert separators, "the fixture exercised no Pierre hunk separator"
-    assert all(separator["chrome"] for separator in separators), separators
     numbers = [number for file in files for number in file["numbers"]]
     assert numbers, "the rendered diff has no visible line numbers"
     assert all(
@@ -2446,6 +2442,9 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
         separatorText: segments
           .filter(({node}) => node.parentElement?.closest('[data-separator]'))
           .map(({node}) => node.data),
+        namedSeparators: [...drawing.querySelectorAll('[data-separator]')]
+          .map(s => s.textContent.trim())
+          .filter(text => named(readAtom, drawing).includes(text)),
         font: getComputedStyle(rendered).fontFamily,
         fontSize: getComputedStyle(rendered).fontSize,
         lineHeight: getComputedStyle(rendered).lineHeight,
@@ -2466,9 +2465,10 @@ def test_a_diff_is_colored_by_each_files_own_path(browser, serve):
     assert reading["lineNumberWords"] == [], (
         f"line number chrome entered the page reading: {reading}"
     )
-    assert reading["separatorText"] == [], (
-        f"Pierre separator chrome entered the page reading: {reading}"
-    )
+    # A separator's count of hidden lines is said, as the change counts are, so a
+    # comment can point at it, and named nowhere as the author's words.
+    assert reading["separatorText"], reading
+    assert reading["namedSeparators"] == [], reading
     assert reading["font"] == reading["leafFont"], reading
     assert reading["fontSize"] == reading["leafFontSize"] == "13.5px", reading
     assert reading["lineHeight"] == reading["leafLineHeight"] == "20px", reading

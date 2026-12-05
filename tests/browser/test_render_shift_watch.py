@@ -3018,6 +3018,28 @@ def test_a_control_drawn_out_of_skipped_content_is_watched(browser, holder):
     consume_browser_errors(page, moved_within("button#inside"))
 
 
+def test_words_a_fold_closes_over_in_place_paint_no_move(browser):
+    """Words that lay out in a fold's own box through `display: contents` go into
+    skipped content as the fold closes, while that box stays drawn. A layout change in
+    the same task moves them only where nothing draws them, so the watch reports no
+    move, as a widget's revision that folds an option it keeps finds."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0"><div id="fold">'
+            '<div style="display:contents"><span id="mark" '
+            'style="display:inline-block;width:60px"></span>Folded words</div></div>'
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    page.evaluate("fold.hidden = 'until-found'; mark.remove()")
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []
+
+
 def test_a_box_the_browser_stops_drawing_without_a_scroll_leaves_no_stale_reading(
     browser,
 ):

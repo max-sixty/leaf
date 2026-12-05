@@ -29,7 +29,9 @@
  * directional arrows). Expanded lines persist in the tab as 1-based inclusive base-file
  * line ranges, so a revision that inserts or splits a hunk keeps the same lines open.
  * An authored note, an unresolved inline thread, or `lfRevealDatum` targeting a line
- * inside a collapsed gap expands that gap with two lines of surrounding context.
+ * inside a collapsed gap expands that gap with two lines of surrounding context. A
+ * separator's count of hidden lines and Pierre's "No newline at end of file" are the
+ * page's words, as a file's change counts are, so a comment can point at them.
  *
  * Rendering. An open file's lines are highlighted by a Subscription the component holds
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
@@ -942,8 +944,6 @@ function extractRendering(
   );
   const content = template.content;
   content.querySelector("svg[data-icon-sprite]")?.remove();
-  for (const chrome of content.querySelectorAll("[data-separator], [data-no-newline]"))
-    chrome.classList.add("lf-ui");
   markSyntax(content, foreground);
   const headSet = new Set(hunkHeads(file));
   const gapsByHunk = new Map(fileGaps(file).map((gap) => [gap.hunkIndex, gap]));

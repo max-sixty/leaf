@@ -256,7 +256,7 @@ export function previewShiftApply(formIndex, actionIndex) {
   } else {
     action.element.click();
   }
-  // Keep sticky bars and document coordinates aligned to the pre-toggle scroll position.
+  // Hold window scroll steady so sticky bars and before/after screen positions stay comparable.
   keepScroll(plan);
 }
 

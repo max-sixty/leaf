@@ -784,7 +784,7 @@
     // does, is in force only where the inset is still `auto`. Typed OM keeps `auto`
     // distinct from a resolved pixel position; Firefox lacks `computedStyleMap`, so
     // fall back to whether the winning tier's last matching declaration in sheet and
-    // rule order is `auto` or `revert-layer`.
+    // rule order is `auto` or `revert-layer` (ignoring specificity and cascade layers).
     const auto = node.computedStyleMap
       ? node.computedStyleMap().get(side)?.toString() === "auto"
       : /^(?:auto|revert-layer)$/.test((declared.at(-1) ?? "auto").trim());

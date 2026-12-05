@@ -363,13 +363,15 @@ button.lf-inline-action,
 :where(button.lf-answer) {
   --lf-face-floor: auto;
   position: relative;
+  --lf-reach-content: "";
 }
 :where(.lf-btn)::after,
 :where(button.lf-icon-action)::after,
 :where(button.lf-inline-action)::after,
 :where(button.lf-mark-action)::after,
-:where(button.lf-answer)::after {
-  content: "";
+:where(button.lf-answer)::after,
+:where(.lf-margin-marker)::after {
+  content: var(--lf-reach-content, none);
   position: absolute;
   inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
 }

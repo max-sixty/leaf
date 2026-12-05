@@ -202,21 +202,34 @@ export function seatsBy(
   inline: boolean,
   passage: boolean,
   { cover, beside }: { cover: readonly Box[]; beside: (rect: Box) => boolean },
-  size: number,
-  gap: number,
+  {
+    size,
+    gap,
+    inset,
+    bounds,
+  }: { size: number; gap: number; inset: number; bounds: Box },
 ): SeatSet {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
   const outside = (part: Box) => {
-    const seat = {
+    const edge = {
       left: part.right + gap,
       right: part.right + gap + size,
       top: part.top,
       bottom: part.top + height,
     };
-    const level = { ...seat, bottom: Math.min(seat.bottom, part.bottom) };
-    return beside(level) ? null : seat;
+    // The transparent reach can straddle the end of the line while the face
+    // still stands beside it. Keep the reach inside the same clip as the line.
+    const seat = inset ? boundedHome(edge, bounds) : edge;
+    const level = {
+      ...seat,
+      top: Math.max(seat.top, part.top),
+      bottom: Math.min(seat.bottom, part.bottom),
+    };
+    return seat.right < part.left || level.bottom <= level.top || beside(level)
+      ? null
+      : seat;
   };
   // Below the corner only where the row under the subject is empty from its left edge
   // to the corner: beside the next block's words, a pin reads as that block's.
@@ -228,18 +241,25 @@ export function seatsBy(
     top: box.bottom + gap,
     bottom: box.bottom + gap + height,
   };
-  const belowClear = !cover.some((box) => overlaps(box, under));
+  // A passage ends at a particular word. Its highlight identifies it even
+  // where another line starts beside the seat below that word.
+  const below =
+    passage && end
+      ? { ...under, left: end.right - size, right: end.right }
+      : !cover.some((box) => overlaps(box, under))
+        ? { ...under, left: home.right - size }
+        : null;
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     after: [
       {
-        left: passage ? box.right : home.right - size,
-        right: passage ? box.right + size : home.right,
+        left: passage ? box.right - inset : home.right - size,
+        right: passage ? box.right - inset + size : home.right,
         top: box.top - gap - height,
         bottom: box.top - gap,
       },
-      ...(belowClear ? [{ ...under, left: home.right - size }] : []),
+      below,
     ],
   };
 }

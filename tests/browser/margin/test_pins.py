@@ -787,7 +787,7 @@ def test_a_pin_stays_inside_a_window_that_shrinks_around_a_fixed_canvas(browser,
     assert pin.evaluate("pin => pin.getBoundingClientRect().bottom") <= 720
 
 
-def test_a_finger_hides_the_annotations_from_the_leaf_s_menu(browser, serve):
+def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, serve):
     """A phone has no `g H` to press, so the leaf's menu holds the same toggle under
     Annotate: the pin goes, no box of the page moves, and the row's word turns to the way
     back."""
@@ -825,6 +825,19 @@ def test_a_finger_hides_the_annotations_from_the_leaf_s_menu(browser, serve):
         "data-lf-annotations-hidden", re.compile(".*")
     )
     expect(pin).to_be_visible()
+
+    marker = pin.get_by_role("button", name=re.compile(r"^Thread,"))
+    marker.scroll_into_view_if_needed()
+    box = marker.bounding_box()
+    assert box["width"] == box["height"] == 26
+    # The 44px target surrounds the small paper face, including its outer corners.
+    assert marker.evaluate("""el => {
+      const {left, top} = el.getBoundingClientRect();
+      return [-8, 34].every(x => [-8, 34].every(y =>
+        el.contains(document.elementFromPoint(left + x, top + y))));
+    }""")
+    page.touchscreen.tap(box["x"] - 8, box["y"] + 13)
+    expect(page.get_by_text("A comment on this.", exact=True).first).to_be_visible()
 
 
 FOOTER_OBLIGATION_PAGE = leaf_page(

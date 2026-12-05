@@ -463,7 +463,8 @@ function standFolded(row: HTMLElement, fold: Fold | null | undefined, on: boolea
 // which keeps the inset from the window's edge, so a target as wide as the window
 // still has room above it (a run of words' hangs off its top-right corner instead,
 // where the pin's pointed foot meets it); and last just below its bottom-right
-// corner, at the same inset, where nothing stands level with it under the target.
+// corner. A passage uses the end of its last line; a block takes this seat only
+// where the band below is empty, so the pin still reads as the block’s.
 // Above and below come last because a pin there can read as the neighbouring block's,
 // and above stands outside what a pane shows when the pane is scrolled to its target.
 // Below is the one seat clear beside a full-width figure or keypad that sits right
@@ -604,20 +605,11 @@ export function pinSeating(
     const near = (seat: Box) =>
       seat.top >= Math.min(...parts.map((part) => part.top)) - reach &&
       seat.bottom <= Math.max(...parts.map((part) => part.bottom)) + reach;
-    const seatsAt = (size: number) => {
-      const seats = seatsBy(parts, home, inline, Boolean(words), room, size, GAP);
-      if (!block) return seats;
-      const extra = seatsBy(block.parts, block.home, false, false, room, size, GAP);
-      return {
-        ...seats,
-        after: [
-          ...seats.after,
-          ...[...extra.before, extra.home, ...extra.after].filter(
-            (seat) => seat && near(seat),
-          ),
-        ],
-      };
-    };
+    // The face's transparent reach already separates the ink from its target.
+    // Seat the entire reach, and point the face toward the words.
+    const marker = row.querySelector(".lf-margin-marker:not([hidden])");
+    const inset = marker ? parseFloat(getComputedStyle(marker).marginLeft) : 0;
+    const gap = Math.max(0, GAP - inset);
     const within: { left?: number; right?: number; top: number; bottom?: number } =
       still
         ? shown
@@ -630,6 +622,28 @@ export function pinSeating(
     // Seat only in the room it shows; otherwise the seat can leave the scroller and
     // targetShown withholds an otherwise reachable action.
     const clipped = clippedRect(EVERYWHERE, target, bands, stop);
+    const edgeGap = Math.max(0, pinInset - inset);
+    const bounds = {
+      left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
+      right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
+      top: Math.max(within.top, clipped?.top ?? -Infinity),
+      bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
+    };
+    const seatsAt = (size: number) => {
+      const space = { size, gap, inset, bounds };
+      const seats = seatsBy(parts, home, inline, Boolean(words), room, space);
+      if (!block) return seats;
+      const extra = seatsBy(block.parts, block.home, false, false, room, space);
+      return {
+        ...seats,
+        after: [
+          ...seats.after,
+          ...[...extra.before, extra.home, ...extra.after].filter(
+            (seat) => seat && near(seat),
+          ),
+        ],
+      };
+    };
     entry.pin = {
       held: entry.holding ?? null,
       came: entry.came,
@@ -645,12 +659,7 @@ export function pinSeating(
         open: across(dimensions.fold.controls(), dimensions.style),
       },
       folded: folded.has(row),
-      bounds: {
-        left: Math.max(within.left ?? 0, clipped?.left ?? 0) + pinInset,
-        right: Math.min(within.right ?? shell, clipped?.right ?? shell) - pinInset,
-        top: Math.max(within.top, clipped?.top ?? -Infinity),
-        bottom: Math.min(within.bottom ?? Infinity, clipped?.bottom ?? Infinity),
-      },
+      bounds,
     };
   }
 }

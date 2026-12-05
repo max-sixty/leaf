@@ -341,7 +341,13 @@ test("a seat beside its subject is offered only where no other block stands leve
     cover: [],
     beside: (rect) => standing.some((block) => overlaps(block, rect)),
   });
-  const seats = (room) => seatsBy(lines, home, true, true, room, 44, 4);
+  const seats = (room) =>
+    seatsBy(lines, home, true, true, room, {
+      size: 44,
+      gap: 4,
+      inset: 0,
+      bounds: box(0, 0, 400, 1000),
+    });
   const corner = box(304, 600, 348, 644);
   const afterWord = box(274, 627, 318, 671);
   assert.deepEqual(seats(blocks()).before, [corner, afterWord]);

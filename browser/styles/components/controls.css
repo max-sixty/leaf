@@ -1616,8 +1616,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Every annotation has the same pin face when it stands on the block it is about, over
    the block's own words: the rail marker's paper face, with its corners save one, left
    square to point into the block. It is smaller than a rail marker with a mouse,
-   because it covers what it stands on, and keeps the full aim floor under a finger, so
-   what the user sees is what they press.
+   because it covers what it stands on. A thread pin under a finger keeps the same small
+   paper face inside its full-size tap target.
 
    On paper the pin keeps what a rail marker says: an annotation on the user stands on
    the user's turn's wash with a green glyph, a suggestion's Accept and Reject keep

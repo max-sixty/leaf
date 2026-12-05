@@ -1573,12 +1573,11 @@ def test_pixels_fade_a_shot_toward_its_own_paper(browser, serve):
         page.context.close()
 
 
-def stage_reach_cases(page):
-    """Words and controls planted under chrome once the carried options load: a
-    link and a hidden note on #c-bearer, a shown note, a chrome row and a button
-    on #c-lax, and two offered controls, one below an unscrollable clip."""
-    page.add_init_script(
-        """addEventListener('DOMContentLoaded', () => {
+# A page script planting words and controls under chrome once the carried options
+# stand, as a page's script runs over what Leaf's root drew: a link and a hidden note
+# on #c-bearer, a shown note, a chrome row and a button on #c-lax, and two offered
+# controls, one below an unscrollable clip.
+REACH_CASES = """<script>
           const control = document.getElementById('c-bearer');
           const link = document.createElement('a');
           link.id = 'native-link';
@@ -1625,8 +1624,7 @@ def stage_reach_cases(page):
             holder.append(offer);
           }
           document.body.append(holder);
-        }, {once: true});"""
-    )
+</script>"""
 
 
 FILM_DECLARATION = {

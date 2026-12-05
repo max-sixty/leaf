@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-headings.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
@@ -482,7 +482,7 @@ kbd {
  *
  * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
- * `ui-headings.css`, and `#region editorial` inside `.reading-prose`), and composed by
+ * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
  * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
  * `lf-text-document` previews). Each consumer wraps these rules in
  * `@layer lf-reading-face` and its own `@scope` boundary. */
@@ -491,7 +491,7 @@ kbd {
 table {
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: calc(var(--lf-sp-3) + 2px) 0;
+  margin: 18px 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -502,7 +502,7 @@ table > * {
 caption {
   text-align: start;
   font-weight: 600;
-  margin-bottom: calc(var(--lf-sp-2) - 2px);
+  margin-bottom: 6px;
 }
 
 
@@ -515,7 +515,7 @@ td {
 }
 
 blockquote {
-  margin: calc(var(--lf-sp-3) + 2px) 0;
+  margin: 18px 0;
   padding: 2px var(--lf-quote-inset);
   border-left: var(--lf-quote-rule);
   color: var(--lf-muted);
@@ -534,7 +534,7 @@ blockquote {
 
 th,
 td {
-  padding: var(--lf-sp-2) calc(var(--lf-sp-3) - 2px);
+  padding: 8px 14px;
   border-bottom: 1px solid var(--lf-rule);
   vertical-align: top;
   --lf-block-frame: 1;
@@ -549,7 +549,7 @@ td:where(:not([align])) {
 @media screen and (width <= 40rem) {
   th,
   td {
-    padding-inline: var(--lf-sp-2);
+    padding-inline: 8px;
   }
 }
 
@@ -585,7 +585,7 @@ th[scope="row"] {
    list with a `type` attribute keeps the browser's mapping. */
 ul,
 ol {
-  margin: calc(var(--lf-sp-2) + 2px) 0;
+  margin: 10px 0;
   padding-inline-start: var(--lf-list-inset);
 }
 
@@ -595,7 +595,7 @@ ol:where(:not([type])) {
 }
 
 li {
-  margin: calc(var(--lf-sp-1) + 2px) 0;
+  margin: 6px 0;
 }
 
 hr {
@@ -611,7 +611,7 @@ h1 {
   font-size: var(--lf-t-1);
   line-height: 1.16;
   letter-spacing: -0.014em;
-  margin: 0 0 calc(var(--lf-sp-3) - 4px);
+  margin: 0 0 12px;
   text-wrap: balance;
 }
 
@@ -619,21 +619,21 @@ h2 {
   font-size: var(--lf-t-2);
   line-height: 1.25;
   letter-spacing: -0.008em;
-  margin: var(--lf-h2-start) 0 calc(var(--lf-sp-3) - 4px);
+  margin: var(--lf-h2-start) 0 12px;
   text-wrap: balance;
 }
 
 h3 {
   font-size: var(--lf-t-3);
   line-height: 1.3;
-  margin: var(--lf-sp-5) 0 var(--lf-sp-2);
+  margin: var(--lf-sp-5) 0 8px;
   text-wrap: balance;
 }
 
 /* A paragraph ends on more than one word where the line breaker can move a second
  * one down. Inherited on paragraphs alone so editors and code blocks stay untouched. */
 p {
-  margin: calc(var(--lf-sp-3) - 3px) 0;
+  margin: 13px 0;
   text-wrap-style: pretty;
 }
 
@@ -644,7 +644,7 @@ hgroup > p:first-child {
   text-transform: uppercase;
   color: var(--lf-muted);
   font-weight: 500;
-  margin: 0 0 calc(var(--lf-sp-3) - 6px);
+  margin: 0 0 10px;
 }
 
 hgroup:has(> p:first-child + h2) {
@@ -656,7 +656,7 @@ hgroup:has(> p:first-child + h3) {
 }
 
 hgroup > :is(h1, h2, h3):not(:first-child) {
-  margin-top: calc(var(--lf-sp-3) - 6px);
+  margin-top: 10px;
 }
 
 /* A page of parts' header shares the column's height with its list of parts. */
@@ -683,7 +683,7 @@ figure {
 figcaption {
   font-size: var(--lf-t-5);
   color: var(--lf-muted);
-  margin-top: var(--lf-sp-2);
+  margin-top: 8px;
 }
 
 img,
@@ -701,7 +701,7 @@ summary {
 }
 
 dl {
-  margin: calc(var(--lf-sp-2) + 2px) 0;
+  margin: 10px 0;
 }
 
 dt {
@@ -709,7 +709,7 @@ dt {
 }
 
 dd {
-  margin: 0 0 var(--lf-sp-2) 0;
+  margin: 0 0 8px 0;
 }
 
 /* Apparatus words set in UI sans with tabular figures. */
@@ -720,21 +720,23 @@ hgroup > p:first-child {
   font-family: var(--lf-sans);
   font-variant-numeric: tabular-nums;
 }
-/* Compact product-UI heading scale for `packages/ui` (`build/styles.mjs`).
+/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
  * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
  * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
- * to (.lf-chrome, [data-lf-gen])`, so headings scale to `ui`'s 14 px sans body without
- * duplicating any other flow rule or touching `reading` and `DRAWN_TEXT`. */
+ * to (.lf-chrome, [data-lf-gen])`, so `ui` pages scale headings and spacing from
+ * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
 
 h1 {
   font-size: var(--lf-t-3);
   font-weight: 600;
   line-height: 1.25;
+  margin-bottom: var(--lf-sp-2);
 }
 
 h2 {
   font-size: var(--lf-t-4);
   font-weight: 600;
+  margin-bottom: var(--lf-sp-2);
 }
 
 h3,
@@ -743,10 +745,62 @@ h4 {
   font-weight: 600;
 }
 
+h3 {
+  margin-bottom: var(--lf-sp-2);
+}
+
 h4 {
   line-height: 1.35;
   margin: var(--lf-sp-4) 0 var(--lf-sp-1);
   text-wrap: balance;
+}
+
+hgroup > p:first-child {
+  margin-bottom: var(--lf-sp-1);
+}
+
+hgroup > :is(h1, h2, h3):not(:first-child) {
+  margin-top: var(--lf-sp-1);
+}
+
+p,
+ul,
+ol,
+dl {
+  margin: var(--lf-sp-2) 0;
+}
+
+li {
+  margin: var(--lf-sp-1) 0;
+}
+
+dd {
+  margin-bottom: var(--lf-sp-2);
+}
+
+table,
+blockquote {
+  margin: var(--lf-sp-3) 0;
+}
+
+caption {
+  margin-bottom: var(--lf-sp-1);
+}
+
+th,
+td {
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+}
+
+@media screen and (width <= 40rem) {
+  th,
+  td {
+    padding-inline: var(--lf-sp-2);
+  }
+}
+
+figcaption {
+  margin-top: var(--lf-sp-2);
 }
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {

@@ -33,18 +33,6 @@
     grid-column: 1 / -1;
   }
 }
-/* Leaf's own rendered Markdown, thread messages, and summaries wear editorial heading
-   sizes (`prose-face.css` via `DRAWN_TEXT`), so they reset `--lf-sp-*` to the reading
-   defaults rather than inheriting a compact theme's spacing scale. */
-.lf-msg-body,
-.lf-summary-text,
-.lf-markdown-body {
-  --lf-sp-1: 4px;
-  --lf-sp-2: 8px;
-  --lf-sp-3: 16px;
-  --lf-sp-4: 24px;
-  --lf-sp-5: 32px;
-}
 /* One owner for message type and spacing on every surface, including widget shadow
    trees: a message and the comment field it is typed in read in `--lf-font-message`
    (base.css). A contextual

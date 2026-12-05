@@ -1744,7 +1744,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     headings, proportional `.lf-lede`, ruled native `display: table` tables, and
     `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
     plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
-    Leaf-drawn text on reading spacing."""
+    Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
     unthemed_url = serve(
         leaf_page(
             "Unthemed",
@@ -1853,6 +1853,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
             tableCollapse: tbl.borderCollapse,
             thAlign: cs('#ui-table th').textAlign,
             tdBorderStyle: cs('#ui-table td').borderBottomStyle,
+            tdPadTop: cs('#ui-table td').paddingTop,
             treeMarginPad: [tree.marginTop, tree.paddingTop],
             asciiWhiteSpace: cs('#ascii-pre').whiteSpace,
             proseTableDisplay: cs('#prose-table').display,
@@ -1866,6 +1867,7 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     assert ui_styles["tableCollapse"] == "collapse", ui_styles
     assert ui_styles["thAlign"] == "start", ui_styles
     assert ui_styles["tdBorderStyle"] == "solid", ui_styles
+    assert ui_styles["tdPadTop"] == "6px", ui_styles
     assert ui_styles["treeMarginPad"] == ["0px", "0px"], ui_styles
     assert ui_styles["asciiWhiteSpace"] == "pre", ui_styles
     assert ui_styles["proseTableDisplay"] == "block", ui_styles
@@ -1877,10 +1879,15 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
           return {
             display: getComputedStyle(body.querySelector('table')).display,
             tdPadTop: getComputedStyle(body.querySelector('td')).paddingTop,
+            bodySp3: getComputedStyle(body).getPropertyValue('--lf-sp-3').trim(),
           };
         }"""
     )
-    assert thread_table == {"display": "block", "tdPadTop": "8px"}, thread_table
+    assert thread_table == {
+        "display": "block",
+        "tdPadTop": "8px",
+        "bodySp3": "10px",
+    }, thread_table
 
 
 def test_code_colouring_keeps_each_blocks_words_and_annotations(

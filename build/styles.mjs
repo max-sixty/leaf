@@ -225,8 +225,8 @@ export async function styleOutputs() {
     resolve(root, "browser/styles/components/prose-face.css"),
     "utf8",
   );
-  const uiHeadings = await readFile(
-    resolve(root, "browser/styles/components/ui-headings.css"),
+  const uiFlow = await readFile(
+    resolve(root, "browser/styles/components/ui-flow.css"),
     "utf8",
   );
   const uiCodeFace = await projectPreWithCode(
@@ -239,12 +239,12 @@ export async function styleOutputs() {
     "browser/styles/components/prose-face.css",
   );
   const header =
-    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-headings.css by build/styles.mjs. */\n";
+    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */\n";
   const scopedControls = `@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${pageControlFace}\n${pageControls}\n}\n`;
   outputs.set(
     "packages/ui/vendor/ui-faces.css",
     Buffer.from(
-      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${uiCodeFace}\n${flowFace}\n${uiHeadings.trim()}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${editorialFace}\n}\n}\n`,
+      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${uiCodeFace}\n${flowFace}\n${uiFlow.trim()}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${editorialFace}\n}\n}\n`,
     ),
   );
   outputs.set(

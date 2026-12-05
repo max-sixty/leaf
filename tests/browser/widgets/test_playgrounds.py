@@ -2159,6 +2159,7 @@ def test_aside_option_and_group_detail_popovers_open_on_hover_and_pin_with_info_
     ).to_have_count(0)
 
 
+@pytest.mark.watch_shifts
 def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_details(
     browser, serve
 ):
@@ -2166,8 +2167,8 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     full-width top bar above a frameless stage with actions docked inline, page-local
     `<form method="dialog">` controls inside `<aside>` stay out of submitted values and
     survive Reset, inline radio fieldsets share the segmented toggle face with
-    `aria-pressed` buttons, and `[popover]` detail cards open below while leaving
-    candidate-body selection working."""
+    `aria-pressed` buttons, `<select>` switches stay width-stable, and `[popover]`
+    detail cards open below while leaving candidate-body selection working."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
@@ -2175,6 +2176,12 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
   <lf-playground id="tb-playground" controls="toolbar" submit-label="Build selected" data-width="available">
     <aside>
       <form method="dialog" id="tb-inspect">
+        <label id="tb-state-label">State
+          <select id="tb-state-select" name="local-state">
+            <option value="long" selected>Match 1 of 7 (just stepped)</option>
+            <option value="short">At rest</option>
+          </select>
+        </label>
         <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
         <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
         <fieldset id="tb-case">
@@ -2267,6 +2274,18 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     width_after = page.locator("#tb-cutoff-42").bounding_box()["width"]
     assert width_after == pytest.approx(width_before, abs=0.5)
     page.locator("#tb-cutoff-45").click()
+
+    # Switching a `<select>` between long and short options keeps both the control and
+    # its neighbors in place (guarded by shift_watch as well).
+    select_el = page.locator("#tb-state-select")
+    select_before = select_el.bounding_box()["width"]
+    neighbor_before = page.locator("#tb-width-narrow").bounding_box()["x"]
+    select_el.select_option("short")
+    assert select_el.bounding_box()["width"] == pytest.approx(select_before, abs=0.5)
+    assert page.locator("#tb-width-narrow").bounding_box()["x"] == pytest.approx(
+        neighbor_before, abs=0.5
+    )
+    select_el.select_option("long")
 
     # Detail popovers mount in both toolbar and stage, opening below the toolbar trigger,
     # while clicking Candidate A's body still selects it despite its detail popover.

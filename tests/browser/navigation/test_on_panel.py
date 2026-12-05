@@ -282,6 +282,16 @@ def test_the_field_s_end_offers_next_on_me_while_on_me_lists_anything(browser, s
     expect(press.locator("kbd")).to_have_text("m")
     page.keyboard.press("m")
     expect_walk_position(page, "1 of 2 waiting on me")
+    # Entering a mode over a standing walk offers Close rather than carrying the
+    # pre-mode walk's press into the mode.
+    page.keyboard.press("w")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Close")
+    expect(press.locator("kbd")).to_have_text("esc")
+    page.keyboard.press("Escape")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator("kbd")).to_have_text("m")
+    page.keyboard.press("m")
+    expect_walk_position(page, "1 of 2 waiting on me")
     page.keyboard.press("Enter")
     thread = page.locator(f'.lf-page-thread[data-lf-thread="{asked["id"]}"]')
     box = thread.locator("leaf-text")

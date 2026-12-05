@@ -81,6 +81,10 @@ targetPickerHintLayer.append(hintRoot);
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
 const SEARCH_WORDS = RUNTIME_PAINT_ATTRIBUTE.searchWords;
+const NEXT_MATCH = Object.freeze({
+  action: "next-match",
+  command: "page.search.next",
+});
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
 // chosen target; `/` opens the page's text search directly or from that map. The leaf
@@ -655,7 +659,9 @@ export function createTargetPicker({
     if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
     updateFab();
     return (
-      beginWalk("page-search", "Match", () => matchWalkPosition(query)) ?? matchPlace()
+      beginWalk("page-search", "Match", () => matchWalkPosition(query), {
+        press: NEXT_MATCH,
+      }) ?? matchPlace()
     );
   }
   // The active match's place, for a listener where the walk can't place the match it

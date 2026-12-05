@@ -76,11 +76,12 @@ import {
 } from "../transport/errors.js";
 import {
   answeringStepAtom,
-  notice,
 
+  notice,
   noticeReadingAtom,
 } from "../transport/notifications.js";
 import { passingWords, readField } from "./field-readings.js";
+import { NEXT_ON_ME } from "./queue-walk.js";
 import { stanceWords, statusContextAtom } from "./page-keys/status-context.js";
 import {
 
@@ -99,14 +100,9 @@ import {
 
 
 
-
 // The page's field's name where no selection is offered.
 const PAGE_FIELD_NAME = "Comment on the page";
 
-// The field's end at rest while On Me lists anything (`pageOffer`): the walk's route
-// `m` takes (queue-walk.js). No notice carries it, so it has no `stands`; `pageOffer`
-// decides when it stands.
-const NEXT_ON_ME             = { action: "next-on-me", command: "queue.next" };
 const REOPEN_THREAD             = {
   action: "reopen",
   command: "thread.resolution.reopen",
@@ -379,6 +375,19 @@ export function createFieldController({
     run: () => versionPicker.latest(),
   };
 
+  // A live multi-stop page walk's forward press (records/walk-position.js, `beginWalk`).
+  // Like `pagePress`, it stays offered without checking keys so `wireInput` keeps watching
+  // its keys across focus moves. Inside a stance it stands only for a walk begun in that
+  // stance, so entering a mode over an existing walk offers `Close esc` while stepping
+  // inside Comparison mode offers `Next change h`.
+  function walkPress(get          )                  {
+    const { walk } = get(statusContextAtom);
+    if (!walk?.press || walk.total <= 1) return null;
+    const stance = innermostStance(get)?.scope ?? null;
+    if (stance && walk.stance !== stance) return null;
+    return pressReading(walk.press);
+  }
+
   // The page's own press at the field's end: Open latest while the page shows an older
   // version (`OPEN_LATEST`), else Next On Me while On Me lists anything, or null, where
   // Comment and c stand (`pageOffer`). It comes and goes with the server's reading
@@ -464,6 +473,7 @@ export function createFieldController({
       destination: () => whereTo(drawn ?? thread),
       status: () => getStatus(get).summaryParts,
       close: () => stanceClose(get),
+      walkPress: () => walkPress(get),
       pagePress: () => pagePress(get),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });

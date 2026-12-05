@@ -28,11 +28,13 @@
  * stop writing in the field, and that its Reply… and microphone go, so the row reads the
  * field's words, then Close and esc at its end, then the mode's name and its ✕. Its
  * end offers the stance's Close (`close`) in place of a press that enters the field and
- * of the page's own; a press that acts elsewhere, a notice's after the user's gesture or
- * commenting on selected words in a box of their own, stays. The user chose Close and
- * esc there over Next On Me, since the end shows the key for the press that matters
- * most, and in a stance that is the way out; `m` still walks On Me. A draft the field
- * holds stays in it, unwritable, until the stance ends.
+ * of the page's own; a press that acts elsewhere, a notice's after the user's gesture,
+ * a live walk begun in the stance (such as `h` stepping through a comparison's changes),
+ * or commenting on selected words in a box of their own, stays.
+ * The user chose Close and esc at rest in a stance (Comparison mode included) over Next
+ * On Me or change-walk keys before stepping, since at rest the way out matters most; `m`
+ * still walks On Me. A draft the field holds stays in it, unwritable, until the stance
+ * ends.
  *
  * The field's end offers one press, the one that matters most at that moment (`end`).
  * Where a reading's words come with a press of their own (`press`), the end offers
@@ -42,9 +44,16 @@
  * reading's `end`:
  * - "key": the key that enters the field, alone after the words, as after an error;
  * - "comment": Comment… and that key, as the field says at rest;
- * - "moment": in a stance its Close; else the page's own press, Open latest on an older
- *   version or Next On Me while On Me lists anything (field-controller.ts, `pagePress`);
- *   else Comment… and its key. In a thread, the thread's own press (Reopen and R on a
+ * - "moment": on the page field, a live page walk's forward press (`walkPress`, such as
+ *   Next match and n, Next thread and t, Next change and h, or Next On Me and m) stands
+ *   while the walk stays live over more than one stop, past the four-second step readout
+ *   until the user leaves the stop (and in a stance only for a walk begun in that
+ *   stance). The user chose the forward key alone—relying on Shift reversing every
+ *   walk—and keeping it while the walk stays live, over two clickable presses, paired
+ *   keys, or clearing after four seconds. Failing a live walk, in a stance its Close;
+ *   else the page's own press, Open latest on an older version or Next On Me while On Me
+ *   lists anything (field-controller.ts, `pagePress`); else Comment… and its key. In a
+ *   thread, in a stance its Close; else the thread's own press (Reopen and R on a
  *   resolved thread), else Reply… and its key, after whose turn it is or a notice's
  *   words;
  * - "none": nothing.
@@ -94,6 +103,8 @@ import { noticeWords } from "../transport/notifications.js";
 
 /** What the panel knows of the moment for the field it asks about. A function is read
  * only by the reading that says it, so asking costs only what the field says. */
+
+
 
 
 
@@ -280,8 +291,7 @@ export function readField(f            ) {
   throw new Error("No reading claimed the field");
 }
 
-/** While a stance stands, its Close takes the place of what enters the field or the
- * page's own press (`still`). */
+/** What the field's end offers, by the header's order (`end`). */
 function endOf(
   reading              ,
   f            ,
@@ -292,6 +302,10 @@ function endOf(
   const own = reading.press?.(f);
   if (own) return own;
   if (kind === "comment") return COMMENT_HINT;
+  if (kind === "moment" && !f.thread) {
+    const walk = f.walkPress();
+    if (walk) return walk;
+  }
   if (f.still) return f.close();
   if (kind === "key") return "";
   if (f.thread) return f.threadPress?.() ?? wordsText(f.destination());

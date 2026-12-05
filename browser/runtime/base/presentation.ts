@@ -40,11 +40,27 @@ export function createPresentationCoordinator({
   let publication: PresentationPublication | null = null;
   let sealed = false;
   const regions: Map<string, RegionRecord> = new Map();
-  const pending = (wanted: Iterable<string> = regions.keys()) =>
-    [...wanted].filter((key) => {
-      const record = regions.get(key);
-      return record && !record.complete;
-    });
+  // The regions whose standing record hasn't completed, kept as each record's state
+  // changes, so asking whether the page is presented costs nothing per region, however
+  // many regions a pass claims.
+  const incomplete: Set<string> = new Set();
+  const stand = (region: string, record: RegionRecord, complete: boolean) => {
+    record.complete = complete;
+    if (regions.get(region) !== record) return;
+    if (complete) incomplete.delete(region);
+    else incomplete.add(region);
+  };
+  const leave = (region: string) => {
+    regions.delete(region);
+    incomplete.delete(region);
+  };
+  const pending = (wanted?: Iterable<string>) =>
+    wanted
+      ? [...wanted].filter((key) => {
+          const record = regions.get(key);
+          return record && !record.complete;
+        })
+      : [...regions.keys()].filter((key) => incomplete.has(key));
   function notify(callback: () => void) {
     try {
       callback();
@@ -76,7 +92,7 @@ export function createPresentationCoordinator({
     });
   }
   function begin() {
-    for (const [region, record] of regions) if (!record.active) regions.delete(region);
+    for (const [region, record] of regions) if (!record.active) leave(region);
     publication = Object.freeze({});
     sealed = false;
     changed();
@@ -98,6 +114,7 @@ export function createPresentationCoordinator({
       release: null,
     };
     regions.set(region, record);
+    stand(region, record, false);
     const active = () => record.active && regions.get(region) === record;
     changed();
     function present(failSoft?: (reason: unknown) => unknown) {
@@ -107,7 +124,7 @@ export function createPresentationCoordinator({
       const ticket = {};
       if (active()) {
         record.latest = ticket;
-        record.complete = false;
+        stand(region, record, false);
         changed();
       }
       const current = () => active() && record.latest === ticket;
@@ -137,7 +154,7 @@ export function createPresentationCoordinator({
           if (!recovered) throw failure;
         }
         if (current()) {
-          record.complete = true;
+          stand(region, record, true);
           changed();
         }
       })();
@@ -153,20 +170,20 @@ export function createPresentationCoordinator({
       record.release?.();
       record.release = null;
       if (!active()) return;
-      if (!sealed || pending().length) record.complete = false;
+      if (!sealed || incomplete.size) stand(region, record, false);
       record.active = false;
       // Keep an unfinished departure outstanding until a synchronous replacement
       // can take its seat. Region identity, rather than another inventory, protects it.
       queueMicrotask(() => {
         if (regions.get(region) !== record) return;
-        regions.delete(region);
+        leave(region);
         changed();
       });
     }
     return Object.freeze({ present, disconnect });
   }
   const currentRegionsPresented = (wanted?: readonly string[]) =>
-    sealed && !pending(wanted).length;
+    sealed && (wanted ? !pending(wanted).length : !incomplete.size);
   const currentPresented = () => currentRegionsPresented();
   const whenCurrentPresented = () => whenCurrentRegionsPresented();
   async function whenCurrentRegionsPresented(

@@ -1491,7 +1491,7 @@ def test_the_margin_reply_keeps_its_shape_when_the_user_enters_it(browser, serve
     resting_box = reply.bounding_box()
     field = preview.locator(".lf-thread-reply .lf-compose-field")
     resting_field_box = field.bounding_box()
-    message_left = preview.locator(".lf-msg").first.bounding_box()["x"]
+    message_left = preview.locator(".lf-msg-text").first.bounding_box()["x"]
 
     def text_left(control):
         return control.evaluate(

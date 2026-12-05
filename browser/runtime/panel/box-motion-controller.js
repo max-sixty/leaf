@@ -436,7 +436,9 @@ export function createBoxMotionController({
   declareCover(host, () => card.getBoundingClientRect(), restRect);
   // Union live and resting rects so opening animations still unveil `seenRect` up to
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
-  declareRestClip(card, () => {
+  // Register on `opened` and `stage` alongside `card` because `[data-lf-expand-motion]`
+  // clips both while unveiling a view whose resting height is pinned inside `stage`.
+  const restClip = () => {
     if (!heightMotion.active() && !boxMotion) return null;
     const rect = card.getBoundingClientRect();
     const { left, top, right, bottom } = restRect();
@@ -446,7 +448,10 @@ export function createBoxMotionController({
       right: Math.max(rect.right, right),
       bottom: Math.max(rect.bottom, bottom),
     };
-  });
+  };
+  for (const box of [card, stage.parentElement, stage]) {
+    if (box) declareRestClip(box, restClip);
+  }
 
   function captureBoxState() {
     heightMotion.capture();

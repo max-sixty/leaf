@@ -412,7 +412,7 @@ def test_a_margin_message_copy_keeps_its_edge_when_send_motion_ends(browser, ser
         holding(page, pending, 1, "the margin reply")
         message = page.locator(".lf-margin-preview .lf-msg[data-lf-author=agent]")
         edges = """m => {
-          const box = m.getBoundingClientRect();
+          const box = m.querySelector('.lf-msg-head').getBoundingClientRect();
           const copy = m.querySelector('.lf-msg-copy').getBoundingClientRect();
           const transcript = m.closest('.lf-thread-transcript');
           const card = m.closest('.lf-margin-thread')

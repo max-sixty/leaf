@@ -576,12 +576,12 @@ leaf-composition-field,
   > leaf-text[data-lf-focus-visible] {
   outline: none;
 }
-/* A reply box meets the last message's half-gap band flush (surfaces.css), with no bare
-   paper strip between them. A formatting context keeps an attached shelf's top clearance
-   from collapsing into this gap. */
+/* A reply box meets the last message's bottom half-gap padding flush (surfaces.css),
+   with no bare paper strip between them. A formatting context keeps an attached shelf's
+   top clearance from collapsing into adjacent margins. */
 .lf-thread-reply {
   display: flow-root;
-  margin-top: calc(var(--lf-msg-gap) / 2);
+  margin-top: 0;
   min-width: 0;
 }
 :is(.lf-thread-reply, .lf-fab-bar, .lf-msg-editor) .lf-compose-field {

@@ -637,10 +637,16 @@ def test_resolve_in_a_card_moves_on_across_the_passages_of_its_target(browser, s
         page.keyboard.press("r")
     expect(card).to_contain_text("Which January?")
     expect(thread).to_be_focused()
-    # The card's face draws the ring the user sees (test_threads.py,
-    # `test_an_inline_thread_rings_its_card_for_keyboard_focus`).
-    expect(card.locator(".lf-margin-preview-card")).to_have_css(
-        "outline-style", "solid"
+    # The card's face draws the ring the user sees on its `::after` overlay
+    # (test_threads.py, `test_an_inline_thread_rings_its_card_for_keyboard_focus`).
+    expect(card.locator(".lf-margin-preview-card")).to_have_attribute(
+        "data-lf-control-focus-visible", ""
+    )
+    assert (
+        card.locator(".lf-margin-preview-card").evaluate(
+            "el => getComputedStyle(el, '::after').outlineStyle"
+        )
+        == "solid"
     )
     assert page.evaluate("scrollY") == scrolled
 

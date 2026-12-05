@@ -1256,9 +1256,14 @@
         : null;
     }
     if (
-      ["left", "top", "marginLeft", "marginTop", "marginBlockStart"].includes(
-        property,
-      ) &&
+      [
+        "left",
+        "top",
+        "marginLeft",
+        "marginTop",
+        "marginBlockStart",
+        "paddingBlockStart",
+      ].includes(property) &&
       /^-?[\d.]+px$/.test(value)
     )
       return {
@@ -1266,7 +1271,8 @@
         top:
           property.endsWith("Top") ||
           property === "top" ||
-          property === "marginBlockStart"
+          property === "marginBlockStart" ||
+          property === "paddingBlockStart"
             ? parseFloat(value)
             : 0,
       };
@@ -1392,6 +1398,7 @@
         "marginLeft",
         "marginTop",
         "marginBlockStart",
+        "paddingBlockStart",
       ]
         .filter((property) => !competing.has(property))
         .map((property) => [property, animatedValue(target, style, property)]),
@@ -3996,6 +4003,7 @@
       for (const property of effectProperties(animation)) {
         if (properties.has(property)) continue;
         properties.add(property);
+        if (property === "paddingBlockStart" && element === target) continue;
         if (!(property in before.values) || !(property in after.values)) continue;
         const prior = animationTranslation(property, before.values[property]);
         const next = animationTranslation(property, after.values[property]);

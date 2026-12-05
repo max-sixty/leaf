@@ -7338,48 +7338,62 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         )
         reading = page.evaluate("""() => {
           const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const view = document.querySelector('.lf-fp-view[data-lf-route=thread]').getBoundingClientRect();
           const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
           const msgs = document.querySelectorAll('.lf-floating-panel .lf-msg');
           const first = msgs[0].getBoundingClientRect();
           const second = msgs[1];
           const secondRect = second.getBoundingClientRect();
           const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
-          const outset = getComputedStyle(second).borderImageOutset
-            .trim().split(/\\s+/).map(parseFloat);
-          const [top, right = top, bottom = top, left = right] = outset;
           return {
             cardTop: card.top,
             cardBottom: card.bottom,
             cardHeight: card.height,
+            viewBottom: view.bottom,
             headTop: head.top,
             headBottom: head.bottom,
             firstTop: first.top,
+            firstBottom: first.bottom,
+            secondTop: secondRect.top,
+            secondBottom: secondRect.bottom,
             secondHeight: secondRect.height,
-            secondOutset: { top, right, bottom, left },
+            secondBorderImage: getComputedStyle(second).borderImageSource,
             rowBottom: row.bottom,
           };
         }""")
         assert reading["headTop"] >= reading["cardTop"] - 1, (ms, reading)
         assert reading["firstTop"] >= reading["headBottom"] - 1, (ms, reading)
         assert reading["rowBottom"] <= reading["cardBottom"] + 1, (ms, reading)
+        # Each message owns its band as real box padding (no border-image outset), so
+        # Turn 2 never overlaps Turn 1 and stays flush against the view foot on every frame.
+        assert reading["secondBorderImage"] == "none", (ms, reading)
+        assert reading["secondTop"] == pytest.approx(reading["firstBottom"], abs=0.5), (
+            ms,
+            reading,
+        )
+        assert reading["secondBottom"] == pytest.approx(
+            reading["viewBottom"], abs=0.5
+        ), (ms, reading)
         if ms == 0:
             assert reading["cardHeight"] == pytest.approx(reply_before, abs=1), reading
             assert reading["secondHeight"] == pytest.approx(0, abs=0.5), reading
-            # Vertical border-image outset collapses to 0 on frame 0 so the arriving
-            # turn's yellow ground cannot paint over Turn 1 while horizontal bleed stays.
-            assert reading["secondOutset"]["top"] == 0, reading
-            assert reading["secondOutset"]["bottom"] == 0, reading
-            assert reading["secondOutset"]["right"] > 0, reading
-            assert reading["secondOutset"]["left"] > 0, reading
     finish_panel_transitions(page)
-    settled_outset = page.evaluate("""() => {
-      const second = document.querySelectorAll('.lf-floating-panel .lf-msg')[1];
-      const parts = getComputedStyle(second).borderImageOutset
-        .trim().split(/\\s+/).map(parseFloat);
-      const [top, right = top, bottom = top, left = right] = parts;
-      return { top, right, bottom, left };
+    settled_boxes = page.evaluate("""() => {
+      const view = document.querySelector('.lf-fp-view[data-lf-route=thread]').getBoundingClientRect();
+      const msgs = document.querySelectorAll('.lf-floating-panel .lf-msg');
+      return {
+        firstBottom: msgs[0].getBoundingClientRect().bottom,
+        secondTop: msgs[1].getBoundingClientRect().top,
+        secondBottom: msgs[1].getBoundingClientRect().bottom,
+        viewBottom: view.bottom,
+      };
     }""")
-    assert settled_outset["top"] > 0 and settled_outset["bottom"] > 0, settled_outset
+    assert settled_boxes["secondTop"] == pytest.approx(
+        settled_boxes["firstBottom"], abs=0.5
+    ), settled_boxes
+    assert settled_boxes["secondBottom"] == pytest.approx(
+        settled_boxes["viewBottom"], abs=0.5
+    ), settled_boxes
     assert page.locator(".lf-fp-card").bounding_box()["height"] > reply_before + 30
 
 

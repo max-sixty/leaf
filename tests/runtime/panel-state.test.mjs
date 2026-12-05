@@ -1,7 +1,7 @@
 /* Pure state machine and document-scoped Effect Atom store for the floating panel
    (`panel/panel-state.ts`, `panel/panel-thread-controller.ts`): route transitions,
    openingId invariants, nomination keys, trailAtom selectivity, and synchronous
-   presentation superseding without a Preact trail mirror. */
+   presentation superseding. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";

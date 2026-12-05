@@ -75,12 +75,7 @@ import { focused } from "../focus.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
-import {
-  following,
-  readAtom,
-  type AtomRead,
-  type Following,
-} from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { Command, Scope } from "./bindings.js";
 
 /** The page's commands that open a scope (`opens`, bindings.js), each with that scope:
@@ -269,13 +264,13 @@ const painting = Atom.make((get) => {
 // The subscription that asks for a frame as the reading moves between passes. A move in
 // a pass is the pass's to paint: nothing after its key-paint step moves what the reading
 // reads (application.js).
-let follow: Following | null = null;
+let follow: (() => void) | null = null;
 /** The reading the frame paints (`painting`), read again as the document now stands.
  * The first frame reads it again too, since a read made before any frame followed it,
  * as a press makes through `commandKeysNow`, built a value that following it keeps. */
 export function paintedReaching() {
   settleKeys();
-  follow = following(follow, painting, () => {
+  follow ??= documentRuntime.registry.subscribe(painting, () => {
     if (!repaintPass()) repaint();
   });
   documentRuntime.registry.refresh(painting);

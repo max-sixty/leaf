@@ -21,7 +21,6 @@ import {
   dismissError,
   dismissErrors,
   errorsAtom,
-  errorsReading,
   seeErrors,
 } from "../transport/errors.js";
 import type { NoticePress } from "../transport/notifications.js";
@@ -339,7 +338,7 @@ export function createMenuController({
   function heardMenu(event: MenuViewEvents) {
     switch (event._tag) {
       case "PressedErrors":
-        open({ view: "errors", errors: errorsReading() });
+        open({ view: "errors", errors: readAtom(errorsAtom) });
         seeErrors();
         return;
       case "PressedGroup": {

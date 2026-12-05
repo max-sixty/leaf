@@ -147,7 +147,6 @@ const noticePresentation = createStateAtom<
 );
 
 export const noticeReadingAtom = noticePresentation.atom;
-export const noticeReading = noticePresentation.read;
 
 type GestureBeat = Readonly<{ moment: Moment | null; beat: number }>;
 const INITIAL_GESTURE: GestureBeat = Object.freeze({ moment: null, beat: 0 });
@@ -417,7 +416,6 @@ function yieldNotice() {
 // place a widget said goes with the moment. A walk answers only a step
 // (records/walk-position.js, `stepTo`), so ordinary repaints never restart the moment.
 export const answeringStepAtom: Atom.Atom<boolean> = stepping.atom;
-export const answeringStep = stepping.read;
 export function answerStep() {
   if (seat.kind === "notice") yieldNotice();
   else if (seat.kind === "step") clearTimeout(seat.timer);

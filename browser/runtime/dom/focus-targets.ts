@@ -230,10 +230,7 @@ export const onDocumentKeyboardFocus = (read: (focused: boolean) => unknown) => 
   keyboardFocusReaders.add(read);
   return () => keyboardFocusReaders.delete(read);
 };
-export const documentHoldsKeys = () => {
-  keyboardFocus.read();
-  return readsKeyboardFocus();
-};
+export const documentHoldsKeys = () => readsKeyboardFocus();
 export function syncKeyboardFocus() {
   const next = readsKeyboardFocus();
   if (!keyboardFocus.set(next)) return;

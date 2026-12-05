@@ -57,7 +57,7 @@ const reading = (events) =>
 test("Undo waits for a newer action through its send, answer and presentation", () => {
   applicationState.identify(1);
   applicationState.captureDocument({
-    ...applicationState.read().document,
+    ...applicationState.peek().document,
     registry: {
       "lf-choice": {
         verbs: { decide: { ...spec, writer: "user" } },

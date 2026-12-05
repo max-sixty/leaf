@@ -12,16 +12,16 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import {
   NOTICE_MS,
   answerStep,
-  answeringStep,
   answeringStepAtom,
   gesture,
   gestureAtom,
   gestureReading,
   liveEl,
   notice,
-  noticeReading,
+  noticeReadingAtom,
   setNoticeContext,
 } from "/runtime/transport/notifications.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 const press = {
   action: "show-changes",
@@ -36,16 +36,19 @@ test("news passes with its press, and a gesture's press stays until the next inp
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
   notice("2 changes since v1", { background: true, press });
-  assert.equal(noticeReading().press, press);
+  assert.equal(readAtom(noticeReadingAtom).press, press);
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   notice("Annotations hidden", { press });
   input();
   t.mock.timers.tick(NOTICE_MS * 2);
-  assert.deepEqual([noticeReading().visible, noticeReading().press], [true, press]);
+  assert.deepEqual(
+    [readAtom(noticeReadingAtom).visible, readAtom(noticeReadingAtom).press],
+    [true, press],
+  );
   input();
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("retiring a notice early clears its timer so a later step or news is not cut short", (t) => {
@@ -55,25 +58,25 @@ test("retiring a notice early clears its timer so a later step or news is not cu
   const valid = createStateAtom(true);
   t.after(() => valid.dispose());
   notice("First notice", { stands: (get) => get(valid.atom) });
-  assert.equal(noticeReading().visible, true);
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
 
   // Retire early via premise atom before NOTICE_MS elapses.
   t.mock.timers.tick(NOTICE_MS / 2);
   valid.set(false);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   // Start a queued background notice after the early retirement.
   notice("Later news", { background: true });
-  assert.equal(noticeReading().message, "Later news");
-  assert.equal(noticeReading().visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Later news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
 
   // Advancing past the first notice's original deadline must not retire "Later news".
   t.mock.timers.tick(NOTICE_MS / 2);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Later news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Later news");
 
   t.mock.timers.tick(NOTICE_MS / 2);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("a foreground notice supersedes answerStep cleanly and releases queued news when retired", (t) => {
@@ -81,26 +84,26 @@ test("a foreground notice supersedes answerStep cleanly and releases queued news
   t.after(() => window.happyDOM.cancelAsync());
 
   answerStep();
-  assert.equal(answeringStep(), true);
+  assert.equal(readAtom(answeringStepAtom), true);
 
   // Queue background news while stepping, then interrupt with a foreground notice.
   notice("Queued news", { background: true });
   const valid = createStateAtom(true);
   t.after(() => valid.dispose());
   notice("Foreground override", { stands: (get) => get(valid.atom) });
-  assert.equal(answeringStep(), false);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Foreground override");
+  assert.equal(readAtom(answeringStepAtom), false);
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Foreground override");
 
   // Retiring the foreground notice immediately releases the queued background news
   // instead of staying blocked behind a stale `stepping` flag.
   t.mock.timers.tick(NOTICE_MS / 4);
   valid.set(false);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Queued news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Queued news");
 
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("yielding a holding notice for a step does not leak holding into a later notice", (t) => {
@@ -109,23 +112,23 @@ test("yielding a holding notice for a step does not leak holding into a later no
 
   notice("Undoable action", { holds: true });
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, true);
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
 
   // Yield the holding notice for a walk step.
   answerStep();
-  assert.equal(noticeReading().visible, false);
-  assert.equal(answeringStep(), true);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+  assert.equal(readAtom(answeringStepAtom), true);
 
   // A new notice shown before its timer expires must ignore input inside NOTICE_MS.
   notice("Fresh notice", { holds: true });
-  assert.equal(answeringStep(), false);
+  assert.equal(readAtom(answeringStepAtom), false);
   input();
-  assert.equal(noticeReading().visible, true);
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
 
   // Retires only after NOTICE_MS and a subsequent input.
   t.mock.timers.tick(NOTICE_MS);
   input();
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("a notice whose press or premise does not stand is skipped without speaking or disturbing queued news", (t) => {
@@ -137,8 +140,8 @@ test("a notice whose press or premise does not stand is skipped without speaking
   notice("Active news", { background: true, stands: (get) => get(newsValid.atom) });
   t.mock.timers.tick(30);
   liveEl.replaceChildren();
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Active news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
   // Foreground notice whose press.stands() is already false must be skipped cleanly,
   // must not speak to liveEl, and must not corrupt the active notice's premise watch.
@@ -147,16 +150,16 @@ test("a notice whose press or premise does not stand is skipped without speaking
   });
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "");
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Active news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
   // A valid background text notice queued behind active news is not evicted by a
   // later stale background notice whose premise is already false.
   notice("Valid queued", { background: true });
   notice("Stale queued", { background: true, stands: () => false });
   newsValid.set(false);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Valid queued");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Valid queued");
 
   // A queued background notice whose press stops standing before its turn is skipped.
   const pressValid = createStateAtom(true);
@@ -172,7 +175,7 @@ test("a notice whose press or premise does not stand is skipped without speaking
   });
   pressValid.set(false);
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 test("setNoticeContext yields active background news without dropping a foreground notice", (t) => {
@@ -180,27 +183,27 @@ test("setNoticeContext yields active background news without dropping a foregrou
   t.after(() => window.happyDOM.cancelAsync());
 
   notice("Background news", { background: true });
-  assert.equal(noticeReading().visible, true);
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
 
   setNoticeContext(true);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   // Foreground notice still appears during active command context.
   notice("Foreground confirmation");
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Foreground confirmation");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Foreground confirmation");
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   // Leaving command context restores the yielded background news.
   setNoticeContext(false);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(noticeReading().message, "Background news");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(readAtom(noticeReadingAtom).message, "Background news");
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
-test("repeated answerStep extends the step window without bouncing answeringStep to false", (t) => {
+test("repeated answerStep extends the step window without bouncing answeringStepAtom to false", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
 
@@ -221,7 +224,7 @@ test("repeated answerStep extends the step window without bouncing answeringStep
 
   // Halfway past the original timer, the extended step is still active.
   t.mock.timers.tick(NOTICE_MS / 2);
-  assert.equal(answeringStep(), true);
+  assert.equal(readAtom(answeringStepAtom), true);
   t.mock.timers.tick(NOTICE_MS / 2);
   assert.deepEqual(transitions, [false, true, false]);
 });

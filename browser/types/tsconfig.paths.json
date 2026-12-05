@@ -1,9 +1,6 @@
 {
   "compilerOptions": {
     "paths": {
-      "/vendor/signals-core.js": [
-        "./signals-core.d.ts"
-      ],
       "/vendor/snapdom.esm.js": [
         "../../build/entries/snapdom/entry.mjs"
       ],

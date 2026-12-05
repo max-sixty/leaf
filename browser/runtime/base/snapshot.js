@@ -17,12 +17,9 @@
  * a derived Effect Atom compared by identity (`Object.is`), and a reader subscribed to
  * one part of the reading hears only that part change. A selection shares its own
  * derived value against its previous one by the same rule, and one derived from another
- * selection (`select`'s `from`) is derived again only when that one moves. `read()`
- * mirrors changes through a lazy Preact `computed` adapter while legacy Preact effects
- * still read selections; Effect consumers read `.atom` directly in the publisher's
- * `AtomRegistry`. Derivations read their supplied immutable root, and derivations and
- * subscriber callbacks run untracked so notifying a consumer cannot leak Preact reads
- * into the publisher.
+ * selection (`select`'s `from`) is derived again only when that one moves. A reader
+ * follows a selection's `.atom` through `get`, or reads it once, in the publisher's
+ * `AtomRegistry`. Derivations read their supplied immutable root.
  *
  * A reader of a collection still learns which of its members changed by walking the
  * whole collection and comparing each member by identity, as the annotation inventory
@@ -31,9 +28,7 @@
  * the members it didn't keep would let each reader work in proportion to the change.
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
 import { batched } from "./batched.js";
-
 
 
 
@@ -312,18 +307,10 @@ export function createApplicationPublisher                               (
   }                                                       = {},
 ) {
   const rootAtom = Atom.make              (immutable(initial)).pipe(Atom.keepAlive);
-  // Temporary Preact version mirror so legacy `effect()` / `computed()` readers keep
-  // tracking while selections are migrated onto Effect Atoms.
-  const rootMirror = signal(0);
-  const readRoot = ()               => {
-    rootMirror.value;
-    return registry.get(rootAtom);
-  };
   return Object.freeze({
     atom: rootAtom                           ,
-    read: readRoot,
-    // The root without subscribing or collecting, for the owner computing what it
-    // publishes next.
+    // The root without subscribing, for the owner computing what it publishes next and
+    // for a reading made once.
     peek: ()               => registry.get(rootAtom),
     // `changing` runs only where the candidate moves the root, before anyone hears it.
     publish(candidate   , changing             )               {
@@ -331,14 +318,7 @@ export function createApplicationPublisher                               (
       const next = immutable(share(prior, candidate));
       if (next === prior) return prior;
       changing?.();
-      batch(() => {
-        // Advance Preact's version clock before notifying Effect subscribers so any
-        // Preact `computed` read inside an Effect subscriber sees the new root, and so
-        // Preact effects still flush in `batch()`'s finally block if an Effect
-        // subscriber throws.
-        rootMirror.value = rootMirror.peek() + 1;
-        batched(() => registry.set(rootAtom, next));
-      });
+      batched(() => registry.set(rootAtom, next));
       return registry.get(rootAtom);
     },
     /** A selection of the root, or of `from`, another selection, which it then reads in
@@ -358,38 +338,16 @@ export function createApplicationPublisher                               (
       const selectedAtom                          = Atom.make((get) => {
         const value = from ? get(from.atom) : (get(rootAtom)     );
         if (hasInput && Object.is(value, lastInput)) return prior;
-        const next = untracked(() => derive(value));
+        const next = derive(value);
         if (next !== derived) prior = immutable(share(prior, (derived = next)));
         hasInput = true;
         lastInput = value;
         return prior;
       });
-      const selected = computed(() => {
-        if (from) from.read();
-        else rootMirror.value;
-        // Pull inside `Atom.batch` so a rebuild triggered during an outer `Atom.batch`
-        // commit phase (after a nested `publish()`) queues notifications instead of
-        // re-entering listeners while this Preact `computed` holds its RUNNING bit.
-        return untracked(() => {
-          let value               ;
-          Atom.batch(() => {
-            value = registry.get(selectedAtom);
-          });
-          return value;
-        });
-      });
-      const read = ()               => selected.value;
       const reading                                = Object.freeze({
         atom: selectedAtom,
-        read,
         subscribe: (listener                               ) =>
-          untracked(() =>
-            registry.subscribe(
-              selectedAtom,
-              (value) => untracked(() => listener(value)),
-              { immediate: true },
-            ),
-          ),
+          registry.subscribe(selectedAtom, listener, { immediate: true }),
       });
       return reading;
     },

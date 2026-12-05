@@ -227,24 +227,57 @@ lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
 /* Toolbar layout (`controls="toolbar"`): controls and actions stand in DOM reading order
  * inside one sticky full-width bar above a frameless stage at every width. When `<aside>`
  * holds page-local preview controls (`<form method="dialog">`), that form becomes a
- * full-width tinted Preview band above the Options and actions band. */
+ * full-width tinted Preview band above the Options and actions band. Matching the direct
+ * pre-upgrade `<aside>`, hiding direct pre-upgrade `<lf-playground-output>` /
+ * `<lf-playground-preset>`, and trimming the pre-upgrade preview keeps a single-element
+ * preview with a bar whose controls fit beside the actions at the same height on load. */
+lf-playground[controls="toolbar"] {
+  gap: var(--lf-sp-3);
+}
+
+@media screen {
+  lf-playground > lf-playground-output,
+  lf-playground[controls="toolbar"] > lf-playground-preset {
+    display: none;
+  }
+}
+
+/* Pre-upgrade toolbar preview matches `.lf-playground-stage`'s edge trim
+ * (`--lf-block-frame: 1`) without `:nth-child` / `:nth-last-child` position selectors. */
+lf-playground[controls="toolbar"]:not(:defined)
+  > :not(
+    aside,
+    lf-playground-preset,
+    lf-playground-output,
+    .lf-ui,
+    [data-lf-gen],
+    script,
+    style,
+    template
+  ) {
+  margin-block: 0;
+  --lf-block-frame: trim;
+}
+
+lf-playground[controls="toolbar"] > aside,
+lf-playground[controls="toolbar"] > * > .lf-playground-split > .lf-playground-rail {
+  --lf-toolbar-pad-block: var(--lf-sp-2);
+  --lf-toolbar-pad-inline: calc(var(--lf-sp-2) + 6px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lf-sp-2) var(--lf-sp-3);
+  min-block-size: max(var(--lf-line), var(--lf-aim-floor));
+  padding: var(--lf-toolbar-pad-block) var(--lf-toolbar-pad-inline);
+  --lf-ground: var(--lf-card);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
+  background: var(--lf-ground);
+  --lf-holds-edge: 1;
+}
+
 lf-playground[controls="toolbar"] > * > .lf-playground-split {
   gap: var(--lf-sp-3);
-
-  & > .lf-playground-rail {
-    --lf-toolbar-pad-block: var(--lf-sp-2);
-    --lf-toolbar-pad-inline: calc(var(--lf-sp-2) + 6px);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--lf-sp-2) var(--lf-sp-3);
-    padding: var(--lf-toolbar-pad-block) var(--lf-toolbar-pad-inline);
-    --lf-ground: var(--lf-card);
-    border: 1px solid var(--lf-rule);
-    border-radius: var(--lf-r);
-    background: var(--lf-ground);
-    --lf-holds-edge: 1;
-  }
 
   & > .lf-playground-rail > .lf-playground-controls-region,
   & > .lf-playground-rail > .lf-playground-controls-region > .lf-playground-asides {
@@ -363,7 +396,8 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
 /* Author `<aside>` defaults (zero specificity via `:where()` so page CSS overrides
  * cleanly). Rail mode stacks fields vertically; toolbar mode lays them out inline with
  * one shared compact toggle face for wrapped `<fieldset>` radios and `button[aria-pressed]`. */
-:where(.lf-playground-controls-region > .lf-playground-asides > aside) {
+:where(.lf-playground-controls-region > .lf-playground-asides > aside),
+:where(lf-playground[controls="toolbar"] > aside) {
   min-width: 0;
   color: var(--lf-ink-2);
   font: var(--lf-font-ui);
@@ -397,6 +431,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
     > aside
     > form[method="dialog" i]
 )::before,
+:where(lf-playground[controls="toolbar"] > aside > form[method="dialog" i])::before,
 :where(
   lf-playground[controls="toolbar"]
     > *
@@ -404,6 +439,10 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
     > .lf-playground-rail
     > .lf-playground-controls-region
     > .lf-playground-asides
+    > aside:has(> form[method="dialog" i]):has(> :not(form[method="dialog" i]))
+)::before,
+:where(
+  lf-playground[controls="toolbar"]
     > aside:has(> form[method="dialog" i]):has(> :not(form[method="dialog" i]))
 )::before {
   color: var(--lf-muted);
@@ -486,10 +525,11 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       > .lf-playground-rail
       > .lf-playground-controls-region
       > .lf-playground-asides
-      > aside
+      > aside,
+    lf-playground[controls="toolbar"] > aside
   )
   to (lf-playground) {
-  :where(:scope) {
+  :where(.lf-playground-asides > aside:scope) {
     display: contents;
     --lf-holds-edge: 1;
   }
@@ -526,6 +566,11 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
   :where(
     .lf-playground-controls-region:has(> .lf-playground-presets)
       aside:scope
+      > form[method="dialog" i]
+  ),
+  :where(
+    lf-playground[controls="toolbar"]:has(> lf-playground-preset)
+      > aside:scope
       > form[method="dialog" i]
   ) {
     display: flex;

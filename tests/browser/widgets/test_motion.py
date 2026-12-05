@@ -331,3 +331,77 @@ def test_recordings_a_revision_adds_join_the_studys_clock(browser, serve):
         ".join() === '2,2'",
     )
     expect(play).not_to_have_attribute("aria-disabled", "true")
+
+
+def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
+    """Scrolling across stacked previews with a wheel or touch gesture reads them while
+    they play instead of interrupting playback; clicking or typing inside a preview still
+    pauses it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Motion scroll",
+                """<h1>Motion scroll</h1>
+<lf-motion id="study" duration="1000" aria-label="Scrollable travel sketch">
+  <div id="preview-box" style="height: 900px; padding: 12px">
+    <button type="button" id="preview-action">Inspect frame</button>
+    <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+      <circle id="dot" cx="20" cy="40" r="10" />
+    </svg>
+  </div>
+</lf-motion>
+<div style="height: 1200px"></div>""",
+                head='<script type="module" src="/page/draw.js"></script>',
+            ),
+            packages=("motion",),
+            page_files={
+                "draw.js": """
+import { keeps } from '/runtime/lib/keeps.js';
+await customElements.whenDefined('lf-motion');
+const study = document.getElementById('study');
+const dot = study.querySelector('#dot');
+study.renderFrame = time => { keeps(dot, 'cx', 20 + 260 * time / 1000); };
+"""
+            },
+        ),
+    )
+    resized(page, 900, 600)
+    play = page.locator("#study .lf-motion-play")
+    preview = page.locator("#preview-box")
+    page.clock.install(time=0)
+    page.clock.pause_at(1)
+    play.click()
+    expect(play).to_have_accessible_name("Pause")
+
+    # Wheel scrolling over the preview keeps playback running.
+    preview.hover()
+    page.mouse.wheel(0, 200)
+    page.clock.run_for(120)
+    expect(play).to_have_accessible_name("Pause")
+    assert page.locator("#study").evaluate("study => study.currentTime") > 80
+
+    # A touch-scroll press (without click) also keeps playback running.
+    preview.evaluate(
+        """el => {
+          el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+          el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerType: 'touch' }));
+        }"""
+    )
+    page.clock.run_for(80)
+    expect(play).to_have_accessible_name("Pause")
+
+    # A touch tap (touch pointerdown followed by click) pauses playback via `click`.
+    page.locator("#preview-action").evaluate(
+        """el => {
+          el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+          el.click();
+        }"""
+    )
+    expect(play).to_have_accessible_name("Play")
+
+    # Explicit mouse press inside the preview also pauses playback.
+    play.click()
+    expect(play).to_have_accessible_name("Pause")
+    page.locator("#preview-action").click()
+    expect(play).to_have_accessible_name("Play")

@@ -513,7 +513,7 @@ function createApplication({
     node: () => fabBar,
     open: (...args: Parameters<typeof responseSurface.commentOnTarget>) =>
       responseSurface.commentOnTarget(...args),
-    outlet: () => responseSurface.fabInlineOutlet() ?? null,
+    outlet: (get: AtomRead = readAtom) => get(responseSurface.fabInlineOutlet),
     responseHome: () => responseSurface.fabResponseHome(),
     seat: (...args: Parameters<typeof responseSurface.seatFab>) =>
       responseSurface.seatFab(...args),
@@ -783,7 +783,7 @@ function createApplication({
   ): import("./host/mounted.js").ActiveComposition | null => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
-    const outlet = get(responseSurface.fabInlineOutletAtom) ?? null;
+    const outlet = get(responseSurface.fabInlineOutlet);
     const home = compositionSurface.responseHome();
     const pending = pendingPlacement(get);
     const exact = pending?.status === "exact";
@@ -941,7 +941,7 @@ function createApplication({
   });
 
   floatingPanel = createFloatingPanel({
-    pageSearchOpen: () => targets?.pageSearchOpen(readAtom) ?? false,
+    pageSearchOpen: (get) => targets?.pageSearchOpen(get) ?? false,
     searchPageText: (value) => targets.search(value),
     read,
     threadActions,

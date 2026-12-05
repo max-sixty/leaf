@@ -259,7 +259,7 @@
      in reading order, 1:1 with `active`; matches crossing a shadow boundary are
      cross-tree `StaticRange`s; state/page-search.js).
    - `Clock` carries the document's calibrated clock in epoch milliseconds
-     (state/presence.js). Off Leaf it samples local time on first read with no
+     (state/presence.js). Off Leaf it holds the local time the page loaded, with no
      background timer. Derive displayed labels or predicates through `UiAtom.family`
      or `Atom.make` so a widget redraws only when its displayed reading changes.
 

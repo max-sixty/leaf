@@ -295,6 +295,67 @@ const placed = (anchor) => ({
 // anchor resolved to, not the picture. A part the picture draws none of yet keeps its
 // entry and name, and marks the picture. A pointed row also stands apart, but its
 // comment is about its whole target, so it marks none of the target's rows.
+// The threads at a node are read where the node stands now, so one moved while focus
+// stays on it, as a revision moves an authored node it keeps, takes the threads of the
+// place it moved into. Every reading shares one filing of the threads by where
+// placement put each, which a reading files no thread for again.
+test("the threads at a node are read where it stands now, from one filing", () => {
+  applicationState.identify(1);
+  document.body.innerHTML =
+    '<main><section id="a"><button id="moved">Go</button></section>' +
+    '<section id="b"></section></main>';
+  const element = (/** @type {string} */ id) =>
+    /** @type {Element} */ (document.getElementById(id));
+  const comment = (/** @type {string} */ id) => ({
+    id,
+    seq: 1,
+    ts: "2026-11-17T12:00:00+00:00",
+    author: "user",
+    revision: 1,
+    kind: "comment",
+    text: "Why here?",
+    attention: true,
+    content_version: id,
+  });
+  const sections = { "on-a": "a", "on-b": "b" };
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: Object.entries(sections).map(([id, section]) =>
+                servedThread([comment(id)], { anchor: { section } }),
+              ),
+            },
+          },
+        },
+      },
+    }),
+  );
+  let placed = 0;
+  const inventory = createAnnotationInventory({
+    placedAt: (_get, /** @type {keyof typeof sections} */ id) => {
+      placed += 1;
+      const at = element(sections[id]);
+      return { ...resolvedElement({ element: at, place: at }), point: null };
+    },
+    openThread() {},
+    goToObligation() {},
+  });
+  const button = element("moved");
+  try {
+    assert.deepEqual(inventory.threadIdsAt(readAtom, button), ["on-a"]);
+    const filed = placed;
+    assert.deepEqual(inventory.threadIdsAt(readAtom, button), ["on-a"]);
+    assert.equal(placed, filed, "a second reading files no thread again");
+    element("b").append(button);
+    assert.deepEqual(inventory.threadIdsAt(readAtom, button), ["on-b"]);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 test("each part of a picture threads are about stands its own entry, named and marked by the part", () => {
   applicationState.identify(1);
   const { element } = partsPage();

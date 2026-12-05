@@ -2,16 +2,11 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  SourcePairs,
   leadChildren,
-  patchRetains,
-  patchTree,
   setChildLists,
   setChildren,
   setRenderedChildren,
-  tree,
 } from "/runtime/dom/dom-children.js";
-import { under } from "/runtime/lib/shadow-tree.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
 import { placesFailure, showFailure } from "/runtime/lib/failure.js";
@@ -175,194 +170,6 @@ test("a staged widget shows each failure in its stage and its next stage replace
   host.remove();
 });
 
-function patch(beforeMarkup, afterMarkup = beforeMarkup) {
-  const main = (markup) => {
-    const node = document.createElement("main");
-    node.innerHTML = markup;
-    return node;
-  };
-  const before = main(beforeMarkup);
-  const after = main(afterMarkup);
-  const live = before.cloneNode(true);
-  document.body.replaceChildren(live);
-  const pairs = new SourcePairs();
-  const pair = (source, node) => {
-    pairs.pair(source, node);
-    [...source.childNodes].forEach((child, i) => pair(child, node.childNodes[i]));
-  };
-  pair(before, live);
-  const rules = {
-    pairs,
-    contains: under,
-    declared: (node) => node.localName === "test-owner",
-    reaches: () => false,
-    traversed: () => false,
-    same: (held, wanted) => held.isEqualNode(wanted),
-    sameValue: (held, wanted) => held === wanted,
-    diffWork: Infinity,
-    touched: () => {},
-    generated: () => false,
-    holder: tree,
-  };
-  return {
-    live,
-    after,
-    rules,
-    retains: (node) => patchRetains(before, after, node, rules),
-    install: () => patchTree(before, after, rules),
-  };
-}
-
-test("a revision writes the author's inline style and keeps the runtime's", () => {
-  const { live, install } = patch(
-    '<p style="color: red; margin: 0">Words</p><p style="margin: 0">More</p>' +
-      '<p style="margin: 0">Last</p>',
-    '<p style="color: blue">Words</p><p style="margin: 0; color: blue">More</p>' +
-      "<p>Last</p>",
-  );
-  const [first, second, last] = live.querySelectorAll("p");
-  first.style.setProperty("--lf-runtime", "1px");
-  // A value a script wrote yields to one the author newly declares.
-  second.style.setProperty("color", "green");
-  install();
-  assert.equal(first.style.getPropertyValue("color"), "blue");
-  assert.equal(first.style.getPropertyValue("margin-top"), "");
-  assert.equal(first.style.getPropertyValue("--lf-runtime"), "1px");
-  assert.equal(second.style.getPropertyValue("color"), "blue");
-  assert.equal(last.hasAttribute("style"), false);
-});
-
-test("runtime chrome outside the authored patch survives; detached fields do not", () => {
-  const { retains } = patch("<p>Before</p>", "<p>After</p>");
-  const editor = document.createElement("textarea");
-  assert.equal(retains(editor), false);
-  document.body.append(editor);
-  assert.equal(retains(editor), true);
-});
-
-test("an authored editor moved outside main still belongs to the patch", () => {
-  const { live, retains, install } = patch('<textarea id="note"></textarea>', "");
-  const editor = live.querySelector("textarea");
-  document.body.append(editor);
-  assert.equal(retains(editor), false);
-  install();
-  assert.equal(editor.isConnected, false);
-});
-
-test("an unchanged authored editor moved outside main follows unrelated revisions", () => {
-  const { live, retains, install } = patch(
-    '<textarea id="note"></textarea><p>Before</p>',
-    '<textarea id="note"></textarea><p>After</p>',
-  );
-  const editor = live.querySelector("textarea");
-  document.body.append(editor);
-  assert.equal(retains(editor), true);
-  install();
-  assert.equal(editor.isConnected, true);
-  assert.equal(live.querySelector("p").textContent, "After");
-});
-
-// A moved element is laid out afresh, and Firefox then anchors its scrolling on
-// whatever ends the viewport: once a revision that removed a section above a reader at
-// the page's end had moved the two sections after it, everything they typed below
-// lifted the page. The whitespace that stood after the section may move instead.
-test("a revision removing a section moves none of the sections after it", () => {
-  const { live, install } = patch(
-    '<p id="a">A</p>\n\n<section id="gone">G</section>\n\n<section id="b">B</section>\n\n<section id="c">C</section>\n',
-    '<p id="a">A</p>\n\n<section id="b">B</section>\n\n<section id="c">C</section>\n',
-  );
-  const nativeMove = Element.prototype.moveBefore;
-  const moved = [];
-  Element.prototype.moveBefore = function (node, before) {
-    moved.push(node);
-    return this.insertBefore(node, before);
-  };
-  try {
-    install();
-  } finally {
-    Element.prototype.moveBefore = nativeMove;
-  }
-  assert.deepEqual(
-    moved.filter((node) => node.nodeType === Node.ELEMENT_NODE),
-    [],
-  );
-  assert.equal(
-    live.innerHTML,
-    '<p id="a">A</p>\n\n<section id="b">B</section>\n\n<section id="c">C</section>\n',
-  );
-});
-
-test("both the logical and current physical source owners must retain a moved editor", () => {
-  for (const removed of [null, "logical", "physical"]) {
-    const field = '<textarea id="note"></textarea>';
-    const outlet = '<div id="outlet"></div>';
-    const { live, retains, install } = patch(
-      `${outlet}${field}<p>Before</p>`,
-      `${removed === "physical" ? "" : outlet}${removed === "logical" ? "" : field}<p>After</p>`,
-    );
-    const editor = live.querySelector("textarea");
-    live.firstElementChild.append(editor);
-    assert.equal(retains(editor), removed === null);
-    install();
-    assert.equal(editor.isConnected, removed === null);
-  }
-});
-
-test("a generated editor in an unchanged authored container survives unrelated changes", () => {
-  const { live, retains, install } = patch(
-    '<div id="outlet"></div><p>Before</p>',
-    '<div id="outlet"></div><p>After</p>',
-  );
-  const editor = document.createElement("textarea");
-  editor.setAttribute("data-lf-runtime", "");
-  editor.value = "Unsent reply";
-  live.firstElementChild.append(editor);
-  assert.equal(retains(editor), true);
-  install();
-  assert.equal(editor.isConnected, true);
-  assert.equal(editor.value, "Unsent reply");
-  assert.equal(live.querySelector("p").textContent, "After");
-});
-
-test("a generated editor directly under the patch root survives source sibling changes", () => {
-  const { live, retains, install } = patch("<p>Before</p>", "<p>After</p>");
-  const editor = document.createElement("textarea");
-  live.append(editor);
-  assert.equal(retains(editor), true);
-  install();
-  assert.equal(editor.isConnected, true);
-  assert.equal(live.querySelector("p").textContent, "After");
-});
-
-test("a native shadow editor follows its containing owner's authored retention", () => {
-  for (const changed of [false, true]) {
-    const { live, retains } = patch(
-      '<test-owner id="owner">Before</test-owner>',
-      `<test-owner id="owner">${changed ? "After" : "Before"}</test-owner>`,
-    );
-    const root = live.firstElementChild.attachShadow({ mode: "open" });
-    const editor = document.createElement("textarea");
-    root.append(editor);
-    assert.equal(retains(editor), !changed);
-  }
-});
-
-test("a widget a revision keeps stands for the same live nodes inside it", () => {
-  const { live, after, rules, install } = patch(
-    '<test-owner id="o"><p>Kept words.</p></test-owner><p>Before</p>',
-    '<test-owner id="o"><p>Kept words.</p></test-owner><p>After</p>',
-  );
-  const words = live.querySelector("test-owner p");
-  // The controller moved its paragraph into a box of its own.
-  const box = document.createElement("div");
-  live.firstElementChild.append(box);
-  box.append(words);
-  install();
-  const source = after.querySelector("test-owner p");
-  assert.equal(rules.pairs.get(source), words);
-  assert.equal(rules.pairs.get(source.firstChild), words.firstChild);
-});
-
 test("child reordering works without moveBefore and accepts new nodes", () => {
   const nativeMove = Element.prototype.moveBefore;
   Element.prototype.moveBefore = undefined;
@@ -502,15 +309,53 @@ test("leading children that already stand as given are left alone, the selection
   watch.disconnect();
 });
 
+// Draws `markup` as `parent`'s children, as a message's rendered markup is drawn again
+// (records/thread/messages.js).
+function drawMarkup(
+  /** @type {Element} */ parent,
+  /** @type {string} */ markup,
+  /** @type {{ bounded?: boolean }} */ options = {},
+) {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  setRenderedChildren(parent, parsed.content.childNodes, options);
+}
+
+// A moved element is laid out afresh, and Firefox then anchors its scrolling on
+// whatever ends the viewport: once a redraw that removed a section above a reader at
+// the end had moved the two sections after it, everything they typed below lifted the
+// page. The whitespace that stood after the section may move instead.
+test("a redraw removing a section moves none of the sections after it", () => {
+  const words = document.createElement("div");
+  document.body.replaceChildren(words);
+  drawMarkup(
+    words,
+    '<p id="a">A</p>\n\n<section id="gone">G</section>\n\n<section id="b">B</section>\n\n<section id="c">C</section>\n',
+  );
+  const nativeMove = Element.prototype.moveBefore;
+  const moved = [];
+  Element.prototype.moveBefore = function (node, before) {
+    moved.push(node);
+    return this.insertBefore(node, before);
+  };
+  const after =
+    '<p id="a">A</p>\n\n<section id="b">B</section>\n\n<section id="c">C</section>\n';
+  try {
+    drawMarkup(words, after);
+  } finally {
+    Element.prototype.moveBefore = nativeMove;
+  }
+  assert.deepEqual(
+    moved.filter((node) => node.nodeType === Node.ELEMENT_NODE),
+    [],
+  );
+  assert.equal(words.innerHTML, after);
+});
+
 test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten words' node", () => {
   const words = document.createElement("div");
   document.body.replaceChildren(words);
-  /** @param {string} markup */
-  const draw = (markup) => {
-    const parsed = document.createElement("template");
-    parsed.innerHTML = markup;
-    setRenderedChildren(words, parsed.content.childNodes);
-  };
+  const draw = (/** @type {string} */ markup) => drawMarkup(words, markup);
   draw("<p>First.</p>\n<p>Second, being read.</p>\n<p>Third.</p>");
   const [first, second, third] = words.children;
   // An edit grows the first paragraph: the browser's scroll anchor in the second, and
@@ -531,12 +376,8 @@ test("bounded rendered markup rewritten past the diff's bound is replaced", () =
   // bounded caller's list past the bound is replaced, as `innerHTML` would replace it.
   const words = document.createElement("div");
   document.body.replaceChildren(words);
-  /** @param {string} markup */
-  const draw = (markup) => {
-    const parsed = document.createElement("template");
-    parsed.innerHTML = markup;
-    setRenderedChildren(words, parsed.content.childNodes, { bounded: true });
-  };
+  const draw = (/** @type {string} */ markup) =>
+    drawMarkup(words, markup, { bounded: true });
   const said = Array.from({ length: 2000 }, (_, at) => at);
   draw(said.map((at) => `<p>Paragraph ${at} says [reference].</p>`).join("\n"));
   const linked = said

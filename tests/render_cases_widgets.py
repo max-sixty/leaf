@@ -825,7 +825,7 @@ MANIFEST_DIFF_PAGE = leaf_page(
 DIFF_CLIPPING = """() => {
     const diff = document.querySelector('lf-diff');
     const rows = [];
-    for (const code of diff.shadowRoot.querySelectorAll('code[data-code]')) {
+    for (const code of diff.querySelectorAll('code[data-code]')) {
         const range = document.createRange();
         for (const row of code.querySelectorAll('.lf-diff-line > [data-line]')) {
             const style = getComputedStyle(row);
@@ -862,7 +862,7 @@ DIFF_CLIPPING = """() => {
 DIFF_ROW_FILL = """() => {
     const diff = document.querySelector('lf-diff');
     const out = { rows: 0, short: 0, gap: 0, narrow: 0, scrolls: 0, files: 0 };
-    for (const code of diff.shadowRoot.querySelectorAll('code[data-code]')) {
+    for (const code of diff.querySelectorAll('code[data-code]')) {
         out.files += 1;
         if (code.scrollWidth > code.clientWidth) out.scrolls += 1;
         const room = code.clientWidth;
@@ -879,7 +879,7 @@ DIFF_ROW_FILL = """() => {
 
 # Each file header begins at its wrapper in screen and print media.
 DIFF_ROW_PLACEMENT = """() => {
-    const root = document.querySelector('lf-diff').shadowRoot;
+    const root = document.querySelector('lf-diff');
     const files = [...root.querySelectorAll('.lf-diff-file')];
     const lifts = files.map((file) => {
         const row = file.querySelector(':scope > details, :scope > .lf-diff-metadata');
@@ -894,14 +894,12 @@ DIFF_ROW_PLACEMENT = """() => {
 # against the others. With nothing focused it answers for the first file, so the same
 # reading covers a page nobody has pressed a key on yet.
 # The first file's comment press against its own header, and what a pointer at the
-# press's centre would reach. Read through the shadow root, which is the tree the press
-# is in.
+# press's centre would reach.
 DIFF_PRESS = """() => {
-    const root = document.querySelector('lf-diff').shadowRoot;
-    const file = root.querySelector('.lf-diff-file');
+    const file = document.querySelector('lf-diff .lf-diff-file');
     const box = file.querySelector('.lf-diff-file-comment').getBoundingClientRect();
     const head = file.querySelector('summary').getBoundingClientRect();
-    const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return { top: Math.round(box.top), bottom: Math.round(box.bottom),
              headTop: Math.round(head.top),
              fileBottom: Math.round(file.getBoundingClientRect().bottom),
@@ -914,9 +912,9 @@ DIFF_PRESS = """() => {
 # floating panel at the foot is the window's own top.
 DIFF_LANDING = """async () => {
     const diff = document.querySelector('lf-diff');
-    const at = diff.shadowRoot.activeElement;
-    const file =
-      (at && at.closest('details')) || diff.shadowRoot.querySelector('details');
+    const at = diff.contains(document.activeElement) && document.activeElement !== diff
+      ? document.activeElement : null;
+    const file = (at && at.closest('details')) || diff.querySelector('details');
     const head = file && file.querySelector('summary');
     const { landingBand } = await window.__lfCheckApi();
     return { stop: at && at.localName, line: at && at.dataset.line,

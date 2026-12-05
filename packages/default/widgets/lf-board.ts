@@ -1334,6 +1334,8 @@ const edgeScroll = (at: number, low: number, high: number) =>
       : 0;
 
 defineWidget("lf-board", Board, {
+  // The board moves its cards between its columns itself (`arrange`).
+  arranges: true,
   inputs: (board, { reread, signal }) => {
     // The board reads its cards again as one says its choice moved (lf-card.js).
     board.addEventListener("change", reread, { capture: true, signal });

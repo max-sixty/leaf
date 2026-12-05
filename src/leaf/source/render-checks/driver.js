@@ -36,20 +36,15 @@
           for (const element of [node, ...node.querySelectorAll("[data-lf-height]")])
             if (element.hasAttribute("data-lf-height")) shownUndrawn.observe(element);
   };
-  // A driver evaluated into a page already parsed (`_ensure_driver`) saw no arrival.
-  if (document.readyState === "loading") {
-    const parsing = new MutationObserver(arrived);
-    parsing.observe(document, { childList: true, subtree: true });
-    document.addEventListener(
-      "DOMContentLoaded",
-      () => {
-        arrived(parsing.takeRecords());
-        parsing.disconnect();
-      },
-      { once: true },
-    );
-  }
+  // Arrivals are read until the heights are, since Leaf's root draws the body again
+  // in place of the parsed one once its widget modules load (records/leaf-root.js),
+  // and the elements it draws are the ones that draw. A driver evaluated into a page
+  // already drawn (`_ensure_driver`) sees no arrival.
+  const arrivals = new MutationObserver(arrived);
+  arrivals.observe(document, { childList: true, subtree: true });
   const undrawnHeights = () => {
+    arrived(arrivals.takeRecords());
+    arrivals.disconnect();
     shownUndrawn.disconnect();
     return undrawn;
   };
@@ -145,23 +140,39 @@
   };
 
   // Widget-quality comparison holds the entry while these authored boxes are laid
-  // out. Retain the actual nodes so the final reading compares the same instances.
-  /** @type {import("../../../../browser/types/render-checks.js").FirstBox[]} */
-  let firstBoxes = [];
+  // out. Leaf's root then draws the body again from the document as it stood
+  // (records/leaf-root.js), so each captured element carries its place in the capture
+  // as an attribute, which the root draws onto the element standing for it, and the
+  // final reading compares that element.
+  const FIRST_BOX = "data-render-first-box";
+  /** @type {{ at: string, element: HTMLElement, width: number, height: number }[]} */
+  let captured = [];
   const captureFirstBoxes = () => {
     /** @type {NodeListOf<HTMLElement>} */
     const elements = document.querySelectorAll("body *");
-    firstBoxes = [...elements]
+    captured = [...elements]
       .filter(
         (element) =>
           element.localName.startsWith("lf-") &&
           !element.closest(".lf-chrome, [data-lf-runtime]"),
       )
-      .map((element) => {
+      .map((element, place) => {
+        const at = String(place);
+        element.setAttribute(FIRST_BOX, at);
         const { width, height } = element.getBoundingClientRect();
-        return { element, width, height };
+        return { at, element, width, height };
       });
   };
+  /** @returns {import("../../../../browser/types/render-checks.js").FirstBox[]} */
+  const firstBoxes = () =>
+    captured.map(({ at, element, width, height }) => ({
+      element:
+        /** @type {HTMLElement | null} */ (
+          document.querySelector(`[${FIRST_BOX}="${at}"]`)
+        ) ?? element,
+      width,
+      height,
+    }));
 
   globalThis.__leafRenderDriver = Object.freeze({
     load,
@@ -171,6 +182,6 @@
     renderingState,
     undrawnHeights,
     captureFirstBoxes,
-    firstBoxes: () => firstBoxes,
+    firstBoxes,
   });
 })();

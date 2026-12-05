@@ -48,6 +48,7 @@ import {
   tabFromBlock,
 } from "./block-controls.js";
 import { leafSurface } from "../readings/passages.js";
+import { authorWrote } from "../base/ui-marks.js";
 import { skipped, upFrom } from "../lib/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
@@ -230,23 +231,26 @@ export function watchCodeBlocks() {
     if (block instanceof Element && block.matches(DECLARED))
       prepareDeclaredBlocks([block]);
   });
-  // Native prose blocks scroll sideways, including in rendered thread messages.
+  // The author's prose blocks scroll sideways, including in rendered thread messages.
+  // A widget's own blocks scroll as it draws them.
   watchArrivals(
     "pre, table:not([role='presentation']), [data-lf-content='data']:not([data-lf-verbatim])",
     [],
     {
-      arrive: (block) =>
-        block.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true),
+      arrive: (block) => {
+        if (authorWrote(block))
+          block.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
+      },
       leave: () => {},
     },
   );
-  // A widget's shadow stage is its renderer's notation, not an ordinary document
-  // block. Its module declares the block that holds its source (`data-lf-copy`).
+  // A block a widget draws is its renderer's notation, not one of the author's code
+  // blocks. Its module declares the block that holds its source (`data-lf-copy`).
   prepareDocumentBlocks = (blocks) => {
     // Read every source before anchor names and connected controls change layout.
     const prepared = blocks
       .filter((pre) => {
-        if (pre.getRootNode() !== document) return false;
+        if (!authorWrote(pre)) return false;
         claimReachStop(pre);
         if (skipped(pre)) {
           if (!wired.has(pre) && !deferred.has(pre)) {

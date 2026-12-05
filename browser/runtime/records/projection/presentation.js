@@ -8,6 +8,7 @@
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
 import { authoredStatesAtom } from "./authored.js";
+import { currentProjectionAtom } from "./state.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import {
   applicationState,
@@ -72,7 +73,6 @@ function paintSettlements(widgets                    ) {
 
 const answered = selectPart((root) => root.authoritative !== null).atom;
 const phase = selectPart((root) => root.phase).atom;
-const currentProjection = selectPart((root) => root.effective.projection).atom;
 const widgetStates = selectPart((root) => root.effective.widgets).atom;
 
 // What the region paints: the projection, with the widget states its settlements read
@@ -83,7 +83,7 @@ const widgetStates = selectPart((root) => root.effective.widgets).atom;
 const reading = (get          ) =>
   get(answered) && get(phase) !== "waiting"
     ? {
-        projection: get(currentProjection),
+        projection: get(currentProjectionAtom),
         widgets: get(widgetStates),
         authored: get(authoredStatesAtom),
       }
@@ -118,8 +118,9 @@ export function createProjectionPresentation() {
   // The stamp keeps the last complete coverage. It waits only for the widgets whose
   // events it covers to paint, so another widget's preparation cannot hold it back.
   // A live revision keeps that reading until its next projection completes. Current
-  // document readiness belongs to the presentation coordinator, whose document:patch
-  // region holds the installation, rather than to erasing and restoring this count.
+  // document readiness belongs to the presentation coordinator, whose document:revision
+  // region holds the revision (records/leaf-root.js), rather than to erasing and
+  // restoring this count.
   // The fold keeps the coverage records while no event joins the log (`state/kept.js`), so
   // a presentation that moves no widget event, such as a thread's repaint, waits for
   // nothing and walks no log.

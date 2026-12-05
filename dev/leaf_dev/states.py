@@ -2949,7 +2949,7 @@ def diff_source_by_keyboard(page: Page) -> None:
     expect(source).to_be_focused()
     page.keyboard.press("ArrowRight")
     page.wait_for_function(
-        "document.querySelector('#pr-exact-patch').shadowRoot.querySelector('code[data-code][aria-label=\"benches/picker_preview.rs\"]').scrollLeft > 0"
+        "document.querySelector('#pr-exact-patch code[data-code][aria-label=\"benches/picker_preview.rs\"]').scrollLeft > 0"
     )
 
 
@@ -2978,7 +2978,7 @@ def diff_moved_reply(page: Page) -> None:
     sample = page.frame_locator("#dfg-sample iframe")
     diff = sample.locator("#dfg-patch")
     diff.evaluate("""widget => {
-      for (const outlet of widget.shadowRoot.querySelectorAll('.lf-diff-thread-outlet'))
+      for (const outlet of widget.querySelectorAll('.lf-diff-thread-outlet'))
         document.querySelector('main').append(outlet);
       widget.dispatchEvent(new CustomEvent('lf-layout', {bubbles: true, composed: true}));
     }""")

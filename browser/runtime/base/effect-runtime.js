@@ -8,8 +8,18 @@
    `documentRuntime.fork(...)` instead of wiring per-module `Effect.runCallback`
    defect handlers: unexpected non-interrupt failures route to one central reporter
    (wired to `reportCarried` when the application mounts), and `close()` cancels
-   every active fiber synchronously. */
-import { AtomRegistry, Cause, Effect, Exit, Layer } from "/vendor/effect-ui.js";
+   every active fiber synchronously.
+
+   Effect UI fails an instance whose view, update, Command, Subscription or Mount
+   throws, as a seat whose subscription calls something that isn't there, draws it
+   blank, and says so only in an Error-level log with the failure's Cause. The
+   runtime's layer, which every root in the document stands on (readings/effect-root.ts),
+   adds a logger that hands each such log to the same reporter, a task later: a widget
+   that shows and reports its own failure (effect-widget.ts, `fell`; lib/failure.js,
+   `reportFailure`) does so in a microtask, so by then the logger finds it reported,
+   on a page without Leaf too. */
+import { AtomRegistry, Cause, Effect, Exit, Layer, Logger } from "/vendor/effect-ui.js";
+import { reportedFailure } from "../lib/failure.js";
 
 
 
@@ -32,13 +42,23 @@ import { AtomRegistry, Cause, Effect, Exit, Layer } from "/vendor/effect-ui.js";
  *  and defect reporter. */
 export function createDocumentRuntime()                  {
   const registry = AtomRegistry.make();
-  const layer = Layer.succeed(AtomRegistry.AtomRegistry, registry);
   const active = new Set            ();
   let generation = 0;
   let reportDefect                 = (error) => {
     if (typeof reportError === "function") reportError(error);
     else console.error(error);
   };
+  const failures = Logger.make(({ logLevel, message, cause }) => {
+    if (logLevel !== "Error" && logLevel !== "Fatal") return;
+    if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
+    const label = (Array.isArray(message) ? message : [message]).map(String).join(" ");
+    const reason = cause.reasons.length ? Cause.squash(cause) : label;
+    setTimeout(() => reportedFailure(reason) || reportDefect(reason, label));
+  });
+  const layer = Layer.mergeAll(
+    Layer.succeed(AtomRegistry.AtomRegistry, registry),
+    Logger.layer([failures], { mergeWithExisting: true }),
+  );
 
   const fork = (                     (
     effect                                                ,

@@ -111,14 +111,14 @@ write only the declared `lf-*` tag.
   `Renderer.Refs`/`Html.ref`. Expose `{ set?, kept? }` in `options.members` via `reads: { members:
   { owner: Members, optional: true, report } }` (+ `MemberSets()` in `subscriptions` if writable).
   Use `Contribute`, `declare(node, { lfParts })`, `.prop("lfPreview", …)`, and `options.statics`
-  (`answered`, `answerWords`, `lfPatch: "members"`). In `[data-lf-exhibit]`, `available` is
+  (`answered`, `answerWords`). In `[data-lf-exhibit]`, `available` is
   `false`; check `element.matches("[data-lf-exhibit] *")` before wiring inputs.
 
 ### Connection and Effect lifetimes
 
-`defineWidget` mounts on connect, keeps its root across DOM moves, stops drawing while detached
-(closing root and Model a microtask after disconnect), and remounts on return with the latest
-`state`, bound `properties`, and `inputs`.
+Leaf draws the page as one Effect UI tree; each widget element holds a _seat_, its component
+drawn from the latest `state`, bound `properties` and `inputs`, kept while a revision keeps the
+element. An element no tree draws, as in a message, draws a tree of its own.
 
 - **No manual subscriptions for `state`, bound `properties`, or `inputs`**: read them via
   `widgetProps`, `options.properties`, and `options.inputs` — no watchers, and nothing stopped or
@@ -133,19 +133,20 @@ write only the declared `lf-*` tag.
   commit via `afterCommit` in `effect-helpers.js` before reading outside the node in `changes`).
 - **Paints, words, revisions, events**: coalesce paints via `frameFor`; use `frame-pass.js`
   instead of raw `requestAnimationFrame`/`ResizeObserver`; skip no-op writes (`keeps.js`); use
-  `move`, `setChildLists`, `setRenderedChildren` for retained nodes. `defineWidget` draws in a
-  `data-lf-gen="1"` box before authored children: place them via `authored(h)`,
-  `Outlet({ children })`, or `shadow: true` + `styles` + `<slot>` (also declare `shadow` in
-  `registry.json` for commentability; use `shadowStage`, never `attachShadow`). Mark speaking
-  words `data-lf-said`, echoes `data-lf-echo`, apparatus via `controls.js`/`.lf-ui`. Revisions
-  replace widgets whole unless `statics: { lfPatch: "members" }` (only if authored order is
-  untouched). Startup fires `lf-presentation` and `lf-page-interface` (`whileInterfaceConnected`);
+  `move`, `setChildLists`, `setRenderedChildren` for nodes a Mount holds. The view draws in
+  a `data-lf-gen="1"` box before the authored children; to place them, spread `authoredProps`
+  and draw them with `authored(h, states)` or `outlet(h, element, places, states)`; `states`
+  sets attributes or properties by id, and `more` adds the view's own elements. A widget that
+  moves its children declares `arranges: true`. A library's shadow root goes through
+  `shadowStage`, never `attachShadow`. Mark speaking
+  words `data-lf-said`, echoes `data-lf-echo`, apparatus via `controls.js`/`.lf-ui`.
+  Startup fires `lf-presentation` and `lf-page-interface` (`whileInterfaceConnected`);
   defer heavy work via `afterPresentation`/`whenNear` (check `growthIsSeen` + `pending-task`).
   Dispatch element `lf-` events (`{ bubbles: true, composed: true }`; `lf-announce`/`lf-error` on
   `window` without either): `lf-hold` (from a Mount with a `complete` promise during drag/grab/
   scrub, settled on end/cancel/disconnect so Leaf defers revisions/Undo and keeps nodes under the
-  user's hand), `lf-connect` (connect-time sets and shadow styles/comments; automatic in
-  `defineWidget`), `lf-commands`, `lf-layout`, `lf-walk`, and `widget-events.js`. Report failures
+  user's hand), `lf-connect` (automatic in `defineWidget`), `lf-commands`, `lf-layout`,
+  `lf-walk`, and `widget-events.js`. Report failures
   by throwing from `options.inputs`, `new ErrorEvent("error")`, or `failSoft` (`failure.js`) —
   `lf-error` is for action refusals.
 

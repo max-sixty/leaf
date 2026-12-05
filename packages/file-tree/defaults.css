@@ -1,7 +1,7 @@
 /* A bounded navigator keeps the file listing beside the evidence it navigates.
  * In a definite-height grid or flex container it fills the cell; in flow,
  * --lf-file-tree-height chooses its bounded height through the inner flex item's
- * basis (widget-shadow.css, and ::before before upgrade). */
+ * basis (below, and ::before before upgrade). */
 lf-file-tree {
   position: relative;
   display: flex;
@@ -38,6 +38,33 @@ lf-file-tree:not(:defined, [data-lf-failed])::before {
   content: "";
   flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
   min-block-size: 0;
+}
+/* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
+ * the empty state standing in the frame when there are no rows. */
+@scope (lf-file-tree) {
+  .lf-file-tree {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
+    min-block-size: 0;
+  }
+  .lf-file-tree-rows {
+    flex: 1;
+    min-block-size: 0;
+  }
+  .lf-file-tree-rows[hidden] {
+    display: none !important;
+  }
+  .lf-file-tree-empty {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    color: var(--lf-muted);
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
 }
 /* As a pane's body, the navigator wears the pane's frame rather than a second one
  * inside it, with no inset or margin of its own. */

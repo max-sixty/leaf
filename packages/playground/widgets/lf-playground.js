@@ -18,11 +18,9 @@
  * Rejected: Leaf's own control tags, whose kind, bounds, step and unit the view copied
  * into the native inputs it drew, and whose values it checked again itself.
  *
- * The view draws its regions in its light box, and an outlet Mount on each region
- * (`Outlet`, `Presets`) places the author's nodes there, the fields among them, which
- * keep their values, focus and typed words as they move: Effect UI has no outlet for a
- * retained authored node, and the form must stand around the fields for its radio
- * groups to be its own. Each outlet marks itself the author's, so the words it holds
+ * The view draws its regions in its light box, and places the author's nodes in each
+ * (`outlet`), the fields among them, since the form must stand around the fields for
+ * its radio groups to be its own; a preset's press stands in it (`Presets`). Each outlet marks itself the author's, so the words it holds
  * stay the author's though the box is generated. A preset's press is a control inside
  * the author's own preset, which `Presets` builds there and hears, since the preset is
  * the addressable member a comment outlines. A quoted playground draws only its
@@ -169,7 +167,8 @@ import {
   Contribute,
   Members,
   MemberSets,
-  Outlet,
+  authoredProps,
+  outlet,
   widgetProps,
 
 
@@ -500,6 +499,7 @@ const Preset = Schema.Struct({
 });
 const Props = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   // The playground's id, which the ids the view draws extend.
   id: Schema.String,
   interactive: Schema.Boolean,
@@ -1777,13 +1777,13 @@ export const Playground = Html.component({
               .class("lf-playground-presets-label lf-label")
               .attr("id", presetsLabelId)
               .children("Presets"),
-            h.div
-              .class("lf-playground-presets-list")
-              .children(
-                h.span
-                  .class("lf-playground-presets-outlet")
-                  .onMount(Outlet({ children: presets.map(({ place }) => place) })),
+            h.div.class("lf-playground-presets-list").children(
+              outlet(
+                h,
+                h.span.class("lf-playground-presets-outlet"),
+                presets.map(({ place }) => place),
               ),
+            ),
           );
     const controlsRegion = h.div
       .class("lf-playground-controls-region")
@@ -1797,10 +1797,11 @@ export const Playground = Html.component({
       .children(
         presetsBar,
         asides.length
-          ? h.div
-              .class("lf-playground-asides")
-              .attr("data-lf-scroll", "controls")
-              .onMount(Outlet({ children: asides }))
+          ? outlet(
+              h,
+              h.div.class("lf-playground-asides").attr("data-lf-scroll", "controls"),
+              asides,
+            )
           : null,
       );
     const controlsPane = props.toolbar
@@ -1865,9 +1866,7 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                h.div
-                  .class("lf-playground-instruction-body")
-                  .onMount(Outlet({ children: [output] })),
+                outlet(h, h.div.class("lf-playground-instruction-body"), [output]),
               ),
             unavailable
               ? h.span
@@ -1912,11 +1911,7 @@ export const Playground = Html.component({
           .class("lf-playground-preview-body")
           .attr("data-lf-scroll", "preview")
           .onMount(show)
-          .children(
-            h.div
-              .class("lf-playground-stage")
-              .onMount(Outlet({ children: props.stage })),
-          ),
+          .children(outlet(h, h.div.class("lf-playground-stage"), props.stage)),
       );
     // The rail holds the controls (aside, plus presets in toolbar mode) and the bar of
     // actions; a page that draws its own actions and writes no controls leaves it out.

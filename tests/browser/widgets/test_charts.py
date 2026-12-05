@@ -8,6 +8,7 @@ from itertools import pairwise
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_widgets import (
     CHART_IN_A_MESSAGE_PAGE,
     CHART_MARKS,
@@ -30,6 +31,8 @@ from render_harness import (
     resized,
     scroll_settled,
     sending,
+    stamp_page,
+    wait_for_revision,
 )
 
 from browser.threads import open_panel_thread
@@ -492,17 +495,23 @@ def test_a_chart_keeps_its_stated_height_beside_a_taller_one(browser, serve):
     assert page.evaluate(heights) == {"c-short": 200, "c-tall": 420}
 
 
-def test_a_chart_that_fails_on_a_redraw_recovers_on_a_fresh_connection(browser, serve):
-    """A failed drawing leaves its source readable. The failure stands until the
-    adapter starts a fresh drawing, which may now have room for the chart."""
-    body = (
-        '{ariaLabel: "merged", marks: [width < 560 ? Plot.barz() : Plot.dot([[1, 2]])]}'
-    )
-    source = leaf_page(
-        "narrow chart",
-        f'<h1 id="t">Narrow</h1>\n<lf-chart id="c-narrow"><pre>\n{body}\n</pre></lf-chart>',
-    )
-    page = open_page(browser, serve(source))
+def test_a_chart_that_fails_on_a_redraw_recovers_once_drawn_again(browser, serve):
+    """A failed drawing leaves its source readable. The failure stands until the chart
+    is drawn again, as from the source a revision rewrites, which may now have room for
+    the chart."""
+
+    def source(label):
+        body = (
+            f'{{ariaLabel: "{label}", '
+            "marks: [width < 560 ? Plot.barz() : Plot.dot([[1, 2]])]}"
+        )
+        return leaf_page(
+            "narrow chart",
+            f'<h1 id="t">Narrow</h1>\n<lf-chart id="c-narrow"><pre>\n{body}\n</pre>'
+            "</lf-chart>",
+        )
+
+    page = open_page(browser, live_url(serve(source("merged"))))
     chart = page.locator("#c-narrow")
     expect(chart.locator("svg[role=img]")).to_be_visible()
     chart.focus()
@@ -518,14 +527,8 @@ def test_a_chart_that_fails_on_a_redraw_recovers_on_a_fresh_connection(browser, 
     assert chart.evaluate("(el, id) => el.lfParts?.find(id) ?? null", part) is None
     resized(page, 1000, 900)
     expect(chart.locator(".lf-error")).to_be_visible()
-    page.evaluate("""async () => {
-        const chart = document.getElementById('c-narrow');
-        const parent = chart.parentNode;
-        const next = chart.nextSibling;
-        chart.remove();
-        await new Promise((resolve) => setTimeout(resolve));
-        parent.insertBefore(chart, next);
-    }""")
+    stamp_page(serve.page_dir, source("merged, relabelled"), "relabel the chart")
+    wait_for_revision(page, 2)
     expect(chart.locator("svg[role=img]")).to_be_visible()
     expect(chart.locator(".lf-error")).to_have_count(0)
     errors = consume_browser_errors(page, '<lf-chart id="c-narrow"> failed: ')

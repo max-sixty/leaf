@@ -2,10 +2,20 @@
    and shared `AtomRegistry` wiring into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom, Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Effect,
+  Exit,
+  Html,
+  Schema,
+  Scope,
+  Subscription,
+  UiAtom,
+} from "/vendor/effect-ui.js";
 import {
   createDocumentRuntime,
   documentRuntime,
+  documentRuntimeFor,
 } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -15,7 +25,7 @@ import {
 } from "/runtime/base/page-controls.js";
 import { createFloatingPanel } from "/runtime/panel/floating-panel.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
-import { mountChrome } from "/runtime/readings/effect-root.js";
+import { mountChrome, mountRoot } from "/runtime/readings/effect-root.js";
 import {
   EMPTY_PAGE_SEARCH,
   PageSearch,
@@ -120,6 +130,52 @@ test("createDocumentRuntime starts fibers synchronously, routes defects centrall
   );
   assert.equal(resourceFinalized, true);
   assert.equal(reentrantAborted, true);
+});
+
+test("an Effect UI instance that fails reaches the document's defect reporter, which a blank child would otherwise hide", async (t) => {
+  const doc = document.implementation.createHTMLDocument("failing");
+  const defects = [];
+  documentRuntimeFor(doc).setDefectReporter((error, label) =>
+    defects.push({ error, label }),
+  );
+  const thrown = new Error("the subscription called what isn't there");
+  const Broken = Html.component({
+    name: "Broken",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    subscriptions: () => [
+      Subscription.direct("broken", undefined, undefined, () => {
+        throw thrown;
+      }),
+    ],
+    view: (h) => h.span,
+  });
+  const Outer = Html.component({
+    name: "Outer",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(Broken(h, { key: "broken", props: {} })),
+  });
+  const scope = Scope.makeUnsafe();
+  t.after(() => void Effect.runFork(Scope.close(scope, Exit.void)));
+  const box = doc.createElement("div");
+  Effect.runSync(
+    mountRoot(Outer, {}, box, { key: "outer" }).pipe(Scope.provide(scope)),
+  );
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(box.querySelector("span"), null);
+  assert.ok(
+    defects.some(({ error }) => error === thrown),
+    `reported: ${defects.map(({ label }) => label).join("; ")}`,
+  );
 });
 
 test("mountChrome provides the document AtomRegistry so UiAtom.share readers follow updates", async (t) => {

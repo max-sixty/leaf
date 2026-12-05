@@ -92,7 +92,7 @@
 import { RequestError, requestJson } from "../transport/layer-client.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { dressFor, registerSampleDress } from "../dom/dress.js";
-import { widgetDescriptor } from "../records/widget-descriptors.js";
+import { drawnDescriptor } from "../records/widget-descriptors.js";
 import {
   frameView,
   growthIsSeen,
@@ -285,12 +285,13 @@ export function mountSample(
 )             {
   if ((template == null) === (source == null))
     throw new Error("a sample needs either an authored template id or source document");
-  // A template is declared in its revision's document or in a message's
-  // markup, which the server reads from the log beside the current revision.
+  // A template is declared in the document of the revision the page last drew it
+  // from or in a message's markup, which the server reads from the log beside the
+  // current revision.
   let revision = runtime.currentRevision;
   let message                    ;
   for (let owner = frame.parentElement; owner; owner = owner.parentElement) {
-    const descriptor = widgetDescriptor(owner);
+    const descriptor = drawnDescriptor(owner);
     if (!descriptor) continue;
     if (descriptor.document.kind === "page") revision = descriptor.document.revision;
     else if (source == null) message = descriptor.document.message;

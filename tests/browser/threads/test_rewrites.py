@@ -322,6 +322,7 @@ def _feed_page(serve):
             "Package reader",
             '<h1>Package reader</h1><p id="cd-q">The bracket notes.</p>'
             '<lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         layer_registry={
             "lf-conversation-workspace": json.loads(
@@ -333,6 +334,7 @@ def _feed_page(serve):
                 companion / "widgets/lf-conversation-workspace.js"
             ).read_text()
         },
+        page_files={"theme.css": (companion / "theme.css").read_text()},
     )
 
 

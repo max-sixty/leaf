@@ -32,6 +32,7 @@ from render_cases_layout import mark_edges, token_colour
 from render_cases_navigation import (
     TWICE_PAGE,
 )
+from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     CARRIED_PAGE,
     EXAMPLE_PACKAGES,
@@ -69,7 +70,7 @@ from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -270,6 +271,7 @@ def test_a_row_too_narrow_to_dock_a_rail_stacks_it_instead(browser, serve):
         viewport={"width": 460, "height": 900}, color_scheme="light"
     )
     page.goto(serve(STACKED_OPTIONS_PAGE), wait_until="load")
+    wait_until_ready(page)
     rail = page.locator("#st-sd dl.lf-facts").bounding_box()
     prose = page.locator("#st-sd p").bounding_box()
     card = page.locator("#st-sd").bounding_box()
@@ -2706,7 +2708,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     browser, serve, subtests
 ):
     """A task on a widget follows an id through declared shadow roots. This stages an
-    authored prose widget the way a future `shadow` vocabulary member may. Crossing
+    authored prose widget the way a `shadow` widget may. Crossing
     that supported boundary must not turn the shared local line back into an unstyled
     block, and its ending must reach the same tree: the lookup already promises to find
     it there, and the cleanup cannot leave the provisional line behind after the server
@@ -2715,9 +2717,15 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
         '<lf-diff id="patch">',
         '<lf-board id="shadow-work"><lf-column id="shadow-now" label="Now">\n'
         '  <lf-card id="shadow-card" label="Check the shard"><strong>Check the shard</strong></lf-card>\n'
-        '</lf-column></lf-board>\n<lf-diff id="patch">',
+        "</lf-column></lf-board>\n"
+        '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>\n'
+        '<lf-diff id="patch">',
     )
-    url = serve(work_page)
+    url = serve(
+        work_page,
+        layer_registry=SHADOW_VISUAL_LAYER,
+        layer_widgets=SHADOW_VISUAL_WIDGETS,
+    )
     page = open_page(browser, url, pin=True)
     d = serve.page_dir
 
@@ -2727,9 +2735,16 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
     expect(work_button).to_have_attribute("data-lf-kinds", "activity")
     display = work_button.evaluate("el => getComputedStyle(el).display")
 
+    # The visual takes the card where it stood, and grows to show it rather than clip
+    # its stage to its own drawing, so the card keeps its width and its row its place.
     page.evaluate(
-        """() => document.getElementById('patch').shadowRoot.append(
-            document.getElementById('shadow-card'))"""
+        """() => {
+            const host = document.getElementById('shadow-visual');
+            const card = document.getElementById('shadow-card');
+            Object.assign(host.style, { width: 'auto', height: 'auto', overflow: 'visible' });
+            card.before(host);
+            host.shadowRoot.append(card);
+        }"""
     )
     expect(work_button).to_have_count(1)
     with subtests.test("it keeps its button's face across the boundary"):

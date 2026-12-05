@@ -113,13 +113,13 @@ export function orderChildren(parent: Node & ParentNode, nodes: Iterable<Node>) 
   order(parent, nodes, (node) => !owned.has(node));
 }
 
-// Replace a renderer-owned subtree using the same matching and text edits as an
-// authored revision. The caller owns every descendant's attributes and contents;
-// controls with independent state belong outside it. Current nodes pair to themselves,
-// so unchanged text and native Ranges stay in place without a source mirror. A caller
+// Replace a renderer-owned subtree with `nodes`, keeping every node the new subtree
+// leaves alone and rewriting a changed text node's differing run in place (`writeText`),
+// matched as `matchNodes` matches siblings. The caller owns every descendant's
+// attributes and contents; controls with independent state belong outside it. A caller
 // that drew its subtree whole before, as setting `innerHTML` does, passes `bounded`: a
-// list whose diff would cost more than `BOUNDED_DIFF_WORK` is then replaced, so an
-// edit rewriting every paragraph costs the list's length rather than its square.
+// list whose diff would cost more than `BOUNDED_DIFF_WORK` is then replaced, so an edit
+// rewriting every paragraph costs the list's length rather than its square.
 export function setRenderedChildren(
   parent: Node & ParentNode,
   nodes: Iterable<Node>,
@@ -127,26 +127,39 @@ export function setRenderedChildren(
 ) {
   const after = document.createDocumentFragment();
   after.append(...nodes);
-  patchChildren(parent, parent, after, {
-    diffWork: bounded ? BOUNDED_DIFF_WORK : Infinity,
-    pairs: selfPairs(parent),
-    arrive: (node) => node,
-    sameValue: (held, wanted) => held === wanted,
-    touched: () => {},
-    declared: () => false,
-    same: (held, wanted) => held.isEqualNode(wanted),
-    generated: () => false,
-    contains: (target, owner) => Boolean(owner?.contains(target)),
-    reaches: () => false,
-    traversed: () => false,
-    holder: tree,
-  });
+  reconcile(parent, after, bounded ? BOUNDED_DIFF_WORK : Infinity);
 }
 
-function selfPairs(parent: Node) {
-  const pairs = new SourcePairs();
-  for (const node of sourceNodes(parent)) pairs.pair(node, node);
-  return pairs;
+// Makes `live`'s children the nodes `after` holds, keeping each live node a node of
+// `after` matches and writing what differs into it. A stylesheet's parsed rules belong
+// to CSSOM, so a changed one is replaced rather than written.
+function reconcile(live: Node & ParentNode, after: Node, work: number) {
+  const held = [...live.childNodes];
+  const wanted = [...after.childNodes];
+  const matches = matchNodes(held, wanted, work);
+  const kept = new Set(wanted.map((node) => matches.get(node)));
+  for (const node of held) if (!kept.has(node)) live.removeChild(node);
+  const placed: Node[] = [];
+  for (const node of wanted) {
+    const match = matches.get(node);
+    if (!match) placed.push(node);
+    else if (match instanceof CharacterData) {
+      writeText(match, (node as CharacterData).data);
+      placed.push(match);
+    } else if (
+      match instanceof Element &&
+      match.matches('style, link[rel~="stylesheet" i]') &&
+      !match.isEqualNode(node)
+    ) {
+      live.removeChild(match);
+      placed.push(node);
+    } else if (match instanceof Element && node instanceof Element) {
+      patchAttributes(match, node);
+      reconcile(tree(match), tree(node), work);
+      placed.push(match);
+    }
+  }
+  order(live, placed);
 }
 
 // Put `nodes` in order under `parent`, walking past the children `passed` names, and
@@ -211,201 +224,32 @@ function staying(parent: Node, nodes: readonly Node[]) {
   return stay;
 }
 
-export type RetentionRules = {
-  pairs: SourcePairs;
-  contains: (target: Node, owner: Node | null | undefined) => boolean;
-  declared: (element: Element) => boolean;
-  reaches: (before: Element, after: Element) => boolean;
-  traversed: (element: Element) => boolean;
-  holder: (element: Element) => Node & ParentNode;
-  same: (before: Element, after: Element) => boolean;
-  sameValue: (before: string, after: string) => boolean;
-  diffWork: number;
-};
-type PatchRules = RetentionRules & {
-  arrive: (node: Node, parent: Node) => Node;
-  touched: (element: Element) => void;
-  generated: (node: Node) => boolean;
-};
-
-/* Apply the difference between two authored revisions to the live page between them.
-
-   `setChildren` answers for a list its caller already holds. This answers a question the
-   live tree cannot be asked at all: what did the author change. Diffing the page against
-   the arriving source would answer a different one — what is different about the page —
-   and everything the browser, the runtime, a user, or a page module has done to that
-   page since it loaded is different about it. A user's open `<details>` closes, a
-   tokenizer's spans are torn out of a code block nobody edited, a tab stop the runtime
-   lent to put focus somewhere is taken back, and what a page module built inside an
-   authored container is swept out as markup the source does not have.
-
-   So both sides of the diff are source. `before` and `after` are the two revisions'
-   authored body, inert and untouched by anything: whatever they agree on, this does not
-   touch. `pairs` carries the correspondence, from a source node to the live node standing
-   for it — built by a lockstep walk at boot, when the page is still exactly its own
-   source, and kept up by every patch since.
-
-   The live tree is therefore written only where the author wrote: a text node's differing
-   run, an attribute whose value the two sources disagree on, an element one of them has
-   and the other has not. A user keeps everything else, including the things this had no
-   way to recognize as theirs.
-
-   What the caller answers, since this module knows no registry, namespace or document:
-
-   - `pairs`: the source-to-live map, read and written here as the patch proceeds.
-   - `arrive(node, parent)`: bring this source node into the document — import it, pair
-     the whole subtree, and read whatever has to be read off a widget's markup before a
-     controller owns its children, with `parent` as the live element it will stand under,
-     since a reading about its place in the document is made before it has one. Returns
-     the live node to place.
-   - `sameValue(before, after)`: two revisions spell this attribute the same way.
-     A resource address is written per revision, so it is read past that root.
-   - `touched(element)`: this live element's attributes changed, and whatever a dressing
-     pass reads off its attributes is owed again.
-   - `declared(element)`: an upgraded widget, whose children are its controller's. Asked
-     of the held element; a match names the same element on both sides.
-   - `reaches(before, after)`: this widget's controller leaves its members where the
-     author wrote them, and the two revisions differ only inside those members. What
-     changed is then authored markup the patch can write, and nothing the controller
-     built from the widget is stale.
-   - `same(before, after)`: two source elements are spelled the same way, read past the
-     address each revision was delivered at. Asked of an element whose interior a pass
-     other than a controller has taken, or a widget owns.
-   - `traversed(element)`: this live element is patched child by child even where a
-     pass moved or replaced one of its children, as the root always is, because
-     replacing it whole would take back far more than that pass did. Asked of the
-     live element.
-   - `generated(node)`: the live node is the runtime's own. Only placement asks, because
-     only placement walks live children; nothing here matches or removes on it.
-   - `holder(element)`: the live node this live element's children stand in: a
-     template's content, an outlet a widget's view holds them in, else the element.
-   - `diffWork`: the most one sibling diff may cost, its lists' length times the edits
-     between them, before it pairs nothing in that list and the patch replaces it. A
-     revision's is unbounded, since its nodes carry the user's state; so is a rendered
-     subtree's, unless its caller replaced it whole before (`setRenderedChildren`).
-
-   Matching runs in three passes, narrowest first, and each pass only sees what the one
-   before it left. An id is a name the author gave, so it wins outright. Then the siblings
-   that did not change at all are pinned by an exact signature — node type, tag, and the
-   words under it — through `diffArrays`, so a list of paragraphs stays still when one is
-   inserted among them. Only the gaps between those pins are diffed again, by kind alone,
-   which is what pairs a paragraph with its own rewrite. */
-export function patchTree(before: Element, after: Element, rules: PatchRules) {
-  const live = rules.pairs.require(before);
-  patchAttributes(live, before, after, rules);
-  patchChildren(rules.holder(live), tree(before), tree(after), rules);
-}
-
-// Whether the authored patch preserves this native node. An owned target needs its
-// complete authored subtree and every containing owner kept; runtime chrome remains
-// with its own renderer. Use the patch's matching and ownership rules for both readings.
-// `contains(node, owner)` reads containment in the caller’s rendered tree. This is a
-// reading only; the commit rechecks it against the current source/live pairs.
-export function patchRetains(
-  before: Element,
-  after: Element,
-  target: Node | null | undefined,
-  rules: RetentionRules,
-) {
-  if (!target?.isConnected) return false;
-  // Runtime chrome is outside the authored patch. Ask source pairs, not DOM place:
-  // eviction also removes authored nodes a page module moved outside its original parent.
-  if (!sourceOwns(before, target, rules)) return true;
-  return retainedWithin(before, after, target, rules);
-}
-
-function sourceOwns(source: Node, target: Node, rules: RetentionRules) {
-  const owns = (node: Node) => rules.contains(target, rules.pairs.get(node));
-  if (owns(source)) return true;
-  for (const node of sourceNodes(source)) if (owns(node)) return true;
-  return false;
-}
-
-function retainedWithin(
-  before: Element,
-  after: Element,
-  target: Node,
-  rules: RetentionRules,
-): boolean {
-  const live = rules.pairs.get(before);
-  if (!live || !sourceOwns(before, target, rules)) return false;
-  // An unchanged source also preserves editors its renderer added underneath it.
-  if (rules.same(before, after)) return true;
-  if (live === target) return false;
-  // A containing identity is part of the durable anchor even when the rendered
-  // subject is an anonymous paragraph. Keep its attributes as well as its node.
-  if (
-    before.attributes.length !== after.attributes.length ||
-    [...before.attributes].some(({ name, value }) => {
-      const attribute = after.getAttributeNode(name);
-      return !attribute || !rules.sameValue(value, attribute.value);
-    })
-  )
-    return false;
-  const children = [...tree(before).childNodes];
-  const arriving = [...tree(after).childNodes];
-  const forward = matchNodes(children, arriving, rules.diffWork);
-  const matches = new SourcePairs();
-  for (const wanted of arriving) {
-    const held = forward.get(wanted);
-    if (held) matches.pair(held, wanted);
-  }
-  for (const held of children) {
-    if (!(held instanceof Element)) continue;
-    const node = rules.pairs.get(held);
-    if (!node || !sourceOwns(held, target, rules)) continue;
-    const wanted = matches.get(held);
-    if (!wanted) return false;
-    // Like patchTree, the root is traversed; atomic ownership is decided for each
-    // child by patchChildren, which either keeps that complete subtree or rebuilds it.
-    const retains = atomic(held, wanted, node, rules)
-      ? rules.same(held, wanted)
-      : retainedWithin(held, wanted, target, rules);
-    if (!retains) return false;
-  }
-  // A moved editor can have a logical source owner and a different physical one.
-  // Every such path must survive, including an owned child absent from the new source.
-  // With no authored child owning it, the target is generated content the patch keeps.
-  return true;
-}
-
 // A template's tree is its content fragment, not its children; `childNodes` is empty
 // however much markup it holds.
-export const tree = <T extends Node>(node: T): T | DocumentFragment =>
+const tree = <T extends Node>(node: T): T | DocumentFragment =>
   node instanceof HTMLTemplateElement ? node.content : node;
 
-// Only where the two revisions disagree. An attribute they both carry is left exactly as
-// the page has it, which is the whole of how a user's `<details open>`, a tab stop
-// `focus.js` lent to land them somewhere, and anything a page module wrote survive a
-// revision that never mentioned them.
-function patchAttributes(
-  live: Element,
-  before: Element,
-  after: Element,
-  rules: PatchRules,
-) {
-  let changed = false;
-  for (const { name, value } of [...before.attributes]) {
+// Only where the two disagree. An attribute both carry is left exactly as the page has
+// it, which is how anything a script wrote beside the renderer's own survives.
+function patchAttributes(live: Element, after: Element) {
+  const before = [...live.attributes].map(({ name, value }) => [name, value] as const);
+  for (const [name, value] of before) {
     if (after.hasAttribute(name)) continue;
     if (name === "class") live.classList.remove(...tokens(value));
     else if (name === "style") restyle(live, value, "");
     else live.removeAttribute(name);
-    changed = true;
   }
   for (const { name, value } of after.attributes) {
-    const held = before.getAttribute(name);
-    if (held !== null && rules.sameValue(held, value)) continue;
+    const held = live.getAttribute(name);
+    if (held === value) continue;
     // Classes and inline declarations are sets the page shares with the runtime, so
-    // only the author's own members move; every mark, state class and property the
-    // runtime wrote beside them stays.
+    // only the renderer's own members move.
     if (name === "class") {
       live.classList.remove(...tokens(held ?? ""));
       live.classList.add(...tokens(value));
     } else if (name === "style") restyle(live, held ?? "", value);
     else live.setAttribute(name, value);
-    changed = true;
   }
-  if (changed) rules.touched(live);
 }
 
 // The runtime and page scripts write properties of their own inline on authored
@@ -462,135 +306,17 @@ function writeText(node: CharacterData, next: string) {
   );
 }
 
-// Everything one source element stood for leaves with it: the live element, and any
-// node paired under it that a page module had since moved elsewhere in the document.
-// Removing the element alone would leave that node standing for a source that is gone,
-// and its rebuilt replacement would then stand beside it under the same name.
-function evict(before: Node, live: Node, rules: PatchRules) {
-  live.parentNode?.removeChild(live);
-  for (const inner of sourceNodes(before)) {
-    const stray = rules.pairs.get(inner);
-    // Still in some tree, and not the one that just left with the element. Asked of
-    // the parent rather than the document, because a template's content is a fragment
-    // nothing is ever connected to.
-    if (!stray?.parentNode || live.contains(stray)) continue;
-    stray.parentNode.removeChild(stray);
-  }
-}
-
-function* sourceNodes(node: Node): Generator<ChildNode> {
-  for (const child of tree(node).childNodes) {
-    yield child;
-    yield* sourceNodes(child);
-  }
-}
-
-function patchChildren(
-  liveParent: Node & ParentNode,
-  beforeParent: Node,
-  afterParent: Node,
-  rules: PatchRules,
+/** Each node of `wanted` paired with the node of `held` it stands for (`wanted` to
+ *  `held`): an element by its id first, since an id is a name the author gave; then the
+ *  siblings that did not change at all, pinned by an exact signature (`signature`), so a
+ *  list of paragraphs stays still when one is inserted among them; then, in each gap
+ *  between those pins, by kind alone (`pairInGap`), which pairs a paragraph with its own
+ *  rewrite. `work` bounds what one sibling diff may cost (`editBudget`). */
+export function matchNodes(
+  held: readonly Node[],
+  wanted: readonly Node[],
+  work: number,
 ) {
-  const held = [...beforeParent.childNodes];
-  const wanted = [...afterParent.childNodes];
-  const matches = matchNodes(held, wanted, rules.diffWork);
-  const matched = new Set(wanted.map((node) => matches.get(node)));
-  for (const node of held) {
-    if (!matched.has(node)) evict(node, rules.pairs.require(node), rules);
-  }
-  const placed = [];
-  for (const node of wanted) {
-    const pair = patchPair(node, matches, rules.pairs);
-    // A new source, or one whose live counterpart has left every tree, arrives afresh.
-    // A node a page module moved elsewhere keeps that native owner and its place.
-    if (!pair || !pair.live.parentNode) {
-      placed.push(rules.arrive(node, liveParent));
-      continue;
-    }
-    const { live } = pair;
-    if (pair.kind === "data") {
-      writeText(pair.live, pair.after.data);
-      rules.pairs.set(pair.after, pair.live);
-    } else {
-      const { before, after } = pair;
-      if (!atomic(before, after, pair.live, rules)) patchTree(before, after, rules);
-      else if (!rules.same(before, after)) {
-        evict(before, pair.live, rules);
-        placed.push(rules.arrive(after, liveParent));
-        continue;
-      } else pairInterior(before, after, rules);
-      rules.pairs.set(after, pair.live);
-    }
-    if (live.parentNode === liveParent) placed.push(live);
-  }
-  // Walk past runtime-owned siblings and move only the authored nodes that changed order.
-  order(liveParent, placed, rules.generated);
-}
-
-type PatchPair =
-  | { kind: "element"; before: Element; after: Element; live: Element }
-  | { kind: "data"; before: CharacterData; after: CharacterData; live: CharacterData };
-function patchPair(
-  after: Node,
-  matches: SourcePairs,
-  pairs: SourcePairs,
-): PatchPair | null {
-  if (after instanceof Element) {
-    const before = matches.get(after);
-    const live = before && pairs.get(before);
-    return before && live ? { kind: "element", before, after, live } : null;
-  }
-  if (after instanceof CharacterData) {
-    const before = matches.get(after);
-    const live = before && pairs.get(before);
-    return before && live ? { kind: "data", before, after, live } : null;
-  }
-  throw new Error("Authored child nodes must be elements or character data");
-}
-
-// A kept element's interior is the same markup in both revisions, so each of its source
-// nodes stands for whatever live node the one it replaces stood for, wherever the
-// controller holds it now. A digest that matched over markup of another shape pairs
-// nothing rather than pair the wrong nodes.
-function pairInterior(before: Element, after: Element, rules: PatchRules) {
-  const held = [...sourceNodes(before)];
-  const wanted = [...sourceNodes(after)];
-  if (held.length !== wanted.length) return;
-  const originals = held[Symbol.iterator]();
-  for (const node of wanted) {
-    const original = originals.next().value;
-    if (!original)
-      throw new Error("An unchanged source must retain its complete node sequence");
-    const live = rules.pairs.get(original);
-    if (live) rules.pairs.pair(node, live);
-  }
-}
-
-// Whether this element's interior is beyond the patch. A widget's is its controller's
-// from the moment it upgrades, and the caller names those. Any element's can also be
-// taken by a pass with a reason to own it: the tokenizer's spans stand where a code
-// block's one authored text node stood, and the nodes this patch paired are then not
-// there to write through — putting one back would stand the source's own text beside
-// the colouring of it. Both are read the same way afterwards: whole, or not at all.
-// A widget whose controller only builds beside its members is neither, for a revision
-// that leaves everything but their interiors alone: a page written as tabs keeps every
-// tab the author did not touch, rather than rebuilding the page for one sentence.
-// A stylesheet's parsed rules belong to CSSOM. Replacing a changed source owner
-// reparses its original text, including when only its access declaration changed.
-const atomic = (
-  before: Element,
-  after: Element,
-  live: Element,
-  rules: RetentionRules,
-) =>
-  before.matches('style, link[rel~="stylesheet" i]') ||
-  (rules.declared(before) && !rules.reaches(before, after)) ||
-  (!rules.traversed(live) &&
-    [...tree(before).childNodes].some(
-      (node) => rules.pairs.get(node)?.parentNode !== rules.holder(live),
-    ));
-
-function matchNodes(held: readonly Node[], wanted: readonly Node[], work: number) {
   const matches = new SourcePairs();
   const matched = new Set<Node>();
   const byId = new Map<string, Element>();

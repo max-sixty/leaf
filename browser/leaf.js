@@ -432,9 +432,13 @@ async function boot() {
       notice(`Updated to ${runtime.currentLabel}`, { background: true });
   }
 
-  async function startPage() {
+  // The served source comes in as an argument: boot's closures share one scope, so one
+  // that named it would hold it, and every node a revision has since removed, for as
+  // long as the page stands.
+  async function startPage(captured                        ) {
     const [upgraded] = await Promise.all([
       upgradeWidgets({
+        initialDocument: captured,
         buildReactionBar: () =>
           offlineInteractive
             ? undefined
@@ -490,7 +494,7 @@ async function boot() {
     app.startFeed(presentPage, initialStateRead);
   }
 
-  return startPage();
+  return startPage(initialDocument);
 }
 
 boot().catch((error) => {

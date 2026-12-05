@@ -111,16 +111,19 @@ study.renderFrame = time => {
     play.click()
     current = page.locator("#study").evaluate("study => study.currentTime")
 
+    # A study a page's script takes out stops within a frame, and comes back paused
+    # where it stopped.
     play.click()
     page.evaluate(
         "window.detachedStudy = document.getElementById('study'); detachedStudy.remove()"
     )
     page.clock.run_for(160)
-    assert page.evaluate("detachedStudy.currentTime") == current
+    stopped = page.evaluate("detachedStudy.currentTime")
+    assert stopped == pytest.approx(current, abs=4)
     page.evaluate("document.getElementById('holder').append(detachedStudy)")
     page.clock.run_for(160)
     expect(play).to_have_accessible_name("Play")
-    assert page.locator("#study").evaluate("study => study.currentTime") == current
+    assert page.locator("#study").evaluate("study => study.currentTime") == stopped
 
     page.emulate_media(reduced_motion="reduce")
     expect(play).to_have_accessible_name("Show end")
@@ -263,8 +266,8 @@ def revised_study(added=""):
 def test_a_revision_inside_a_study_keeps_the_paragraph_read_where_it_stood(
     request, serve, engine
 ):
-    """A study draws its transport above the authored previews and reads none of
-    them (`lfPatch`), so a revision adding paragraphs above the one the reader
+    """A study draws its transport above the authored previews through its seat and
+    reads none of them, so a revision adding paragraphs above the one the reader
     reads inside it edits the study in place: the paragraph stays the node the browser's
     scroll anchoring holds, and stands where it stood. Replaced whole, the study took
     that node away."""

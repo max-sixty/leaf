@@ -1,6 +1,6 @@
 /* Compiled from lf-diff.ts by build/typescript.mjs; edit that file. */ /* lf-diff: a unified patch, or the change between two texts of a file, drawn file by
  * file with Pierre's static renderer (pierre.js) by an Effect UI component
- * (runtime/effect-widget.js) in the element's shadow root, so the rendered lines take
+ * (runtime/effect-widget.js) in the element's own tree, so the rendered lines take
  * selection anchors and the authored notes read between them.
  *
  * Sources. Every source form, an inline or bound patch text, a file manifest or a
@@ -29,7 +29,9 @@
  * directional arrows). Expanded lines persist in the tab as 1-based inclusive base-file
  * line ranges, so a revision that inserts or splits a hunk keeps the same lines open.
  * An authored note, an unresolved inline thread, or `lfRevealDatum` targeting a line
- * inside a collapsed gap expands that gap with two lines of surrounding context.
+ * inside a collapsed gap expands that gap with two lines of surrounding context. A
+ * separator's count of hidden lines and Pierre's "No newline at end of file" are the
+ * page's words, as a file's change counts are, so a comment can point at them.
  *
  * Rendering. An open file's lines are highlighted by a Subscription the component holds
  * while the file is wanted and its current rendering is missing (`subscriptions`), and
@@ -46,8 +48,8 @@
  * rows until its current ones arrive, so the reader's place holds. A closed or
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
- * words. Until the first source's open files are drawn, the root shows the authored
- * children through a slot, so an inline patch stays readable while Pierre loads. Leaf's
+ * words. Until the first source's open files are drawn, the author's children stand
+ * where they wrote them, so an inline patch stays readable while Pierre loads. Leaf's
  * presentation waits on each file while it renders, as a keyed Subscription of its own
  * (`HoldPresentation`), so a file one cause opens never lands as another's. Rows are keyed by their datum coordinate, so an unchanged
  * line keeps its nodes, and a selection or focus in it, across a revision or expansion.
@@ -80,15 +82,13 @@
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
- * Notes. Each authored lf-diff-note stays where the author wrote it, in the light DOM,
- * and shows through a slot of its own the view draws under its line. The props hold
- * each note's address, in the order the element holds its notes, and `Present` names
- * the slot on the note at each place while the root stands, and puts back the note's
- * own `slot` as it leaves. A closed file keeps its notes in its disclosure until its
- * source rows exist. A note whose coordinate is missing stays readable at the file's
- * foot, or the diff's foot when the file itself is absent, with the address that could
- * not be placed. Author notes use the same coordinate resolver as cross-widget
- * navigation.
+ * Notes. The view places each authored lf-diff-note in an outlet of its own under its
+ * line (`noteOutlet`), and the props hold each note's address and its place among the
+ * author's children (`authoredChildren`), where its outlet finds it. A closed file keeps
+ * its notes in its disclosure until its source rows exist. A note whose coordinate is
+ * missing stays readable at the file's foot, or the diff's foot when the file itself is
+ * absent, under the address that could not be placed, which its outlet states. Author
+ * notes use the same coordinate resolver as cross-widget navigation.
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
@@ -122,11 +122,14 @@ import {
 } from "/runtime/portable-api.js";
 import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
 import {
+  authoredChildren,
+  authoredProps,
   declare,
   defineWidget,
   HoldPresentation,
   Contribute,
   Members,
+  outlet,
   widgetProps,
   Announce,
 } from "/runtime/effect-widget.js";
@@ -941,8 +944,6 @@ function extractRendering(
   );
   const content = template.content;
   content.querySelector("svg[data-icon-sprite]")?.remove();
-  for (const chrome of content.querySelectorAll("[data-separator], [data-no-newline]"))
-    chrome.classList.add("lf-ui");
   markSyntax(content, foreground);
   const headSet = new Set(hunkHeads(file));
   const gapsByHunk = new Map(fileGaps(file).map((gap) => [gap.hunkIndex, gap]));
@@ -1099,8 +1100,10 @@ const TextDocument = Schema.declare(
   (value)                            => typeof value === "string" || isObject(value),
 );
 const RenderingSchema = strictRef((value)                     => isObject(value));
-// An authored note's address, by its place among the element's notes.
+// An authored note's address, and its place among the author's children
+// (`authoredChildren`), where its outlet finds it.
 const Note = Schema.Struct({
+  place: Schema.Number,
   file: Schema.NullOr(Schema.String),
   side: Schema.NullOr(Schema.String),
   at: Schema.String,
@@ -1109,6 +1112,7 @@ const Note = Schema.Struct({
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   // Why the markup can't be drawn, which the root shows in place of the files.
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
@@ -1175,7 +1179,7 @@ const Step = Schema.Struct({
 // and `refused` what Pierre made of each file's parse; `step` a step awaiting its
 // destination, and `pressed` a separator press awaiting the rows it showed, numbered
 // from one count (`steps`); `arrived` whether the files have stood drawn, after which
-// the authored slot never returns.
+// the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
   query: Schema.String,
   hold: Schema.String,
@@ -1456,7 +1460,8 @@ const walked = (props           , derived         ) =>
   props.singleFile ? derived.entries : derived.shown;
 
 // Where a note stands: after its line, at its file's foot, or at the diff's foot, and
-// the address it lost where its line or file is absent.
+// the address it lost where its line or file is absent. `place` is its place among the
+// author's children.
 
 
 
@@ -1464,9 +1469,8 @@ const walked = (props           , derived         ) =>
 
 
 function placeNotes(notes                 , entries                  )              {
-  return notes.map((note, index) => {
-    const { file, side, at } = note;
-    const slot = `lf-diff-note-${index}`;
+  return notes.map((note) => {
+    const { place, file, side, at } = note;
     const coordinate = noteCoordinate(note);
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
@@ -1486,7 +1490,7 @@ function placeNotes(notes                 , entries                  )          
       : null;
     const unmatched = !entry || (loaded && !line);
     return {
-      slot,
+      place,
       path: entry?.textual ? entry.path : null,
       after: line?.key ?? null,
       unmatched: unmatched ? `${file} · ${side} ${at} — line unavailable` : null,
@@ -1516,8 +1520,8 @@ const headsIn = (file         ) => [
   ...file.querySelectorAll             ("[data-lf-hunk-head]"),
 ];
 
-// With nothing focused inside the shadow tree — the host itself is focused, which is
-// where an in-page link to the diff's id lands — every hunk counts as beyond, in either
+// With nothing focused inside the diff — the element itself is focused, which is where
+// an in-page link to the diff's id lands — every hunk counts as beyond, in either
 // direction, so a backward walk lands on the last hunk.
 const beyond = (node      , here             , back         ) =>
   !here ||
@@ -1548,9 +1552,9 @@ function sayStep(noun        , stops                    , stop                ) 
 // Arrival: scrolled to the band the document declares landable, which the pinned
 // header's own room has been added to, and then the focus without the browser
 // scrolling a second time. A row is not a tab stop — a patch is thousands of them — so
-// focus lends it one for the landing. The landing moves only vertically, including
-// through the shadow host, so neither the file nor a region around it loses its
-// sideways place. A file step aligns the file's box rather than its header: a header
+// focus lends it one for the landing. The landing moves only vertically, in every box
+// that scrolls it, so neither the file nor a region around it loses its sideways
+// place. A file step aligns the file's box rather than its header: a header
 // pinned at the window's top is already where it is going.
 function land(box         , node         ) {
   scrollIntoView(box, { block: "start", behavior: "smooth", sideways: false });
@@ -1617,11 +1621,14 @@ export const FindStep = Command.make(
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
       if (!body) return Component.noop;
+      const host = body.closest("lf-diff");
       const root = body.getRootNode();
-      const here =
+      const active =
         root instanceof ShadowRoot || root instanceof Document
           ? root.activeElement
           : null;
+      // Where the user is in the diff, past the element itself (`beyond`).
+      const here = active !== host && host?.contains(active) ? active : null;
       const nodes = filesIn(body, true);
       const nodeOf = (path        ) =>
         nodes.find((node) => node.dataset.lfPath === path) ?? null;
@@ -1746,9 +1753,9 @@ export const ReturnFocus = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const search = toSearch ? Option.getOrNull(yield* refs.lookup(SearchRef)) : null;
-      // The patch is the element whose shadow root holds the body.
+      // The patch is the element whose drawing holds the body.
       const body = search ? null : Option.getOrNull(yield* refs.lookup(BodyRef));
-      const to = search ?? closestAcross(body, "lf-diff");
+      const to = search ?? body?.closest("lf-diff");
       if (to instanceof HTMLElement) focusDestination(to, "return");
       return Component.noop;
     }),
@@ -1832,7 +1839,7 @@ const Connect = Mount.makeStream(
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
         const send = (message             ) => Queue.offerUnsafe(queue, message);
-        const host = closestAcross(body, "lf-diff") ;
+        const host = body.closest("lf-diff") ;
         let current = args;
         const fileOf = (key        ) => {
           const coordinate = readDiffCoordinate(key);
@@ -2104,22 +2111,20 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path             ) => {
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
 const Itself = strictRef((_value)                    => true);
-// What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// authored note, at its place among the element's notes, named for the slot it shows
-// in, or its lost address; each new failure as the element's `error`; whether a
-// refusal of the whole diff stands in the root, as `data-lf-failed`, since page layout
-// can't see that box and keeps a failed widget to the prose's measure; and the value
-// the datums were drawn from (`drawn`, extending-leaf.md, "Verbs, `state`, obligations, and bound data"), said
-// only once every wanted file is drawn from its current parse (`marked`), so Leaf
-// stamps the marks with the value they show. It says the files stand drawn as it
-// starts, which keeps the authored slot from returning.
+// What Leaf hears of a drawing it can't read itself, once the draw has committed:
+// whether the files stand drawn, as `lf-rendered`, which hides the author's patch;
+// each new failure as the element's `error`; whether a refusal of the whole diff
+// stands in the root, as `data-lf-failed`, since page layout looks for a failure box
+// only among the element's own children and keeps a failed widget to the prose's
+// measure; and the value the datums were drawn from (`drawn`, extending-leaf.md,
+// "Verbs, `state`, obligations, and bound data"), said only once every wanted file is
+// drawn from its current parse (`marked`), so Leaf stamps the marks with the value
+// they show. It says the files stand drawn as it starts, which keeps the author's
+// patch from showing again.
 const Present = Mount.makeStream(
   "PresentDiff",
   {
     args: {
-      places: Schema.Array(
-        Schema.Struct({ slot: Schema.String, unmatched: Schema.NullOr(Schema.String) }),
-      ),
       failures: Schema.Array(Failure),
       marked: Schema.NullOr(Schema.String),
       value: Itself,
@@ -2131,18 +2136,9 @@ const Present = Mount.makeStream(
   (foot                , args, changes) =>
     Stream.callback             ((queue) =>
       Effect.gen(function* () {
-        const host = closestAcross(foot, "lf-diff") ;
-        // Each note's own `slot`, put back as the root leaves.
-        const own = new Map                        ();
+        const host = foot.closest("lf-diff") ;
         let previous                     = null;
         const show = (next             ) => {
-          const notes = host.querySelectorAll(":scope > lf-diff-note");
-          for (const [index, node] of [...notes].entries()) {
-            if (!own.has(node)) own.set(node, node.getAttribute("slot"));
-            const place = next.places[index];
-            keeps(node, "slot", place?.slot ?? null);
-            keeps(node, "data-lf-unmatched", place?.unmatched ?? null);
-          }
           host.classList.toggle("lf-rendered", next.rendered);
           keeps(host, "data-lf-failed", next.refused ? "" : null);
           const reported = new Set(previous?.failures.map(({ key }) => key));
@@ -2163,7 +2159,6 @@ const Present = Mount.makeStream(
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            for (const [node, slot] of own) keeps(node, "slot", slot);
             host.classList.toggle("lf-rendered", false);
             keeps(host, "data-lf-failed", null);
           }),
@@ -2195,7 +2190,7 @@ const marks = (key        , label        , origin               )             =>
 
 // A path separates ancestors, the immediate parent, and the basename. A narrow row
 // elides ancestors first so repeated basenames keep their distinguishing parent; a
-// rename shares the space between both basenames before folders (widget-shadow.css).
+// rename shares the space between both basenames before folders (styles/diff-drawn.css).
 // Where a path wraps, as in a rename's row, it breaks after its slashes before
 // anywhere else: with no break in it but the one the stylesheet forces, a narrow row
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
@@ -2304,7 +2299,7 @@ function lineRow(
 // since Effect UI empties a node whose drawn children all go, which would take Leaf's
 // cards and the user's comment box with them. `ThreadSeat` registers this datum's seat
 // while mounted and rescues any active composer or live reply synchronously on unmount.
-function outlet(h   , key        ) {
+function threadOutlet(h   , key        ) {
   const file = readDiffCoordinate(key)?.file === true;
   return h.section
     .key(`outlet:${key}`)
@@ -2321,7 +2316,25 @@ function outlet(h   , key        ) {
     .onMount(ThreadSeat({ datum: key }));
 }
 
-const noteSlot = (h   , slot        ) => h.slot.key(`note:${slot}`).attr("name", slot);
+// The outlet of the authored note at `place` among the author's children (`outlet`),
+// under its line or at a foot. Where the note's line or file is absent, the outlet
+// states the address it lost, which heads the note's card (notes.css), and hands it to
+// the card's `content` as a CSS string.
+const noteOutlet = (h   , place        , unmatched                = null) =>
+  outlet(
+    h,
+    h.div
+      .key(`note:${place}`)
+      .class("lf-diff-note-outlet")
+      .attr("data-lf-unmatched", unmatched ?? undefined)
+      .attr(
+        "style",
+        unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
+      ),
+    [place],
+  );
+const cssString = (text        ) =>
+  `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
 
 // Lists `h.lazy` compares as one value each: lines joined, and a pair's halves by a tab,
 // which a datum key, being JSON, never holds unescaped.
@@ -2392,8 +2405,8 @@ function separatorRow(h   , row              , path        ) {
     );
 }
 
-// A file's rows: each line, the notes under it (`notes`, each a slot and the line it
-// follows) and its threads' outlet (`ThreadSeat`).
+// A file's rows: each line, the notes under it (`notes`, each a note's place among the
+// author's children and the line it follows) and its threads' outlet (`ThreadSeat`).
 function fileRows(
   h   ,
   rendering           ,
@@ -2418,8 +2431,8 @@ function fileRows(
     const seat = seated.has(row.key);
     return [
       h.lazy(lineRow, row, path, opener, origin),
-      ...(under.get(row.key) ?? []).map(([slot = ""]) => noteSlot(h, slot)),
-      seat ? outlet(h, row.key) : null,
+      ...(under.get(row.key) ?? []).map(([place = ""]) => noteOutlet(h, Number(place))),
+      seat ? threadOutlet(h, row.key) : null,
     ];
   });
   const { digits } = rendering;
@@ -2465,7 +2478,7 @@ function fileStat(h   , summary             ) {
 // control. The press cannot go inside the <summary>: a disclosure is itself a control,
 // and a control nested in one is announced as a single thing — the serious
 // `nested-interactive` finding the corpus's axe sweep reports, once per file. They are
-// siblings in this wrapper instead, the press first, and widget-shadow.css draws it
+// siblings in this wrapper instead, the press first, and styles/diff-drawn.css draws it
 // back onto the summary line. First because the line pins: the summary sticks at the
 // window's top while its rows go past, and the press sticks with it only as a box in
 // the flow ahead of the disclosure. Only the header represents the file datum. The
@@ -2544,7 +2557,10 @@ function fileEntry(h   , props           ) {
                   lineNotes,
                 )
               : null,
-          listed(footNotes).map((slot) => noteSlot(h, slot)),
+          listed(footNotes).map((note) => {
+            const [place, unmatched] = JSON.parse(note)                           ;
+            return noteOutlet(h, place, unmatched);
+          }),
         )
     : h.div
         .key("metadata")
@@ -2566,7 +2582,7 @@ function fileEntry(h   , props           ) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-path", path)
       // Clicking a diff line enters this file and the diff's key scope without adding
-      // a Tab stop or taking the shadow tree out of sequential Tab order.
+      // a Tab stop.
       .attr("tabindex", "-1")
       // A file the filter leaves out is hidden until found, so the browser's find and
       // Leaf's travel to a passage in it show it again (`beforematch`).
@@ -2587,13 +2603,13 @@ function fileEntry(h   , props           ) {
               : null,
           ),
         body,
-        listed(seats).includes(fileSeat) ? outlet(h, fileSeat) : null,
+        listed(seats).includes(fileSeat) ? threadOutlet(h, fileSeat) : null,
       )
   );
 }
 
 // The filter and its count, and Expand all after the count: a quiet icon, since
-// opening every file is rare beside opening one (widget-shadow.css). Filtering changes
+// opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
 // the count inside its room, never its containing field. With no query, Escape in the
 // box, its Expand all included, hands the user back to the patch: the box's own keys,
 // which apply only while the user is in it.
@@ -2676,7 +2692,7 @@ function tools(h   , derived         , query        ) {
 
 // The files the filter shows are drawn as one bordered list, which a file's own
 // conversations break: they hang under that file in a box of their own, so the list
-// runs on from the next file the filter shows (widget-shadow.css). Only the view knows
+// runs on from the next file the filter shows (styles/diff-drawn.css). Only the view knows
 // which file that is, since CSS reads a file's sibling before it, which may be hidden,
 // and not the nearest shown one.
 function files(
@@ -2728,13 +2744,17 @@ function files(
         runEnd: at === shown.length - 1 || talks(entry),
         seats: joined(seatsFor(entry)),
         lineNotes: joined(
-          notes.flatMap(({ slot, after }) =>
-            after === null ? [] : [`${slot}\t${after}`],
+          notes.flatMap(({ place, after }) =>
+            after === null ? [] : [`${place}\t${after}`],
           ),
         ),
         footNotes: joined(
-          notes.flatMap(({ slot, after }) => (after === null ? [slot] : [])),
+          notes.flatMap(({ place, after, unmatched }) =>
+            after === null ? [JSON.stringify([place, unmatched])] : [],
+          ),
         ),
+        // The author's children, which a file with notes draws them from (`outlet`).
+        ...(notes.length > 0 && { authored: props.authored, placing: props.placing }),
       },
       onEmit: (message) => message,
     });
@@ -2758,6 +2778,7 @@ const FileProps = Schema.Struct({
   seats: Schema.String,
   lineNotes: Schema.String,
   footNotes: Schema.String,
+  ...authoredProps,
 });
 
 
@@ -2979,9 +3000,10 @@ function view(h   , props           , model           ) {
         files(h, props, model, derived, places),
       )
     : !ready
-      ? // Until the files stand drawn, the authored source shows through, while
-        // `HoldPresentation` holds Leaf's presentation on each rendering file.
-        body.children(h.slot.key("authored"))
+      ? // Until the files stand drawn, the author's children stand where they wrote
+        // them, after the body, while `HoldPresentation` holds Leaf's presentation on
+        // each rendering file.
+        body
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
           // the files would stand.
@@ -3008,7 +3030,6 @@ function view(h   , props           , model           ) {
             .key("foot")
             .onMount(
               Present({
-                places: places.map(({ slot, unmatched }) => ({ slot, unmatched })),
                 failures: failuresOf(props, derived),
                 marked: derived.settled
                   ? joined(
@@ -3027,7 +3048,7 @@ function view(h   , props           , model           ) {
             .children(
               places
                 .filter((place) => place.path === null)
-                .map((place) => noteSlot(h, place.slot)),
+                .map(({ place, unmatched }) => noteOutlet(h, place, unmatched)),
             )
         : null,
     );
@@ -3377,7 +3398,6 @@ function threadsForSection(
 }
 
 defineWidget("lf-diff", Diff, {
-  shadow: true,
   // The patch text or file manifest, set by whoever hosts the widget: Leaf from the
   // bound source (the registry's `inputs.document.property`), or from the written
   // `<pre>`; null while a bound source has none. In its place, a file's two texts,
@@ -3425,20 +3445,26 @@ defineWidget("lf-diff", Diff, {
       overflow,
       // A page diff's file header pins at `--lf-top`, the top of the page's box that
       // scrolls it; one an agent sent in a reply scrolls inside the panel's own list,
-      // which declares no such edge. The theme cannot ask that question from inside a
-      // shadow tree, so the view answers it from the chrome's own mark.
+      // which declares no such edge. The view answers it from the chrome's own mark,
+      // across any shadow root the diff stands in.
       pinned: !closestAcross(host, ".lf-chrome"),
       // The element, which keys its parse (`recordsOf`).
       host,
       commentable: Boolean(scopedThreads?.commentable),
       seatDatums: [...seatSet].sort(),
       unresolvedDatums: [...unresolvedSet].sort(),
-      notes: [...host.querySelectorAll             (":scope > lf-diff-note")].map(
-        (node) => ({
-          file: node.getAttribute("file"),
-          side: node.getAttribute("side"),
-          at: node.getAttribute("at") ?? "",
-        }),
+      // The authored notes, in authored order, wherever their outlets hold them.
+      notes: authoredChildren(host).flatMap((node, place) =>
+        node instanceof HTMLElement && node.localName === "lf-diff-note"
+          ? [
+              {
+                place,
+                file: node.getAttribute("file"),
+                side: node.getAttribute("side"),
+                at: node.getAttribute("at") ?? "",
+              },
+            ]
+          : [],
       ),
     };
   },

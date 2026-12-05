@@ -37,19 +37,24 @@
  * leaves historical text in the same node, without an active link. Paper shows the
  * complete current history, open or not. A held row keeps its words, and links only
  * where a row of the history the feed draws from names its widget, until the reader
- * shows the latest.
+ * shows the latest. Until the history is ready, the feed draws from the rows the tab
+ * kept. Either way a row links only where its widget stands in the document as it is
+ * now (`Standing`), from the first frame that draws the row.
  *
  * The tab keeps the drawn presentation (the `presentation` member) through a fresh
- * document: the feed draws it, its rows linked as they were when the tab kept them,
- * until the first ready reading, which `HoldReading` then compares with it. This never
- * folds events or records a decision. */
+ * document: the feed draws it until the first ready reading, which `HoldReading` then
+ * compares with it. It keeps no links, since the document they led into is gone. This
+ * never folds events or records a decision. */
 import {
+  Atom,
   Component,
+  Equal,
   Html,
   HtmlSubscription,
   Mount,
   Option,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -214,19 +219,16 @@ const ActivityProps = Schema.Struct({
   ready: Schema.Boolean,
   // The history as the server serves it.
   current: Rows,
-  // The fragments of its rows' widgets that stand in this document.
-  targets: Schema.Array(Schema.String),
 });
 type ActivityProps = typeof ActivityProps.Type;
 
 // The feed's presentation as the tab keeps it (`members`): whether it stood open, the
-// rows it drew, its notice's words and the fragments its rows linked to. The feed
-// draws it on screen until the history is ready.
+// rows it drew and its notice's words. The feed draws it on screen until the history
+// is ready.
 const Presentation = Schema.Struct({
   open: Schema.Boolean,
   shown: Rows,
   label: Schema.String,
-  targets: Schema.Array(Schema.String),
 });
 const decodePresentation = Schema.decodeUnknownOption(Presentation);
 const keptPresentation = (props: ActivityProps) =>
@@ -278,8 +280,30 @@ function reading(model: ActivityModel, props: ActivityProps) {
 export const presentationOf = (model: ActivityModel, props: ActivityProps) => {
   if (!props.ready || model.printing !== false) return undefined;
   const { rows, label } = reading(model, props);
-  return { open: model.open, shown: rows, label, targets: props.targets };
+  return { open: model.open, shown: rows, label };
 };
+
+// The fragment links the rows of a history can have, as one space-separated string,
+// the key `Standing` reads them by.
+const fragmentsOf = (rows: readonly ActivityRow[]) =>
+  [
+    ...new Set(
+      rows.flatMap(({ widget }) => (widget ? [`#${encodeURIComponent(widget)}`] : [])),
+    ),
+  ].join(" ");
+
+// Which of those fragments name an element standing in the document as it is now, read
+// as `elementById` reads the page, so the reading follows each revision.
+export const Standing = UiAtom.family(
+  Atom.family((fragments: string) =>
+    Atom.make((get) =>
+      fragments
+        .split(" ")
+        .filter((fragment) => fragment && elementById(get, fragment) !== null),
+    ).pipe(Atom.withEquality(Equal.equals)),
+  ),
+  { name: "ActivityStanding" },
+);
 
 // While newer rows are pending, wait until drawing them would leave the reader's
 // place alone. The result admits whatever history is current at that point.
@@ -316,6 +340,13 @@ export const Activity = Html.component({
       optional: true,
       report: (model, props) => ({ presentation: presentationOf(model, props) }),
     },
+    // The history the feed draws from: as served once it is ready, before then the
+    // rows the tab kept.
+    standing: {
+      owner: Standing,
+      select: (model, props) =>
+        fragmentsOf(props.ready ? props.current : reading(model, props).rows),
+    },
   },
 }).make({
   // A feed drawn again after it left the page, or in a fresh document, opens as the
@@ -350,15 +381,11 @@ export const Activity = Html.component({
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
-    const { ready, targets } = h.props;
+    const { ready } = h.props;
     const { printing } = model;
     const { rows, news, label } = reading(model, h.props);
     const hidden = !model.open && !printing;
-    // Until the history is ready, the rows the tab kept link where they did as it kept
-    // them.
-    const live = new Set(
-      ready ? targets : [...targets, ...(keptPresentation(h.props)?.targets ?? [])],
-    );
+    const live = new Set(h.reads.standing);
     const target = (row: ActivityRow) => {
       if (row.thread)
         return h.button
@@ -482,15 +509,6 @@ defineWidget("lf-activity", Activity, {
         undone: served.undone,
       };
     });
-    // The served rows' widgets that stand in this document.
-    const targets = current
-      .map(({ widget }) => (widget ? `#${encodeURIComponent(widget)}` : null))
-      .filter((fragment): fragment is string => fragment !== null)
-      .filter((fragment) => elementById(get, fragment));
-    return {
-      ready,
-      current,
-      targets: [...new Set(targets)],
-    };
+    return { ready, current };
   },
 });

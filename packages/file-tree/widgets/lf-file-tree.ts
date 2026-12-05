@@ -144,8 +144,7 @@ const DrawTrees = Mount.makeStream(
       Effect.gen(function* () {
         const { FileTree } = yield* Effect.promise(loadTrees);
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
-        const outer = node.getRootNode() as ShadowRoot;
-        const host = outer.host as HTMLElement;
+        const host = node.closest("lf-file-tree");
         const stage = shadowStage(node, []);
         let paths: string[] = args.files.map((file) => file.path);
         let rows = -1;
@@ -324,7 +323,7 @@ const DrawTrees = Mount.makeStream(
                 commandsChanged(left);
               }
               // A route to this navigator lands on Trees' search.
-              if (place === host) {
+              if (host && place === host) {
                 const search = stage.querySelector("input");
                 if (search) focusDestination(search, "return");
               }
@@ -402,13 +401,16 @@ export const FileTree = Html.component({
             keptClosed: keptClosed(h.props),
           }),
         ),
-      empty ? h.p.class("lf-file-tree-empty").children(empty) : null,
+      // The tree's box is chrome, but its message that it holds no files is the page's
+      // words, so a comment can point at it.
+      empty
+        ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+        : null,
     );
   },
 });
 
 defineWidget("lf-file-tree", FileTree, {
-  shadow: true,
   properties: ["value"],
   members: { closed: { kept: true } },
   inputs: (element) => ({

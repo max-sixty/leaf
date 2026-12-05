@@ -5,24 +5,14 @@
  * around the box, so a Mount builds it inside the cell the group's view draws
  * (`AddField`), and records the add and its pick through `RecordAction` itself: the
  * draft hears how the send went, and gives the words back to the box if the log
- * refuses it. The options an `add` creates are the group's record, so they stand among
- * the group's own children, after the author's (`addedOptions`). */
+ * refuses it. The options an `add` creates are the group's record, so the group draws
+ * them among its own children, after the author's (`addedOption`). */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import {
-  draft,
-  move,
-  pageLinks,
-  whileConnected,
-  wireInput,
-} from "/runtime/widget-api.js";
-import { RecordAction } from "/runtime/effect-widget.js";
+import { draft, pageLinks, whileConnected, wireInput } from "/runtime/widget-api.js";
+import { RecordAction, type Drawn } from "/runtime/effect-widget.js";
 import type { WidgetState } from "/runtime/effect-widget.js";
 import { offer } from "/runtime/lib/controls.js";
-import {
-  inlineMarkdownFragment,
-  loadMarkdown,
-  markdownReady,
-} from "/runtime/lib/markdown.js";
+import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
 
 const ANOTHER = "Another option";
 
@@ -211,55 +201,25 @@ export const AddField = Mount.make(
     }),
 );
 
-/* The options each `add` in force creates, as the group's own children after the
- * author's, in the order they were added, keyed by id so an option stays the node it
- * was. An added option's words are the user's inline Markdown: until the renderer
- * loads they show as typed, and once it has, they are drawn again where its Markdown
- * changes them. Words drawn once stay as they are while their text does, so the
- * reader's selection in them survives another option changing. */
-export function addedOptions(
-  holder: Element,
-  added: readonly { id: string; text: string }[],
-  drawn: Map<string, HTMLElement>,
-  end: Comment,
-  redraw: () => void,
-): Map<string, HTMLElement> {
-  if (added.length && !markdownReady())
-    loadMarkdown().then((loaded) => loaded && redraw());
-  if (end.parentNode !== holder) move(holder, end, null);
-  const next = new Map<string, HTMLElement>();
-  for (const { id, text } of added) {
-    let option = drawn.get(id);
-    if (!option) {
-      option = document.createElement("lf-option");
-      option.id = id;
-      option.setAttribute("data-lf-added", "");
-    }
-    const fragment = inlineMarkdownFragment(text, pageLinks);
-    const typed = !fragment.firstElementChild && fragment.textContent === text;
-    const key = `${typed}:${text}`;
-    const before = wordsDrawn.get(option);
-    if (before?.key !== key) {
-      const words = document.createElement("span");
-      words.className = "lf-option-words";
-      words.setAttribute("data-lf-markdown-words", "");
-      words.append(fragment);
-      // The words stand where the option's view holds its children (`authored`), so
-      // they are swapped where they stand rather than set as the option's children.
-      if (before) before.words.replaceWith(words);
-      else option.append(words);
-      wordsDrawn.set(option, { key, words });
-    }
-    next.set(id, option);
-  }
-  for (const [id, option] of drawn) if (!next.has(id)) option.remove();
-  let before: Node = end;
-  for (const option of [...next.values()].reverse()) {
-    if (option.nextSibling !== before) move(holder, option, before);
-    before = option;
-  }
-  return next;
-}
+/** The option an `add` in force creates, which the group draws after the author's
+ *  (`authored`, `more`), keyed by its id so it stays the node it was. Its words are the
+ *  user's inline Markdown, drawn as typed until the renderer has loaded (`markdown`). */
+export const addedOption = (id: string, text: string, markdown: boolean): Drawn => ({
+  tag: "lf-option",
+  key: `added:${id}`,
+  attrs: { id, "data-lf-added": "" },
+  children: [
+    {
+      tag: "span",
+      key: `added:${id}:words`,
+      attrs: { class: "lf-option-words", "data-lf-markdown-words": "" },
+      markup: markdown ? renderInlineMarkdown(text, pageLinks) : escaped(text),
+    },
+  ],
+});
 
-/** The words each added option was last drawn with, and the node that shows them. */
-const wordsDrawn = new WeakMap<Element, { key: string; words: HTMLElement }>();
+const escaped = (text: string) => {
+  const span = document.createElement("span");
+  span.textContent = text;
+  return span.innerHTML;
+};

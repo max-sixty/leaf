@@ -1469,6 +1469,9 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
+
 const seatOf = new WeakMap                   ();
 
 // What `inputs` read, or why it failed.
@@ -1984,7 +1987,10 @@ export function defineWidget                                  (
       // the one the host already drives, so it says nothing.
       const moved = this.#away && this.#seat !== null;
       this.#away = false;
-      if (moved) return this.#unread();
+      if (moved) {
+        seatOf.get(this)?.stands(true);
+        return this.#unread();
+      }
       // The host drives the element from this event, and cancels it where it will set
       // `state` (host/element-integration.js).
       this.#hosted = !this.dispatchEvent(
@@ -2015,7 +2021,12 @@ export function defineWidget                                  (
     disconnectedCallback() {
       this.#away = true;
       const tree = this.#tree;
-      if (!tree) return;
+      // An element a tree draws stays its seat's while it is out, as where a page's
+      // script took it out, and only its inputs stop reading.
+      if (!tree)
+        return queueMicrotask(
+          () => this.isConnected || seatOf.get(this)?.stands(false),
+        );
       const close = () => {
         if (this.isConnected || this.#tree !== tree) return;
         this.#tree = null;
@@ -2153,6 +2164,7 @@ export function defineWidget                                  (
         live: (placed           ).live,
         changed: offer,
         reread: () => reread(),
+        stands: () => {},
       };
       seatOf.set(this, link);
       if (inputs) {
@@ -2194,12 +2206,23 @@ export function defineWidget                                  (
           offer();
         };
         // A subscription builds the atom before it listens, so its listener hears only
-        // the readings after the first.
-        const unsubscribe = registry.subscribe(inputsAtom, read);
+        // the readings after the first, and one that starts again as the element comes
+        // back reads the reading standing then.
+        let unsubscribe                      = registry.subscribe(inputsAtom, read);
+        const stop = () => {
+          unsubscribe?.();
+          unsubscribe = null;
+          reading?.abort();
+        };
+        link.stands = (here) => {
+          if (!here) return stop();
+          if (ended || unsubscribe) return;
+          unsubscribe = registry.subscribe(inputsAtom, read);
+          read(registry.get(inputsAtom));
+        };
         unwatch = () => {
           ended = true;
-          unsubscribe();
-          reading?.abort();
+          stop();
         };
         const first = registry.get(inputsAtom);
         if (!first.ok) failSoft(this, first.error);

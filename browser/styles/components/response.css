@@ -787,6 +787,13 @@ leaf-composition-field,
     }
   }
 }
+/* A card Send opened out of the floating comment box (`data-lf-grows`) already stands
+   its opening turn's words where the user typed them, so that turn stays opaque and
+   stationary while the card expands outward around it; replies sent later in the same
+   card are subsequent turns and keep the fade and rise above. */
+.lf-margin-preview[data-lf-grows] .lf-msg:first-child[data-lf-attempt] {
+  transition: none;
+}
 /* A rewrite in the card is the comment box the card grew from, its frame and padding in
    the room each line of the message already keeps (`.lf-msg-editor`). Rejected: the
    reply box's taller field, with the message keeping its height from first paint,

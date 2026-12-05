@@ -37,10 +37,9 @@ KNOWN: dict[str, set[tuple[str, str]]] = {
     # Matching either content-derived height before upgrade needs another renderer;
     # authors can reserve a prose diff's height with `data-height`.
     "diff": {("lf-diff", "keeps-first-box"), ("lf-prose-diff", "keeps-first-box")},
-    # The live view sets the preview beside the aside and draws the presets'
-    # buttons and the bar of actions, so the playground resizes once on activation.
+    # Each preset renders its button only on activation, so the preset element
+    # grows from empty to its button's size once the playground upgrades.
     "playground": {
-        ("lf-playground", "keeps-first-box"),
         ("lf-playground-preset", "keeps-first-box"),
     },
     # The authored event list becomes a chart whose labels are packed from measured

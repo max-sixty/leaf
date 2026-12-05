@@ -82,6 +82,7 @@ const position = () => {
 };
 
 const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
+const NEXT_CHANGE = Object.freeze({ action: "next-change", command: "change.next" });
 
 function step(dir: Step) {
   const list = comparisonChanges(readAtom);
@@ -110,6 +111,7 @@ function step(dir: Step) {
       read: position,
       about: "comparison",
       qualifier: changeQualifier(),
+      press: NEXT_CHANGE,
     },
   });
 }

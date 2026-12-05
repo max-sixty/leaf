@@ -47,7 +47,7 @@
    column's flow. A target or its rendered part leaving
    withholds the row before the next paint; layout withholds it when its region or a
    closed box (`closedOver`, such as a closed disclosure, unchosen tab, or hidden deck
-   card) hides it.
+   card) hides it, or the top layer holds it (`unshown`).
 
    A control carries its label as a native descendant. This owner chooses its place
    before CSS reveals it and clears that readiness while the label is inactive, so a
@@ -69,6 +69,7 @@ import {
 } from "../../dom/geometry.js";
 import {
   closedOver,
+  nativeLayerHolding,
   openRoot,
   skipped,
   skipper,
@@ -846,11 +847,18 @@ function scheduleRowLayout() {
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
 // `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
 // line or quoted words can also sit inside a closed box while its anchor target itself
-// is drawn, as when the target is a closed `<details>` or a section holding one.
+// is drawn, as when the target is a closed `<details>` or a section holding one, or a
+// paragraph whose gloss keeps its explanation in a closed popover. A row stands beside
+// the page alone: one whose target or words an open popover or modal holds, over the
+// page in the top layer, is withheld too, since no lane or carrier the margin stands in
+// reaches an anchor there (dom/css-anchors.js, `anchorReaches`). A popover hidden while
+// closed withholds its rows open or shut, so its toggling moves none; one the page draws
+// in flow while closed, as a rail, is read again at the next pass after it opens.
+const aside = (node: Node) => Boolean(closedOver(node) || nativeLayerHolding(node));
 const unshown = (target: Element, options?: RowOptions) => {
-  if (skippedUntilDrawn(target) || Boolean(closedOver(target))) return true;
+  if (skippedUntilDrawn(target) || aside(target)) return true;
   const subject = options && (options.point() ?? wordsStart(options));
-  return Boolean(subject && closedOver(subject));
+  return Boolean(subject && aside(subject));
 };
 
 // Whether `target` stands in content the browser skips (`skipped`), whose row is

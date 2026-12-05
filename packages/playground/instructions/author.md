@@ -36,7 +36,9 @@ selection in `<aside>`; omit `<aside>` when there are no shared controls):
 - **Toolbar (`controls="toolbar"`):** Use when candidates need the full width. `<aside>`
   renders as a sticky top bar above a frameless stage, where inline `<fieldset>` radios
   (wrapping their `<input type="radio">`) and `<button type="button" aria-pressed="…">`
-  toggles share one segmented toggle face.
+  toggles sit on recessed tracks. Put page-local preview controls in a
+  `<form method="dialog">` inside `<aside>` so Leaf places them in a tinted **Preview**
+  band with neutral active chips above the **Options** band and action bar.
 - **Right rail (default):** Omit `controls` for multi-parameter tuning forms so
   `<aside>` sits in a sticky right rail (stacking sticky on top on narrow screens).
 - **Per-item controls:** When tuning several independent items against supplied
@@ -100,11 +102,14 @@ labels and outer controls outside the samples. For animation comparisons, compos
 ## Fields, CSS reflection, and output
 
 Submitted fields are native `input`, `select`, or `textarea` elements with lowercase
-hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (test cases,
-viewport scrubbers) in a `<form method="dialog">` of their own (which sits inline inside
-a toolbar `<aside>`) so they stay outside submitted values; switching a case keeps the
-configuration, applying a preset keeps the case, and every candidate shows the same
-case. Include data in submitted configuration only when editing that data is the task.
+hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (states, test cases,
+viewport widths) in a `<form method="dialog">` inside `<aside>` so Leaf separates them
+visually from submitted options and excludes them from submitted values and Reset;
+switching a case keeps the configuration, applying a preset keeps the case, and every
+candidate shows the same case. Prefer concise inline radio `<fieldset>` controls over
+`<select>` for states and cases so every state is visible and reachable in one click;
+reserve `<select>` for lists too long to fit cleanly inline. Include data in submitted
+configuration only when editing that data is the task.
 Range/number inputs submit numbers, checkboxes submit booleans, `<select multiple>`
 submits an array, other fields submit strings, and unchecked radio groups submit `null`.
 Give every label, fieldset, radio label, candidate card, and preset an `id` so comments

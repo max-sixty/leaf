@@ -281,6 +281,11 @@ HTMLElement.prototype.showPopover = function (options) {
 // focusDestination, which prevents native scrolling. Restoring the layer afterward
 // moves no focus. Authored scripts and packages keep the native methods, whose
 // openings this module hears all the same; this is the runtime's navigation contract.
+// A dialog that is a popover (`<dialog popover>`) opens as one, so its own
+// `popovertarget` controls and light dismissal close it; `modal` says how any other
+// dialog opens. A hint takes no key, and a layer opened only to show what it holds
+// (`focus: false`), as travel opens one, leaves the user where they stand, so either
+// opening suppresses those focusing steps too, which a dialog's would otherwise run.
 
 
 
@@ -291,12 +296,18 @@ HTMLElement.prototype.showPopover = function (options) {
 
 export function showNativeLayer(
   layer             ,
-  { source, modal = true }                                        = {},
+  {
+    source,
+    modal = true,
+    focus = true,
+  }                                                         = {},
 ) {
-  const withholdFocus = Boolean(document.documentElement.lfSample) && !layer.inert;
+  const withholdFocus =
+    (!focus || Boolean(document.documentElement.lfSample) || isHint(layer)) &&
+    !layer.inert;
   if (withholdFocus) layer.inert = true;
   try {
-    if (layer instanceof HTMLDialogElement) {
+    if (layer instanceof HTMLDialogElement && !layer.hasAttribute("popover")) {
       if (modal) {
         if (source) seatModal(layer, source);
         layer.showModal();
@@ -368,7 +379,9 @@ function seatModal(dialog                   , source         ) {
 // in another modal that escapes ancestor inertness. Inhibit those roots only for
 // an actual native close; generic disclosure closes have no native return to stop.
 export function closeNativeLayer(layer             ) {
-  const dialog = layer instanceof HTMLDialogElement;
+  // A dialog standing as a popover closes as one.
+  const dialog =
+    layer instanceof HTMLDialogElement && nativeLayerKind(layer) !== "popover";
   if (dialog ? !layer.open : !isNativeLayer(layer)) return;
   // A hint never held the user, so closing one hands nobody back.
   if (isHint(layer)) return layer.hidePopover();

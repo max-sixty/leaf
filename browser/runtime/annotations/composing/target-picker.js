@@ -24,7 +24,13 @@ import {
   segmentsBox,
 } from "../../readings/passage-geometry.js";
 import { contextAround, pageMatches } from "../../readings/passage-search.js";
-import { skipped } from "../../lib/shadow-tree.js";
+import {
+  isNativeLayer,
+  renderedParent,
+  renderedUnder,
+  skipped,
+} from "../../lib/shadow-tree.js";
+import { closeNativeLayer } from "../../dom/keyboard/layer-stack.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { repaint } from "../../dom/repaint.js";
 import { holds, union } from "../../lib/rect.js";
@@ -81,6 +87,10 @@ targetPickerHintLayer.append(hintRoot);
 const SEARCH_MATCH = "lf-search-match";
 const SEARCH_ACTIVE = "lf-search-active";
 const SEARCH_WORDS = RUNTIME_PAINT_ATTRIBUTE.searchWords;
+const NEXT_MATCH = Object.freeze({
+  action: "next-match",
+  command: "page.search.next",
+});
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
 // chosen target; `/` opens the page's text search directly or from that map. The leaf
@@ -334,6 +344,7 @@ export function createTargetPicker({
   }
 
   function clearMatches() {
+    closeOpenedPopover();
     searchRun++;
     matches.set([]);
     matchesIn = null;
@@ -577,11 +588,38 @@ export function createTargetPicker({
   }
 
   // A match out of sight is brought into it where its words start (features/anchor-travel.js,
-  // `scrollToPassage`).
+  // `scrollToPassage`), which opens the boxes closed over it. A popover a step opened,
+  // such as a gloss's card, closes again as a later step goes elsewhere or the search
+  // ends without choosing a match: it stands over the page's words, where a disclosure
+  // left open only lengthens the page. A chosen match keeps its popover open round the
+  // selection. The maintainer may reverse this call.
+  let openedPopover                 = null;
+  function closeOpenedPopover(keep              = null) {
+    const popover = openedPopover;
+    if (!popover || (keep && renderedUnder(keep, popover))) return;
+    openedPopover = null;
+    if (isNativeLayer(popover)) closeNativeLayer(popover               );
+  }
+  // The layers open over `node`, innermost first.
+  const layersOver = (node      ) => {
+    const layers            = [];
+    for (let at = renderedParent(node); at; at = renderedParent(at))
+      if (isNativeLayer(at)) layers.push(at);
+    return layers;
+  };
   function showMatch() {
     const segments = matches.peek()[active];
-    if (!segments || matchRect(passageStart(segments))) return;
+    const start = segments?.[0]?.node ?? null;
+    closeOpenedPopover(start);
+    if (!segments || !start || matchRect(passageStart(segments))) return;
+    // Read after the step, since opening one box can make another a closed popover, as a
+    // side list's drawer becomes one once the tab holding it opens.
+    const before = new Set(layersOver(start));
     scrollToPassage(segments, "instant");
+    // A step that opens nothing keeps the record: a landing again on a match in the
+    // popover an earlier step opened, as a search that starts again lands, still holds it.
+    const opened = layersOver(start).findLast((layer) => !before.has(layer));
+    if (opened) openedPopover = opened;
   }
 
   function moveMatch(direction      ) {
@@ -655,7 +693,9 @@ export function createTargetPicker({
     if (first && last) selectEnds([first.node, first.start], [last.node, last.end]);
     updateFab();
     return (
-      beginWalk("page-search", "Match", () => matchWalkPosition(query)) ?? matchPlace()
+      beginWalk("page-search", "Match", () => matchWalkPosition(query), {
+        press: NEXT_MATCH,
+      }) ?? matchPlace()
     );
   }
   // The active match's place, for a listener where the walk can't place the match it

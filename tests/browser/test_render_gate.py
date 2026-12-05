@@ -3485,13 +3485,15 @@ def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_repor
 ):
     """A closed disclosure draws only its summary, so a control a widget draws in its
     shadow root there is as reachable as any in the summary, and one its row clips is
-    reported. The same control in the closed body is drawn nowhere and asks nothing."""
+    reported. The same control in the closed body is drawn nowhere and asks nothing, nor
+    does one a widget's slot takes into a fold it lays out unseen."""
     row = "<div style='width: 120px; overflow: hidden'><div id='{}'></div></div>"
     source = leaf_page(
         "Clipped in a summary",
         '<h1 id="t">Clipped in a summary</h1>'
         f'<details id="shut"><summary>{row.format("in-summary")}</summary>'
-        f"{row.format('in-body')}</details>",
+        f"{row.format('in-body')}</details>"
+        '<div id="slotted"></div>',
     )
     page = open_page(browser, serve(source))
     page.evaluate(
@@ -3504,6 +3506,16 @@ def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_repor
             button.style.cssText = 'display: block; width: 300px';
             document.getElementById(id).attachShadow({mode: 'open'}).append(button);
           }
+          const host = document.getElementById('slotted');
+          host.attachShadow({mode: 'open'}).innerHTML =
+            '<div hidden="until-found" style="content-visibility: visible;'
+            + ' visibility: hidden; width: 120px; overflow: hidden"><slot></slot></div>';
+          const slotted = document.createElement('button');
+          slotted.id = 'slotted-control';
+          slotted.dataset.lfOffer = '';
+          slotted.textContent = 'Pick';
+          slotted.style.cssText = 'display: block; width: 300px';
+          host.append(slotted);
         }"""
     )
 
@@ -3920,6 +3932,42 @@ customElements.define('stage-row', class extends HTMLElement {{
         for f in findings
         if f["code"] == "clipped-content"
     ) == [("<div id=own>", False), ("<div> in <stage-row id=stages>", True)], findings
+
+
+def test_display_contents_overflow_clip_neither_clips_nor_hides_outer_clip(
+    browser, serve
+):
+    """A `display: contents` element generates no box so its `overflow: clip` cannot
+    clip its descendants (no false `clipped-out` / `clipped-control`) and must not hide
+    a genuine clipping ancestor above it."""
+    source = leaf_page(
+        "Boxless overflow clip",
+        """<h1>Boxless overflow clip</h1>
+<div id="boxless-free" style="display: contents; overflow: clip">
+  <p id="free-text">Visible words through boxless wrapper.</p>
+  <button id="free-btn" type="button">Visible button</button>
+</div>
+<div id="real-clip" style="width: 120px; height: 60px; overflow: hidden">
+  <div id="boxless-inside" style="display: contents; overflow: clip">
+    <p id="really-cut" style="width: 240px; margin: 0">Hidden past real clip.</p>
+    <button id="really-cut-btn" type="button" style="margin-left: 160px">Hidden button</button>
+  </div>
+</div>""",
+    )
+    page = open_page(browser, serve(source))
+    page.evaluate(
+        "() => document.querySelectorAll('#free-btn, #really-cut-btn').forEach(el => el.setAttribute('data-lf-offer', ''))"
+    )
+    misplaced = render_checks_model.evaluate_probe(page, "misplacedBoxes")
+    clipped_out = {f["at"] for f in misplaced if f["code"] == "clipped-out"}
+    assert "<p id=free-text>" not in clipped_out, misplaced
+    assert "<button id=free-btn>" not in clipped_out, misplaced
+    assert "<p id=really-cut>" in clipped_out, misplaced
+
+    clipped_ctrls = render_checks_model.evaluate_probe(page, "clippedControls")
+    ctrl_ids = {f["id"] for f in clipped_ctrls if f["code"] == "clipped-control"}
+    assert "free-btn" not in ctrl_ids, clipped_ctrls
+    assert "really-cut-btn" in ctrl_ids, clipped_ctrls
 
 
 def test_an_obligation_spanning_its_block_is_a_breakout(browser, serve):

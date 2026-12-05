@@ -1,9 +1,5 @@
 import { shownBox, shownParts, TEXT_BOX, userScrollport } from "/runtime/check-api.js";
-import {
-  closestAcross,
-  renderedParent,
-  renderedUnder,
-} from "/runtime/lib/shadow-tree.js";
+import { closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
 import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
@@ -58,20 +54,12 @@ export function clippedControls() {
     ...root.querySelectorAll("[data-lf-offer]"),
   ]);
   for (const el of offers) {
-    // Chromium reports descendants of a closed details as visible even though only its
-    // summary participates in layout and focus navigation. A control a widget in the
-    // summary draws in its shadow root is in the summary as drawn, not as `contains`
-    // reads it.
-    const closedDetails = closestAcross(el, "details:not([open])");
-    const visibleSummary = closedDetails?.querySelector(":scope > summary");
     // checkOpacity too: a control faded to nothing is as unreachable as one clipped
-    // away, and reporting it against a box it is inside would name the wrong fault.
-    if (
-      !el.checkVisibility({ checkOpacity: true }) ||
-      closestAcross(el, "[hidden]") ||
-      (closedDetails && !(visibleSummary && renderedUnder(el, visibleSummary)))
-    )
-      continue;
+    // away, and reporting it against a box it is inside would name the wrong fault. A
+    // control in a closed box (`closedOver`) is drawn nowhere the user can reach until
+    // the box opens, even where a package lays the box out unseen, as a fold may be; one
+    // in a closed disclosure's summary, such as a widget there draws, is drawn and asked.
+    if (!el.checkVisibility({ checkOpacity: true }) || closedOver(el)) continue;
     const b = el.getBoundingClientRect();
     if (b.width < 1 && b.height < 1) continue;
     // Where the clip is escaped rather than suffered. An absolutely-positioned
@@ -90,6 +78,8 @@ export function clippedControls() {
       a = renderedParent(a)
     ) {
       const s = getComputedStyle(a);
+      // A `display: contents` ancestor generates no box, so it neither clips nor scrolls.
+      if (s.display === "contents") continue;
       const { across, down } = sealedAxes(s);
       if (across || down) {
         const f = a.getBoundingClientRect();
@@ -139,10 +129,11 @@ export function clippedControls() {
 // left computes as inline: a theme that lost the chip block would silence the
 // check that exists to catch it.
 //
-// [hidden] needs its own exclusion: hidden="until-found" (what a fold wears) resolves
-// to content-visibility, which checkVisibility reports as visible while the box
-// measures zero. That collapse is the point of a fold; the collapse being hunted here
-// is the one nothing asked for.
+// A widget in a closed box (`closedOver`) needs its own exclusion: hidden="until-found"
+// (what a fold wears) resolves to content-visibility, which checkVisibility reports as
+// visible on the fold itself while it measures zero, and a package may lay a fold out
+// unseen. That collapse is the point of the box; the collapse being hunted here is the
+// one nothing asked for.
 /** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
 export function tinyBoxes(declarations) {
   const declared = new Set(Object.keys(declarations));
@@ -157,7 +148,7 @@ export function tinyBoxes(declarations) {
         declared.has(el.tagName.toLowerCase()) &&
         el.textContent.trim() &&
         el.checkVisibility() &&
-        !el.closest("[hidden]"),
+        !closedOver(el),
     )
     .flatMap((el) => {
       const tag = el.tagName.toLowerCase();

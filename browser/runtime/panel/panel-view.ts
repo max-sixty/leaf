@@ -277,6 +277,7 @@ const FloatingPanelProps = Schema.Struct({
   searchMode: Schema.String,
   searchPrompt: Schema.String,
   query: Schema.String,
+  queryEdit: Schema.Number,
   mode: Schema.NullOr(PanelModeProps),
   modePreview: Schema.NullOr(Schema.String),
   exit: Schema.NullOr(PanelExitProps),
@@ -320,7 +321,7 @@ const SearchSelection = Schema.Struct({
   key: Schema.String,
   mode: Schema.String,
   openingKey: Schema.NullOr(Schema.String),
-  query: Schema.String,
+  queryEdit: Schema.Number,
 });
 type SearchSelection = typeof SearchSelection.Type;
 
@@ -486,7 +487,7 @@ const activeSearchKey = (
     picked !== null &&
     picked.mode === props.searchMode &&
     picked.openingKey === openingKey &&
-    picked.query === props.query;
+    picked.queryEdit === props.queryEdit;
   if (sameContext && stops.includes(picked.key)) return picked.key;
   return props.query.trim() !== "" ? (stops[0] ?? null) : null;
 };
@@ -1191,10 +1192,11 @@ export const FloatingPanelView = Html.component({
   init: () => ({ walk: null, searchSelection: null }),
   update: {
     Emit: ($, { event }) => $.emit(event),
-    UpdatedQuery: ($, { value }) =>
-      $.evolve({ searchSelection: null }).emit(
-        FloatingPanelEvents.UpdatedQuery({ value }),
-      ),
+    // The field is a controlled input bound to `props.query`. Typing changes the
+    // query's count (`queryEdit`), which ends the highlighted row's hold, so the update
+    // writes no Model: a render here would write the props' earlier words over the
+    // letter just typed before the props that carry it arrive.
+    UpdatedQuery: ($, { value }) => $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
     Walked: ($, { binding, from }) => {
       const { stops, versionFor } = panelWalkModel($.props.stage, $.props.searchMode);
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
@@ -1245,7 +1247,7 @@ export const FloatingPanelView = Html.component({
           key: next,
           mode: $.props.searchMode,
           openingKey: $.props.stage?.openingKey ?? null,
-          query: $.props.query,
+          queryEdit: $.props.queryEdit,
         },
       }).run(
         HtmlCommand.scrollIntoView(PanelRowAnyRef.at(next), noop, { block: "nearest" }),

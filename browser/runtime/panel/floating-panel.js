@@ -614,6 +614,7 @@ export function createFloatingPanel({
         searchMode: search,
         searchPrompt,
         query: initial ? "" : state.query,
+        queryEdit: initial ? 0 : state.queryEdit,
         mode,
         modePreview,
         exit: state.rowPress ? heldExit : nextExit,

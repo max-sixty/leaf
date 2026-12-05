@@ -255,10 +255,35 @@ const bundles = {
   // The `production` condition picks Effect UI's builds without its development
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
+  //
+  // Effect UI writes a text node's new words as its whole `data`, which collapses every
+  // Range in the node to its start: the user's selection in words a live revision kept
+  // goes, when the revision rewrites other words of the same text node
+  // (runtime/records/leaf-root.js). The adaptation writes only the run between the
+  // words the two share at either end, so a selection on either side stays put.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
     conditions: ["production"],
+    adapt: [
+      {
+        file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
+        edit: (source) =>
+          seam(
+            source,
+            "node.data = text;",
+            "const held = node.data;\n" +
+              "      if (held === text) return;\n" +
+              "      let start = 0;\n" +
+              "      const shorter = Math.min(held.length, text.length);\n" +
+              "      while (start < shorter && held[start] === text[start]) start++;\n" +
+              "      let end = 0;\n" +
+              "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
+              "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
+            "Effect UI text writes",
+          ),
+      },
+    ],
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },

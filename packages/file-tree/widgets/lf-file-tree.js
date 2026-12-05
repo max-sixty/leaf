@@ -401,7 +401,11 @@ export const FileTree = Html.component({
             keptClosed: keptClosed(h.props),
           }),
         ),
-      empty ? h.p.class("lf-file-tree-empty").children(empty) : null,
+      // The tree's box is chrome, but its message that it holds no files is the page's
+      // words, so a comment can point at it.
+      empty
+        ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+        : null,
     );
   },
 });

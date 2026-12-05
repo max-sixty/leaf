@@ -1098,13 +1098,14 @@ customElements.define('lf-gripped', class extends HTMLElement {
 });"""
 
 
-def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser, serve):
-    """A revision that rewrites a widget replaces it, and a user on a control the
-    widget's module drew is on the replacement's control of the same `data-lf-carry`
-    key. The control may stand in the widget's declared shadow root, where focus read
-    only in the page's own tree is the host's and the host would take it back. A board
-    keys each card's grip, so rewording one card leaves the user on the grip of
-    another."""
+def test_a_user_on_a_control_a_widget_drew_stays_on_it_across_a_revision(
+    browser, serve
+):
+    """A revision that rewrites the words a widget shows keeps the widget, and a user on
+    a control its module drew stays on it, though the control stands in the widget's
+    shadow root, where focus read only in the page's own tree is the host's. A board
+    puts its cards in afresh, and keys each card's grip, so rewording one card leaves
+    the user on the grip of another, of the same `data-lf-carry` key."""
 
     def source(words, card="First."):
         return leaf_page(
@@ -1137,12 +1138,10 @@ def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser,
         ),
     )
     page.locator("#held button").focus()
-    page.evaluate("() => { window.__held = document.getElementById('held'); }")
 
     stamp_page(serve.page_dir, source("Two."), "reword")
     wait_for_revision(page, 2)
     expect(page.locator("#held p")).to_have_text("Two.")
-    assert page.evaluate("window.__held !== document.getElementById('held')")
     expect(page.locator("#held button")).to_be_focused()
 
     page.locator("#card-b .lf-grip").focus()

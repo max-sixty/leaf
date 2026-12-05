@@ -53,7 +53,7 @@ import {
   attachApplicationPresentation,
   presentDocument,
 } from "../state/semantic-state.js";
-import { declarationFor, upgrades } from "../state/registry.js";
+import { bodyIsData, declarationFor, upgrades } from "../state/registry.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { fencePassageParts, LEAF_SURFACE } from "../readings/passages.js";
@@ -175,11 +175,19 @@ function sameTemplates(before: Element, after: Element): boolean {
   );
 }
 
-// A widget whose module draws it itself rather than through a seat read its markup as
-// it connected, and the tree can't draw again what the module drew from it: a revision
-// that changes its markup draws it anew, as a new element its module draws afresh.
-const drawnAnew = (element: Element) =>
-  upgrades(element.localName) && !seated(element.localName);
+// A widget whose module draws it itself rather than through a seat, from a data body or
+// from nothing the author wrote in it, read what it draws from as it connected, and the
+// tree can't draw again what the module drew from it: a revision that changes its
+// markup draws it anew, as a new element its module draws afresh. One that shows the
+// author's children as they stand keeps its element, and the tree writes them.
+const drawnAnew = (element: Element) => {
+  const declaration = declarationFor(element);
+  return (
+    upgrades(element.localName) &&
+    !seated(element.localName) &&
+    (bodyIsData(declaration) || declaration?.content === "empty")
+  );
+};
 
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`

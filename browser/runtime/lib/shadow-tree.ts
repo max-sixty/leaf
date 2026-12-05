@@ -339,6 +339,18 @@ export function nativeLayerHolding(node: Node | null): Element | null {
     if (isElement(at) && isNativeLayer(at)) return at;
   return null;
 }
+// The box a popover opens beside, which a user sees as they open it: the control in its
+// tree that names it (`popovertarget`, `commandfor`), as a tab list's toggle names its
+// drawer, else the box holding it, as a gloss holds its card.
+export function popoverOpener(popover: Element): Element | null {
+  const root = popover.getRootNode();
+  const id = popover.id && CSS.escape(popover.id);
+  const control =
+    id && "querySelector" in root
+      ? root.querySelector(`[popovertarget="${id}"], [commandfor="${id}"]`)
+      : null;
+  return control ?? renderedParent(popover);
+}
 
 // Explicit inertness excludes a node through its composed ancestry. An open native
 // modal escapes inherited inertness outside itself, but an inert modal or descendant

@@ -140,7 +140,14 @@ import {
 } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { renderedParent, renderedUnder } from "../lib/shadow-tree.js";
+import {
+  nativeLayerHolding,
+  nativeLayerKind,
+  popoverOpener,
+  renderedParent,
+  renderedUnder,
+} from "../lib/shadow-tree.js";
+import { inChrome } from "../base/ui-marks.js";
 import { setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 
@@ -385,12 +392,25 @@ const ringed = (where: Destination) =>
 type ShownOptions = { block?: ScrollLogicalPosition; ringed?: boolean };
 export const alreadyShown = (where: Destination, options?: ShownOptions) =>
   targetShown(where, options);
+// The popover over the page that `shown` stands in, or null: a destination in it stands
+// where the popover stands, at the box it opens beside (lib/shadow-tree.js,
+// `popoverOpener`), and shows only while that box shows, since Firefox holds a card
+// whose phrase is out of view at the window's edge, far from the phrase.
+const pagePopover = (shown: Element | Range) => {
+  const layer = nativeLayerHolding(placeHolder(shown));
+  return layer && nativeLayerKind(layer) === "popover" && !inChrome(layer)
+    ? layer
+    : null;
+};
 export function targetShown(
   target: LandingTarget,
   { block = "nearest", ringed: on = ringed(landingNode(target)) }: ShownOptions = {},
-) {
+): boolean {
   const where = landingNode(target);
   const shown = shownFor(where);
+  const popover = pagePopover(shown);
+  const opener = popover && popoverOpener(popover);
+  if (opener && !targetShown(opener)) return false;
   const box = destinationBox(where);
   const out = on ? marginBox(where, box) : box;
   // Past the chrome's covers where their motion leaves them, against which a landing
@@ -636,7 +656,10 @@ function landingAim(
 // left the control they were on 262px down. `including` is a larger destination holding
 // the target, such as a run from a group's label to the item, which the landing takes
 // in its place where it fits whole (`fitsWhole`), so the label comes in with the item
-// where there is room and the item comes in alone where there is not.
+// where there is room and the item comes in alone where there is not. A destination in
+// a popover over the page lands as the user opens one: its boxes reveal it inside the
+// popover, and the box the popover opens beside (`pagePopover`) lands in the page where
+// it isn't shown, carrying the popover, which stands at that box, into view with it.
 export const scrollIntoView = (
   target: Destination | null | undefined,
   options?: Parameters<typeof landTarget>[1],
@@ -683,11 +706,17 @@ export function landTarget(
   for (const box of moved) steerGlide(box, aim(box));
   if (block === "nearest" && landingNode(aligned) === where && targetShown(aligned))
     return;
+  const popover = within ? null : pagePopover(shown);
   // Only a box that will move is asked to, as a first tab's ring room at its strip's
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
     if (by.left || by.top) land(box, by, "instant", { kept, aim: aim(box) });
+  if (popover) {
+    const opener = popoverOpener(popover);
+    if (opener && !targetShown(opener)) landTarget(opener, { behavior, block, kept });
+    return;
+  }
   if (!targetScroller) return;
   scrollIntoReadingBand(aligned, block, behavior, { kept, aim });
 }

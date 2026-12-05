@@ -471,7 +471,9 @@ export const ShowTab = Command.make(
 );
 
 /** Move focus into a thin side list or page of parts' open overlay drawer to the active
- *  tab and bring it into view inside the drawer. */
+ *  tab and bring it into view inside the drawer, where the user opened it from inside
+ *  the set, as its toggle does. Travel that opens the drawer to show a tab's name, as a
+ *  search's step does, leaves the user where they were. */
 export const FocusDrawer = Command.make(
   "FocusDrawer",
   { args: { id: Schema.NullOr(Schema.String) } },
@@ -481,7 +483,8 @@ export const FocusDrawer = Command.make(
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const tab =
         id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
-      if (strip && tab && strip.checkVisibility()) {
+      const inSet = strip?.closest(SETS)?.contains(document.activeElement);
+      if (strip && tab && inSet && strip.checkVisibility()) {
         focusDestination(tab, "move");
         showTab(tab, strip);
       }

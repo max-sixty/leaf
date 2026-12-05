@@ -1213,12 +1213,10 @@ def test_a_long_rewrite_keeps_its_caret_in_view(browser, serve, subtests):
         assert last[2] <= last[0] and last[1] <= last[3] + 1, last
 
 
-def test_opening_a_rewrite_keeps_room_the_thread_holds(browser, serve):
-    """A thread holds the room news gave back while its reply box is in view, so the box
-    stays under the user's hand: an edit shortening a message above the box the user
-    stands in draws at once, as news in the thread they are in does. Opening a rewrite
-    that let all of that room go at once would move the message being rewritten. Opening
-    and closing one changes the held room only by the message's own change of height."""
+def test_opening_a_rewrite_after_a_shortened_message_leaves_no_gap(browser, serve):
+    """When an edit shortens an earlier message in the thread the user is in, the reply
+    box stays where it stood with no empty band above it, and opening and closing a
+    rewrite on the latest message keeps that message where it stood."""
     url = serve(THREAD_DIFF_PAGE)
     d = serve.page_dir
     mine = append_carried_log_record(
@@ -1263,6 +1261,19 @@ def test_opening_a_rewrite_keeps_room_the_thread_holds(browser, serve):
     reply.scroll_into_view_if_needed()
     reply.click()
     rendered(page)
+
+    def reply_gap():
+        return thread.evaluate(
+            """node => {
+              const transcript = node.querySelector('.lf-thread-transcript');
+              const row = node.querySelector('.lf-thread-reply');
+              return row.getBoundingClientRect().top
+                - transcript.getBoundingClientRect().bottom;
+            }"""
+        )
+
+    resting_gap = reply_gap()
+    before_reply_y = reply.bounding_box()["y"]
     append_carried_log_record(
         d,
         {
@@ -1278,16 +1289,13 @@ def test_opening_a_rewrite_keeps_room_the_thread_holds(browser, serve):
     edited = thread.locator(f'.lf-msg[data-lf-event="{agents[1]["id"]}"] .lf-msg-text')
     expect(edited).to_have_text("Short.")
     expect(thread.locator(".lf-thread-news")).to_have_count(0)
+    rendered(page)
+    assert reply.bounding_box()["y"] == pytest.approx(before_reply_y, abs=1)
+    assert reply_gap() == pytest.approx(resting_gap, abs=0.5)
     reply.click()
     rendered(page)
     latest = thread.locator(".lf-msg").last
     held = latest.bounding_box()
-    assert (
-        thread.locator(":scope > .lf-thread-view > .lf-reply-space").bounding_box()[
-            "height"
-        ]
-        > 0
-    ), "the thread holds no room, so this proves nothing"
     page.keyboard.press("ArrowUp")
     expect(latest.locator(".lf-msg-editor leaf-text")).to_be_focused()
     rendered(page)
@@ -1295,6 +1303,36 @@ def test_opening_a_rewrite_keeps_room_the_thread_holds(browser, serve):
     page.keyboard.press("Escape")
     rendered(page)
     assert abs(latest.bounding_box()["y"] - held["y"]) < 0.5
+
+
+def test_undoing_a_tall_rewrite_in_a_margin_card_collapses_the_card(browser, serve):
+    """Saving a taller rewrite in a margin card grows the card, and undoing that edit
+    returns the card to its prior height with no empty band above the reply box."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Why this cap?", {"section": "how-cap"})
+    page = open_page(browser, url)
+    resized(page, 1400, 900)
+    page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
+    card = page.locator(".lf-margin-preview")
+    opening = card.locator(f'.lf-msg[data-lf-message="{root}"]')
+    expect(opening).to_be_visible()
+    rendered(page)
+    resting_height = card.bounding_box()["height"]
+    opening.hover()
+    opening.locator(".lf-msg-edit").click()
+    editor = opening.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_visible()
+    write(editor, "Line 1\n\nLine 2\n\nLine 3\n\nLine 4")
+    with sending(page, "the tall edit"):
+        page.keyboard.press("Enter")
+    expect(opening.locator(".lf-msg-editor")).to_have_count(0)
+    rendered(page)
+    assert card.bounding_box()["height"] > resting_height + 40
+    with sending(page, "undoing the tall edit"):
+        page.keyboard.press("ControlOrMeta+z")
+    expect(opening.locator(".lf-msg-text")).to_have_text("Why this cap?")
+    rendered(page)
+    assert card.bounding_box()["height"] == pytest.approx(resting_height, abs=0.5)
 
 
 def test_a_second_rewrite_lands_over_a_first_still_sending(browser, serve):

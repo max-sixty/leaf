@@ -14,6 +14,8 @@ import { leafSays, wordsText } from "/runtime/base/voice.js";
 /** @param {string} word */
 const press = (word) => ({ word, keys: [], run: () => {} });
 const CLOSE = press("Close");
+const NEXT_CHANGE = press("Next change");
+const NEXT_MATCH = press("Next match");
 const NEXT_ON_ME = press("Next On Me");
 const NEXT_THREAD = press("Next thread");
 const REOPEN = press("Reopen");
@@ -34,6 +36,7 @@ const facts = (over = {}) => ({
   destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
   status: () => [leafSays("Running the browser suite")],
   close: () => null,
+  walkPress: () => null,
   pagePress: () => null,
   ...over,
 });
@@ -197,6 +200,40 @@ test("a gesture's notice with a press says it over an error, and offers its pres
   // News answers no gesture of the user's, so it leaves the error the field's words.
   const news = { message: "2 changes since v1", press: NEXT_THREAD, news: true };
   assert.equal(said({ ...over, notice: news }), "Couldn't load v3");
+});
+
+test("a live walk's press stands at the page field's end past the step readout", () => {
+  const walking = {
+    walkPress: () => NEXT_MATCH,
+    pagePress: () => NEXT_ON_ME,
+    close: () => CLOSE,
+  };
+  assert.equal(readField(facts({ ...walking, step: "Match 1 of 7" })).end, NEXT_MATCH);
+  // Past the step readout, the status claims the words while the live walk keeps the end.
+  const afterStep = readField(facts(walking));
+  assert.deepEqual([afterStep.says, afterStep.end], ["status", NEXT_MATCH]);
+  // In Comparison mode, stepping changes takes the end over Close; at rest Close holds.
+  assert.equal(
+    readField(facts({ ...walking, still: true, walkPress: () => NEXT_CHANGE })).end,
+    NEXT_CHANGE,
+  );
+  assert.equal(
+    readField(facts({ ...walking, still: true, walkPress: () => null })).end,
+    CLOSE,
+  );
+  // A notice's own press, typing, quoted words, an error, and an open thread keep theirs.
+  const resolved = { message: "Resolved “Retries”", press: NEXT_THREAD, news: false };
+  assert.equal(readField(facts({ ...walking, notice: resolved })).end, NEXT_THREAD);
+  assert.equal(readField(facts({ ...walking, writing: true })).end, "");
+  assert.equal(
+    readField(facts({ ...walking, selected: "the queue fills" })).end,
+    "Comment…",
+  );
+  assert.equal(
+    readField(facts({ ...walking, error: { message: "Couldn't load v3" } })).end,
+    "",
+  );
+  assert.equal(readField(facts({ ...walking, thread: true })).end, "Reply…");
 });
 
 test("the folded leaf's peek says what passes, in the field's order", () => {

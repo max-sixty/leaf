@@ -146,6 +146,10 @@ import { inChrome } from "../base/ui-marks.js";
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
 const QUEUE_WALK_KEYS = Object.freeze(["m", "Shift+m"]);
+export const NEXT_ON_ME = Object.freeze({
+  action: "next-on-me",
+  command: "queue.next",
+});
 const NOUNS = Object.freeze({
   thread: "Thread",
   subject: "Update",
@@ -628,6 +632,7 @@ export function createQueueWalk({
         noun: null,
         read: () => position(region),
         qualifier: qualifier(region, list),
+        press: region === null ? NEXT_ON_ME : null,
       },
     });
   }
@@ -686,7 +691,7 @@ export function createQueueWalk({
     const ready = arriveAtRecord(record, from).then((arrived) => {
       if (!arrived) return false;
       const said =
-        beginWalk("queue", null, own) ??
+        beginWalk("queue", null, own, { press: NEXT_ON_ME }) ??
         (record.state !== "done" ? null : obligationEnding(record));
       if (said) announce(said);
       return true;

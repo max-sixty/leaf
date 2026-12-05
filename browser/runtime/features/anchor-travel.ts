@@ -63,7 +63,7 @@ import {
 import { placeHolder, showsContents } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash, scrollBehavior } from "../dom/motion.js";
-import { renderedParent } from "../lib/shadow-tree.js";
+import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -192,9 +192,14 @@ export function scrollToRange(
   where: Range,
   behavior: ScrollBehavior = scrollBehavior(),
 ) {
-  const holder = placeHolder(where);
-  if (!holder) return;
-  const { replacedView } = reveal(holder, retainUserIntent());
+  if (!placeHolder(where)) return;
+  // Reveal from where the words are drawn: text a host's slot takes stands in that slot,
+  // inside the host's tree, which its light-tree holder (`placeHolder`) is outside.
+  const start = where.startContainer;
+  const { replacedView } = reveal(
+    isElement(start) ? start : renderedParent(start),
+    retainUserIntent(),
+  );
   placeScroll({ at: where, behavior }, replacedView);
 }
 

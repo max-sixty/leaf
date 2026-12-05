@@ -7,8 +7,9 @@
 
 import {
   closestAcross,
+  closingStyle,
+  closings,
   drawn,
-  hiddenView,
   renderedParent,
   skipper,
 } from "../lib/shadow-tree.js";
@@ -21,10 +22,14 @@ import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Search can travel into native disclosures, hidden-until-found folds and the members
-// of a widget's views it doesn't show, such as an unchosen tab's panel, but cannot
-// expose source data hidden by CSS. Keep that presentation question out of
-// the shared reading: stored quote resolution and file comparisons do not read styles.
+// Search counts the words its travel can reveal, but not source data CSS hides. A box
+// that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
+// closed popover, a `hidden="until-found"` fold or an unchosen tab's panel, vetoes no
+// word by the style its closing gives it (`closingStyle`), and a shut details gives
+// what it holds none. A style the page sets beside a closing still vetoes, as a block
+// its CSS hides in a narrow window does once the Skim dial folds it too. Keep that
+// presentation question out of the shared
+// reading: stored quote resolution and file comparisons do not read styles.
 // display: contents has no box of its own yet still speaks through its children, and
 // visibility may be restored by a descendant, so neither is an ancestor veto.
 //
@@ -38,11 +43,11 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // an off-screen `auto` box goes unread until the box draws, in either direction: a word
 // it hides counts, and a word it shows under a `hidden` element doesn't. Leaf's own
 // `auto` boxes are those runs, whose rows hold only text. A word in a fold (a closed
-// tab's `hidden` panel, a `hidden="until-found"` fold, a shut details) is still asked
-// of its own element, though the browser styles what the fold holds to answer, since
-// widgets hide words there by CSS: asking the fold instead added 56 matches to a search
-// for "the" on the corpus (2,651 against 2,595), from widgets such as lf-playground and
-// lf-chart.
+// tab's `hidden` panel, a `hidden="until-found"` fold, a shut details, a closed
+// popover) is still asked of its own element, though the browser styles what the fold
+// holds to answer, since widgets hide words there by CSS: asking the fold instead added
+// 56 matches to a search for "the" on the corpus (2,651 against 2,595), from widgets
+// such as lf-playground and lf-chart.
 function searchableWords() {
   const styles = new Map();
   const reachable = new Map();
@@ -55,11 +60,11 @@ function searchableWords() {
     if (!el) return true;
     const kept = reachable.get(el);
     if (kept !== undefined) return kept;
+    const lifts = closings(el, el).map((closing) => closingStyle[closing]);
     const css = style(el);
     const result =
-      (css.display !== "none" || hiddenView(el)) &&
-      (css.contentVisibility !== "hidden" ||
-        el.getAttribute("hidden") === "until-found") &&
+      (css.display !== "none" || lifts.includes("display")) &&
+      (css.contentVisibility !== "hidden" || lifts.includes("contentVisibility")) &&
       canReveal(renderedParent(el));
     reachable.set(el, result);
     return result;

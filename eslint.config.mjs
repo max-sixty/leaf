@@ -1750,6 +1750,7 @@ export default [
           "interactive",
           "pressControls",
           "caretKeys",
+          "carriedBy",
           "clippingAxes",
           "renderedParent",
           "skipped",

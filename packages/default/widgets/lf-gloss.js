@@ -51,6 +51,13 @@ const Message = UiSchema.TaggedEnum({
 
 const openCard = (card             ) => card.matches(":popover-open");
 
+// Firefox before 163 leaves `position-visibility` off a box in the top layer (bug
+// 2060883), so an open card whose phrase leaves the view stays drawn, pinned to the
+// window's edge. There the gloss marks its phrase out of view (`data-lf-away`), and
+// gloss.css hides the card, as the anchor's visibility hides it elsewhere.
+const firefox = /Firefox\/(\d+)/.exec(navigator.userAgent);
+const drawsHiddenTopLayer = firefox !== null && Number(firefox[1]) < 163;
+
 // The author's card in the gloss whose view drew `mark`.
 const cardBeside = (mark         ) =>
   mark.closest("lf-gloss")?.querySelector             (":scope > [popover]") ?? null;
@@ -137,6 +144,19 @@ const Card = Mount.makeStream(
             },
             { signal },
           );
+          const away = (out         ) => host.toggleAttribute("data-lf-away", out);
+          // A phrase that only touches the edge of the view shows nothing, so a
+          // positive threshold reports it too, as an intersection of no area.
+          const sight = drawsHiddenTopLayer
+            ? new IntersectionObserver(
+                (entries) => away(entries.at(-1) .intersectionRatio === 0),
+                { threshold: Number.EPSILON },
+              )
+            : null;
+          signal.addEventListener("abort", () => {
+            sight?.disconnect();
+            away(false);
+          });
           const reportCard = () => {
             const open = openCard(card);
             Queue.offerUnsafe(queue, Message.CardChanged({ open }));
@@ -145,6 +165,12 @@ const Card = Mount.makeStream(
               host.dispatchEvent(
                 new CustomEvent("lf-preview", { bubbles: true, composed: true }),
               );
+            if (!sight) return;
+            if (open) sight.observe(host);
+            else {
+              sight.unobserve(host);
+              away(false);
+            }
           };
           card.addEventListener("toggle", reportCard, { signal });
           reportCard();

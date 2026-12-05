@@ -239,8 +239,12 @@ const liveChildren = (live         , count        )                       => {
 };
 
 // Each live node to the source node the tree drew it from, so a widget's placed
-// children pair as its view places them, and a revision can say what it keeps.
-const sourceOf = new WeakMap            ();
+// children pair as its view places them, and a revision can say what it keeps. Each
+// revision's binding starts the map afresh: a source node holds its whole revision, and
+// the pairs hold each of its live nodes, so a node a revision removed that something
+// still holds, as an animation holds the heading it flashes, would otherwise hold every
+// node of the revision it left.
+let sourceOf = new WeakMap            ();
 let pairing                     = null;
 
 // Pairs `source` with `live` and each source node under it with the live node the tree
@@ -419,6 +423,7 @@ export async function revisePage(
     current.tree.revise(nodes);
     await afterDraw(() => {
       for (const [live, own] of kept) live.classList.add(...own);
+      sourceOf = new WeakMap();
       bind(after, document.body, pairs);
     });
     ticket.resolve(undefined);

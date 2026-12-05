@@ -42,7 +42,6 @@ import { adoptShadowStage } from "../../browser/runtime/dom/shadow-stage.js";
 import { scrolling, watchOwner } from "../../browser/runtime/dom/arrivals.js";
 import { mountRepaint, repaint } from "../../browser/runtime/dom/repaint.js";
 import { nextRender } from "../../browser/runtime/lib/frame-pass.js";
-import { signal } from "/vendor/signals-core.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { createStateAtom, readAtom } from "../../browser/runtime/base/state-atom.js";
@@ -200,7 +199,7 @@ test("a document-ready scope retains commands whose own input needs saved state"
 test("mixed routes and their context aliases retain each Decision's readiness", async () => {
   const { applicationState } =
     await import("../../browser/runtime/state/semantic-state.js");
-  const phase = applicationState.read().phase;
+  const phase = applicationState.peek().phase;
   const owner = document.createElement("section");
   const decision = document.createElement("button");
   const inspect = document.createElement("button");
@@ -671,7 +670,7 @@ test("a scope inside a closed stage stands inside its host", () => {
   }
 });
 
-// One signal moving one control costs reads in proportion to its source's buttons, not
+// One control moving costs reads in proportion to its source's buttons, not
 // to their square: each button reads its own slice of the source's one reading, so a
 // source naming four times the buttons costs about four times the reads.
 test("a moved control costs its source's size, not a read per sibling button", () => {
@@ -684,7 +683,7 @@ test("a moved control costs its source's size, not a read per sibling button", (
     const spare = document.createElement("button");
     owner.append(...buttons, spare);
     document.body.append(owner);
-    const moved = signal(buttons[0]);
+    const moved = { value: buttons[0] };
     let reads = 0;
     keys(
       owner,

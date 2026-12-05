@@ -1,17 +1,17 @@
 /* Readings kept by what each was read from.
 
    `kept` keeps a reading of the state or the page, and `keptEach` one for each key, as
-   On Me keeps each item's seat. A reading holds one value, made again only where
-   something it was made from has moved: an argument it was given, compared by
-   identity and two lists by their items; a signal it read, the application state's
-   (`readPart`) and a widget module's own among them, since a reading is a `computed`;
-   a version it read; or a reading it read, so a reading made around another stands no
-   longer than the one inside it. It is never told what it reads, so it stays current
-   however its code changes. A key is an object held weakly, so a reading goes with the
-   record or element it is about, and nothing sweeps keys.
+   the fold keeps each record it makes. A reading holds one value, made again only where
+   something it was made from has moved: an argument it was given, compared by identity
+   and two lists by their items; a version it read; or a reading it read, so a reading
+   made around another stands no longer than the one inside it. It is never told what
+   it reads, so it stays current however its code changes. A key is an object held
+   weakly, so a reading goes with the record or element it is about, and nothing sweeps
+   keys. A reading follows nothing held in an atom: a reader that takes `get` passes
+   what it reads through `get` as an argument.
 
-   A fact outside any signal, such as the page's reading or the threads' placement, has
-   a `version`: a count its owner moves when the fact changes, which a reader of the
+   A fact no argument carries, such as the page's reading or a widget's layout, has a
+   `version`: a count its owner moves when the fact changes, which a reader of the
    fact reads. A view drawn from such a fact isn't told when it moves, since Leaf draws
    a view of the page when the page is presented (`presentDocument`), not on each
    change the page hears, as on each frame a widget redraws a counter. So a reading
@@ -20,17 +20,17 @@
    count it was last checked at stands without asking anything, so reading a kept value
    costs a lookup while nothing moved.
 
-   The browser tells the page's watcher of a change a microtask late, and placement
-   settles only when asked, so their versions move only when their owners catch up.
-   Such a version names its catch-up, and a reading that read one, itself or through a
-   reading inside it, runs that catch-up when read from outside any other reading,
-   before it is checked: a reading read inside another was caught up with it. Leaf
-   can't take the changes once for a batch of reads instead, since a write after that
-   in the same task would go unheard. A reading that read no such version, as the
-   publication's fold reads none, catches nothing up. What the page's watcher doesn't
-   hear, such as a datum's source or a role making a press, is read beside what
-   announces its change, the document presented or a widget's layout changing
-   (readings/anchor-resolution.js, `currentDatums`, `claimsVisualGesture`).
+   The browser tells the page's watcher of a change a microtask late, so the page's
+   reading moves only when its owner catches up. Such a version names its catch-up, and
+   a reading that read one, itself or through a reading inside it, runs that catch-up
+   when read from outside any other reading, before it is checked: a reading read
+   inside another was caught up with it. Leaf can't take the changes once for a batch of
+   reads instead, since a write after that in the same task would go unheard. A reading
+   that read no such version, as the publication's fold reads none, catches nothing up.
+   What the page's watcher doesn't hear, such as a datum's source or a role making a
+   press, is read beside what announces its change, the document presented or a
+   widget's layout changing (readings/anchor-resolution.js, `currentDatums`,
+   `claimsVisualGesture`).
 
    The publication's fold keeps each record it makes this way, keyed by the served
    record it is made from, so a publication about one thing makes only that thing's
@@ -39,15 +39,13 @@
    its old identity (base/snapshot.js, `share`). A make at module scope reads only
    its arguments, so a fold can't read more than it is kept by.
 
-   This module imports nothing but signals, so the pure folds can use it. */
-import { computed } from "/vendor/signals-core.js";
-import type { ReadonlySignal } from "@preact/signals-core";
+   This module imports nothing, so the pure folds can use it. */
 
 type CatchUp = () => void;
 export type Version = { read(): number; move(): void; [AT]: () => number };
 type Entry = {
   args: readonly unknown[];
-  value: ReadonlySignal<unknown>;
+  value: unknown;
   versions: Map<Version, number> | null;
   within: Set<Entry> | null;
   catchUps: Set<CatchUp> | null;
@@ -66,7 +64,7 @@ let making: Entry | null = null;
 const caughtUp: CatchUp[] = [];
 let depth = 0;
 
-/** A count of a fact no signal carries, which its owner moves when the fact changes:
+/** A count of a fact no argument carries, which its owner moves when the fact changes:
  * `read()` answers it, and says the reading being made, if one is, read it. An owner
  * whose version moves only when it catches up, as the page's watcher takes what the
  * browser reports late, passes `catchUp`, which a reading runs as it first reads the
@@ -116,33 +114,16 @@ function stands(entry: Entry): boolean {
   return true;
 }
 
-function entryOf<K extends object, A extends unknown[], V>(
-  make: (key: K, ...args: A) => V,
-  key: K,
-  args: A,
-): Entry {
-  const entry: Entry = {
-    args,
-    value: computed(() => {
-      // A signal it read moved: what it reads now is all it reads.
-      entry.versions = entry.within = entry.catchUps = null;
-      entry.fresh = false;
-      const outer = making;
-      making = entry;
-      try {
-        return make(key, ...args);
-      } finally {
-        making = outer;
-      }
-    }),
-    versions: null,
-    within: null,
-    catchUps: null,
-    fresh: false,
-    checked: moves,
-  };
-  return entry;
-}
+// A reading of `args`, checked at every move so far, which records what its make reads.
+const entryOf = (args: readonly unknown[]): Entry => ({
+  args,
+  value: undefined,
+  versions: null,
+  within: null,
+  catchUps: null,
+  fresh: false,
+  checked: moves,
+});
 
 function catchUp(entry: Entry) {
   if (!entry.catchUps) return;
@@ -154,8 +135,8 @@ function catchUp(entry: Entry) {
 }
 
 /** A reader of what `make` makes of each key and the arguments it is read with, made
- * when the key is first asked for and kept while those arguments, every signal it read,
- * every version it read and every reading it read stand. A make that throws keeps
+ * when the key is first asked for and kept while those arguments, every version it read
+ * and every reading it read stand. A make that throws keeps
  * nothing, so it is made again, as is every reading made around it. */
 export function keptEach<K extends object, A extends unknown[], V>(
   make: (key: K, ...args: A) => V,
@@ -166,25 +147,30 @@ export function keptEach<K extends object, A extends unknown[], V>(
     try {
       let entry = entries.get(key);
       if (entry) catchUp(entry);
-      if (!entry || !sameArguments(entry.args, args) || !stands(entry))
-        entries.set(key, (entry = entryOf(make, key, args)));
-      let value: V;
-      try {
-        value = entry.value.value as V;
-      } catch (error) {
-        // Made again when next asked for, as is a reading around it that caught the
-        // throw.
-        if (entries.get(key) === entry) entries.delete(key);
-        if (making) making.fresh = true;
-        throw error;
+      if (!entry || !sameArguments(entry.args, args) || !stands(entry)) {
+        const made = entryOf(args);
+        const outer = making;
+        making = made;
+        try {
+          made.value = make(key, ...args);
+        } catch (error) {
+          // Kept nowhere, so made again when next asked for, as is a reading around it
+          // that caught the throw.
+          if (outer) outer.fresh = true;
+          throw error;
+        } finally {
+          making = outer;
+        }
+        // One that read a fact nothing versions is kept for no later read.
+        if (made.fresh) entries.delete(key);
+        else entries.set(key, made);
+        entry = made;
       }
-      // One that read a fact nothing versions is kept for no later read.
-      if (entry.fresh && entries.get(key) === entry) entries.delete(key);
-      if (making && making !== entry) {
+      const value = entry.value as V;
+      if (making) {
         if (entry.fresh) making.fresh = true;
         // Only a reading a version can move stands no longer than its own inputs; any
-        // other changes only with its arguments or a signal, which the reading around it
-        // hears for itself.
+        // other changes only with its arguments, which the reading around it gave it.
         if (entry.versions || entry.within) (making.within ??= new Set()).add(entry);
         if (entry.catchUps)
           for (const each of entry.catchUps) (making.catchUps ??= new Set()).add(each);

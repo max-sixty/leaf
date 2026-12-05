@@ -24,10 +24,10 @@ const adopted = (name) => {
       ),
     ]),
   );
-  assert.equal(app.adopt(served, { ...app.read().document, messageBodies }), true);
+  assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
   return { app, served: view.queues, obligations: view.obligations };
 };
-const published = (app) => app.read().effective.queues;
+const published = (app) => app.peek().effective.queues;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
 // A row as the server listed it, without the workflow and obligation record this tab
 // joins to it.
@@ -144,7 +144,7 @@ test("words sent to a question leave it on the user until the log answers", () =
 // The widget's word on its obligation, as `widgetAnswered` reads it, for one widget.
 const says = (widget, answered) => (/** @type {string} */ asked) =>
   asked === widget ? answered : undefined;
-const record = (app, id) => app.read().effective.obligations.byId.get(id);
+const record = (app, id) => app.peek().effective.obligations.byId.get(id);
 
 test("a widget's gesture answers its question in the task that draws it", () => {
   const { app } = adopted("queues on both sides");

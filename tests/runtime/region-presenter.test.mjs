@@ -32,7 +32,7 @@ test("a state atom the reading holds claims the region as it moves, and a public
   draft.set(1);
   await whenApplicationPresented();
   applicationState.setPhase(
-    applicationState.read().phase === "offline" ? "waiting" : "offline",
+    applicationState.peek().phase === "offline" ? "waiting" : "offline",
   );
   await whenApplicationPresented();
   region.disconnect();
@@ -58,7 +58,7 @@ test("inside an outer Atom batch, a reading's root part claims before the seal a
   let inside;
   Atom.batch(() => {
     applicationState.setPhase(
-      applicationState.read().phase === "offline" ? "waiting" : "offline",
+      applicationState.peek().phase === "offline" ? "waiting" : "offline",
     );
     inside = owed();
   });
@@ -316,7 +316,7 @@ test("a disconnected region claims nothing more", async () => {
   region.disconnect();
   count.set(1);
   applicationState.setPhase(
-    applicationState.read().phase === "offline" ? "waiting" : "offline",
+    applicationState.peek().phase === "offline" ? "waiting" : "offline",
   );
   await region.present();
   await whenApplicationPresented();

@@ -26,7 +26,7 @@ const { createStateApplication } = await import("/runtime/host/state-application
 
 applicationState.identify(1);
 applicationState.captureDocument({
-  ...applicationState.read().document,
+  ...applicationState.peek().document,
   registry: {},
   authored: new Map(),
   descriptors: new Map(),
@@ -43,7 +43,7 @@ const reading = () => {
   return state;
 };
 // Whether the page has adopted its latest reading.
-const adopted = () => applicationState.read().authoritative?.taken === taken;
+const adopted = () => applicationState.peek().authoritative?.taken === taken;
 // Let a reading's preparation and every task it queues run, but no frame.
 const settle = async () => {
   for (let step = 0; step < 5; step++) await setImmediate();
@@ -72,7 +72,7 @@ test("a reading arriving while a gesture's frame is owed is adopted after that f
 // With no gesture in flight nothing on screen is owed first, so a reading is adopted
 // as it arrives, as while the page loads.
 test("a reading with no gesture in flight is adopted without waiting for a frame", async () => {
-  assert.deepEqual(applicationState.read().unresolved, []);
+  assert.deepEqual(applicationState.peek().unresolved, []);
   nextRender(() => {});
   void application.receiveState(reading());
   await settle();

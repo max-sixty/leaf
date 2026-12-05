@@ -15,7 +15,7 @@ const { applicationState } = await import("/runtime/state/semantic-state.js");
 
 test("generation returns the host answer at the page's address without publishing state", async (t) => {
   applicationState.identify(1, null, true);
-  const before = applicationState.read();
+  const before = applicationState.peek();
   const request = {
     input: "Story",
     schema: { type: "object", properties: {}, additionalProperties: false },
@@ -34,7 +34,7 @@ test("generation returns the host answer at the page's address without publishin
   });
   assert.deepEqual(await generate(request), answer);
   assert.equal(fetch.mock.callCount(), 1);
-  assert.equal(applicationState.read(), before);
+  assert.equal(applicationState.peek(), before);
 });
 
 test("a failed generation surfaces the server error and never retries", async (t) => {

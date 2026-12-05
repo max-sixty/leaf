@@ -88,7 +88,7 @@ test("the obligation at a node costs as much on a page of 64 obligations as of 8
   // ancestors. Its work is counted in the map entries it writes.
   applicationState.identify(1);
   applicationState.captureDocument({
-    ...applicationState.read().document,
+    ...applicationState.peek().document,
     registry: { $states: {} },
     authored: new Map(),
     descriptors: new Map(),
@@ -215,7 +215,7 @@ function publish(obligations, threads = [], onUser) {
         },
       }),
       {
-        ...applicationState.read().document,
+        ...applicationState.peek().document,
         registry: { $states: {} },
         authored: new Map(),
         descriptors: new Map(),
@@ -413,7 +413,7 @@ test("whether a region asks the user is read from the captured widgets, not its 
   ];
   applicationState.identify(1);
   const captured = {
-    ...applicationState.read().document,
+    ...applicationState.peek().document,
     registry: { $states: {} },
     authored: new Map(),
     descriptors: new Map([

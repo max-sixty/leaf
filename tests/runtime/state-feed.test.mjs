@@ -29,7 +29,7 @@ const { runtime } = await import("/runtime/state/context.js");
 // The feed's answers are adopted into one identified document.
 applicationState.identify(1);
 applicationState.captureDocument({
-  ...applicationState.read().document,
+  ...applicationState.peek().document,
   registry: {},
   authored: new Map(),
   descriptors: new Map(),
@@ -153,7 +153,7 @@ test("a return stays interrupted until its refreshed reading is actually present
       assert.equal(readingIsContinuous(), false);
 
       if (mode === "rejected") {
-        assert.equal(applicationState.read().reach.reach, "broken");
+        assert.equal(applicationState.peek().reach.reach, "broken");
         return;
       }
       if (mode !== "painting") news = "second";
@@ -162,7 +162,7 @@ test("a return stays interrupted until its refreshed reading is actually present
       assert.equal(reads, mode === "painting" ? 1 : 2);
       // A read that brings nothing says so to whatever reads the server's reach.
       if (mode === "offline")
-        assert.equal(applicationState.read().reach.reach, "unreachable");
+        assert.equal(applicationState.peek().reach.reach, "unreachable");
       if (mode === "overtaken") {
         preparation.resolve();
         await setImmediate();
@@ -368,11 +368,11 @@ test("a read waits while the news answers and ends when a look does not", async 
   await setImmediate();
   looks.at(-1)();
   await setImmediate();
-  assert.equal(applicationState.read().reach.reach, "reached");
+  assert.equal(applicationState.peek().reach.reach, "reached");
   answering = false;
   looks.at(-1)();
   await setImmediate();
-  assert.equal(applicationState.read().reach.reach, "unreachable");
+  assert.equal(applicationState.peek().reach.reach, "unreachable");
 });
 
 test("another page's change reads the list of pages, never this page's state", async (t) => {

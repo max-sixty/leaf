@@ -81,7 +81,7 @@ const reading = (events, restated = []) => {
 adoptRegistry({ $layer: { generation: "projection-presentation" }, $decisions: {} });
 applicationState.identify(1);
 applicationState.captureDocument({
-  ...applicationState.read().document,
+  ...applicationState.peek().document,
   registry: {
     "lf-choice": { verbs: { decide: { ...spec, writer: "user" } } },
     $states: { "lf-choice": { decide: { writer: "user", definition: {} } } },
@@ -207,7 +207,7 @@ test("a region claimed as an outer batch drains joins the publication's pass", a
   });
   try {
     Atom.batch(() => {
-      applicationState.setHostAvailable(!applicationState.read().hostAvailable);
+      applicationState.setHostAvailable(!applicationState.peek().hostAvailable);
       other.set(1);
     });
     await setImmediate();

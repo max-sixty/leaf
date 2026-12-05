@@ -119,8 +119,8 @@ export function createMarginRoving({
   // window already holds every row it shows. A row crossing the band's edge can change
   // the rail's way in (`syncRoving`). The observer's root is this document's window,
   // which `seenRect` cuts by, rather than the top window a framed page stands in.
-  // The walk's keys read these rows (`visibleRows`), so a report ticks the signal their
-  // reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
+  // The walk's keys read these rows (`visibleRows`), so a report moves the invalidation
+  // their reflection reads (`drawnMargin`): a row scrolled near and focused in one task joins
   // the rows only once the observer reports, after the focus move read its keys.
   const nearRows                   = new Set();
   const drawnMargin = invalidation();

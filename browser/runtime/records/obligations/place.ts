@@ -66,6 +66,7 @@ import { elementById, leafSurface } from "../../readings/passages.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import type { AtomRead } from "../../base/state-atom.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
 import { descriptorsAtom } from "../../state/widget-reading.js";
@@ -79,7 +80,7 @@ import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
 export const obligationsAtom = pageObligationsPart.atom;
-type PageObligations = ReturnType<typeof pageObligationsPart.read>;
+type PageObligations = Atom.Type<typeof obligationsAtom>;
 /** The page's reading less its index, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */

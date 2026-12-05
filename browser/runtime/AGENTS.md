@@ -83,8 +83,9 @@ browser returns to the server's state.
 
 Each value of Leaf's own that a presenter or a view depends on is read through a
 selector of the state or, where none covers it, held in a state atom
-(`base/state-atom.js`), and a value derived from those is computed where it is read. No
-new Preact signal is added; an existing one stays until its readers move. Code that
+(`base/state-atom.js`), and a value derived from those is computed where it is read. A
+reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
+reader has one name for both. Code that
 changes such a value publishes the state or sets the atom and calls no renderer. Code
 that needs the DOM a change leads to waits on the presentation promises
 `state/semantic-state.js` gives, and decides no renderer's order. A fact the browser

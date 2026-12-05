@@ -20,7 +20,7 @@
 
    It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
    (`hearRecords`) and which reach `dispatch`. */
-import { readAtom, untrackedRead,               } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import {
   applicationState,
   attachApplicationPresentation,
@@ -115,15 +115,12 @@ function createWidgetController(owner         ) {
   const presentPreparation = (handle                   , { completion }             ) =>
     handle.present((reason) => showFailure(owner, reason)).resolve(completion);
 
-  // The controller is an owner of its own: a paint that mounts its widget connects it,
-  // and what it reads to connect is its own, never that paint's.
-  const connect = () =>
-    untrackedRead(() => {
-      if (!owner.isConnected) return;
-      for (const promise of pendingPreparations.keys()) holdPreparation(promise);
-      if (preparation && !preparationHandle)
-        presentPreparation(prepared(), preparation);
-    });
+  // The controller is an owner of its own: a paint that mounts its widget connects it.
+  const connect = () => {
+    if (!owner.isConnected) return;
+    for (const promise of pendingPreparations.keys()) holdPreparation(promise);
+    if (preparation && !preparationHandle) presentPreparation(prepared(), preparation);
+  };
 
   const disconnect = () => {
     preparationHandle?.disconnect();

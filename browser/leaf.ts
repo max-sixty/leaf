@@ -394,7 +394,7 @@ async function boot() {
   async function presentPage() {
     // Saved state gates state-dependent interaction, not the commenting interface.
     const presentable = () =>
-      applicationState.read().phase !== "waiting" && !pagePresented() && !startupFailed;
+      applicationState.peek().phase !== "waiting" && !pagePresented() && !startupFailed;
     if (!presentable()) return;
     await whenApplicationPresented();
     if (!presentable()) return;

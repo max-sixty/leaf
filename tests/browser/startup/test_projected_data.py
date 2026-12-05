@@ -1102,34 +1102,26 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
     result = page.evaluate(
         """async () => {
           const api = await window.__lfWidgetApi();
-          const {effect} = await window.__lfVendorImport('signals-core.js');
           const {failSoft} = await window.__lfLibImport('failure.js');
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
           customElements.define('lf-projection-probe', class extends HTMLElement {
-            #stop = null;
             connectedCallback() {
-              this.#stop = effect(() => {
-                this.work = undefined;
-                try {
-                  this.paint?.(this);
-                } catch (error) {
-                  failSoft(this, error);
-                  return;
-                }
-                if (this.work) {
-                  this.dispatchEvent(new PendingTaskEvent(
-                    Promise.resolve(this.work).then(
-                      () => undefined,
-                      (error) => failSoft(this, error),
-                    ),
-                  ));
-                }
-              });
-            }
-            disconnectedCallback() {
-              this.#stop?.();
-              this.#stop = null;
+              this.work = undefined;
+              try {
+                this.paint?.(this);
+              } catch (error) {
+                failSoft(this, error);
+                return;
+              }
+              if (this.work) {
+                this.dispatchEvent(new PendingTaskEvent(
+                  Promise.resolve(this.work).then(
+                    () => undefined,
+                    (error) => failSoft(this, error),
+                  ),
+                ));
+              }
             }
           });
           const owned = (id, paint) => {

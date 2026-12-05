@@ -4,7 +4,7 @@
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {                createStateAtom } from "../base/state-atom.js";
+import {                invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   createPresentationCoordinator,
@@ -57,9 +57,10 @@ export const applicationState = createSemanticApplication({
     for (const claim of publicationClaims) claim();
   },
 });
-export const readApplication = applicationState.read;
-// A selection of one part of the root, exposing both its Effect `atom` (in
-// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`. A part
+// The root, read once.
+export const readApplication = applicationState.peek;
+// A selection of one part of the root, its `atom` in `documentRuntime.registry`, which a
+// reader follows through `get` or reads once with `readAtom`. A part
 // is read for the page's life, by readers that read it once as often as by ones that
 // follow it, so it stays mounted: a reading once is then a look at its value rather
 // than a node built and dropped.
@@ -206,12 +207,12 @@ export const regionPresenter =                   ({
   return Object.freeze({ present, disconnect, committed: presenter.committed });
 };
 
-// How many passes have presented a change to the document under every region
+// Moved by each pass that presents a change to the document under every region
 // (`presentDocument`), or to the page's elements, which the page's watcher hears however
 // they changed, as a live revision moves or adds them (`presentDocumentReaders`). A
 // reader of the page's own nodes that the page's reading doesn't hear
-// (readings/passages.js, `pageReadingVersion`), as a datum's label is, reads it. It
-// is an outside reading, so a reactive render that reads one follows it and repaints
+// (readings/passages.js, `pageReadingVersion`), as a datum's label is, follows it
+// (base/state-atom.js, "Invalidations"), so a reactive render that reads one repaints
 // when the nodes it drew from change, as the floating panel's quote does when a datum's
 // label does. It moves in the first stage of the pass, a region of its own, so its
 // readers read the page once however many changes reach that pass, as the mounts of a
@@ -219,10 +220,10 @@ export const regionPresenter =                   ({
 // (panel/names.js), and a move for each mount would have a page of n widgets read their
 // names n² times as it loads. The other regions have claimed by then, which owes them
 // nothing more.
-const documentChanges = createStateAtom(0);
-export const documentChangesAtom = documentChanges.atom;
-// The same count as a reading kept by what it read reads it (state/kept.js, `version`),
-// as one reading what a widget drew does (readings/anchor-resolution.js).
+export const documentChangesAtom = invalidation();
+// The same move as a reading kept by what it read reads it (state/kept.js, `version`),
+// as one reading what a widget drew does (readings/anchor-resolution.js), since a kept
+// reading follows no atom.
 const presented = version();
 export const documentPresented = () => presented.read();
 const documentReaders = pipeline.presenter({
@@ -230,7 +231,7 @@ const documentReaders = pipeline.presenter({
   attach: () => presentation.attach("document:readers"),
   paint: () => {
     presented.move();
-    void documentChanges.set(documentChanges.peek() + 1);
+    invalidate(documentChangesAtom);
   },
 });
 

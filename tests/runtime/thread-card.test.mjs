@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
-import { effect } from "/vendor/signals-core.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
@@ -47,32 +46,21 @@ test("a thread card's output updates its commands without invalidating its prese
     },
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
-  let paints = 0;
-  const stopPaint = effect(() => {
-    paints++;
-    view.present(model);
-  });
+  view.present(model);
   document.body.append(view.node);
   await drawn();
   const button = view.node.querySelector(".lf-resolve, .lf-reopen");
   button.focus();
   try {
-    assert.equal(paints, 1);
     view.present({
       ...model,
       resolved: true,
       settlement: { kind: "unresolve", label: "Reopen" },
     });
     await drawn();
-    assert.equal(paints, 1);
     assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
-    // A paint reads what it draws without following it, so presenting the page again
-    // leaves a reader wrapping the paint alone.
-    const { presentDocument } = await import("/runtime/state/semantic-state.js");
-    await presentDocument();
-    assert.equal(paints, 1);
     // The press declares what it now does; the card's notice, hidden while no news
     // waits, declares its own.
     assert.deepEqual(
@@ -82,7 +70,6 @@ test("a thread card's output updates its commands without invalidating its prese
       ["thread.reopen"],
     );
   } finally {
-    stopPaint();
     view.dispose();
     view.node.remove();
   }

@@ -140,12 +140,7 @@ import {
   hasWorkflowLine,
 } from "./workflow.js";
 import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import {
-  createStateAtom,
-  readAtom,
-  untrackedRead,
-
-} from "../../base/state-atom.js";
+import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { carried, growthIsSeen, shownRect } from "../../dom/geometry.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
@@ -984,14 +979,10 @@ export class ThreadView {
     // The words the thread is about, read with the rest of what this paint draws, and
     // again as the page changes without one (`#followQuote`). The paint reads them once
     // and follows nothing; the follower then reads the thread this paint drew, so its
-    // reading matches the paint's and draws nothing more. Both read untracked, since a
-    // reader under the quote still reads the page through a Preact mirror
-    // (anchor-resolution.js, `currentDatums`), and a paint is no Preact reader.
-    untrackedRead(() => {
-      this.#quote = quoteReading(readAtom, model.source);
-      this.#quoted.set(model.source);
-      this.#quoteEffect ??= this.#followQuote();
-    });
+    // reading matches the paint's and draws nothing more.
+    this.#quote = quoteReading(readAtom, model.source);
+    this.#quoted.set(model.source);
+    this.#quoteEffect ??= this.#followQuote();
     const unread = this.#unreadSeat ? model.source.unread.length > 0 : null;
     drawHead?.({
       resolved: model.resolved,

@@ -42,7 +42,7 @@ const hidden = createStateAtom(false);
 const watchers                                 = new Set();
 
 export const annotationsHiddenAtom = hidden.atom;
-export const annotationsHidden = hidden.read;
+export const annotationsHidden = hidden.peek;
 
 export function watchAnnotations(watcher                           ) {
   watchers.add(watcher);

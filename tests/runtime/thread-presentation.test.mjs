@@ -27,7 +27,7 @@ import { servedState, servedThread } from "../served.mjs";
 const SLOW = "slow-panel-widget";
 applicationState.identify(1);
 applicationState.captureDocument({
-  ...applicationState.read().document,
+  ...applicationState.peek().document,
   registry: {},
   authored: new Map(),
   descriptors: new Map([

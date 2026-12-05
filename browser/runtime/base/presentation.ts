@@ -11,7 +11,6 @@
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime, type DocumentRuntime } from "./effect-runtime.js";
-import { untrackedRead } from "./state-atom.js";
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
@@ -63,13 +62,11 @@ export function createPresentationCoordinator({
         })
       : [...regions.keys()].filter((key) => incomplete.has(key));
   function notify(callback: () => void) {
-    untrackedRead(() => {
-      try {
-        callback();
-      } catch (reason) {
-        reportFailure(reason);
-      }
-    });
+    try {
+      callback();
+    } catch (reason) {
+      reportFailure(reason);
+    }
   }
   // Every change wakes the waiters, who each ask whether what they wait for is
   // presented now. Subscribers hear once for each pass, as the page is presented: the
@@ -247,8 +244,8 @@ export function createPresentationCoordinator({
  * DOM completion is independent of semantic completion. A stage's synchronous paint
  * stretch commits before downstream stages run in the same pass, while an asynchronous
  * tail (a Promise or an Effect forked onto `runtime`) continues without blocking them.
- * Later materialization invalidates its downstream consumers through signals, as any
- * mechanical change does. The coordinator alone decides when each region has completed.
+ * Later materialization invalidates its downstream consumers through their atoms, as
+ * any mechanical change does. The coordinator alone decides when each region has completed.
  *
  * The callback binder preserves each claim's input context around its synchronous paint
  * stretch. Superseding or disconnecting an Effect-backed stage interrupts its active

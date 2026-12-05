@@ -22,6 +22,7 @@ import { CONNECT } from "/runtime/lib/widget-events.js";
 import { setMounted } from "/runtime/host/mounted.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { readApplicationPresentation } from "/runtime/state/semantic-state.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 let tags = 0;
 
@@ -388,7 +389,7 @@ test("a drawing an element announces by itself holds its region until it is in",
 });
 
 test("an element says its failure with `error`, and `lf-error` on the window tells the user", async () => {
-  const { errorsReading, dismissErrors } = await import("/runtime/transport/errors.js");
+  const { errorsAtom, dismissErrors } = await import("/runtime/transport/errors.js");
   const host = document.body.appendChild(document.createElement("section"));
   const part = host
     .attachShadow({ mode: "open" })
@@ -417,7 +418,7 @@ test("an element says its failure with `error`, and `lf-error` on the window tel
       }),
     );
     assert.deepEqual(
-      errorsReading().map(({ message, subject }) => [message, subject]),
+      readAtom(errorsAtom).map(({ message, subject }) => [message, subject]),
       [["Wait for the current edit to finish saving", null]],
     );
   } finally {

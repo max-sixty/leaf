@@ -1115,7 +1115,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
   /** @param {Map<string, object>} authored */
   const capture = (authored) =>
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       registry: {},
       descriptors: new Map(),
       authored,

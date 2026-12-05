@@ -22,7 +22,6 @@
    returns, in the order the listeners hear the batch, and a widget may be given more
    than one set of props. */
 import { Atom } from "/vendor/effect-ui.js";
-import { untracked } from "/vendor/signals-core.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 
 type Pass = () => void;
@@ -50,7 +49,7 @@ export function batched<T>(writes: () => T): T {
 /** Owe `element` its `kind` of pass, run once the publication under way has made all
  *  it makes, or at once outside any. */
 export function owe(element: Element, kind: keyof typeof owing, pass: Pass) {
-  if (depth === 0) untracked(pass);
+  if (depth === 0) pass();
   else owing[kind].set(element, pass);
 }
 
@@ -65,16 +64,14 @@ function runOwed(failures: unknown[]) {
     queue.clear();
     // One batch, so what a pass's sets move is heard once the round returns.
     try {
-      Atom.batch(() =>
-        untracked(() => {
-          for (const [, pass] of passes)
-            try {
-              pass();
-            } catch (error) {
-              failures.push(error);
-            }
-        }),
-      );
+      Atom.batch(() => {
+        for (const [, pass] of passes)
+          try {
+            pass();
+          } catch (error) {
+            failures.push(error);
+          }
+      });
     } catch (error) {
       failures.push(error);
     }

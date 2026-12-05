@@ -612,7 +612,10 @@ export function createTargetPicker({
     // side list's drawer becomes one once the tab holding it opens.
     const before = new Set(layersOver(start));
     scrollToPassage(segments, "instant");
-    openedPopover = layersOver(start).findLast((layer) => !before.has(layer)) ?? null;
+    // A step that opens nothing keeps the record: a landing again on a match in the
+    // popover an earlier step opened, as a search that starts again lands, still holds it.
+    const opened = layersOver(start).findLast((layer) => !before.has(layer));
+    if (opened) openedPopover = opened;
   }
 
   function moveMatch(direction      ) {

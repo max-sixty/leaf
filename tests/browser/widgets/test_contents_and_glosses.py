@@ -2157,6 +2157,23 @@ path through the quartzite system.</span></lf-gloss>.</p>{GLOSS_FILLER}
     expect(card).to_be_hidden()
 
 
+def test_a_search_that_lands_again_on_a_card_it_opened_still_closes_it(browser, serve):
+    """On pr-walkthrough a step lands again on a card's words that an earlier step
+    opened, which opens nothing more: the search still closes the card it opened as it
+    ends."""
+    page = open_page(browser, serve(named_source("pr-walkthrough")))
+    card = page.locator("lf-gloss > [popover]", has_text="subprocess")
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("subprocess")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(card).to_be_in_viewport()
+    search.press("Tab")
+    expect(card).to_be_in_viewport()
+    search.press("Escape")
+    expect(card).to_be_hidden()
+
+
 @pytest.mark.watch_shifts
 def test_page_search_marks_matching_contents_sections_and_tracks_the_active_match(
     browser, serve

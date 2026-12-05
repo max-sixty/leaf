@@ -4939,11 +4939,9 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     page = open_page(browser, url)
     marker = '[data-lf-margin-for^="id:{}/"] .lf-margin-marker'
     in_seat = """section => {
-      const chain = [];
-      for (let at = document.activeElement; at; at = at.shadowRoot?.activeElement)
-        chain.push(at);
-      return chain[0]?.id === section && chain.some((node) =>
-        node.closest?.('.lf-diff-thread-outlet .lf-page-thread'));
+      const at = document.activeElement;
+      return at?.closest('lf-diff')?.id === section &&
+        Boolean(at.closest('.lf-diff-thread-outlet .lf-page-thread'));
     }"""
 
     with subtests.test(case="walk"):

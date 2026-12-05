@@ -442,7 +442,8 @@ def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serv
     manifest and so draws lines, and needs the renderer, at load. Only a page whose one
     diff is the manifest can show the manifest's half.
 
-    The diff draws in a shadow root, so the page asks for the shadow rules, once.
+    The diff draws in the page, with no shadow root, so the page asks for no shadow
+    rules.
     """
     context = browser.new_context(viewport={"width": 1280, "height": 800})
     asked = _asked(context)
@@ -467,7 +468,7 @@ def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serv
     expect(files.first).to_be_visible()
     expect(diff.locator(".lf-diff-metadata")).to_contain_text("old.py → new.py")
     assert "/vendor/pierre-parser.esm.js" in asked
-    assert asked.count("/shadow.css") == 1, [p for p in asked if p == "/shadow.css"]
+    assert "/shadow.css" not in asked
 
     files.first.click()
     expect(diff.locator("[data-line]").first).to_be_visible()

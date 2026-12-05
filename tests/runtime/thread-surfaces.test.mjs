@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import {
   claimedThreadsAtom,
   composeThread,
@@ -221,6 +223,75 @@ test("a reading follows the threads a declarative seat claims and releases", asy
   } finally {
     stop();
     seat.unregister();
+    owner.remove();
+  }
+});
+
+test("the thread the user is at follows each seat drawn beside them after they land", () => {
+  // A reading of the thread the user is at through `get` (records/thread/destination.js,
+  // `threadHere`) follows the node each seat draws for a thread (`claimedThreadsAtom`):
+  // a seat drawn beside the element the user stands on after focus landed there, the
+  // thread drawn again in another outlet, and a seat taken down and the same outlet
+  // mounted again each move it, while focus stays where it was. A seat taken down draws
+  // its thread nowhere until a commit draws it again, so no route lands on its old node.
+  const owner = document.createElement("section");
+  owner.id = "seated-after-landing";
+  owner.tabIndex = 0;
+  const thread = threadAbout("seated-after-landing", owner.id);
+  const outlet = document.createElement("div");
+  const other = document.createElement("div");
+  owner.append(outlet, other);
+  document.body.append(owner);
+  const commands = surfaceCommands();
+  const placements = placedOn(owner, thread.id);
+  const seat = (at) =>
+    registerThreadSeat(owner, { outlet: at, datum: null, hold: null }, commands);
+  const seats = [seat(outlet)];
+  const destinations = createThreadDestinations({
+    threadIdsAt: (_get, node) => (node === owner ? [thread.id] : []),
+  });
+  let here;
+  let id;
+  const stops = [
+    documentRuntime.registry.subscribe(
+      Atom.make((get) => destinations.threadHere(get)),
+      (drawn) => (here = drawn),
+      { immediate: true },
+    ),
+    documentRuntime.registry.subscribe(
+      Atom.make((get) => destinations.threadAtCurrentLocation(get)),
+      (named) => (id = named),
+      { immediate: true },
+    ),
+  ];
+  const drawnIn = (at) => at.querySelector(".lf-page-thread");
+  try {
+    owner.focus();
+    assert.equal(here, null);
+    assert.equal(id, thread.id);
+    seatAll([thread], placements, commands);
+    assert.ok(drawnIn(outlet));
+    assert.equal(here, drawnIn(outlet));
+    seats[0].unregister();
+    seats.push(seat(other));
+    seatAll([thread], placements, commands);
+    assert.ok(drawnIn(other));
+    assert.equal(here, drawnIn(other));
+    const before = here;
+    seats[1].unregister();
+    assert.equal(
+      here,
+      null,
+      "a seat taken down draws the thread nowhere until redrawn",
+    );
+    seats.push(seat(other));
+    seatAll([thread], placements, commands);
+    assert.ok(drawnIn(other)?.isConnected);
+    assert.equal(here, drawnIn(other));
+    assert.notEqual(drawnIn(other), before, "the remount draws the thread anew");
+  } finally {
+    for (const stop of stops) stop();
+    for (const each of seats) each.unregister();
     owner.remove();
   }
 });

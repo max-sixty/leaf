@@ -1925,10 +1925,10 @@ export function createMarginProjection({
   const accompaniedThreadHere = (get          ) => card.accompanied(get);
   // The page target this owner's chrome shows (records/current-target.js): a margin cluster
   // control's and the card's — its threads and its own controls.
-  declareSide((node) => {
+  declareSide((get, node) => {
     const projected = marginTargetAt(node);
     if (projected) return projected;
-    if (under(node, preview)) return targetFor(card.selection(readAtom)?.entry);
+    if (under(node, preview)) return targetFor(card.selection(get)?.entry);
     return null;
   });
   // A live revision may replace the browser document, and DOM identity cannot carry a

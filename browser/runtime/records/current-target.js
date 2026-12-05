@@ -110,18 +110,17 @@ import { inChrome } from "../base/ui-marks.js";
 
 
 
-// Each side's reading, and whether it shows its target beside the page.
-const sides                                                  = new Map();
 
-// A presentation owner's reading of the source target one of its nodes shows, or null.
-// A side is asked of the node the user is on, inside any shadow tree it is in, so
-// each climbs across shadow roots to its own surface. A side `beside` the page, as the
-// floating panel is, shows its target away from it: the user’s current target is that page target
-// but has not arrived at it (`arrivalOf`).
-export function declareSide(
-  bridge                                   ,
-  { beside = false } = {},
-) {
+// Each side's reading, and whether it shows its target beside the page.
+const sides                     = new Map();
+
+// A presentation owner's reading of the source target one of its nodes shows, or null,
+// read through the `get` of the reading that asks. A side is asked of the node the user
+// is on, inside any shadow tree it is in, so each climbs across shadow roots to its own
+// surface. A side `beside` the page, as the floating panel is, shows its target away
+// from it: the user’s current target is that page target but has not arrived at it
+// (`arrivalOf`).
+export function declareSide(bridge      , { beside = false } = {}) {
   sides.set(bridge, beside);
   return () => sides.delete(bridge);
 }
@@ -197,11 +196,11 @@ const namedPlaces =                             (
 )                             => placeNames(items)                              ;
 
 export const placeOf = (get          , node                         ) =>
-  placeFrom(readObligations(get).all, node, new Set(), true);
+  placeFrom(get, node, new Set(), true);
 // Where the user has arrived on the page: where they are, unless a side beside the
 // page shows the node, which arrives nowhere.
 export const arrivalOf = (get          , node                         ) =>
-  placeFrom(readObligations(get).all, node, new Set(), false);
+  placeFrom(get, node, new Set(), false);
 // The obligation, answered or not, holding the place `node` stands for, read from the
 // inventory the state publishes, which keeps its identity between readings, so the
 // lookup costs the node's depth (`obligationHolding`). DOM containment says where the
@@ -246,7 +245,7 @@ export function questionAsked(get          , node                         ) {
 }
 
 function placeFrom(
-  all                             ,
+  get          ,
   node                         ,
   visited              ,
   countBeside         ,
@@ -254,15 +253,16 @@ function placeFrom(
   const at = node instanceof Element ? node : node?.parentElement;
   if (!at || at === document.body || visited.has(at)) return null;
   visited.add(at);
+  const { all } = readObligations(get);
   // An obligation is the user's current action wherever it is rendered. A source-linked
   // presentation may otherwise stand in authored flow as well as fixed chrome.
   if (obligationHolding(all, at)) return at;
   for (const [side, beside] of sides) {
-    const place = side(at);
+    const place = side(get, at);
     if (place && beside && !countBeside) return null;
     if (place)
       return inChrome(place) && !obligationHolding(all, place)
-        ? placeFrom(all, place, visited, countBeside)
+        ? placeFrom(get, place, visited, countBeside)
         : place;
   }
   return inChrome(at) ? null : at;

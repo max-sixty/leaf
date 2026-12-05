@@ -42,7 +42,7 @@
  * reader whose file an agent edited sees where; a file's first reading marks nothing.
  * The editor reads the open file when it connects, when the tab is shown again, when
  * the reader opens it and when the page's state stamps its binding anew
- * (`boundFile().watch`). A read asked for while another request on that file is in
+ * (`boundFile().run`). A read asked for while another request on that file is in
  * flight, while a conflict holds it, or while a failure holds it with a draft or a
  * save whose answer was lost, stays owed until a later read or save covers it; a
  * clean file whose last request failed, as before the page bound it, reads again.
@@ -82,6 +82,7 @@
  * a pending reveal. The displaced promise settles without moving the caret.
  */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -108,12 +109,7 @@ import {
   SaveFile,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import {
-  boundFile,
-  focusDestination,
-  onCurrentLocation,
-  readAtom,
-} from "/runtime/widget-api.js";
+import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -581,17 +577,19 @@ const CloseChoices = Command.make(
     }),
 );
 
+// Each time the page's state gives the file another label, or another run of its
+// source, the tab's first answer included, the file is read again.
+const fileStamp = Atom.family((binding: string) =>
+  Atom.make((get) => {
+    const { label, run } = boundFile(get, binding);
+    return [label, run].join("\n");
+  }),
+);
 const watchFile = (binding: string) =>
   Subscription.make("bound-file", binding, () =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() =>
-          boundFile(readAtom, binding).watch(() => {
-            Queue.offerUnsafe(queue, Msg.FileChanged({ binding }));
-          }),
-        ),
-        (stop) => Effect.sync(stop),
-      ),
+    Atom.toStream(fileStamp(binding)).pipe(
+      Stream.drop(1),
+      Stream.map(() => Msg.FileChanged({ binding })),
     ),
   );
 

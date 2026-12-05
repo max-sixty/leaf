@@ -12,7 +12,7 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChanged, documentChangesAtom } from "../state/semantic-state.js";
+import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { keptEach, version } from "../state/kept.js";
 
@@ -136,12 +136,12 @@ export const dataStamped = (source         ) => stampsOf(source).move();
 // The data a widget drew, by key and by identity. What says which they are, their
 // source and identity among it, is not what the page's reading hears, so the index is
 // kept until Leaf stamps the widget's data again or the document changes
-// (`documentChanged`), and so is whatever a reader reads of them after. Each
+// (`documentPresented`), and so is whatever a reader reads of them after. Each
 // presentation places every thread on a widget's data and names it in several views,
 // and those reads share one search of the widget.
 const drawnData = keptEach((source         , id        ) => {
   stampsOf(source).read();
-  documentChanged();
+  documentPresented();
   const byKey = new Map                   ();
   const byIdentity = new Map                   ();
   const file = (
@@ -169,7 +169,7 @@ function currentDatums(
   identity                = null,
   dataSource                = null,
 ) {
-  documentChanged();
+  documentPresented();
   if (!source?.id) return [];
   const { byKey, byIdentity } = drawnData(source, source.id);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
@@ -372,9 +372,9 @@ const outermostAcross = (element         , selector        ) => {
 // panel, a scroll region, a stage that takes keys, a grid — leaves its pictures
 // pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is not
 // what the page's reading hears, so it follows the document changing
-// (`documentChanged`) and a widget's layout (state/visual-parts.js, `layoutsChanged`).
+// (`documentPresented`) and a widget's layout (state/visual-parts.js, `layoutsChanged`).
 const claimsVisualGesture = (element         ) => {
-  documentChanged();
+  documentPresented();
   layoutsChanged();
   return element.matches(`${PRESSES},${PRESSABLE}`);
 };
@@ -1341,14 +1341,10 @@ function elementNamedBy(
   });
   return found ? (found.place ?? found.element) : null;
 }
-export const elementNamed = (
-  address                           ,
-  from              = null,
-) => elementNamedBy((element) => settledAway(readAtom, element), address, from);
-// The element as a reader that takes `get` reads it: it is read from the page, so the
+// The element an address names, read through `get`: it is read from the page, so the
 // reader follows the page as it is presented (`presentDocument`), and what settled away
-// of each element it finds.
-export const elementNamedWith = (
+// of each element it finds; a reading made once passes `readAtom`.
+export const elementNamed = (
   get          ,
   address                           ,
   from              = null,

@@ -36,7 +36,7 @@ export * from "./portable-api.js";
 
 // `elementById(get, address, from)`: the element an id, a widget's `id:key` or a
 // fragment names, in the message `from` was written in first, then on the page.
-export { elementNamedWith as elementById } from "./readings/anchor-resolution.js";
+export { elementNamed as elementById } from "./readings/anchor-resolution.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";
@@ -70,7 +70,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";
-export { comparisonChangesWith as comparisonChanges } from "./features/version.js";
+export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
 export const wireInput: MountedApplication["wireInput"] = (...args) =>
   requireMounted().wireInput(...args);
@@ -142,7 +142,7 @@ export async function mountSample(
 }
 export { wear } from "./dom/dress.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
-export { agentNameWith as agentName } from "./state/semantic-state.js";
+export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.
 export { placeOf } from "./records/current-target.js";

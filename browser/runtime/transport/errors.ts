@@ -43,7 +43,7 @@
    the code that raised it, however the page has moved on since (panel/errors-list.js,
    `report`).
    The tab's trace records it among the gestures that led to it (interaction-log.js). */
-import { type AtomRead, createStateAtom, untrackedRead } from "../base/state-atom.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { runtime } from "../state/context.js";
 import { recordInteraction } from "./interaction-log.js";
 import { announce, gesture } from "./notifications.js";
@@ -76,7 +76,6 @@ const publish = (next: readonly RaisedError[]) => {
 
 /** The standing errors, newest first. */
 export const errorsAtom = errors.atom;
-export const errorsReading = errors.read;
 
 const errorOverIn = (
   list: readonly RaisedError[],
@@ -127,7 +126,7 @@ function raise(
       subject,
       press,
       at: Date.now(),
-      revision: untrackedRead(() => runtime.currentRevision ?? null),
+      revision: runtime.currentRevision ?? null,
       stack,
       passed: false,
       seen: false,

@@ -42,7 +42,7 @@ from interact_support import wait_for
 from model_folds import leaf_page
 from PIL import Image, ImageDraw
 from playwright.sync_api import expect
-from render_cases_interaction import HELD_EDGE
+from render_cases_interaction import HELD_EDGE, HOLD_MOTION
 from render_harness import (
     FOLLOWER_MARK,
     SUBJECT_MARK,
@@ -50,6 +50,7 @@ from render_harness import (
     assert_follows_in_every_frame,
     compositor_trace,
     frame_image,
+    holding,
     judge_watches,
     margins_laid_out,
     marked_tops,
@@ -2045,7 +2046,9 @@ def test_send_grows_thread_around_the_words(
           card?.querySelector('.lf-margin-preview-card').getAnimations().length);
         const body = card?.querySelector('.lf-msg-body');
         if (body && card.checkVisibility()) {
+          const msg = body.closest('.lf-msg');
           window.sendFrames.push({rects:rects(body), pageScroll:scrollY,
+            opacity: Number(getComputedStyle(msg).opacity),
             frame:card.getBoundingClientRect().toJSON()});
         }
         window.sampling = requestAnimationFrame(sample);
@@ -2078,29 +2081,26 @@ def test_send_grows_thread_around_the_words(
     assert not reading["box"]["painted"], "The box being written painted its frame"
     assert reading["grew"], "Send showed the card without growing it out of the box"
     assert reading["frames"]
-    # During growth, the card keeps its horizontal bounds inside the viewport and never
-    # scrolls the page; at rest, it fills the editor's reserved width and rows and keeps
-    # the sent words at their typed positions.
+    # The card's outer footprint keeps the editor's reserved width and rows, and holds
+    # the sent words opaque and stationary at their typed positions on every frame of growth.
     edges = ("left", "right", "top") if options else ("left", "right", "top", "bottom")
     for frame in reading["frames"]:
-        assert {
-            edge: frame["frame"][edge] for edge in ("left", "right")
-        } == pytest.approx(
-            {edge: reading["box"]["frame"][edge] for edge in ("left", "right")},
-            abs=0.75,
+        assert {edge: frame["frame"][edge] for edge in edges} == pytest.approx(
+            {edge: reading["box"]["frame"][edge] for edge in edges}, abs=0.75
         ), reading
         assert frame["frame"]["left"] >= -0.75
         assert frame["frame"]["right"] <= size[0] + 0.75
         assert frame["frame"]["top"] >= -0.75
         assert frame["frame"]["bottom"] <= size[1] + 0.75
+        assert [v for r in frame["rects"] for v in r] == pytest.approx(
+            [v for r in reading["before"] for v in r], abs=0.75
+        ), reading
+        assert frame["opacity"] == 1, reading
         assert frame["pageScroll"] == reading["pageScroll"], reading
-    rest_frame = reading["frames"][-1]
-    assert {edge: rest_frame["frame"][edge] for edge in edges} == pytest.approx(
-        {edge: reading["box"]["frame"][edge] for edge in edges}, abs=0.75
-    ), reading
-    assert [v for r in rest_frame["rects"] for v in r] == pytest.approx(
-        [v for r in reading["before"] for v in r], abs=0.75
-    ), reading
+    if long not in (True, "scrolled"):
+        assert not card.locator(".lf-thread-transcript").evaluate(
+            "el => el.hasAttribute('data-lf-overflows')"
+        )
     expect(
         card.get_by_role("button", name="Resolve thread", exact=True)
     ).to_be_visible()
@@ -2205,6 +2205,128 @@ def test_send_grows_thread_around_the_words(
             assert on.line(page)["top"] - opening["bottom"] == pytest.approx(
                 opening["gap"], abs=1
             ), opening
+    judge_watches()
+
+
+@pytest.mark.parametrize(
+    ("size", "at", "expected_side"),
+    [
+        pytest.param((1440, 900), 0.4, "right", id="beside"),
+        pytest.param((1024, 600), 0.75, "above", id="above"),
+    ],
+)
+def test_send_expands_card_outward_from_comment_field(
+    browser, serve, size, at, expected_side
+):
+    """Submitting a floating comment expands the intact card face symmetrically outward
+    from the comment field (both beside and above its subject), keeps the same Animation
+    instance across server confirmation without cancelling, and keeps the opening message
+    opaque and still."""
+    page = open_page(browser, serve(PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, *size)
+    page.locator(STEP.block).evaluate(
+        "(el, at) => scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * at)",
+        at,
+    )
+    rendered(page)
+    STEP.open(page, False)
+    page.keyboard.insert_text(f"Outward expand check ({expected_side}).")
+    rendered(page)
+    field = page.locator(".lf-fab-bar .lf-compose-field").bounding_box()
+    held = []
+
+    def hold_comment(route):
+        if route.request.method == "POST":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/api/event", hold_comment)
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the comment")
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    rendered(page)
+    expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
+    sample_js = """() => {
+      const card = document.querySelector('.lf-margin-preview');
+      const face = card.querySelector('.lf-margin-preview-card');
+      const msg = card.querySelector('.lf-msg:first-child');
+      const body = msg.querySelector('.lf-msg-body');
+      const cs = getComputedStyle(msg);
+      const anims = face.getAnimations();
+      return {
+        card: card.getBoundingClientRect().toJSON(),
+        face: face.getBoundingClientRect().toJSON(),
+        bodyTop: body.getBoundingClientRect().top,
+        opacity: Number(cs.opacity),
+        translate: cs.translate,
+        animCount: anims.length,
+        duration: Number(anims[0]?.effect?.getComputedTiming().duration) || 0,
+        sameAnim: anims[0] === window.__beforeAnim,
+        overflows: card.querySelector('.lf-thread-transcript').hasAttribute('data-lf-overflows'),
+      };
+    }"""
+    page.evaluate(
+        "() => { window.__beforeAnim = document.querySelector('.lf-margin-preview-card').getAnimations()[0]; }"
+    )
+    at_start = page.evaluate(sample_js)
+    assert at_start["animCount"] > 0 and at_start["duration"] > 0, at_start
+    assert at_start["face"]["top"] == pytest.approx(field["y"], abs=1), (
+        field,
+        at_start,
+    )
+    assert at_start["face"]["bottom"] == pytest.approx(
+        field["y"] + field["height"], abs=1
+    ), (field, at_start)
+    assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
+
+    # Releasing server confirmation keeps the exact same Animation running uninterrupted.
+    held.pop().continue_()
+    page.unroute_all(behavior="wait")
+    expect(card.locator(".lf-msg:first-child")).not_to_have_attribute(
+        "aria-busy", "true"
+    )
+    rendered(page)
+    after_confirm = page.evaluate(sample_js)
+    assert after_confirm["sameAnim"], after_confirm
+
+    page.evaluate(
+        "ms => window.__lfHeld.forEach(m => { m.currentTime = ms; })",
+        at_start["duration"] * 0.5,
+    )
+    at_mid = page.evaluate(sample_js)
+    assert at_mid["card"]["top"] + 1 < at_mid["face"]["top"] < field["y"] - 1, (
+        field,
+        at_mid,
+    )
+    assert (
+        field["y"] + field["height"] + 1
+        < at_mid["face"]["bottom"]
+        < at_mid["card"]["bottom"] - 1
+    ), (field, at_mid)
+    assert at_mid["bodyTop"] == pytest.approx(at_start["bodyTop"], abs=0.75), (
+        at_start,
+        at_mid,
+    )
+    assert at_mid["opacity"] == 1 and at_mid["translate"] == "none", at_mid
+
+    page.evaluate("() => window.__lfHeld.splice(0).forEach(m => m.finish())")
+    rendered(page)
+    at_rest = page.evaluate(sample_js)
+    assert at_rest["face"]["top"] == pytest.approx(at_rest["card"]["top"], abs=1), (
+        at_rest
+    )
+    assert at_rest["face"]["bottom"] == pytest.approx(
+        at_rest["card"]["bottom"], abs=1
+    ), at_rest
+    assert at_rest["bodyTop"] == pytest.approx(at_start["bodyTop"], abs=0.75), (
+        at_start,
+        at_rest,
+    )
+    assert not at_rest["overflows"], at_rest
     judge_watches()
 
 

@@ -75,7 +75,7 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { reveal } from "../dom/widget-elements.js";
-import { threadNamed } from "../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
   targetElement,
@@ -107,6 +107,7 @@ import type {
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
+import { readAtom } from "../base/state-atom.js";
 
 // The browser's rule for landing the element a fragment names: its start at its
 // scroller's landing edge, which a sticky header's stated height keeps clear. Travel
@@ -586,9 +587,11 @@ export function createAnchorTravel({
   // departure says.
   const travelling = new Map<string, Set<UserIntent>>();
   const travellingTo = (id: string) =>
-    [...(travelling.get(threadNamed(id)?.id ?? id) ?? [])].some((intent) => intent());
+    [
+      ...(travelling.get(threadNamed(id, readAtom(threadStateAtom))?.id ?? id) ?? []),
+    ].some((intent) => intent());
   async function travelTo<T>(id: string, intent: UserIntent, work: () => Promise<T>) {
-    const key = threadNamed(id)?.id ?? id;
+    const key = threadNamed(id, readAtom(threadStateAtom))?.id ?? id;
     const intents = travelling.get(key) ?? new Set();
     travelling.set(key, intents.add(intent));
     try {
@@ -607,7 +610,7 @@ export function createAnchorTravel({
   // gives that datum (`lfDataDatum`'s `outdated`), and the widget opens what holds it,
   // as a diff opens the file an earlier line was in.
   async function drawThread(id: string, mayArrive: UserIntent) {
-    const anchor = threadNamed(id)?.anchor;
+    const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     if (!anchor?.visual && !anchor?.datum) return mayArrive();
     const source = sectionOf(anchor);
     const hydration = source && revealAnchor(source, anchor, mayArrive);
@@ -661,8 +664,8 @@ export function createAnchorTravel({
       drawn?: boolean;
     },
   ) {
-    const anchor = threadNamed(id)?.anchor;
-    const placement = placedThread(id);
+    const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
+    const placement = placedThread(readAtom, id);
     const destination = threadDestination(id);
     // `drawn` lands the place only where the page shows it now, for an arrival that
     // doesn't travel: it asks no widget to draw a part, opens nothing that hides one,
@@ -698,7 +701,7 @@ export function createAnchorTravel({
     // on the page (records/thread/destination.js, `threadFocusTarget`'s `page`).
     return arrive(
       () => {
-        const placement = placedThread(id);
+        const placement = placedThread(readAtom, id);
         const source = anchor?.visual ? sectionOf(anchor) : null;
         const target = !focus
           ? null

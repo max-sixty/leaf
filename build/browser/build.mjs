@@ -20,22 +20,18 @@
  * package directories, so its CLI and editors resolve the same installed modules.
  *
  * Third-party packages are minified builds from the lock and the adaptations in
- * `build/vendor.mjs`. Signals are the framework's own: the kernel compiles them in with
- * it (`runtime-bundle.mjs`). `shipped.mjs` decides whether each output's imports
- * resolve on every page and writes notices for the packages that reached them, as it
- * does for every vendored bundle.
+ * `build/vendor.mjs`. `shipped.mjs` decides whether each output's imports resolve on
+ * every page and writes notices for the packages that reached them, as it does for
+ * every vendored bundle.
  */
 import { readFile, readdir, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { build } from "../esbuild.mjs";
 import { contractTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
 import { styleOutputs } from "../styles.mjs";
-import { signalsPath } from "../runtime-bundle.mjs";
 import { vendorOutputs, vendorTypePaths } from "../vendor.mjs";
-import { bundledPackages, checkModule, licenseNotices } from "./shipped.mjs";
 import {
   DIVERGED_MESSAGE,
   compiledModule,
@@ -68,7 +64,6 @@ async function packageDirectories(directory) {
 export async function compilerPaths(directory = root) {
   const roots = [assets, ...(await packageDirectories(directory))];
   const paths = {
-    [`/${signalsPath}`]: ["./signals-core.d.ts"],
     ...Object.fromEntries(
       Object.entries(await vendorTypePaths()).map(([name, entries]) => [
         name,
@@ -152,49 +147,6 @@ export async function buildOutputs() {
     [compilerPathsFile, paths],
     [baselineName, Buffer.from(protocol.baseline)],
   ]);
-  const result = await build({
-    absWorkingDir: root,
-    entryPoints: {
-      [signalsPath.slice("vendor/".length, -".js".length)]: "leaf:signals",
-    },
-    outdir: `${assets}/vendor`,
-    plugins: [
-      {
-        name: "shared-signals",
-        setup(build) {
-          build.onResolve({ filter: /^leaf:signals$/ }, () => ({
-            path: "signals",
-            namespace: "leaf-signals",
-          }));
-          build.onLoad({ filter: /.*/, namespace: "leaf-signals" }, () => ({
-            contents: 'export * from "@preact/signals-core";',
-            resolveDir: root,
-            loader: "js",
-          }));
-        },
-      },
-    ],
-    platform: "browser",
-    format: "esm",
-    target: "es2022",
-    bundle: true,
-    minify: true,
-    legalComments: "eof",
-    metafile: true,
-    write: false,
-    logLevel: "silent",
-  });
-  for (const file of result.outputFiles) {
-    const name = path.relative(root, file.path).split(path.sep).join("/");
-    if (result.metafile.outputs[name].imports.length)
-      throw new Error(`${name} imports another module`);
-    checkModule(file.text, name);
-    outputs.set(name, Buffer.from(file.contents));
-  }
-  outputs.set(
-    `${assets}/vendor/signals-core.LICENSES.txt`,
-    Buffer.from(licenseNotices("signals-core", bundledPackages(result.metafile, root))),
-  );
   for (const producer of [styleOutputs, vendorOutputs, typescriptOutputs])
     for (const [name, bytes] of await producer()) outputs.set(name, bytes);
   return outputs;

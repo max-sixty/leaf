@@ -80,12 +80,7 @@ import {
   MAX_DRAWING_SAYS_LENGTH,
 } from "./drawing-record.js";
 import { raiseError } from "../../transport/errors.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  mirrored,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { announce } from "../../transport/notifications.js";
 import type { ClipCache } from "../../dom/geometry.js";
 import type { DraftDrawing } from "../../../types/domain.js";
@@ -668,7 +663,7 @@ export function createDrawingController({
   // Every unsent drawing but the one `drawing` is adding to, which that stroke draws.
   function draftDrawings(drawing: Stroke | null) {
     const drawings = [];
-    for (const { anchor, drawing: held, open } of heldDrawings(mirrored)) {
+    for (const { anchor, drawing: held, open } of heldDrawings(readAtom)) {
       if (drawing && sameDraft(anchor, drawing.anchor)) continue;
       const frame = inkFrame(anchor, held);
       if (frame)

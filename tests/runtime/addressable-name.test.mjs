@@ -246,7 +246,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   /** @param {string} outcome */
   const decide = (outcome) =>
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       registry: {},
       descriptors: new Map(),
       authored: new Map([
@@ -280,7 +280,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
     stop();
     declare();
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       authored: new Map(),
     });
     document.body.replaceChildren();

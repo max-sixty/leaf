@@ -4,9 +4,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { noticeReading } from "/runtime/transport/notifications.js";
+import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 const set = {
   kind: "action",
@@ -54,7 +55,7 @@ const { withdraw } = createUndo({
 const undone = async (event, gesture) => {
   applicationState.adopt(reading(event, gesture));
   await withdraw(event);
-  return String(noticeReading().message);
+  return String(readAtom(noticeReadingAtom).message);
 };
 
 test("Undo says the value an action set, and an empty one as cleared", async () => {

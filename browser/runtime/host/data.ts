@@ -40,7 +40,6 @@ import {
   invalidate,
   invalidation,
   nodeInvalidations,
-  untrackedRead,
   type AtomRead,
 } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
@@ -245,44 +244,42 @@ function heldOutput(
   let read: unknown;
   return Atom.make((get): InputReading => {
     get(moved);
-    const found = untrackedRead(() => authoredElement(widget, element));
+    const found = authoredElement(widget, element);
     const producer = found && !settledAway(get, found) ? found : null;
     if (!producer) return (held = NOTHING);
     get(changeOf(producer));
-    return untrackedRead(() => {
+    try {
+      const outputs = registry[producer.localName]?.outputs ?? {};
+      const name = Object.keys(outputs).find(
+        (key) => outputs[key].contract === contract,
+      );
+      const value = name
+        ? (producer as unknown as Record<string, unknown>)[name]
+        : null;
+      if (value === null || value === undefined) return (held = NOTHING);
+      if (value === read && held.snapshot) return held;
+      let copy;
       try {
-        const outputs = registry[producer.localName]?.outputs ?? {};
-        const name = Object.keys(outputs).find(
-          (key) => outputs[key].contract === contract,
-        );
-        const value = name
-          ? (producer as unknown as Record<string, unknown>)[name]
-          : null;
-        if (value === null || value === undefined) return (held = NOTHING);
-        if (value === read && held.snapshot) return held;
-        let copy;
-        try {
-          copy = structuredClone(value);
-        } catch (error) {
-          const named = producer.id ? `#${producer.id}` : "";
-          throw new Error(
-            `<${producer.localName}${named}> holds a ${contract} value that cannot be copied: ` +
-              (error as Error).message,
-            { cause: error },
-          );
-        }
-        read = value;
-        const snapshot = share(held.snapshot, {
-          contract,
-          value: copy,
-          origin: { derived: [{ widget }] },
-        });
-        if (snapshot !== held.snapshot) held = { ok: true, snapshot };
-        return held;
+        copy = structuredClone(value);
       } catch (error) {
-        return { ok: false, error };
+        const named = producer.id ? `#${producer.id}` : "";
+        throw new Error(
+          `<${producer.localName}${named}> holds a ${contract} value that cannot be copied: ` +
+            (error as Error).message,
+          { cause: error },
+        );
       }
-    });
+      read = value;
+      const snapshot = share(held.snapshot, {
+        contract,
+        value: copy,
+        origin: { derived: [{ widget }] },
+      });
+      if (snapshot !== held.snapshot) held = { ok: true, snapshot };
+      return held;
+    } catch (error) {
+      return { ok: false, error };
+    }
   });
 }
 

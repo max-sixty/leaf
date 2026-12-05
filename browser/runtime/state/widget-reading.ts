@@ -3,12 +3,13 @@
    that `state` as the application's current reading holds it (`widgetStateWith`),
    which the class's statics read beside the answer they word or judge. */
 import type { AtomRead } from "../base/state-atom.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart } from "./semantic-state.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
 
-export type WidgetReading = ReturnType<
-  ReturnType<typeof applicationState.selectWidget>["read"]
+export type WidgetReading = Atom.Type<
+  ReturnType<typeof applicationState.selectWidget>["atom"]
 >;
 
 export const immutable = <T>(value: T): T => {

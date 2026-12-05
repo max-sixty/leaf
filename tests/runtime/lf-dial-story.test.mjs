@@ -129,7 +129,7 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
           browser: { views: { 1: { obligations, queues: { on_user: rows } } } },
         }),
         {
-          ...applicationState.read().document,
+          ...applicationState.peek().document,
           registry: { $states: {} },
           authored: new Map(),
           descriptors: new Map(),
@@ -203,7 +203,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     ],
   ]);
   const doc = () => ({
-    ...applicationState.read().document,
+    ...applicationState.peek().document,
     registry: { $states: {} },
     authored: new Map(),
     descriptors,

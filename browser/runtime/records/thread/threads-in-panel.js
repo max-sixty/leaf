@@ -17,7 +17,7 @@
    page is presented, and a new tab opens threads beside their passages. A choice isn't
    a place, so going Back or taking an update back leaves it as it stands.
 
-   `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel()`; a renderer
+   `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel(get)`; a renderer
    that reads it repaints when it changes. */
 import {                createStateAtom } from "../../base/state-atom.js";
 import { tabStore } from "../../state/tab-store.js";
@@ -27,9 +27,9 @@ import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
 const inPanel = createStateAtom(false);
 
-export const threadsInPanel = inPanel.read;
+export const threadsInPanel = (get          ) => get(inPanel.atom);
 // Whether a press choosing `on` would change the choice now, as its preview says.
-export const wouldChoose = (on         ) => on !== inPanel.read() && windowHoldsCard();
+export const wouldChoose = (on         ) => on !== inPanel.peek() && windowHoldsCard();
 
 // What each choice leaves holding, as its notice says it. The press that makes the
 // choice previews the same words with "from now on".

@@ -24,7 +24,7 @@ import type {
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
-import type { readThreads as readPageThreads } from "../records/thread/state.js";
+import type { ThreadCollection } from "../records/thread/state.js";
 import type { ViewsHost } from "../records/views.js";
 import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
@@ -39,12 +39,12 @@ export type ActiveComposition = Readonly<{
   exact: boolean;
 }>;
 
-export type PageThreadsReading = ReturnType<typeof readPageThreads> & {
+export type PageThreadsReading = ThreadCollection & {
   readonly composing: ActiveComposition | null;
   readonly commentable: boolean;
 };
 
-export type RegionThreadsReading = ReturnType<typeof readPageThreads> & {
+export type RegionThreadsReading = ThreadCollection & {
   readonly places: ReadonlyMap<string, Element>;
   readonly outdated: ReadonlySet<string>;
   readonly composing: ActiveComposition | null;

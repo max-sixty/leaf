@@ -11,6 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Effect } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -18,7 +19,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
-const { errorsReading } = await import("/runtime/transport/errors.js");
+const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { revealLayer } = await import("/runtime/transport/layer-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
@@ -27,7 +28,7 @@ const { createDelivery } = await import("/runtime/host/delivery.js");
 revealLayer();
 applicationState.identify(1);
 applicationState.captureDocument({
-  ...applicationState.read().document,
+  ...applicationState.peek().document,
   registry: {},
   authored: new Map(),
   descriptors: new Map(),
@@ -71,7 +72,7 @@ function setupDelivery(t) {
   t.after(() => {
     window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
-    const remaining = ledger.snapshot();
+    const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) {
       applicationState.refuse(entry.event.attempt);
     }
@@ -132,7 +133,9 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        errorsReading().some((error) => error.message.includes("Lost the connection")),
+        readAtom(errorsAtom).some((error) =>
+          error.message.includes("Lost the connection"),
+        ),
       );
 
       // Advance TestClock through the first retry pause -> hits 503.
@@ -140,7 +143,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 2);
       assert.ok(
-        errorsReading().some((error) => error.message.includes("Not through yet")),
+        readAtom(errorsAtom).some((error) => error.message.includes("Not through yet")),
       );
 
       // Advance TestClock through the second retry pause -> accepted.
@@ -154,7 +157,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
   assert.equal(settled.length, 1);
   assert.equal(settled[0].accepted.attempt, handle.event.attempt);
   assert.equal(
-    errorsReading().some(
+    readAtom(errorsAtom).some(
       (error) =>
         error.message.includes("Lost the connection") ||
         error.message.includes("Not through yet"),
@@ -186,7 +189,9 @@ test("observing admission through a poll interrupts an active retry pause immedi
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        errorsReading().some((error) => error.message.includes("Lost the connection")),
+        readAtom(errorsAtom).some((error) =>
+          error.message.includes("Lost the connection"),
+        ),
       );
 
       // Do NOT advance TestClock: resolving `read` interrupts the sleep at once.
@@ -197,7 +202,7 @@ test("observing admission through a poll interrupts an active retry pause immedi
 
   assert.equal(calls, 1, "poll admission must not wait for or send another POST");
   assert.equal(
-    errorsReading().some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
     false,
     "held retry error must clear when poll admission wins",
   );
@@ -259,7 +264,7 @@ test("an unexpected defect in delivery fails fast, clears held errors, and does 
         const fiber = yield* Effect.forkChild(delivery.drainEffect);
         yield* Effect.promise(() => setImmediate());
         assert.ok(
-          errorsReading().some((error) =>
+          readAtom(errorsAtom).some((error) =>
             error.message.includes("Lost the connection"),
           ),
         );
@@ -271,7 +276,7 @@ test("an unexpected defect in delivery fails fast, clears held errors, and does 
   );
 
   assert.equal(
-    errorsReading().some((error) => error.message.includes("Lost the connection")),
+    readAtom(errorsAtom).some((error) => error.message.includes("Lost the connection")),
     false,
     "held retry error must clear even when delivery exits with a defect",
   );

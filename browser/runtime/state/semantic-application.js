@@ -8,7 +8,7 @@
  */
 import { hasObligationSource } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-
+import { AtomRegistry } from "/vendor/effect-ui.js";
 
 import { createApplicationPublisher, share, shareFold } from "../base/snapshot.js";
 import {
@@ -847,7 +847,7 @@ function widgetReading(
 
 export function createSemanticApplication({
   presentation,
-  registry,
+  registry = AtomRegistry.make(),
   claim = () => undefined,
 }
 
@@ -922,7 +922,9 @@ export function createSemanticApplication({
   const widgets = publisher.select(widgetIndex);
   // Read by every widget's selection in place of the root, so a publication that moves
   // none of these parts, such as a comment's, reads no widget again.
-  const parts = publisher.select((root) => widgetParts(root, widgets.read()));
+  const parts = publisher.select((root) =>
+    widgetParts(root, registry.get(widgets.atom)),
+  );
   let dataTaken = -Infinity;
   let order = 0;
   // The attempts of `settled` and of the ledger whose receipts a document pass has drawn
@@ -1288,8 +1290,7 @@ export function createSemanticApplication({
       publicationDepth -= 1;
       // A subscriber may publish again in the same stack, so only the outermost return
       // seals the newest barrier opened by that stack; sealing the older publication
-      // cannot acknowledge its replacement. Subscribers (Effect Atoms and Preact
-      // mirrors) hear a publication before `publish` returns only where no other Atom
+      // cannot acknowledge its replacement. Subscribers hear a publication before `publish` returns only where no other Atom
       // batch holds it. Inside one, as in an atom's listener, they hear it as that
       // batch drains, after the seal, so a region that must claim before the seal
       // reads the root here (`claim`).
@@ -1343,8 +1344,9 @@ export function createSemanticApplication({
   const eventsPart = publisher.select((root) => root.authoritative?.events ?? []);
   const widgetsPart = publisher.select((root) => root.effective.widgets);
   const entry = (attempt        ) =>
-    unresolvedPart.read().find((item) => item.event.attempt === attempt);
-  const ledgerAndLog = () => [unresolvedPart.read(), eventsPart.read()]         ;
+    registry.get(unresolvedPart.atom).find((item) => item.event.attempt === attempt);
+  const ledgerAndLog = () =>
+    [registry.get(unresolvedPart.atom), registry.get(eventsPart.atom)]         ;
   const update = (attempt        , change                                     ) =>
     publish({
       unresolved: publisher
@@ -1378,7 +1380,6 @@ export function createSemanticApplication({
     );
 
   return Object.freeze({
-    read: publisher.read,
     peek: publisher.peek,
     select: publisher.select,
     // Whether a publication is under way, whose end claims the regions it moved
@@ -1395,7 +1396,7 @@ export function createSemanticApplication({
     },
     // Every widget's current state, which the replay render check reads.
     selectWidgets() {
-      return widgetsPart.read();
+      return registry.get(widgetsPart.atom);
     },
     // A widget's reading, recomputed only when one of the parts it draws moves. A
     // publication that moves none of the parts any widget draws reads no widget, and
@@ -1694,7 +1695,7 @@ export function createSemanticApplication({
       get(unresolvedPart.atom).filter((item) => UNPRESENTED.has(item.state)),
     // The entries `release` would retire now, in ledger order.
     releasable: () =>
-      unresolvedPart.read().filter((item) => RELEASABLE.has(item.state)),
+      registry.get(unresolvedPart.atom).filter((item) => RELEASABLE.has(item.state)),
     // Retire those of `attempts` still in a releasable state.
     release(attempts             ) {
       return publish({

@@ -1,7 +1,7 @@
 /* Compiled from storage.ts by build/typescript.mjs; edit that file. */ /* Browser state has one backing policy, selected by prepaint and shared
  * by bootstrap and the runtime. Isolated samples keep stores inside their disposable realm; ordinary
  * documents use native scoped storage, whose refusal never prevents reading. */
-import {                createStateAtom, mirrored } from "../base/state-atom.js";
+import {                createStateAtom } from "../base/state-atom.js";
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
@@ -54,8 +54,7 @@ export const userStore = window.lfStorage.userStore;
 // `values`, else null, as a store that refuses reads, so the caller's default stands.
 // Backed by a state atom that every write brings current: one in this document, which
 // the store announces (`lf-stored`), and one in another, which the browser announces
-// (`"storage"`). So a reader follows it through `get` (`readWith`), and a Preact reader
-// through the mirrors (`read`).
+// (`"storage"`). So a reader follows it through `get` (`read`).
 export const userChoice =                   (key        , values              ) => {
   const current = ()           => {
     const value = userStore.get(key);
@@ -71,10 +70,8 @@ export const userChoice =                   (key        , values              ) 
     const written = (event                            ).detail;
     if (written.store === kept.store && written.key === kept.key) catchUp();
   });
-  const readWith = (get          ) => get(choice.atom);
   return Object.freeze({
-    read: () => readWith(mirrored),
-    readWith,
+    read: (get          ) => get(choice.atom),
     write: (value          ) => void userStore.set(key, value),
   });
 };

@@ -1,23 +1,23 @@
 /* A plain-element worker draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
-import { effect, signal } from "/vendor/signals-core.js";
-import { setChildLists, whileConnected } from "/runtime/widget-api.js";
+import { setChildLists } from "/runtime/widget-api.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { CONNECT } from "/runtime/lib/widget-events.js";
 
 customElements.define(
   "lf-test-worker",
   class extends HTMLElement {
-    #state = signal(null);
+    #state = null;
     #stateSpan = null;
     #doingSpan = null;
     #gap = null;
 
     get state() {
-      return this.#state.value?.value;
+      return this.#state?.value;
     }
     set state(value) {
-      this.#state.value = { value };
+      this.#state = { value };
+      this.#draw();
     }
 
     connectedCallback() {
@@ -31,16 +31,16 @@ customElements.define(
         this.#doingSpan.className = "lf-doing";
         this.#gap = document.createTextNode(" ");
         this.append(this.line);
-        whileConnected(this, () => effect(() => this.#draw()));
       }
+      this.#draw();
       this.dispatchEvent(
         new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
       );
     }
 
     #draw() {
-      if (!this.isConnected) return;
-      const reading = this.#state.value?.value;
+      if (!this.isConnected || !this.line) return;
+      const reading = this.#state?.value;
       if (!reading) return;
       const { value: state, detail } = reading.state;
       keeps(this, "state", state);

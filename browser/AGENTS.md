@@ -292,7 +292,8 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   revealed on hover may fade in, and hides at once on leave. Typing never tweens a
   field, its box or a filtered list (check:
   `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
-  size may tween its edges (`createHeightTransition`), and the box rests at its natural
+  size may tween its edges (`runtime/dom/motion.js`, `tweenMotion` and
+  `createHeightTransition`), and the box rests at its natural
   size. Motion that shows where something came from or went plays for a key as for a
   pointer.
 - **Animations are restrained and finite, and acknowledge state changes.** The one
@@ -455,7 +456,7 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 Leaf draws every view with Effect UI, so every view is written, tested and maintained
 one way, and the work under way makes that code idiomatic: written as Effect's and
 Effect UI's own guidance writes it (`node_modules/effect/AGENTS.md`), with the runtime's
-state in Effect Atoms rather than Preact signals. Where code a change touches is awkward
+state in Effect Atoms. Where code a change touches is awkward
 to work with, move it toward that form rather than working around it; root `AGENTS.md`,
 "Responsiveness", says how the move weighs against speed.
 

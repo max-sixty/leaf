@@ -26,14 +26,14 @@ import {
   threadPreview,
 } from "../records/thread/messages.js";
 import {
-  resolveThreadPlaceWith,
-  savedDraftPlaceWith,
-  threadPlaceWith,
+  resolveThreadPlace,
+  savedDraftPlace,
+  threadPlace,
 } from "../records/thread/placement.js";
-import {                   threadStateAtom } from "../records/thread/state.js";
+import {                        threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
-import { agentAtom, agentName } from "../state/semantic-state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import {
   isNews,
   lastChange,
@@ -233,9 +233,9 @@ export function createThreadsController({
         : rows,
       (row) =>
         row.thread
-          ? resolveThreadPlaceWith(get, row.thread)
-          : threadPlaceWith(get, { id: row.context, anchor: row.anchor }, (context) =>
-              savedDraftPlaceWith(get, context),
+          ? resolveThreadPlace(get, row.thread)
+          : threadPlace(get, { id: row.context, anchor: row.anchor }, (context) =>
+              savedDraftPlace(get, context),
             ),
     );
     const drawn = getOpening().drawnDrafts;
@@ -343,9 +343,9 @@ export function createThreadsController({
       return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
     },
     previewThread: (key        , route       ) => {
-      const thread = threadByKey(key);
+      const thread = threadByKey(key, readAtom(threadStateAtom));
       if (!thread) return null;
-      const attention = threadAttention(thread, agentName());
+      const attention = threadAttention(thread, readAtom(agentAtom));
       const resolved = thread.resolved?.ts;
       const read = threadPreview(
         [thread],

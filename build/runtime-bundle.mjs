@@ -6,8 +6,7 @@
  * a runtime module names them, so a page loads one Effect UI runtime, and each runtime module a
  * vendor module imports stays an entry at its own URL. The kernel also leaves native
  * package widgets, whose absolute URLs resolve through the revision's import map.
- * It compiles in the framework's signals (`vendor/signals-core.js`), which only the
- * runtime imports, with the framework. The website publishes each revision with the
+ * The website publishes each revision with the
  * runtime a prepared installation serves beside its captured layer, and compiles that
  * kernel again with the widgets while preserving authored module locations. Neither
  * build runs on a user's machine.
@@ -35,9 +34,6 @@ import { parse } from "acorn";
 
 import kernel from "../browser/runtime/kernel-registry.json" with { type: "json" };
 
-/** The layer path of the framework's signals, which the kernel compiles in. */
-export const signalsPath = "vendor/signals-core.js";
-
 export const runtimeEntries = [
   "leaf.js",
   "runtime/transport/layer-client.js",
@@ -64,15 +60,14 @@ function layerPath(path, assetRoot) {
 
 /** Whether a layer module is served as committed rather than compiled into the kernel.
  *
- * Page modules and vendor modules always are, but for the framework's signals, which
- * the kernel absorbs with the framework; installations also keep package widgets
- * native.
+ * Page modules and vendor modules always are; installations also keep package
+ * widgets native.
  */
 function native(local, assetRoot) {
   // Delivery also inlines this classic source before the module graph runs.
   if (local === "runtime/base/document-inputs.js") return true;
   if (local.startsWith("page/")) return true;
-  if (local.startsWith("vendor/")) return local !== signalsPath;
+  if (local.startsWith("vendor/")) return true;
   return !assetRoot && local.startsWith("widgets/");
 }
 
@@ -332,7 +327,6 @@ export async function bundleRuntime(layerRoot, entries, outputRoot, assetRoot) {
     await rm(destination, { force: true });
     await writeFile(destination, file.code);
   }
-  await rm(join(outputRoot, signalsPath), { force: true });
   const graph = result.nativeImports;
   for (const output of result.output)
     graph.set(

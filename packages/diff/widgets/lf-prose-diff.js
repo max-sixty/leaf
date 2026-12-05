@@ -10,7 +10,8 @@
  * inside an Effect UI Mount, declares pending arrival via `PendingTaskEvent` so initial
  * presentation waits for the rendered prose, diffs the sanitized fragments with
  * `diffProseFragments`, folds long unchanged stretches into native `<details>` elements
- * (`buildFoldedProseTree`), and dresses unchanged code/math blocks with `dressCode`. */
+ * (`buildFoldedProseTree`), and dresses whole code blocks and math formulas with
+ * `dressCode`. */
 
 import {
   Command,
@@ -181,8 +182,9 @@ const RenderDiff = Mount.makeStream(
                   3,
                   openFoldKeys,
                 );
+                await dressCode(tree);
+                if (seq !== renderSeq) return;
                 node.replaceChildren(tree);
-                dressCode(node);
                 const folds = readFolds();
                 if (element && !element.classList.contains("lf-rendered")) {
                   element.classList.add("lf-rendered");

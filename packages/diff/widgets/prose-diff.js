@@ -9,7 +9,8 @@
  * as `<em><strong>...</em></strong>` cannot be emitted. Whitespace inside non-`<pre>`
  * prose text nodes is normalized so hard-wrapped Markdown reflows produce no diff noise.
  * Equal words whose inline tags or link targets changed are marked with
- * `.lf-prose-diff-attr`. */
+ * `.lf-prose-diff-attr`. Inline and display math (`<code class="language-math">` and a
+ * `<pre>` holding only one) diff atomically so Temml always receives whole formulas. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { counted } from "/runtime/lib/words.js";
@@ -18,6 +19,7 @@ import {
   alignInlineText,
   alignText,
 } from "/runtime/lib/text-alignment.js";
+
 
 
 
@@ -118,9 +120,33 @@ const PRESERVED_INLINE_ATTRS = [
 const MEANINGFUL_INLINE_ATTRS = ["href", "title", "src", "alt", "checked"]         ;
 
 const OBJECT_REPLACEMENT = "\uFFFC";
+const MATH_SENTINEL_BASE = 0xe000;
+const MATH_SENTINEL_END = 0xf8ff;
+
+function normalizeSpaces(text        )         {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function isMathCode(el         )          {
+  return el.localName === "code" && el.classList.contains("language-math");
+}
+
+function isMathPre(el         )          {
+  return (
+    el.localName === "pre" && el.querySelector(":scope > code.language-math") !== null
+  );
+}
+
+function sameMathSource(before        , after        )          {
+  if (before === after) return true;
+  if (/(?<!\\)(?:\\\\)*%/.test(before) || /(?<!\\)(?:\\\\)*%/.test(after)) {
+    return false;
+  }
+  return normalizeSpaces(before) === normalizeSpaces(after);
+}
 
 function normText(node      )         {
-  return (node.textContent ?? "").replace(/\s+/g, " ").trim();
+  return normalizeSpaces(node.textContent ?? "");
 }
 
 function stripIds(root                            )       {
@@ -181,6 +207,16 @@ function flattenInlineNodes(nodes                 )               {
     if (node.nodeType !== 1) return;
     const el = node           ;
     const tag = el.localName;
+    if (isMathCode(el)) {
+      atoms.push({
+        text: OBJECT_REPLACEMENT,
+        node: el,
+        mathKey: normText(el),
+        stack: stack.slice(),
+        key: inlineStyleKey(stack),
+      });
+      return;
+    }
     if (tag === "br" || tag === "img" || tag === "input" || tag === "wbr") {
       const stackKey = inlineStyleKey(stack);
       const atomKey = atomicKey(el);
@@ -249,7 +285,7 @@ function appendStyledAtoms(
       index++;
     }
     let inner         = group.map((atom) =>
-      atom.node ? doc.importNode(atom.node, true) : doc.createTextNode(atom.text),
+      atom.node ? cloneNode(atom.node, doc) : doc.createTextNode(atom.text),
     );
     for (let s = stack.length - 1; s >= 0; s--) {
       const frame = stack[s] ;
@@ -269,6 +305,36 @@ function appendStyledAtoms(
   }
 }
 
+/** Replace each math atom's placeholder with a unique PUA character shared by equal
+ * formulas across both sides, skipping any PUA character already in the text. */
+function assignMathSentinels(bAtoms              , aAtoms              )       {
+  const used = new Set        ();
+  for (const list of [bAtoms, aAtoms]) {
+    for (const atom of list) {
+      if (atom.node) continue;
+      for (let i = 0; i < atom.text.length; i++) {
+        const code = atom.text.charCodeAt(i);
+        if (code >= MATH_SENTINEL_BASE && code <= MATH_SENTINEL_END) used.add(code);
+      }
+    }
+  }
+  const sentinels = new Map                ();
+  let nextCode = MATH_SENTINEL_BASE;
+  for (const list of [bAtoms, aAtoms]) {
+    for (let i = 0; i < list.length; i++) {
+      const atom = list[i] ;
+      if (atom.mathKey === undefined) continue;
+      let token = sentinels.get(atom.mathKey);
+      if (token === undefined) {
+        while (used.has(nextCode)) nextCode++;
+        token = String.fromCharCode(nextCode++);
+        sentinels.set(atom.mathKey, token);
+      }
+      list[i] = { ...atom, text: token };
+    }
+  }
+}
+
 function diffInlineNodes(
   beforeNodes                 ,
   afterNodes                 ,
@@ -277,6 +343,7 @@ function diffInlineNodes(
 )                                                   {
   const bAtoms = flattenInlineNodes(beforeNodes);
   const aAtoms = flattenInlineNodes(afterNodes);
+  assignMathSentinels(bAtoms, aAtoms);
   const bText = bAtoms.map((atom) => atom.text).join("");
   const aText = aAtoms.map((atom) => atom.text).join("");
   const runs = sentenceFirst ? alignInlineText(bText, aText) : alignText(bText, aText);
@@ -358,7 +425,13 @@ function wordSimilarity(left        , right        )         {
 function sameNormalizedHtml(beforeEl         , afterEl         )          {
   if (beforeEl.tagName !== afterEl.tagName) return false;
   if (beforeEl.tagName === "PRE") {
-    return (beforeEl.textContent ?? "") === (afterEl.textContent ?? "");
+    if (isMathPre(beforeEl) && isMathPre(afterEl)) {
+      return sameMathSource(beforeEl.textContent ?? "", afterEl.textContent ?? "");
+    }
+    return (
+      isMathPre(beforeEl) === isMathPre(afterEl) &&
+      (beforeEl.textContent ?? "") === (afterEl.textContent ?? "")
+    );
   }
   // A nested code block's whitespace is content: compare exactly and let the caller
   // recurse to the `<pre>` above.
@@ -372,6 +445,14 @@ function sameNormalizedHtml(beforeEl         , afterEl         )          {
 function diffPre(beforeEl         , afterEl         , doc          )                 {
   const bText = beforeEl.textContent ?? "";
   const aText = afterEl.textContent ?? "";
+  const bMath = isMathPre(beforeEl);
+  const aMath = isMathPre(afterEl);
+  if (bMath || aMath) {
+    if (bMath && aMath && sameMathSource(bText, aText)) {
+      return { changed: false, node: cloneNode(afterEl, doc) };
+    }
+    return replaceWholeBlock(beforeEl, afterEl, doc);
+  }
   if (bText === aText) return { changed: false, node: cloneNode(afterEl, doc) };
 
   const bLines = bText.split(/(?<=\n)/);
@@ -677,6 +758,20 @@ function wrapWholeBlock(
   return { changed: true, node: box };
 }
 
+function replaceWholeBlock(
+  beforeEl         ,
+  afterEl         ,
+  doc          ,
+)                 {
+  const wrapper = doc.createElement("div");
+  wrapper.className = "lf-prose-diff-replaced";
+  wrapper.append(
+    wrapWholeBlock(beforeEl, "del", doc).node,
+    wrapWholeBlock(afterEl, "ins", doc).node,
+  );
+  return { changed: true, node: wrapper };
+}
+
 function diffBlockPair(bEl         , aEl         , doc          )                 {
   if (sameNormalizedHtml(bEl, aEl)) {
     return { changed: false, node: cloneNode(aEl, doc) };
@@ -716,13 +811,7 @@ function diffBlockPair(bEl         , aEl         , doc          )               
       : { changed: anyChanged, node: out };
   }
   // Fallback for replaced non-prose elements such as <picture> or <hr>.
-  const wrapper = doc.createElement("div");
-  wrapper.className = "lf-prose-diff-replaced";
-  wrapper.append(
-    wrapWholeBlock(bEl, "del", doc).node,
-    wrapWholeBlock(aEl, "ins", doc).node,
-  );
-  return { changed: true, node: wrapper };
+  return replaceWholeBlock(bEl, aEl, doc);
 }
 
 function blockFingerprint(el         )         {

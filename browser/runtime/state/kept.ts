@@ -45,7 +45,6 @@ type CatchUp = () => void;
 export type Version = { read(): number; move(): void; [AT]: () => number };
 type Entry = {
   args: readonly unknown[];
-  made: boolean;
   value: unknown;
   versions: Map<Version, number> | null;
   within: Set<Entry> | null;
@@ -65,7 +64,7 @@ let making: Entry | null = null;
 const caughtUp: CatchUp[] = [];
 let depth = 0;
 
-/** A count of a fact no signal carries, which its owner moves when the fact changes:
+/** A count of a fact no argument carries, which its owner moves when the fact changes:
  * `read()` answers it, and says the reading being made, if one is, read it. An owner
  * whose version moves only when it catches up, as the page's watcher takes what the
  * browser reports late, passes `catchUp`, which a reading runs as it first reads the
@@ -115,9 +114,9 @@ function stands(entry: Entry): boolean {
   return true;
 }
 
+// A reading of `args`, checked at every move so far, which records what its make reads.
 const entryOf = (args: readonly unknown[]): Entry => ({
   args,
-  made: false,
   value: undefined,
   versions: null,
   within: null,
@@ -125,24 +124,6 @@ const entryOf = (args: readonly unknown[]): Entry => ({
   fresh: false,
   checked: moves,
 });
-
-// The entry's value, made the first time it is asked for, recording what it reads.
-function valueOf<K extends object, A extends unknown[], V>(
-  entry: Entry,
-  make: (key: K, ...args: A) => V,
-  key: K,
-): V {
-  if (entry.made) return entry.value as V;
-  const outer = making;
-  making = entry;
-  try {
-    entry.value = make(key, ...(entry.args as A));
-    entry.made = true;
-    return entry.value as V;
-  } finally {
-    making = outer;
-  }
-}
 
 function catchUp(entry: Entry) {
   if (!entry.catchUps) return;
@@ -166,21 +147,27 @@ export function keptEach<K extends object, A extends unknown[], V>(
     try {
       let entry = entries.get(key);
       if (entry) catchUp(entry);
-      if (!entry || !sameArguments(entry.args, args) || !stands(entry))
-        entries.set(key, (entry = entryOf(args)));
-      let value: V;
-      try {
-        value = valueOf(entry, make, key);
-      } catch (error) {
-        // Made again when next asked for, as is a reading around it that caught the
-        // throw.
-        if (entries.get(key) === entry) entries.delete(key);
-        if (making) making.fresh = true;
-        throw error;
+      if (!entry || !sameArguments(entry.args, args) || !stands(entry)) {
+        const made = entryOf(args);
+        const outer = making;
+        making = made;
+        try {
+          made.value = make(key, ...args);
+        } catch (error) {
+          // Kept nowhere, so made again when next asked for, as is a reading around it
+          // that caught the throw.
+          if (outer) outer.fresh = true;
+          throw error;
+        } finally {
+          making = outer;
+        }
+        // One that read a fact nothing versions is kept for no later read.
+        if (made.fresh) entries.delete(key);
+        else entries.set(key, made);
+        entry = made;
       }
-      // One that read a fact nothing versions is kept for no later read.
-      if (entry.fresh && entries.get(key) === entry) entries.delete(key);
-      if (making && making !== entry) {
+      const value = entry.value as V;
+      if (making) {
         if (entry.fresh) making.fresh = true;
         // Only a reading a version can move stands no longer than its own inputs; any
         // other changes only with its arguments, which the reading around it gave it.

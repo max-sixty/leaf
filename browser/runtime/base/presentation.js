@@ -227,8 +227,8 @@ export function createPresentationCoordinator({
  * DOM completion is independent of semantic completion. A stage's synchronous paint
  * stretch commits before downstream stages run in the same pass, while an asynchronous
  * tail (a Promise or an Effect forked onto `runtime`) continues without blocking them.
- * Later materialization invalidates its downstream consumers through signals, as any
- * mechanical change does. The coordinator alone decides when each region has completed.
+ * Later materialization invalidates its downstream consumers through their atoms, as
+ * any mechanical change does. The coordinator alone decides when each region has completed.
  *
  * The callback binder preserves each claim's input context around its synchronous paint
  * stretch. Superseding or disconnecting an Effect-backed stage interrupts its active

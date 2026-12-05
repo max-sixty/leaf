@@ -30,7 +30,7 @@ from render_harness import (
     write,
 )
 
-from leaf.source.render_checks import start_near_work
+from leaf.source.render_checks import rendered, start_near_work
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -155,6 +155,10 @@ def test_a_selected_obligation_keeps_one_action_context_while_tab_reaches_its_fi
         page.keyboard.press("Tab")
     box = page.locator("#storage-options .lf-another leaf-text")
     expect(box).to_be_focused()
+    # The browser's own reveal can leave the field under the panel; Leaf lands a Tab's
+    # arrival above it at the next render (readings/landing-scroll.js, `landArrival`),
+    # so the reading waits for that render rather than racing it.
+    rendered(page)
     landed = page.evaluate(clearance)
     assert landed >= 0, f"the panel covers the add field by {-landed}px"
 

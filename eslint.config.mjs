@@ -1935,6 +1935,7 @@ export default [
       "architecture/press-role": "error",
       "architecture/controls-by-role": "error",
       "architecture/layout-style-isolation": "error",
+      "architecture/no-get-animations-mutation": "error",
     },
   },
   {

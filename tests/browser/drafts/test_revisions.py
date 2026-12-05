@@ -598,25 +598,10 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
           }));
         }, { once: true })"""
     )
-    stamp_page(
-        serve.page_dir,
-        original.replace("Current editable text.", "New authored body."),
-        "Install while generated editor has a failing caret",
-    )
-    told(page)
     before_reading = page.locator("body").get_attribute("data-lf-reading")
     page.route("**/api/state**", hold_later_readings)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "id": "installation-evidence",
-            "kind": "comment",
-            "author": "agent",
-            "revision": 2,
-            "text": "This fact joins the first installed publication.",
-            "anchor": {"section": "passage"},
-        },
-    )
+    # The revision keeps the editor the user writes in, so nothing holds it back: the
+    # reading its news asks for installs it.
     with page.expect_response(
         lambda response: (
             response.url.endswith("/api/event")
@@ -625,10 +610,25 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
         )
     ):
         with page.expect_request("**/api/state**") as requested:
-            open_latest(page)
-        holding(page, later_readings, 1, "the latest's reading")
+            stamp_page(
+                serve.page_dir,
+                original.replace("Current editable text.", "New authored body."),
+                "Install while generated editor has a failing caret",
+            )
+        holding(page, later_readings, 1, "the revision's reading")
         first = next(
             route for route in later_readings if route.request == requested.value
+        )
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "id": "installation-evidence",
+                "kind": "comment",
+                "author": "agent",
+                "revision": 2,
+                "text": "This fact joins the first installed publication.",
+                "anchor": {"section": "passage"},
+            },
         )
         answer = first.fetch()
         # The tab names the reading it holds, so the answer patches it

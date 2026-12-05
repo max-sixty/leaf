@@ -1895,7 +1895,11 @@
         getComputedStyle(paintedElement).display === "contents"
       )
         paintedElement = up(paintedElement);
+      // A node read once more as it goes into skipped content paints nothing there,
+      // though the box it lays out in, past `display: contents`, is drawn: a fold's
+      // own box stands while it skips what it holds.
       const shown =
+        !leaving.has(node) &&
         paintedElement instanceof Element &&
         exposed(element) &&
         paintedElement.checkVisibility({ checkOpacity: true });

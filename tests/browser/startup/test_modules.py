@@ -366,6 +366,16 @@ def test_a_kept_draft_and_an_input_method_reach_the_editor_as_it_loads(browser, 
         context.unroute_all(behavior="wait")
 
 
+def runtime_reports_failed_import(message):
+    """Whether a console message is the runtime's own report (`reportPageError`) of a
+    failed module import. It follows the uncaught rejection by a task, so a step that
+    waits only for the `pageerror` can consume before it arrives."""
+    return (
+        message.text.startswith("leaf: ")
+        and "Failed to fetch dynamically imported module" in message.text
+    )
+
+
 def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser, serve):
     """When CodeMirror's module fails to load, Leaf reports it each time a field asks
     for its editor, and the field keeps the plain words it holds while waiting for one:
@@ -381,7 +391,10 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
 
     page.evaluate(RELEASE_FOCUS)
     field = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    with page.expect_event("pageerror") as raised:
+    with (
+        page.expect_event("pageerror") as raised,
+        page.expect_console_message(runtime_reports_failed_import),
+    ):
         page.keyboard.press("c")
     assert failed[0] in str(raised.value)
     consume_browser_errors(page, *failed)
@@ -392,7 +405,10 @@ def test_an_unavailable_editor_module_leaves_fields_writing_plain_words(browser,
     expect(field).to_have_js_property("value", "Written\nplain")
     # The thread's reply field, opening in the sent comment's place, asks for the
     # editor again.
-    with page.expect_event("pageerror") as raised:
+    with (
+        page.expect_event("pageerror") as raised,
+        page.expect_console_message(runtime_reports_failed_import),
+    ):
         page.keyboard.press("Enter")
     assert failed[0] in str(raised.value)
     expect(page.locator(".lf-live")).to_have_text("Message added")
@@ -415,13 +431,19 @@ def test_an_unavailable_floating_ui_module_leaves_no_surface_open_and_unseen(
     consume_browser_errors(page, *failed)
 
     page.evaluate(RELEASE_FOCUS)
-    with page.expect_event("pageerror") as raised:
+    with (
+        page.expect_event("pageerror") as raised,
+        page.expect_console_message(runtime_reports_failed_import),
+    ):
         page.keyboard.press("t")
     assert failed[0] in str(raised.value)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
     consume_browser_errors(page, *failed)
 
-    with page.expect_event("pageerror") as raised:
+    with (
+        page.expect_event("pageerror") as raised,
+        page.expect_console_message(runtime_reports_failed_import),
+    ):
         page.locator("#p10").click(modifiers=["Alt"])
     assert failed[0] in str(raised.value)
     expect(page.locator(".lf-fab-bar")).to_be_hidden()

@@ -74,7 +74,7 @@ import { nativeActivationAt } from "./text-entry.js";
 import { focused } from "../focus.js";
 import { repaint, repaintPass } from "../repaint.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Option } from "/vendor/effect-ui.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
 
@@ -237,20 +237,20 @@ const sameKeys =       (
     return other !== undefined && sameList(items(value), items(other));
   });
 const listed = (items                   ) => items;
-let lastPainting           = {
+const NOTHING_PAINTED           = {
   available: new Map(),
   controls: new Map(),
   commands: new Map(),
   badges: new Map(),
   escapeWinner: null,
 };
-const painting = Atom.make((get) => {
+const painting = Atom.make((get)           => {
   try {
-    lastPainting = readReaching(get);
+    return readReaching(get);
   } catch (error) {
     reportError(error);
+    return Option.getOrElse(get.self          (), () => NOTHING_PAINTED);
   }
-  return lastPainting;
 }).pipe(
   Atom.withEquality(
     (a          , b          ) =>

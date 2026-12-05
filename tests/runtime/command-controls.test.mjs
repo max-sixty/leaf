@@ -1605,6 +1605,41 @@ test("a lent hint inside a button keeps its out-of-flow seat after withdrawal", 
   }
 });
 
+// A row whose predicate throws is reported, and the frame keeps painting what it last
+// painted rather than dropping every key.
+test("a throwing row predicate leaves the painted keys as they last stood", (t) => {
+  const reported = [];
+  const report = globalThis.reportError;
+  globalThis.reportError = (error) => reported.push(error);
+  t.after(() => (globalThis.reportError = report));
+  const owner = document.createElement("section");
+  const control = document.createElement("button");
+  owner.append(control);
+  document.body.append(owner);
+  t.after(() => owner.remove());
+  const broken = createStateAtom(false);
+  keys(owner, "Painted fallback", [
+    {
+      id: "probe.painted-fallback",
+      title: "Apply",
+      keys: ["x"],
+      control,
+      when: (get) => {
+        if (get(broken.atom)) throw new Error("the row broke");
+        return true;
+      },
+      run: () => {},
+    },
+  ]);
+  reflectFirstScopes();
+  control.focus();
+  const painted = paintedReaching();
+  assert.deepEqual(controlKeys(painted, control), [["x"]]);
+  broken.set(true);
+  assert.equal(paintedReaching(), painted);
+  assert.equal(reported.length > 0, true);
+});
+
 // A face takes no pointer, so the presenter reads what stands at its place. Three faces,
 // none over another: one over its own control, which is no box around it, as a card's
 // digit stands over its mark; one over the box that holds it, beside its control, as a

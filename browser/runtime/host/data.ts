@@ -35,13 +35,8 @@
    (`joinDataDelivery`). Modules draw the value into the authored seat; they do not
    fetch it, mutate the accepted copy, or keep a hidden current-value map of their own.*/
 
-import { Atom } from "/vendor/effect-ui.js";
-import {
-  invalidate,
-  invalidation,
-  nodeInvalidations,
-  type AtomRead,
-} from "../base/state-atom.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import { invalidate, invalidation, type AtomRead } from "../base/state-atom.js";
 import { share } from "../base/snapshot.js";
 import { runtime } from "../state/context.js";
 import {
@@ -138,27 +133,30 @@ function watchProducers() {
     },
   });
 }
-const changes = nodeInvalidations<Element>();
+const changes = Atom.family((_producer: Element) => invalidation());
+// Each producer is marked to compare as itself, since the family looks it up by `Equal`
+// (base/state-atom.js, "Invalidations").
+const changesOf = (producer: Element) => changes(Equal.byReferenceUnsafe(producer));
 const heard = new WeakSet<Element>();
 function changeOf(producer: Element) {
   if (!heard.has(producer)) {
     heard.add(producer);
     // A control inside the producer says `change` too; only the producer's own counts.
     producer.addEventListener("change", (event) => {
-      if (event.target === producer) changes.invalidate(producer);
+      if (event.target === producer) invalidate(changesOf(producer));
     });
     // A widget's element holds no output until its class is defined, and the class
     // may dispatch no `change` for the first value it holds, as a form control
     // dispatches none.
     const tag = producer.localName;
     if (isElementName(tag) && !customElements.get(tag))
-      void customElements.whenDefined(tag).then(() => changes.invalidate(producer));
+      void customElements.whenDefined(tag).then(() => invalidate(changesOf(producer)));
   }
-  return changes.of(producer);
+  return changesOf(producer);
 }
 /** Have the readers of `element`'s outputs read them again, after a change the
  * element may have dispatched no `change` on itself to report. */
-export const heldMoved = (element: Element) => changes.invalidate(element);
+export const heldMoved = (element: Element) => invalidate(changesOf(element));
 
 // The reading of one source, which moves only as state application delivers: the
 // accepted one claims the element's region inside the publication that accepts it, and

@@ -156,7 +156,7 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 
-import { annotationsHidden, watchAnnotations } from "../annotation-layer.js";
+import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { repaint } from "../../dom/repaint.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
@@ -720,7 +720,7 @@ export function createMarginProjection({
 
   // The keyboard arrival waiting for its margin row to show (`accompany`).
   let awaitingRow: Element | null = null;
-  watchAnnotations((hidden) => {
+  documentRuntime.registry.subscribe(annotationsHiddenAtom, (hidden) => {
     if (hidden) {
       const holding = closestAcross(focused(readAtom), ".lf-margin-cluster");
       if (

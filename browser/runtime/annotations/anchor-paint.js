@@ -44,7 +44,7 @@ import { pointRange } from "./preview.js";
 import { declareRanges } from "./preview-placement.js";
 import { holds } from "../lib/rect.js";
 import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
-import { annotationsHidden, watchAnnotations } from "./annotation-layer.js";
+import { annotationsHidden, annotationsHiddenAtom } from "./annotation-layer.js";
 import { holdWords, keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pointerAt } from "../base/pointer.js";
@@ -52,6 +52,7 @@ import { currentLocationThreadId } from "../records/thread/focus.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 
 import { readAtom } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 
 const MARK = "lf-mark";
 const PENDING = "lf-pending";
@@ -182,7 +183,7 @@ export function createAnchorPaint({
       : [...passages.values()].flatMap(({ ranges }) => ranges);
     CSS.highlights.set(MARK, new Highlight(...ranges));
   }
-  watchAnnotations(() => {
+  documentRuntime.registry.subscribe(annotationsHiddenAtom, () => {
     if (mounted) paintDurable();
   });
 

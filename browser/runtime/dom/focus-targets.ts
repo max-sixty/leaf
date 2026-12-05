@@ -25,10 +25,12 @@
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
 import { inputs } from "../base/inputs.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import {
   type AtomRead,
   createStateAtom,
-  nodeInvalidations,
+  invalidate,
+  invalidation,
 } from "../base/state-atom.js";
 import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
@@ -279,9 +281,12 @@ export const onUserInput: typeof inputs.observe = (read) => inputs.observe(read)
 // `selectionchange` reaches the page as the caret moves inside it; leaf-text says so
 // itself as its selection or value changes without an edit
 // (annotations/composing/text-field.js, `fieldMoved`).
-const fieldMoves = nodeInvalidations<Element>();
-export const fieldMoved = (field: Element) => fieldMoves.invalidate(field);
-export const fieldCaret = (get: AtomRead, field: Element) => get(fieldMoves.of(field));
+// Each field is marked to compare as itself, since the family looks it up by `Equal`
+// (base/state-atom.js, "Invalidations").
+const fieldMoves = Atom.family((_field: Element) => invalidation());
+const movesOf = (field: Element) => fieldMoves(Equal.byReferenceUnsafe(field));
+export const fieldMoved = (field: Element) => invalidate(movesOf(field));
+export const fieldCaret = (get: AtomRead, field: Element) => get(movesOf(field));
 document.addEventListener(
   "input",
   (event) => {

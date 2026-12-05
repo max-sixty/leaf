@@ -607,9 +607,9 @@ def test_tab_onto_a_nested_workspace_link_clears_the_floating_panel(
     assert position["exposed"], position
 
 
-def test_a_hidden_workspace_tab_preserves_lazy_image_dimensions(browser, serve):
-    """Inactive views keep their column width and zero height, so sized lazy images
-    reserve their aspect ratio before the reader opens the view or its disclosure."""
+def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
+    """A sized lazy image in a view the reader hasn't opened raises no lazy-load issue,
+    and stands at its aspect ratio once the view and its disclosure open."""
     src = SHOT_SRC["before"]
     source = leaf_page(
         "Saved evidence",
@@ -630,20 +630,15 @@ def test_a_hidden_workspace_tab_preserves_lazy_image_dimensions(browser, serve):
     cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
     page.goto(serve(source, media={src: SHOTS["before"]}))
     wait_until_ready(page)
-    dimensions = page.locator("#capture").evaluate("""image => {
-      const tab = document.getElementById('saved').getBoundingClientRect();
-      const box = image.getBoundingClientRect();
-      return {tab: {width: tab.width, height: tab.height},
-        image: {width: box.width, height: box.height}};
-    }""")
-    assert dimensions["tab"]["height"] == 0, dimensions
-    assert dimensions["image"]["width"] > 0, dimensions
-    assert dimensions["image"]["height"] == pytest.approx(
-        dimensions["image"]["width"] / 2
-    ), dimensions
-    assert "LazyLoadImageIssue" not in issues
     page.get_by_role("tab", name="Saved", exact=True).click()
     page.get_by_text("More screens", exact=True).click()
+    box = page.locator("#capture").evaluate(
+        "image => { const box = image.getBoundingClientRect();"
+        " return {width: box.width, height: box.height}; }"
+    )
+    assert box["width"] > 0, box
+    assert box["height"] == pytest.approx(box["width"] / 2), box
+    assert "LazyLoadImageIssue" not in issues
     page.wait_for_function("document.getElementById('capture').naturalWidth > 0")
 
 

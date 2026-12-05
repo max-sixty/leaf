@@ -18,12 +18,12 @@ export function createEngagement({
   fabAnchorAt,
   targetPickerOpen,
 }: {
-  hasPending: () => boolean;
+  hasPending: (get: AtomRead) => boolean;
   fabAnchorAt: () => Anchor | null;
   targetPickerOpen: () => boolean;
 }) {
   function unaccountedGesture(get: AtomRead) {
-    return hasPending() || dragHeld(get);
+    return hasPending(get) || dragHeld(get);
   }
 
   // Admission supplies the install's native-node retention proof. A selected passage

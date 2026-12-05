@@ -32,7 +32,7 @@ import {
 import { elementFromPointAcross, pageWords } from "../readings/passages.js";
 import { presentDocument } from "../state/semantic-state.js";
 import { WORKS } from "../dom/control-selectors.js";
-import { threadNamed } from "../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { threadPreview } from "../records/thread/messages.js";
 import {
   anchorPlacement,
@@ -51,6 +51,7 @@ import { pointerAt } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
 import { createVisualMarkPaint } from "./visual-mark-paint.js";
 
+import { readAtom } from "../base/state-atom.js";
 
 const MARK = "lf-mark";
 const PENDING = "lf-pending";
@@ -456,13 +457,13 @@ export function createAnchorPaint({
   function replace({ threads: ids, pending }        ) {
     if (pending) {
       const before = outlined();
-      paintPending(anchorPlacement.pendingAt());
+      paintPending(anchorPlacement.pendingAt(readAtom));
       paintOutlines(before);
       paintVisualStates();
     }
     const arrived = ids.some((id) => {
       if (passages.has(id) || unmarked.has(id)) return false;
-      const found = anchorPlacement.placedAt(id);
+      const found = anchorPlacement.placedAt(readAtom, id);
       return Boolean(found && found.status !== "outdated");
     });
     if (arrived) return void presentDocument();
@@ -473,7 +474,7 @@ export function createAnchorPaint({
     const nodes = new Set      ();
     let whole = false;
     for (const id of affected) {
-      const found = anchorPlacement.placedAt(id);
+      const found = anchorPlacement.placedAt(readAtom, id);
       const segments = targetSegments(found);
       const ranges =
         found?.kind === "passage" && found.status !== "outdated" ? found.ranges : null;
@@ -558,7 +559,7 @@ export function createAnchorPaint({
         return threadPreview(
           [...alike]
             .sort((a, b) => a.order - b.order)
-            .flatMap((mark) => threadNamed(mark.id) ?? []),
+            .flatMap((mark) => threadNamed(mark.id, readAtom(threadStateAtom)) ?? []),
         );
       },
       at,

@@ -140,7 +140,7 @@ import { runtime, runtimeAtoms } from "../state/context.js";
 import { pageCommand } from "../dom/keyboard/register.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
-import { threadIdNamed, threadNamed } from "./thread/state.js";
+import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import { elementById } from "../readings/passages.js";
@@ -296,13 +296,13 @@ function gestureWords(event           , gesture                     ) {
   switch (event.kind) {
     case "resolve":
     case "unresolve": {
-      const thread = threadNamed(event.parent);
+      const thread = threadNamed(event.parent, readAtom(threadStateAtom));
       const name = thread ? quoted(threadName(thread), 48) : "a thread";
       return `${event.kind === "resolve" ? "resolved" : "reopened"} ${name}`;
     }
     case "edit": {
       // By the words taking it back gives the message again, which the user wrote.
-      const message = threadNamed(event.message)?.msgs.find(
+      const message = threadNamed(event.message, readAtom(threadStateAtom))?.msgs.find(
         ({ id }) => id === event.message,
       );
       const was = message?.edited?.id === event.id ? message.edited.was : null;
@@ -338,7 +338,12 @@ function placeOf(event           )                   {
     };
   // A reaction in a thread is a reply naming the message it reacts to.
   if (event.kind === "resolve" || event.kind === "unresolve" || event.kind === "reply")
-    return { thread: event.parent ? threadIdNamed(event.parent) : null, nodes: [] };
+    return {
+      thread: event.parent
+        ? threadIdNamed(event.parent, readAtom(threadStateAtom))
+        : null,
+      nodes: [],
+    };
   const id = event.kind === "action" ? event.widget : event.anchor?.section;
   if (!id) return null;
   const held = messageHolding(id);
@@ -361,13 +366,15 @@ function writtenIn(
   switch (event.kind) {
     case "comment": {
       const { anchor } = event;
-      const thread = threadNamed(event.id);
+      const thread = threadNamed(event.id, readAtom(threadStateAtom));
       const under = thread ? replyContext(threadKey(thread)) : null;
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
       return text ? { ctx: PAGE_DRAFT, text, under } : null;
     }
     case "reply": {
-      const thread = event.parent ? threadNamed(event.parent) : null;
+      const thread = event.parent
+        ? threadNamed(event.parent, readAtom(threadStateAtom))
+        : null;
       return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
     }
     case "edit":
@@ -443,7 +450,9 @@ export function createUndo({
   // its widget.
   const editOf = ({ message: id, widget }         ) => {
     if (id === null) return widgetNamed(widget);
-    const message = threadNamed(id)?.msgs.find((one) => one.id === id);
+    const message = threadNamed(id, readAtom(threadStateAtom))?.msgs.find(
+      (one) => one.id === id,
+    );
     return message ? quoted(messageWords(message), 48) : "a message";
   };
   // What taking `event` back takes: by the name its gesture was acknowledged by where
@@ -546,7 +555,9 @@ export function createUndo({
             written.ctx,
             written.text,
             written.payload,
-            written.under && !threadNamed(event.id) ? written.under : null,
+            written.under && !threadNamed(event.id, readAtom(threadStateAtom))
+              ? written.under
+              : null,
           );
         if (event.attempt) gestures.delete(event.attempt);
       }
@@ -559,7 +570,7 @@ export function createUndo({
     ...[...document.querySelectorAll(THREAD)].filter(
       (node) => drawnThreadId(node) === id,
     ),
-    surfaceFocusTarget(id, { part: "thread" }),
+    surfaceFocusTarget(id, readAtom(threadStateAtom), { part: "thread" }),
   ];
   const inView = (place           ) =>
     [
@@ -643,7 +654,9 @@ export function createUndo({
     const drawn = place.nodes.filter((node) => node?.isConnected);
     const thread =
       place.thread ??
-      (event.kind === "reply" && event.parent ? threadIdNamed(event.parent) : null);
+      (event.kind === "reply" && event.parent
+        ? threadIdNamed(event.parent, readAtom(threadStateAtom))
+        : null);
     for (const node of new Set(drawn.length ? drawn : thread ? drawingsOf(thread) : []))
       if (node) backgroundFlash(node);
   }

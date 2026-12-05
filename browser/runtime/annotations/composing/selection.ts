@@ -23,12 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
-import {
-  type AtomRead,
-  createStateAtom,
-  mirrored,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -486,7 +481,7 @@ export function createSelectionComposer({
     return next;
   }
 
-  function syncResponseOptions(anchor: Anchor | null = fabAnchorAt(mirrored)) {
+  function syncResponseOptions(anchor: Anchor | null = fabAnchorAt(readAtom)) {
     keepsHidden(
       fabSuggest,
       !(

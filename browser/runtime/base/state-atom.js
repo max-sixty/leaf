@@ -34,22 +34,6 @@ export const untrackedRead                          = untracked;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
-// Each state atom's and selection's Preact mirror, by the atom it mirrors.
-const mirrors                                             = new WeakMap();
-/** Says that `read` reads `atom` through its Preact mirror (`mirrored`). */
-export const mirrorAtom =    (atom              , read         ) =>
-  void mirrors.set(atom                      , read);
-/** The reader a legacy Preact caller hands a reader that takes `get`, such as
- *  records/thread/anchor-placement.js's `placedAtWith`: each atom is read through its
- *  mirror, so the Preact context around the call follows it, as it followed the reader
- *  before it took `get`. An atom with no mirror, such as one derived from others, throws,
- *  since a Preact caller reading it would follow nothing. It goes with the mirrors. */
-export const mirrored           =    (atom              ) => {
-  const read = mirrors.get(atom                      );
-  if (!read) throw new Error("A Preact reader read an atom that has no mirror");
-  return read()     ;
-};
-
 // Every write Leaf's code makes to the registry, a state atom's or an invalidation's,
 // which may run inside a Preact `effect` or `computed`: the write joins the batch it runs
 // in (batched.js), and the readings it rebuilds at once subscribe no Preact reader around
@@ -105,7 +89,6 @@ export function createStateAtom   (
     void mirror.value;
     return registry.get(writable);
   };
-  mirrorAtom(readonlyAtom, read);
   return Object.freeze({
     atom: readonlyAtom,
     read,

@@ -498,7 +498,7 @@ export function createFieldController({
     drawn             ,
   )              {
     if (fieldReading(key, input).says !== "turn") return null;
-    const thread = threadByKey(key);
+    const thread = threadByKey(key, readAtom(threadStateAtom));
     const { walk } = readAtom(statusContextAtom);
     const position = !walk
       ? ""
@@ -732,7 +732,8 @@ export function createFieldController({
           enters: (drawn) => fieldReading(key, replyInput(), drawn).end,
           closed: stanceHolds,
           cornerAtRest: () => false,
-          accessibleName: () => `Reply to ${threadTitle(key)}`,
+          accessibleName: () =>
+            `Reply to ${threadTitle(key, readAtom(threadStateAtom))}`,
           sending: streamSend,
           // A turn the log refuses takes its room back from the view, and the words it
           // hands back grow the field as typing does, so the view's head and the
@@ -751,7 +752,11 @@ export function createFieldController({
   // the user writes in, which is none while search owns the field (`fieldInput`).
   const standingInput = () => {
     const top = getTop();
-    return top?.thread ? (threadOf(top) ? replyInput() : null) : pageEditor().input;
+    return top?.thread
+      ? threadOf(top, readAtom(threadStateAtom))
+        ? replyInput()
+        : null
+      : pageEditor().input;
   };
   const fieldInput = () => (hasActiveSearch() ? null : standingInput());
 

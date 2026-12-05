@@ -31,7 +31,7 @@
      opens or closes. `obligationsByRegion` files a caller-supplied list of widget
      obligations the same way.
    - `user` holds the leading obligations of the region's actionable On Me queue rows
-     (`readQueues().on_user`), filed once by each row's canonical page place (`queueItemPagePlace`):
+     (`queuesAtom`'s `on_user`), filed once by each row's canonical page place (`queueItemPagePlace`):
      its widget source for a page widget or seated inline-message widget, its thread's
      resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s quote index)
      for an anchored thread, or its subject element for a page-widget resend; live message
@@ -39,7 +39,7 @@
      matches `inMessages`. Unanchored threads and page-wide to-dos stand in no region.
      `places` maps each obligation id in `user` or `all` to its resolved `Element` inside
      `region`, so `lf-toc` and any other regional consumer reuse the same placement without
-     re-resolving anchors. Because `readQueues().on_user` already groups conversational
+     re-resolving anchors. Because the queues' `on_user` already groups conversational
      questions onto their unanswered page widget via `also` while keeping independent
      thread widgets separate, regional counts (`lf-tally`, `lf-tabs`, `lf-parts`,
      `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
@@ -65,11 +65,11 @@
 import { elementById, leafSurface } from "../../readings/passages.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
-import { mirrored, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
 import { descriptorsAtom } from "../../state/widget-reading.js";
-import { filedAbove, pageFiling, resolveThreadPlaceWith } from "../thread/placement.js";
+import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type {
   ObligationRecord,
@@ -146,7 +146,7 @@ export const obligationSource = (item: ObligationRecord | null | undefined) =>
 
 export function obligationPlace(
   item: ObligationRecord | null | undefined,
-  items: readonly ObligationRecord[] = readObligations(mirrored).all,
+  items: readonly ObligationRecord[],
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
   const source = obligationSource(item);
@@ -218,7 +218,7 @@ function queueItemPagePlace(get: AtomRead, item: CurrentQueueItem): Element | nu
     const mounted = obligationSource(record);
     if (mounted?.isConnected && !leafSurface(mounted)) return mounted;
   }
-  return resolveThreadPlaceWith(get, threadNamed(item.thread, get(threadStateAtom)));
+  return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
 // Each region's live page-widget list is handed to every reader of the region, so it is

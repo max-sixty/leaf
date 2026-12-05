@@ -444,6 +444,18 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
       item,
       "a tick moves no item",
     );
+    // The start checking in again with the same words is the same item, whose line
+    // says the new start's age.
+    const restarted = {
+      ...todo,
+      start: { ...todo.start, ts: new Date(base + 60_000).toISOString() },
+    };
+    const again = inventory.collect({
+      ...reading,
+      obligations: { all: [restarted], user: [] },
+    });
+    assert.equal(entryFor(again, "task").items[0], item);
+    assert.equal(line(), "Checked in just now · Fix the parser");
   } finally {
     stop();
     document.body.replaceChildren();

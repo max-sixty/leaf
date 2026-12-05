@@ -128,7 +128,7 @@ import { browserScrolls, readerScrolls } from "../../dom/arrivals.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { renderedOrder } from "../../lib/shadow-tree.js";
-import { threadNamed } from "./state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { settleThread } from "./folding.js";
 import { answeredInWords } from "../obligations/model.js";
 import { SAY_BOX, THREAD_SAY_ROW, threadPart, wholeThread } from "./selectors.js";
@@ -162,7 +162,7 @@ import {
 
 } from "./thread-head.js";
 import { ThreadCardView } from "./thread-view.js";
-import { partTrail, placedThreadWith } from "./placement.js";
+import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
 import { excerptWords } from "../../lib/words.js";
@@ -235,7 +235,7 @@ function quoteReading(get          , thread              ) {
   const place = anchorPlaceWith(get, quoted, thread.root.about, gone);
   const words = quoted?.quote ?? "";
   if (!place && !words) return null;
-  const placement = placedThreadWith(get, thread.id);
+  const placement = placedThread(get, thread.id);
   const anchored = Boolean(thread.anchor ?? thread.root.anchor);
   const detached = anchored && (!thread.anchor || placement == null);
   // A version or a reply that moved the thread off what it is about left it on its
@@ -1089,7 +1089,9 @@ export class ThreadView {
     this.#unreadAsked = true;
     this.#commands.read.afterPass(() => {
       if (!this.#received) return;
-      this.#unreadSeat = (threadNamed(this.#model.key)?.unread.length ?? 0) > 0;
+      this.#unreadSeat =
+        (threadNamed(this.#model.key, readAtom(threadStateAtom))?.unread.length ?? 0) >
+        0;
       if (this.#unreadSeat) this.repaint();
     });
   }

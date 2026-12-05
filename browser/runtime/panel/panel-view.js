@@ -63,7 +63,7 @@ import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import { PageSearch } from "../state/page-search.js";
-import { agentNameWith } from "../state/semantic-state.js";
+import { agentName } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
@@ -564,7 +564,7 @@ const panelKeys =
           id: "panel.floating.tabs",
           keys: ["ArrowLeft", "ArrowRight"],
           title: "move through the tabs",
-          description: (get) => `Menu, On Me, On ${agentNameWith(get)} and Threads`,
+          description: (get) => `Menu, On Me, On ${agentName(get)} and Threads`,
           travels: true,
           when: atTabs,
           runKey: (binding) => {
@@ -876,8 +876,7 @@ export const PanelSearchField = Mount.makeStream(
                   id: "panel.floating.search.tabs",
                   keys: ["ArrowLeft", "ArrowRight"],
                   title: "move through the tabs",
-                  description: (get) =>
-                    `Menu, On Me, On ${agentNameWith(get)} and Threads`,
+                  description: (get) => `Menu, On Me, On ${agentName(get)} and Threads`,
                   touch: false,
                   travels: true,
                   when: (get) => get(facts).canTurnTabs,

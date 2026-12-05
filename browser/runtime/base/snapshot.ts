@@ -32,7 +32,6 @@
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { batch, computed, signal, untracked } from "/vendor/signals-core.js";
-import { mirrorAtom } from "./state-atom.js";
 import { batched } from "./batched.js";
 
 export type Immutable<T> =
@@ -320,7 +319,6 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
     rootMirror.value;
     return registry.get(rootAtom);
   };
-  mirrorAtom(rootAtom, readRoot);
   return Object.freeze({
     atom: rootAtom as Atom.Atom<Immutable<S>>,
     read: readRoot,
@@ -381,7 +379,6 @@ export function createApplicationPublisher<S extends ApplicationSnapshot>(
         });
       });
       const read = (): Immutable<T> => selected.value;
-      mirrorAtom(selectedAtom, read);
       const reading: SnapshotReading<Immutable<T>> = Object.freeze({
         atom: selectedAtom,
         read,

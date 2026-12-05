@@ -177,9 +177,9 @@ test("a thread card's quote follows placement once a later presentation anchors 
     }),
   );
   setAnchoringReady(true);
-  const { threadState } = await import("/runtime/records/thread/state.js");
+  const { threadStateAtom } = await import("/runtime/records/thread/state.js");
   anchorPlacement.read({
-    threads: threadState().collection.threads,
+    threads: readAtom(threadStateAtom).collection.threads,
     draft: { open: false, anchor: null },
     actionAnchor: null,
     saved: [],

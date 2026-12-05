@@ -44,7 +44,7 @@ import { recordInteraction } from "../../transport/interaction-log.js";
 import { sessionIsActive } from "../../transport/layer-client.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { moved } from "../../state/thread/model.js";
-import { readThreads, threadCollectionAtom } from "./state.js";
+import { threadCollectionAtom,                       } from "./state.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
 
 import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
@@ -162,9 +162,7 @@ export function createReadTracking({
   const frameWatches                 = [];
   // The threads the last presented pass drew. A state atom, because the first-unread
   // command's liveness reads it once the pass has committed.
-  const committedThreads = createStateAtom(
-    []                                             ,
-  );
+  const committedThreads = createStateAtom([]                               );
   let threadsPresented = false;
   let presentationGeneration = 0;
   let visitGeneration = 0;
@@ -179,7 +177,7 @@ export function createReadTracking({
     refusedThisVisit.clear();
   }
 
-  const unreadIn = (threads                                           ) =>
+  const unreadIn = (threads                             ) =>
     threads.flatMap((thread) => {
       const unread = new Map(thread.unread.map((item) => [item.message, item]));
       return thread.msgs.flatMap((message) => {
@@ -331,7 +329,7 @@ export function createReadTracking({
   }
 
   // Runs `then` after the next pass over the presented threads, once what that pass
-  // read counts as read in `readThreads()`: what still stands unread then is what the
+  // read counts as read in the threads: what still stands unread then is what the
   // page has not shown whole, as a thread's Next unread asks.
   function afterPass(then            ) {
     passWaiters.push(then);
@@ -443,7 +441,7 @@ export function createReadTracking({
 
   function present() {
     const generation = presentationGeneration;
-    const threads = readThreads().threads;
+    const threads = readAtom(threadCollectionAtom).threads;
     void whenDocumentPresented()
       .then(() => {
         if (generation !== presentationGeneration) return;

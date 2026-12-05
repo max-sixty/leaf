@@ -10,7 +10,7 @@ import { threadName } from "../records/thread/messages.js";
 
 
 
-import { threadNamed, threadState } from "../records/thread/state.js";
+import { threadNamed,                  } from "../records/thread/state.js";
 
 
 
@@ -128,14 +128,14 @@ export function pathToRoute(route            )                        {
 
 
 
-export const threadByKey = (key                           , state = threadState()) =>
+export const threadByKey = (key                           , state             ) =>
   key ? threadNamed(key, state) : null;
 
 // The thread a route shows, where it shows one the reading holds.
-export const threadOf = (route                               , state = threadState()) =>
+export const threadOf = (route                               , state             ) =>
   route?.thread ? threadByKey(route.thread, state) : null;
 
-export const threadTitle = (key        , state = threadState()) => {
+export const threadTitle = (key        , state             ) => {
   const thread = threadByKey(key, state);
   return thread ? threadName(thread) : "this thread";
 };

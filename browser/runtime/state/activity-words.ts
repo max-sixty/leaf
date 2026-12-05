@@ -486,7 +486,7 @@ const statusKind = (
           : "away";
 
 // What the chrome shows for a status (`pageStatus`, or a reading of startup's own),
-// beside the page's `queues` (`readQueues`) and the `agent` they wait on: the leaf's
+// beside the page's `queues` (`queuesAtom`) and the `agent` they wait on: the leaf's
 // `tone`, the row's `summary`, the `explanation` and
 // what it `adds` to the summary, and whether the status `asks` the user to act. The
 // explanation names each open to-do, so it is joined only when a seat reads it: most

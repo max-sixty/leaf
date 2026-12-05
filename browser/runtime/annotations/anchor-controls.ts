@@ -55,6 +55,7 @@ import type { Anchor } from "../../types/domain.js";
 import type { PlacementReading } from "../records/thread/anchor-placement.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
+import { readAtom } from "../base/state-atom.js";
 
 const MSG_REF = '.lf-msg-body a[href^="#"]';
 // Why a message's link to a section the shown version lacks goes nowhere.
@@ -348,7 +349,10 @@ export function createAnchorControls({
         const was = seated.get(id);
         return (
           was &&
-          !sameSeats(was.seats, seatsOf(was.thread, anchorPlacement.placedAt(id)))
+          !sameSeats(
+            was.seats,
+            seatsOf(was.thread, anchorPlacement.placedAt(readAtom, id)),
+          )
         );
       });
       if (moved) queueInvalidation();

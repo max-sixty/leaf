@@ -24,11 +24,15 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerReadingRegion } from "../readings/reading-regions.js";
 import { focusByKey, focusKey } from "../records/carry.js";
 import { declareSide } from "../records/current-target.js";
-import { obligationPlace, readObligations } from "../records/obligations/place.js";
+import {
+  obligationPlace,
+  readObligations,
+  obligationsAtom,
+} from "../records/obligations/place.js";
 import { ON_CARD } from "../records/obligations/view-elements.js";
 import type { OpenPrimary } from "../records/thread/destination.js";
 import { openingPart } from "../records/thread/focus.js";
-import { mirrored, readAtom } from "../base/state-atom.js";
+import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import type {
   NominationParts,
@@ -45,7 +49,11 @@ import {
   drawnThreadId,
   type ThreadParts,
 } from "../records/thread/selectors.js";
-import { readThreads } from "../records/thread/state.js";
+import {
+  threadCollectionAtom,
+  type ThreadCollection,
+  threadStateAtom,
+} from "../records/thread/state.js";
 import { drawThreadHead, type DrawnThreadHead } from "../records/thread/thread-head.js";
 import type { ThreadReplyOptions } from "../records/thread/thread-card.js";
 import {
@@ -180,7 +188,10 @@ export function createPanelThreadController({
   // the end with Next unread, which leaves a long unread reply's head, with its New,
   // above the view.
   function arriveAt(key: string) {
-    landing = { key: threadByKey(key)?.key ?? key, end: false };
+    landing = {
+      key: threadByKey(key, readAtom(threadStateAtom))?.key ?? key,
+      end: false,
+    };
   }
 
   function setReplyLanding(key: string) {
@@ -189,7 +200,7 @@ export function createPanelThreadController({
 
   function setNewsLanding(key: string, view: HTMLElement) {
     landing = {
-      key: threadByKey(key)?.key ?? key,
+      key: threadByKey(key, readAtom(threadStateAtom))?.key ?? key,
       end: false,
       shown: new Set(
         [...view.querySelectorAll<HTMLElement>(".lf-msg[data-lf-message]")].map(
@@ -206,7 +217,7 @@ export function createPanelThreadController({
   // refusing it, opens the thread again (folding.js, `settleThread`).
   const openThreads = () =>
     newestFirst(
-      readThreads().threads.filter((candidate) => !candidate.resolved),
+      readAtom(threadCollectionAtom).threads.filter((candidate) => !candidate.resolved),
       lastChange,
     );
 
@@ -239,7 +250,7 @@ export function createPanelThreadController({
   // Drawing a thread completes only the navigation intent it began with, in the opening
   // and outlet it drew. The thread reads its own news and its own answer.
   function threadDrawn(
-    thread: ReturnType<typeof readThreads>["threads"][number],
+    thread: ThreadCollection["threads"][number],
     view: HTMLElement,
     outlet: HTMLElement,
   ): () => void {
@@ -372,7 +383,7 @@ export function createPanelThreadController({
   // returns to the card.
   const openIn = (view: Element) => {
     const top = getTrail().at(-1);
-    const thread = threadOf(top);
+    const thread = threadOf(top, readAtom(threadStateAtom));
     return thread && drawnThreadId(view) === thread.id ? thread : null;
   };
   const viewParts: ThreadParts = Object.freeze({
@@ -434,12 +445,14 @@ export function createPanelThreadController({
     (node) => {
       const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
       const thread = part && openIn(part);
-      if (thread) return placedThread(thread.id)?.place ?? null;
+      if (thread) return placedThread(readAtom, thread.id)?.place ?? null;
       const id = under(node, stage)
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
-      const record = id ? readObligations(mirrored).byId.get(id) : null;
-      return record ? obligationPlace(record).node : null;
+      const record = id ? readObligations(readAtom).byId.get(id) : null;
+      return record
+        ? obligationPlace(record, readAtom(obligationsAtom).all).node
+        : null;
     },
     { beside: true },
   );
@@ -463,7 +476,7 @@ export function createPanelThreadController({
   ) {
     leavePageModes();
     if (getTrail().length) close();
-    void threadActions.open(threadByKey(key)?.key ?? key, {
+    void threadActions.open(threadByKey(key, readAtom(threadStateAtom))?.key ?? key, {
       part,
       focus,
       message,
@@ -498,10 +511,10 @@ export function createPanelThreadController({
   // passes between editors and the words would leave the screen under no key or press
   // of the user's.
   function showForSample({ thread }: { thread?: string | null }) {
-    const wanted = thread ? threadByKey(thread) : null;
+    const wanted = thread ? threadByKey(thread, readAtom(threadStateAtom)) : null;
     if (thread && !wanted) return Promise.resolve(false);
     const top = getTrail().at(-1);
-    const shown = threadOf(top)?.key;
+    const shown = threadOf(top, readAtom(threadStateAtom))?.key;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
       (currentLocationIn(readAtom, field) || draftOf(fieldInput()).trim())
@@ -526,7 +539,7 @@ export function createPanelThreadController({
   // opens the thread by the route every opening takes (records/thread/destination.js), which
   // the choice now puts here.
   function openThread(id: string) {
-    const thread = threadByKey(id);
+    const thread = threadByKey(id, readAtom(threadStateAtom));
     if (!thread) return;
     const { key } = thread;
     chooseThreadsInPanel(true, () => showOnPage(key));
@@ -542,14 +555,14 @@ export function createPanelThreadController({
   // panel back, and the route then opens this one in its card; on a narrower one it
   // leaves the choice as it stood.
   function showOnPage(key: string) {
-    const thread = threadByKey(key);
+    const thread = threadByKey(key, readAtom(threadStateAtom));
     if (!thread) return;
     chooseThreadsInPanel(false, () => openThread(key));
     // The words come into view in the press's own task, so a widget hiding them, as a
     // diff's file filter does, gives them up to this press rather than after the
     // route's awaits (dom/widget-elements.js, `reveal`).
     const intent = retainUserIntent();
-    const place = placedThread(thread.id)?.place;
+    const place = placedThread(readAtom, thread.id)?.place;
     if (place) reveal(place, intent);
     // The route reads where the user is before anything moves, so Back returns to this
     // view, then draws the thread on the page and has this view put away, handing the
@@ -562,7 +575,8 @@ export function createPanelThreadController({
       .open(key, { part: openingPart({ moved: key }), intent, reader: "page" })
       .then((landed) => {
         if (!landed || !intent()) return;
-        if (threadOf(getTrail().at(-1))?.key === key) close();
+        if (threadOf(getTrail().at(-1), readAtom(threadStateAtom))?.key === key)
+          close();
       });
   }
 
@@ -586,7 +600,7 @@ export function createPanelThreadController({
     // `focusKey`); the field's reply is its editing continuity's.
     const focus = inView ? focusKey(at) : null;
     return {
-      thread: threadByKey(top.thread)?.key ?? top.thread,
+      thread: threadByKey(top.thread, readAtom(threadStateAtom))?.key ?? top.thread,
       reading: readingIn(view),
       focus: focus?.on === "reply" ? null : focus,
     };
@@ -601,7 +615,8 @@ export function createPanelThreadController({
     currentLocation: ReturnType<typeof captureCurrentLocation>,
     intent: UserIntent = retainUserIntent(),
   ) {
-    const thread = currentLocation && threadByKey(currentLocation.thread);
+    const thread =
+      currentLocation && threadByKey(currentLocation.thread, readAtom(threadStateAtom));
     if (!thread || !intent()) return false;
     const { reading, focus } = currentLocation;
     const returnFocus = () => {
@@ -676,10 +691,10 @@ export function createPanelThreadController({
       // destinations take them to once it is drawn: the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
       reveal: ((key, { part, last, page }) => {
-        const thread = threadByKey(key);
+        const thread = threadByKey(key, readAtom(threadStateAtom));
         if (!thread) return false;
         const top = getTrail().at(-1);
-        const shown = threadOf(top)?.key === thread.key;
+        const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
             if (shown) releaseReplies(replyOutlet);

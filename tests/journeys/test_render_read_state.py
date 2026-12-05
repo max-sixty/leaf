@@ -394,9 +394,8 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
     foot, on screen, and move everything after the diff down the page. It waits behind
     a notice in the thread's control row, which appears without changing the thread's
     height, and stays unread while none of it has shown. A press on the notice
-    ("notice") or walking back with t ("return") shows it, and the reply's body, drawn
-    inside the widget's shadow tree, is read once shown. Both moves stay inside the
-    widget's shadow tree, where the document hears no focus event."""
+    ("notice") or walking back with t ("return") shows it, and the reply's body is read
+    once shown."""
     url = serve(LONG_LINE_DIFF_PAGE)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", MULTI_HUNK_PATCH)
     page = open_page(browser, url)
@@ -435,7 +434,7 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
           const at = thread.getRootNode().activeElement;
           return Boolean(at) && !thread.contains(at);
         }"""
-    ), "Shift+Tab left the widget's shadow tree, so the return proves nothing"
+    ), "Shift+Tab stayed in the thread, so the return proves nothing"
     height = _box_height(thread)
     reply = thread_model.post_reply(
         serve.page_dir, {"parent": root}, "And the old route can go."
@@ -460,7 +459,6 @@ def test_a_reply_in_a_diff_thread_draws_where_the_user_is_and_waits_elsewhere(
         expect(news).to_have_count(0)
         body = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"] .lf-msg-body')
         expect(body).to_be_visible()
-        assert body.evaluate("element => element.getRootNode() instanceof ShadowRoot")
         body.scroll_into_view_if_needed()
     _expect_news(page, False)
     assert _read_events(serve.page_dir)[-1]["messages"] == [

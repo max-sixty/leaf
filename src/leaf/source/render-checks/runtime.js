@@ -88,11 +88,14 @@ const formControl = (/** @type {Element} */ node) =>
   node.ownerDocument.defaultView?.customElements.get(node.localName)?.formAssociated ===
   true;
 
-// Where a node Chrome raised a DevTools issue about is, and whether the page owns it.
-// A form-associated control's shadow tree is its module's implementation, so an issue
-// there is the control's to fix; what the page put in its light DOM stays the page's.
+// Where a node Chrome raised a DevTools issue about is, and whether the page owns it,
+// or null where it has left the page, as a node of the body Leaf's root drew anew has
+// (records/leaf-root.js). A form-associated control's shadow tree is its module's
+// implementation, so an issue there is the control's to fix; what the page put in its
+// light DOM stays the page's.
 /** @param {Node} initial */
 export function issueNode(initial) {
+  if (!initial.isConnected) return null;
   /** @type {Node | null} */
   let node = initial;
   let owned = true;

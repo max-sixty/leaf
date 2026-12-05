@@ -130,6 +130,19 @@ export function widgetDescriptor(owner: Element) {
   return replacement;
 }
 
+/** The descriptor of the source the page's tree drew `owner` from last, which a
+ *  revision that keeps the element moves on, where the one bound to it for its life
+ *  (`widgetDescriptor`), which its state follows, stays; that bound one where no page
+ *  tree draws the element. */
+export function drawnDescriptor(owner: Element) {
+  const staged = drawn.get(owner.id);
+  return staged &&
+    descriptorStillMatches(owner, staged) &&
+    document.body.contains(owner)
+    ? staged
+    : widgetDescriptor(owner);
+}
+
 // Mention, not use: a widget inside one the registry marks `exhibit` is quoted
 // material, whose change a version comparison doesn't mark (features/version.js). A module asks
 // the same of the exhibit's `data-lf-exhibit` mark before wiring anything that would

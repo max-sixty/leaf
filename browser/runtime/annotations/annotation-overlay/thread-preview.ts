@@ -176,7 +176,13 @@ import {
   scrollToEnd,
   scrollLimit,
 } from "../../dom/scrolling.js";
-import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -536,9 +542,19 @@ export function createThreadPreview({
     const target = opener(get);
     return Boolean(target) && focused(get) === target;
   };
+  // Moved as the card's own nodes change, as it is built and as it is shown or made
+  // inert to fade out, so a reading of its tab stops asks them again (base/state-atom.js,
+  // "Invalidations"). The card's readiness is this fact of its own: what it shows is
+  // published as the selection changes (`showing`), before the card is built, since the
+  // margin reads the card being opened as it prepares the card's entry.
+  const cardDrawn = invalidation();
+  const cardStops = (get: AtomRead, root: Element) => {
+    get(cardDrawn);
+    return tabStops(root);
+  };
   // The stops in `root` before (-1) or after (1) `at`, in the browser's order.
-  const stopsBeside = (root: Element, at: Element, side: number) =>
-    tabStops(root).filter(
+  const stopsBeside = (get: AtomRead, root: Element, at: Element, side: number) =>
+    cardStops(get, root).filter(
       (stop) =>
         stop !== at &&
         !renderedUnder(at, stop) &&
@@ -547,7 +563,9 @@ export function createThreadPreview({
   const atCardEdge = (get: AtomRead, side: number) => {
     const at = focused(get);
     return (
-      at !== null && Boolean(opener(get)) && stopsBeside(preview, at, side).length === 0
+      at !== null &&
+      Boolean(opener(get)) &&
+      stopsBeside(get, preview, at, side).length === 0
     );
   };
   keys(preview, null, [
@@ -585,7 +603,7 @@ export function createThreadPreview({
       title: "into the thread card",
       repeat: true,
       runFromCommandReference: false,
-      when: (get: AtomRead) => onOpener(get) && tabStops(preview).length > 0,
+      when: (get: AtomRead) => onOpener(get) && cardStops(get, preview).length > 0,
       run: () => {
         const [target] = tabStops(preview);
         if (target) focusDestination(target, "step");
@@ -601,7 +619,8 @@ export function createThreadPreview({
       when: (get: AtomRead) => {
         const target = onOpener(get) ? opener(get) : null;
         return (
-          target !== null && under(stopsBeside(chromeRoot, target, -1).at(-1), preview)
+          target !== null &&
+          under(stopsBeside(get, chromeRoot, target, -1).at(-1), preview)
         );
       },
       run: () => focusDestination(preview, "return"),
@@ -621,6 +640,7 @@ export function createThreadPreview({
     session.settled = settled;
     session.answering = answering;
     session.placesEnd = placesEnd;
+    invalidate(cardDrawn);
     if (transcript === session.transcript) {
       session.bar?.(true);
       return;
@@ -1373,6 +1393,7 @@ export function createThreadPreview({
       session.arriving = transcript !== null;
       if (transcript) showArrival(session, transcript);
     }
+    invalidate(cardDrawn);
   }
 
   function stepPreviewThread(step: number) {
@@ -1572,6 +1593,7 @@ export function createThreadPreview({
       shownBody = null;
       setChildren(previewList, []);
       if (shown) pruneThreadSeat(shown);
+      invalidate(cardDrawn);
     };
     const fade = preview.hidden
       ? null
@@ -1584,6 +1606,7 @@ export function createThreadPreview({
           );
     if (fade) {
       keeps(preview, "inert", "");
+      invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
     // The widgets of a reply the card held go back to another drawing of it.

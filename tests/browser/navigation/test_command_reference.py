@@ -284,6 +284,10 @@ def test_the_reference_enters_named_go_to_destinations(
     else:
         page.keyboard.press("Escape")
     expect(destination).to_be_hidden()
+    if suffix == "V":
+        # Leaving Versions returns to Menu's search, which takes `?` as typing.
+        expect(page.locator(".lf-fp-search")).to_be_focused()
+        page.keyboard.press("Escape")
 
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")

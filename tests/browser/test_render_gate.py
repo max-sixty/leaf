@@ -920,7 +920,8 @@ SAMPLE_FAULT = (
 
 
 def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary."""
+    """A same-origin inner frame cannot lend access through its outer boundary, so its
+    issue is the page's, with no place (`DevtoolsIssues`)."""
     context = browser.new_context()
     context.route(
         "http://issue-top.local/**",
@@ -940,10 +941,9 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     page.goto("http://issue-top.local/")
     node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
     expect(node).to_have_count(1)
-    assert (
-        node.evaluate(f"node => ({render_gate_readings._ISSUE_NODE}).call(node)")
-        is None
-    )
+    assert node.evaluate(
+        f"node => ({render_gate_readings._ISSUE_NODE}).call(node)"
+    ) == {"at": "", "owned": True}
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):

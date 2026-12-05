@@ -147,8 +147,11 @@ document with `named_source`, sweep pages with `authored_sources()` or
 initialization is the subject.
 
 Browser tests use the `browser` and `serve` fixtures, which share one driver and Chromium
-per worker; start another browser or subprocess only when its engine, configuration,
-process boundary or lifetime is under test, and add workers only for a measured benefit.
+per worker, as `firefox_browser` and `webkit_browser` share their engine's process. A
+case takes another engine only where the engine decides what it asserts, such as a
+native scroll, a focus move, layout or paint, and not where Leaf's code does. Start
+another browser or subprocess only when its configuration, process boundary or lifetime
+is under test, and add workers only for a measured benefit.
 Panel state lives in `localStorage` and reading position in `sessionStorage`, which a
 reload keeps, so a test of a first visit clears both; two tabs of one user share
 `one_user`, and drafts live on the page's server (`stored_drafts`,

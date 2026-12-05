@@ -5912,9 +5912,8 @@ def test_a_presentation_that_changes_no_mark_builds_none(browser, serve):
     assert built == 0, built
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
-    engine, request, serve
+    browser, serve
 ):
     """A revision that writes words ahead of a marked phrase in its paragraph moves the
     phrase along its text, and its mark with it: the pointer finds the mark where it is
@@ -5939,7 +5938,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
             "anchor": {"section": "moved", "quote": "marked phrase"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page = open_page(browser, live_url(url))
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
     words = """(at) => {
       const text = document.getElementById('moved').firstChild;
@@ -5980,10 +5979,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(
-    engine, request, serve
-):
+def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, serve):
     """A script that writes words ahead of a marked phrase in its text node, with no
     revision and nothing presented after it, moves the phrase's mark with its words, and
     the pointer finds the mark where it is now drawn, by the hand and the preview, and a
@@ -6007,7 +6003,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(
             "anchor": {"section": "moved", "quote": "marked phrase"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
     at = "() => document.getElementById('moved').textContent.indexOf('marked')"
     stood = page.evaluate(at)
@@ -6066,10 +6062,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(
     expect(card.locator(".lf-page-thread")).to_contain_text("About the phrase?")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(
-    engine, request, serve
-):
+def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, serve):
     """A script that splits a marked phrase's text node between its words carries the
     rest of the phrase, and its mark, into a new text node: the pointer finds the mark
     on the words in either node, by the hand and the preview."""
@@ -6090,7 +6083,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(
             "anchor": {"section": "split", "quote": "marked phrase"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
     page.evaluate(
         """() => {
@@ -6127,10 +6120,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(
         )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_search_match_running_into_a_shadow_stage_shows_its_start(
-    engine, request, serve
-):
+def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, serve):
     """A page search's match that starts in the page's words and runs on into a declared
     shadow stage standing most of a window below them is brought into sight by where its
     words start, as a thread is travelled to, rather than by where they end."""
@@ -6148,7 +6138,7 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(
         layer_registry={"lf-late-stage": VERBATIM_STAGE},
         layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.set_viewport_size({"width": 900, "height": 600})
     page.keyboard.press("/")
     # The whole query at once, as a paste: typed, its first word alone finds the
@@ -6285,7 +6275,7 @@ PHRASE_AT = """(words) => {
 }"""
 
 
-def _changed_page(request, engine, serve):
+def _changed_page(browser, serve):
     url = serve(leaf_page("Changed", CHANGED))
     append_carried_log_record(
         serve.page_dir,
@@ -6297,7 +6287,7 @@ def _changed_page(request, engine, serve):
             "anchor": {"section": "changed", "quote": "marked phrase"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
     return page
 
@@ -6314,15 +6304,12 @@ def _rest_on(page, box):
     return page.evaluate("() => document.querySelector('[data-lf-over-mark]') !== null")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(
-    engine, request, serve
-):
+def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(browser, serve):
     """A script that splits a marked phrase's text node just before the phrase and then
     removes the words before it leaves the phrase standing in a text node of its own
     after the paragraph's first words: the pointer finds its mark there, by the hand
     and the preview, and a press opens its thread."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     page.evaluate(
         """() => {
           const p = document.getElementById('changed');
@@ -6340,14 +6327,13 @@ def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_mark_whose_text_node_a_script_replaced_is_found_in_the_new_one(
-    engine, request, serve
+    browser, serve
 ):
     """A script that replaces a marked phrase's text node with a new one holding the same
     phrase takes the phrase's mark to the new node, where the pointer finds it, by the
     hand and the preview, and a press opens its thread."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     page.evaluate(
         """() => {
           const p = document.getElementById('changed');
@@ -6368,12 +6354,11 @@ def test_a_mark_whose_text_node_a_script_replaced_is_found_in_the_new_one(
     expect(page.locator(".lf-margin-preview:not([hidden])")).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_mark_whose_words_a_script_broke_up_is_marked_no_more(engine, request, serve):
+def test_a_mark_whose_words_a_script_broke_up_is_marked_no_more(browser, serve):
     """A script that writes other words into a marked phrase leaves no passage the
     thread's quote names, so the phrase's words are marked no more, the hand stands
     nowhere on them, and a press there opens nothing, as reading the page again finds."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     page.evaluate(
         """() => {
           const text = document.getElementById('changed').childNodes[1];
@@ -6393,13 +6378,12 @@ def test_a_mark_whose_words_a_script_broke_up_is_marked_no_more(engine, request,
 MARKED = "() => [...(CSS.highlights.get('lf-mark') ?? [])].map(String).join('|')"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_mark_whose_words_a_script_puts_back_is_marked_again(engine, request, serve):
+def test_a_mark_whose_words_a_script_puts_back_is_marked_again(browser, serve):
     """A script that writes other words into a marked phrase and, in a later task, takes
     them out again leaves the phrase as the thread's quote names it, so once the
     pointer asks where the marks stand, the phrase is marked again, where the pointer
     finds it, as reading the page again finds."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     page.evaluate(
         """() => {
           const text = document.getElementById('changed').childNodes[1];
@@ -6422,15 +6406,12 @@ def test_a_mark_whose_words_a_script_puts_back_is_marked_again(engine, request, 
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_marked_phrase_a_script_writes_again_is_marked_no_more(
-    engine, request, serve
-):
+def test_a_marked_phrase_a_script_writes_again_is_marked_no_more(browser, serve):
     """A script that writes a marked phrase a second time in its section, where nothing
     the thread kept around the phrase tells the two apart, leaves its quote naming no
     one passage: the pointer finds no mark on the first, and once it has asked, the
     first is marked no more, as reading the page again finds."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     page.evaluate(
         """() => {
           const again = document.createElement('em');
@@ -6442,10 +6423,7 @@ def test_a_marked_phrase_a_script_writes_again_is_marked_no_more(
     page.wait_for_function(f"() => ({MARKED})() === ''")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_words_a_script_puts_inside_a_passage_s_shadow_stage_unmark_it(
-    engine, request, serve
-):
+def test_words_a_script_puts_inside_a_passage_s_shadow_stage_unmark_it(browser, serve):
     """A script that writes a word at the start of a declared shadow stage a marked
     passage runs into from the page's words before it puts that word inside the
     passage, which its thread's quote no longer names: the pointer finds no mark on the
@@ -6474,7 +6452,7 @@ def test_words_a_script_puts_inside_a_passage_s_shadow_stage_unmark_it(
             },
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function(f"() => ({MARKED})().split('|').length === 2")
     page.evaluate(
         """() => document.getElementById('late').shadowRoot.querySelector('p')
@@ -6494,10 +6472,7 @@ def test_words_a_script_puts_inside_a_passage_s_shadow_stage_unmark_it(
     page.wait_for_function(f"() => ({MARKED})() === ''")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_passage_a_script_makes_editable_inside_is_marked_no_more(
-    engine, request, serve
-):
+def test_a_passage_a_script_makes_editable_inside_is_marked_no_more(browser, serve):
     """A script that makes an element inside a marked passage editable puts an edge of
     the passage's words at either end of it, which a quote does not run across, so the
     pointer finds no mark on the passage, and once it has asked, the passage is marked
@@ -6519,7 +6494,7 @@ def test_a_passage_a_script_makes_editable_inside_is_marked_no_more(
             "anchor": {"section": "edit", "quote": "passage runs through this"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function(f"() => ({MARKED})() === 'passage |runs through| this'")
     page.evaluate(
         "() => { document.getElementById('inner').contentEditable = 'true'; }"
@@ -6536,8 +6511,7 @@ def test_a_passage_a_script_makes_editable_inside_is_marked_no_more(
     page.wait_for_function(f"() => ({MARKED})() === ''")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_thread_walk_reads_threads_where_a_script_left_them(engine, request, serve):
+def test_the_thread_walk_reads_threads_where_a_script_left_them(browser, serve):
     """A script that takes a marked passage's words out and, in a later task, puts them
     back, while the pointer stays away, leaves the threads where they were: the thread
     walk from the page's top opens the first in reading order, as reading the page
@@ -6560,7 +6534,7 @@ def test_the_thread_walk_reads_threads_where_a_script_left_them(engine, request,
                 "anchor": {"section": "all", "quote": f"{name} marked words"},
             },
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function(f"() => ({MARKED})().split('|').length === 2")
     page.mouse.move(1, 1)
     alpha = "() => document.querySelector('#alpha').firstChild"
@@ -6577,15 +6551,14 @@ def test_the_thread_walk_reads_threads_where_a_script_left_them(engine, request,
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_press_in_the_task_a_script_repeats_a_marked_phrase_opens_nothing(
-    engine, request, serve
+    browser, serve
 ):
     """A press on a marked phrase in the task in which a script wrote the phrase a second
     time, where nothing tells the two apart, finds no thread there; once the copy is
     gone again, the same press opens the thread: a press reads the page as the script
     left it."""
-    page = _changed_page(request, engine, serve)
+    page = _changed_page(browser, serve)
     press = """(again) => {
       const changed = document.getElementById('changed');
       const text = [...changed.childNodes]
@@ -6617,8 +6590,7 @@ def test_a_press_in_the_task_a_script_repeats_a_marked_phrase_opens_nothing(
     expect(card).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_quote_follows_its_section_s_id_to_another_element(engine, request, serve):
+def test_a_quote_follows_its_section_s_id_to_another_element(browser, serve):
     """A script that swaps two elements' ids moves the section a thread's quote is
     scoped to, so the quote stands where the section now holds it: the pointer finds the
     mark on the element that now bears the id and none on the one that bore it, as
@@ -6640,7 +6612,7 @@ def test_a_quote_follows_its_section_s_id_to_another_element(engine, request, se
             "anchor": {"section": "a", "quote": "shared phrase"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function(f"() => ({MARKED})() === 'shared phrase'")
     page.evaluate(
         """() => {
@@ -6666,9 +6638,8 @@ def test_a_quote_follows_its_section_s_id_to_another_element(engine, request, se
 PENDING = "() => [...(CSS.highlights.get('lf-pending') ?? [])].map(String).join('|')"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_draft_s_passage_keeps_its_mark_when_a_script_rewrites_around_it(
-    engine, request, serve
+    browser, serve
 ):
     """A script that rewrites a paragraph while the user comments on a sentence in it,
     keeping the sentence, keeps the draft's mark on the sentence, on a page that holds
@@ -6679,7 +6650,7 @@ def test_a_draft_s_passage_keeps_its_mark_when_a_script_rewrites_around_it(
             '<p id="words">A marked phrase belongs here.</p>' + "<p>More.</p>" * 3,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     box = page.locator("#words").bounding_box()
     page.mouse.click(box["x"] + 25, box["y"] + box["height"] / 2, click_count=3)
     page.keyboard.press("c")
@@ -6697,10 +6668,7 @@ def test_a_draft_s_passage_keeps_its_mark_when_a_script_rewrites_around_it(
     assert page.evaluate(PENDING) == before
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(
-    engine, request, serve
-):
+def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(browser, serve):
     """A script that stages a section in a new widget's shadow tree and then puts the
     widget in place of the one whose shadow tree held the section moves the thread on
     the section's words to the new one: the pointer finds the thread's mark on the new
@@ -6724,7 +6692,7 @@ def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(
             "anchor": {"section": "inner", "quote": "The staged section."},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.evaluate("() => document.getElementById('late').stage()")
     inner = "() => document.getElementById('late').shadowRoot.getElementById('inner')"
     page.wait_for_function(
@@ -6745,10 +6713,7 @@ def test_a_section_staged_again_in_a_new_widget_keeps_its_thread(
     assert _rest_on(page, box)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_words_a_script_sets_in_elements_of_their_own_keep_their_thread(
-    engine, request, serve
-):
+def test_words_a_script_sets_in_elements_of_their_own_keep_their_thread(browser, serve):
     """A script that sets a marked phrase's two words in inline elements of their own,
     with nothing between them, leaves the thread on them: where two inline elements
     meet is a place a word may end, so the quote "one two" still names them, and the
@@ -6769,7 +6734,7 @@ def test_words_a_script_sets_in_elements_of_their_own_keep_their_thread(
             "anchor": {"section": "pair", "quote": "one two"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function(f"() => ({MARKED})() === 'one two'")
     page.evaluate(
         """() => {
@@ -6782,9 +6747,8 @@ def test_words_a_script_sets_in_elements_of_their_own_keep_their_thread(
     page.wait_for_function(f"() => ({MARKED})().replace(/[|\\s]/g, '') === 'onetwo'")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_page_search_finds_words_two_spans_run_together_outside_a_text_block(
-    engine, request, serve
+    browser, serve
 ):
     """Page search finds the one word two spans side by side show, where they stand in
     no text block, as the page shows it and the browser's own find finds it."""
@@ -6795,14 +6759,13 @@ def test_page_search_finds_words_two_spans_run_together_outside_a_text_block(
             + "<p>More.</p>" * 4,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("alphabeta")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_finds_words_an_output_runs_into(engine, request, serve):
+def test_page_search_finds_words_an_output_runs_into(browser, serve):
     """Page search finds the one word an `<output>` and the words beside it show, with
     nothing between them, as the page draws it and the browser's own find finds it."""
     url = serve(
@@ -6812,7 +6775,7 @@ def test_page_search_finds_words_an_output_runs_into(engine, request, serve):
             + "<p>More.</p>" * 4,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("alphabetagamma")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
@@ -6832,10 +6795,7 @@ def test_page_search_passes_a_long_run_of_whitespace_its_next_word_does_not_foll
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_reads_two_staged_widgets_side_by_side_apart(
-    engine, request, serve
-):
+def test_page_search_reads_two_staged_widgets_side_by_side_apart(browser, serve):
     """Two widgets side by side, each staging its words in a shadow tree, read apart, as
     they did before they staged and as the file's reading reads them: page search
     finds their words with a space between them."""
@@ -6850,14 +6810,13 @@ def test_page_search_reads_two_staged_widgets_side_by_side_apart(
         layer_registry={"lf-late-stage": VERBATIM_STAGE},
         layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function("() => document.getElementById('two')?.shadowRoot")
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("alpha beta")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize(
     ("markup", "words"),
     [
@@ -6878,22 +6837,19 @@ def test_page_search_reads_two_staged_widgets_side_by_side_apart(
     ids=["flex row", "option chip"],
 )
 def test_page_search_finds_words_css_draws_apart_with_nothing_between_them(
-    engine, markup, words, request, serve
+    browser, markup, words, serve
 ):
     """Two inline elements with nothing between them read as one word or as two, since
     only the page's CSS says which: a flex row's label and value, or an option's chip
     and title, are found with a space between them, as they show."""
     url = serve(leaf_page("Apart by CSS", markup + "<p>More.</p>" * 4))
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill(words)
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_finds_the_words_a_slot_outside_a_shadow_tree_holds(
-    engine, request, serve
-):
+def test_page_search_finds_the_words_a_slot_outside_a_shadow_tree_holds(browser, serve):
     """A `<slot>` in no shadow tree is an ordinary element, which draws its children, so
     page search finds its words among the words beside it, as the file reads them."""
     url = serve(
@@ -6902,14 +6858,13 @@ def test_page_search_finds_the_words_a_slot_outside_a_shadow_tree_holds(
             '<p id="slotted">alpha<slot>beta</slot>gamma</p>' + "<p>More.</p>" * 4,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("alphabetagamma")
     expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_finds_a_label_a_widget_draws(engine, request, serve):
+def test_page_search_finds_a_label_a_widget_draws(browser, serve):
     """A label a widget's module draws, as a board column's heading, is the page's
     words, so page search finds it."""
     url = serve(
@@ -6920,7 +6875,7 @@ def test_page_search_finds_a_label_a_widget_draws(engine, request, serve):
             "</lf-column></lf-board>" + "<p>More.</p>" * 4,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.wait_for_function("() => document.querySelector('#said > .lf-column-name')")
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("Head")
@@ -6950,8 +6905,7 @@ PAINTED = """(name) => [...(CSS.highlights.get(name) ?? [])]
   .map((range) => [String(range), range.startContainer.isConnected])"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(engine, request, serve):
+def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(browser, serve):
     """A script that replaces a widget whose shadow stage holds a marked passage with one
     staged alike, the passage's section being the element around the widget, moves the
     mark to the new stage's words at once, before anything asks where it stands."""
@@ -6970,7 +6924,7 @@ def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(engine, request,
             "anchor": {"section": "around", "quote": "inside the stage hold"},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.mouse.move(1, 1)
     page.evaluate("() => document.getElementById('late').stage()")
     page.wait_for_function(f"() => ({MARKED})() === 'inside the stage hold'")
@@ -6981,10 +6935,7 @@ def test_a_mark_in_a_widget_staged_again_moves_to_the_new_stage(engine, request,
     assert page.evaluate(PAINTED, "lf-mark") == [["inside the stage hold", True]]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_draft_in_a_widget_staged_again_moves_to_the_new_stage(
-    engine, request, serve
-):
+def test_a_draft_in_a_widget_staged_again_moves_to_the_new_stage(browser, serve):
     """A script that replaces a widget whose shadow stage holds the passage a user is
     commenting on with one staged alike moves the draft's mark to the new stage's words
     at once, before anything asks where it stands."""
@@ -6993,7 +6944,7 @@ def test_a_draft_in_a_widget_staged_again_moves_to_the_new_stage(
         layer_registry={"lf-late-stage": VERBATIM_STAGE},
         layer_widgets={"lf-late-stage.js": LATE_STAGE_MODULE},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.evaluate("() => document.getElementById('late').stage()")
     page.evaluate(
         """() => {
@@ -7012,8 +6963,7 @@ def test_a_draft_in_a_widget_staged_again_moves_to_the_new_stage(
     assert page.evaluate(PAINTED, "lf-pending") == words
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_search_match_whose_end_shows_is_brought_to_its_start(engine, request, serve):
+def test_a_search_match_whose_end_shows_is_brought_to_its_start(browser, serve):
     """A page search's match whose end stands in the window while its start stands
     above it, as one running from the page's words into a declared shadow stage far
     below them, is brought into sight by where its words start."""
@@ -7031,7 +6981,7 @@ def test_a_search_match_whose_end_shows_is_brought_to_its_start(engine, request,
         layer_registry={"lf-late-stage": VERBATIM_STAGE},
         layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.set_viewport_size({"width": 900, "height": 600})
     page.evaluate(
         """() => {
@@ -7079,15 +7029,14 @@ FAST_CLOCK = """() => {
 }"""
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_walk_through_search_matches_in_closed_tabs_reaches_each_in_turn(
-    engine, request, serve
+    browser, serve
 ):
     """Tab walks a search's matches in order across documents in closed tabs. Bringing a
     match into sight opens its tab, which changes the page, so the next step searches
     again; it stands where it stood before stepping, however few matches each of the
     search's slices takes (`FAST_CLOCK`)."""
-    page = open_page(request.getfixturevalue(engine), _needles_in_tabs(serve))
+    page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.get_by_role("searchbox", name="Search page text").fill("needle")
     status = page.locator(".lf-page-search-status")
@@ -7110,9 +7059,8 @@ def test_a_walk_through_search_matches_in_closed_tabs_reaches_each_in_turn(
     page.wait_for_function(selected, arg="d3")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
-    engine, request, serve
+    browser, serve
 ):
     """A change to the page's words, such as a step opening a match's tab, starts a
     search still running again with no matches in. Enter pressed before it finds one
@@ -7120,7 +7068,7 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     through to the field and selected nothing. Each slice takes one step (`FAST_CLOCK`),
     and the page's zero-delay timers are held, so the search stands unfinished until
     they run."""
-    page = open_page(request.getfixturevalue(engine), _needles_in_tabs(serve))
+    page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.evaluate(FAST_CLOCK)
     page.evaluate(
@@ -7168,16 +7116,15 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_step_back_past_the_first_search_match_stays_while_the_search_runs(
-    engine, request, serve
+    browser, serve
 ):
     """While a page search still runs, Shift+Tab from its first match would come round to
     a last match the search hasn't found; it stays and says the search is still running,
     rather than holding the page until the search ends, and Tab still goes on to the
     next. Each slice takes one step (`FAST_CLOCK`), and the page's zero-delay timers are
     held, so the search stands unfinished until they run."""
-    page = open_page(request.getfixturevalue(engine), _needles_in_tabs(serve))
+    page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.evaluate(FAST_CLOCK)
     page.evaluate(
@@ -7277,10 +7224,7 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
     page.wait_for_function(selected, arg="d9")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(
-    engine, request, serve
-):
+def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(browser, serve):
     """The thread walk to a thread whose passage is taller than the window, from a place
     where only the passage's middle shows, brings its start into sight."""
     words = " ".join(f"Sentence {n} of the long passage runs on." for n in range(400))
@@ -7300,7 +7244,7 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(
             "anchor": {"section": "tall", "quote": words},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.set_viewport_size({"width": 1200, "height": 500})
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
     page.evaluate(
@@ -7325,34 +7269,42 @@ def test_travel_to_a_thread_on_a_tall_passage_shows_where_it_starts(
 
 
 @pytest.mark.parametrize(
-    ("before", "words", "quote"),
+    ("engine", "before", "words", "quote"),
     [
-        (
-            680,
-            '<p style="writing-mode: vertical-rl; height: 400px; width: 120px">A '
-            "passage whose words run down several columns before they reach the end, "
-            "with a further sentence to fill them.</p>",
-            "A passage whose words run down several columns before they reach the end,"
-            " with a further sentence to fill them.",
-        ),
-        (
-            680,
-            '<p style="writing-mode: vertical-rl; height: 400px; width: 120px">'
-            "<span>A</span> passage whose words run down several columns before they "
-            "reach the end, with a further sentence to fill them.</p>",
-            "A passage whose words run down several columns before they reach the end,"
-            " with a further sentence to fill them.",
-        ),
-        (
-            1600,
-            '<p><span style="display: none">Hidden beginning </span>Visible passage '
-            "ending for the reader.</p>",
-            "Hidden beginning Visible passage ending for the reader.",
-        ),
+        pytest.param(engine, before, words, quote, id=f"{engine}-{name}")
+        for name, engines, before, words, quote in [
+            (
+                "vertical",
+                ["browser", "firefox_browser"],
+                680,
+                '<p style="writing-mode: vertical-rl; height: 400px; width: 120px">A '
+                "passage whose words run down several columns before they reach the "
+                "end, with a further sentence to fill them.</p>",
+                "A passage whose words run down several columns before they reach the "
+                "end, with a further sentence to fill them.",
+            ),
+            (
+                "vertical-across-nodes",
+                ["browser", "firefox_browser"],
+                680,
+                '<p style="writing-mode: vertical-rl; height: 400px; width: 120px">'
+                "<span>A</span> passage whose words run down several columns before "
+                "they reach the end, with a further sentence to fill them.</p>",
+                "A passage whose words run down several columns before they reach the "
+                "end, with a further sentence to fill them.",
+            ),
+            (
+                "hidden-start",
+                ["browser"],
+                1600,
+                '<p><span style="display: none">Hidden beginning </span>Visible '
+                "passage ending for the reader.</p>",
+                "Hidden beginning Visible passage ending for the reader.",
+            ),
+        ]
+        for engine in engines
     ],
-    ids=["vertical", "vertical-across-nodes", "hidden-start"],
 )
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
     engine, before, words, quote, request, serve
 ):

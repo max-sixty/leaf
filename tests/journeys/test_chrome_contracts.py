@@ -253,14 +253,11 @@ def test_opening_a_line_under_the_last_moves_no_words(browser, serve):
     ], (full, opened)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_shift_enter_and_tab_keep_a_draft_in_the_containers_the_message_will_hold(
-    engine, request, serve, subtests
+    browser, serve, subtests
 ):
     """The keys that shape a draft's quotes and lists, typed into one field."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(LONG_PAGE), init_script=KEEP_ROOTS
-    )
+    page = open_page(browser, serve(LONG_PAGE), init_script=KEEP_ROOTS)
 
     with subtests.test("Shift+Enter continues the containers the message will hold"):
         # Shift+Enter begins a line in each quote and list item the message will read

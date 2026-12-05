@@ -2,7 +2,6 @@
 clear of one another at any width with each label's stroke at its event's moment, and
 prints whole. The step is tab-local view state."""
 
-import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -185,14 +184,11 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     expect(position).to_have_text("Step 3 of 6 · 1 s")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_leaving_a_comment_on_an_event_keeps_the_timeline_at_its_step(
-    engine, request, serve
-):
+def test_leaving_a_comment_on_an_event_keeps_the_timeline_at_its_step(browser, serve):
     """A comment box opened on an event another step shows, and put away again,
     hands the reader back to the event and leaves the playhead where it was."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(leaf_page("Race", RACE), packages=("timeline",)),
     )
     position = page.locator("#race .lf-timeline-position")

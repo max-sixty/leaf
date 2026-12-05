@@ -54,14 +54,13 @@ TALL_BOARD_PAGE = leaf_page(
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("hand", ["pointer", "keyboard"])
-def test_a_revision_waits_for_a_held_card(engine, hand, request, serve):
+def test_a_revision_waits_for_a_held_card(browser, hand, serve):
     """A revision that rewords a card replaces the board. One that arrives while the user
     holds a card, by the pointer or by the keyboard, waits until the card is put down:
     the board under the hand stays, the move is recorded, and the revision then arrives
     with the card where the user put it."""
-    page = open_page(request.getfixturevalue(engine), live_url(serve(BOARD_PAGE)))
+    page = open_page(browser, live_url(serve(BOARD_PAGE)))
     page.locator("#sprint").evaluate("board => { window.heldBoard = board; }")
     grip = page.locator("#card-heater .lf-grip")
     if hand == "pointer":

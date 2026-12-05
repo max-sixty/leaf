@@ -84,7 +84,11 @@ module-name = "leaf"
 dev = [
   # Accessible snapshots with rendered boxes for corpus round-trip checks.
   "playwright>=1.65",
-  "pytest>=9.1",
+  # pytest 9.2 renames the node id xdist 3.8's `--dist loadgroup` writes its group
+  # into, so grouped tests spread across workers and each rebuilds the module's
+  # shared setup, such as the site's build (pytest-dev/pytest-xdist#1386, fixed on
+  # xdist's master but unreleased).
+  "pytest>=9.1,<9.2",
   "pytest-xdist>=3",
   "axe-playwright-python>=0.1.4",
   "pre-commit>=4.6.2",

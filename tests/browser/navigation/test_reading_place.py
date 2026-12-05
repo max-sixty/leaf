@@ -468,15 +468,12 @@ UNNAMED_PROSE = """
 """
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_history_returns_a_selection_in_unnamed_prose_across_a_revision(
-    request, serve, engine
-):
+def test_history_returns_a_selection_in_unnamed_prose_across_a_revision(serve, browser):
     """Words selected where no element names them are a working place too: Back after
     a trip selects them again, and still selects the same words after a revision wrote
     others before them in their paragraph."""
     url = serve(leaf_page("Unnamed prose", UNNAMED_PROSE))
-    page = open_page(request.getfixturevalue(engine), live_url(url))
+    page = open_page(browser, live_url(url))
     selected = """() => {
       const text = [...document.querySelectorAll('p')]
         .find((p) => p.textContent.includes('without a name')).firstChild;
@@ -823,8 +820,7 @@ def test_a_revision_s_reload_during_a_navigation_carries_its_mark(browser, serve
     assert "_leaf-revision=2" in reload.value.url
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_back_across_root_tabs_draws_the_key_the_entry_names(request, serve, engine):
+def test_back_across_root_tabs_draws_the_key_the_entry_names(serve, browser):
     """A root tab set takes Back to an entry in another of its views and opens that
     view; the widget inside it still draws the item the entry's key names, though the
     user picked another item before leaving the view."""
@@ -842,7 +838,7 @@ def test_back_across_root_tabs_draws_the_key_the_entry_names(request, serve, eng
             layer_widgets=ITEMS_WIDGETS,
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     b3 = page.locator('#items [data-item="b"][data-part="3"]')
     page.locator("#to-part").click()
     expect(b3).to_be_in_viewport()
@@ -3048,10 +3044,9 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
     page.wait_for_function(f"() => ({selected})() === {words!r}")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("how", ["push", "replace"])
 def test_a_visit_whose_address_drops_its_fragment_doesnt_land_on_it_later(
-    request, serve, engine, how
+    serve, browser, how
 ):
     """A visit to a fragment whose page leaves that address while deferred work still
     arrives doesn't land on the fragment once the work comes in."""
@@ -3067,7 +3062,7 @@ def test_a_visit_whose_address_drops_its_fragment_doesnt_land_on_it_later(
             "</script></head>",
         )
     )
-    page = request.getfixturevalue(engine).new_page()
+    page = browser.new_page()
     page.goto(f"{url}#target")
     wait_until_ready(page, through="presented")
     page.wait_for_function("typeof window.__arrived === 'function'")
@@ -3080,10 +3075,7 @@ def test_a_visit_whose_address_drops_its_fragment_doesnt_land_on_it_later(
     assert page.evaluate("scrollY") < 50
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(
-    request, serve, engine
-):
+def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(serve, browser):
     """Back to a widget's part the widget has to draw first, then a move to another
     address before it has drawn it: the part, once drawn, takes the user nowhere."""
     url = live_url(
@@ -3109,7 +3101,7 @@ def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(
             },
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.locator("#to-part").click()
     page.wait_for_url(re.compile(r"#items:a/2$"))
     page.locator("#top").scroll_into_view_if_needed()

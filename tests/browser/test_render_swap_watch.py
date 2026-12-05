@@ -696,7 +696,6 @@ def test_a_departure_reads_no_style_before_the_page_closes_its_arrival(browser):
     )
 
 
-
 def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
     """A press that takes a measured holder off the page and then, in a microtask, takes
     its row out of the detached holder leaves the row's removal unheard. The watch lets

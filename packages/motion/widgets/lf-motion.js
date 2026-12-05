@@ -176,8 +176,8 @@ const DriveStudy = Mount.makeStream(
         const previews = controls.parentElement .querySelector(
           ":scope > [data-lf-authored]",
         ) ;
-        // The recordings the previews hold as drawn, which the observer below hears
-        // arrive, rather than none of them before the view's places report.
+        // The recordings the previews hold as drawn; the observer below hears any that
+        // arrive later.
         const videos = ()                     =>
           [...previews.querySelectorAll("video")].filter(
             (video) => video.closest("lf-motion") === host,

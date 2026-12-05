@@ -513,7 +513,7 @@ function createApplication({
     node: () => fabBar,
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
-    outlet: () => readAtom(responseSurface.fabInlineOutlet),
+    outlet: (get           = readAtom) => get(responseSurface.fabInlineOutlet),
     responseHome: () => responseSurface.fabResponseHome(),
     seat: (...args                                            ) =>
       responseSurface.seatFab(...args),

@@ -255,18 +255,24 @@ export function createThreadDestinations({
   // is at none. Returning to the page can leave a margin card open with focus on the
   // body, and its visible conversation remains the current one in that state. A walk
   // asks the same of the node its origin was read from (records/current-target.js).
-  const threadAt = (get: AtomRead, active: Element | null) => {
+  // `ids` gives the threads at the place (`threadIdsAt`), which only a user holding no
+  // thread asks for.
+  const threadAt = (
+    get: AtomRead,
+    active: Element | null,
+    ids: () => readonly string[],
+  ) => {
     const held = threadIn(active);
     if (held) return held;
     const shown = preview?.accompanied(get) ?? null;
     if (!active || active === document.body) return shown;
-    const ids = threadIdsAt(get, active);
+    const there = ids();
     const drawn = [
       shown,
-      ...ids.map((id) => surfaceFocusTarget(get, id, { part: "thread" })),
+      ...there.map((id) => surfaceFocusTarget(get, id, { part: "thread" })),
     ]
       .filter((thread) => thread !== null)
-      .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
+      .filter((thread) => there.some((id) => id === drawnThreadId(thread)));
     return drawn.length === 1 ? (drawn[0] ?? null) : null;
   };
   // Discussion identity precedes the view that realizes it: where no thread is shown,
@@ -276,31 +282,43 @@ export function createThreadDestinations({
   onCurrentLocation((node) => {
     lastIn.set(drawnThreadId(threadIn(node)) ?? lastIn.peek());
   });
-  const threadIdAt = (get: AtomRead, active: Element | null, here: Element | null) => {
+  // The id of the thread `here` draws, read off its node as it is asked, since a node
+  // can come to draw another thread, as the floating panel's reply box does.
+  const threadIdAt = (
+    get: AtomRead,
+    here: Element | null,
+    ids: () => readonly string[],
+  ) => {
     const drawn = drawnThreadId(here);
     if (drawn) return drawn;
-    const ids = active ? threadIdsAt(get, active) : [];
+    const there = ids();
     const last = get(lastIn.atom);
-    return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
+    return (there.some((id) => id === last) ? last : there[0]) ?? null;
   };
-  // The thread the user is at, and its id. Every thread key, the comment box and the key
-  // hints read them on each keystroke, and one reading walks every thread, so each is an
-  // atom: its readers share one reading, made again only when something it reads moves.
-  // Besides focus, it follows the margin card's nodes (`accompanied`), the outlet
-  // seating each thread (surfaces.js, `surfaceFocusTarget`) and the part a focused
-  // picture stands on (state/visual-parts.js), each of which can change while focus
-  // stays where it is.
-  const threadHereAtom = Atom.make((get) => threadAt(get, focused(get)));
-  const threadIdHereAtom = Atom.make((get) =>
-    threadIdAt(get, focused(get), get(threadHereAtom)),
+  // The threads at the place the user stands at, and the thread they are at. Every
+  // thread key, the comment box and the key hints read these on each keystroke, and
+  // the first walks every thread, so each is an atom: its readers share one reading,
+  // made again only when something it reads moves. Besides focus, the thread follows
+  // the margin card's nodes (`accompanied`), the node a seat draws for each thread
+  // (surfaces.js, `surfaceFocusTarget`) and the part a focused picture stands on
+  // (state/visual-parts.js), each of which can change while focus stays where it is.
+  const threadsHereAtom = Atom.make((get) => {
+    const active = focused(get);
+    return active ? threadIdsAt(get, active) : [];
+  });
+  const threadHereAtom = Atom.make((get) =>
+    threadAt(get, focused(get), () => get(threadsHereAtom)),
   );
   const threadHere = (get: AtomRead) => get(threadHereAtom);
   // The id of the thread the user is at, or of the thread at `node`, which a walk asks
   // of the node its origin was read from.
-  const threadAtCurrentLocation = (get: AtomRead, node?: Element | null) =>
-    node === undefined
-      ? get(threadIdHereAtom)
-      : threadIdAt(get, node, threadAt(get, node));
+  const threadAtCurrentLocation = (get: AtomRead, node?: Element | null) => {
+    if (node === undefined)
+      return threadIdAt(get, get(threadHereAtom), () => get(threadsHereAtom));
+    let there: readonly string[] | undefined;
+    const ids = () => (there ??= node ? threadIdsAt(get, node) : []);
+    return threadIdAt(get, threadAt(get, node, ids), ids);
+  };
   const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
     part,
     message:

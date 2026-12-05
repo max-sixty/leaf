@@ -98,16 +98,18 @@ const noopSeatHandle                   = Object.freeze({
 const registrations = new Map                            ();
 const holds = new WeakMap                 ();
 const refusedSeatOwners = new WeakSet         ();
-// The threads a widget seat drew at the last commit, each by the outlet drawing it, set
-// only when they change, so a reading of them, as the margin's is, is claimed when a
-// commit changes them, and a reading of a seat's drawing (`surfaceFocusTarget`) reads
-// it again when a commit draws a thread in another outlet.
-const claimedIds = createStateAtom                              (new Map());
+// The threads a widget seat took at the last commit, each by the node its outlet drew
+// for it, or null where the outlet drew none, set only when they change. So a reading of
+// which threads seats take, as the margin's is, is claimed when a commit changes them,
+// and a reading of a seat's drawing (`surfaceFocusTarget`) reads it again when a commit
+// draws a thread anew.
+
+const claimedIds = createStateAtom        (new Map());
 export const claimedThreadsAtom = claimedIds.atom;
 export const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
-const sameClaims = (a                              , b                              ) =>
-  a.size === b.size && [...a].every(([id, outlet]) => b.get(id) === outlet);
+const sameClaims = (a        , b        ) =>
+  a.size === b.size && [...a].every(([id, node]) => b.has(id) && b.get(id) === node);
 
 /** The hold label configured on a mounted `ThreadSeat` outlet, if any. */
 export const seatHold = (outlet                            )                =>
@@ -161,7 +163,7 @@ function createOwner(owner         , commands                 )                 
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
         return placedThread(get, drawnThreadId(thread))?.place ?? null;
-      return outlet === commands.composition.outlet()
+      return outlet === commands.composition.outlet(get)
         ? (pendingPlacement(get)?.place ?? null)
         : null;
     }),
@@ -427,7 +429,7 @@ export function seatThreads(
         compositionOutlet && commands.composition.seat(compositionOutlet),
     );
     if (!seated) commands.composition.restore();
-    const nextClaimed = new Map                 ();
+    const nextClaimed = new Map                        ();
     for (const { registration, byOutlet } of plans) {
       for (const outlet of registration.outlets)
         if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
@@ -435,7 +437,8 @@ export function seatThreads(
         const response =
           outlet === commands.composition.outlet() ? commands.composition.node() : null;
         renderThreadSurface(outlet, threads, commands, context, response);
-        for (const thread of threads) nextClaimed.set(thread.id, outlet);
+        for (const thread of threads)
+          nextClaimed.set(thread.id, drawnThreadsWithId(outlet, thread.id)[0] ?? null);
       }
     }
     for (const { registration, byOutlet } of plans) {
@@ -469,14 +472,12 @@ export function seatsStandBy({ threads, pending }        ) {
 }
 
 // The node a widget's outlet draws for a thread's part, read through `get`, which
-// follows the threads and the outlet drawing each, or once with `readAtom`.
+// follows the threads and the node drawn for each, or once with `readAtom`.
 export function surfaceFocusTarget(
   get          ,
   name        ,
   { part = "reply" }                        = {},
 ) {
-  const id = threadIdNamed(name, get(threadStateAtom));
-  const outlet = get(claimedThreadsAtom).get(id);
-  const thread = outlet && drawnThreadsWithId(outlet, id)[0];
+  const thread = get(claimedThreadsAtom).get(threadIdNamed(name, get(threadStateAtom)));
   return thread ? threadFocusDestination(thread, { part, message: name }) : null;
 }

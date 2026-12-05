@@ -227,12 +227,13 @@ test("a reading follows the threads a declarative seat claims and releases", asy
   }
 });
 
-test("the thread the user is at follows a seat drawn beside them after they land", () => {
+test("the thread the user is at follows each seat drawn beside them after they land", () => {
   // Every reader of the thread the user is at shares one reading of it
   // (records/thread/destination.js, `threadHere`), made again only as what it reads
-  // moves, so it reads the seats through the threads they claim: a seat drawn beside
-  // the element the user stands on after focus landed there, and the same thread drawn
-  // again in another outlet, each move it, while focus stays where it was.
+  // moves, so it follows the node each seat draws for a thread: a seat drawn beside the
+  // element the user stands on after focus landed there, the thread drawn again in
+  // another outlet, and the same outlet mounted again, each move it, while focus stays
+  // where it was. The threads at that element are read once for all of its readers.
   const owner = document.createElement("section");
   owner.id = "seated-after-landing";
   owner.tabIndex = 0;
@@ -243,40 +244,55 @@ test("the thread the user is at follows a seat drawn beside them after they land
   document.body.append(owner);
   const commands = surfaceCommands();
   const placements = placedOn(owner, thread.id);
-  const first = registerThreadSeat(
-    owner,
-    { outlet, datum: null, hold: null },
-    commands,
-  );
-  let second = null;
+  const seat = (at) =>
+    registerThreadSeat(owner, { outlet: at, datum: null, hold: null }, commands);
+  const seats = [seat(outlet)];
+  let walks = 0;
   const destinations = createThreadDestinations({
-    threadIdsAt: (_get, node) => (node === owner ? [thread.id] : []),
+    threadIdsAt: (_get, node) => {
+      walks += 1;
+      return node === owner ? [thread.id] : [];
+    },
   });
   let here;
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => destinations.threadHere(get)),
-    (thread) => (here = thread),
-    { immediate: true },
-  );
+  let id;
+  const stops = [
+    documentRuntime.registry.subscribe(
+      Atom.make((get) => destinations.threadHere(get)),
+      (drawn) => (here = drawn),
+      { immediate: true },
+    ),
+    documentRuntime.registry.subscribe(
+      Atom.make((get) => destinations.threadAtCurrentLocation(get)),
+      (named) => (id = named),
+      { immediate: true },
+    ),
+  ];
+  const drawnIn = (at) => at.querySelector(".lf-page-thread");
   try {
+    walks = 0;
     owner.focus();
     assert.equal(here, null);
+    assert.equal(id, thread.id);
+    assert.equal(walks, 1, "both readers share one walk of the threads");
     seatAll([thread], placements, commands);
-    assert.equal(here, outlet.querySelector(".lf-page-thread"));
-    assert.ok(here);
-    first.unregister();
-    second = registerThreadSeat(
-      owner,
-      { outlet: other, datum: null, hold: null },
-      commands,
-    );
+    assert.ok(drawnIn(outlet));
+    assert.equal(here, drawnIn(outlet));
+    seats[0].unregister();
+    seats.push(seat(other));
     seatAll([thread], placements, commands);
-    assert.equal(here, other.querySelector(".lf-page-thread"));
-    assert.ok(here);
+    assert.ok(drawnIn(other));
+    assert.equal(here, drawnIn(other));
+    const before = here;
+    seats[1].unregister();
+    seats.push(seat(other));
+    seatAll([thread], placements, commands);
+    assert.ok(drawnIn(other)?.isConnected);
+    assert.equal(here, drawnIn(other));
+    assert.notEqual(drawnIn(other), before, "the remount draws the thread anew");
   } finally {
-    stop();
-    first.unregister();
-    second?.unregister();
+    for (const stop of stops) stop();
+    for (const each of seats) each.unregister();
     owner.remove();
   }
 });

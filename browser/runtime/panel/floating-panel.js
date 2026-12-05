@@ -2313,7 +2313,7 @@ export function createFloatingPanel({
       leafOpens(
         fieldReading(
           get(store.trailAtom).at(-1)?.thread ?? null,
-          fieldInput(),
+          fieldInput(get),
           null,
           get,
         ),

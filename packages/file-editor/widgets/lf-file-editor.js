@@ -83,7 +83,6 @@
  */
 import {
   Atom,
-  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -580,20 +579,17 @@ const CloseChoices = Command.make(
 
 // Each time the page's state gives the file another label, or another run of its
 // source, the tab's first answer included, the file is read again.
+const fileStamp = Atom.family((binding        ) =>
+  Atom.make((get) => {
+    const { label, run } = boundFile(get, binding);
+    return [label, run].join("\n");
+  }),
+);
 const watchFile = (binding        ) =>
   Subscription.make("bound-file", binding, () =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const registry = yield* AtomRegistry.AtomRegistry;
-        const stamp = Atom.make((get) => {
-          const { label, run } = boundFile(get, binding);
-          return [label, run].join("\n");
-        });
-        return AtomRegistry.toStream(registry, stamp).pipe(
-          Stream.drop(1),
-          Stream.map(() => Msg.FileChanged({ binding })),
-        );
-      }),
+    Atom.toStream(fileStamp(binding)).pipe(
+      Stream.drop(1),
+      Stream.map(() => Msg.FileChanged({ binding })),
     ),
   );
 

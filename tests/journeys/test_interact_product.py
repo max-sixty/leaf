@@ -25,7 +25,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log.events import logged_fragment
 from leaf.source import vocabulary as vocabulary_model
-from leaf_dev.example_data import authored_sources, named_source, seed_log
+from leaf_dev.example_data import authored_sources, seed_log
 from leaf_dev.page_fixtures import (
     leaf_in_process,
     prepare_page,
@@ -71,21 +71,19 @@ def test_a_settled_group_keeps_an_id_but_an_unreferenced_group_may_leave(page_di
 # across workers rather than holding one for the whole tree.
 @pytest.mark.parametrize(
     "example",
-    (*PAGE_FIXTURES, "corpus"),
+    PAGE_FIXTURES,
     ids=[
         example.relative_to(ROOT).with_suffix("").as_posix()
         for example in PAGE_FIXTURES
-    ]
-    + ["corpus"],
+    ],
 )
 def test_page_fixtures_pass_check(example, tmp_path, monkeypatch, initialized_page):
     """Every page fixture in the tree passes the real check: each public example and
     developer feature fixture, and each playground a note previews. A note's page
     is built by nothing else before a user asks for it, so without this a
     playground that names media it never committed stays green until preview
-    refuses it."""
-    if example == "corpus":
-        example = named_source("corpus")
+    refuses it. The corpus, built from the examples, is served and opened clean by
+    `test_the_layer_holds_its_whole_page_rules_on_the_corpus`."""
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     fixture = read_fixture(example)
     d = initialized_page(

@@ -576,7 +576,7 @@ def test_page_fixture_renders(browser, serve, source):
 
     The still_page then goes through each journey that must leave it as it found it:
     left alone (`rest_findings`), read for framing and the runtime's apparatus,
-    scrolled (`scroll_findings`), every surface opened and closed
+    scrolled (`scroll_findings`), every surface opened and closed twice
     (`surface_findings`), resized to a phone's width and back (`resize_findings`), and
     each typed box scrolled away and back (`typed_box_findings`). The page those
     journeys hand back, at the width it opened at, is then read for commands whose
@@ -671,15 +671,54 @@ def test_page_fixture_renders(browser, serve, source):
     )
 
 
-@pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)
+def test_closing_a_surface_leaks_nothing(browser, serve):
+    """A surface opened from the page and closed again, trip after trip, leaves no
+    more DOM nodes or listeners than the trip before (`surface_findings` with
+    `leaks`). The surfaces are the layer's own, so one page reads them all: one with
+    a seeded thread, which opens every surface a page offers alone."""
+    page = still_page(
+        browser, serve(named_source("log-retention")), width=RESIZE_PATH[0]
+    )
+    assert surface_findings(page, leaks=True) == []
+
+
+# The pages whose widgets, scripts, seeded logs, versions, data, bound files, frames
+# and live samples between them hold every other authored page's: what Firefox says
+# in its console comes from what a page holds, so a page joins only for something no
+# other here holds.
+FIREFOX_PAGES = (
+    "catch-up",
+    "code-comparison",
+    "command-hub",
+    "data-explorer",
+    "deploy-config",
+    "diff-thread-gallery",
+    "dynamic-widgets",
+    "feature-gallery",
+    "github-discoveries",
+    "incident-report",
+    "lost-update",
+    "motion-playground",
+    "notification-playground",
+    "pr-walkthrough",
+    "prose-diff",
+    "review-a-fix",
+    "rust-sort",
+    "shadow-scale",
+    "worktree-diffs",
+    "wt-merge",
+)
+
+
+@pytest.mark.parametrize("name", FIREFOX_PAGES)
 def test_page_fixture_opens_without_firefox_console_warnings(
-    firefox_browser, serve, source
+    firefox_browser, serve, name
 ):
     """Firefox says in its console what Chrome never does, such as a `document.write`
     that made it reparse the document, layout forced before the page loaded, or a
-    response blocked as opaque. Every page of the corpus, each live sample loaded,
-    leaves the console as `firefox_browser` requires: empty."""
-    page = open_page(firefox_browser, serve(source))
+    response blocked as opaque. Each page, every live sample loaded, leaves the
+    console as `firefox_browser` requires: empty."""
+    page = open_page(firefox_browser, serve(named_source(name)))
     # A sample starts its page as it nears the window, so every one starts first.
     render_checks_model.start_near_work(page)
     for sample in page.locator("lf-sample:has(> template[data-sample])").all():

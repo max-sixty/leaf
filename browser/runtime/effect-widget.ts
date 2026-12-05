@@ -64,8 +64,9 @@
      atom, so a reader it calls with `get` gives the component new props when what it
      read moves. It reads the element's attributes and children too: the seat reads it
      again as the source the tree draws the element from changes, as a revision changes
-     it, as the author's children arrive where the view places them, and as a widget
-     inside the element connects. `reread()` asks for it to be read again, for a change
+     it, as the author's children arrive where the view places them, as a widget
+     inside the element connects, and as the element moves, so a reading of where it
+     stands follows it. `reread()` asks for it to be read again, for a change
      no atom carries. It returns data and no DOM node but the element itself, which
      compares as itself.
    - `authored` and `placing`, for a component whose props spread `authoredProps`: the
@@ -1991,7 +1992,7 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#away = false;
       if (moved) {
         seatOf.get(this)?.stands(true);
-        return this.#unread();
+        return seatOf.get(this)?.reread();
       }
       // The host drives the element from this event, and cancels it where it will set
       // `state` (host/element-integration.js).
@@ -2005,16 +2006,11 @@ export function defineWidget<Props extends object, Model, Msg>(
       this.#tree = mountOwnTree(this);
     }
 
-    // With `moveBefore()`, a move calls only this, so the seat stays.
+    // With `moveBefore()`, a move calls only this, so the seat stays, and reads the
+    // inputs again where the element now stands.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
-      this.#unread();
-    }
-
-    // Inputs no reading has yet read, as where they need a place the element stood
-    // outside, are read again where a move puts it.
-    #unread() {
-      if (this.#seat && !this.#seat.given.inputs?.ok) seatOf.get(this)?.reread();
+      seatOf.get(this)?.reread();
     }
 
     // A tree of the element's own closes once it stays out past the task's

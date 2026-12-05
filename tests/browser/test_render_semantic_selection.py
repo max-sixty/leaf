@@ -1632,6 +1632,33 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     expect(status).to_have_text("1 of 1")
 
 
+def test_a_search_step_into_a_popover_holding_its_own_close_control_lands(
+    browser, serve
+):
+    """A popover may hold the control that closes it (`popovertargetaction="hide"`),
+    which names it as an opener would. A control the popover holds is no box it opens
+    beside, so a step onto the popover's words lands the box holding the popover."""
+    filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Self-closing popover",
+                f"<h1>Notes</h1>{filler}"
+                '<p id="holder">Note <span id="note" popover>needle inside'
+                ' <button popovertarget="note" popovertargetaction="hide">Close'
+                "</button></span></p>",
+            )
+        ),
+    )
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("needle")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(page.locator("#note")).to_be_visible()
+    expect(page.locator("#holder")).to_be_in_viewport()
+
+
 def test_page_search_counts_the_words_an_off_screen_box_skips(browser, serve):
     """A word the browser skips in an off-screen `content-visibility: auto` box, as a
     long text document's runs are, counts by that box (readings/passage-search.js,

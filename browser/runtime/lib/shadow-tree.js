@@ -341,14 +341,17 @@ export function nativeLayerHolding(node             )                 {
 }
 // The box a popover opens beside, which a user sees as they open it: the control in its
 // tree that names it (`popovertarget`, `commandfor`), as a tab list's toggle names its
-// drawer, else the box holding it, as a gloss holds its card.
+// drawer, else the box holding it, as a gloss holds its card. A control the popover
+// holds, such as its own Close (`popovertargetaction="hide"`), stands where the popover
+// does, so it is no such box.
 export function popoverOpener(popover         )                 {
   const root = popover.getRootNode();
   const tree = isShadowRoot(root) ? root : popover.ownerDocument;
   const { id } = popover;
   const names = (control         ) =>
-    control.getAttribute("popovertarget") === id ||
-    control.getAttribute("commandfor") === id;
+    (control.getAttribute("popovertarget") === id ||
+      control.getAttribute("commandfor") === id) &&
+    !renderedUnder(control, popover);
   const control = id
     ? [...tree.querySelectorAll("[popovertarget], [commandfor]")].find(names)
     : undefined;

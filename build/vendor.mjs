@@ -260,7 +260,12 @@ const bundles = {
   // Range in the node to its start: the user's selection in words a live revision kept
   // goes, when the revision rewrites other words of the same text node
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
-  // words the two share at either end, so a selection on either side stays put.
+  // words the two share at either end, so a selection on either side stays put. Effect
+  // UI also writes an attribute whenever its last drawing of the element differs, though
+  // the element may hold the value already, as where a widget records its state in an
+  // attribute that a revision then states in the page's source: such a write changes
+  // nothing yet costs a style pass, and loads a frame's or a medium's `src` again. The
+  // adaptation writes an attribute only where the element holds another value.
   //
   // Effect UI finds what stands above an instance by scanning the whole tree: the
   // owner a reader reads shared state from, among every owner in the tree, and the dirty
@@ -282,7 +287,16 @@ const bundles = {
         file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
         edit: (source) =>
           seam(
-            source,
+            seam(
+              source,
+              "        if (value === undefined) element.removeAttribute(normalized);else element.setAttribute(normalized, value);\n" +
+                "        return;",
+              "        if (value === undefined) {\n" +
+                "          if (element.hasAttribute(normalized)) element.removeAttribute(normalized);\n" +
+                "        } else if (element.getAttribute(normalized) !== value) element.setAttribute(normalized, value);\n" +
+                "        return;",
+              "Effect UI attribute writes",
+            ),
             "node.data = text;",
             "const held = node.data;\n" +
               "      if (held === text) return;\n" +

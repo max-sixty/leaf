@@ -88,7 +88,7 @@ def test_page_fixtures_pass_check(example, tmp_path, monkeypatch, initialized_pa
         example = named_source("corpus")
     monkeypatch.chdir(tmp_path)  # keep the project layer out of the overlay
     fixture = read_fixture(example)
-    d = initialized_page(tmp_path / "page", fixture.packages)
+    d = initialized_page(tmp_path / "page", fixture.packages, reading=False)
 
     def checked(version):
         result = check(d)

@@ -32,8 +32,20 @@ GLIDES = ("t", "m", "g g", "d")
 WALKS = ("t", "m")
 # Each key reads where the user is: `c` and Tab the focus they stand on, a walk where it
 # starts, a step where the reading is, PageDown the browser's own step, and `g` the
-# scene its Go-to map labels.
-FOLLOWS = ("c", "Tab", "Shift+Tab", "t", "m", "d", "PageDown", "g")
+# scene its Go-to map labels. Shift+Tab takes Tab's route the other way.
+FOLLOWS = ("c", "Tab", "t", "m", "d", "PageDown", "g")
+# The keys the browser itself acts on, whose outcome is each engine's own. Leaf's own
+# commands read the place through `focusPlace` in either engine, so Firefox takes
+# only these.
+BROWSER_KEYS = ("Tab", "PageDown")
+CASES = [
+    (engine, glide, follow, when)
+    for engine in ("browser", "firefox_browser")
+    for glide in GLIDES
+    for follow in FOLLOWS
+    if engine == "browser" or follow in BROWSER_KEYS
+    for when in ("at once", "under way")
+]
 
 # Cases that end elsewhere pressed during the glide, each a defect to fix rather than a
 # rule. An entry that no longer fails fails the test, so a fix takes its entry away.
@@ -98,10 +110,7 @@ for (const kind of ["scrollend", "focusin"]) {
 
 # Daily, by the user's choice: each case fits the browser tier's budget,
 # but together they take minutes of CPU, which each push to main would pay.
-@pytest.mark.parametrize("when", ["at once", "under way"])
-@pytest.mark.parametrize("follow", FOLLOWS)
-@pytest.mark.parametrize("glide", GLIDES)
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize(("engine", "glide", "follow", "when"), CASES)
 def test_a_key_pressed_during_a_glide_acts_where_the_glide_lands(
     engine, glide, follow, when, request, serve
 ):

@@ -154,7 +154,11 @@ function heldIn(anchor        , threads                   ) {
 
 // A range over each of a passage's segments, which the anchor paint paints: the last
 // reading's own where they still stand where this reading resolved the passage, so a
-// reading that moves nothing keeps the ranges the anchor paint painted and indexed.
+// reading that moves nothing keeps the ranges the anchor paint painted and indexed. A
+// node of a segment taken out of the page, even to stand elsewhere, collapses every
+// range over it to the parent it left (the DOM's removal steps), so a passage whose
+// element moved, as into another section, takes new ranges and is placed again, which
+// its readers hear (`samePlacement`).
 function liveRanges(
   was                                   ,
   segments                    ,

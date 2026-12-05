@@ -1265,12 +1265,27 @@ const ShowBoard = Mount.makeStream(
   (node             , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
-        const light = new BoardLight(hostOf(node), (message) =>
+        const host = hostOf(node);
+        const light = new BoardLight(host, (message) =>
           Queue.offerUnsafe(queue, message),
         );
-        yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));
+        // A revision that changes the board's markup has its seat put the author's
+        // columns in afresh, as served (effect-widget.js, `arranges`), where the board
+        // places and dresses them as it did the ones they replace.
+        let shown              = null;
+        const served = new MutationObserver(() => shown && light.show(shown));
+        served.observe(host, { childList: true });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            served.disconnect();
+            light.close();
+          }),
+        );
         yield* Stream.runForEach(changes, ({ show }) =>
-          Effect.sync(() => light.show(show)),
+          Effect.sync(() => {
+            shown = show;
+            light.show(show);
+          }),
         );
       }),
     ),

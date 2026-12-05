@@ -278,7 +278,7 @@ export function registerThreadSeat(
  *  `node` leaves the document (e.g. during Effect UI root teardown). */
 export function releaseThreadSeats(node: Node) {
   if (registrations.size === 0) return;
-  releaseDrawn([node]);
+  let released = false;
   for (const registration of registrations.values()) {
     if (registration.outlets.size === 0) continue;
     if (
@@ -292,6 +292,9 @@ export function releaseThreadSeats(node: Node) {
       registration.composition.restore();
     for (const outlet of [...registration.outlets]) {
       if (!under(outlet, node)) continue;
+      // A root holding no seat, as most widgets' roots are, releases nothing.
+      if (!released) releaseDrawn([node]);
+      released = true;
       clearOutlet(outlet);
       registration.outlets.delete(outlet);
     }

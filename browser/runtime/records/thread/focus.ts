@@ -3,11 +3,10 @@ import { drawn } from "../../dom/focus-targets.js";
 import { focusDestination, focused, pressLed } from "../../dom/focus.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
-import { onPress } from "../../dom/press.js";
+import { onPress, pressRecords } from "../../dom/press.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { shownBox } from "../../dom/geometry.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
-import { nextRender } from "../../lib/frame-pass.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
@@ -101,27 +100,20 @@ const heldThreadId = () => drawnThreadId(heldThread(readAtom));
 // moves focus to the page at mousedown, and only the gesture as a whole says where it
 // leaves the user: a press on the thread's own mark lands them back in it at its click.
 // Read from focus alone, the current location blinked off under the hand for the length of every
-// such press. So the thread held at pointerdown stays the current location until the frame after
-// the press ends, when the current location repaint reads focus again. This is current location as drawn,
-// which lags focus across a press; a command acts on the held thread (`heldThreadId`).
-// The press is focus.js's (`onPress`), which ends it every way it can end.
-let pressed: string | null = null;
-let release = 0;
-function releasePress() {
-  if (!pressed || release) return;
-  release = nextRender(() => {
-    release = 0;
-    pressed = null;
-    repaint();
-  });
-}
-onPress((start: PointerEvent | MouseEvent) => {
+// such press. So the thread held at pointerdown stays on the press itself (`pressRecords`,
+// dom/press.js) until that press is over, when the current location repaint reads focus again.
+// This is current location as drawn, which lags focus across a press; a command acts on the
+// held thread (`heldThreadId`).
+const pressedThread = pressRecords<string>();
+onPress((start) => {
   if (start.button !== 0) return null;
-  pressed = heldThreadId();
-  return releasePress;
+  const id = heldThreadId();
+  if (!id) return null;
+  pressedThread.keep(start, id);
+  return () => () => repaint();
 });
 
-export const currentLocationThreadId = () => heldThreadId() ?? pressed;
+export const currentLocationThreadId = () => heldThreadId() ?? pressedThread.kept();
 
 // The intent restricted to the thread `id` still present: every thread takes a reply,
 // a resolved one too, which the reply reopens. A resolved thread takes the user's box

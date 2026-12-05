@@ -911,9 +911,9 @@ def _browser(_playwright):
     b.close()
 
 
-@pytest.fixture
-def browser(_browser, request):
-    """The shared browser process, with context ownership scoped to one test.
+@contextlib.contextmanager
+def _lent(engine, request):
+    """`engine`'s worker-long process, with context ownership scoped to one test.
 
     `Browser.new_page` opens a fresh context, so local and session storage remain
     isolated. Rejecting browser problems and then closing every remaining context at
@@ -930,9 +930,9 @@ def browser(_browser, request):
 
     try:
         with clean_browser(request.node):
-            yield WatchedBrowser(_browser)
+            yield WatchedBrowser(engine)
     finally:
-        for context in reversed(_browser.contexts):
+        for context in reversed(engine.contexts):
             for page in context.pages:
                 page.unroute_all(behavior="ignoreErrors")
             context.unroute_all(behavior="ignoreErrors")
@@ -940,16 +940,28 @@ def browser(_browser, request):
 
 
 @pytest.fixture
-def firefox_browser(_playwright, request):
-    """Desktop Firefox, including its compositor's inherited-colour painting."""
-    from render_harness import WatchedBrowser, clean_browser
+def browser(_browser, request):
+    """The shared Chromium process, lent to one test (`_lent`)."""
+    with _lent(_browser, request) as lent:
+        yield lent
 
+
+@pytest.fixture(scope="session")
+def _firefox(_playwright):
+    """Desktop Firefox, launched once per worker that asks for it, as `_browser` is:
+    a launch and its first page cost seconds of CPU on CI's runners, which every test
+    would otherwise pay."""
     firefox = _playwright.firefox.launch(firefox_user_prefs=FIREFOX_PREFS)
-    try:
-        with clean_browser(request.node):
-            yield WatchedBrowser(firefox)
-    finally:
-        firefox.close()
+    yield firefox
+    firefox.close()
+
+
+@pytest.fixture
+def firefox_browser(_firefox, request):
+    """Desktop Firefox, including its compositor's inherited-colour painting, lent to
+    one test (`_lent`)."""
+    with _lent(_firefox, request) as lent:
+        yield lent
 
 
 @pytest.fixture
@@ -991,33 +1003,32 @@ def bidi_firefox(_playwright, request):
         firefox.close()
 
 
-@pytest.fixture
-def webkit_browser(_playwright, request):
-    """Desktop WebKit, where wheel gestures can exercise nested scroll boundaries."""
-    from render_harness import WatchedBrowser, clean_browser
-
+@pytest.fixture(scope="session")
+def _webkit(_playwright):
+    """Desktop WebKit, launched once per worker that asks for it, as `_browser` is."""
     webkit = _playwright.webkit.launch()
-    try:
-        with clean_browser(request.node):
-            yield WatchedBrowser(webkit)
-    finally:
-        webkit.close()
+    yield webkit
+    webkit.close()
 
 
 @pytest.fixture
-def iphone(_playwright, request):
+def webkit_browser(_webkit, request):
+    """Desktop WebKit, where wheel gestures can exercise nested scroll boundaries, lent
+    to one test (`_lent`)."""
+    with _lent(_webkit, request) as lent:
+        yield lent
+
+
+@pytest.fixture
+def iphone(_webkit, _playwright, request):
     """A WebKit context shaped like an iPhone: its viewport, pixel ratio, touch, and
     user agent. WebKit is the engine iPhone browsers run on, so this is what a phone
     user meets whichever browser they open the page in. Browser problems are rejected
     as in `browser`, and its pages arrive readable for the same reason."""
-    from render_harness import WatchedContext, clean_browser
+    from render_harness import WatchedContext
 
-    webkit = _playwright.webkit.launch()
-    try:
-        with clean_browser(request.node):
-            yield WatchedContext(webkit.new_context(**_playwright.devices["iPhone 15"]))
-    finally:
-        webkit.close()
+    with _lent(_webkit, request):
+        yield WatchedContext(_webkit.new_context(**_playwright.devices["iPhone 15"]))
 
 
 @pytest.fixture

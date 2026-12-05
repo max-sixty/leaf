@@ -35,13 +35,6 @@ export const REOPEN_HINT = "Reply to reopen…";
 
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 
-/** How long ago a moment was, said by `voice`, or else as the interface's own words. A
- * reading that says it, as a margin item's line may (features/margin-model.js), is worded
- * where it is read, at the clock as it stands then (state/presence.js, `agedAt`), so
- * what holds it never follows the clock. */
-
-/** Words that may say an age. */
-
 
 export const saidBy = (voice       , text        )       =>
   Object.freeze({ text, voice });
@@ -49,22 +42,10 @@ export const agentSays = (text        ) => saidBy("agent", text);
 export const leafSays = (text        ) => saidBy("leaf", text);
 export const keyWords = (keys                   )          =>
   Object.freeze({ keys: Object.freeze([...keys]) });
-export const ageOf = (ts        , voice               = null)          =>
-  Object.freeze({ age: ts, voice });
 
 const isWordList = (words       )                               => Array.isArray(words);
 export const runOf = (words       )                      =>
   isWordList(words) ? words : [words];
-const isAgedList = (words           )                                           =>
-  Array.isArray(words);
-export const agedRunOf = (words           )                                  =>
-  isAgedList(words) ? words : [words];
-/** The words less any age they say, for a seat set once that can't keep one current,
- * such as an accessible name. */
-export const ageless = (words           )                      =>
-  agedRunOf(words).filter(
-    (part)                   => typeof part === "string" || !("age" in part),
-  );
 
 /** The words as one line reads them, for a title, the live region or a native
  * placeholder. */

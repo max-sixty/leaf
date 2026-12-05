@@ -29,7 +29,7 @@ import { contributionEntries } from "./contributions.js";
 import { marginEntry, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
 import { livePoint } from "../readings/pointed-place.js";
-import { namesMoment } from "../state/presence.js";
+import { agoAt, namesMoment } from "../state/presence.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
   elementById,
@@ -72,7 +72,7 @@ import {
   todoWord,
   workflowWord,
 } from "../records/thread/workflow.js";
-import { ageOf, agentSays, leafSays } from "../base/voice.js";
+import { agentSays, leafSays } from "../base/voice.js";
 import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import {
@@ -109,7 +109,7 @@ import type { Segment } from "../readings/passages.js";
 import type { Change } from "./version.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { AnswerableObligation } from "../state/obligations/source.js";
-import type { AgedWords, Said } from "../base/voice.js";
+import type { Said, Words } from "../base/voice.js";
 import type { ListedDraft } from "../records/drafts.js";
 export type { AnnotationItem };
 
@@ -133,6 +133,9 @@ type ItemSource = {
   activate: (route?: { travel?: boolean }) => unknown;
   discloses?: () => ReturnType<typeof changeCard>;
   change?: Change;
+  // The item's line at `now`, where it says how long ago something was, which its
+  // preview words as it reads it (margin-projection.js); its `context` holds the rest.
+  says?: (now: number) => Words;
 };
 type LiveItem = AnnotationItem & ItemSource;
 type Pointed = {
@@ -177,9 +180,9 @@ export type PageMapCommands = {
  * provenance is read against; the workflows, those in progress, and the revision
  * shown; what the page calls its agent; and the comparison's changes, the version they
  * are against, the one whose card stands open and the stamp of the version shown, which
- * a change's row says (features/version.js, `Comparing`). An age a
- * row says is its moment (base/voice.js, `AgePart`), worded where the row is read, so
- * the clock moves none of this. */
+ * a change's row says (features/version.js, `Comparing`). A row's line that says how
+ * long ago something was is worded as its preview reads it (`says`), so the clock moves
+ * none of this. */
 export const inventoryReading = (get: AtomRead) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
@@ -347,7 +350,7 @@ export function createAnnotationInventory({
     item: LiveItem,
     last: AnnotationItem | undefined,
   ) {
-    const { activate, discloses, change, ...data } = item;
+    const { activate, discloses, change, says, ...data } = item;
     const snapshot = Object.freeze(
       share(last, {
         ...data,
@@ -358,6 +361,7 @@ export function createAnnotationInventory({
       activate,
       ...(discloses ? { discloses } : {}),
       ...(change ? { change } : {}),
+      ...(says ? { says } : {}),
     });
     return snapshot;
   }
@@ -508,19 +512,21 @@ export function createAnnotationInventory({
 
   // A receipt's face is its category's icon and rank under the receipt's own word,
   // so one reading of a receipt never names a different stage than its text does. Its
-  // line says when, in the interface's words, and what the agent said of it.
+  // line says when, in the interface's words, and what the agent said of it; its context
+  // is what the agent said.
   function agentWorkflowFace(
     { agent }: InventoryReading,
     receipt: Workflow | null | undefined,
   ): {
     kind: "waiting" | "activity" | "pickup" | "sent";
     word: Said;
-    context: AgedWords | null;
+    context: Words | null;
+    says: ((now: number) => Words) | null;
   } | null {
     if (!receipt) return null;
     const word = workflowWord(receipt, agent);
     if (!word) return null;
-    const when = namesMoment(receipt.ts) ? ageOf(receipt.ts) : null;
+    const { ts } = receipt;
     const said = receipt.detail ? [agentSays(receipt.detail)] : [];
     return {
       kind:
@@ -533,10 +539,10 @@ export function createAnnotationInventory({
               ? "pickup"
               : "sent",
       word,
-      context:
-        when || said.length
-          ? [...(when ? [when] : []), ...(when && said.length ? [" · "] : []), ...said]
-          : null,
+      context: said.length ? said : null,
+      says: namesMoment(ts)
+        ? (now) => [agoAt(ts, now), ...(said.length ? [" · ", ...said] : [])]
+        : null,
     };
   }
 
@@ -835,6 +841,7 @@ export function createAnnotationInventory({
         }),
         workflowReceipt: receipt,
         ...(face.context ? { context: face.context } : {}),
+        ...(face.says ? { says: face.says } : {}),
         activate: () => revealTarget(target, `${face.word.text}: ${account}`),
       });
     }
@@ -956,14 +963,15 @@ export function createAnnotationInventory({
           label: word.text,
           voice: word.voice,
         }),
-        context: line
-          ? [
-              leafSays("Checked in "),
-              ageOf(line.ts, "leaf"),
-              leafSays(" · "),
-              agentSays(title),
-            ]
-          : null,
+        context: line ? agentSays(title) : null,
+        ...(line
+          ? {
+              says: (now: number) => [
+                leafSays(`Checked in ${agoAt(line.ts, now)} · `),
+                agentSays(title),
+              ],
+            }
+          : {}),
         activate: () => revealTarget(target, account),
       });
     }

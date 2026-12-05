@@ -70,6 +70,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { readAtom } from "../base/state-atom.js";
+import { sameFields } from "../base/snapshot.js";
 import {
   CHANGE_CARD,
   changeRedline,
@@ -97,7 +98,7 @@ import { LAYOUT } from "../lib/widget-events.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { keeps, layoutPx } from "../lib/keeps.js";
 import { pageRung } from "../dom/keyboard/register.js";
-import type { Change } from "./version.js";
+import type { Change, Comparing } from "./version.js";
 import type { Placement } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
 import type { createAnnotationInventory } from "./annotation-inventory.js";
@@ -235,8 +236,8 @@ const tracedExtent = (change: Change, rect: Box): Box =>
 
 // The open change's card: a head saying what the change did between which versions,
 // then one line a block.
-function cardFor(change: Change) {
-  const redline = changeRedline(change, comparingWith(readAtom));
+function cardFor(change: Change, comparing: Comparing) {
+  const redline = changeRedline(change, comparing);
   if (!redline) return null;
   const card = el("div", "lf-ui lf-change-card");
   card.id = CHANGE_CARD;
@@ -272,7 +273,7 @@ export function createMarginBars(
   const outline = el("span", "lf-change-outline");
   keeps(outline, "data-lf-traced", "");
   const ring = el("span", "lf-change-outline lf-change-ring");
-  let card: { change: Change; node: HTMLElement } | null = null;
+  let card: { change: Change; comparing: Comparing; node: HTMLElement } | null = null;
   let pointed: Change | null = null;
   // The change whose gap's stand-in holds focus.
   let ringed: Change | null = null;
@@ -485,15 +486,19 @@ export function createMarginBars(
       return;
     closeChangeCard();
   }
+  // The open card says the change between the versions the comparison stands on, so it
+  // is drawn again as the version shown is stamped, as the change's entry says it.
+  const comparingAtom = Atom.make(comparingWith).pipe(Atom.withEquality(sameFields));
   documentRuntime.registry.subscribe(
-    openedChangeAtom,
-    (change) => {
+    comparingAtom,
+    (comparing) => {
+      const change = comparing.opened;
       for (const [each, proxy] of proxies)
         keeps(proxy, "aria-expanded", String(each === change));
-      if (card?.change === change) return;
+      if (card?.comparing === comparing) return;
       const had = Boolean(card);
-      const node = change ? cardFor(change) : null;
-      card = change && node ? { change, node } : null;
+      const node = change ? cardFor(change, comparing) : null;
+      card = change && node ? { change, comparing, node } : null;
       if (Boolean(card) !== had) {
         if (card) document.addEventListener("pointerdown", dismissCardOnPointer, true);
         else document.removeEventListener("pointerdown", dismissCardOnPointer, true);

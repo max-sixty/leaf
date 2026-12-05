@@ -82,7 +82,7 @@ import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
-  openedChange,
+  openedChangeAtom,
   selectedBaseAtom,
 
 } from "./features/version.js";
@@ -1090,7 +1090,7 @@ function createApplication({
       responseSurface.fabAnchorAt(get) ||
       designMode.active(get) ||
       drawing.drawModeActive(get) ||
-      openedChange(get) ||
+      get(openedChangeAtom) ||
       get(selectedBaseAtom) ||
       overlay?.optionsRung(get),
     );

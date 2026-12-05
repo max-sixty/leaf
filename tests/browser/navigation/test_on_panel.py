@@ -26,6 +26,7 @@ from render_harness import (
     sending,
     show_done,
     stamp_page,
+    told,
     wait_for_revision,
     write,
 )
@@ -98,6 +99,69 @@ def test_m_keeps_its_position_at_a_chrome_stop_without_a_page_target(browser, se
     position = walk_position(page)
     assert position is not None
     assert position["text"] == "1 of 1 waiting on me"
+
+
+MOVED_SECTIONS = (
+    '<section id="sec-a"><h2>Alpha</h2><p id="p1">Alpha words.</p></section>',
+    '<section id="sec-b"><h2>Beta</h2><p id="p2">Beta words.</p></section>',
+    '<section id="sec-c"><h2>Gamma</h2><p id="p3">Gamma words.</p></section>',
+)
+
+
+def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, serve):
+    """`m` steps through the questions waiting on the user in the page's order after a
+    live revision, patched into the page in place, moves the sections holding them,
+    though nothing the server says of the threads changed."""
+    alpha, beta, gamma = MOVED_SECTIONS
+    head = '<h1 id="top">Plan</h1>'
+    url = serve(leaf_page("Moved questions", head + alpha + beta + gamma))
+    d = serve.page_dir
+    questions = {}
+    for passage in ("p1", "p2", "p3"):
+        asked = append_carried_log_record(
+            d,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": 1,
+                "text": f"About {passage}?",
+                "anchor": {"section": passage},
+            },
+        )
+        question = append_carried_log_record(
+            d,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Agent",
+                "parent": asked["id"],
+                "responds": asked["id"],
+                "revision": 1,
+                "text": f"Which {passage}?",
+                "obligation": True,
+            },
+        )
+        questions[passage] = (
+            f'.lf-page-thread[data-lf-thread="{asked["id"]}"] '
+            f'.lf-msg[data-lf-event="{question["id"]}"]'
+        )
+    page = open_page(browser, live_url(url))
+    page.locator("#top").click()
+    page.keyboard.press("m")
+    expect(page.locator(questions["p1"])).to_be_focused()
+
+    (d / "index.html").write_text(
+        leaf_page("Moved questions", head + alpha + gamma + beta)
+    )
+    told(page)
+    page.wait_for_function(
+        "() => document.getElementById('sec-c')"
+        ".compareDocumentPosition(document.getElementById('sec-b')) & 4"
+    )
+    page.locator("#top").click()
+    for passage in ("p1", "p3", "p2"):
+        page.keyboard.press("m")
+        expect(page.locator(questions[passage])).to_be_focused()
 
 
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):

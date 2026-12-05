@@ -583,3 +583,44 @@ test("only a link an author wrote into the page names a place", () => {
   assert.equal(place("gone"), null);
   assert.equal(place("drawn"), null);
 });
+
+// A heading a live revision puts in over a passage, patched into the page in place with
+// no presentation of its own, counts the conversations about the passage at the next
+// read, as the page's watcher hears the heading arrive (readings/passages.js, `hear`).
+test("a heading put in over a discussed passage counts its conversation at the next read", async () => {
+  const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
+  applicationState.identify(1);
+  document.body.innerHTML = `<main><section id="sec-a"><h2 id="h-a">First</h2>
+    <p id="p1">First paragraph.</p></section></main>`;
+  document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
+  const comment = {
+    id: "c1",
+    seq: 1,
+    ts: "2026-11-14T12:00:00+00:00",
+    author: "user",
+    revision: 1,
+    kind: "comment",
+    text: "Why this?",
+    attention: true,
+    content_version: "c1",
+  };
+  const thread = servedThread([comment], { anchor: { section: "p1" } });
+  const count = (id) =>
+    conversationsAbout(readAtom, document.getElementById(id))?.threads ?? 0;
+  try {
+    applicationState.adopt(
+      servedState({ browser: { views: { 1: { thread: { threads: [thread] } } } } }),
+    );
+    assert.equal(count("h-a"), 1);
+    const sub = Object.assign(document.createElement("h3"), {
+      id: "h-sub",
+      textContent: "New subheading",
+    });
+    document.getElementById("p1").before(sub);
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(count("h-sub"), 1);
+  } finally {
+    document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
+    applicationState.adopt(servedState());
+  }
+});

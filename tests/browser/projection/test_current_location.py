@@ -138,25 +138,21 @@ def test_a_revision_that_restates_an_obligation_preserves_the_users_location_in_
     )
     expect(decision).to_be_focused()
     # The current location, not a bare tab stop: the obligation's own action routes are live over the user
-    # again, and the third option the revision brought is among them.
+    # again, and the third option the revision brought is among them. The group stood
+    # through the revision, so its digits name what they named before it, and the new
+    # option takes the next digit after them, as an option the user adds does
+    # (lf-options.ts, `identitiesOf`): 3 still writes another option.
     assert active_digit_bindings(page) == "1–4"
-    page.keyboard.press("3")
+    page.keyboard.press("4")
     expect(page.locator("#lk-three")).to_have_attribute("selected", "")
 
 
-def test_a_restated_obligation_returns_a_user_to_the_question_not_to_a_control(
-    browser, serve
-):
-    """A user inside the obligation comes back to its opening, never to a guessed control.
+def test_a_restated_obligation_keeps_a_user_on_the_control_they_held(browser, serve):
+    """A user holding one of an obligation's controls is never put on a guessed one.
 
-    Which control they were holding is not a thing the obligation can answer: the controls are
-    the widget's, most carry no id, and the first one that answers the obligation is the
-    walk's landing rule rather than a restore. Handing that back is the failure
-    features/version.js names — a user holding the second option would be given the first, and
-    their next press would choose it. The obligation's opening holds a lent tab stop rather
-    than a decision, so the digits still reach the option they meant and Space decides
-    nothing. Where the revision withdraws the question there is nothing to come back to,
-    and `body` is the honest answer.
+    A revision that restates the question around the control keeps that control, so the
+    user is still on it and their next press means what it meant. Where the revision
+    withdraws the question there is nothing to stay on, and `body` is the honest answer.
     """
     version_url = serve(LIVE_KEYS_V1)
     page = open_page(browser, live_url(version_url))
@@ -167,11 +163,8 @@ def test_a_restated_obligation_returns_a_user_to_the_question_not_to_a_control(
     (serve.page_dir / "index.html").write_text(LIVE_KEYS_OBLIGATION_REWRITTEN)
     told(page)
     expect(page).to_have_title("(1) Live keys rewritten")
-    expect(page.locator("#lk-decision")).to_be_focused()
-    # The press they had lined up decides nothing on its own, and the option they were
-    # holding is still the one their own digit reaches.
-    page.keyboard.press("Space")
-    expect(page.locator("lf-option[selected]")).to_have_count(0)
+    expect(mark).to_be_focused()
+    # The option they were holding is still the one their own digit reaches.
     page.keyboard.press("2")
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
 

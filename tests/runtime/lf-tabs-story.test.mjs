@@ -146,7 +146,7 @@ test("a press at the strip's edge pages its names and opens nothing", () =>
     assert.equal(s.model.open, "one");
   }));
 
-test("scrolling the strip ends the underline's travel", () =>
+test("scrolling or finishing the transition ends the underline's travel", () =>
   tell((s) => {
     s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
       OpenPanel,
@@ -155,7 +155,27 @@ test("scrolling the strip ends the underline's travel", () =>
     s.send(TabsMessage.ScrolledStrip());
     assert.equal(s.model.travel, false);
     s.expectNone();
+    s.send(TabsMessage.PressedTab({ id: "three", pointer: true })).resolve(
+      OpenPanel,
+      Component.noop,
+    );
+    assert.equal(s.model.travel, true);
+    s.send(TabsMessage.EndedTravel());
+    assert.equal(s.model.travel, false);
+    s.expectNone();
   }));
+
+test("a vertical side list never enables underline travel on pointer selection", () =>
+  tell(
+    (s) => {
+      s.send(TabsMessage.PressedTab({ id: "two", pointer: true })).resolve(
+        OpenPanel,
+        Component.noop,
+      );
+      assert.equal(s.model.travel, false);
+    },
+    { side: true },
+  ));
 
 test("a resized strip draws its measure, ends the travel and keeps its open tab in it", () =>
   tell((s) => {

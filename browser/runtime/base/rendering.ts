@@ -15,12 +15,10 @@
    this module of each callback as it is asked for and of each counted observer's
    delivery as it arrives (`observeRenderingWork`), whoever the callback or the observer
    belongs to: the runtime, a package or a page's script.
-   The lint gate refuses the browser's own in the runtime, so the pass and the reading
-   answer for every owner there without a list of them. In the bundled packages it
-   refuses `ResizeObserver` alone: a package's settling work comes through `nextRender`
-   and `nextFrame`, and its motion that may run until the user stops it calls the
-   browser's frame, which the reading doesn't count. The runtime's own such motion goes
-   through `nextAnimation` and `cancelAnimation` here.
+   The lint gate refuses raw browser frames and `ResizeObserver` in both the runtime and
+   bundled packages, so the pass and the reading answer for every owner without a list of
+   them. Continuous motion that may run until the user stops it uses `nextAnimation` and
+   `cancelAnimation` from `lib/frame-pass.js`, which bypass the counted queue.
 
    `afterScript` is for a paint that must land before anything else can happen, but only
    once, from where the script that asked for it leaves things: it runs at the microtask
@@ -47,8 +45,8 @@
    Work toward a resting state is counted; a playback loop is not. A loop through
    `nextFrame` holds the page unsettled for as long as it runs, which is right for a
    glide that lands in a moment and wrong for a film that plays until the user stops it,
-   so playback uses nextAnimation/cancelAnimation, which schedule with the browser
-   without entering the counted queue.
+   so playback uses `nextAnimation`/`cancelAnimation` (`lib/frame-pass.js`), which
+   schedule with the browser without entering the counted queue.
 
    A rendering update runs animation-frame callbacks, then style and layout, then
    ResizeObserver delivery, then paint. A reading taken inside a callback precedes the
@@ -145,12 +143,6 @@ observeRenderingWork((work) => {
   if (work === "delivery") heard = true;
   unsettle();
 });
-
-/** Continuous mechanical motion, such as a playing film, does not hold resting
- * proof open. Its owner cancels this browser frame when stopped or retired. */
-export const nextAnimation = (callback: FrameRequestCallback) =>
-  requestAnimationFrame(callback);
-export const cancelAnimation = (id: number) => cancelAnimationFrame(id);
 
 // Those waiting for the frame asked for when they asked to paint (`afterOwedFrame`).
 let owedFrame: (() => void)[] = [];

@@ -177,14 +177,14 @@ function clearOutlet(outlet: Element) {
   outlet.removeAttribute("data-lf-thread-surface");
 }
 
-// The threads the seats in `outlets` drew, which they are about to take down, stay
+// The threads drawn under `roots`, which their seats are about to take down, stay
 // claimed, drawn nowhere, until the next commit seats them again or lets them go
 // (`seatThreads`), so the margin goes on leaving them out while no route lands on the
 // nodes taken down.
-function releaseDrawn(outlets: readonly Element[]) {
+function releaseDrawn(roots: readonly Node[]) {
   const claims = claimedIds.peek();
   const drawnIn = (node: Element | null) =>
-    node !== null && outlets.some((outlet) => under(node, outlet));
+    node !== null && roots.some((root) => under(node, root));
   if ([...claims.values()].some(drawnIn))
     claimedIds.set(
       new Map([...claims].map(([id, node]) => [id, drawnIn(node) ? null : node])),
@@ -278,6 +278,7 @@ export function registerThreadSeat(
  *  `node` leaves the document (e.g. during Effect UI root teardown). */
 export function releaseThreadSeats(node: Node) {
   if (registrations.size === 0) return;
+  releaseDrawn([node]);
   for (const registration of registrations.values()) {
     if (registration.outlets.size === 0) continue;
     if (
@@ -289,9 +290,8 @@ export function releaseThreadSeats(node: Node) {
     const compOutlet = registration.composition.outlet();
     if (compOutlet && registration.outlets.has(compOutlet) && under(compOutlet, node))
       registration.composition.restore();
-    const released = [...registration.outlets].filter((outlet) => under(outlet, node));
-    releaseDrawn(released);
-    for (const outlet of released) {
+    for (const outlet of [...registration.outlets]) {
+      if (!under(outlet, node)) continue;
       clearOutlet(outlet);
       registration.outlets.delete(outlet);
     }

@@ -75,6 +75,7 @@ import {
 import { agentSays, leafSays } from "../base/voice.js";
 import {
   composedParentNode,
+  isElement,
   renderedOrdering,
   shadowHost,
   under,
@@ -622,8 +623,9 @@ export function createAnnotationInventory({
     if (!place) return [];
     const byPlace = get(threadsByPlace);
     for (let at              = place; at; at = composedParentNode(at)) {
-      const filed = at instanceof Element ? byPlace.get(at) : undefined;
-      const ids = filed ? threadsAt(place, at           , filed) : [];
+      if (!isElement(at)) continue;
+      const filed = byPlace.get(at);
+      const ids = filed ? threadsAt(place, at, filed) : [];
       if (ids.length) return ids;
     }
     return [];

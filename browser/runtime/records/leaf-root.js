@@ -513,19 +513,23 @@ async function runScript(drawn                   ) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   // A script from a file, as delivery makes every classic one, says `load` once it has
-  // run, or `error`, as an inline module also says where an import fails to load. An
-  // inline module says nothing once it has run, so its copy says so on a line after
-  // its last, and one that throws is over once the window hears the throw.
+  // run, a module once its body has run up to its first top-level `await`, or says
+  // `error`, as an inline module also does where an import fails to load. An inline
+  // module says nothing as it runs, so its copy says where its body starts and where
+  // it ends: it has run as a module file has by the task after its body starts, or by
+  // its end where that comes first, so a body that awaits what a later script does
+  // waits for no later script. One that throws is over once the window hears the throw.
   const ran = new Promise((done) => {
     live.addEventListener("load", done, { signal });
     live.addEventListener("error", done, { signal });
     if (!inline) return;
-    Reflect.set(window, Symbol.for(MARK), done);
+    Reflect.set(window, Symbol.for(MARK), (starts         ) =>
+      starts ? setTimeout(done) : done(),
+    );
     window.addEventListener("error", done, { signal });
   });
-  live.text = inline
-    ? `${drawn.text}\n;globalThis[Symbol.for("${MARK}")]();`
-    : drawn.text;
+  const mark = `globalThis[Symbol.for("${MARK}")]`;
+  live.text = inline ? `${mark}(true);${drawn.text}\n;${mark}(false);` : drawn.text;
   running = live;
   drawn.before(live);
   if (live.src || inline) await ran;

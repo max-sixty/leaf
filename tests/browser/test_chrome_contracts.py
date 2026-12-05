@@ -1067,6 +1067,37 @@ def test_page_scripts_hear_dom_content_loaded_and_load_once(browser, serve):
     assert page.evaluate("() => window.__classicHeard") == ["ready", "load"]
 
 
+AWAITING_PAGE = leaf_page(
+    "awaiting",
+    "<h1 id='t'>Awaiting</h1><p id='p1'>One paragraph.</p>"
+    """<script type="module">
+await new Promise((ready) => document.addEventListener("DOMContentLoaded", ready));
+window.__awaitedReady = true;
+</script>
+<script type="module">
+await customElements.whenDefined("x-later");
+window.__awaitedDefinition = true;
+</script>
+<script>
+customElements.define("x-later", class extends HTMLElement {});
+window.__laterRan = true;
+</script>""",
+)
+
+
+def test_a_module_that_awaits_what_comes_later_neither_waits_forever_nor_holds_the_page(
+    browser, serve
+):
+    """A module whose top level awaits `DOMContentLoaded`, or an element a later script
+    defines, is run as a browser runs it, once its body reaches that `await`, so the
+    scripts after it run, the page stands, and the module goes on once what it awaited
+    has come."""
+    page = open_page(browser, serve(AWAITING_PAGE))
+    page.wait_for_function(
+        "() => window.__laterRan && window.__awaitedReady && window.__awaitedDefinition"
+    )
+
+
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):
     """Head and body scripts have distinct document lifetimes; body moves patch."""
     script = (

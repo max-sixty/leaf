@@ -230,8 +230,8 @@ export function foldBlock(
 // over `--lf-motion-fold`, leaving the enclosing container at natural `height: auto` so
 // existing headers and turns glide without clipping. When `allocation` is given, the
 // block starts from the height of the element it replaced (such as a working step) so
-// the container never dips before growing; it only animates growth, leaving passive
-// height reductions to `ReplyContinuity`.
+// the container never dips before growing; it only animates growth, letting shorter
+// replacements settle directly at their natural height.
 export function unfoldBlock(
   el: HTMLElement,
   allocation: { container: Element; priorSize: number } | null = null,

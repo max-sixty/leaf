@@ -14,6 +14,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    HOLD_MOTION,
     PANEL_PAGE,
     SEATED_OBLIGATION_PAGE,
     THREAD_DIFF_PAGE,
@@ -322,12 +323,12 @@ def test_an_idle_card_replaces_progress_with_the_answer(browser, serve, request)
     assert opening.bounding_box() == resting, "the answer moved what stood above it"
 
 
-@pytest.mark.watch_shifts
-def test_an_idle_card_holds_still_when_a_shorter_answer_replaces_tall_progress(
+def test_an_idle_card_settles_when_a_shorter_answer_replaces_tall_progress(
     browser, serve, request
 ):
     """When a shorter answer replaces a tall multi-line working message, `unfoldBlock`
-    skips backwards shrinking so `ReplyContinuity` holds the reply box still."""
+    skips backwards shrinking so the answer settles directly at its natural height with
+    no empty gap while keeping the opening message still."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Check release.", {"section": "h-how"})
     claim_for_codex(serve.page_dir, request)
@@ -346,8 +347,11 @@ def test_an_idle_card_holds_still_when_a_shorter_answer_replaces_tall_progress(
     open_margin_card(page, "h-how")
     thread = page.locator(card_of(root))
     expect(thread.locator(".lf-thread-working")).to_be_visible()
+    opening = thread.locator(".lf-msg").first
+    resting = opening.bounding_box()
     before_reply = thread.locator(".lf-thread-reply").bounding_box()
 
+    page.evaluate("() => {" + HOLD_MOTION + "}")
     reply = thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
@@ -355,13 +359,16 @@ def test_an_idle_card_holds_still_when_a_shorter_answer_replaces_tall_progress(
         identity={"agent": "Codex", "session": "codex-thread"},
     )
     told(page)
-    expect(thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')).to_be_visible()
+    answer = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+    expect(answer).to_be_visible()
     rendered(page)
-    after_reply = thread.locator(".lf-thread-reply").bounding_box()
-    assert after_reply["y"] == pytest.approx(before_reply["y"], abs=1), (
-        before_reply,
-        after_reply,
+    block_anims = answer.evaluate(
+        "el => el.getAnimations().filter(a => a.effect?.getKeyframes().some(f => 'blockSize' in f)).length"
     )
+    assert block_anims == 0, block_anims
+    assert opening.bounding_box() == resting, "the answer moved what stood above it"
+    after_reply = thread.locator(".lf-thread-reply").bounding_box()
+    assert after_reply["y"] < before_reply["y"] - 20, (before_reply, after_reply)
 
 
 def test_pending_progress_is_the_threads_working_message_and_never_unread(

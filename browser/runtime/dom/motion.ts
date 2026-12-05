@@ -8,8 +8,7 @@
 // change can arrive from another tab or the agent. A resolved thread leaves the
 // open-thread vocabulary at once, folds in place, then moves under the resolved
 // disclosure. A message leaving a thread, as a reply the log refuses does, folds where
-// it stood (records/thread/transcript.js), and the thread gives its room back as it folds
-// (records/thread/reply-continuity.js).
+// it stood (records/thread/transcript.js), and the thread gives its room back as it folds.
 //
 // Projection composes the complete final state before rendering. Ordered containers
 // measure once around that composition and show one FLIP from the current layout to the
@@ -157,6 +156,7 @@ export function foldBlock(
   el: HTMLElement,
   allocation: { container: Element; priorSize: number } | null = null,
 ) {
+  if (!motionPlays()) return null;
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;

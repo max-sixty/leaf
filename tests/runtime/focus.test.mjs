@@ -1542,3 +1542,99 @@ test("each landing reader hears the landing though another throws, and a landing
     declareReading(() => null);
   }
 });
+
+test("a held thread stays on its press until that press is over, and a newer press ends the prior one cleanly", async () => {
+  const { currentLocationThreadId } = await import("/runtime/records/thread/focus.js");
+  const { callbacksPending } = await import("/runtime/lib/frame-pass.js");
+  const { mountRepaint } = await import("/runtime/dom/repaint.js");
+  scene();
+  const threadA = document.createElement("section");
+  threadA.className = "lf-page-thread";
+  threadA.dataset.lfThread = "t-a";
+  threadA.tabIndex = -1;
+  const threadB = document.createElement("section");
+  threadB.className = "lf-page-thread";
+  threadB.dataset.lfThread = "t-b";
+  threadB.tabIndex = -1;
+  const page = document.createElement("p");
+  document.body.append(threadA, threadB, page);
+
+  const origRaf = globalThis.requestAnimationFrame;
+  const origCancel = globalThis.cancelAnimationFrame;
+  while (callbacksPending()) {
+    await new Promise((resolve) => origRaf(() => setTimeout(resolve, 0)));
+  }
+  const frames = [];
+  globalThis.requestAnimationFrame = (cb) => {
+    frames.push(cb);
+    return frames.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  const flushFrames = async () => {
+    while (frames.length) {
+      const next = frames.splice(0);
+      for (const cb of next) await cb(0);
+    }
+  };
+  const painted = [];
+  mountRepaint([() => painted.push(currentLocationThreadId())]);
+  try {
+    await flushFrames();
+    // Press #1 starts in threadA and blurs it; the thread stays held through pointerup
+    // while the press still owes its click (even across animation frames).
+    focusDestination(threadA, "move");
+    assert.equal(currentLocationThreadId(), "t-a");
+    pointer("pointerdown", page);
+    threadA.blur();
+    await settled();
+    await flushFrames();
+    pointer("pointerup", page);
+    await flushFrames();
+    assert.equal(currentLocationThreadId(), "t-a");
+
+    // Press #2 begins in threadB before press #1 is over: press #1 finishes first and
+    // cannot clear press #2's held thread across timers or frames.
+    focusDestination(threadB, "move");
+    pointer("pointerdown", page);
+    threadB.blur();
+    await settled();
+    await flushFrames();
+    assert.equal(currentLocationThreadId(), "t-b");
+
+    // Ending press #2 clears its held thread and repaints current location to null.
+    painted.length = 0;
+    pointer("pointercancel", page);
+    await settled();
+    await flushFrames();
+    assert.equal(currentLocationThreadId(), null);
+    assert.deepEqual(painted, [null]);
+
+    // A second press started outside any thread ends press #1 immediately and repaints
+    // current location back to null.
+    focusDestination(threadA, "move");
+    await settled();
+    await flushFrames();
+    pointer("pointerdown", page);
+    threadA.blur();
+    await settled();
+    await flushFrames();
+    assert.equal(currentLocationThreadId(), "t-a");
+    pointer("pointerup", page);
+    await flushFrames();
+    painted.length = 0;
+    pointer("pointerdown", page);
+    assert.equal(currentLocationThreadId(), null);
+    await flushFrames();
+    assert.deepEqual(painted, [null]);
+    pointer("pointercancel", page);
+    await settled();
+    await flushFrames();
+  } finally {
+    mountRepaint([]);
+    globalThis.requestAnimationFrame = origRaf;
+    globalThis.cancelAnimationFrame = origCancel;
+    threadA.remove();
+    threadB.remove();
+    page.remove();
+  }
+});

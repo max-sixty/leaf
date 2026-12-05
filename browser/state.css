@@ -30,7 +30,8 @@
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
-    *::after {
+    *::after,
+    details::details-content {
       animation-duration: 0.01ms;
       animation-iteration-count: 1;
       transition: none;
@@ -39,7 +40,8 @@
        (runtime/base/stylesheets.js), so it takes the guard at importance. */
     :where(.lf-chrome, .lf-chrome *, .lf-ui, .lf-ui *),
     :where(.lf-chrome, .lf-chrome *, .lf-ui, .lf-ui *)::before,
-    :where(.lf-chrome, .lf-chrome *, .lf-ui, .lf-ui *)::after {
+    :where(.lf-chrome, .lf-chrome *, .lf-ui, .lf-ui *)::after,
+    details:where(.lf-chrome, .lf-chrome *, .lf-ui, .lf-ui *)::details-content {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition: none !important;

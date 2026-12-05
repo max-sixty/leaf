@@ -6,9 +6,9 @@
    Every surface uses the same metadata, transcript, message and reply vocabulary.
    Containers own navigation and placement, including whether their transcript scrolls;
    shadow.css owns the conversation's appearance through widget shadow boundaries.
-   Conversation flow stays inside a content region, separate from the outer body's
-   retained reply space, except where a container's head line stands in the thread
-   (`CardOutlets`, `line`). Thread controls stay outside message and summary folds.
+   Conversation flow stays inside a content region, except where a container's head line
+   stands in the thread (`CardOutlets`, `line`). Thread controls stay outside message and
+   summary folds.
    The transcript draws each complete message (transcript.js), so no container
    extracts or reparents its header.
    Where the container gives no head line, independent controls stand on the first
@@ -148,7 +148,6 @@ import { landInThread } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
 import { threadChange } from "./held-news.js";
-import { ReplyContinuity } from "./reply-continuity.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
 import {
@@ -653,7 +652,6 @@ export class ThreadView {
   #view                                     = null;
   #transcriptProps                 ;
   #viewProps                                             = null;
-  #continuity;
   #received                         = null;
   #headerSlot
 
@@ -735,7 +733,6 @@ export class ThreadView {
       },
     });
     this.#transcriptProps = this.#transcript.props;
-    this.#continuity = new ReplyContinuity(this.node, () => this.#ownRow());
     this.node.tabIndex = -1;
     this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
     this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
@@ -757,7 +754,7 @@ export class ThreadView {
   // never feed a held presentation back into the news owner's input; `placing` where
   // the caller puts the user where they go itself.
   repaint({ placing = false }                        = {}) {
-    if (this.#received) this.#paint(this.#received, {}, false, placing);
+    if (this.#received) this.#paint(this.#received, placing);
   }
 
   // The seat owns placement, including while the card's outgoing pixels still fold
@@ -793,15 +790,11 @@ export class ThreadView {
   }
 
   // What the thread draws after its messages that its settlement swaps: the reply box
-  // while it stands open; none while the thread is folded, where it does not show. A
-  // resolved card's Reopen stands where Resolve did, so settling grows nothing else.
+  // while it stands open in the thread, not apart; none while the thread is folded,
+  // where it does not show. A resolved card's Reopen stands where Resolve did, so
+  // settling grows nothing else.
   get #settlementRow() {
     if (this.#fold) return null;
-    return this.#ownRow();
-  }
-
-  // The reply row where it stands in the thread, not apart.
-  #ownRow() {
     return this.node.querySelector(THREAD_SAY_ROW);
   }
 
@@ -855,10 +848,6 @@ export class ThreadView {
     );
   }
 
-  // What a paint reads before the transcript's next commit, for the reads that follow
-  // that commit (`#paint`).
-  #placeRead = false;
-  #place                                        = null;
   // Where a draw that took the user's place hands them on, until that draw commits: the
   // thread itself after a press that shows what it holds (`#showNews`), else its reply.
   // None where the paint's caller puts them itself (`repaint`'s `placing`), or where
@@ -869,13 +858,11 @@ export class ThreadView {
   // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
   #paints = 0;
 
-  present(model                 , options = {}) {
-    return this.#paint(model, options, true);
+  present(model                 ) {
+    return this.#paint(model);
   }
 
-  // The caller knows whether this is a publication or a local repaint. Only a
-  // publication allocates passive space; disclosures and editors stay intrinsic.
-  #paint(model                 , _options = {}, published = false, placing = false) {
+  #paint(model                 , placing = false) {
     const prior = this.#received ? this.#model : null;
     this.#received = model;
     // Where the container stands the thread's parts (`ViewOutlets`).
@@ -921,19 +908,6 @@ export class ThreadView {
     // removes a receipt. This allocation lives with the held view, not its reading.
     if (!lined && model.news && !prior?.news)
       this.#retainHeaderSlot({ observe: false });
-    // The rewrites the user has open, and the messages leaving, change their own room.
-    // The room is read before the first published paint since the transcript's last
-    // commit, and kept once that commit lands, whichever paint ends with it; so is the
-    // user's place.
-    if (published && !this.#placeRead) {
-      this.#placeRead = true;
-      this.#place = this.#continuity.before([
-        ...this.#transcript.views.flatMap((view) =>
-          view.editing && view.node ? [view.node] : [],
-        ),
-        ...this.#transcript.leaving(model),
-      ]);
-    }
     if (this.#handOn !== "thread")
       this.#handOn = placing || replyApart ? null : "reply";
     this.#model = model;
@@ -999,7 +973,6 @@ export class ThreadView {
       settlement: drawHead ? null : settlement,
       unread: inLine ? unread : null,
       reply: replyApart ? null : this.#reply.node,
-      gap: this.#continuity.place,
     };
     this.#transcript.present(model, {
       arrived: Boolean(prior),
@@ -1016,25 +989,16 @@ export class ThreadView {
     if (!replyApart && replyBox && this.#reply.node.parentNode !== replyBox)
       move(replyBox, this.#reply.node, replyBox.firstChild);
     // What reads the transcript this paint changes waits for its draw, a microtask later
-    // (transcript.js): the room the first header leaves held news, the reply's room and
-    // the user's place. Only the latest paint's reading runs, since each reads the
-    // document every paint before it leaves.
+    // (transcript.js): the room the first header leaves held news, and the user's place.
+    // Only the latest paint's reading runs, since each reads the document every paint
+    // before it leaves.
     const painted = ++this.#paints;
-    // A card its container has yet to place, as a seat draws one before it places it,
-    // keeps no room for its reply, as it read none before the paint; reading the room
-    // after the draw would lay the page out once for each such card.
-    const standing = this.node.isConnected;
     void this.#transcript.committed().then(() => {
       if (painted !== this.#paints || !this.#received) return;
-      const place = this.#place;
-      this.#place = null;
-      this.#placeRead = false;
       this.#handOn = null;
       if (!lined && this.#model.news)
         measure(this.node, () => this.#retainHeaderSlot());
       else this.#releaseHeaderSlot();
-      if (standing) this.#continuity.after(place);
-      else this.#continuity.release();
     });
     return this.node;
   }
@@ -1106,7 +1070,6 @@ export class ThreadView {
       settlement: null,
       unread: null,
       reply: null,
-      gap: this.#continuity.place,
     };
   }
 
@@ -1576,7 +1539,6 @@ export class ThreadView {
     this.#quoteEffect?.();
     this.#quoteEffect = null;
     this.#quoted.dispose();
-    this.#continuity.release();
     this.retire();
     this.#view?.close();
     this.#view = null;

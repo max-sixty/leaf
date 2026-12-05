@@ -6,13 +6,13 @@ import re
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    clocked,
     consume_browser_errors,
     expect_preview_words,
     holding,
     http_error_console,
     leaf_page,
     open_page,
-    primed,
     rendered,
     resized,
     scroll_settled,
@@ -34,7 +34,9 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         packages=["file-editor"],
     )
     bind_file(serve.page_dir, "notes", file)
-    page = open_page(primed(browser, lambda page: page.clock.install()), live_url(url))
+    # The clock runs the editor's save timers; CodeMirror measures its lines in the
+    # browser's own frames, as it does for a user.
+    page = open_page(clocked(browser, native_frames=True), live_url(url))
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     status = widget.locator(".lf-file-editor-status")

@@ -22,7 +22,7 @@
 import { el } from "../../lib/elements.js";
 import { translateAxes } from "../../dom/element-axes.js";
 import { clamp } from "../../lib/rect.js";
-import { cancelAnimation, nextAnimation } from "../../base/rendering.js";
+import { cancelAnimation, nextAnimation } from "../../lib/frame-pass.js";
 import { layoutPx } from "../../lib/keeps.js";
 import type { Box } from "../../base/box.js";
 

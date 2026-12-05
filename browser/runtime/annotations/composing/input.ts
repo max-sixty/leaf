@@ -714,12 +714,11 @@ export function wireInput(
             .filter(Boolean)
             .join(" · ")
         : word;
-    if (ta.placeholder !== placeholder) ta.placeholder = placeholder;
+    ta.placeholder = placeholder;
     // The paint is the one writer of `readOnly`: a box that takes no words, and one
     // whose image is still uploading (`addMedia`), which keeps its Send and microphone.
     const shut = closed(readAtom);
-    const locked = shut || uploading;
-    if (ta.readOnly !== locked) ta.readOnly = locked;
+    ta.readOnly = shut || uploading;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
     const parts = status ? null : hintParts?.();

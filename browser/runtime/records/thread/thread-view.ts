@@ -8,10 +8,10 @@
    thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
-   notice of held news and the settlement after them; then the room the reply keeps
-   (reply-continuity.js) and the reply box. The head line and the reply box are nodes
-   their owners keep, the container's and the composer's (replies.js), so each stands in
-   a box drawn for it alone (readings/effect-root.js, `Adopt`).
+   notice of held news and the settlement after them; then the reply box. The head line
+   and the reply box are nodes their owners keep, the container's and the composer's
+   (replies.js), so each stands in a box drawn for it alone (readings/effect-root.js,
+   `Adopt`).
 
    The settlement (`settlementView`), the notice (`newsNoticeView`, held-news.js) and
    Next unread (`nextUnreadView`) are plain view functions drawn inline wherever the
@@ -22,7 +22,6 @@
    and whether three lines cut it while it is shut, which it measures. Each press is an
    event the owner acts on. */
 import {
-  Component,
   Effect,
   Html,
   Mount,
@@ -53,8 +52,6 @@ import {
 import { NewsHeader, newsNoticeView } from "./held-news.js";
 import type { Said } from "../../base/voice.js";
 
-const isFunction = (value: unknown): value is (...args: never[]) => unknown =>
-  typeof value === "function";
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
 
@@ -103,10 +100,6 @@ const ThreadCardProps = Schema.Struct({
   newsHeader: Schema.NullOr(NewsHeader),
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(strictRef(isHTML)),
-  // Who keeps the room the reply holds (reply-continuity.js).
-  gap: Schema.declare((value): value is (node: HTMLElement) => void =>
-    isFunction(value),
-  ),
 });
 export type ThreadCardProps = (typeof ThreadCardProps)["Type"];
 
@@ -127,23 +120,6 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
 export type ThreadCardEvent = (typeof ThreadCardEvent)["Type"];
 type Msg = (typeof ThreadCardMessage)["Type"];
 type H = Html.H<Msg>;
-
-// The room the reply keeps, which its keeper writes (reply-continuity.js).
-const PlaceGap = Mount.make(
-  "ThreadCardView.gap",
-  {
-    args: {
-      gap: strictRef((value): value is (node: HTMLElement) => void =>
-        isFunction(value),
-      ),
-    },
-  },
-  (node: HTMLElement, { gap }) =>
-    Effect.sync(() => {
-      gap(node);
-      return Component.noop;
-    }),
-);
 
 // The label opens the quote only where three lines cut the words, which is read while
 // the quote is shut, as it first stands and again as its size changes; a change of its
@@ -371,11 +347,6 @@ export const ThreadCardView = Html.component({
             ...body,
           ]
         : [h.div.key("content").class("lf-thread-content").children(body)],
-      h.div
-        .key("gap")
-        .class("lf-reply-space")
-        .attr("aria-hidden", "true")
-        .onMount(PlaceGap({ gap: props.gap })),
       props.reply
         ? h.div
             .key("reply")

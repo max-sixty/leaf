@@ -404,8 +404,7 @@ class DraftEditing {
             event.target instanceof Element &&
             event.target.closest('[data-lf-draft-action="cancel"]')
           ) ||
-          !this.#editor ||
-          !CSS.supports("block-size", "calc-size(auto, size)")
+          !this.#editor
         )
           return;
         this.#cancelSize = host.getBoundingClientRect().height;
@@ -471,11 +470,7 @@ class DraftEditing {
   show(args: EditArgs) {
     const drew =
       args.editing !== this.#args.editing || args.failed !== this.#args.failed;
-    const busy = args.submitted !== null;
-    if (busy && this.#args.submitted === null)
-      this.#host.setAttribute("aria-busy", "true");
-    else if (!busy && this.#args.submitted !== null)
-      this.#host.removeAttribute("aria-busy");
+    keeps(this.#host, "aria-busy", args.submitted !== null ? "true" : null);
     this.#args = args;
     if (this.#editor) this.#editor.readOnly = !args.available;
     // The toolbar has drawn the controls and title the rows name: Leaf reads them again.
@@ -489,7 +484,7 @@ class DraftEditing {
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
     for (const stop of this.#stops.splice(0)) stop();
-    this.#host.removeAttribute("aria-busy");
+    keeps(this.#host, "aria-busy", null);
     delete this.#host.dataset.lfCopy;
   }
 
@@ -608,12 +603,20 @@ class DraftEditing {
     if (!editor) return;
     const before = this.#cancelSize;
     this.#cancelSize = null;
+    // Firefox lacks calc-size(auto, size).
+    const native = CSS.supports("block-size", "calc-size(auto, size)");
+    const frames = (to: string) => [
+      { blockSize: `${before}px`, overflow: "clip" },
+      { blockSize: to, overflow: "clip" },
+    ];
     // Hold the old allocation before any control repaint can read layout and clamp a
-    // reader at the document foot. Native auto follows the restored body.
+    // reader at the document foot. Native auto follows the restored body; without
+    // calc-size, measure the restored body once the editor leaves while the effect still
+    // holds `before` and update the target keyframe before the next paint.
     if (before !== null)
       this.#returnMotion = motion(
         this.#host,
-        [{ blockSize: `${before}px` }, { blockSize: "calc-size(auto, size)" }],
+        frames(native ? "calc-size(auto, size)" : "auto"),
         motionTime("--lf-motion-fold"),
       );
     // Words the box already says are no loss, so only changed ones are kept for ⌘Z to
@@ -627,6 +630,25 @@ class DraftEditing {
     const focused = this.#host.contains(document.activeElement);
     editor.remove();
     this.#editor = null;
+    if (before !== null && this.#returnMotion && !native) {
+      const style = getComputedStyle(this.#host);
+      const bodyStyle = getComputedStyle(this.#body);
+      const chrome =
+        style.boxSizing === "border-box"
+          ? parseFloat(style.paddingBlockStart) +
+            parseFloat(style.paddingBlockEnd) +
+            parseFloat(style.borderBlockStartWidth) +
+            parseFloat(style.borderBlockEndWidth)
+          : 0;
+      const bodyHeight =
+        this.#body.getBoundingClientRect().height +
+        parseFloat(bodyStyle.marginBlockStart) +
+        parseFloat(bodyStyle.marginBlockEnd);
+      const min = parseFloat(style.minBlockSize);
+      const after = Math.max(bodyHeight + chrome, Number.isFinite(min) ? min : 0);
+      const effect = this.#returnMotion.effect;
+      if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${after}px`));
+    }
     this.#watch();
     clearTimeout(this.#rests);
     this.#rests = 0;

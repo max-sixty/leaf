@@ -1496,19 +1496,24 @@ def test_a_draft_button_keeps_its_target_when_pointerdown_focuses_it(browser, se
         assert len(edits) == (0 if saved == "Keep this note." else 1), action
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
-    browser, serve
+    engine, request, serve
 ):
     from render_cases_interaction import HOLD_MOTION
 
+    tall = "\n\n".join(
+        f"Paragraph {i}: Restored prose taller than one line." for i in range(1, 7)
+    )
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "Cancel draft",
                 '<h1>Review</h1><div style="height:1100px"></div>'
                 '<lf-draft id="copy"><pre>Original short text.</pre></lf-draft>'
-                '<p id="after">Next section</p>',
+                '<p id="after">Next section</p>'
+                f'<lf-draft id="tall"><pre>{tall}</pre></lf-draft>',
             )
         ),
         init_script=HOLD_MOTION,
@@ -1532,6 +1537,7 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     expect(draft_control(page, "edit", "copy")).to_be_focused()
     assert draft.bounding_box()["height"] == pytest.approx(before, abs=1)
     assert page.evaluate("scrollY") == pytest.approx(scroll_before, abs=1)
+    assert draft.evaluate("d => getComputedStyle(d).overflow") == "clip"
     draft.evaluate("d=>d.getAnimations()[0].currentTime=90")
     middle = draft.bounding_box()["height"]
     assert rest < middle < before
@@ -1542,6 +1548,22 @@ def test_pointer_cancel_returns_draft_room_without_delaying_reading_or_focus(
     page.keyboard.press("Escape")
     expect(editor).to_have_count(0)
     assert draft.evaluate("d=>d.getAnimations().length") == 0
+    # Restoring prose taller than the edited text clips inside the tweening box.
+    tall_draft = page.locator("#tall")
+    tall_rest = tall_draft.bounding_box()["height"]
+    draft_control(page, "edit", "tall").click()
+    tall_editor = tall_draft.locator("leaf-text")
+    expect(tall_editor).to_be_focused()
+    write(tall_editor, "Short.")
+    rendered(page)
+    short_height = tall_draft.bounding_box()["height"]
+    press_draft_control(page, "cancel", "tall")
+    expect(tall_editor).to_have_count(0)
+    assert tall_draft.evaluate("d => getComputedStyle(d).overflow") == "clip"
+    tall_draft.evaluate("d => d.getAnimations()[0].currentTime = 90")
+    tall_middle = tall_draft.bounding_box()["height"]
+    assert short_height < tall_middle < tall_rest
+    tall_draft.evaluate("d => d.getAnimations().forEach(a => a.finish())")
     page.emulate_media(reduced_motion="reduce")
     draft_control(page, "edit", "copy").click()
     page.keyboard.insert_text("\n" * 8)

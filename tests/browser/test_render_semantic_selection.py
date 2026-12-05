@@ -821,6 +821,7 @@ def test_slash_finds_page_text_without_a_target_kind(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator(".lf-page-search")).to_be_hidden()
     expect_panel_says(page, "Match 1 of 1")
+    expect(page.locator(".lf-fp-field .lf-compose-press")).to_have_count(0)
     expect(page.locator(".lf-fab-input")).not_to_be_focused()
     expect(page.locator(".lf-composer")).to_be_visible()
     assert page.evaluate("() => getSelection().toString()") == "button the key"
@@ -916,6 +917,15 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     }"""
     assert page.evaluate(selected_in) == "first"
     expect_panel_says(page, "Match 1 of 2")
+    next_match = page.locator(".lf-fp-field .lf-compose-press")
+    expect(next_match.locator(".lf-compose-press-word")).to_have_text("Next match")
+    expect(next_match.locator("kbd")).to_have_text("n")
+    next_match.click()
+    assert page.evaluate(selected_in) == "second"
+    expect_panel_says(page, "Match 2 of 2")
+    next_match.click()
+    assert page.evaluate(selected_in) == "first"
+    expect_panel_says(page, "Match 1 of 2")
 
     # A new query owns the field while it is open. Canceling it retires that position
     # without replacing the accepted query that n/N will resume.
@@ -925,6 +935,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
     page.keyboard.press("Escape")
     expect(search).to_be_hidden()
     expect_panel_says(page, "Match", says=False)
+    expect(next_match).to_have_count(0)
 
     page.keyboard.press("?")
     help_el = page.locator(".lf-command-reference")
@@ -961,6 +972,7 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
 
     composer = page.locator(".lf-fab-input")
     composer.focus()
+    expect(next_match).to_have_count(0)
     page.keyboard.type("nN")
     expect(composer).to_have_js_property("value", "nN")
     assert (
@@ -1585,7 +1597,9 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
 
 
 def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
-    """Search counts rendered words and words its travel can reveal, not hidden data."""
+    """Search counts rendered words and words its travel can reveal, not hidden data:
+    a closed popover's words count, and stepping onto one opens the popover, but not
+    words a style or attribute beside a fold or popover still hides once it opens."""
     page = open_page(
         browser,
         serve(
@@ -1593,11 +1607,14 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
                 "searchable words",
                 """<p>needle visible</p>
 <div style="display:none"><pre>needle source data</pre></div>
+<p hidden="until-found" style="display:none">needle folded and hidden</p>
+<div hidden popover>needle hidden popover</div>
 <p style="visibility:hidden">needle invisible</p>
 <div style="display:contents"><p>needle contents</p></div>
 <section><lf-tabs id="views"><lf-tab id="shown" label="Shown"><p>Shown panel</p></lf-tab>
 <lf-tab id="fold" label="Folded"><p>needle folded</p></lf-tab></lf-tabs></section>
 <details id="details"><summary>Evidence</summary><p>needle disclosed</p></details>
+<dialog id="pop" popover><p>needle popped</p><button>Close</button></dialog>
 <p hidden>copper</p><p>copper copper</p>""",
             )
         ),
@@ -1606,18 +1623,86 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("needle")
     status = page.locator(".lf-page-search-status")
-    expect(status).to_have_text("1 of 4")
+    expect(status).to_have_text("1 of 5")
     search.press("Tab")
-    expect(status).to_have_text("2 of 4")
+    expect(status).to_have_text("2 of 5")
     search.press("Tab")
-    expect(status).to_have_text("3 of 4")
+    expect(status).to_have_text("3 of 5")
     expect(page.locator("#fold")).not_to_have_attribute("hidden")
-    wait_for_search_mark(page, matches=4)
+    wait_for_search_mark(page, matches=5)
     search.press("Tab")
-    expect(status).to_have_text("4 of 4")
+    expect(status).to_have_text("4 of 5")
     expect(page.locator("#details")).to_have_attribute("open", "")
+    search.press("Tab")
+    expect(status).to_have_text("5 of 5")
+    expect(page.locator("#pop")).to_be_visible()
+    # A dialog that is a popover opens as one, so its own controls can close it, and
+    # takes no focus from the field.
+    assert page.locator("#pop").evaluate("pop => pop.matches(':popover-open')")
+    expect(search).to_be_focused()
     search.fill("copper copper")
     expect(status).to_have_text("1 of 1")
+
+
+def test_a_search_step_into_a_popover_holding_its_own_close_control_lands(
+    browser, serve
+):
+    """A popover may hold the control that closes it (`popovertargetaction="hide"`),
+    which names it as an opener would. A control the popover holds is no box it opens
+    beside, so a step onto the popover's words lands the box holding the popover."""
+    filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Self-closing popover",
+                f"<h1>Notes</h1>{filler}"
+                '<p id="holder">Note <span id="note" popover>needle inside'
+                ' <button popovertarget="note" popovertargetaction="hide">Close'
+                "</button></span></p>",
+            )
+        ),
+    )
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("needle")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(page.locator("#note")).to_be_visible()
+    expect(page.locator("#holder")).to_be_in_viewport()
+
+
+def test_a_search_step_into_a_menu_whose_submenu_names_it_back_lands(browser, serve):
+    """A menu's item names its submenu and the submenu's Back names the menu, so with
+    both open each popover's opener stands in the other. A step onto words the menu
+    scrolls out of its view lands them inside the menu, the openers leading to no box
+    in the page."""
+    filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+    lines = "".join(f"<p>Menu line {n}.</p>" for n in range(20))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Menu and submenu",
+                f"<h1>Menus</h1>{filler}"
+                '<div id="menu" popover="manual" style="max-height: 160px">'
+                '<button popovertarget="submenu">More</button>'
+                f'{lines}<p id="far">needle in the menu</p></div>'
+                '<div id="submenu" popover="manual" style="margin-top: 0">'
+                '<button popovertarget="menu">Back</button><p>Submenu.</p></div>',
+            )
+        ),
+    )
+    page.evaluate(
+        """() => {
+          document.getElementById('menu').showPopover();
+          document.getElementById('submenu').showPopover();
+        }"""
+    )
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("needle")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(page.locator("#far")).to_be_in_viewport()
 
 
 def test_page_search_counts_the_words_an_off_screen_box_skips(browser, serve):

@@ -2079,20 +2079,28 @@ def test_a_nested_platform_control_does_not_pin_its_gloss(browser, serve):
     expect(bubble).to_be_hidden()
 
 
-def test_a_comment_on_a_gloss_reopens_its_explanation(browser, serve):
+# Enough reading to stand a gloss out of the window, below or above it.
+GLOSS_FILLER = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_comment_on_a_gloss_reopens_its_explanation(request, serve, engine):
     """The explanation is the author's words in a popover, so a comment can rest on
-    it like any passage. Following that comment from its thread (Show on page) must
-    reveal the otherwise hidden popover before the anchor scrolls; a durable thread
-    cannot point to words the page then keeps closed."""
+    it like any passage. Following that comment from its thread (Show on page) opens
+    the card as a press on its phrase does: the phrase comes into view and the card
+    stands at it, though the phrase stood out of the window. A durable thread cannot
+    point to words the page then keeps closed, or holds out of view."""
     tip = "A thin, end-to-end path through the real system."
     source = leaf_page(
         "gloss comment",
         f"""
-<h1>Rollout</h1>
+<h1>Rollout</h1>{GLOSS_FILLER}
 <p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>{tip}</span></lf-gloss>.</p>
 """,
     )
-    page = open_page(browser, serve(source, anchored=[("gloss-path", tip)]))
+    page = open_page(
+        request.getfixturevalue(engine), serve(source, anchored=[("gloss-path", tip)])
+    )
     bubble = page.locator("#gloss-path > [popover]")
 
     expect(bubble).to_be_hidden()
@@ -2100,7 +2108,129 @@ def test_a_comment_on_a_gloss_reopens_its_explanation(browser, serve):
     open_threads(page)
     page.locator(".lf-fp-thread").click()
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
-    expect(bubble).to_be_visible()
+    expect(bubble).to_be_in_viewport()
+    expect(page.locator("#gloss-path")).to_be_in_viewport()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_search_step_onto_a_gloss_s_words_opens_its_card_at_its_phrase(
+    request, serve, engine
+):
+    """Search counts a gloss's explanation, and a step onto it opens the card as a
+    press on the phrase does: the phrase comes into view and the card stands at it,
+    while the search field keeps focus. Firefox holds a card whose phrase is out of view
+    at the window's edge, so the phrase is asked too. The card closes as the next step
+    goes elsewhere, and as the search ends."""
+    source = leaf_page(
+        "gloss search",
+        f"""
+<h1>Rollout</h1><p id="near">Quartzite near the top.</p>{GLOSS_FILLER}
+<p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>A thin
+path through the quartzite system.</span></lf-gloss>.</p>{GLOSS_FILLER}
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    phrase = page.locator("#gloss-path")
+    card = page.locator("#gloss-path > [popover]")
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    status = page.locator(".lf-page-search-status")
+    search.fill("quartzite")
+    expect(status).to_have_text("1 of 2")
+    expect(card).to_be_hidden()
+
+    search.press("Tab")
+    expect(status).to_have_text("2 of 2")
+    expect(card).to_be_in_viewport()
+    expect(phrase).to_be_in_viewport()
+    expect(search).to_be_focused()
+
+    search.press("Shift+Tab")
+    expect(status).to_have_text("1 of 2")
+    expect(card).to_be_hidden()
+    expect(page.locator("#near")).to_be_in_viewport()
+
+    search.press("Tab")
+    expect(card).to_be_in_viewport()
+    search.press("Escape")
+    expect(status).to_be_hidden()
+    expect(card).to_be_hidden()
+
+
+# Whether `card` takes a press in the window: the middle of what of it the window holds
+# lands on it, whatever stands over it. Nothing on the card turns presses off, so a card
+# that takes none isn't drawn there. A card its anchor's visibility hides takes none in
+# every engine, though Chromium's computed `visibility` doesn't say so.
+CARD_DRAWN = """(card) => {
+  const box = card.getBoundingClientRect();
+  const left = Math.max(box.left, 0), right = Math.min(box.right, innerWidth);
+  const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, innerHeight);
+  return left < right && top < bottom && document
+    .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+    .some((hit) => card.contains(hit));
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_open_card_leaves_the_window_with_its_phrase(request, serve, engine):
+    """A card the user opened stands at its phrase. Scrolled out of the window with the
+    phrase, above it or below, the card draws nothing there, and it stands at the phrase
+    again, still open, as the phrase comes back. Firefox before 163 would hold it pinned
+    to the window's edge, over whatever the page shows there."""
+    source = leaf_page(
+        "gloss scrolled away",
+        f"""
+<h1>Rollout</h1>{GLOSS_FILLER}
+<p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>A thin,
+end-to-end path through the real system.</span></lf-gloss>.</p>{GLOSS_FILLER}
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    phrase = page.locator("#gloss-path")
+    card = page.locator("#gloss-path > [popover]")
+    phrase.scroll_into_view_if_needed()
+    phrase.click(position={"x": 20, "y": 8})
+    mark = page.get_by_role("button", name="Explain “walking skeleton”")
+    expect(mark).to_have_attribute("aria-expanded", "true")
+    held = card.element_handle()
+    page.wait_for_function(CARD_DRAWN, arg=held)
+
+    # Past the phrase, so it stands above the window, then back before it, so it stands
+    # below.
+    for away in (2000, -2000):
+        page.mouse.move(5, 300)
+        page.mouse.wheel(0, away)
+        expect(phrase).not_to_be_in_viewport()
+        page.wait_for_function(f"(card) => !({CARD_DRAWN})(card)", arg=held)
+        page.mouse.wheel(0, -away)
+        expect(phrase).to_be_in_viewport()
+        page.wait_for_function(CARD_DRAWN, arg=held)
+        apart = page.evaluate(
+            """([phrase, card]) => {
+              const p = phrase.getBoundingClientRect(), c = card.getBoundingClientRect();
+              return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
+            }""",
+            [phrase.element_handle(), held],
+        )
+        assert apart < 16, f"the card stands {apart}px from its phrase"
+    expect(mark).to_have_attribute("aria-expanded", "true")
+
+
+def test_a_search_that_lands_again_on_a_card_it_opened_still_closes_it(browser, serve):
+    """On pr-walkthrough a step lands again on a card's words that an earlier step
+    opened, which opens nothing more: the search still closes the card it opened as it
+    ends."""
+    page = open_page(browser, serve(named_source("pr-walkthrough")))
+    card = page.locator("lf-gloss > [popover]", has_text="subprocess")
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("subprocess")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(card).to_be_in_viewport()
+    search.press("Tab")
+    expect(card).to_be_in_viewport()
+    search.press("Escape")
+    expect(card).to_be_hidden()
 
 
 @pytest.mark.watch_shifts

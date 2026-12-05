@@ -12,7 +12,14 @@
  * form without `get` reads once (`readAtom`), for a caller such as a paint or a press. */
 import { isElementName } from "../state/registry-contract.js";
 import { registry } from "../state/registry.js";
-import { authoredScope, elementReading, HEADING, readsElement } from "./passages.js";
+import {
+  authoredScope,
+  CAPTIONS,
+  elementReading,
+  HEADING,
+  readsElement,
+  SUMMARY,
+} from "./passages.js";
 import { keptEach } from "../state/kept.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { addressableWord } from "../lib/element-word.js";
@@ -73,7 +80,7 @@ function openingTitle(element: Element): Element | null {
     [...element.children].find(
       (node) => node.matches(selector) && !uiInside(node, element),
     ) ?? null;
-  if (element.localName === "details") return child("summary");
+  if (element.localName === "details") return child(SUMMARY);
   if (element.localName === "hgroup") return child(HEADING);
   if (!element.matches(SECTIONS)) return null;
   for (const node of element.childNodes) {
@@ -169,7 +176,7 @@ const captionNaming = (get: AtomRead, element: Element): Naming | null => {
 const captionOf = keptEach((element: Element) => {
   readsElement(element);
   return [...element.children].find(
-    (child) => child.matches("figcaption, caption") && !uiInside(child, element),
+    (child) => child.matches(CAPTIONS) && !uiInside(child, element),
   );
 });
 // A form control's caption is its <label>.

@@ -1550,6 +1550,50 @@ the plural and Firefox never the singular. To recheck, read
 `CSS.supports("position-visibility", "anchor-visible")` in Playwright's Firefox; once it
 is true, spell `anchor-visible` in each declaration and drop the property.
 
+### A top-layer box its anchor's visibility hides, in Firefox
+
+Firefox bug 2060883, fixed for Firefox 163, due for release on 2027-01-12. On 2026-12-04,
+Playwright Firefox 159.0 (build 1572) and release Firefox 161.0.1 computed
+`position-visibility: anchors-visible` on an open popover anchored to a phrase, yet
+still drew it, and it took presses, once the phrase scrolled out of the window. With
+`position-try-fallbacks` they stood it at the window's top or bottom edge; without,
+they carried it out of the window with its anchor. Firefox Nightly 164.0a1 (build
+20261204215948) drew nothing there and stood the popover beside its anchor again when
+the anchor came back. Chromium 159.0.8154.6 carries the popover out of the window with
+its anchor, fallbacks or not. Scroll this page down 1,500 px after the popover opens:
+
+```html
+<style>
+  #anchor {
+    anchor-name: --a;
+  }
+  #tip {
+    position: fixed;
+    position-anchor: --a;
+    inset: auto;
+    position-area: block-end center;
+    position-try-fallbacks: flip-block;
+  }
+</style>
+<p style="margin: 300px 0 3000px"><span id="anchor">phrase</span></p>
+<div id="tip" popover>Words</div>
+<script>
+  tip.showPopover();
+</script>
+```
+
+`lf-gloss` hides a card the user opened while its phrase is out of view, in Firefox
+before 163 (`drawsHiddenTopLayer` in `packages/default/widgets/lf-gloss.ts`), from an
+IntersectionObserver of the phrase. The card changes when the observer next reports:
+in a Firefox 159 scroll, it hid one frame after the phrase left and showed one frame
+after the phrase returned. The observer misses a phrase that a `position: fixed`
+scrolling box hides, so there the card stays drawn beside the box. The playground's
+detail card and a side list's drawer declare fallbacks too, so they likely stay pinned
+in those releases (not checked). `test_an_open_card_leaves_the_window_with_its_phrase`
+fails in Firefox 159 without the correction. Once release Firefox and Playwright's
+Firefox are both 163 or later, delete `drawsHiddenTopLayer`, its observer and the
+`data-lf-away` rule in `gloss.css`, and check that the test still passes.
+
 ### A stroked line's box in Chromium
 
 Leaf stands the ⌥ aim on a drawing's part only where the part's box has area

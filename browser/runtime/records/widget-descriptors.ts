@@ -13,16 +13,16 @@
    descriptor, beside the element and gone with it. A message's markup is bound when
    each wording is prepared, before the thread mounts it, so a module connecting
    there finds its widget at once. */
-import { untracked } from "/vendor/signals-core.js";
 import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
 import { isElementName } from "../state/registry-contract.js";
 import { authoredParents } from "./projection/authored.js";
-import { readPart } from "../state/semantic-state.js";
+import { selectPart } from "../state/semantic-state.js";
+import { readAtom } from "../base/state-atom.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
 
 const byElement = new WeakMap<Element, WidgetDescriptor>();
-const adoptedDescriptors = readPart((root) => root.document.descriptors);
+const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
 
 const parentOf = (element: Element): Element | null =>
   authoredParents.has(element) ? authoredParents.get(element) : element.parentElement;
@@ -122,9 +122,9 @@ export function widgetDescriptor(owner: Element) {
     byElement.set(owner, staged);
     return staged;
   }
-  // An element's descriptor is bound for its life, so a reader's paint doesn't follow
-  // the adopted descriptors through this read.
-  const replacement = untracked(adoptedDescriptors).get(owner.id);
+  // An element's descriptor is bound for its life, so the adopted descriptors are read
+  // once, and no reader follows them through this read.
+  const replacement = readAtom(adoptedDescriptors).get(owner.id);
   if (!replacement || !descriptorStillMatches(owner, replacement)) return null;
   byElement.set(owner, replacement);
   return replacement;

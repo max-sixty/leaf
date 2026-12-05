@@ -292,7 +292,8 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   revealed on hover may fade in, and hides at once on leave. Typing never tweens a
   field, its box or a filtered list (check:
   `tests/journeys/test_floating_box_motion.py`). A deliberate change of a container's
-  size may tween its edges (`createHeightTransition`), and the box rests at its natural
+  size may tween its edges (`runtime/dom/motion.js`, `tweenMotion` and
+  `createHeightTransition`), and the box rests at its natural
   size. Motion that shows where something came from or went plays for a key as for a
   pointer.
 - **Animations are restrained and finite, and acknowledge state changes.** The one

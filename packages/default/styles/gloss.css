@@ -27,6 +27,13 @@ lf-gloss {
     anchor-name: --lf-gloss;
     anchor-scope: --lf-gloss;
   }
+  /* A card whose phrase is out of view, in a Firefox that would draw it anyway
+     (lf-gloss.ts, `drawsHiddenTopLayer`). The clip hides what a child of the card
+     makes visible again, and the card keeps its box for whatever measures it. */
+  lf-gloss[data-lf-away] > .lf-gloss-popover {
+    visibility: hidden;
+    clip-path: inset(50%);
+  }
 }
 /* The phrase takes the pointer; its proxy (`.lf-gloss-mark`) is the keyboard's route,
    whose visible focus the phrase wears as its own ring. The proxy's pixel stands at

@@ -46,13 +46,11 @@ import { setChildren } from "./dom-children.js";
 import { el } from "../lib/elements.js";
 import {
   closestAcross,
+  closings,
   isElement,
-  isNativeLayer,
   isShadowRoot,
-  hiddenView,
   renderedUnder,
   renderedParent,
-  untilFound,
 } from "../lib/shadow-tree.js";
 
 import { keeps, keepsText } from "../lib/keeps.js";
@@ -60,18 +58,18 @@ import {                createStateAtom } from "../base/state-atom.js";
 
 
 
-// A scroll target can sit inside a collapsed container: a closed <details> or popover,
-// an inactive tab. Leaf reveals it as the browser's find-in-page and fragment
-// navigation do (the HTML standard's ancestor revealing algorithm): it opens a closed
-// <details>, and at an element `hidden="until-found"` it fires `beforematch` and
-// removes the attribute, so a widget that folds content that way opens for Leaf's travel
-// and the browser's find alike, and imports nothing from Leaf to do it, as the runtime's
-// own folds do too (records/thread/transcript.js). Leaf also opens a closed popover, which the
-// browser's find leaves shut, and a member of a widget's views that it doesn't show,
-// such as an inactive tab's panel, which is plain `hidden` and so beyond the browser's
-// find: Leaf shows the member as its own view records do (records/views.js). It walks
-// outside-in, unlike the standard, so an inner widget has geometry when its own content
-// is revealed.
+// A scroll target can sit inside a closed box (lib/shadow-tree.js, `closings`), such as
+// a closed <details> or popover or an inactive tab. Leaf reveals it as the browser's
+// find-in-page and fragment navigation do (the HTML standard's ancestor revealing
+// algorithm): it opens a closed <details>, and at an element `hidden="until-found"` it
+// fires `beforematch` and removes the attribute, so a widget that folds content that
+// way opens for Leaf's travel and the browser's find alike, and imports nothing from
+// Leaf to do it, as the runtime's own folds do too (records/thread/transcript.js). Leaf
+// also opens a closed popover, which the browser's find leaves shut, and a member of a
+// widget's views that it doesn't show, such as an inactive tab's panel, which is plain
+// `hidden` and so beyond the browser's find: Leaf shows the member as its own view
+// records do (records/views.js). It walks outside-in, unlike the standard, so an inner
+// widget has geometry when its own content is revealed.
 // The caller passes the intent its gesture retained (user-intent.js). There is no
 // default: one taken here would be taken after whatever the caller awaited, which is
 // the late capture that lets stale work move a user who has since moved on.
@@ -98,25 +96,28 @@ export function reveal(el                , mayReveal               ) {
   for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     if (swapped.get(a) === inputCount()) replacedView = true;
-    if (a instanceof HTMLDetailsElement && !a.open) a.open = true;
-    if (a instanceof HTMLElement && a.hasAttribute("popover") && !isNativeLayer(a))
-      showNativeLayer(a, { modal: false });
-    const view = hiddenView(a);
-    if (!view && !untilFound(a)) continue;
-    const shown = [...(a.parentNode?.children ?? [])].filter(
-      (s) => !("hidden" in s && s.hidden),
-    );
-    if (view && a.parentElement) window.lfViews.reveal?.(a.parentElement, a);
-    else {
-      a.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      a.removeAttribute("hidden");
+    for (const closing of closings(a)) {
+      if (closing === "details") (a                      ).open = true;
+      else if (closing === "popover")
+        showNativeLayer(a               , { focus: false });
+      else {
+        const shown = [...(a.parentNode?.children ?? [])].filter(
+          (s) => !("hidden" in s && s.hidden),
+        );
+        if (closing === "view" && a.parentElement)
+          window.lfViews.reveal?.(a.parentElement, a);
+        else {
+          a.dispatchEvent(new Event("beforematch", { bubbles: true }));
+          a.removeAttribute("hidden");
+        }
+        if (shown.some((sibling) => "hidden" in sibling && sibling.hidden)) {
+          replacedView = true;
+          swapped.set(a, inputCount());
+        }
+        for (const owner of chain.slice(0, at + 1))
+          if (owner.updateComplete?.then) settling.add(owner.updateComplete);
+      }
     }
-    if (shown.some((sibling) => "hidden" in sibling && sibling.hidden)) {
-      replacedView = true;
-      swapped.set(a, inputCount());
-    }
-    for (const owner of chain.slice(0, at + 1))
-      if (owner.updateComplete?.then) settling.add(owner.updateComplete);
   }
   const ready = Promise.all(settling);
   // Most reveal callers need only synchronous native/widget disclosure. A surface that
@@ -291,6 +292,9 @@ export const drawnByWidget = (node      ) => {
     if (drawsItsContent(registry[at.localName])) return true;
   return false;
 };
+// Whether a widget drew what stands under `element`: the widget itself, or one round it.
+export const drawsUnder = (element         ) =>
+  drawsItsContent(registry[element.localName]) || drawnByWidget(element);
 
 // The chrome a widget injects: a control, or the box that holds controls. Three
 // markers, one per question asked of it — `lf-ui` for apparatus identity, which

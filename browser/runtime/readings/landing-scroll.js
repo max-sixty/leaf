@@ -140,7 +140,14 @@ import {
 } from "../dom/scrolling.js";
 import { clippingAxes, nearestScrollBy } from "../lib/rect.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { renderedParent, renderedUnder } from "../lib/shadow-tree.js";
+import {
+  nativeLayerHolding,
+  nativeLayerKind,
+  popoverOpener,
+  renderedParent,
+  renderedUnder,
+} from "../lib/shadow-tree.js";
+import { inChrome } from "../base/ui-marks.js";
 import { setScroll } from "../dom/arrivals.js";
 
 
@@ -385,10 +392,41 @@ const ringed = (where             ) =>
 
 export const alreadyShown = (where             , options               ) =>
   targetShown(where, options);
-export function targetShown(
+// The popover over the page that `shown` stands in, or null.
+const pagePopover = (shown                 ) => {
+  const layer = nativeLayerHolding(placeHolder(shown));
+  return layer && nativeLayerKind(layer) === "popover" && !inChrome(layer)
+    ? layer
+    : null;
+};
+// The box in the page a destination in a popover over the page stands at: the box its
+// popover opens beside (lib/shadow-tree.js, `popoverOpener`), and where that box stands
+// in a popover too, the box that one opens beside, out to a box in no page popover. Null
+// where the destination stands in no page popover, and where the openers lead back to a
+// popover already passed, as a menu's item and its submenu's Back name each other with
+// both open, which leaves no box in the page to stand at. A destination in a popover
+// shows only while that box shows, since Firefox holds a card whose phrase is out of
+// view at the window's edge, far from the phrase.
+function pageStand(shown                 )                 {
+  const passed = new Set         ();
+  let box                 = null;
+  for (let popover = pagePopover(shown); popover; popover = pagePopover(box)) {
+    if (passed.has(popover)) return null;
+    passed.add(popover);
+    box = popoverOpener(popover);
+    if (!box) return null;
+  }
+  return box;
+}
+export function targetShown(target               , options               )          {
+  const stand = pageStand(shownFor(landingNode(target)));
+  return (!stand || shownHere(stand)) && shownHere(target, options);
+}
+// Whether `target` shows where it stands, its popover's place in the page aside.
+function shownHere(
   target               ,
   { block = "nearest", ringed: on = ringed(landingNode(target)) }               = {},
-) {
+)          {
   const where = landingNode(target);
   const shown = shownFor(where);
   const box = destinationBox(where);
@@ -636,7 +674,10 @@ function landingAim(
 // left the control they were on 262px down. `including` is a larger destination holding
 // the target, such as a run from a group's label to the item, which the landing takes
 // in its place where it fits whole (`fitsWhole`), so the label comes in with the item
-// where there is room and the item comes in alone where there is not.
+// where there is room and the item comes in alone where there is not. A destination in
+// a popover over the page lands as the user opens one: its boxes reveal it inside the
+// popover, and the box in the page it stands at (`pageStand`) lands where it isn't
+// shown, carrying the popover, which stands at that box, into view with it.
 export const scrollIntoView = (
   target                                ,
   options                                   ,
@@ -683,11 +724,19 @@ export function landTarget(
   for (const box of moved) steerGlide(box, aim(box));
   if (block === "nearest" && landingNode(aligned) === where && targetShown(aligned))
     return;
+  const popover = within ? null : pagePopover(shown);
   // Only a box that will move is asked to, as a first tab's ring room at its strip's
   // start moves nothing: a call that moves nothing still reads as a scroll the gesture
   // made (tests/shift_watch.js, "Scrolls a gesture makes").
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
     if (by.left || by.top) land(box, by, "instant", { kept, aim: aim(box) });
+  if (popover) {
+    // The box it stands at stands in no page popover, so its own landing goes no
+    // further than the page.
+    const stand = pageStand(shown);
+    if (stand && !shownHere(stand)) landTarget(stand, { behavior, block, kept });
+    return;
+  }
   if (!targetScroller) return;
   scrollIntoReadingBand(aligned, block, behavior, { kept, aim });
 }

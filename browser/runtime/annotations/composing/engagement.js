@@ -23,7 +23,7 @@ export function createEngagement({
 
  ) {
   function unaccountedGesture(get          ) {
-    return hasPending() || dragHeld(get);
+    return hasPending(get) || dragHeld(get);
   }
 
   // Admission supplies the install's native-node retention proof. A selected passage

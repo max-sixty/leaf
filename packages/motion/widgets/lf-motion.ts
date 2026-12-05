@@ -33,8 +33,8 @@
  * Playback, speed and scrubbing are local inspection, never page events: the clock's
  * time and speed are kept in the tab (`members`) whenever it comes to rest. The clock
  * starts still, stops on disconnect, inspection and the user's own input in the study
- * (a press, key, wheel, touch or text in the previews, the window losing focus or the
- * tab hiding), and resumes only on Play. Reduced motion turns Play into Show end, which
+ * (a press, key or text in the previews (a scroll past them doesn't count), the window
+ * losing focus, or the tab hiding), and resumes only on Play. Reduced motion turns Play into Show end, which
  * seeks to the end, and leaves manual seeking available. Author callbacks must draw a
  * complete frame, including when seeking backward.
  *
@@ -73,8 +73,10 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const RATES = [1, 0.5, 0.25];
-// The input that pauses playback is the user's own, inside the previews.
-const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart"];
+// The input that pauses playback is the user's own, inside the previews. Scrolling
+// (`wheel` or touch-scroll `pointerdown`) reads stacked previews rather than taking
+// control of one, so touch pauses on `click` while mouse/pen still pause on `pointerdown`.
+const INPUTS = ["click", "keydown", "input"];
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 // The clock at rest, as the tab keeps it.
@@ -280,7 +282,7 @@ const DriveStudy = Mount.makeStream(
         const listen = (
           target: EventTarget,
           type: string,
-          listener: () => void,
+          listener: (event: Event) => void,
           options: AddEventListenerOptions = {},
         ) =>
           Effect.acquireRelease(
@@ -291,6 +293,14 @@ const DriveStudy = Mount.makeStream(
         const interrupt = () => {
           if (last?.playing) send(MotionMessage.Interrupted());
         };
+        const interruptPointer = (event: Event) => {
+          if (event instanceof PointerEvent && event.pointerType === "touch") return;
+          interrupt();
+        };
+        yield* listen(previews, "pointerdown", interruptPointer, {
+          capture: true,
+          passive: true,
+        });
         for (const type of INPUTS)
           yield* listen(previews, type, interrupt, {
             capture: true,

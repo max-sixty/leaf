@@ -66,9 +66,10 @@ import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
   anyOpenThread,
-  readThreads,
+  threadCollectionAtom,
   threadList,
   threadNamed,
+  threadStateAtom,
 } from "../records/thread/state.js";
 import {
   resolveThreadPlace,
@@ -114,15 +115,20 @@ function walkStops()        {
   const drafted = new Set        ();
   for (const draft of readAtom(draftsAtom)) {
     const anchor = draftAnchor(draft);
-    const thread = anchor ? null : threadNamed(draft.name);
+    const thread = anchor ? null : threadNamed(draft.name, readAtom(threadStateAtom));
     if (thread) drafted.add(thread.id);
     if (anchor) drafts.set(draft.context, anchor);
   }
-  for (const thread of threadList())
+  for (const thread of threadList(readAtom))
     if (!thread.resolved || drafted.has(thread.id))
-      places.set(thread.id, resolveThreadPlace(thread));
+      places.set(thread.id, resolveThreadPlace(readAtom, thread));
   for (const [context, anchor] of drafts)
-    places.set(context, threadPlace({ id: context, anchor }, savedDraftPlace));
+    places.set(
+      context,
+      threadPlace(readAtom, { id: context, anchor }, (saved) =>
+        savedDraftPlace(readAtom, saved),
+      ),
+    );
   const placeOf = (key        ) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
 }
@@ -166,6 +172,7 @@ async function arriveAtThread(
 }
 
 const THREAD_WALK_KEYS = Object.freeze(["t", "Shift+t"]);
+const NEXT_THREAD = Object.freeze({ action: "next-thread", command: "thread.next" });
 
 // t/T walk the stops in page order, coming round from either end to the other
 // (`cycledRow`). A thread's stop opens the thread (`arriveAtThread`). A comment's
@@ -197,7 +204,11 @@ function stepThread(
   const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
-    notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
+    notice(
+      readAtom(threadCollectionAtom).phase === "offline"
+        ? THREADS_OFFLINE
+        : NO_OPEN_THREADS,
+    );
     return;
   }
   const { noun, qualifier } = listNames(stops);
@@ -235,6 +246,7 @@ function stepThread(
       noun,
       read: position,
       qualifier,
+      press: NEXT_THREAD,
     },
     onLanded: (closeLeft) => {
       // Every comment box stepped off or through goes, as the last thread's view does

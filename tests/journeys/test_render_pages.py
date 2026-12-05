@@ -265,6 +265,15 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
             target = page.locator(f"#{section}")
             if datum := event["anchor"].get("datum"):
                 target = target.locator(f"[data-lf-datum={json.dumps(datum)}]")
+            # A target in a view its widget doesn't show, such as an unchosen tab's
+            # panel, has no box to mark until the view opens. The reader gets there by
+            # the thread's way to its target, which opens the view and folds the panel.
+            if not target.is_visible():
+                open_panel_thread(page, event["id"])
+                page.locator(".lf-fp-head").get_by_role(
+                    "button", name="Show on page"
+                ).click()
+                panel_settled(page, open=False)
             expect(target).to_have_class(re.compile(r"\blf-mark-el\b"))
         # Where the log carries an exchange, its agent voice reaches the thread.
         for event in quoted:

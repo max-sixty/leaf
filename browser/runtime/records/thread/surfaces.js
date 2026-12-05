@@ -29,12 +29,18 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { renderThreadSurface, clearThreadSurface,                  } from "./inline.js";
-import { readThreads, threadIdNamed, threadNamed } from "./state.js";
+import {
+
+
+  threadIdNamed,
+  threadNamed,
+  threadStateAtom,
+} from "./state.js";
 import { seatOf, seatRoot } from "../../state/thread/model.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
-import {                createStateAtom } from "../../base/state-atom.js";
+import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 
 
 import { pendingPlacement, placedThread,                     } from "./placement.js";
@@ -151,9 +157,9 @@ function createOwner(owner         , commands                 )                 
       if (!outlet) return null;
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
-        return placedThread(drawnThreadId(thread))?.place ?? null;
+        return placedThread(readAtom, drawnThreadId(thread))?.place ?? null;
       return outlet === commands.composition.outlet()
-        ? (pendingPlacement()?.place ?? null)
+        ? (pendingPlacement(readAtom)?.place ?? null)
         : null;
     }),
   };
@@ -346,7 +352,7 @@ function outletForDatum(registration                   , datum               ) {
  *  mounted `ThreadSeat`, where `placements` put them, in O(threads + seats). Each seat
  *  draws its threads by `context` (inline.js). */
 export function seatThreads(
-  collection                                                 ,
+  collection                                   ,
   placements                   ,
   composing                                                 ,
   context             ,
@@ -454,7 +460,7 @@ export function seatsStandBy({ threads, pending }        ) {
   if (pending) return true;
   const owners = new Set([...registrations.keys()].map((owner) => owner.id));
   return threads.some((id) => {
-    const section = threadNamed(id)?.anchor?.section;
+    const section = threadNamed(id, readAtom(threadStateAtom))?.anchor?.section;
     return section != null && owners.has(section);
   });
 }
@@ -462,9 +468,10 @@ export function seatsStandBy({ threads, pending }        ) {
 // The node a widget's outlet draws for a thread's part.
 export function surfaceFocusTarget(
   name        ,
+  state             ,
   { part = "reply" }                        = {},
 ) {
-  const id = threadIdNamed(name);
+  const id = threadIdNamed(name, state);
   const thread = [...registrations.values()]
     .flatMap((registration) => [...registration.outlets])
     .map((outlet) => drawnThreadsWithId(outlet, id)[0])

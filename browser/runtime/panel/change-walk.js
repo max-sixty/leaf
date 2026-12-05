@@ -74,7 +74,7 @@ const changeQualifier = () => {
   return base ? `since ${base.name}` : "";
 };
 const position = () => {
-  const list = comparisonChanges();
+  const list = comparisonChanges(readAtom);
   return listWalkPosition(list, currentChange(list), {
     identity: landing,
     qualifier: changeQualifier(),
@@ -82,9 +82,10 @@ const position = () => {
 };
 
 const CHANGE_WALK_KEYS = Object.freeze(["h", "Shift+h"]);
+const NEXT_CHANGE = Object.freeze({ action: "next-change", command: "change.next" });
 
 function step(dir      ) {
-  const list = comparisonChanges();
+  const list = comparisonChanges(readAtom);
   void stepWalk({
     walk: "change",
     keys: CHANGE_WALK_KEYS,
@@ -110,6 +111,7 @@ function step(dir      ) {
       read: position,
       about: "comparison",
       qualifier: changeQualifier(),
+      press: NEXT_CHANGE,
     },
   });
 }
@@ -133,7 +135,7 @@ export function createChangeWalk() {
         repeat: true,
         travels: true,
         runKey: (binding) =>
-          comparisonChanges().length
+          comparisonChanges(readAtom).length
             ? step(binding === "h" ? 1 : -1)
             : notice("No changes marked", {
                 stands: (get) => !get(comparisonChangesAtom).length,

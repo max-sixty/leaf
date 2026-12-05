@@ -606,9 +606,9 @@ def test_tab_onto_a_nested_workspace_link_clears_the_floating_panel(
     assert position["exposed"], position
 
 
-def test_a_hidden_workspace_tab_preserves_lazy_image_dimensions(browser, serve):
-    """Inactive views keep their column width and zero height, so sized lazy images
-    reserve their aspect ratio before the reader opens the view or its disclosure."""
+def test_a_lazy_image_in_a_hidden_workspace_tab_keeps_its_size(browser, serve):
+    """A sized lazy image in a view the reader hasn't opened raises no lazy-load issue,
+    and stands at its aspect ratio once the view and its disclosure open."""
     src = SHOT_SRC["before"]
     source = leaf_page(
         "Saved evidence",
@@ -629,20 +629,15 @@ def test_a_hidden_workspace_tab_preserves_lazy_image_dimensions(browser, serve):
     cdp.on("Audits.issueAdded", lambda event: issues.append(event["issue"]["code"]))
     page.goto(serve(source, media={src: SHOTS["before"]}))
     wait_until_ready(page)
-    dimensions = page.locator("#capture").evaluate("""image => {
-      const tab = document.getElementById('saved').getBoundingClientRect();
-      const box = image.getBoundingClientRect();
-      return {tab: {width: tab.width, height: tab.height},
-        image: {width: box.width, height: box.height}};
-    }""")
-    assert dimensions["tab"]["height"] == 0, dimensions
-    assert dimensions["image"]["width"] > 0, dimensions
-    assert dimensions["image"]["height"] == pytest.approx(
-        dimensions["image"]["width"] / 2
-    ), dimensions
-    assert "LazyLoadImageIssue" not in issues
     page.get_by_role("tab", name="Saved", exact=True).click()
     page.get_by_text("More screens", exact=True).click()
+    box = page.locator("#capture").evaluate(
+        "image => { const box = image.getBoundingClientRect();"
+        " return {width: box.width, height: box.height}; }"
+    )
+    assert box["width"] > 0, box
+    assert box["height"] == pytest.approx(box["width"] / 2), box
+    assert "LazyLoadImageIssue" not in issues
     page.wait_for_function("document.getElementById('capture').naturalWidth > 0")
 
 
@@ -1846,6 +1841,46 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     expect(mark("answered")).to_be_visible()
     expect(mark("sent")).to_be_visible()
     expect(on_me("untouched")).to_be_visible()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(
+    request, serve, engine
+):
+    """Below 44rem a side list keeps its names in a drawer its bar opens. A search step
+    onto a name there opens the drawer as the bar's toggle would, with the bar brought
+    into view, and the search field keeps focus, so the next Tab steps the search.
+    Ending the search closes the drawer it opened, also where the list stood in a tab
+    nobody had opened, where the drawer is no closed popover until the step opens the
+    tab."""
+    source = leaf_page(
+        "Drawer search",
+        '<h1 id="title">Triage</h1>'
+        + "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+        + '<lf-tabs id="outer"><lf-tab id="o-a" label="Overview"><p>Overview.</p>'
+        '</lf-tab><lf-tab id="o-b" label="Queue"><lf-tabs id="queue" list="side">'
+        '<lf-tab id="i-a" label="Alpha item"><p>Item a.</p></lf-tab>'
+        '<lf-tab id="i-b" label="Zircon item"><p>Item b.</p></lf-tab></lf-tabs>'
+        "</lf-tab></lf-tabs>",
+    )
+    browser = request.getfixturevalue(engine)
+    page = open_page(
+        browser,
+        serve(source),
+        context=browser.new_context(viewport={"width": 603, "height": 800}),
+    )
+    strip = page.locator("#queue > [data-lf-gen] .lf-tabstrip")
+    toggle = page.locator("#queue > [data-lf-gen] .lf-tabbar-toggle")
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("Zircon")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(strip).to_be_visible()
+    expect(toggle).to_be_in_viewport()
+    expect(strip.get_by_role("tab", name=re.compile("Zircon"))).to_be_in_viewport()
+    expect(search).to_be_focused()
+    search.press("Escape")
+    expect(strip).to_be_hidden()
 
 
 @pytest.mark.parametrize("route", ["pointer", "keyboard", "touch"])

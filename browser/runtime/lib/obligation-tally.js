@@ -2,10 +2,10 @@
    `lf-tally` shows and `lf-deck`'s bar repeats, so no two widgets count one queue
    differently. `tally` takes the obligation records Leaf serves, the page's or a
    region's (`readObligations`), and reads each one's `state` and `next_actor`; `tallyWords` words
-   its count, naming the agent as the page does (`agentName()`).
+   its count, naming the agent as the page does (`agentName`).
 
    The open ones split by the server's next actor. Those waiting on the user, which Next
-   On Me walks (`readObligations().user`), are "left to answer". Those whose next actor is
+   On Me walks (`readObligations(get).user`), are "left to answer". Those whose next actor is
    the agent, such as one the user commented on and whose reply the agent owes
    (`obligations.discussed`), are counted under the agent's name, as its On list names
    it (`agentName`): "7 left to answer", "2 left to answer · 1 on Claude", "1 on Claude".

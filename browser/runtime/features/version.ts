@@ -17,7 +17,7 @@
  *
  * `changeCard` / `toggleChangeCard` open what a change replaced on request.
  * `changesSince` counts a comparison's changes without marking them.
- * `comparisonBaseAtom` names the current base. `comparisonChanges(owner)` selects the
+ * `comparisonBaseAtom` names the current base. `comparisonChanges(get, owner)` selects the
  * changes inside `owner` from the same comparison reading. Its signal advances after
  * the marked DOM and comparison selection have changed together; a pending picker
  * choice stays separate from that committed reading.
@@ -448,15 +448,10 @@ bindComparisonSelection({
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner`, each
  * change with blocks inside it, holding only those, and each one that only took blocks
- * out whose gap stands inside it. */
-export function comparisonChanges(owner: Element | null = null): readonly Change[] {
-  const state = comparisonState.read();
-  return changesUnder(state.on ? state.changes : NO_CHANGES, owner);
-}
-/** The same changes as a reader that takes `get` reads them (widget-api.js,
+ * out whose gap stands inside it, read through `get` (widget-api.js,
  * `comparisonChanges`): it follows the comparison's changes and, under `owner`, the page
  * as it is presented (`presentDocument`), which says where each block stands. */
-export function comparisonChangesWith(
+export function comparisonChanges(
   get: AtomRead,
   owner: Element | null = null,
 ): readonly Change[] {
@@ -496,7 +491,7 @@ export function createVersionController({
   midComposition: (
     retains?: (node: Element | null | undefined) => boolean,
   ) => boolean | undefined;
-  hasPending: () => boolean;
+  hasPending: (get: AtomRead) => boolean;
   readAndApply: () => unknown;
   syncLayout: () => unknown;
   patchLocations: readonly LocationKeeper[];
@@ -713,7 +708,7 @@ export function createVersionController({
     const activates = (retains: Parameters<typeof midComposition>[0] = undefined) =>
       runtime.currentRevision !== null &&
       target.revision > runtime.currentRevision &&
-      !hasPending() &&
+      !hasPending(readAtom) &&
       (!midComposition(retains) || forceActivation);
     // The revision either install leaves this document showing. State application reads
     // it to judge the answer before the install edits anything, and adopts the answer

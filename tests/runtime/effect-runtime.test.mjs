@@ -13,6 +13,7 @@ import {
   following,
   invalidate,
   invalidation,
+  readAtom,
 } from "/runtime/base/state-atom.js";
 import {
   PAGE_CONTROL_RANK,
@@ -33,7 +34,6 @@ import {
   regionPresenter,
   applicationRegionsPresented,
   applicationState,
-  documentChanged,
   documentChangesAtom,
   presentDocument,
 } from "/runtime/state/semantic-state.js";
@@ -401,16 +401,9 @@ test("presentDocument claims every presenter at once and tells documentChanges s
   const stopEffect = documentRuntime.registry.subscribe(documentChangesAtom, () => {
     order.push("effect-subscriber");
   });
-  let firstPreact = true;
-  const stopPreact = effect(() => {
-    void documentChanged();
-    if (firstPreact) firstPreact = false;
-    else order.push("preact-subscriber");
-  });
   t.after(() => {
     active = false;
     stopEffect();
-    stopPreact();
     presenter.disconnect();
   });
 
@@ -427,7 +420,6 @@ test("presentDocument claims every presenter at once and tells documentChanges s
     "presenter-reading",
     "presenter-reading",
     "effect-subscriber",
-    "preact-subscriber",
   ]);
 });
 
@@ -543,11 +535,11 @@ test("readPageControls gates group evaluation and exitOnly filtering", () => {
   assert.equal(valueReads, 2);
 });
 
-test("userChoice notifies Effect subscribers via readWith on writes and storage events", (t) => {
+test("userChoice notifies Effect subscribers via read on writes and storage events", (t) => {
   const key = "lf-test-user-choice";
   t.after(() => userStore.set(key, null));
   const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.readWith(get) ?? "list");
+  const derived = Atom.make((get) => choice.read(get) ?? "list");
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
     derived,
@@ -573,7 +565,7 @@ test("userChoice follows a write to the store from elsewhere in the same documen
   const key = "lf-test-user-choice-here";
   t.after(() => userStore.set(key, null));
   const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.readWith(get));
+  const derived = Atom.make((get) => choice.read(get));
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
     derived,
@@ -584,7 +576,7 @@ test("userChoice follows a write to the store from elsewhere in the same documen
   );
   t.after(stop);
   userStore.set(key, "summary");
-  assert.equal(choice.read(), "summary");
+  assert.equal(choice.read(readAtom), "summary");
   assert.deepEqual(seen, [null, "summary"]);
 });
 

@@ -574,9 +574,9 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
       element alone left every template frozen at the revision it arrived in —
       silently, because the element is there and its attributes even keep up.
     - A template written one line to a line holds a whitespace text node between every
-      pair of lines and around both ends. Those nodes all read alike and outnumber the
-      lines; one of them taking a line's pairing would put the rewrite in the wrong line
-      or rebuild the fragment whole.
+      pair of lines and around both ends. Its content is drawn as the markup the
+      revision wrote, so the rewrite stands in its own line and the fragment keeps
+      every one of those nodes.
     - An unnamed widget is as much the user's as a named one. Unchanged authored
       markup keeps its node and whatever the user had open in it.
     - A widget that arrives alone inside an exhibit is told the parent it will stand
@@ -639,8 +639,6 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
     expect(page.locator("lf-gloss")).to_have_count(2)
     src = page.evaluate(
         """() => {
-          window.__tlLines =
-            [...document.getElementById('tl-held').content.querySelectorAll('p')];
           window.__tlAfter = document.querySelector('#tl-after > lf-gloss');
           window.__nmGloss = document.querySelector('#nm-kept > lf-gloss');
           window.__nmGloss.dataset.userHeld = 'open';
@@ -650,8 +648,6 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
           return shot.getAttribute('src');
         }"""
     )
-    assert page.evaluate("() => window.__tlLines.length") == 3
-
     (serve.page_dir / "index.html").write_text(second)
     told(page)
     expect(page).to_have_title("Patched second")
@@ -668,7 +664,6 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
           const lines = [...content.querySelectorAll('p')];
           return {
             words: lines.map((line) => line.textContent),
-            kept: lines.map((line, at) => line === window.__tlLines[at]),
             nodes: content.childNodes.length,
             // The unnamed widget after the template is the second of its tag only
             // when the one held inside the template counts; keyed one short, its
@@ -690,7 +685,6 @@ def test_a_revision_reaches_markup_wherever_its_source_holds_it(browser, serve):
             "The secondheld inside line, ok.",
             "The third line.",
         ],
-        "kept": [True, True, True],
         "nodes": 7,
         "afterKept": True,
         "unnamedKept": True,
@@ -854,12 +848,12 @@ def test_a_paragraph_inserted_above_the_user_does_not_shift_the_ones_below(
     }, f"the insertion shifted the paragraphs below it: {kept}"
 
 
-def test_a_revision_replaces_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
+def test_a_revision_redraws_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
     browser, serve
 ):
-    """A widget renders from its authored markup, so a rewritten one cannot be put right
-    from outside it: it leaves, and its replacement arrives through capture and upgrade
-    like any new element. The question beside it that the revision did not touch is the
+    """A widget renders from its authored markup, so a rewritten one draws what the
+    revision wrote: its new option arrives with its pick, and a tally the revision adds
+    counts it. The question beside it that the revision did not touch is the
     same element it always was, still holding the user's focus. Its image, SVG link,
     custom media attribute, inline CSS and scripts carry different delivery roots in
     each revision. The deferred classic script's line padding changes too. None changes
@@ -916,10 +910,7 @@ def test_a_revision_replaces_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
     mark = page.locator("#wd-keep .lf-pick")
     mark.focus()
     expect(mark).to_be_focused()
-    page.evaluate(
-        "() => { window.__wdStore = document.getElementById('wd-store');"
-        " window.__wdWhen = document.getElementById('wd-when'); }"
-    )
+    page.evaluate("() => { window.__wdStore = document.getElementById('wd-store'); }")
 
     (serve.page_dir / "index.html").write_text(second)
     told(page)
@@ -928,9 +919,6 @@ def test_a_revision_replaces_the_widget_it_rewrote_and_keeps_the_one_it_did_not(
     expect(page.locator("#wd-never .lf-pick")).to_have_count(1)
     expect(page.locator("#arriving-tally .lf-tally-words")).to_have_text(
         "1 left to answer"
-    )
-    assert page.evaluate("window.__wdWhen !== document.getElementById('wd-when')"), (
-        "the rewritten question kept an element rendering the markup it replaced"
     )
     assert page.evaluate("window.__wdStore === document.getElementById('wd-store')"), (
         "the untouched question was replaced along with its neighbour"

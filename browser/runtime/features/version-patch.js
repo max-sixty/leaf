@@ -189,29 +189,28 @@ export function replaceAuthoredAttributes(
     if (!nextTokens.has(token)) target.classList.remove(token);
   for (const token of nextTokens)
     if (!target.classList.contains(token)) target.classList.add(token);
-  // Inline style is the one root attribute whose members can have different owners.
-  // Registered runtime properties survive; every other declaration is authored and
-  // retires with its revision like every other source attribute. Declarations are
-  // compared by name, not value, since an empty custom property (`--x: ;`) reads
-  // back as "", and `setProperty` with "" removes rather than declares, so an empty
-  // one is written as the single space that parses to it.
-  const declared = new Set(source.style);
-  const priorStyle = document.createElement(target.localName).style;
-  priorStyle.cssText = prior.get("style") ?? "";
-  for (const property of priorStyle)
-    if (!runtimeState.styles.has(property) && !declared.has(property))
-      target.style.removeProperty(property);
-  const existing = new Set(target.style);
-  for (const property of declared) {
-    if (runtimeState.styles.has(property)) continue;
-    const value = source.style.getPropertyValue(property);
-    const priority = source.style.getPropertyPriority(property);
-    if (
-      !existing.has(property) ||
-      target.style.getPropertyValue(property) !== value ||
-      target.style.getPropertyPriority(property) !== priority
-    )
-      target.style.setProperty(property, value || " ", priority);
+  // Inline style is the one root attribute whose members can have different owners:
+  // the author's, the runtime's registered properties, and a page script's. A revision
+  // that leaves the author's text alone writes none of it. Otherwise each property
+  // either revision's text names comes off, the runtime's aside, and the arriving text
+  // goes on whole, last. It goes as text, since a shorthand written with `var()` reads
+  // back "" longhand by longhand, and as the attribute's end, so a `calc(` or quote it
+  // leaves open closes there, as it would alone, and its `margin-inline-start` beats a
+  // script's `margin-left`, which the names alone don't match.
+  const heldStyle = prior.get("style") ?? "";
+  const nextStyle = next.get("style") ?? "";
+  if (heldStyle !== nextStyle) {
+    const parse = (text        ) => {
+      const parsed = document.createElement(target.localName).style;
+      parsed.cssText = text;
+      return parsed;
+    };
+    const carried = parse(target.getAttribute("style") ?? "");
+    for (const property of [...parse(heldStyle), ...parse(nextStyle)])
+      if (!runtimeState.styles.has(property)) carried.removeProperty(property);
+    const text = [carried.cssText, nextStyle.trim()].filter(Boolean).join(" ");
+    if (text) target.setAttribute("style", text);
+    else target.removeAttribute("style");
   }
   const plain = (name        ) =>
     name !== "class" && name !== "style" && !runtimeState.attributes.has(name);

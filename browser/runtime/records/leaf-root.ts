@@ -22,6 +22,8 @@
    by the address each revision was delivered at keeps the value it has, so an image
    the revision never touched never loads again. What the runtime wrote among an
    element's classes stays where the author's change to them moves only the author's.
+   A widget whose module draws it itself, with no seat, is drawn anew where the revision
+   changes its markup (`drawnAnew`), since the tree can't draw again what it drew.
    The revision presents as one region (`document:revision`): a ticket is taken before
    the tree is given the source, and resolved once Effect UI's flush has committed, and
    the document's readers then hear that it changed (`presentDocument`).
@@ -40,6 +42,7 @@ import {
   holdsMarkup,
   mountTree,
   sealed,
+  seated,
   sourceElement,
   type SourceElement,
   type SourceNode,
@@ -172,6 +175,12 @@ function sameTemplates(before: Element, after: Element): boolean {
   );
 }
 
+// A widget whose module draws it itself rather than through a seat read its markup as
+// it connected, and the tree can't draw again what the module drew from it: a revision
+// that changes its markup draws it anew, as a new element its module draws afresh.
+const drawnAnew = (element: Element) =>
+  upgrades(element.localName) && !seated(element.localName);
+
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
  *  hears each element of `before` and the element of `after` that rewrites it. */
@@ -194,6 +203,7 @@ function reviseSource(
       const prior = match && heldOf.get(match);
       if (!match || !prior || typeof prior === "string") return freshTree(element);
       if (sameMarkup(match, element, roots)) return prior;
+      if (drawnAnew(element)) return freshTree(element);
       rewrote(match, element);
       const markdown = markdownBody(element, prior.key);
       if (markdown) return markdown;
@@ -239,8 +249,12 @@ const liveChildren = (live: Element, count: number): (Node | undefined)[] => {
 };
 
 // Each live node to the source node the tree drew it from, so a widget's placed
-// children pair as its view places them, and a revision can say what it keeps.
-const sourceOf = new WeakMap<Node, Node>();
+// children pair as its view places them, and a revision can say what it keeps. Each
+// revision's binding starts the map afresh: a source node holds its whole revision, and
+// the pairs hold each of its live nodes, so a node a revision removed that something
+// still holds, as an animation holds the heading it flashes, would otherwise hold every
+// node of the revision it left.
+let sourceOf = new WeakMap<Node, Node>();
 let pairing: SourcePairs | null = null;
 
 // Pairs `source` with `live` and each source node under it with the live node the tree
@@ -283,9 +297,12 @@ hearPlacements((widget) => {
 });
 
 /** Whether drawing the revision whose body is `after` in place of the one whose body
- *  is `before` keeps `node`: whether the revision keeps the element the tree drew
- *  nearest over it, and every element over that one. A node the tree drew nothing over
- *  is no part of the body it draws, and stays. */
+ *  is `before` leaves `node` as the user has it: whether the revision keeps the element
+ *  the tree drew nearest over it and every element over that one, and, where the tree
+ *  drew `node` itself, leaves its markup alone, since the user's work in it rests on
+ *  that markup, as an editor's on its attributes and a comment's quote on the words of
+ *  its section. A node the tree drew nothing over is no part of the body it draws, and
+ *  stays. */
 export function retains(
   before: Element,
   after: Element,
@@ -307,18 +324,18 @@ export function retains(
     const matches = matchNodes(sourceNodes(held), sourceNodes(wanted), Infinity);
     const next = sourceNodes(wanted).find((node) => matches.get(node) === step);
     if (!next) return false;
-    // A text node the revision rewrites is written in place, and an element it leaves
-    // alone keeps everything under it.
+    // An element the revision leaves alone keeps everything under it.
     if (
       next instanceof Element &&
       step instanceof Element &&
       sameMarkup(step, next, roots)
     )
       return true;
+    if (next instanceof Element && drawnAnew(next)) return false;
     held = step;
     wanted = next;
   }
-  return true;
+  return node !== at;
 }
 
 // ---------- the page ----------
@@ -419,6 +436,7 @@ export async function revisePage(
     current.tree.revise(nodes);
     await afterDraw(() => {
       for (const [live, own] of kept) live.classList.add(...own);
+      sourceOf = new WeakMap();
       bind(after, document.body, pairs);
     });
     ticket.resolve(undefined);

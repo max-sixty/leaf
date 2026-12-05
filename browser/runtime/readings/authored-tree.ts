@@ -156,6 +156,8 @@ export const registerSeat = (tag: string, draw: SeatDrawing) => {
   seats.set(tag, draw);
   for (const heard of registering) heard();
 };
+/** Whether `tag`'s elements draw a seat. */
+export const seated = (tag: string) => seats.has(tag);
 
 // The custom elements a tree holds for a seat: those it drew before their tag had one,
 // and those it is about to draw in place of (the header).

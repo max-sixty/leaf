@@ -1602,7 +1602,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
 <section><lf-tabs id="views"><lf-tab id="shown" label="Shown"><p>Shown panel</p></lf-tab>
 <lf-tab id="fold" label="Folded"><p>needle folded</p></lf-tab></lf-tabs></section>
 <details id="details"><summary>Evidence</summary><p>needle disclosed</p></details>
-<dialog id="pop" popover><p>needle popped</p></dialog>
+<dialog id="pop" popover><p>needle popped</p><button>Close</button></dialog>
 <p hidden>copper</p><p>copper copper</p>""",
             )
         ),
@@ -1624,8 +1624,10 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     search.press("Tab")
     expect(status).to_have_text("5 of 5")
     expect(page.locator("#pop")).to_be_visible()
-    # A dialog that is a popover opens as one, so its own controls can close it.
+    # A dialog that is a popover opens as one, so its own controls can close it, and
+    # takes no focus from the field.
     assert page.locator("#pop").evaluate("pop => pop.matches(':popover-open')")
+    expect(search).to_be_focused()
     search.fill("copper copper")
     expect(status).to_have_text("1 of 1")
 

@@ -27,6 +27,8 @@ SUPERLINEAR = 1.5
 GROWING = 0.5
 # How many of the largest sizes the exponent is fitted over.
 FITTED = 4
+# The fewest sizes an exponent is fitted over: two steps of growth (`exponent`).
+FIT_SIZES = 3
 # The counts a reading may be, the measures with an exponent, each by the floor a
 # step's growth must reach for the step to be fitted (`exponent`). A floor leaves out
 # what the page does on its own clock, such as a frame's restyle or a timer's call,
@@ -134,7 +136,9 @@ def exponent(
     part holds a count's own growth below k too, so a span's script shows a walk
     through the function that walks, whose runs are mostly the walk's (`steepest`)."""
     steps = list(pairwise(list(zip(sizes, counts, strict=True))[-fitted:]))
-    if len(steps) < 2 or any(grown - count < floor for (_, count), (_, grown) in steps):
+    if not fits_growth(sizes[-fitted:]) or any(
+        grown - count < floor for (_, count), (_, grown) in steps
+    ):
         return None
     rates = [
         (math.log((n + after) / 2), math.log((grown - count) / (after - n)))
@@ -220,6 +224,23 @@ def table(
     return "\n".join(lines)
 
 
+def fits_growth(sizes: Sequence) -> bool:
+    """Whether a run of `sizes` has enough of them to fit an exponent (`exponent`),
+    and so to mark a reading `!`."""
+    return len(sizes) >= FIT_SIZES
+
+
+def echo_unfitted(sizes: Sequence) -> None:
+    """Say, under a table of a run with too few `sizes` to fit growth, that it has no
+    exponents and no `!` marks, which the table alone would leave a reader to take as
+    no growth."""
+    if not fits_growth(sizes):
+        click.echo(
+            "  no exponents and no ! marks: growth is fitted over "
+            f"{FIT_SIZES} sizes or more"
+        )
+
+
 def function_fits(
     counted: dict, sizes: list, fitted: int = FITTED, *, script: bool = False
 ) -> dict[str, list[tuple[float, list[float], str]]]:
@@ -228,7 +249,7 @@ def function_fits(
     `fitted` largest sizes (`exponent`, with `script` for a page's), steepest first,
     each with its exponent, its runs at each size and its name. A function a span
     didn't run at a size ran none of its blocks there."""
-    if len(sizes) < 3 or any(not counted.get(n) for n in sizes):
+    if not fits_growth(sizes) or any(not counted.get(n) for n in sizes):
         return {}
     fits = {}
     for span, functions in counted[sizes[-1]].items():
@@ -316,7 +337,7 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     # Only counts have exponents, and a run of times alone, as Firefox's, has none.
     counted = [r for r in readings if r.rsplit(" ", 1)[-1] in COUNT_FLOORS]
     fits = []
-    for arm in arms if len(sizes) > 2 and counted else ():
+    for arm in arms if fits_growth(sizes) and counted else ():
         slopes = {
             reading: exponent(
                 [n or 0 for n in sizes],
@@ -332,10 +353,8 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
     rounds = 1 + max(r.round for r in records)
     title = f"{name} ({engine}), lowest of {rounds} rounds"
     click.echo(table(title, columns, readings, fits))
-    if counted and len(sizes) < 3:
-        click.echo(
-            "  no exponents and no ! marks: growth is fitted over three sizes or more"
-        )
+    if counted:
+        echo_unfitted(sizes)
     for arm, fitted in functions.items():
         echo_functions(f"{arm} ", fitted, "blocks", seen[arm])
     if missing := sorted({m for r in records for m in r.missing}):

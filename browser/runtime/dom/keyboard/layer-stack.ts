@@ -283,7 +283,8 @@ HTMLElement.prototype.showPopover = function (options) {
 // openings this module hears all the same; this is the runtime's navigation contract.
 // A dialog that is a popover (`<dialog popover>`) opens as one, so its own
 // `popovertarget` controls and light dismissal close it; `modal` says how any other
-// dialog opens.
+// dialog opens. A hint takes no key, so its opening suppresses those focusing steps
+// too, which a dialog's would otherwise run.
 export function showNativeLayer(
   layer: HTMLDialogElement,
   options?: { source?: Element; modal?: boolean },
@@ -296,7 +297,8 @@ export function showNativeLayer(
   layer: HTMLElement,
   { source, modal = true }: { source?: Element; modal?: boolean } = {},
 ) {
-  const withholdFocus = Boolean(document.documentElement.lfSample) && !layer.inert;
+  const withholdFocus =
+    (Boolean(document.documentElement.lfSample) || isHint(layer)) && !layer.inert;
   if (withholdFocus) layer.inert = true;
   try {
     if (layer instanceof HTMLDialogElement && !layer.hasAttribute("popover")) {

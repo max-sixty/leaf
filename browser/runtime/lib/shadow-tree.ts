@@ -484,14 +484,20 @@ export const closings = (box: Element, node?: Node): Closing[] => {
     !(node && ownSummary(node))
   )
     found.push("details");
-  if (box.hasAttribute("popover") && !box.matches(":popover-open, dialog[open]")) {
+  // The attribute rather than the `hidden` property, which a `<form>` answers with a
+  // control of that name, matched without regard to case as that property reads it.
+  const hidden = box.getAttribute("hidden")?.toLowerCase() ?? null;
+  // A popover plain `hidden` also hides stays hidden once it opens, so it is none of
+  // these unless that `hidden` is a view's.
+  if (
+    box.hasAttribute("popover") &&
+    (hidden === null || hidden === "until-found" || box.hasAttribute("data-lf-view")) &&
+    !box.matches(":popover-open, dialog[open]")
+  ) {
     const style = getComputedStyle(box);
     if (style.display === "none" || style.getPropertyValue("overlay") === "auto")
       found.push("popover");
   }
-  // The attribute rather than the `hidden` property, which a `<form>` answers with a
-  // control of that name.
-  const hidden = box.getAttribute("hidden");
   if (hidden === "until-found") found.push("until-found");
   else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
   return found;

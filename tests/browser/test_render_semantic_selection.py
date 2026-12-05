@@ -1586,7 +1586,8 @@ def test_the_panel_only_hides_targets_in_the_lane_it_paints(browser, serve):
 
 def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
     """Search counts rendered words and words its travel can reveal, not hidden data:
-    a closed popover's words count, and stepping onto one opens the popover."""
+    a closed popover's words count, and stepping onto one opens the popover, but not
+    words a style or attribute beside a fold or popover still hides once it opens."""
     page = open_page(
         browser,
         serve(
@@ -1595,6 +1596,7 @@ def test_page_search_skips_hidden_words_but_reaches_disclosures(browser, serve):
                 """<p>needle visible</p>
 <div style="display:none"><pre>needle source data</pre></div>
 <p hidden="until-found" style="display:none">needle folded and hidden</p>
+<div hidden popover>needle hidden popover</div>
 <p style="visibility:hidden">needle invisible</p>
 <div style="display:contents"><p>needle contents</p></div>
 <section><lf-tabs id="views"><lf-tab id="shown" label="Shown"><p>Shown panel</p></lf-tab>

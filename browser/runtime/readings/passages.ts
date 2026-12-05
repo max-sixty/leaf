@@ -1359,7 +1359,19 @@ export const named = (get: AtomRead, el: Node) => {
 // declared label, stage or slot, and what a walk read there before the change is gone
 // by the time the record is read. A message is one piece: a record in it forgets its
 // whole reading.
+// What names an element by the authoring contract (addressable-names.js, `ownNaming`):
+// a disclosure's summary, a figure's or table's caption, a control's <label>, and the
+// attributes an element is named by, with `for` and `type`, which decide the <label>
+// that names a control.
+export const SUMMARY = "summary";
+export const CAPTIONS = "figcaption, caption";
 const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
+const NAMES = [
+  SUMMARY,
+  CAPTIONS,
+  "label",
+  ...NAMING_ATTRIBUTES.map((name) => `[${name}]`),
+].join(", ");
 const READING_MARKERS = [
   "class",
   marks.content.attribute,
@@ -1891,7 +1903,7 @@ function hear(records: readonly MutationRecord[]) {
     const { target } = record;
     if (renames(record) && !leafSurface(target)) renaming = true;
     if (
-      record.attributeName === "id" &&
+      renames(record) &&
       isElement(target) &&
       target.isConnected &&
       !leafSurface(target) &&
@@ -1964,15 +1976,16 @@ function hear(records: readonly MutationRecord[]) {
 // What the page's filings read of its elements (records/thread/placement.js,
 // `pageFiling`): the ids threads, obligations and widgets are found by, whose places
 // give their page order, and the outline's parts, its headings and what names a
-// container by the authoring contract (addressable-names.js, `ownNaming`). A place found
-// by its quote is placement's to follow, which moves it for those who read it.
-const FILED = `[id], ${HEADING}, ${HEADERS}, summary, caption, figcaption, label, [aria-label], [label]`;
+// container (`NAMES`). A place found by its quote is placement's to follow, which moves
+// it for those who read it.
+const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
 // Whether `node`, come or gone, changes what a filing reads: an element that is or
-// holds one of those, and not one Leaf generated, whose ids and names are Leaf's.
+// holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.
 const refiles = (node: Node) =>
   isElement(node) &&
   !node.matches(GENERATED) &&
-  (node.matches(FILED) || node.querySelector(FILED) !== null);
+  (node.matches(FILED) ||
+    [...node.querySelectorAll(FILED)].some((held) => !generatedOver(held, node)));
 // Whether what changes under `element` is the author's: neither what Leaf generated nor
 // what a widget that draws its content drew (dom/widget-elements.js, `drawsUnder`),
 // whose draws reach the page's readers through the presentation that follows them.

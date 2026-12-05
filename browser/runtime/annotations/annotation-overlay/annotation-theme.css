@@ -133,7 +133,11 @@
     &:nth-last-child(1 of :not([hidden])) {
       margin-right: max(0px, var(--lf-pin-reach-room) - var(--lf-focus-ring-room));
     }
-    --lf-reach-content: "";
+    min-width: var(--lf-margin-entry);
+    min-height: var(--lf-margin-entry);
+    &::after {
+      content: "";
+    }
   }
 }
 .lf-margin-receipt {

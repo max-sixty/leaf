@@ -341,16 +341,22 @@ test("a seat beside its subject is offered only where no other block stands leve
     cover: [],
     beside: (rect) => standing.some((block) => overlaps(block, rect)),
   });
-  const seats = (room) =>
+  const seats = (room, bounds = box(0, 0, 400, 1000)) =>
     seatsBy(lines, home, true, true, room, {
       size: 44,
       gap: 4,
       inset: 0,
-      bounds: box(0, 0, 400, 1000),
+      bounds,
     });
   const corner = box(304, 600, 348, 644);
   const afterWord = box(274, 627, 318, 671);
   assert.deepEqual(seats(blocks()).before, [corner, afterWord]);
+  // When the final word reaches the clip, its seat below still fits under that
+  // word. Losing that seat would put the pin on the far side of the passage.
+  assert.deepEqual(
+    seats(blocks(), box(0, 0, 269, 1000)).after.at(-1),
+    box(225, 658, 269, 702),
+  );
   // The next block starts 15px below the last line: the pin after it overhangs that
   // block and still reads as the line's, so both seats stay offered.
   const below = box(24, 669, 400, 720);

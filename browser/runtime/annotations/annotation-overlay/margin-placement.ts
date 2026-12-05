@@ -219,9 +219,9 @@ export function seatsBy(
       top: part.top,
       bottom: part.top + height,
     };
-    // The transparent reach can straddle the end of the line while the face
-    // still stands beside it. Keep the reach inside the same clip as the line.
-    const seat = inset ? boundedHome(edge, bounds) : edge;
+    // A passage's highlight identifies its words even where the clip makes
+    // the marker straddle their edge. Other subjects keep the outside seat.
+    const seat = passage ? boundedHome(edge, bounds) : edge;
     const level = {
       ...seat,
       top: Math.max(seat.top, part.top),
@@ -231,21 +231,20 @@ export function seatsBy(
       ? null
       : seat;
   };
-  // Below the corner only where the row under the subject is empty from its left edge
-  // to the corner: beside the next block's words, a pin reads as that block's.
-  // Measured from the subject's own foot, not its home's: a subject shorter than a pin
-  // would otherwise skip the block below it.
+  // Measure below the subject's foot. A short subject's home is taller than
+  // the subject itself and its foot would skip the block immediately below it.
   const under = {
     left: Math.min(home.left, box.left),
     right: home.right,
     top: box.bottom + gap,
     bottom: box.bottom + gap + height,
   };
-  // A passage ends at a particular word. Its highlight identifies it even
-  // where another line starts beside the seat below that word.
+  // A passage's highlight identifies its last word, even beside another line.
+  // A block's pin below it reads as that block's only where the band is empty.
+  const endRight = Math.min(end?.right ?? home.right, home.right, bounds.right);
   const below =
     passage && end
-      ? { ...under, left: end.right - size, right: end.right }
+      ? { ...under, left: endRight - size, right: endRight }
       : !cover.some((box) => overlaps(box, under))
         ? { ...under, left: home.right - size }
         : null;

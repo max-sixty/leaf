@@ -6,6 +6,9 @@ from urllib.parse import quote
 
 import pytest
 from render_harness import (
+    INPUT_WORK_WATCH_SOURCE,
+    SWAP_WATCH_SOURCE,
+    WATCH_PLATFORM_SOURCE,
     consume_browser_errors,
     judge_watches,
     reported_browser_errors,
@@ -691,3 +694,55 @@ def test_a_departure_reads_no_style_before_the_page_closes_its_arrival(browser):
         "() => document.querySelector('details').offsetHeight"
         " === document.querySelector('summary').offsetHeight"
     )
+
+
+
+def test_a_row_emptied_out_of_a_departed_holder_is_let_go(browser):
+    """A press that takes a measured holder off the page and then, in a microtask, takes
+    its row out of the detached holder leaves the row's removal unheard. The watch lets
+    go of the row and its occupant once that frame is judged, with no further input,
+    so the page can collect them. The page carries the swap watch alone: the shift
+    watch keeps a frame's nodes until it has judged the frame."""
+    page = browser.unwatched.new_page()
+    page.expose_binding("__leafWatchFinding", lambda _source, found: None)
+    page.add_init_script(
+        script="\n".join(
+            source.read_text()
+            for source in (
+                WATCH_PLATFORM_SOURCE,
+                INPUT_WORK_WATCH_SOURCE,
+                SWAP_WATCH_SOURCE,
+            )
+        )
+    )
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<div id="holder"><div id="row" style="display:flex;width:300px">'
+            '<button id="pick" style="height:24px">Pick</button></div></div>'
+            '<button id="go">Go</button>'
+            "<script>"
+            "document.getElementById('go').addEventListener('click', () => {"
+            " const holder = document.getElementById('holder');"
+            " const row = document.getElementById('row');"
+            " window.left = [row, row.firstElementChild].map((each) => new WeakRef(each));"
+            " holder.remove();"
+            " queueMicrotask(() => row.remove());"
+            "});"
+            "</script>"
+        )
+    )
+    one_frame(page)
+    page.locator("#go").click()
+    one_frame(page)
+    page.evaluate("lfSwapsJudged()")
+    cdp = page.context.new_cdp_session(page)
+    try:
+        cdp.send("HeapProfiler.collectGarbage")
+        assert page.evaluate("left.map((each) => each.deref() === undefined)") == [
+            True,
+            True,
+        ]
+    finally:
+        cdp.detach()

@@ -270,7 +270,9 @@ const bundles = {
   // widgets. The adaptations ask the same question of fewer instances: one stands above
   // another where its path and a `/` begin the other's path, or a slot path over it, so
   // the tree keeps its owners by path, and its list of dirty instances keeps them by
-  // path too, and each lookup reads only the paths that begin the instance's own.
+  // path too, and each lookup reads only the paths that begin the instance's own. An
+  // index misses a write made anywhere else, so the build also counts the modules'
+  // writes of the owners and of the dirty list, and fails where an upgrade adds one.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -297,6 +299,8 @@ const bundles = {
         file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
         edit: (source) =>
           [
+            ["owners.add(", "owners.add(", 1],
+            ["owners.delete(", "owners.delete(", 2],
             [
               "      owners: new Set(),",
               "      owners: new Set(),\n      byPath: new Map(),",
@@ -331,8 +335,8 @@ const bundles = {
                 "  }",
             ],
           ].reduce(
-            (edited, [original, replacement]) =>
-              seam(edited, original, replacement, "Effect UI owner lookup"),
+            (edited, [original, replacement, count]) =>
+              seam(edited, original, replacement, "Effect UI owner lookup", count),
             source,
           ),
       },
@@ -340,6 +344,7 @@ const bundles = {
         file: /effect\/dist\/ui\/internal\/kernel\.js$/,
         edit: (source) =>
           [
+            ["dirty.push(", "dirty.push(", 1],
             [
               "  inst.tree.dirty.push(inst);",
               "  const dirty = inst.tree.dirty;\n" +
@@ -363,8 +368,14 @@ const bundles = {
                 "    }",
             ],
           ].reduce(
-            (edited, [original, replacement]) =>
-              seam(edited, original, replacement, "Effect UI drawing above a message"),
+            (edited, [original, replacement, count]) =>
+              seam(
+                edited,
+                original,
+                replacement,
+                "Effect UI drawing above a message",
+                count,
+              ),
             source,
           ),
       },

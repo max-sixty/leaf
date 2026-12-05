@@ -6652,8 +6652,7 @@ def test_diff_collapse_all_files_credits_combined_reflow(browser, serve):
     for index in range(3):
         expect(folds.nth(index)).not_to_have_attribute("open", "")
     page.wait_for_function(
-        """() => [...document.querySelector('#patch').shadowRoot
-          .querySelectorAll('details.lf-diff-fold')].every(
+        """() => [...document.querySelectorAll('#patch details.lf-diff-fold')].every(
             d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
           )"""
     )

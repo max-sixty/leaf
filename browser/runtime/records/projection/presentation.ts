@@ -8,6 +8,7 @@
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
 import { authoredStatesAtom } from "./authored.js";
+import { currentProjectionAtom } from "./state.js";
 import { projectionOrigins } from "../../state/projection/model.js";
 import {
   applicationState,
@@ -72,7 +73,6 @@ function paintSettlements(widgets: Reading["widgets"]) {
 
 const answered = selectPart((root) => root.authoritative !== null).atom;
 const phase = selectPart((root) => root.phase).atom;
-const currentProjection = selectPart((root) => root.effective.projection).atom;
 const widgetStates = selectPart((root) => root.effective.widgets).atom;
 
 // What the region paints: the projection, with the widget states its settlements read
@@ -83,7 +83,7 @@ const widgetStates = selectPart((root) => root.effective.widgets).atom;
 const reading = (get: AtomRead) =>
   get(answered) && get(phase) !== "waiting"
     ? {
-        projection: get(currentProjection),
+        projection: get(currentProjectionAtom),
         widgets: get(widgetStates),
         authored: get(authoredStatesAtom),
       }

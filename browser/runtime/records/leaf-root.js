@@ -524,7 +524,7 @@ async function runScript(drawn                   ) {
     live.addEventListener("error", done, { signal });
     if (!inline) return;
     Reflect.set(window, Symbol.for(MARK), (starts         ) =>
-      starts ? setTimeout(done) : done(),
+      starts ? setTimeout(done) : done(undefined),
     );
     window.addEventListener("error", done, { signal });
   });

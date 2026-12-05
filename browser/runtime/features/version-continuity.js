@@ -126,7 +126,7 @@ import {
   draftEditingStands,
   restoreDraftEditing,
 } from "../records/draft-editors.js";
-import { pendingRestoration } from "../records/history.js";
+import { pendingRestoration, retarget } from "../records/history.js";
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -1102,8 +1102,12 @@ export function createVersionContinuity({
     };
     function landFragment() {
       const address = fragmentAddress(arrivedAt);
+      const first = aimedAt === null;
       aimedAt ??= arrival.aimsFragment && (address?.element ?? null);
       if (!intent()) return;
+      // The browser aimed its target (`:target`) at the element as it parsed, which
+      // the root has since drawn anew (records/leaf-root.js, `mountPage`).
+      if (first && aimedAt && location.hash === arrivedAt) retarget();
       // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
       // A reload or a traversal keeps the views the user left (prepaint.js,
       // `chooseView`), so it asks no widget that a closed box hides; a fresh URL does.

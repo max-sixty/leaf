@@ -642,6 +642,24 @@ export function replaceEntry(url                                  , state       
   }
 }
 
+/** Point the document's target (`:target`) at the element the address's fragment names
+ *  as it now stands, which the browser does only as it navigates to the fragment, so a
+ *  node drawn in place of the one it targeted takes no target. The navigation is this
+ *  document's own write, no step of the user's, and keeps the entry's state. The
+ *  browser scrolls to the target as its layout next settles, so only an arrival that
+ *  lands there anyway asks (features/version-continuity.js, `landFragment`). An
+ *  address with no fragment would load the document again. */
+export function retarget() {
+  const state = history.state;
+  writing = true;
+  try {
+    location.replace(location.href);
+  } finally {
+    writing = false;
+  }
+  write("replaceState", state, location.href);
+}
+
 /** Rename the entry the user is on to `url` and reload it as Leaf's own reload
  * (transport/layer-client.js, `reloadDocument`), without waiting for a navigation under way. */
 export function reloadAt(url     ) {

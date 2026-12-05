@@ -22,6 +22,8 @@
    by the address each revision was delivered at keeps the value it has, so an image
    the revision never touched never loads again. What the runtime wrote among an
    element's classes stays where the author's change to them moves only the author's.
+   A widget whose module draws it itself, with no seat, is drawn anew where the revision
+   changes its markup (`drawnAnew`), since the tree can't draw again what it drew.
    The revision presents as one region (`document:revision`): a ticket is taken before
    the tree is given the source, and resolved once Effect UI's flush has committed, and
    the document's readers then hear that it changed (`presentDocument`).
@@ -40,6 +42,7 @@ import {
   holdsMarkup,
   mountTree,
   sealed,
+  seated,
   sourceElement,
 
 
@@ -172,6 +175,12 @@ function sameTemplates(before         , after         )          {
   );
 }
 
+// A widget whose module draws it itself rather than through a seat read its markup as
+// it connected, and the tree can't draw again what the module drew from it: a revision
+// that changes its markup draws it anew, as a new element its module draws afresh.
+const drawnAnew = (element         ) =>
+  upgrades(element.localName) && !seated(element.localName);
+
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
  *  hears each element of `before` and the element of `after` that rewrites it. */
@@ -194,6 +203,7 @@ function reviseSource(
       const prior = match && heldOf.get(match);
       if (!match || !prior || typeof prior === "string") return freshTree(element);
       if (sameMarkup(match, element, roots)) return prior;
+      if (drawnAnew(element)) return freshTree(element);
       rewrote(match, element);
       const markdown = markdownBody(element, prior.key);
       if (markdown) return markdown;
@@ -321,6 +331,7 @@ export function retains(
       sameMarkup(step, next, roots)
     )
       return true;
+    if (next instanceof Element && drawnAnew(next)) return false;
     held = step;
     wanted = next;
   }

@@ -2250,9 +2250,11 @@ def test_send_expands_card_outward_from_comment_field(
     expect(card).to_be_visible()
     rendered(page)
     expect(card).to_have_attribute("data-lf-thread-placement", expected_side)
-    sample_js = """() => {
+    sample_js = """async () => {
+      const { seenRect } = await window.__lfCheckApi();
       const card = document.querySelector('.lf-margin-preview');
       const face = card.querySelector('.lf-margin-preview-card');
+      const list = card.querySelector('.lf-margin-preview-list');
       const msg = card.querySelector('.lf-msg:first-child');
       const body = msg.querySelector('.lf-msg-body');
       const cs = getComputedStyle(msg);
@@ -2260,6 +2262,7 @@ def test_send_expands_card_outward_from_comment_field(
       return {
         card: card.getBoundingClientRect().toJSON(),
         face: face.getBoundingClientRect().toJSON(),
+        seenList: seenRect(list, new Map()),
         bodyTop: body.getBoundingClientRect().top,
         opacity: Number(cs.opacity),
         translate: cs.translate,
@@ -2281,6 +2284,8 @@ def test_send_expands_card_outward_from_comment_field(
     assert at_start["face"]["bottom"] == pytest.approx(
         field["y"] + field["height"], abs=1
     ), (field, at_start)
+    assert at_start["seenList"]["top"] >= at_start["face"]["top"] - 0.5, at_start
+    assert at_start["seenList"]["bottom"] <= at_start["face"]["bottom"] + 0.5, at_start
     assert at_start["opacity"] == 1 and at_start["translate"] == "none", at_start
 
     # Releasing server confirmation keeps the exact same Animation running uninterrupted.
@@ -2307,6 +2312,8 @@ def test_send_expands_card_outward_from_comment_field(
         < at_mid["face"]["bottom"]
         < at_mid["card"]["bottom"] - 1
     ), (field, at_mid)
+    assert at_mid["seenList"]["top"] >= at_mid["face"]["top"] - 0.5, at_mid
+    assert at_mid["seenList"]["bottom"] <= at_mid["face"]["bottom"] + 0.5, at_mid
     assert at_mid["bodyTop"] == pytest.approx(at_start["bodyTop"], abs=0.75), (
         at_start,
         at_mid,

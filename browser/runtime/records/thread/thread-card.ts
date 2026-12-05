@@ -1298,7 +1298,9 @@ export class ThreadView {
     // Focusing New reply can scroll this box to reveal the press. That scroll must not
     // remove the focused press before its Enter can activate it.
     if (press === focused(readAtom)) return;
-    if (node.getBoundingClientRect().top >= press.getBoundingClientRect().top) return;
+    const start = node.firstElementChild ?? node;
+    const foot = press.parentElement ?? press;
+    if (start.getBoundingClientRect().top >= foot.getBoundingClientRect().top) return;
     this.#stopWaiting();
     this.repaint();
   };

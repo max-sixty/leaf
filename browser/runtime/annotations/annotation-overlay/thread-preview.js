@@ -476,10 +476,11 @@ export function createThreadPreview({
   const face = el("div", "lf-margin-preview-card");
   face.append(previewList);
   // Constant-footprint WAAPI outward expansion for comment-box Send (`session.sent.field`):
-  // `face` animates `height` with `margin-top`/`margin-bottom` whose sum equals `toH`
-  // (keeping `.lf-margin-preview` at its resting footprint from frame 0, so placement,
-  // scrollbars, and `followEnd` never see transient compression) while `previewList`
-  // holds its natural height and counter-shifts `-dTop -> 0` so typed words stay still.
+  // `face` clips its expanding bounds and animates `height` with `margin-top`/`margin-bottom`
+  // whose sum equals `toH` (keeping `.lf-margin-preview` at its resting footprint from frame 0,
+  // so placement, scrollbars, and `followEnd` never see transient compression) while
+  // `previewList` holds its natural height and counter-shifts from `restTop - dTop` to
+  // `restTop` so typed words stay still without jumping when the animation ends.
 
 
 
@@ -519,6 +520,7 @@ export function createThreadPreview({
       if (fromH <= 0 || dTop + dBot < 1) return;
       const scrollH = contentScrollH();
       const width = elementBorderFrame(preview).width;
+      const restTop = Number.parseFloat(getComputedStyle(previewList).marginTop) || 0;
       const duration = motionTime("--lf-motion-box-resize", face);
       const easing = motionEasing("--lf-motion-ease", face);
       const outer = tweenMotion(
@@ -529,12 +531,14 @@ export function createThreadPreview({
             maxHeight: "none",
             marginTop: `${dTop}px`,
             marginBottom: `${dBot}px`,
+            overflow: "clip",
           },
           {
             height: `${toH}px`,
             maxHeight: "none",
             marginTop: "0px",
             marginBottom: "0px",
+            overflow: "clip",
           },
         ],
         { duration, easing },
@@ -546,8 +550,8 @@ export function createThreadPreview({
       const inner = tweenMotion(
         previewList,
         [
-          { flexShrink: 0, height: `${listH}px`, marginTop: `${-dTop}px` },
-          { flexShrink: 0, height: `${listH}px`, marginTop: "0px" },
+          { flexShrink: 0, height: `${listH}px`, marginTop: `${restTop - dTop}px` },
+          { flexShrink: 0, height: `${listH}px`, marginTop: `${restTop}px` },
         ],
         { duration, easing },
       );

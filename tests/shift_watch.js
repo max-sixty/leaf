@@ -198,7 +198,9 @@
 // in several frames, and may pass on a starved host, which reads it once. A landmark's
 // move in frames where a scroll also moves it stands only on Chrome's report, so one
 // under 3 px a frame, or a transform's, passes on a fast host and may fail on a
-// starved one. Widening and reflow below 1 px a frame stay behind the 1 px carry gate.
+// starved one. A step that moves a landmark less than a pixel is asked only for append
+// growth's permission, so a region declared to widen or reflow that slowly fails what
+// follows it on a fast host and passes on a starved one, whose steps are larger.
 //
 // Unchanged frames. A reading appends to the ledger only where a node's reading
 // differs from its last, so a frame on which nothing could have changed keeps the

@@ -164,6 +164,66 @@ def test_m_walks_questions_in_the_order_a_live_revision_moved_them_to(browser, s
         expect(page.locator(questions[passage])).to_be_focused()
 
 
+MOVED_PASSAGE = "<p>The first paragraph has words.</p>"
+CONVERSATIONS = """async () => {
+  const {conversationsAbout} = await import('/runtime/records/thread/placement.js');
+  const {readAtom} = await import('/runtime/base/state-atom.js');
+  return ['h-a', 'h-b'].map(
+    (id) => conversationsAbout(readAtom, document.getElementById(id))?.threads ?? 0,
+  );
+}"""
+
+
+def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
+    browser, serve
+):
+    """A paragraph with no id, and a thread on its words, moved into another section
+    moves the conversation to that section's heading, whether a live revision makes the
+    paragraph anew there or a script moves its element. Nothing a filing reads by id or
+    name comes or goes: placement places the thread again as the words it held leave
+    their place, either written anew or, for a moved element, as the browser collapses
+    the live ranges over them to the section they left, and its readers follow."""
+    alpha = '<section id="sec-a"><h2 id="h-a">Alpha</h2>{}</section>'
+    beta = (
+        '<section id="sec-b"><h2 id="h-b">Beta</h2>{}<p>Beta stands here.</p></section>'
+    )
+    url = serve(
+        leaf_page("Moved passage", alpha.format(MOVED_PASSAGE) + beta.format(""))
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why these words?",
+            "anchor": {"quote": "first paragraph has words"},
+        },
+    )
+    page = open_page(browser, live_url(url))
+    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
+    assert page.evaluate(CONVERSATIONS) == [1, 0]
+
+    (serve.page_dir / "index.html").write_text(
+        leaf_page("Moved passage", alpha.format("") + beta.format(MOVED_PASSAGE))
+    )
+    told(page)
+    page.wait_for_function(
+        "() => document.getElementById('sec-b').textContent.includes('first paragraph')"
+    )
+    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[1] === 1)")
+    assert page.evaluate(CONVERSATIONS) == [0, 1]
+
+    # The same element moved back by a script, as a widget may move it.
+    page.evaluate(
+        "() => document.getElementById('sec-a').append("
+        "[...document.querySelectorAll('#sec-b p')]"
+        ".find((p) => p.textContent.includes('first paragraph')))"
+    )
+    page.wait_for_function(f"({CONVERSATIONS})().then((n) => n[0] === 1)")
+    assert page.evaluate(CONVERSATIONS) == [1, 0]
+
+
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
     """`m` stops, in page order, at a thread whose question waits on the user as well
     as at an open obligation, and passes a thread waiting on the agent; `t` still walks both

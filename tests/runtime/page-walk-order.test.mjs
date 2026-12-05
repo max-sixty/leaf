@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
   byRenderedOrder,
@@ -221,7 +222,8 @@ test("a filing of the page read once at a time files it again only as the page i
   let filed = 0;
   const filing = pageFiling(() => ++filed);
   assert.equal(readAtom(filing), 1);
-  await new Promise((resolve) => setTimeout(resolve));
+  // After the registry's own task that takes away a node no one follows.
+  await setImmediate();
   assert.equal(readAtom(filing), 1, "a later task reads the filing it made");
   await presentDocument();
   assert.equal(readAtom(filing), 2);

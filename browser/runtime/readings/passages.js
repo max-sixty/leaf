@@ -1974,8 +1974,10 @@ function hear(records                           ) {
 // What the page's filings read of its elements (records/thread/placement.js,
 // `pageFiling`): the ids threads, obligations and widgets are found by, whose places
 // give their page order, and the outline's parts, its headings and what names a
-// container (`NAMES`). A place found by its quote is placement's to follow, which moves
-// it for those who read it.
+// container (`NAMES`). A place found by its quote moves for those who read it as
+// placement places it again, which it does once the words it holds are written anew or
+// their element moves, whose live ranges the browser collapses as it leaves
+// (records/thread/anchor-placement.js, `liveRanges`).
 const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
 // Whether `node`, come or gone, changes what a filing reads: an element that is or
 // holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.

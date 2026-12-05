@@ -12,7 +12,7 @@ import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState, servedThread, servedWorkflow } from "../served.mjs";
+import { servedState, servedThread } from "../served.mjs";
 
 const obligation = (id) => ({
   id,
@@ -390,22 +390,31 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   }
 });
 
-// A row says how long ago its workflow was last heard of (`agentWorkflowFace`) by its
-// moment, which its preview words as it reads it (base/voice.js, `AgePart`), so no tick
-// moves the reading the margin follows, and the preview says the age at its own clock.
+// A to-do's row says how long ago its start last checked in by a line its item's
+// preview words as it reads it (`says`), so no tick moves the reading the margin
+// follows or the item, and the line says the age at the preview's own clock.
 test("a row's age is worded as its preview reads it, and no tick moves the reading", async (t) => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { sameFields } = await import("/runtime/base/snapshot.js");
-  const { tickClock } = await import("/runtime/state/presence.js");
-  const { ageOf, agentSays, wordsText } = await import("/runtime/base/voice.js");
-  const { presentContributionReading } =
-    await import("/runtime/features/contribution-controls.js");
+  const { clockNow, tickClock } = await import("/runtime/state/presence.js");
+  const { wordsText } = await import("/runtime/base/voice.js");
   const base = Date.parse("2026-11-16T12:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   const ts = new Date(base - 10_000).toISOString();
-  applicationState.identify(1);
-  applicationState.adopt(servedState({ workflows: [servedWorkflow({ ts })] }));
+  document.body.innerHTML = '<main><p id="task">The parser</p></main>';
+  const todo = {
+    id: "todo:t1",
+    thread: null,
+    message: null,
+    source: { kind: "todo", id: "t1", subject: { kind: "element", id: "task" } },
+    prompt: { text: "Fix the parser" },
+    start: { ts, text: "Reading the grammar" },
+    agent: "Claude",
+    state: "running",
+    reason: null,
+    revision: inventoryReading(readAtom).revision,
+  };
   const tick = async (ms) => {
     t.mock.timers.tick(ms);
     await tickClock((reason) => {
@@ -418,20 +427,25 @@ test("a row's age is worded as its preview reads it, and no tick moves the readi
     () => readings++,
     { immediate: true },
   );
-  const control = document.createElement("button");
-  presentContributionReading(
-    control,
-    { key: "work", icon: "check", label: "On it" },
-    { line: [ageOf(ts), " · ", agentSays("Preparing an update")] },
-  );
-  const line = () => wordsText(control.lfPreview("pointer").detail[0]);
+  const inventory = inventoryOf();
   try {
-    assert.equal(line(), "just now · Preparing an update");
+    const reading = {
+      ...inventoryReading(readAtom),
+      obligations: { all: [todo], user: [] },
+    };
+    const [item] = entryFor(inventory.collect(reading), "task").items;
+    const line = () => wordsText(inventory.sourceItem(item).says(clockNow()));
+    assert.equal(line(), "Checked in just now · Fix the parser");
     await tick(60_000);
-    assert.equal(line(), "1m ago · Preparing an update");
+    assert.equal(line(), "Checked in 1m ago · Fix the parser");
     assert.equal(readings, 1, "a tick moves no reading of the margin's");
+    assert.equal(
+      entryFor(inventory.collect(reading), "task").items[0],
+      item,
+      "a tick moves no item",
+    );
   } finally {
     stop();
-    applicationState.adopt(servedState());
+    document.body.replaceChildren();
   }
 });

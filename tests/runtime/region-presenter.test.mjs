@@ -323,3 +323,37 @@ test("a disconnected region claims nothing more", async () => {
   assert.deepEqual(paints, [0]);
   assert.equal(applicationRegionsPresented(["probe-disconnects"]), true);
 });
+
+// A caller landing on what a region draws waits for the region's own commit
+// (`committed`), which settles once its paint has drawn, however long the rest of the
+// paint waits, and, for a claim a newer one supersedes before it paints, once the newer
+// one has drawn.
+test("a region's commit settles as its paint draws, and a superseded one's as its successor's does", async () => {
+  const draft = createStateAtom(0);
+  const drawn = [];
+  const releases = [];
+  const region = regionPresenter({
+    region: "probe-committed",
+    reading: (get) => ({ draft: get(draft.atom) }),
+    paint: async (value) => {
+      drawn.push(value.draft);
+      await new Promise((resolve) => releases.push(resolve));
+    },
+  });
+  await region.committed();
+  assert.deepEqual(drawn, [], "a region nothing claimed owes no commit");
+
+  void region.present();
+  const first = region.committed();
+  draft.set(1);
+  await first;
+  assert.deepEqual(drawn, [1], "the superseded claim's waiter waits for its successor");
+
+  let presented = false;
+  void whenApplicationPresented().then(() => (presented = true));
+  await turn();
+  assert.equal(presented, false, "the paint still waits past its commit");
+  for (const release of releases) release();
+  await whenApplicationPresented();
+  region.disconnect();
+});

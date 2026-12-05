@@ -362,3 +362,123 @@ test("what the card shows follows it as it opens, hangs from another control and
   preview.close();
   assert.deepEqual(controls, [null, first, second, null]);
 });
+
+// The entry's Tab into the card asks the card's own stops (`openerKeys`), so the card
+// publishes what it shows once it is built: a card opened on the entry the user is on,
+// focus staying there, offers the step into it at once.
+test("the entry under an opening card offers the step into it", async (t) => {
+  const { createThreadPreview } =
+    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { focusDestination } = await import("/runtime/dom/focus.js");
+  const control = document.createElement("button");
+  document.body.append(control);
+  const preview = createThreadPreview({
+    inventory: {
+      targetFor: () => null,
+      entryPoint: () => null,
+      entryPlace: () => null,
+    },
+    // The thread the card draws, with a stop of its own.
+    renderMarginThread: (host) => {
+      host.replaceChildren(document.createElement("button"));
+      return [];
+    },
+    placedAt: () => undefined,
+    openPageThread() {},
+    openInPanel() {},
+    onClose() {},
+  });
+  // The margin holds the card beside its entries.
+  document.body.append(preview.element);
+  const [enter] = preview.openerKeys;
+  const offered = [];
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => enter.when(get)),
+    (offers) => offered.push(offers),
+    { immediate: true },
+  );
+  t.after(() => {
+    stop();
+    preview.close();
+    preview.element.remove();
+    control.remove();
+  });
+  focusDestination(control, "move");
+  const choice = {
+    items: [
+      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
+    ],
+  };
+  preview.show({ entry: { key: "e", title: "e" }, choice, control });
+  assert.equal(offered.at(-1), true);
+  preview.close();
+  assert.equal(offered.at(-1), false);
+});
+
+// A card opened again while the last one fades out stands inert until it is shown, so
+// the step into it is offered once it is shown and built (`cardDrawn`), not while the
+// fade holds it.
+test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
+  const { createThreadPreview } =
+    await import("/runtime/annotations/annotation-overlay/thread-preview.js");
+  const { focusDestination } = await import("/runtime/dom/focus.js");
+  const control = document.createElement("button");
+  document.body.append(control);
+  const preview = createThreadPreview({
+    inventory: {
+      targetFor: () => null,
+      entryPoint: () => null,
+      entryPlace: () => null,
+    },
+    renderMarginThread: (host) => {
+      host.replaceChildren(document.createElement("button"));
+      return [];
+    },
+    placedAt: () => undefined,
+    openPageThread() {},
+    openInPanel() {},
+    onClose() {},
+  });
+  document.body.append(preview.element);
+  const [enter] = preview.openerKeys;
+  const offered = [];
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => enter.when(get)),
+    (offers) => offered.push(offers),
+    { immediate: true },
+  );
+  // The card's fade out, which holds it shown and inert until it ends.
+  const Transition = (globalThis.CSSTransition ??= class CSSTransition {});
+  let faded = () => {};
+  const fade = Object.assign(Object.create(Transition.prototype), {
+    transitionProperty: "opacity",
+    finished: new Promise((resolve) => (faded = resolve)),
+  });
+  t.after(() => {
+    faded();
+    stop();
+    preview.close();
+    preview.element.remove();
+    control.remove();
+  });
+  focusDestination(control, "move");
+  const choice = {
+    items: [
+      { id: "k", thread: { id: "t", root: { id: "t", about: null, text: "t" } } },
+    ],
+  };
+  const entry = { key: "e", title: "e" };
+  preview.show({ entry, choice, control });
+  preview.element.getAnimations = () => [fade];
+  preview.close();
+  assert.ok(preview.element.inert, "the card fades out inert");
+  // The entry drawn again as the card opens, as a margin's paint draws it, which the
+  // card hangs from and the user goes on to.
+  const next = document.createElement("button");
+  document.body.append(next);
+  t.after(() => next.remove());
+  preview.show({ entry, choice, control, prepare: () => next });
+  assert.equal(document.activeElement, next);
+  assert.equal(preview.element.inert, false);
+  assert.equal(offered.at(-1), true);
+});

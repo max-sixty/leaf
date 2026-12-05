@@ -172,16 +172,10 @@ export function createObligationView({
       void syncObligations();
     }
   }
-  // Whether the view is mounted. The region paints only while it is.
-  const mounted = createStateAtom(false);
-  // The page's current location paint (dom/repaint.js) reads the asks: which one the user is at,
-  // and which keys each answers. A publication that changes them repaints it.
-  const presenter = regionPresenter({
-    region: "obligations",
-    reading: (get) =>
-      get(mounted.atom) ? { obligations: get(obligationsAtom) } : null,
-    paint: () => repaint(),
-  });
+  // The region, which paints while the view is mounted (`mount`). The page's current
+  // location paint (dom/repaint.js) reads the asks: which one the user is at, and which
+  // keys each answers. A publication that changes them repaints it.
+  let presenter: ReturnType<typeof regionPresenter> | null = null;
 
   // One blanket answer per outcome a widget declares one for (`awaits.all`), each
   // deciding its obligations one at a time so the log records what was consented to rather than
@@ -220,7 +214,7 @@ export function createObligationView({
   // is stale. The pass runs this reading after the thread whose markup its rows stand
   // on. A local change, such as a blanket answer starting, claims here.
   function syncObligations() {
-    return presenter.present();
+    return presenter?.present() ?? Promise.resolve();
   }
 
   // An answered obligation normally keeps semantic focus on its own element after an On
@@ -667,24 +661,30 @@ export function createObligationView({
   }
 
   let stopContextScopes: (() => void) | null = null;
-  const actionsChanged = () => mounted.peek() && void syncObligations();
+  const actionsChanged = () => void syncObligations();
 
   function mount() {
-    if (mounted.peek()) return;
+    if (presenter) return;
     stopContextScopes = contextScopes("While answering", obligationContext);
-    // The reading claims the region's first paint as the view mounts.
-    mounted.set(true);
+    presenter = regionPresenter({
+      region: "obligations",
+      reading: (get) => ({ obligations: get(obligationsAtom) }),
+      paint: () => repaint(),
+    });
+    // The region's first paint, which registration alone doesn't claim.
+    void presenter.present();
     document.addEventListener(PRESENTATION, actionsChanged);
   }
 
   function destroy() {
-    if (mounted.peek()) {
-      mounted.set(false);
+    if (presenter) {
       document.removeEventListener(PRESENTATION, actionsChanged);
+      presenter.disconnect();
+      presenter = null;
     }
     stopContextScopes?.();
     stopContextScopes = null;
-    presenter.disconnect();
+    answeringAll.dispose();
     paintLocation(null);
   }
 

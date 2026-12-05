@@ -58,8 +58,6 @@ test("an age stands in place of its author's words and follows the clock", async
 
 test("an age out of the page follows nothing, and reads the clock again on return", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  // The page's clock stands where its last tick put it, a test before this one's.
-  await tick();
   const { holder, age, shows } = drawn(
     '<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>',
   );
@@ -70,6 +68,19 @@ test("an age out of the page follows nothing, and reads the clock again on retur
   await tick();
   assert.equal(shows(), "just now");
   holder.append(age);
+  assert.equal(shows(), "5m ago");
+});
+
+test("an age drawn between ticks says its age at the clock as it stands", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  // One age already follows the clock, which last ticked at `NOW`.
+  const standing = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
+  t.after(() => standing.holder.remove());
+  await tick();
+  // A page nothing ticks, as an interactive export is, keeps that tick.
+  t.mock.timers.setTime(NOW + 5 * 60_000);
+  const { holder, shows } = drawn('<lf-age datetime="2026-11-24T18:05:00Z"></lf-age>');
+  t.after(() => holder.remove());
   assert.equal(shows(), "5m ago");
 });
 

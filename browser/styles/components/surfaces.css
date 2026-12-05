@@ -748,12 +748,15 @@ summary {
   /* A message's time, its day and then its clock (`saidTime`, records/thread/transcript.js),
      gives up its clock whole before its day: the clock wraps onto a second line, which
      the time's one line clips, so a head beside a card's controls says "15 Aug" where
-     a cut said "15 Aug, …". */
+     a cut said "15 Aug, …". The line clamp draws nothing on a flex box. It declares
+     that only one line is meant to show, so the render gate's clip check reads this
+     clip as deliberate. */
   & > time {
     display: inline-flex;
     flex-wrap: wrap;
     column-gap: 0.25em;
     max-block-size: 1lh;
+    -webkit-line-clamp: 1;
     & > * {
       min-width: 0;
       overflow: hidden;

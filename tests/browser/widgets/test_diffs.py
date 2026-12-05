@@ -1128,7 +1128,9 @@ def test_a_diff_file_keeps_focus_when_its_evidence_changes_kind(browser, serve):
 
 def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_rename):
     """Stand on `diff`'s first file, swap its evidence between a rename and a change
-    and back, then change it while the file is closed."""
+    and back, then change it while the file is closed. The change's second file brings
+    the search in above the first, which moves the file by no more than the room the
+    search takes."""
     regular = MULTI_HUNK_PATCH
     initial, other = (rename, regular) if starts_as_rename else (regular, rename)
     owner = page.locator(f"{diff} .lf-diff-file").first.element_handle()
@@ -1141,7 +1143,14 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
         page.locator(f"{diff} summary").first.click()
         page.keyboard.press("ArrowRight")
     scroll_settled(page)
-    before = page.evaluate("() => scrollY")
+    top = "node => node.getBoundingClientRect().top"
+    # What the diff draws above its first file: the search, where it has two files.
+    above = (
+        "node => node.getBoundingClientRect().top"
+        " - node.closest('lf-diff').getBoundingClientRect().top"
+    )
+    before = owner.evaluate(top)
+    room = owner.evaluate(above)
     for patch in (other, initial):
         page_data_model.cmd_data_set(serve.page_dir, source, value(patch))
         told(page)
@@ -1149,7 +1158,8 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
         assert owner.evaluate("node => node.isConnected")
         assert comment.evaluate("node => node.isConnected")
         assert owner.evaluate("node => node.contains(node.getRootNode().activeElement)")
-        assert page.evaluate("() => scrollY") == before, diff
+        room = max(room, owner.evaluate(above))
+        assert abs(owner.evaluate(top) - before) <= room + 1, diff
         if patch == regular:
             expect(
                 page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
@@ -2410,13 +2420,13 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     expect(ws_file.locator("[data-line]")).to_have_count(3)
     expect(ws_file.locator(".lf-diff-expand")).to_have_count(0)
 
-    # Authored note on line 64 auto-expanded the trailing gap and slotted under line 64.
+    # Authored note on line 64 auto-expanded the trailing gap and reads under line 64.
     line_64 = app_file.locator('[data-lf-datum=\'["app.py","both",64,64]\']')
     expect(line_64).to_be_visible()
-    slotted_datum = page.locator("#tail-note").evaluate(
-        "note => note.assignedSlot?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
+    placed_datum = page.locator("#tail-note").evaluate(
+        "note => note.parentElement?.previousElementSibling?.querySelector('[data-lf-datum]')?.dataset.lfDatum"
     )
-    assert slotted_datum == '["app.py","both",64,64]'
+    assert placed_datum == '["app.py","both",64,64]'
 
     # Leading 5-line gap offers Show all alone; middle 41-line gap offers chunked actions.
     seps = app_file.locator("[data-separator]")

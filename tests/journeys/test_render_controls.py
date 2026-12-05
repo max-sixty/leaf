@@ -323,7 +323,7 @@ RING_CASES = (
                     "lf-gloss[data-lf-control-focus-visible]",
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
-                ("lf-diff summary", FLOOR_RING),
+                ("lf-diff summary", "[data-lf-mark]"),
                 ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
@@ -342,7 +342,7 @@ RING_CASES = (
             ),
         },
     ),
-    ("a landed diff line", ("]",), {"pr-walkthrough": ((None, FLOOR_RING),)}),
+    ("a landed diff line", ("]",), {"pr-walkthrough": ((None, "[data-lf-mark]"),)}),
     (
         "an inline response",
         (),

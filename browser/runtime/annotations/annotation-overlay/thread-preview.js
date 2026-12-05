@@ -1121,13 +1121,30 @@ export function createThreadPreview({
         ui.getOverflowAncestors,
       );
     if (!place) {
-      if (preview.style.visibility !== "hidden") {
-        session.withheldFocus = holdFocus(preview);
-        preview.style.visibility = "hidden";
-      }
-      session.away = true;
-      cardAway.set(true);
-      void floatingUi().then((ui) => stillCurrent() && watch(ui));
+      const withhold = () => {
+        if (preview.style.visibility !== "hidden") {
+          session.withheldFocus = holdFocus(preview);
+          preview.style.visibility = "hidden";
+        }
+        session.away = true;
+        cardAway.set(true);
+        void floatingUi().then((ui) => stillCurrent() && watch(ui));
+      };
+      // A target that has left the document went with a change whose reading paints in
+      // this task and follows the thread to where it now stands, or closes the card
+      // (margin-projection.js, `followCardThread`). The card withholds itself in the
+      // frame, after that reading, so a card it moves or closes is not hidden for
+      // nothing; a target back by then places the card as it stands.
+      const target = targetFor(session.entry);
+      if (target && !target.isConnected) {
+        cancelRender(session.positionFrame);
+        session.positionFrame = nextRender(() => {
+          session.positionFrame = 0;
+          if (!stillCurrent()) return;
+          if (target.isConnected) placeThreadPreview();
+          else withhold();
+        });
+      } else withhold();
       return false;
     }
     const boundary = commentBoundary({

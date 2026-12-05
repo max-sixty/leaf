@@ -13,19 +13,17 @@
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
 // (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
 // `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
-// inserts it. If that node animates `block-size` or `height` from zero, those readers
-// measure its collapsed height, and the place they hold or the answer they scroll to
-// shifts as the node grows. New content therefore marks its arrival with colour,
-// opacity or a transform (browser/AGENTS.md, "Motion is brief and keeps the user
-// oriented"), as `arrivalTint` (records/thread/messages.js), sent turns in
-// styles/components/response.css, and `backgroundFlash` here do. A container that
-// tweens its own height keeps its final size available to readers:
-// `createHeightTransition` reports it through `targetHeight()`, which `restRect()` in
-// panel/box-motion-controller.js reads, and `cardMotion` in
-// annotations/annotation-overlay/thread-preview.js keeps the card's outer box at its
-// final height from the first frame by trading height for margin. Each thread surface
-// has its own layout reader, so test a change to arrival or container motion on every
-// surface: the `-k new_reply` cases in tests/browser/test_render_floating_panel.py,
+// inserts it. If an arrival animation starts `block-size` or `height` from zero before
+// those readers run, they measure the collapsed height, and the place they hold or the
+// answer they scroll to shifts as the node grows. Arrival motion therefore keeps final
+// size readable when those readers run: mark arrival with colour, opacity or a
+// transform (`arrivalTint` in records/thread/messages.js, `backgroundFlash` here),
+// start a height unfold only after post-draw readers have measured the settled layout
+// on surfaces that do not disturb place holds, or report a container tween's final
+// height through `createHeightTransition`'s `targetHeight()` (read by `restRect()` in
+// panel/box-motion-controller.js). Each thread surface has its own layout reader, so
+// test a change to arrival or container motion on every surface: the `-k new_reply`
+// cases in tests/browser/test_render_floating_panel.py,
 // tests/journeys/test_render_floating_panel.py,
 // tests/browser/margin/test_card_reply.py and tests/journeys/margin/test_card_reply.py
 // for the panel and margin card; and the `-k arriving` cases in
@@ -183,7 +181,6 @@ export function foldBlock(
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
-  // Firefox lacks calc-size(auto, size).
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize        ) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },

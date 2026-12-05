@@ -296,11 +296,11 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   `createHeightTransition`), and the box rests at its natural
   size. Motion that shows where something came from or went plays for a key as for a
   pointer.
-- **New content arrives at its full size.** Content joining a surface the user already
-  sees takes its full size in the frame that first draws it, and marks its arrival with
-  colour, opacity or a transform rather than by growing from zero. Leaf's place holds,
-  send landing and answer placement measure it in that frame; `runtime/dom/motion.js`
-  says how a container tween keeps them correct and which tests check them.
+- **Post-draw layout readers see arriving content at its final size.** Leaf's place
+  holds, send landing and answer placement measure new content in the frame that first
+  draws it, so an arrival animation never collapses a node to zero height before those
+  readers run. `runtime/dom/motion.js` names those readers, how arrival and container
+  motion keep their measurements right, and which tests check them.
 - **Animations are restrained and finite, and acknowledge state changes.** The one
   continuous animation is the sheen that marks agent work in progress
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced

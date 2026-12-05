@@ -169,25 +169,27 @@ test("a widget follows conditional clock reads and its owner lifetime", async ()
     assert.equal(calls, 2, "a reread establishes its current dependencies");
     await tick();
     assert.equal(calls, 3);
-    // Moving within a turn retains the mounted root and its rendered nodes.
+    // Moving within a turn retains the mounted root and its rendered nodes, and reads
+    // the inputs again where the element now stands.
     const content = owner.querySelector("span");
     owner.remove();
     document.body.append(owner);
     await settle();
     assert.equal(owner.querySelector("span"), content);
+    assert.equal(calls, 4, "a move reads the inputs again");
     owner.remove();
     await settle();
     await tick();
-    assert.equal(calls, 3, "a disconnected element does not repaint");
+    assert.equal(calls, 4, "a disconnected element does not repaint");
     document.body.append(owner);
     await settle();
-    assert.equal(calls, 4, "reconnection draws the reading that aged while away");
+    assert.equal(calls, 5, "reconnection draws the reading that aged while away");
     trackClock = false;
     reread();
     await settle();
-    assert.equal(calls, 5);
+    assert.equal(calls, 6);
     await tick();
-    assert.equal(calls, 5, "a conditional read that ends releases its dependency");
+    assert.equal(calls, 6, "a conditional read that ends releases its dependency");
   } finally {
     owner.remove();
   }

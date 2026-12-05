@@ -191,6 +191,7 @@ markers = [
   "network: requires external network access after development setup",
   "shifts_unsurveyed: its browser tests await a shift survey, so they do not reject unsolicited layout shifts",
   "watch_shifts: a surveyed test marked `shifts_unsurveyed` rejects unsolicited layout shifts and typing that carries its field",
+  "native_frames: its pages keep the browser's own animation frames under Playwright's clock, which then runs only timers and Date",
 ]
 # A test still running after half an hour is taken as hung. The limit guards the run
 # against a hang, and isn't held to the ten-times margin tests/AGENTS.md ("Results do not

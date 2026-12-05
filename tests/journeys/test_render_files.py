@@ -3,6 +3,7 @@
 import os
 import re
 
+import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -12,7 +13,6 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
-    primed,
     rendered,
     resized,
     scroll_settled,
@@ -21,6 +21,9 @@ from render_harness import (
 from leaf.source.file_bindings import bind_file
 
 
+# The clock runs the editor's save timers; CodeMirror measures its lines in the
+# browser's frames, as it does for a user (`native_frames`).
+@pytest.mark.native_frames
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     browser, serve, tmp_path
 ):
@@ -35,19 +38,11 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     )
     bind_file(serve.page_dir, "notes", file)
 
-    # The clock runs the editor's save timers. Playwright's clock also takes
-    # requestAnimationFrame onto its own timers, which moves CodeMirror's measuring
-    # frame off the browser's: a starved host then paints the lines' estimated
-    # heights and corrects them after the watch has closed the keystroke's rendering,
-    # a move no user's browser makes. So frames stay the browser's.
-    def prepare(page):
-        page.clock.install()
-        page.add_init_script(
-            """for (const name of ["requestAnimationFrame", "cancelAnimationFrame"])
-              window[name] = window.__pwClock.builtins[name].bind(window);"""
-        )
-
-    page = open_page(primed(browser, prepare), live_url(url))
+    # The clock is the context's, so it installs before the page's watch, which then
+    # gives the page native frames (`native_frames`).
+    context = browser.new_context()
+    context.clock.install()
+    page = open_page(browser, live_url(url), context=context)
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     status = widget.locator(".lf-file-editor-status")

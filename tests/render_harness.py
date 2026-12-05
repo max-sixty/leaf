@@ -1789,12 +1789,15 @@ def watched(page, *, java_script_enabled=True):
     shifts = page.context.browser.browser_type.name == "chromium" and (
         _TEST is None or watches_shifts(_TEST)
     )
-    page.add_init_script(script=watch_sources(shifts))
+    native_frames = (
+        _TEST is not None and _TEST.get_closest_marker("native_frames") is not None
+    )
+    page.add_init_script(script=watch_sources(shifts, native_frames))
     return errors
 
 
 @cache
-def watch_sources(shifts: bool) -> str:
+def watch_sources(shifts: bool, native_frames: bool) -> str:
     """Every sensor `watched` installs, as the one init script it registers.
 
     One script keeps them in the order they rely on: write tracking first, then cause
@@ -1803,13 +1806,17 @@ def watch_sources(shifts: bool) -> str:
     separately registered scripts, and each registration is a round trip to the
     browser for every page a test makes. Each sensor runs in a block of its own, so
     one that throws still reaches the page's error collector and the rest install,
-    as they did as separate scripts."""
+    as they did as separate scripts. On a test marked `native_frames` the page takes
+    the browser's own animation frames back from Playwright's clock before cause
+    tracking wraps them; Chromium runs the clock's context script before a page's
+    own."""
     sensors = [
         WRITE_WATCH_SOURCE.read_text(),
+        WATCH_PLATFORM_SOURCE.read_text(),
+        *(["window.lfWatchPlatform.nativeFrames();"] if native_frames else []),
         *(
             source.read_text()
             for source in (
-                WATCH_PLATFORM_SOURCE,
                 INPUT_WORK_WATCH_SOURCE,
                 WORDS_WATCH_SOURCE,
                 SWAP_WATCH_SOURCE,

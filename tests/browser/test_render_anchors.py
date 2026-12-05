@@ -5061,7 +5061,9 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         ):
             expect(row(key)).to_be_attached()
             expect(row(key)).to_be_hidden()
-        diff_row = page.locator('.lf-margin-cluster[data-lf-margin-for^="id:patch/"]')
+        diff_row = page.locator(
+            '.lf-margin-cluster[data-lf-margin-for^="datum:patch/"]'
+        )
         expect(diff_row).to_be_attached()
         expect(diff_row).to_be_hidden()
         # A quote inside `<summary>` itself stays visible while closed, as does one in

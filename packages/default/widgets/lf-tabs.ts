@@ -1304,5 +1304,4 @@ export const tabSetInputs =
 
 defineWidget("lf-tabs", TabSet, {
   inputs: tabSetInputs(false),
-  statics: { lfPatch: "members" },
 });

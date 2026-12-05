@@ -4,6 +4,7 @@ default width, elevation, coarse-pointer aims, safe areas, and phone-width wrapp
 import pytest
 from playwright.sync_api import expect
 from render_cases_layout import UNBREAKABLE_PAGE
+from render_cases_widgets import SHADOW_VISUAL_LAYER, SHADOW_VISUAL_WIDGETS
 from render_harness import (
     LONG_PAGE,
     leaf_page,
@@ -749,15 +750,10 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
             leaf_page(
                 "Slotted",
                 '<h1>Slotted</h1><p><button id="own" type="button">Run</button></p>'
-                '<lf-diff id="tree"><pre>\n'
-                "diff --git a/feeders/mount.py b/feeders/mount.py\n"
-                "--- a/feeders/mount.py\n+++ b/feeders/mount.py\n"
-                "@@ -1,2 +1,2 @@\n def bracket():\n"
-                '-    return "plastic"\n+    return "steel"\n</pre>'
-                '<lf-diff-note file="feeders/mount.py" side="new" at="2">'
-                'Readable <code id="code">a/b</code>.</lf-diff-note></lf-diff>',
+                '<lf-test-shadow-visual id="tree"></lf-test-shadow-visual>',
             ),
-            packages=("diff",),
+            layer_registry=SHADOW_VISUAL_LAYER,
+            layer_widgets=SHADOW_VISUAL_WIDGETS,
             reading=True,
         ),
     )
@@ -772,7 +768,9 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
         {className: 'lf-markdown-body'});
       body.append(button('drawn'));
       const disclosure = document.createElement('details');
-      root.append(button('top'), span, body, disclosure);
+      root.append(button('top'), span, body, disclosure, document.createElement('slot'));
+      tree.append(Object.assign(document.createElement('code'),
+        {id: 'code', textContent: 'a/b'}));
       return getComputedStyle(disclosure).getPropertyValue('--lf-block-frame').trim();
     }""")
     # The tree lays out its top level, which can stretch a box there.
@@ -885,7 +883,7 @@ CODE_CONTRAST = """() => {
         return colour;
     };
     const code = document.querySelector('#code');
-    const diff = document.querySelector('#patch').shadowRoot;
+    const diff = document.querySelector('#patch');
     const row = document.querySelector('#doc .lf-text-document-run > *');
     const readings = [
         ...[...code.querySelectorAll('.lf-code-line')].map((line) =>

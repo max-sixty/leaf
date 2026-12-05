@@ -1036,27 +1036,66 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
 
 ORDERED_PAGE = leaf_page(
     "ordered",
-    "<h1 id='t'>Ordered</h1><p id='p1'>One paragraph.</p>",
+    "<h1 id='t'>Ordered</h1><p id='p1'>One paragraph.</p>"
+    """<script>
+window.__classicHeard = [];
+document.addEventListener("DOMContentLoaded", () => __classicHeard.push("ready"));
+window.addEventListener("load", () => __classicHeard.push("load"));
+</script>""",
     head="""<script type="module">
 import "/runtime/widget-api.js";
-window.__leafReadyHeard = false;
+window.__leafReadyHeard = 0;
 document.addEventListener("DOMContentLoaded", () => {
-  window.__leafReadyHeard = true;
+  window.__leafReadyHeard += 1;
 });
+</script>
+<script type="module" src="data:text/javascript,window.__fileReadyHeard = 0;
+document.addEventListener('DOMContentLoaded', () => (window.__fileReadyHeard += 1));">
 </script>""",
 )
 
 
-def test_a_page_module_importing_the_widget_api_hears_dom_content_loaded(
+def test_page_scripts_hear_dom_content_loaded_and_load_once(browser, serve):
+    """Pages wire their behavior on `DOMContentLoaded` and `load`, so a listener a page
+    script adds for either hears it once, an inline module's, a module file's and a
+    classic script's alike, though Leaf runs the scripts after the document has said
+    both."""
+    page = open_page(browser, serve(ORDERED_PAGE))
+    page.wait_for_function("() => document.readyState === 'complete'")
+    assert page.evaluate("() => window.__leafReadyHeard") == 1
+    assert page.evaluate("() => window.__fileReadyHeard") == 1
+    assert page.evaluate("() => window.__classicHeard") == ["ready", "load"]
+
+
+AWAITING_PAGE = leaf_page(
+    "awaiting",
+    "<h1 id='t'>Awaiting</h1><p id='p1'>One paragraph.</p>"
+    """<script type="module">
+await new Promise((ready) => document.addEventListener("DOMContentLoaded", ready));
+window.__awaitedReady = true;
+</script>
+<script type="module">
+await customElements.whenDefined("x-later");
+window.__awaitedDefinition = true;
+</script>
+<script>
+customElements.define("x-later", class extends HTMLElement {});
+window.__laterRan = true;
+</script>""",
+)
+
+
+def test_a_module_that_awaits_what_comes_later_neither_waits_forever_nor_holds_the_page(
     browser, serve
 ):
-    """A page module runs before `DOMContentLoaded`, as every deferred module does.
-
-    Pages wire their behavior on that event. The widget API sits over the runtime's
-    stylesheets, so an await at module scope anywhere under it starts the page module
-    after the event instead, and a listener like this one never hears it."""
-    page = open_page(browser, serve(ORDERED_PAGE))
-    assert page.evaluate("() => window.__leafReadyHeard")
+    """A module whose top level awaits `DOMContentLoaded`, or an element a later script
+    defines, is run as a browser runs it, once its body reaches that `await`, so the
+    scripts after it run, the page stands, and the module goes on once what it awaited
+    has come."""
+    page = open_page(browser, serve(AWAITING_PAGE))
+    page.wait_for_function(
+        "() => window.__laterRan && window.__awaitedReady && window.__awaitedDefinition"
+    )
 
 
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):

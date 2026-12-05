@@ -140,8 +140,11 @@ import {
 } from "../lib/shadow-tree.js";
 import {
   AUTHORED,
+  frameOf,
+  GENERATED,
+  generatedOver,
   inChrome,
-  markedOver,
+  MESSAGE_BODY,
   SAID,
   UI_MARKS,
   inUi,
@@ -379,10 +382,6 @@ export function settledAway(get          , el                            ) {
     )
   );
 }
-export const GENERATED = ".lf-ui, [data-lf-gen]";
-// A message's body: what the runtime renders from its writer's Markdown, any HTML an
-// agent wrote in it included.
-export const MESSAGE_BODY = ".lf-msg-body";
 // Every heading, which names the part of the page under it, and a heading's rank, 1 for
 // an `h1`.
 export const HEADING = "h1, h2, h3, h4, h5, h6";
@@ -466,7 +465,11 @@ export const elementOver = (n      )          => {
 // says the page has a problem, and the page never presents (leaf.js). A page already
 // upgraded keeps running without those words, and without the root: a mark or a
 // projection painted into it is never cleared, and an id inside it stops resolving,
-// since every sweep of declared roots (`declaredRoot`) has dropped it.
+// since every sweep of declared roots (`declaredRoot`) has dropped it. A module that
+// stages the same words again in another root, as a plain custom element's does when it
+// upgrades over the body as served and again over the body Leaf's root draws, makes the
+// same mistake, which the page has already reported (`refusals`).
+const refusals = new Set        ();
 function refusesBareText(root            ) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
@@ -476,6 +479,8 @@ function refusesBareText(root            ) {
   // (`drainReading`) rather than inside the walk that met the text.
   readingVocabulary = undefined;
   const refusal = bareTextRefusal(bare);
+  if (refusals.has(refusal.message)) return true;
+  refusals.add(refusal.message);
   reportPageError(refusal);
   if (!pageUpgraded())
     window.dispatchEvent(
@@ -514,36 +519,6 @@ export function refuseBareText() {
   };
   for (const stage of liveStages()) admits(stage);
 }
-// The widget a reading belongs to. `.lf-ui` says the runtime built this rather than the
-// author, and a reading rooted at the document takes that straight: everything the layer
-// holds is the layer's, which is the whole of what the anchor pass and the authored
-// reading need. Inside a widget it is a different sentence, and the widget is where it changes.
-//
-// A widget riding a message stands inside the floating panel, so the panel is `.lf-ui`
-// over every word it says — and read straight, a question an agent asked in a reply says
-// nothing whatever. That silence does not read as one: it reads as an empty slot, so the
-// group would name its options by their ids in the accessibility tree, On Me would name
-// the question by its id, and every widget reading its own words in a message would get
-// "" and fall back to something else.
-//
-// So chrome between the words and their widget is that widget's own apparatus, and chrome
-// above the widget is somebody else's. Rooting the search at the element handed in says
-// almost the same thing and is wrong in one case that matters: a reading can start
-// *inside* generated chrome, and everything generated over it would read as authored.
-//
-// A message is the other frame. Its body, what the runtime renders from its writer's
-// words, is a document of its own (`authoredScope`) standing
-// inside the chrome that draws the message, so the body frames a reading there as a
-// widget does, and the words read as their writer's: a heading in a reply names what
-// follows it there. The version diff compares versions' sources (features/version.js,
-// `paintedSource`) and reads no message: reading every block on the live page, a
-// conversation's paragraphs among them, it would take a reader's comments for the page's
-// words.
-const frameOf = (node             ) => {
-  for (let a = isElement(node) ? node : upFrom(node); a; a = upFrom(a))
-    if (a.localName.startsWith("lf-") || a.matches(MESSAGE_BODY)) return a;
-  return null;
-};
 // What a reading carries down to the text under an element. Every question the walk
 // asks of a text node is a question about the elements over it, and each is one rule
 // read at one element (`enter`): whether it is chrome or a declared label, the nearer
@@ -729,11 +704,6 @@ export const authored = (root      ) => {
   const frame = frameOf(root);
   return (n      ) => !generatedOver(isElement(n) ? n : elementOver(n), frame);
 };
-// The generated element `el` stands in, within `frame`: the nearest one marked
-// generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
-// (`AUTHORED`), which keeps the author's words what they are.
-export const generatedOver = (el         , frame                            ) =>
-  markedOver(el, GENERATED, OWN, frame);
 // The composed tree, not the light one: a widget that renders the page's words into an
 // open shadow root (`shadow`) shows the user what its shadow tree holds, and a
 // host's own children stop rendering the moment it has one. A TreeWalker sees none of

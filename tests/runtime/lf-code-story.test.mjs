@@ -144,6 +144,8 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
       waits.push(/** @type {any} */ (event).complete),
     );
     document.body.append(block);
+    // The block's seat announces its first draw as the draw that makes it runs.
+    await new Promise((resolve) => setTimeout(resolve));
     assert.ok(waits.length > 0, "the first draw holds the page");
     // What the block shows as the page's wait lets go.
     const released = Promise.all(waits).then(() => ({

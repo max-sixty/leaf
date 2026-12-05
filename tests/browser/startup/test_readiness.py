@@ -10,7 +10,7 @@ import pytest
 from interact_support import append_carried_log_record, append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, SUGGESTION_PAGE, live_url
-from render_cases_layout import SHADOWED_DIFF
+from render_cases_layout import CODE_DIFF
 from render_cases_navigation import FIRST_PRESENTATION, _publish
 from render_cases_widgets import (
     CHART_PAGE,
@@ -123,7 +123,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
     """Paint readiness and semantic-interaction readiness are separate facts.
 
     The authored document is useful while the first state response is held: its text,
-    link, structure, and generated interface in light and shadow DOM all paint after
+    link, structure, and a widget's drawing and generated interface all paint after
     upgrade. A durable choice based on that not-yet-reconciled document cannot mutate or
     post. Releasing the response applies the decision in force and opens semantic
     interaction once."""
@@ -140,7 +140,7 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
 </lf-options></lf-group>
 <lf-draft id="startup-note"><pre>Ship on Tuesday from the blue room.</pre></lf-draft>
 """
-            + SHADOWED_DIFF,
+            + CODE_DIFF,
         )
     )
     append_command(
@@ -233,16 +233,13 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
         "element => { element.focus(); return document.activeElement === element; }"
     ), "an ordinary authored link was unavailable before replay"
     assert page.evaluate(
-        "() => document.querySelector('#shadowed').shadowRoot.querySelector('pre')"
-        ".checkVisibility({opacityProperty: true, visibilityProperty: true})"
-    ), "ordinary authored shadow content did not paint before replay"
+        "() => document.querySelector('#code-diff > [data-lf-seat] pre')"
+        "?.checkVisibility({opacityProperty: true, visibilityProperty: true})"
+    ), "the diff's drawn content did not paint before replay"
     assert page.evaluate(
-        """() => {
-              const ui = document.querySelector('#shadowed').shadowRoot
-                .querySelector('.lf-ui');
-              return ui?.checkVisibility({visibilityProperty: true});
-            }"""
-    ), "generated shadow interface remained withheld after upgrade"
+        """() => document.querySelector('#code-diff .lf-ui')
+              ?.checkVisibility({visibilityProperty: true})"""
+    ), "the diff's generated interface remained withheld after upgrade"
     assert all(frame["startupSheet"] == "none" for frame in frames), frames
 
     held.pop(0).continue_()
@@ -254,9 +251,9 @@ def test_authored_page_paints_but_durable_controls_wait_for_first_replay(
     expect(choice).to_have_attribute("aria-disabled", "false")
     expect(choice).to_be_visible()
     assert page.evaluate(
-        """() => document.querySelector('#shadowed').shadowRoot
-              .querySelector('.lf-ui').checkVisibility({visibilityProperty: true})"""
-    ), "generated shadow interface remained withheld after replay"
+        """() => document.querySelector('#code-diff .lf-ui')
+              .checkVisibility({visibilityProperty: true})"""
+    ), "the diff's generated interface remained withheld after replay"
     assert page.evaluate("() => window.__lfPresentation.releases") == 1
 
 

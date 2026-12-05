@@ -252,6 +252,8 @@ const ChartSurface = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
+            // The first draw this surface announced won't come, and nothing waits on it.
+            first.resolve();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);

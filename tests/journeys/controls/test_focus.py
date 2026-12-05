@@ -12,19 +12,17 @@ from leaf.source.render_checks import rendered
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_a_scroll_box_inside_a_widgets_shadow_tree_takes_the_keyboard(browser, serve):
-    """Anything a mouse can scroll, a keyboard can reach — including the box a widget
-    renders inside its own shadow tree. `reachScrollers` walks the tree it is handed,
-    and `querySelectorAll` stops dead at a shadow boundary, so a diff was the one
-    scrolling box on a page that a keyboard user had no way into: no tab stop of its
-    own, and unlike a board no control inside to borrow one from. The axe sweep says
-    so too, and only while some example's diff happens to carry a line this long; this
-    is the same rule asked of the widget rather than of the corpus."""
+def test_a_scroll_box_a_diff_draws_takes_the_keyboard(browser, serve):
+    """Anything a mouse can scroll, a keyboard can reach — including the code box a
+    diff draws, which has no tab stop of its own, and unlike a board no control inside
+    to borrow one from. The axe sweep says so too, and only while some example's diff
+    happens to carry a line this long; this is the same rule asked of the widget rather
+    than of the corpus."""
     page = open_page(browser, serve(WIDE_DIFF_PAGE))
     resized(page, 420, 900)
     measured = page.locator("#wide-diff").evaluate(
         """(d) => {
-        const viewport = d.shadowRoot.querySelector('code[data-code]');
+        const viewport = d.querySelector('code[data-code]');
         return { scrolls: Math.round(viewport.scrollWidth - viewport.clientWidth),
                  tab: viewport.tabIndex };
     }"""
@@ -39,7 +37,7 @@ def test_a_scroll_box_inside_a_widgets_shadow_tree_takes_the_keyboard(browser, s
     page = open_page(browser, serve(DIFF_PAGE))
     resized(page, 1200, 900)
     fitted = page.locator("#patch").evaluate(
-        """(d) => [...d.shadowRoot.querySelectorAll('code[data-code]')].map(viewport => ({
+        """(d) => [...d.querySelectorAll('code[data-code]')].map(viewport => ({
           scrolls: Math.round(viewport.scrollWidth - viewport.clientWidth),
           tab: viewport.tabIndex,
         }))"""

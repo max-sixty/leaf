@@ -1947,9 +1947,12 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     rendered(page)
     judge_watches()
     moved = consume_browser_errors(page, {"code": "moved-without-input"})
-    assert any(
-        within(error.values["node"], "lf-diff#patch.lf-rendered") for error in moved
-    ), moved
+    # The watch names a box by its steps up to the first with an id or a class, so a
+    # box the diff draws goes by its own name.
+    diff_boxes = page.locator("#patch").evaluate(
+        "(diff) => [diff, ...diff.querySelectorAll('*')].map((node) => lfPlace(node))"
+    )
+    assert any(error.values["node"] in diff_boxes for error in moved), moved
 
 
 def _far_sample(sample_id, after_id):
@@ -2123,7 +2126,7 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
     page.evaluate(
         """async inputAt => {
       const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const root = document.querySelector('#patch').shadowRoot;
+      const root = document.querySelector('#patch');
       const details = root.querySelector('details');
       const opens = () => {
         if (inputAt === 'same-disclosure-attr-node')
@@ -2321,7 +2324,7 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
     page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
     page.evaluate(
         """cancelled => {
-      const details = document.querySelector('#patch').shadowRoot.querySelector('details');
+      const details = document.querySelector('#patch details');
       window.toggles = [];
       details.addEventListener('toggle', (event) => toggles.push(event.newState));
       details.querySelector('summary').addEventListener('click', (event) => {
@@ -2347,18 +2350,12 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
             {
                 "code": "unchanged-write",
                 "what": "open",
-                "node": [
-                    "details.lf-diff-fold",
-                    "#shadow-root",
-                    "lf-diff#patch.lf-rendered",
-                ],
+                "node": ["details.lf-diff-fold"],
             },
         )
     assert page.lf_errors == []
 
-    page.evaluate(
-        "document.querySelector('#patch').shadowRoot.querySelector('details').open = true"
-    )
+    page.evaluate("document.querySelector('#patch details').open = true")
     holding(page, grammar, 1, "the markdown grammar")
     paint(page)
     grammar[0].continue_()

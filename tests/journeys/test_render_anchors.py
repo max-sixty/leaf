@@ -1225,10 +1225,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
           rendered: host.classList.contains('lf-rendered'),
-          errors: [...(host.shadowRoot?.querySelectorAll('.lf-error') ?? [])]
+          errors: [...host.querySelectorAll('.lf-error')]
             .map(box => box.firstChild?.textContent ?? null),
-          source: host.shadowRoot?.querySelector('.lf-error pre')?.textContent ?? null,
-          files: [...(host.shadowRoot?.querySelectorAll('.lf-diff-path') ?? [])].map(
+          source: host.querySelector('.lf-error pre')?.textContent ?? null,
+          files: [...host.querySelectorAll('.lf-diff-path')].map(
             path => (path.querySelector('.lf-diff-destination-path') ?? path)
               .textContent.replaceAll('\\u200b', '')),
         }]))"""
@@ -1261,12 +1261,12 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
 
     result = page.evaluate("""() => {
       const host = document.querySelector('#inert-diff');
-      const added = [...host.shadowRoot.querySelectorAll('[data-line]')]
+      const added = [...host.querySelectorAll('[data-line]')]
         .find(line => line.dataset.lineType === 'change-addition');
       return {
         text: added.textContent,
-        images: host.shadowRoot.querySelectorAll('img').length,
-        handlers: host.shadowRoot.querySelectorAll('[onerror]').length,
+        images: host.querySelectorAll('img').length,
+        handlers: host.querySelectorAll('[onerror]').length,
         executed: globalThis.__lfDiffPwned === 1,
       };
     }""")
@@ -1279,17 +1279,18 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
 
     result = page.evaluate("""async () => {
       const host = document.querySelector('#mixed-rename-diff');
-      const shadow = host.shadowRoot;
-      const renames = [...(shadow?.querySelectorAll('.lf-diff-metadata') ?? [])];
+      // The diff's drawing, apart from the patch its author wrote after it.
+      const drawing = host.querySelector(':scope > [data-lf-seat]');
+      const renames = [...(drawing?.querySelectorAll('.lf-diff-metadata') ?? [])];
       const rename = renames[0];
       const quotedRename = renames[1];
       const bomRename = renames[2];
       const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
         rendered: host.classList.contains('lf-rendered'),
-        error: host.shadowRoot?.querySelector('.lf-error')?.firstChild?.textContent ?? null,
-        details: shadow?.querySelectorAll('details').length ?? 0,
-        diffs: shadow?.querySelectorAll('pre').length ?? 0,
+        error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
+        details: drawing?.querySelectorAll('details').length ?? 0,
+        diffs: drawing?.querySelectorAll('pre').length ?? 0,
         renameCount: renames.length,
         from: rename?.querySelector('.lf-diff-source-path')?.textContent ?? null,
         to: rename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
@@ -1301,7 +1302,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
         quotedTo: quotedRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
         bomFrom: bomRename?.querySelector('.lf-diff-source-path')?.textContent ?? null,
         bomTo: bomRename?.querySelector('.lf-diff-destination-path')?.textContent ?? null,
-        lines: [...(shadow?.querySelectorAll('[data-line]') ?? [])]
+        lines: [...(drawing?.querySelectorAll('[data-line]') ?? [])]
           .map(line => line.textContent),
         saysRename: says(readAtom, document).includes('old-name.js → new-name.js'),
         namedRename: named(readAtom, document).includes('old-name.js → new-name.js'),
@@ -1331,8 +1332,8 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
       const host = document.querySelector('#final-empty-context-diff');
       return {
         rendered: host.classList.contains('lf-rendered'),
-        error: host.shadowRoot?.querySelector('.lf-error')?.firstChild?.textContent ?? null,
-        lines: [...(host.shadowRoot?.querySelectorAll('[data-line]') ?? [])]
+        error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
+        lines: [...host.querySelectorAll('[data-line]')]
           .map(line => line.textContent),
       };
     }""")

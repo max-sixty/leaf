@@ -7,6 +7,7 @@ export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";
 export * as Exit from "effect/Exit";
 export * as Layer from "effect/Layer";
+export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
 export * as Queue from "effect/Queue";
 export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";

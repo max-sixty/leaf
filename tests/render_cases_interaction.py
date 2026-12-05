@@ -1461,6 +1461,7 @@ __controlApp.registerThreadPresentation = (owner, spec) => {
                 if primary
                 else ""
             ),
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         layer_registry={
             "lf-conversation-workspace": json.loads(
@@ -1468,6 +1469,7 @@ __controlApp.registerThreadPresentation = (owner, spec) => {
             )["lf-conversation-workspace"]
         },
         layer_widgets={"lf-conversation-workspace.js": module},
+        page_files={"theme.css": (companion / "theme.css").read_text()},
     )
     for event in [
         {

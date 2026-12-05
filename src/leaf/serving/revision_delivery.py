@@ -407,6 +407,41 @@ def mark_declared(
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
+# The type a body script is served under, so the browser doesn't run it as the page
+# parses (`inert_page_scripts`).
+INERT_SCRIPT = "text/x-leaf-inert"
+
+
+def inert_page_scripts(source: str) -> str:
+    """Each page script served inert: Leaf's root draws the body from the document as
+    served and then runs each script once, in document order, over what it drew
+    (`runtime/records/leaf-root.js`, `runPageScripts`), so what a script does to the page
+    stands on the nodes the page keeps. A script in the head is one too, since delivery
+    defers every classic one (`_deferred`), so it would run over the body as served,
+    which the root then draws anew. A `nomodule` script, which no browser that runs
+    Leaf runs, is left as written. The inserted `type` comes first in the
+    start tag, so the parser drops an authored one, whose value `data-lf-type` keeps. A
+    data block, such as `application/json`, is left as written. It marks the scripts as
+    delivery wrote them (`rebase_document`), an inline classic one moved to a `data:`
+    file, so each runs as the browser would have run it, with `document.write`
+    ignored."""
+    tree = turbohtml.parse(source, scripting=True, source_locations=True)
+    index = source_index(source)
+    edits = []
+    for element in tree.find_all("script"):
+        if element.source_location is None or element.closest("template") is not None:
+            continue
+        attrs = element_attrs(element)
+        kind = script_kind(attrs)
+        if "data-lf-runtime" in attrs or "nomodule" in attrs:
+            continue
+        if kind not in {"module", "classic"}:
+            continue
+        marks = {"type": INERT_SCRIPT, "data-lf-type": attrs.get("type") or None}
+        edits.append((attribute_insertion(element, index), _attributes(marks)))
+    return splice(source, [(offset, offset, text) for offset, text in edits])
+
+
 def _declared_marks(element, declaration: Mapping) -> dict:
     """The attributes painting what the element's registry entry declares, and the
     flow mark of a native `section`, `article` or `details` (`mark_declared`)."""
@@ -723,7 +758,8 @@ def compose_document(
     """Deliver one authored document under a host's `delivery`.
 
     The source is marked with what its `registry` declares (`mark_declared`),
-    re-addressed (`rebase_document`), and then receives delivery's head
+    re-addressed (`rebase_document`), its body's scripts served inert where a runtime
+    draws the body (`inert_page_scripts`), and then receives delivery's head
     right after the head's start tag, ahead of any authored executable content: the
     prelude, the import map, the canonical address, the prepaint, the runtime script,
     the theme, the adopted sheets, the host's metadata, and the runtime entry, each
@@ -745,6 +781,8 @@ def compose_document(
         delivery.address,
         inline_stylesheet=delivery.inline_stylesheet,
     )
+    if delivery.runtime is not None:
+        source = inert_page_scripts(source)
     document = SourceDocument(source)
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")

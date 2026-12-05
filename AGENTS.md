@@ -86,12 +86,13 @@ with:
   as a call the maintainer may reverse doesn't make it a call. A cost to what
   guidance asks, such as a look or a rule of an area's `AGENTS.md`, is the change's
   own to weigh and take.
-- **A requirement that keeps code complicated.** When a change keeps working around a
-  guarantee, one of these principles, a feature or an earlier choice on the way to a
-  goal the maintainer set, or costs far more code than they expected, tell them which
-  of those requirements forces the extra code. Say what keeping that requirement costs
-  in code and what the user would see if Leaf relaxed it (`SOUL.md`, "Keep Leaf's code
-  plain"), and keep that requirement until they decide.
+- **A requirement that keeps code complicated.** When a guarantee, one of these
+  principles, a feature or an earlier choice is what keeps code complicated
+  (`SOUL.md`, "Keep Leaf's code plain"), tell the maintainer which requirement it is,
+  what keeping it costs in code and what the user would see if Leaf relaxed it, and
+  keep it until they decide. The usual sign is a change that keeps working around
+  such a requirement on the way to a goal the maintainer set, or that costs far more
+  code than the maintainer expected.
 - **Taking a feature away.** A feature is something a user can do on a page, or a page
   or widget an author can build, by whatever route—not a package-interface name or an
   exact look or first paint. `.claude/skills/developing-leaf/references/removals.md`

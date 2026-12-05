@@ -279,8 +279,8 @@ export function scrollThreadIntoView(
 // The sent turn lands without animation: fitting can change the transcript's room in
 // the next update, and an in-flight pixel destination would outlive the room it named.
 // The geometry owner then preserves the landed end while it fits that room. The
-// container's CSS height transition and the sent turn's `@starting-style` entry present
-// the send on one clock, so the landing stays one instant scroll.
+// sent turn's `unfoldBlock` and any reply-row shrink present the send on one clock, so
+// the landing stays one instant scroll.
 export function sendLanding(input: Element) {
   const held = input.closest(THREAD);
   if (!held) return () => {};

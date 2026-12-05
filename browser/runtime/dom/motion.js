@@ -132,6 +132,21 @@ export function backgroundFlash(el         ) {
   return own;
 }
 
+// Shared collapsed keyframe for `foldBlock` (open -> collapsed, with `opacity: 0`) and
+// `unfoldBlock` (collapsed -> open, keeping full opacity so sent words never blink).
+// Clip without creating a scroller, so sticky headers survive.
+const COLLAPSED_BLOCK           = {
+  blockSize: "0px",
+  minBlockSize: "0px",
+  marginBlockStart: "0px",
+  marginBlockEnd: "0px",
+  paddingBlockStart: "0px",
+  paddingBlockEnd: "0px",
+  borderBlockStartWidth: "0px",
+  borderBlockEndWidth: "0px",
+  overflow: "clip",
+};
+
 // Give a block's room back from its ordinary CSS shape, over the time room takes to
 // go back (`--lf-motion-fold`, styles/tokens.css). Native intrinsic-size
 // interpolation supplies the starting height, and the other lengths start at their
@@ -160,22 +175,38 @@ export function foldBlock(
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
+  const activeUnfold = el
+    .getAnimations()
+    .filter(
+      (anim) =>
+        (anim.playState === "running" || anim.playState === "paused") &&
+        anim.effect instanceof KeyframeEffect &&
+        anim.effect.getKeyframes().some((frame) => "blockSize" in frame),
+    );
+  if (activeUnfold.length) {
+    // Capture live mid-unfold geometry before cancelling so folding continues downward
+    // from the rendered pose instead of snapping up to natural height first.
+    const style = getComputedStyle(el);
+    const start           = {
+      display: "block",
+      overflow: "clip",
+      opacity: style.opacity,
+    };
+    for (const key of Object.keys(COLLAPSED_BLOCK))
+      if (key !== "overflow" && key !== "minBlockSize")
+        start[key] = style[key                             ]          ;
+    start.blockSize = `${Math.max(0, parseFloat(style.blockSize) + adjustment)}px`;
+    for (const anim of activeUnfold) anim.cancel();
+    return motion(
+      el,
+      [start, { ...COLLAPSED_BLOCK, display: "block", opacity: 0 }],
+      motionTime("--lf-motion-fold"),
+    );
+  }
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize        ) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },
-    {
-      blockSize: "0px",
-      minBlockSize: "0px",
-      marginBlockStart: "0px",
-      marginBlockEnd: "0px",
-      paddingBlockStart: "0px",
-      paddingBlockEnd: "0px",
-      borderBlockStartWidth: "0px",
-      borderBlockEndWidth: "0px",
-      display: "block",
-      overflow: "clip",
-      opacity: 0,
-    },
+    { ...COLLAPSED_BLOCK, display: "block", opacity: 0 },
   ];
   const played = motion(
     el,
@@ -192,6 +223,44 @@ export function foldBlock(
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
   return played;
+}
+
+// Open room for an arriving block (message, progress step, or newly added flow thread)
+// over `--lf-motion-fold`, leaving the enclosing container at natural `height: auto` so
+// existing headers and turns glide without clipping. When `allocation` is given, the
+// block starts from the height of the element it replaced (such as a working step or an
+// inline comment box) so the container never dips before growing; it only animates
+// growth, leaving passive height reductions to `ReplyContinuity`.
+export function unfoldBlock(
+  el             ,
+  allocation                                                   = null,
+) {
+  if (!motionPlays()) return null;
+  const ms = motionTime("--lf-motion-fold", el);
+  if (allocation) {
+    const adjustment =
+      allocation.priorSize - allocation.container.getBoundingClientRect().height;
+    const natural = parseFloat(getComputedStyle(el).blockSize);
+    if (!(natural > 0)) return null;
+    const start = Math.max(0, natural + adjustment);
+    if (natural - start < 1) return null;
+    if (start >= 1)
+      return motion(
+        el,
+        [
+          { blockSize: `${start}px`, overflow: "clip" },
+          { blockSize: `${natural}px`, overflow: "clip" },
+        ],
+        ms,
+      );
+    return motion(el, [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }], ms);
+  }
+  const native = CSS.supports("block-size", "calc-size(auto, size)");
+  const target = native
+    ? "calc-size(auto, size)"
+    : `${parseFloat(getComputedStyle(el).blockSize)}px`;
+  if (!native && !(parseFloat(target) > 0)) return null;
+  return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
 }
 
 /** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
@@ -229,8 +298,8 @@ export function tweenMotion(
 
 
 
-// Container `height` transition for a floating box whose natural height is `auto`
-// (panel fold/expand, More room, view switches, sends, and thread card resizes).
+// Container `height` transition for a box whose natural height is `auto`
+// (panel fold/expand, More room, view switches, panel sends, and reply-row shrinks).
 // Leaves `height` unset at rest (zero inline `style` writes) so typing grows and shrinks
 // in one frame with no lag. Rapid interruptions read the live mid-animation height and
 // retarget smoothly; reduced motion and pre-presentation skip animation via `motionPlays()`.

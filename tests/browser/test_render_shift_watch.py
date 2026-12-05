@@ -1037,6 +1037,8 @@ def test_control_reflow_stays_inside_its_runtime_region(browser, fault, protecte
         ("", None),
         ("sticky_tail", None),
         ("tail_growth", None),
+        ("tail_unfold", None),
+        ("tail_unfold_with_drift", "button#reply"),
         ("tail_then_arrival", None),
         ("tail_with_drift", "button#reply"),
         ("undeclared_tail_growth", "button#reply"),
@@ -1082,6 +1084,8 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
         if fault
         in {
             "tail_growth",
+            "tail_unfold",
+            "tail_unfold_with_drift",
             "tail_then_arrival",
             "tail_with_drift",
             "region_growth",
@@ -1142,6 +1146,29 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
           }
           else if (fault.endsWith('tail_growth'))
             document.getElementById('old').style.height = '80px';
+          else if (fault === 'tail_unfold' || fault === 'tail_unfold_with_drift') {
+            next.setAttribute('data-lf-append-tail', '');
+            next.style.cssText = 'margin:24px 0 0;height:40px';
+            source.append(next);
+            const anim = next.animate(
+              [
+                { blockSize: '0px', marginBlockStart: '0px', overflow: 'clip' },
+                { blockSize: '40px', marginBlockStart: '24px', overflow: 'clip' },
+              ],
+              { duration: 120, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+            );
+            if (fault === 'tail_unfold_with_drift') {
+              const reply = document.getElementById('reply');
+              let step = 0;
+              const drift = () => {
+                if (anim.playState !== 'running') return;
+                reply.style.marginTop = `${++step}px`;
+                requestAnimationFrame(drift);
+              };
+              requestAnimationFrame(drift);
+            }
+            return anim.finished.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+          }
           else if (fault === 'tail_with_drift') {
             // Each frame the tail grows 4 px, and the reply drifts half a pixel more.
             const old = document.getElementById('old');
@@ -1192,7 +1219,7 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
                 port["y"] + port["height"] - 5 - reply_before["height"]
             )
         else:
-            carried = 80 if fault == "tail_then_arrival" else 40
+            carried = 80 if fault == "tail_then_arrival" else 64 if fault == "tail_unfold" else 40
             assert page.locator("#reply").bounding_box()["y"] == (
                 reply_before["y"] + carried
             )

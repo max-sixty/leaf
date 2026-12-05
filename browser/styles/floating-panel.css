@@ -612,6 +612,9 @@
     min-height: 0;
     max-height: none;
   }
+  .lf-floating-panel[data-lf-expand-motion] .lf-fp-stage {
+    overflow: clip;
+  }
   .lf-floating-panel[data-lf-expand-motion="row"] .lf-fp-row {
     flex: 1 1 0%;
     min-height: 0;
@@ -951,6 +954,10 @@
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    overflow: clip;
+  }
+  .lf-fp-opened > :not(.lf-fp-stage) {
+    flex-shrink: 0;
   }
   .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
     display: none;

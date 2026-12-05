@@ -4,7 +4,7 @@ waits behind a notice or lands without moving what the user is reading or typing
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, panel_comment
+from render_cases_interaction import HOLD_MOTION, PANEL_PAGE, panel_comment
 from render_harness import (
     LONG_PAGE,
     holding,
@@ -12,6 +12,7 @@ from render_harness import (
     open_page,
     resized,
     scroll_settled,
+    sending,
     told,
     write,
 )
@@ -233,3 +234,222 @@ def test_appended_replies_keep_the_panel_reading(browser, serve):
         ).to_be_visible()
         rendered(page)
         assert reference.bounding_box() == before
+
+
+@pytest.mark.watch_shifts
+def test_live_agent_reply_unfolds_smoothly_and_reopening_pending_thread_does_not_replay(
+    browser, serve
+):
+    """A server-pushed agent reply unfolds smoothly via `unfoldBlock` without shift-watch
+    violations, and switching back to a thread whose own send is still pending
+    (`aria-busy="true"`) draws it at rest without replaying entry motion."""
+    url = serve(PANEL_PAGE)
+    first = panel_comment(serve.page_dir, "First thread.", {"section": "h-how"})
+    second = panel_comment(serve.page_dir, "Second thread.", {"section": "how-store"})
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+
+    view = open_panel_thread(page, first)
+    before = page.locator(".lf-fp-card").bounding_box()
+    page.evaluate(
+        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
+    )
+    reply = append_agent_reply(
+        serve.page_dir, first, "Agent reply unfolding cleanly into the open panel."
+    )
+    told(page)
+    arrived = view.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+    expect(arrived).to_be_attached()
+    unfolding = arrived.evaluate(
+        "node => node.getAnimations().some(a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k))"
+    )
+    assert unfolding is True
+    page.evaluate("""() => {
+      Element.prototype.animate = window.__lfAnimate;
+      delete window.__lfAnimate;
+      window.__lfHeld.splice(0).forEach(a => a.play());
+    }""")
+    page.wait_for_function(
+        "() => !document.querySelector('.lf-floating-panel .lf-msg[data-lf-append-tail]')"
+    )
+    expect(arrived).to_be_visible()
+    after = page.locator(".lf-fp-card").bounding_box()
+    assert after["height"] > before["height"] + 30, (before, after)
+
+    # Hold a reply POST so the user's message stays pending (`aria-busy="true"`), switch
+    # away to another thread, then switch back: the pending turn must not replay entry motion.
+    held = []
+    page.route(
+        "**/api/event",
+        lambda route: (
+            held.append(route)
+            if '"kind":"reply"' in (route.request.post_data or "").replace(" ", "")
+            else route.continue_()
+        ),
+    )
+    editor = page.locator(PANEL_REPLY)
+    editor.click()
+    write(editor, "Still awaiting server admission.")
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "pending reply POST")
+    expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(1)
+
+    open_panel_thread(page, second)
+    open_panel_thread(page, first)
+    pending = view.locator('.lf-msg[aria-busy="true"]')
+    expect(pending).to_be_visible()
+    state = pending.evaluate("""node => ({
+      opacity: Number(getComputedStyle(node).opacity),
+      translate: getComputedStyle(node).translate,
+      unfolding: node.getAnimations().some(
+        a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k)
+      ),
+    })""")
+    assert state == {"opacity": 1, "translate": "none", "unfolding": False}, state
+
+    while held:
+        held.pop().continue_()
+    page.unroute_all(behavior="wait")
+    expect(view.locator('.lf-msg[aria-busy="true"]')).to_have_count(0)
+
+
+def test_undoing_a_reply_mid_unfold_folds_down_without_snapping_upward(browser, serve):
+    """Undoing a tall reply while `unfoldBlock` is mid-flight starts `foldBlock` from
+    the message's rendered mid-unfold pose instead of snapping up to natural height."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Root turn.", {"section": "h-how"})
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    open_panel_thread(page, root)
+    editor = page.locator(PANEL_REPLY)
+    editor.click()
+    write(editor, "A reply to undo while unfolding.")
+    rendered(page)
+
+    page.evaluate(
+        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
+    )
+    with sending(page, "reply to undo mid-unfold"):
+        page.keyboard.press("Enter")
+    expect(page.locator(".lf-floating-panel .lf-msg")).to_have_count(2)
+    page.evaluate(
+        "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 20; })"
+    )
+    mid_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
+    mid_msg_h = page.locator(".lf-floating-panel .lf-msg").nth(1).bounding_box()["height"]
+
+    page.evaluate("() => window.__lfHeld.splice(0)")
+    page.keyboard.press("Meta+z")
+    page.wait_for_function(
+        "() => document.querySelectorAll('.lf-floating-panel .lf-msg[inert]').length === 1"
+    )
+    page.evaluate(
+        "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 0; })"
+    )
+    fold_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
+    fold_msg_h = (
+        page.locator(".lf-floating-panel .lf-msg[inert]").bounding_box()["height"]
+    )
+    page.evaluate("""() => {
+      Element.prototype.animate = window.__lfAnimate;
+      delete window.__lfAnimate;
+      window.__lfHeld.splice(0).forEach(a => a.finish());
+    }""")
+    assert fold_msg_h == pytest.approx(mid_msg_h, abs=1.5), (mid_msg_h, fold_msg_h)
+    assert fold_card_h == pytest.approx(mid_card_h, abs=1.5), (mid_card_h, fold_card_h)
+
+
+@pytest.mark.watch_shifts
+def test_tall_live_agent_reply_in_narrow_card_unfolds_without_shift_violations(
+    browser, serve
+):
+    """A tall live agent reply in a narrow margin card widens, reaches the viewport foot,
+    and clamps into a scrolling transcript across multi-frame `unfoldBlock` cleanly."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Short.", {"section": "h-how"})
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="h-how"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    before = preview.locator(".lf-margin-preview-card").bounding_box()
+
+    tall_reply = "\n\n".join(
+        f"Paragraph {i}: A long agent answer that exceeds the narrow card width and "
+        "tallies past the viewport foot so the card widens, switches plane, and scrolls."
+        for i in range(1, 9)
+    )
+    reply = append_agent_reply(serve.page_dir, root, tall_reply)
+    told(page)
+    expect(preview.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')).to_be_visible()
+    page.wait_for_function(
+        "() => document.querySelectorAll('.lf-margin-preview .lf-msg')[1].getAnimations()"
+        ".filter(a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k)).length === 0"
+    )
+    rendered(page)
+    after = preview.locator(".lf-margin-preview-card").bounding_box()
+    assert after["height"] > before["height"] + 400, (before, after)
+
+
+@pytest.mark.watch_shifts
+def test_revealing_held_news_in_a_capped_card_scrolls_without_jumping_the_card(
+    browser, serve
+):
+    """Clicking "2 new" on a capped margin card measures the revealed messages at their
+    settled height so the card holds its top and height while the transcript scrolls."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Opening question on a capped card.", {"section": "how-store"}
+    )
+    for i in range(6):
+        append_agent_reply(
+            serve.page_dir,
+            root,
+            f"Earlier turn {i}. " + "Background context to fill the card height cap. " * 6,
+        )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1280, 720)
+    page.locator('[data-lf-margin-for="how-store"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview.locator(".lf-msg")).to_have_count(7)
+    reply = preview.locator(".lf-thread-reply leaf-text")
+    reply.click()
+    write(reply, "Drafting a follow-up while news arrives.")
+    rendered(page)
+
+    append_agent_reply(serve.page_dir, root, "First held reply arriving while drafting.")
+    append_agent_reply(
+        serve.page_dir, root, "Second held reply arriving while drafting."
+    )
+    told(page)
+    notice = preview.locator(".lf-margin-thread-controls .lf-thread-news")
+    expect(notice).to_have_text("2 new")
+    rendered(page)
+    before = preview.evaluate("""el => {
+      const card = el.querySelector('.lf-margin-preview-card').getBoundingClientRect();
+      const transcript = el.querySelector('.lf-thread-transcript');
+      return {
+        top: card.top,
+        height: card.height,
+        scrollHeight: transcript.scrollHeight,
+      };
+    }""")
+
+    notice.click()
+    expect(preview.locator(".lf-msg")).to_have_count(9)
+    expect(notice).to_have_count(0)
+    rendered(page)
+    after = preview.evaluate("""el => {
+      const card = el.querySelector('.lf-margin-preview-card').getBoundingClientRect();
+      const transcript = el.querySelector('.lf-thread-transcript');
+      return {
+        top: card.top,
+        height: card.height,
+        scrollHeight: transcript.scrollHeight,
+      };
+    }""")
+    assert after["height"] == pytest.approx(before["height"], abs=1.5), (before, after)
+    assert after["top"] == pytest.approx(before["top"], abs=1.5), (before, after)
+    assert after["scrollHeight"] > before["scrollHeight"] + 80, (before, after)

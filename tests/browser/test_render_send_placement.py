@@ -2147,7 +2147,7 @@ def test_send_grows_thread_around_the_words(
                 for before, after in pairwise(frames)
                 if abs(after["top"] - before["top"]) > 0.75
             ]
-            assert len(changes) == 1 and changes[0] < 0, frames
+            assert changes and all(delta < 0 for delta in changes), frames
 
         # The first sent message, subsequent turns, metadata and the empty reply
         # share one reading edge, both during the handoff and after reopening.

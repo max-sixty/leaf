@@ -51,6 +51,7 @@ from browser.margin import (
     open_long_thread,
     send_anchored_comment,
 )
+from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import text_field
@@ -679,6 +680,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
         """card => {
             const field = card.querySelector('.lf-compose-field');
             const face = card.querySelector('.lf-margin-preview-card');
+            const replyMsg = card.querySelectorAll('.lf-msg')[1];
             return {
                 fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
                 fieldOutlineHeld: field?.getAnimations().some(
@@ -686,7 +688,11 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
                 ),
                 cardTop: Math.round(face.getBoundingClientRect().top),
                 faceHeight: face.getBoundingClientRect().height,
-                faceAnimating: face.getAnimations().length > 0,
+                replyUnfolding: Boolean(
+                    replyMsg?.getAnimations().some(
+                        a => a.effect?.getKeyframes().some(k => 'blockSize' in k)
+                    )
+                ),
             };
         }"""
     )
@@ -696,7 +702,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
     rest_height = preview.locator(".lf-margin-preview-card").bounding_box()["height"]
     assert ring_state["fieldMarked"] is False, ring_state
     assert ring_state["fieldOutlineHeld"] is False, ring_state
-    assert ring_state["faceAnimating"] is True, ring_state
+    assert ring_state["replyUnfolding"] is True, ring_state
     assert ring_state["faceHeight"] == pytest.approx(stood_height, abs=1), (
         stood_height,
         ring_state,
@@ -3157,3 +3163,155 @@ def test_deleting_lines_below_reply_cap_lands_without_a_tween(browser, serve):
     assert after["height"] < before["height"] - 10
     assert not _has_held_card_motion(page)
     _release_card_motion(page)
+
+
+def test_an_above_card_reply_grows_upward_without_clipping_its_header(browser, serve):
+    """A reply sent from a bottom-anchored margin card (`above`) unfolds upward while
+    holding its bottom edge stationary and keeping its controls header and first turn
+    unclipped at frame 0, mid-flight, and rest."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Above card reply",
+                '<div style="height: 1000px"></div>'
+                '<section id="low"><h2>Near the foot</h2>'
+                "<p>A card on this block stands above it so it stays in view.</p>"
+                "</section>",
+            ),
+        ),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 900, 620)
+    page.locator("#low").evaluate("el => el.scrollIntoView({block: 'end'})")
+    rendered(page)
+    page.locator("#low p").click(modifiers=["Alt"])
+    fab = page.locator(".lf-fab-bar leaf-text")
+    expect(fab).to_be_visible()
+    write(fab, "Opening turn above the subject.")
+    with sending(page, "opening comment"):
+        page.keyboard.press("Enter")
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    page.wait_for_function(CARD_AT_REST)
+    expect(preview).to_have_attribute("data-lf-thread-placement", "above")
+
+    editor = text_field(preview, name="Reply", exact=True)
+    editor.click()
+    write(editor, "Reply growing the above card upward.")
+    rendered(page)
+    before = preview.locator(".lf-margin-preview-card").bounding_box()
+
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+    with sending(page, "above card reply"):
+        editor.press("Enter")
+    expect(preview.locator(".lf-msg")).to_have_count(2)
+    page.wait_for_function(
+        "() => document.querySelectorAll('.lf-margin-preview .lf-msg')[1]"
+        ".getAnimations().some(a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k))"
+    )
+    for ms in (0, 50):
+        page.evaluate(
+            "ms => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = ms; })",
+            ms,
+        )
+        reading = preview.evaluate("""card => {
+          const face = card.querySelector('.lf-margin-preview-card').getBoundingClientRect();
+          const head = card.querySelector('.lf-margin-thread-controls').getBoundingClientRect();
+          const first = card.querySelector('.lf-msg').getBoundingClientRect();
+          return {
+            faceTop: face.top,
+            faceBottom: face.bottom,
+            faceHeight: face.height,
+            headTop: head.top,
+            firstTop: first.top,
+          };
+        }""")
+        assert reading["headTop"] >= reading["faceTop"] - 1, (ms, reading)
+        assert reading["firstTop"] >= reading["headTop"] - 1, (ms, reading)
+        assert reading["faceBottom"] == pytest.approx(
+            before["y"] + before["height"], abs=1.5
+        ), (ms, before, reading)
+        if ms == 0:
+            assert reading["faceHeight"] == pytest.approx(before["height"], abs=1), (
+                before,
+                reading,
+            )
+    page.evaluate("() => window.__lfHeld.splice(0).forEach(motion => motion.finish())")
+    page.wait_for_function(CARD_AT_REST)
+    after = preview.locator(".lf-margin-preview-card").bounding_box()
+    assert after["y"] < before["y"] - 20, (before, after)
+    assert after["y"] + after["height"] == pytest.approx(
+        before["y"] + before["height"], abs=1.5
+    ), (before, after)
+
+
+def test_live_agent_reply_cancels_in_flight_card_expansion_after_ack(browser, serve):
+    """Outward comment-box-to-card expansion survives server acknowledgement of the opening
+    comment, then cancels immediately if a live agent reply arrives mid-flight so the card
+    list is not pinned over the unfolding reply."""
+    page = open_page(browser, serve(PANEL_PAGE))
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    page.locator("#h-how").click(modifiers=["Alt"])
+    fab = page.locator(".lf-fab-bar leaf-text")
+    expect(fab).to_be_visible()
+    write(fab, "Opening comment.")
+    rendered(page)
+
+    page.evaluate(
+        "() => { window.__lfAnimate = Element.prototype.animate;" + HOLD_MOTION + "}"
+    )
+    with sending(page, "comment opening card"):
+        page.keyboard.press("Enter")
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    root_id = preview.locator(".lf-msg").first.get_attribute("data-lf-event")
+    assert root_id
+    page.evaluate(
+        "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 40; })"
+    )
+    assert (
+        preview.locator(".lf-margin-preview-card").evaluate(
+            "el => el.getAnimations().length"
+        )
+        > 0
+    )
+
+    reply = append_agent_reply(
+        serve.page_dir,
+        root_id,
+        "Fast agent answer arriving while card outward expansion is still running.",
+    )
+    told(page)
+    arrived = preview.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+    expect(arrived).to_be_attached()
+    state = preview.evaluate("""el => ({
+      cardAnims: el.querySelector('.lf-margin-preview-card').getAnimations().length,
+      listAnims: el.querySelector('.lf-margin-preview-list').getAnimations().length,
+    })""")
+    # Finish the held reply unfold while the card expansion would still be paused if it had
+    # not cancelled, then confirm the reply stands visibly inside the card's bounds.
+    page.evaluate(
+        """id => {
+          const msg = document.querySelector(`.lf-margin-preview .lf-msg[data-lf-event="${id}"]`);
+          msg?.getAnimations().forEach(a => a.finish());
+        }""",
+        reply["id"],
+    )
+    visible = preview.evaluate(
+        """(el, id) => {
+          const card = el.querySelector('.lf-margin-preview-card').getBoundingClientRect();
+          const msg = el.querySelector(`.lf-msg[data-lf-event="${id}"]`).getBoundingClientRect();
+          return { cardBottom: card.bottom, msgTop: msg.top, msgBottom: msg.bottom, msgHeight: msg.height };
+        }""",
+        reply["id"],
+    )
+    page.evaluate("""() => {
+      Element.prototype.animate = window.__lfAnimate;
+      delete window.__lfAnimate;
+      window.__lfHeld.splice(0).forEach(a => a.finish());
+    }""")
+    assert state == {"cardAnims": 0, "listAnims": 0}, state
+    assert visible["msgHeight"] > 20, visible
+    assert visible["msgBottom"] <= visible["cardBottom"] + 1, visible

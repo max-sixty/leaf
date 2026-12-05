@@ -322,6 +322,48 @@ def test_an_idle_card_replaces_progress_with_the_answer(browser, serve, request)
     assert opening.bounding_box() == resting, "the answer moved what stood above it"
 
 
+@pytest.mark.watch_shifts
+def test_an_idle_card_holds_still_when_a_shorter_answer_replaces_tall_progress(
+    browser, serve, request
+):
+    """When a shorter answer replaces a tall multi-line working message, `unfoldBlock`
+    skips backwards shrinking so `ReplyContinuity` holds the reply box still."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Check release.", {"section": "h-how"})
+    claim_for_codex(serve.page_dir, request)
+    thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        "Checking the deployment manifest across all three staging clusters and comparing "
+        "every recorded revision hash against the release branch before reporting back "
+        "with a concise single-line summary for the maintainer",
+        ephemeral=True,
+        identity={"agent": "Codex", "session": "codex-thread"},
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    open_margin_card(page, "h-how")
+    thread = page.locator(card_of(root))
+    expect(thread.locator(".lf-thread-working")).to_be_visible()
+    before_reply = thread.locator(".lf-thread-reply").bounding_box()
+
+    reply = thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        "Done.",
+        identity={"agent": "Codex", "session": "codex-thread"},
+    )
+    told(page)
+    expect(thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')).to_be_visible()
+    rendered(page)
+    after_reply = thread.locator(".lf-thread-reply").bounding_box()
+    assert after_reply["y"] == pytest.approx(before_reply["y"], abs=1), (
+        before_reply,
+        after_reply,
+    )
+
+
 def test_pending_progress_is_the_threads_working_message_and_never_unread(
     browser, serve, request
 ):

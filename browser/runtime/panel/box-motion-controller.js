@@ -21,7 +21,7 @@ import { announceRoom, declareCover, declareRestClip } from "../dom/geometry.js"
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
+import { atLayoutPrecision, keeps, layoutPx } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
@@ -247,15 +247,19 @@ export function createBoxMotionController({
 
   const syncExpandMotion = () => {
     if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
-      delete host.dataset.lfExpandMotion;
+      keeps(host, "data-lf-expand-motion", null);
     }
   };
 
-  const clearBoxMotion = () => {
-    delete host.dataset.lfExpandMotion;
+  const cancelBoxAnimations = () => {
     boxMotion?.cancel();
     boxMotion = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
+  };
+
+  const clearBoxMotion = () => {
+    keeps(host, "data-lf-expand-motion", null);
+    cancelBoxAnimations();
   };
 
   const cancelMotion = () => {
@@ -290,9 +294,14 @@ export function createBoxMotionController({
     capturedRow = null;
     capturedRowPad = null;
     capturedScroll = null;
-    // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
-    // resting heights at the destination width.
-    clearBoxMotion();
+    // Cancel active host/inner WAAPIs first so `card`, `view`, and `row` measure their
+    // natural resting heights at the destination width. Only clear `"row"`/`"open-row"`
+    // before measuring (they lift the field's bounds); leaving `"open"` in place avoids
+    // an unchanged remove+set cycle when one open-panel resize interrupts another.
+    cancelBoxAnimations();
+    const prevMode = host.getAttribute("data-lf-expand-motion");
+    if (prevMode === "row" || prevMode === "open-row")
+      keeps(host, "data-lf-expand-motion", null);
     const toBox = readBox();
     const durationToken =
       kind === "fold" ? "--lf-motion-panel-fold" : "--lf-motion-box-resize";
@@ -302,6 +311,8 @@ export function createBoxMotionController({
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
     const toRow = readRowHeight();
+    const view = host.hasAttribute("data-lf-open") ? shownView() : null;
+    const viewH = view ? elementBorderFrame(view).height : 0;
     const widthChanged = Boolean(
       fromBox &&
       toBox &&
@@ -329,6 +340,7 @@ export function createBoxMotionController({
       if (anim) boxMotion = anim;
     }
     const animateInner = playedHeight || boxMotion !== null;
+    let nextMode                                     = null;
     if (animateInner) {
       const hold = (el                , frames            ) => {
         if (!el) return;
@@ -348,18 +360,31 @@ export function createBoxMotionController({
             { height: `${restCard}px`, maxHeight: "none" },
           ]);
         }
-        host.dataset.lfExpandMotion = "row";
-      } else if (kind === "open-expand") {
-        if (fromRow !== null && toRow !== null && Math.abs(toRow - fromRow) >= 1) {
+        nextMode = "row";
+      } else if (host.hasAttribute("data-lf-open")) {
+        // Hold `.lf-fp-view` at its resting height inside `.lf-fp-stage { overflow: clip }`
+        // so `.lf-fp-head` rides `card.top`, `.lf-fp-controls` (tabs) stay pinned above
+        // `.lf-fp-row`, and the open scroller never resizes or triggers `keepFoot` mid-tween.
+        if (view && viewH > 0) {
+          hold(view, [
+            { height: `${viewH}px`, maxHeight: "none" },
+            { height: `${viewH}px`, maxHeight: "none" },
+          ]);
+        }
+        const shrinkRow =
+          (kind === "open-expand" || kind === "send") &&
+          fromRow !== null &&
+          toRow !== null &&
+          Math.abs(toRow - fromRow) >= 1;
+        if (shrinkRow) {
           hold(host.querySelector(".lf-fp-row"), [
             { height: `${fromRow}px`, minHeight: "0px" },
             { height: `${toRow}px`, minHeight: "0px" },
           ]);
-          host.dataset.lfExpandMotion = "open-row";
-        } else {
-          host.dataset.lfExpandMotion = "open";
         }
+        nextMode = kind === "open-expand" && shrinkRow ? "open-row" : "open";
       }
+      keeps(host, "data-lf-expand-motion", nextMode);
       const toRowPad = readRowPad();
       if (fromRowPad && toRowPad && fromRowPad !== toRowPad) {
         hold(host.querySelector(".lf-fp-row"), [
@@ -375,6 +400,8 @@ export function createBoxMotionController({
         const ft = host.querySelector(".lf-fp-field leaf-text");
         if (ft instanceof HTMLElement) setScroll(ft, { top: fromScroll });
       }
+    } else {
+      keeps(host, "data-lf-expand-motion", null);
     }
     announceReach();
     return animateInner;
@@ -429,8 +456,8 @@ export function createBoxMotionController({
     if (capturedScroll === null) capturedScroll = readFieldScroll();
   }
 
-  // Capture pre-send height so the card smoothly resizes once the sent message draws and
-  // the field clears, on the same clock as the sent message's `@starting-style` entry.
+  // Capture pre-send height so the card smoothly resizes once a bare page comment opens
+  // its thread view and the field clears.
   function streamSend() {
     captureBoxState();
     pendingHeight = "send";

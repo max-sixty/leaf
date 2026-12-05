@@ -733,7 +733,6 @@ export function createFieldController({
           closed: stanceHolds,
           cornerAtRest: () => false,
           accessibleName: () => `Reply to ${threadTitle(key)}`,
-          sending: streamSend,
           // A turn the log refuses takes its room back from the view, and the words it
           // hands back grow the field as typing does, so the view's head and the
           // controls over the field move with them. The user chose this over holding

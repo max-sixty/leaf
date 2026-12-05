@@ -1823,10 +1823,16 @@ export const TextDocument = Html.component({
       .class("lf-text-document-listing lf-ring-frame")
       .attr("data-lf-scroll", "")
       .children(
+        // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
         h.pre
           .ref(ListingPre)
           .style({ "--lf-number-digits": digits(count) })
-          .attrs(preview ? marks("source", file) : {})
+          .attrs({
+            tabindex: "0",
+            "data-lf-copy": "code",
+            ...(preview ? marks("source", file) : {}),
+          })
+          .prop("lfCopy", () => source)
           .children(h.code.ref(ListingCodeRef)),
       );
     // The press under the readings, which shows the whole document in each and goes.

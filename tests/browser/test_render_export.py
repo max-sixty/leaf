@@ -941,6 +941,7 @@ def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
             "Offline threads",
             f'<h1>Offline threads</h1><lf-diff id="patch"><pre>{patch}</pre></lf-diff>'
             '<lf-conversation-workspace id="workspace"></lf-conversation-workspace>',
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         layer_registry=registry,
         layer_widgets={
@@ -948,6 +949,7 @@ def test_an_interactive_export_gates_thread_actions_and_comment_affordances(
                 companion / "widgets/lf-conversation-workspace.js"
             ).read_text(),
         },
+        page_files={"theme.css": (companion / "theme.css").read_text()},
     )
     exported = tmp_path / "offline-threads.html"
     result = CliRunner().invoke(

@@ -1,30 +1,7 @@
-/* The navigator's container, which Trees draws in, with the empty state standing in
- * the frame when there are no rows. Trees owns the rows' look and its scoped
- * stylesheet in the container's own shadow root; Leaf owns the empty state and the
- * theme tokens that root inherits. */
-:host(lf-file-tree) .lf-file-tree {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 calc(var(--lf-file-tree-height, 24rem) - 2px);
-  min-block-size: 0;
-}
-:host(lf-file-tree) .lf-file-tree-rows {
-  flex: 1;
-  min-block-size: 0;
-}
-:host(lf-file-tree) .lf-file-tree-rows[hidden] {
-  display: none !important;
-}
-:host(lf-file-tree) .lf-file-tree-empty {
-  margin: 0;
-  padding: 0.75rem 1rem;
-  color: var(--lf-muted);
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
+/* The rows Trees draws in its own shadow root on the navigator's container
+ * (`.lf-file-tree-rows`, defaults.css), which takes these rules with the rest of the
+ * layer's shadow sheet. Trees owns the rows' look and its scoped stylesheet there;
+ * Leaf owns the theme tokens that root inherits. */
 :host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
   --lf-holds-height: 1;
 }

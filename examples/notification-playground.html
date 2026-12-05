@@ -232,7 +232,7 @@
         Schema,
         Stream,
       } from "/vendor/effect-ui.js";
-      import { authored, defineWidget } from "/runtime/effect-widget.js";
+      import { authored, authoredProps, defineWidget } from "/runtime/effect-widget.js";
 
       const EVENTS = [
         {
@@ -344,6 +344,7 @@
       const NotificationCandidate = Html.component({
         name: "NotificationCandidate",
         props: Schema.Struct({
+          ...authoredProps,
           format: Schema.String,
           values: Schema.NullOr(Values),
         }),

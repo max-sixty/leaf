@@ -4,10 +4,16 @@
  * markup says the same, so the user's toggle stands. The author's evidence stands in the
  * disclosure's body, in the place the view holds it (`authored`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { authored, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  authored,
+  authoredProps,
+  defineWidget,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const WorktreeProps = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   label: Schema.String,
   path: Schema.String,
   identity: Schema.String,
@@ -79,7 +85,6 @@ const Worktree = Html.component({
 });
 
 defineWidget("lf-worktree", Worktree, {
-  statics: { lfPatch: "members" },
   inputs: (host) => {
     const branch = host.getAttribute("branch");
     const head = host.getAttribute("head");

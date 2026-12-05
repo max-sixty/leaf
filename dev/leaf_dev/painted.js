@@ -57,13 +57,11 @@
       new URL("runtime/check-api.js", new URL(entry, location.href)).href
     );
   }
-  // A seated thread's messages, which a patch draws in its own shadow tree, as a page
-  // seats threads on its diffs' lines.
+  // A seated thread's messages, which a patch draws among its lines, as a page seats
+  // threads on its diffs' lines.
   const seated = (words) =>
-    [...document.querySelectorAll("lf-diff")].some((diff) =>
-      [
-        ...(diff.shadowRoot?.querySelectorAll(".lf-page-thread [data-lf-event]") ?? []),
-      ].some((node) => node.textContent.includes(words) && shown(node)),
+    [...document.querySelectorAll("lf-diff .lf-page-thread [data-lf-event]")].some(
+      (node) => node.textContent.includes(words) && shown(node),
     );
   const facts = {
     message: (words) => messages(words).length > 0,
@@ -82,12 +80,11 @@
       semantic
         .readApplication()
         .authoritative?.events.some((event) => event.attempt === attempt),
-    // The comment box open in `host`'s shadow tree with the caret in it, as once a
-    // diff line's comment control opens it.
+    // The comment box open in `host` with the caret in it, as once a diff line's
+    // comment control opens it.
     composer: (host) => {
-      const root = document.getElementById(host)?.shadowRoot;
-      const bar = root?.querySelector(".lf-fab-bar");
-      return shown(bar) && bar.contains(root.activeElement);
+      const bar = document.getElementById(host)?.querySelector(".lf-fab-bar");
+      return shown(bar) && bar.contains(document.activeElement);
     },
     card: ({ card, to }) => {
       const node = document.getElementById(card);

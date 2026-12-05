@@ -764,10 +764,10 @@ export function createMarginProjection({
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
     // A lone item's line that says how long ago something was, as a receipt's or a
-    // to-do's does, worded as the preview reads it, as a thread's age is.
+    // to-do's does, worded as the preview reads it, as a thread's age is, from the item's
+    // latest collection: a to-do started again with the same words is the same item.
     const lone = items.length === 1 ? items[0] : null;
-    const says =
-      lone && line === (lone.context ?? null) ? sourceItem(lone)?.says : null;
+    const aged = lone && line === (lone.context ?? null) ? lone : null;
     node.lfEntry = entry;
     presentContributionReading(
       node,
@@ -817,8 +817,12 @@ export function createMarginProjection({
                     readAtom(draftsAtom).filter(({ context }) => contexts.has(context)),
                   );
                 }
-              : says
-                ? () => contributionPreview(node, says(clockNow()))
+              : aged && sourceItem(aged)?.says
+                ? () =>
+                    contributionPreview(
+                      node,
+                      sourceItem(aged)?.says?.(clockNow()) ?? line,
+                    )
                 : null,
       },
     );

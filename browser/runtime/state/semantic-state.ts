@@ -205,8 +205,10 @@ export const regionPresenter = <T extends object>({
 };
 
 // How many passes have presented a change to the document under every region
-// (`presentDocument`). A reader of the page's own nodes that the page's reading doesn't
-// hear (readings/passages.js, `pageReadingVersion`), as a datum's label is, reads it. It
+// (`presentDocument`), or to the page's elements, which the page's watcher hears however
+// they changed, as a live revision moves or adds them (`presentDocumentReaders`). A
+// reader of the page's own nodes that the page's reading doesn't hear
+// (readings/passages.js, `pageReadingVersion`), as a datum's label is, reads it. It
 // is an outside reading, so a reactive render that reads one follows it and repaints
 // when the nodes it drew from change, as the floating panel's quote does when a datum's
 // label does. It moves in the first stage of the pass, a region of its own, so its
@@ -229,6 +231,11 @@ const documentReaders = pipeline.presenter({
     void documentChanges.set(documentChanges.peek() + 1);
   },
 });
+
+/** Claim the document's readers alone, so each reads the page again once in the pass
+ * and a region whose reading that moves claims itself. The page's watcher does, as an
+ * element comes into or leaves the page or an id changes (readings/passages.js, `hear`). */
+export const presentDocumentReaders = () => documentReaders.sync(true);
 
 /** Claim every document-wide region now, so whoever waits for the page to be presented
  * waits for this presentation. */

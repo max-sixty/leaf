@@ -167,6 +167,7 @@ import {
   applicationState,
   documentChangesAtom,
   presentDocument,
+  presentDocumentReaders,
 } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
@@ -1883,6 +1884,8 @@ function hear(records: readonly MutationRecord[]) {
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
   };
   let renaming = false;
+  // Whether an element came into or left the page's reading.
+  let restructured = false;
   for (const record of records) {
     const { target } = record;
     if (renames(record) && !leafSurface(target)) renaming = true;
@@ -1919,6 +1922,8 @@ function hear(records: readonly MutationRecord[]) {
     if (target.isConnected) {
       moved.add(page);
       touch(record, beneath);
+      if (record.type === "childList" && (heldElement(record) || leftElement(record)))
+        restructured = true;
     }
     if (!keeping) continue;
     if (record.type === "characterData") written.add(target);
@@ -1936,7 +1941,16 @@ function hear(records: readonly MutationRecord[]) {
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();
   if (moved.has(page) || ids.size) tellHearers({ written, ids, renamed });
+  // The page's elements changed, or an id: every reader of the document reads it again
+  // in the next pass, once however many changes that pass takes, a presentation already
+  // claimed included. The claim writes nothing a reading reads until the pass paints, so
+  // a reading that takes the changes itself (`drainReading`) may make it. Before the page
+  // first presents, its first presentation reads it all.
+  if ((restructured || ids.size) && pagePresented()) void presentDocumentReaders();
 }
+const heldElement = (record: MutationRecord) => [...record.addedNodes].some(isElement);
+const leftElement = (record: MutationRecord) =>
+  [...record.removedNodes].some(isElement);
 // A change no record reports, to what the walk reads under each of `nodes`, or at each as
 // well (`reach`): the reading of the document it stands in is forgotten, and where that
 // is the page's, so are the pieces it touches (`forgetPiece`), and its hearers hear it.

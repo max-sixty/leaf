@@ -1348,6 +1348,9 @@ test("shadow stages filled in one script after the page presents tell the docume
       words.textContent = "Staged words";
       shadowStage(host, [words]);
     }
+    // The page's watcher hears the hosts arrive before the pass, as a browser delivers
+    // its records in the script's own microtasks, and the test DOM a task later.
+    drainReading();
     await new Promise((resolve) => setTimeout(resolve, 0));
     return heard - before;
   };

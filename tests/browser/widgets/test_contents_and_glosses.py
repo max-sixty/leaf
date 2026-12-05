@@ -2157,6 +2157,65 @@ path through the quartzite system.</span></lf-gloss>.</p>{GLOSS_FILLER}
     expect(card).to_be_hidden()
 
 
+# Whether `card` takes a press in the window: the middle of what of it the window holds
+# lands on it, whatever stands over it. Nothing on the card turns presses off, so a card
+# that takes none isn't drawn there. A card its anchor's visibility hides takes none in
+# every engine, though Chromium's computed `visibility` doesn't say so.
+CARD_DRAWN = """(card) => {
+  const box = card.getBoundingClientRect();
+  const left = Math.max(box.left, 0), right = Math.min(box.right, innerWidth);
+  const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, innerHeight);
+  return left < right && top < bottom && document
+    .elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+    .some((hit) => card.contains(hit));
+}"""
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_an_open_card_leaves_the_window_with_its_phrase(request, serve, engine):
+    """A card the user opened stands at its phrase. Scrolled out of the window with the
+    phrase, above it or below, the card draws nothing there, and it stands at the phrase
+    again, still open, as the phrase comes back. Firefox before 163 would hold it pinned
+    to the window's edge, over whatever the page shows there."""
+    source = leaf_page(
+        "gloss scrolled away",
+        f"""
+<h1>Rollout</h1>{GLOSS_FILLER}
+<p>Start with a <lf-gloss id="gloss-path">walking skeleton<span popover>A thin,
+end-to-end path through the real system.</span></lf-gloss>.</p>{GLOSS_FILLER}
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    phrase = page.locator("#gloss-path")
+    card = page.locator("#gloss-path > [popover]")
+    phrase.scroll_into_view_if_needed()
+    phrase.click(position={"x": 20, "y": 8})
+    mark = page.get_by_role("button", name="Explain “walking skeleton”")
+    expect(mark).to_have_attribute("aria-expanded", "true")
+    held = card.element_handle()
+    page.wait_for_function(CARD_DRAWN, arg=held)
+
+    # Past the phrase, so it stands above the window, then back before it, so it stands
+    # below.
+    for away in (2000, -2000):
+        page.mouse.move(5, 300)
+        page.mouse.wheel(0, away)
+        expect(phrase).not_to_be_in_viewport()
+        page.wait_for_function(f"(card) => !({CARD_DRAWN})(card)", arg=held)
+        page.mouse.wheel(0, -away)
+        expect(phrase).to_be_in_viewport()
+        page.wait_for_function(CARD_DRAWN, arg=held)
+        apart = page.evaluate(
+            """([phrase, card]) => {
+              const p = phrase.getBoundingClientRect(), c = card.getBoundingClientRect();
+              return Math.min(Math.abs(c.top - p.bottom), Math.abs(p.top - c.bottom));
+            }""",
+            [phrase.element_handle(), held],
+        )
+        assert apart < 16, f"the card stands {apart}px from its phrase"
+    expect(mark).to_have_attribute("aria-expanded", "true")
+
+
 def test_a_search_that_lands_again_on_a_card_it_opened_still_closes_it(browser, serve):
     """On pr-walkthrough a step lands again on a card's words that an earlier step
     opened, which opens nothing more: the search still closes the card it opened as it

@@ -31,7 +31,6 @@ import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { renderThreadSurface, clearThreadSurface,                  } from "./inline.js";
 import {
 
-
   threadIdNamed,
   threadNamed,
   threadStateAtom,
@@ -99,12 +98,16 @@ const noopSeatHandle                   = Object.freeze({
 const registrations = new Map                            ();
 const holds = new WeakMap                 ();
 const refusedSeatOwners = new WeakSet         ();
-// The threads a widget seat drew at the last commit, set only when they change, so a
-// reading of them, as the margin's is, is claimed when a commit changes them.
-const claimedIds = createStateAtom                     (new Set());
+// The threads a widget seat drew at the last commit, each by the outlet drawing it, set
+// only when they change, so a reading of them, as the margin's is, is claimed when a
+// commit changes them, and a reading of a seat's drawing (`surfaceFocusTarget`) reads
+// it again when a commit draws a thread in another outlet.
+const claimedIds = createStateAtom                              (new Map());
 export const claimedThreadsAtom = claimedIds.atom;
 export const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
+const sameClaims = (a                              , b                              ) =>
+  a.size === b.size && [...a].every(([id, outlet]) => b.get(id) === outlet);
 
 /** The hold label configured on a mounted `ThreadSeat` outlet, if any. */
 export const seatHold = (outlet                            )                =>
@@ -152,14 +155,14 @@ function createOwner(owner         , commands                 )                 
     byDatum: new Map(),
     outlets: new Set(),
     reconcileQueued: false,
-    stopSide: declareSide((node) => {
+    stopSide: declareSide((get, node) => {
       const outlet = [...registration.outlets].find((item) => under(node, item));
       if (!outlet) return null;
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
-        return placedThread(readAtom, drawnThreadId(thread))?.place ?? null;
+        return placedThread(get, drawnThreadId(thread))?.place ?? null;
       return outlet === commands.composition.outlet()
-        ? (pendingPlacement(readAtom)?.place ?? null)
+        ? (pendingPlacement(get)?.place ?? null)
         : null;
     }),
   };
@@ -424,7 +427,7 @@ export function seatThreads(
         compositionOutlet && commands.composition.seat(compositionOutlet),
     );
     if (!seated) commands.composition.restore();
-    const nextClaimed = new Set        ();
+    const nextClaimed = new Map                 ();
     for (const { registration, byOutlet } of plans) {
       for (const outlet of registration.outlets)
         if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
@@ -432,7 +435,7 @@ export function seatThreads(
         const response =
           outlet === commands.composition.outlet() ? commands.composition.node() : null;
         renderThreadSurface(outlet, threads, commands, context, response);
-        for (const thread of threads) nextClaimed.add(thread.id);
+        for (const thread of threads) nextClaimed.set(thread.id, outlet);
       }
     }
     for (const { registration, byOutlet } of plans) {
@@ -442,7 +445,7 @@ export function seatThreads(
         outlet.toggleAttribute("data-lf-thread-surface", true);
       registration.outlets = new Set(byOutlet.keys());
     }
-    if (!sameSet(claimedIds.peek(), nextClaimed)) claimedIds.set(nextClaimed);
+    if (!sameClaims(claimedIds.peek(), nextClaimed)) claimedIds.set(nextClaimed);
   } catch (error) {
     if (
       !previousComposition?.isConnected ||
@@ -465,16 +468,15 @@ export function seatsStandBy({ threads, pending }        ) {
   });
 }
 
-// The node a widget's outlet draws for a thread's part.
+// The node a widget's outlet draws for a thread's part, read through `get`, which
+// follows the threads and the outlet drawing each, or once with `readAtom`.
 export function surfaceFocusTarget(
+  get          ,
   name        ,
-  state             ,
   { part = "reply" }                        = {},
 ) {
-  const id = threadIdNamed(name, state);
-  const thread = [...registrations.values()]
-    .flatMap((registration) => [...registration.outlets])
-    .map((outlet) => drawnThreadsWithId(outlet, id)[0])
-    .find(Boolean);
+  const id = threadIdNamed(name, get(threadStateAtom));
+  const outlet = get(claimedThreadsAtom).get(id);
+  const thread = outlet && drawnThreadsWithId(outlet, id)[0];
   return thread ? threadFocusDestination(thread, { part, message: name }) : null;
 }

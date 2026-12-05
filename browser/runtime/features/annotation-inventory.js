@@ -596,7 +596,7 @@ export function createAnnotationInventory({
       if (!anchor?.visual || element === target) return undefined;
       if (place && under(place, element)) return 3;
       if (place !== target) return null;
-      if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
+      if (standsOn === undefined) standsOn = focusedVisualPart(get, target)?.id ?? null;
       return standsOn === anchor.visual ? 3 : null;
     };
     let best = null;

@@ -1781,10 +1781,11 @@ export function createThreadPreview({
     focusTarget,
     openerKeys,
     thread: () => previewList.querySelector(".lf-page-thread"),
-    accompanied: (get: AtomRead) =>
-      get(shownThreadAtom) !== null && !get(cardAway.atom)
-        ? previewList.querySelector(".lf-page-thread")
-        : null,
+    accompanied: (get: AtomRead) => {
+      if (get(shownThreadAtom) === null || get(cardAway.atom)) return null;
+      get(cardDrawn);
+      return previewList.querySelector(".lf-page-thread");
+    },
     // Whether the user is in the card's reply box.
     replying: () =>
       under(focused(readAtom), preview) &&

@@ -16,6 +16,7 @@ import {
   statusModel,
 } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { tickClock } from "/runtime/state/presence.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`activity.py`): the agent at
@@ -55,7 +56,13 @@ const said = (activity) => {
   return [summary, explanation];
 };
 
-test.beforeEach((t) => t.mock.timers.enable({ apis: ["Date"], now: NOW }));
+// Each test at `NOW`, which the clock reads at its tick.
+test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  return tickClock((message) => {
+    throw new Error(message);
+  });
+});
 
 test("working says the agent's own sentence, dated only in the disclosure", () => {
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };

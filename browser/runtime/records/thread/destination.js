@@ -134,6 +134,7 @@ import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom,                readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
 import { reportPageError } from "../../transport/layer-client.js";
@@ -262,13 +263,11 @@ export function createThreadDestinations({
     const ids = threadIdsAt(get, active);
     const drawn = [
       shown,
-      ...ids.map((id) =>
-        surfaceFocusTarget(id, get(threadStateAtom), { part: "thread" }),
-      ),
+      ...ids.map((id) => surfaceFocusTarget(get, id, { part: "thread" })),
     ]
       .filter((thread) => thread !== null)
       .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
-    return drawn.length === 1 ? drawn[0] : null;
+    return drawn.length === 1 ? (drawn[0] ?? null) : null;
   };
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
@@ -277,14 +276,31 @@ export function createThreadDestinations({
   onCurrentLocation((node) => {
     lastIn.set(drawnThreadId(threadIn(node)) ?? lastIn.peek());
   });
-  const threadHere = (get          ) => threadAt(get, focused(get));
-  const threadAtCurrentLocation = (get          , active = focused(get)) => {
-    const here = drawnThreadId(threadAt(get, active));
-    if (here) return here;
+  const threadIdAt = (get          , active                , here                ) => {
+    const drawn = drawnThreadId(here);
+    if (drawn) return drawn;
     const ids = active ? threadIdsAt(get, active) : [];
     const last = get(lastIn.atom);
     return (ids.some((id) => id === last) ? last : ids[0]) ?? null;
   };
+  // The thread the user is at, and its id. Every thread key, the comment box and the key
+  // hints read them on each keystroke, and one reading walks every thread, so each is an
+  // atom: its readers share one reading, made again only when something it reads moves.
+  // Besides focus, it follows the margin card's nodes (`accompanied`), the outlet
+  // seating each thread (surfaces.js, `surfaceFocusTarget`) and the part a focused
+  // picture stands on (state/visual-parts.js), each of which can change while focus
+  // stays where it is.
+  const threadHereAtom = Atom.make((get) => threadAt(get, focused(get)));
+  const threadIdHereAtom = Atom.make((get) =>
+    threadIdAt(get, focused(get), get(threadHereAtom)),
+  );
+  const threadHere = (get          ) => get(threadHereAtom);
+  // The id of the thread the user is at, or of the thread at `node`, which a walk asks
+  // of the node its origin was read from.
+  const threadAtCurrentLocation = (get          , node                 ) =>
+    node === undefined
+      ? get(threadIdHereAtom)
+      : threadIdAt(get, node, threadAt(get, node));
   const addressedPart = (thread              , id        , part            ) => ({
     part,
     message:
@@ -311,7 +327,7 @@ export function createThreadDestinations({
         : null;
     const candidates = [
       primary,
-      surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
+      surfaceFocusTarget(readAtom, id, { part }),
       preview?.focusTarget(id, { part }),
     ].filter((candidate) => candidate != null);
     return candidates.find(presented) ?? candidates[0] ?? null;
@@ -573,7 +589,7 @@ export function createThreadDestinations({
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.
-        const surface = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        const surface = surfaceFocusTarget(readAtom, id, { part });
         if (!scroll && (!surface || !presented(surface))) return DECLINED;
         if (preview) intent.handoff(preview.close);
         dismissPrimary();
@@ -587,15 +603,12 @@ export function createThreadDestinations({
             return null;
         } else if (focus === false) {
           if (scroll)
-            await reveal(
-              surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
-              intent,
-            ).ready;
+            await reveal(surfaceFocusTarget(readAtom, id, { part }), intent).ready;
           if (!mayPresent()) return null;
         } else if (
           !(await arrive(
             () => {
-              const current = surfaceFocusTarget(id, readAtom(threadStateAtom), {
+              const current = surfaceFocusTarget(readAtom, id, {
                 part,
               });
               return (
@@ -612,10 +625,9 @@ export function createThreadDestinations({
           ))
         )
           return null;
-        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        return surfaceFocusTarget(readAtom, id, { part });
       };
-      if (surfaceFocusTarget(id, readAtom(threadStateAtom), { part }))
-        return openSurface();
+      if (surfaceFocusTarget(readAtom, id, { part })) return openSurface();
       // A card stands beside its passage while the passage is drawn
       // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
       // reveals the passage as it arrives. A thread opened where the user is reveals
@@ -712,10 +724,10 @@ export function createThreadDestinations({
         departure,
       });
       if (!arrived) return null;
-      if (focus && surfaceFocusTarget(id, readAtom(threadStateAtom), { part })) {
+      if (focus && surfaceFocusTarget(readAtom, id, { part })) {
         const seated = await arrive(
           () => {
-            const current = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+            const current = surfaceFocusTarget(readAtom, id, { part });
             return (
               current && {
                 where: current,
@@ -728,7 +740,7 @@ export function createThreadDestinations({
         );
         if (!seated) return null;
         dismissPrimary();
-        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        return surfaceFocusTarget(readAtom, id, { part });
       }
       if (!control) return threadTarget(readAtom, id);
       intent.handoff(() => focusDestination(control, "move"));

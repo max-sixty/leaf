@@ -296,13 +296,13 @@ test("a node of a visual stands for the part the visual names for it", () => {
   assert.equal(aimed?.element, ring);
   // Focus on the plot takes the point the plot stands on, while the plot read as one
   // element, as the target picker reads it, stays whole.
-  assert.deepEqual(focusTargetAt(element)?.anchor, {
+  assert.deepEqual(focusTargetAt(readAtom, element)?.anchor, {
     section: "plot",
     visual: "point:a",
   });
   assert.deepEqual(aimTargetAt(element)?.anchor, { section: "plot" });
   state.aimed = null;
-  assert.deepEqual(focusTargetAt(element)?.anchor, { section: "plot" });
+  assert.deepEqual(focusTargetAt(readAtom, element)?.anchor, { section: "plot" });
   // A part outside the declared prefixes is not taken.
   state.aimed = "frame:a";
   assert.deepEqual(aimTargetAt(line)?.anchor, { section: "plot" });
@@ -334,7 +334,7 @@ test("a visual settles on its part as focus is placed there, and at no other tim
   focusDestination(destination, "move");
   assert.equal(document.activeElement, element);
   assert.deepEqual(state.settled, ["point:b"]);
-  assert.deepEqual(focusTargetAt(element)?.anchor, {
+  assert.deepEqual(focusTargetAt(readAtom, element)?.anchor, {
     section: "plot",
     visual: "point:b",
   });

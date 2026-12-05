@@ -59,7 +59,8 @@
 
 import { labelWords } from "../lib/words.js";
 import { under, upFrom } from "../lib/shadow-tree.js";
-import { LAYOUT } from "../lib/widget-events.js";
+import { LAYOUT, WALK } from "../lib/widget-events.js";
+import { nodeInvalidations, type AtomRead } from "../base/state-atom.js";
 import { version } from "./kept.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { Version } from "./kept.js";
@@ -254,12 +255,26 @@ export function visualPartFocus(
   return { element: source, settle: () => focus(id) };
 }
 
+// Moved as a visual, or one inside it, says it drew or that its walk stepped, where the
+// part its focus stands on moves while focus stays on it (`focusedVisualPart`).
+const standsOn = nodeInvalidations<Element>();
+for (const type of [LAYOUT, WALK])
+  document.addEventListener(type, (event) => {
+    for (const node of event.composedPath())
+      if (node instanceof Element) standsOn.invalidate(node);
+  });
+
 /** The part a visual holding focus stands on, as a chart's keys put the reader on a
- * point: what `at` names for the visual itself. */
+ * point: what `at` names for the visual itself, read through `get` or once with
+ * `readAtom`. */
 export const focusedVisualPart = (
+  get: AtomRead,
   source: Element,
   admits: (part: VisualPart) => boolean = () => true,
-) => namedAt(source, source, admits);
+) => {
+  get(standsOn.of(source));
+  return namedAt(source, source, admits);
+};
 
 function namedAt(
   source: Element,

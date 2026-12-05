@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import {
   claimedThreadsAtom,
   composeThread,
@@ -221,6 +223,60 @@ test("a reading follows the threads a declarative seat claims and releases", asy
   } finally {
     stop();
     seat.unregister();
+    owner.remove();
+  }
+});
+
+test("the thread the user is at follows a seat drawn beside them after they land", () => {
+  // Every reader of the thread the user is at shares one reading of it
+  // (records/thread/destination.js, `threadHere`), made again only as what it reads
+  // moves, so it reads the seats through the threads they claim: a seat drawn beside
+  // the element the user stands on after focus landed there, and the same thread drawn
+  // again in another outlet, each move it, while focus stays where it was.
+  const owner = document.createElement("section");
+  owner.id = "seated-after-landing";
+  owner.tabIndex = 0;
+  const thread = threadAbout("seated-after-landing", owner.id);
+  const outlet = document.createElement("div");
+  const other = document.createElement("div");
+  owner.append(outlet, other);
+  document.body.append(owner);
+  const commands = surfaceCommands();
+  const placements = placedOn(owner, thread.id);
+  const first = registerThreadSeat(
+    owner,
+    { outlet, datum: null, hold: null },
+    commands,
+  );
+  let second = null;
+  const destinations = createThreadDestinations({
+    threadIdsAt: (_get, node) => (node === owner ? [thread.id] : []),
+  });
+  let here;
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => destinations.threadHere(get)),
+    (thread) => (here = thread),
+    { immediate: true },
+  );
+  try {
+    owner.focus();
+    assert.equal(here, null);
+    seatAll([thread], placements, commands);
+    assert.equal(here, outlet.querySelector(".lf-page-thread"));
+    assert.ok(here);
+    first.unregister();
+    second = registerThreadSeat(
+      owner,
+      { outlet: other, datum: null, hold: null },
+      commands,
+    );
+    seatAll([thread], placements, commands);
+    assert.equal(here, other.querySelector(".lf-page-thread"));
+    assert.ok(here);
+  } finally {
+    stop();
+    first.unregister();
+    second?.unregister();
     owner.remove();
   }
 });

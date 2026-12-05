@@ -81,7 +81,7 @@ function standsFor(node         ) {
   const owner = noteOf(node);
   return owner && (owner.standsFor(node) ?? owner.element);
 }
-declareSide(standsFor);
+declareSide((_get, node) => standsFor(node));
 // A proxy shows nothing of its own, so the user is where what it stands for is.
 standsAt(".lf-details-shelf *", standsFor);
 

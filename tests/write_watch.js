@@ -251,6 +251,14 @@
         node === node.ownerDocument.body &&
         (booted = true);
     })(),
+    // A widget that paints its Markdown body itself, as a draft paints the words it saved,
+    // has brought the body to what a revision that takes those words into the page's
+    // source then has Leaf's root draw there: Effect UI writes what its last drawing of
+    // the body differs by, and the module's painting is no part of that drawing
+    // (runtime/records/leaf-root.js, `markdownBody`).
+    (what, node) =>
+      (what === "children" || what === "data-lf-source-words") &&
+      is(node, "div.lf-markdown-body"),
     // A repeated live announcement replaces its text node so assistive technology
     // hears a fresh arrival even when the words match the previous announcement.
     (what, node) => what === "children" && is(node, "div.lf-ui.lf-live"),

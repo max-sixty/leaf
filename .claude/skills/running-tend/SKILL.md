@@ -373,6 +373,16 @@ suite profile`). A test over budget in two daily runs either moves to
 includes contention. Open one pull request with the moves, listing each test and the
 times behind it.
 
+Moves only add to `tests/journeys/`, which has no per-test budget. Its budget is the
+scheduled run's `test-macos` job, which runs every tier until the `gtimeout` in
+`ci.yaml` stops it; tests it hasn't reached by then run nowhere. So read that job's
+time against the cap, and `leaf-dev suite profile` on its `pytest-results-*` artifact
+for where the time goes. When the job nears the cap, cut there: setup every case
+repeats, such as a browser launched per test, and cases `tests/AGENTS.md` lets go
+("Removing a test another covers"; "Fixtures" on a second engine). Open one pull
+request with the cuts, each with the worker-minutes it saves and the coverage it gives
+up.
+
 ## Weekly: interface sweep
 
 Run `/ui-sweep` before dependency maintenance, following its **Reconcile** route:

@@ -3,7 +3,7 @@
 // Layout Instability records stay on its native performance clock. Save the matching
 // platform once for all sensors, including when Playwright installed its clock before
 // this document opened. Page work continues to use its own controlled scheduling,
-// except on a page whose test asks for native frames (`nativeFrames`).
+// except on a page opened with native frames (`nativeFrames`).
 (() => {
   if (window.lfWatchPlatform) return;
   const platform = window.__pwClock?.builtins ?? window;

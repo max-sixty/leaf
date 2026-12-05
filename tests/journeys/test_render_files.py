@@ -3,10 +3,10 @@
 import os
 import re
 
-import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    clocked,
     consume_browser_errors,
     expect_preview_words,
     holding,
@@ -21,9 +21,6 @@ from render_harness import (
 from leaf.source.file_bindings import bind_file
 
 
-# The clock runs the editor's save timers; CodeMirror measures its lines in the
-# browser's frames, as it does for a user (`native_frames`).
-@pytest.mark.native_frames
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(
     browser, serve, tmp_path
 ):
@@ -37,12 +34,9 @@ def test_file_editor_saves_quietly_and_preserves_inflight_edits(
         packages=["file-editor"],
     )
     bind_file(serve.page_dir, "notes", file)
-
-    # The clock is the context's, so it installs before the page's watch, which then
-    # gives the page native frames (`native_frames`).
-    context = browser.new_context()
-    context.clock.install()
-    page = open_page(browser, live_url(url), context=context)
+    # The clock runs the editor's save timers; CodeMirror measures its lines in the
+    # browser's own frames, as it does for a user.
+    page = open_page(clocked(browser, native_frames=True), live_url(url))
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     status = widget.locator(".lf-file-editor-status")

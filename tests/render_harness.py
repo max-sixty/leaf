@@ -1711,7 +1711,7 @@ def _judge_frame_watches(frame):
     )
 
 
-def watched(page, *, java_script_enabled=True):
+def watched(page, *, java_script_enabled=True, native_frames=False):
     """Collect browser problems into one retained list per page, each a record
     (`leaf/base/findings.py`) a test reads by its fields.
 
@@ -1789,9 +1789,6 @@ def watched(page, *, java_script_enabled=True):
     shifts = page.context.browser.browser_type.name == "chromium" and (
         _TEST is None or watches_shifts(_TEST)
     )
-    native_frames = (
-        _TEST is not None and _TEST.get_closest_marker("native_frames") is not None
-    )
     page.add_init_script(script=watch_sources(shifts, native_frames))
     return errors
 
@@ -1806,10 +1803,9 @@ def watch_sources(shifts: bool, native_frames: bool) -> str:
     separately registered scripts, and each registration is a round trip to the
     browser for every page a test makes. Each sensor runs in a block of its own, so
     one that throws still reaches the page's error collector and the rest install,
-    as they did as separate scripts. On a test marked `native_frames` the page takes
-    the browser's own animation frames back from Playwright's clock before cause
-    tracking wraps them; Chromium runs the clock's context script before a page's
-    own."""
+    as they did as separate scripts. With `native_frames` the page takes the
+    browser's own animation frames back from Playwright's clock before cause tracking
+    wraps them, which needs the clock's script to run first (`clocked`)."""
     sensors = [
         WRITE_WATCH_SOURCE.read_text(),
         WATCH_PLATFORM_SOURCE.read_text(),
@@ -2825,7 +2821,7 @@ Page.unroute_all = _disarming
 render_checks_model.bound_expectations()
 
 
-def readable(page, *, java_script_enabled=True):
+def readable(page, *, java_script_enabled=True, native_frames=False):
     """Install what the suite reads off a page, before the page navigates.
 
     The three readings are the same for every scripted page: the delivery ledger the traffic
@@ -2858,7 +2854,7 @@ def readable(page, *, java_script_enabled=True):
         _arm(page)
     if java_script_enabled:
         page.lf_traffic = Traffic(page)
-    watched(page, java_script_enabled=java_script_enabled)
+    watched(page, java_script_enabled=java_script_enabled, native_frames=native_frames)
     return page
 
 
@@ -2878,10 +2874,11 @@ class WatchedContext:
         self._context = context
         self._java_script_enabled = java_script_enabled
 
-    def new_page(self, **kwargs):
+    def new_page(self, *, native_frames=False, **kwargs):
         return readable(
             self._context.new_page(**kwargs),
             java_script_enabled=self._java_script_enabled,
+            native_frames=native_frames,
         )
 
     def __getattr__(self, name):
@@ -2942,11 +2939,26 @@ def primed(browser, prepare):
     return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
-def clocked(browser):
+def clocked(browser, *, native_frames=False):
     """`browser`, opening each page on a clock the test runs forward (`dwelt`),
     installed before navigation so that every timer the runtime sets, and every
-    `performance.now` it reads, is the clock's. Otherwise the clock keeps real time."""
-    return primed(browser, lambda page: page.clock.install())
+    `performance.now` it reads, is the clock's. Otherwise the clock keeps real time.
+
+    `native_frames` leaves the page the browser's own animation frames, so the clock
+    runs only timers and Date: a widget that measures in a frame, as CodeMirror does,
+    then measures before the frame paints, as it does for a user, rather than after
+    the shift watch has closed the input's rendering. The clock then installs on a
+    context of the page's own, whose script Chromium runs before the page's watch,
+    which restores the frames (`watch_sources`)."""
+    if not native_frames:
+        return primed(browser, lambda page: page.clock.install())
+
+    def new_page(**kwargs):
+        context = browser.new_context(**kwargs)
+        context.clock.install()
+        return context.new_page(native_frames=True)
+
+    return SimpleNamespace(new_page=new_page, version=getattr(browser, "version", ""))
 
 
 def dwelt(page, *timers):

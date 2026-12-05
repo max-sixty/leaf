@@ -303,6 +303,9 @@ export function createBoxMotionController({
     if (prevMode === "row" || prevMode === "open-row")
       keeps(host, "data-lf-expand-motion", null);
     const toBox = readBox();
+    const toRow = readRowHeight();
+    const view = host.hasAttribute("data-lf-open") ? shownView() : null;
+    const viewH = view ? elementBorderFrame(view).height : 0;
     const durationToken =
       kind === "fold" ? "--lf-motion-panel-fold" : "--lf-motion-box-resize";
     const easingToken =
@@ -310,9 +313,6 @@ export function createBoxMotionController({
     const playedHeight = heightMotion.play({ durationToken, easingToken });
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
-    const toRow = readRowHeight();
-    const view = host.hasAttribute("data-lf-open") ? shownView() : null;
-    const viewH = view ? elementBorderFrame(view).height : 0;
     const widthChanged = Boolean(
       fromBox &&
       toBox &&

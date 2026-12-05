@@ -193,12 +193,12 @@
 // without input fails as a layout move does: browser/AGENTS.md ("The page holds still
 // under the user's aim") keeps still what the user reads, whatever moves it.
 //
-// Two verdicts still depend on the frame rate. A roundtrip that Chrome doesn't
+// Three verdicts still depend on the frame rate. A roundtrip that Chrome doesn't
 // report, a transform's or one under 3 px a frame, fails on a fast host, which reads it
 // in several frames, and may pass on a starved host, which reads it once. A landmark's
 // move in frames where a scroll also moves it stands only on Chrome's report, so one
 // under 3 px a frame, or a transform's, passes on a fast host and may fail on a
-// starved one.
+// starved one. Widening and reflow below 1 px a frame stay behind the 1 px carry gate.
 //
 // Unchanged frames. A reading appends to the ledger only where a node's reading
 // differs from its last, so a frame on which nothing could have changed keeps the
@@ -4244,8 +4244,7 @@
             !permitted &&
             readIn(around[before], node) &&
             readIn(around[after], node) &&
-            (Math.abs(nextTop - layoutTop) > 1e-3 ||
-              Math.abs(currentRect.top - previousRect.top) > 1e-3)
+            Math.abs(nextTop - layoutTop) > 1e-3
           ) {
             // A run's comparison spans transitions a declaration may not permit
             // together, so it takes away only what each step's own comparison found

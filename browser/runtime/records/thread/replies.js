@@ -154,6 +154,7 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
+
 const rowCompositions = new WeakMap                      ();
 const compositions = new Map                 (); // context -> native session, with its current owner
 // The contexts that have a session, a reading paints follow (`replyIsEditing`): a
@@ -511,6 +512,7 @@ function wireReply(
     binding: null,
     changed: () => made.binding?.onChange(),
     sync,
+    playShrink: null,
     cancelShrink: null,
   };
   composition = made;
@@ -551,10 +553,12 @@ function attach(composition             , binding         ) {
   const { context, controls, sync } = composition;
   const shrink = createHeightTransition(composition.row);
   composition.binding = binding;
+  composition.playShrink = () => shrink.play({ durationToken: "--lf-motion-fold" });
   composition.cancelShrink = shrink.cancel;
   composition.send = (_text, raw, owns) => {
     const { actions, landSent, sent } = binding;
     const land = sendLanding(controls.input);
+    if (!shrink.active()) shrink.cancel();
     shrink.capture();
     // The box a refusal brings the user back to is this row's, in whichever view holds
     // it by then.
@@ -564,7 +568,6 @@ function attach(composition             , binding         ) {
       shrink.cancel();
       return;
     }
-    shrink.play({ durationToken: "--lf-motion-fold" });
     landSent(controls.input);
     if (sent) return sent();
     land();
@@ -602,6 +605,7 @@ function attach(composition             , binding         ) {
     controls.input.removeEventListener("input", shrink.cancel);
     composition.binding = null;
     composition.send = null;
+    composition.playShrink = null;
     composition.cancelShrink = null;
     views.set(new Set([...views.peek()].filter((view) => view !== attached)));
   };
@@ -721,6 +725,7 @@ export function createReplyView(
       return composition.controls.input;
     },
     cancelDictation: () => composition.sync.cancelDictation(),
+    playShrink: () => composition.playShrink?.(),
     cancelShrink: () => composition.cancelShrink?.(),
     // Paint the box again where what its `hint` reads has changed.
     sync: () => composition.sync(),

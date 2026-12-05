@@ -233,9 +233,10 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
 
 
 def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
-    """A send smoothly transitions the panel card's height from its pre-send size to
-    its new size while the sent message enters via `@starting-style`, whether the send
-    opens the thread's view or adds a turn to it."""
+    """A bare page comment opens its thread view by transitioning `.lf-fp-card`'s
+    height from its pre-send size, and a multi-line reply into that open thread grows
+    `.lf-fp-card` smoothly from its pre-send height by unfolding the arriving turn
+    (`unfoldBlock`) while shrinking `.lf-thread-reply` on the same clock."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     turns = ".lf-fp-view[data-lf-route=thread] .lf-msg"
@@ -268,11 +269,35 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
     finish_panel_transitions(page)
 
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
+    rendered(page)
+    pre_reply_h = page.locator(".lf-fp-card").bounding_box()["height"]
     hold_panel_height(page)
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
-    replied = measure_held_height()
+    page.wait_for_function(
+        """() => {
+          const unfold = __lfHeld.some(a => a.effect?.target?.matches?.('.lf-msg')
+            && a.effect.getKeyframes().some(k => 'blockSize' in k));
+          const shrink = __lfHeld.some(a => a.effect?.target?.matches?.('.lf-thread-reply')
+            && a.effect.getKeyframes().some(k => 'height' in k));
+          return unfold && shrink;
+        }"""
+    )
+    replied = page.evaluate(
+        """() => {
+          const card = document.querySelector('.lf-fp-card');
+          const cardAnim = __lfHeld.some(a => a.effect?.target === card
+            && a.effect.getKeyframes().some(k => 'height' in k));
+          __lfHeld.forEach(a => { a.pause(); a.currentTime = 0; });
+          const start = card.getBoundingClientRect().height;
+          __lfHeld.slice().forEach(a => { if (a.playState !== 'idle') a.finish(); });
+          const end = card.getBoundingClientRect().height;
+          return {cardAnim, start, end};
+        }"""
+    )
+    assert replied["cardAnim"] is False, replied
+    assert replied["start"] == pytest.approx(pre_reply_h, abs=1), (pre_reply_h, replied)
     assert replied["end"] > replied["start"] + 10, replied
     finish_panel_transitions(page)
 
@@ -7314,8 +7339,14 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         reading = page.evaluate("""() => {
           const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
           const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
-          const first = document.querySelector('.lf-floating-panel .lf-msg').getBoundingClientRect();
+          const msgs = document.querySelectorAll('.lf-floating-panel .lf-msg');
+          const first = msgs[0].getBoundingClientRect();
+          const second = msgs[1];
+          const secondRect = second.getBoundingClientRect();
           const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const outset = getComputedStyle(second).borderImageOutset
+            .trim().split(/\\s+/).map(parseFloat);
+          const [top, right = top, bottom = top, left = right] = outset;
           return {
             cardTop: card.top,
             cardBottom: card.bottom,
@@ -7323,6 +7354,8 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
             headTop: head.top,
             headBottom: head.bottom,
             firstTop: first.top,
+            secondHeight: secondRect.height,
+            secondOutset: { top, right, bottom, left },
             rowBottom: row.bottom,
           };
         }""")
@@ -7331,7 +7364,22 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         assert reading["rowBottom"] <= reading["cardBottom"] + 1, (ms, reading)
         if ms == 0:
             assert reading["cardHeight"] == pytest.approx(reply_before, abs=1), reading
+            assert reading["secondHeight"] == pytest.approx(0, abs=0.5), reading
+            # Vertical border-image outset collapses to 0 on frame 0 so the arriving
+            # turn's yellow ground cannot paint over Turn 1 while horizontal bleed stays.
+            assert reading["secondOutset"]["top"] == 0, reading
+            assert reading["secondOutset"]["bottom"] == 0, reading
+            assert reading["secondOutset"]["right"] > 0, reading
+            assert reading["secondOutset"]["left"] > 0, reading
     finish_panel_transitions(page)
+    settled_outset = page.evaluate("""() => {
+      const second = document.querySelectorAll('.lf-floating-panel .lf-msg')[1];
+      const parts = getComputedStyle(second).borderImageOutset
+        .trim().split(/\\s+/).map(parseFloat);
+      const [top, right = top, bottom = top, left = right] = parts;
+      return { top, right, bottom, left };
+    }""")
+    assert settled_outset["top"] > 0 and settled_outset["bottom"] > 0, settled_outset
     assert page.locator(".lf-fp-card").bounding_box()["height"] > reply_before + 30
 
 

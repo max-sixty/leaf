@@ -147,6 +147,30 @@ const COLLAPSED_BLOCK           = {
   overflow: "clip",
 };
 
+// Collapse vertical `border-image-outset` alongside the box model (leaving horizontal
+// bleed and `border-image-width` intact), so a block whose ground extends into its
+// vertical margins (such as a message's half-gap band in surfaces.css) paints zero
+// vertical height when collapsed instead of overlapping the previous sibling on frame 0,
+// without creating a fractional subpixel seam against the border-image fill mid-unfold.
+function zeroVerticalSides(value        )                {
+  const parts = value.trim().split(/\s+/);
+  const top = parts[0];
+  if (!top) return null;
+  const right = parts[1] ?? top;
+  const bottom = parts[2] ?? top;
+  const left = parts[3] ?? right;
+  if (parseFloat(top) === 0 && parseFloat(bottom) === 0) return null;
+  const zero = (v        ) => (v.endsWith("px") ? "0px" : "0");
+  return `${zero(top)} ${right} ${zero(bottom)} ${left}`;
+}
+
+function collapsedBlock(el             )           {
+  const style = getComputedStyle(el);
+  if (style.borderImageSource === "none") return COLLAPSED_BLOCK;
+  const outset = zeroVerticalSides(style.borderImageOutset);
+  return outset ? { ...COLLAPSED_BLOCK, borderImageOutset: outset } : COLLAPSED_BLOCK;
+}
+
 // Give a block's room back from its ordinary CSS shape, over the time room takes to
 // go back (`--lf-motion-fold`, styles/tokens.css). Native intrinsic-size
 // interpolation supplies the starting height, and the other lengths start at their
@@ -172,6 +196,8 @@ export function foldBlock(
   el             ,
   allocation                                                   = null,
 ) {
+  if (!motionPlays()) return null;
+  const ms = motionTime("--lf-motion-fold", el);
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
@@ -195,23 +221,24 @@ export function foldBlock(
     for (const key of Object.keys(COLLAPSED_BLOCK))
       if (key !== "overflow" && key !== "minBlockSize")
         start[key] = style[key                             ]          ;
+    if (style.borderImageSource !== "none")
+      start.borderImageOutset = style.borderImageOutset;
     start.blockSize = `${Math.max(0, parseFloat(style.blockSize) + adjustment)}px`;
     for (const anim of activeUnfold) anim.cancel();
-    return motion(
-      el,
-      [start, { ...COLLAPSED_BLOCK, display: "block", opacity: 0 }],
-      motionTime("--lf-motion-fold"),
-    );
+    const collapsed = collapsedBlock(el);
+    if (!("borderImageOutset" in collapsed)) delete start.borderImageOutset;
+    return motion(el, [start, { ...collapsed, display: "block", opacity: 0 }], ms);
   }
+  const collapsed = collapsedBlock(el);
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize        ) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },
-    { ...COLLAPSED_BLOCK, display: "block", opacity: 0 },
+    { ...collapsed, display: "block", opacity: 0 },
   ];
   const played = motion(
     el,
     frames(native ? `calc-size(auto, size + ${adjustment}px)` : "auto"),
-    motionTime("--lf-motion-fold"),
+    ms,
   );
   if (!played || native) return played;
   if (getComputedStyle(el).display === "none") {
@@ -219,18 +246,18 @@ export function foldBlock(
     const release = () => el.style.removeProperty("display");
     played.finished.then(release, release);
   }
-  const size = parseFloat(getComputedStyle(el).blockSize) + adjustment;
+  const size = Math.max(0, parseFloat(getComputedStyle(el).blockSize) + adjustment);
   const effect = played.effect;
   if (effect instanceof KeyframeEffect) effect.setKeyframes(frames(`${size}px`));
   return played;
 }
 
-// Open room for an arriving block (message, progress step, or newly added flow thread)
+// Open room for an arriving block (message or progress step in a floating surface)
 // over `--lf-motion-fold`, leaving the enclosing container at natural `height: auto` so
 // existing headers and turns glide without clipping. When `allocation` is given, the
-// block starts from the height of the element it replaced (such as a working step or an
-// inline comment box) so the container never dips before growing; it only animates
-// growth, leaving passive height reductions to `ReplyContinuity`.
+// block starts from the height of the element it replaced (such as a working step) so
+// the container never dips before growing; it only animates growth, leaving passive
+// height reductions to `ReplyContinuity`.
 export function unfoldBlock(
   el             ,
   allocation                                                   = null,
@@ -255,7 +282,7 @@ export function unfoldBlock(
       );
     return motion(
       el,
-      [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
+      [collapsedBlock(el), { blockSize: `${natural}px`, overflow: "clip" }],
       ms,
     );
   }
@@ -264,7 +291,7 @@ export function unfoldBlock(
     ? "calc-size(auto, size)"
     : `${parseFloat(getComputedStyle(el).blockSize)}px`;
   if (!native && !(parseFloat(target) > 0)) return null;
-  return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
+  return motion(el, [collapsedBlock(el), { blockSize: target, overflow: "clip" }], ms);
 }
 
 /** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in
@@ -399,10 +426,7 @@ export function createHeightTransition(
       captured = null;
       clear();
     },
-    active: () =>
-      current !== null &&
-      current.playState !== "finished" &&
-      current.playState !== "idle",
+    active: () => current !== null,
     targetHeight: () => target,
   };
 }

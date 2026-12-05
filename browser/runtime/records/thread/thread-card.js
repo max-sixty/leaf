@@ -1096,9 +1096,10 @@ export class ThreadView {
         }
         this.#fitAnswer();
         const scroller = this.#outlets.scroller?.(this.#transcript.node);
-        if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5)
+        if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5) {
           this.#transcript.unfoldArrival();
-        else {
+          this.#reply?.playShrink();
+        } else {
           this.#transcript.dropUnfold();
           this.#reply?.cancelShrink();
         }

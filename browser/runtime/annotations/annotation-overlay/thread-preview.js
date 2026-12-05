@@ -118,8 +118,15 @@
    `comment-placement.js`: typing-width growth and slim-to-wide card widening
    (`size-width`), split growth around the reply box (`underReply`, `rises`, and
    `comment-placement.js`'s `stood`), and inner `data-bound` block clipping
-   (`room-block`). That approval covers the user-visible outcome, not the implementation;
-   a simpler design that preserves the same behavior can replace this code.
+   (`room-block`). They also chose outward frame expansion for comment-box Send (the
+   card's border, shadow and focus ring expand from the comment field around opaque,
+   stationary typed words) and smooth frame expansion for card reply sends, over both a
+   detached FLIP backdrop (which carried a ~1,500-line layer and separate ring/clip
+   bookkeeping) and a fade-and-rise opening stub (which blinked and shifted the words the
+   user had just typed); stepping between threads (Previous/Next/Resolve) lands without
+   a tween (`browser/AGENTS.md`, "Motion is brief and keeps the user oriented"). That
+   approval covers the user-visible outcome, not the implementation; a simpler design
+   that preserves the same behavior can replace this code.
 
    Placement changes geometry, never rebuilds contents. Retained state reads hold the
    reader's message and scroll position; another thread opens at its first unread
@@ -186,7 +193,8 @@ import {
 import { sameFields } from "../../base/snapshot.js";
 import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { createHeightTransition } from "../../dom/motion.js";
+import { tweenMotion } from "../../dom/motion.js";
+import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
 import { THREAD_CARD } from "./margin-layout.js";
@@ -460,33 +468,139 @@ export function createThreadPreview({
           placement: { ...session.side.capture(), moved: true },
         });
       }
+      cardMotion.cancel();
       placeThreadPreview();
     },
   });
   const face = el("div", "lf-margin-preview-card");
   face.append(previewList);
-  // Smooth CSS `height` container transitions on Send (from comment box or reply),
-  // thread switches, and deliberate resizes; leaves `height: auto` at rest so typing
-  // lands in one frame with no lag.
-  const cardHeight = createHeightTransition(face);
+  // Constant-footprint WAAPI frame motion for comment-box Send and card reply sends:
+  // `face` animates `height` with `margin-top`/`margin-bottom` whose sum equals `toH`
+  // (keeping `.lf-margin-preview` at its resting footprint from frame 0, so placement,
+  // scrollbars, and `followEnd` never see transient compression) while `previewList`
+  // holds its natural height and counter-shifts `-dTop -> 0` so typed words stay still.
+
+
+
+
+
+
+  let capturedBox                 = null;
+  let running                       = null;
+  const clearMotion = () => {
+    if (!running) return;
+    const { outer, inner } = running;
+    running = null;
+    outer.cancel();
+    inner?.cancel();
+  };
+  const isMoving = () =>
+    running !== null &&
+    running.outer.playState !== "finished" &&
+    running.outer.playState !== "idle";
+  const cardMotion = {
+    capture() {
+      if (capturedBox !== null) return;
+      const box = face.getBoundingClientRect();
+      if (box.height > 0) capturedBox = box;
+      else clearMotion();
+    },
+    suspendForFit(roomH        ) {
+      if (!isMoving() || !running) return;
+      if (
+        capturedBox === null &&
+        Math.abs(previewList.scrollHeight - running.scrollH) <= 1 &&
+        Math.abs(elementBorderFrame(preview).width - running.width) <= 1 &&
+        elementBorderFrame(preview).height <= roomH + 0.5
+      )
+        return;
+      clearMotion();
+    },
+    play(card         , scaleY        , from                 ) {
+      const source = from ?? capturedBox;
+      capturedBox = null;
+      if (!source) return;
+      clearMotion();
+      const toH = elementBorderFrame(face).height;
+      const listH = elementBorderFrame(previewList).height;
+      if (toH <= 0 || listH <= 0) return;
+      const rawTop = (source.top - card.top) / scaleY;
+      const rawBot = (card.bottom - source.bottom) / scaleY;
+      if (!from && (rawTop < -1 || rawBot < -1)) return;
+      const dTop = Math.max(0, rawTop);
+      const dBot = Math.max(0, rawBot);
+      const fromH = toH - dTop - dBot;
+      if (fromH <= 0 || dTop + dBot < 1) return;
+      const scrollH = previewList.scrollHeight;
+      const width = elementBorderFrame(preview).width;
+      const duration = motionTime("--lf-motion-box-resize", face);
+      const easing = motionEasing("--lf-motion-ease", face);
+      const outer = tweenMotion(
+        face,
+        [
+          {
+            height: `${fromH}px`,
+            maxHeight: "none",
+            marginTop: `${dTop}px`,
+            marginBottom: `${dBot}px`,
+          },
+          {
+            height: `${toH}px`,
+            maxHeight: "none",
+            marginTop: "0px",
+            marginBottom: "0px",
+          },
+        ],
+        { duration, easing },
+        (finished) => {
+          if (running?.outer !== finished) return;
+          const sibling = running.inner;
+          running = null;
+          if (
+            sibling &&
+            sibling.playState !== "finished" &&
+            sibling.playState !== "idle"
+          )
+            sibling.cancel();
+        },
+      );
+      if (!outer) return;
+      const innerFrames             = dTop
+        ? [
+            { flexShrink: 0, height: `${listH}px`, marginTop: `${-dTop}px` },
+            { flexShrink: 0, height: `${listH}px`, marginTop: "0px" },
+          ]
+        : [
+            { flexShrink: 0, height: `${listH}px` },
+            { flexShrink: 0, height: `${listH}px` },
+          ];
+      const inner = tweenMotion(previewList, innerFrames, { duration, easing });
+      running = { outer, inner, scrollH, width };
+    },
+    cancel() {
+      capturedBox = null;
+      clearMotion();
+    },
+    active: isMoving,
+  };
   const shadowReach = () => {
     const style = getComputedStyle(preview);
     const drop = Number.parseFloat(style.getPropertyValue("--lf-raise-3-drop")) || 0;
     const blur = Number.parseFloat(style.getPropertyValue("--lf-raise-3-blur")) || 0;
     return drop + 2 * blur;
   };
-  // Typing cancels any in-flight height transition so edits land in one frame.
-  preview.addEventListener("input", () => cardHeight.cancel());
+  // Typing cancels any in-flight card motion so edits land in one frame.
+  preview.addEventListener("input", () => cardMotion.cancel());
   // Re-place the card in the same frame before paint when its face changes height (for
   // example typing a line near the window's foot), skipping ResizeObserver echoes while
-  // the card's own CSS height transition is running.
+  // the card's own motion is running.
   const observeFace = sizeObserver(() => {
     const session = current();
     if (
       !session ||
       !preview.hasAttribute("data-lf-thread-placement") ||
       preview.hasAttribute("data-lf-carried") ||
-      cardHeight.active()
+      cardMotion.active()
     )
       return;
     placeNow(session, true);
@@ -989,8 +1103,8 @@ export function createThreadPreview({
     const { element, place } = threadCardPlace(session, control);
     // Floating UI follows what moves what the card stands by, so a card with no room yet
     // is placed once something gives it some. Element resize is skipped on `autoUpdate`
-    // because `observeFace` watches `face` directly without re-solving during a CSS
-    // height transition; a reference resize still triggers through `cardAutoUpdate`.
+    // because `observeFace` watches `face` directly without re-solving during card motion;
+    // a reference resize still triggers through `cardAutoUpdate`.
     const watch = (ui                                        ) =>
       placementDriver.watch(
         element,
@@ -1068,7 +1182,7 @@ export function createThreadPreview({
           boundary,
           fit({ width, height, stood, scale, stationary }) {
             if (!stillCurrent()) return;
-            if (cardHeight.active()) cardHeight.cancel();
+            cardMotion.suspendForFit(Math.max(stood, height));
             // Capture when fitting actually starts, after the module load and any
             // Send landing. Hold this reading through every middleware measurement:
             // an intermediate cap must not turn an earlier offset into end-following.
@@ -1175,22 +1289,23 @@ export function createThreadPreview({
         // The spot the rule stood the card at before the boundary shifted it in, so a
         // card opened low in the window rises back to it once a scroll gives it room.
         const { scale } = session.side.landed(position);
-        // The card's first spot lands at rest, or grows smoothly from the comment box's
-        // field when opened by Send (`session.sent`).
+        // The card's first spot lands at rest, or expands symmetrically outward from the
+        // comment box's field when opened by Send (`session.sent`).
         const anew = !session.followed;
-        if (anew) {
-          session.followed = true;
-          if (session.sent) cardHeight.capture(session.sent.field.height / scale.y);
-        }
+        if (anew) session.followed = true;
         // A drag the grip carried ends where the placement stands the card.
         placementDriver.stand(position);
         carry.placed();
         keeps(preview, "data-lf-thread-placement", THREAD_SIDES[side]);
-        cardHeight.play();
+        const card = placementDriver.clientBox(position);
+        cardMotion.play(
+          card,
+          scale.y,
+          anew && session.sent ? session.sent.field : null,
+        );
         preview.style.removeProperty("visibility");
         session.withheldFocus?.();
         session.withheldFocus = null;
-        const card = placementDriver.clientBox(position);
         session.away = card.bottom <= boundary.top || card.top >= boundary.bottom;
         cardAway.set(session.away);
         // Leaving with what it is about, the card passes under the chrome, which stacks
@@ -1257,8 +1372,7 @@ export function createThreadPreview({
     forced = false,
     disclosed = false,
   }                                                                        )          {
-    if (preview.hasAttribute("data-lf-thread-placement") && !origin)
-      cardHeight.capture();
+    cardMotion.cancel();
     retirePreviewSession(true);
     let session                 = null;
     try {
@@ -1442,13 +1556,13 @@ export function createThreadPreview({
         between: [...(previewNav.hidden ? [] : [previewNav]), previewOpenInPanel],
         after: [previewClose],
       }),
-      // Capture the card's height before a reply send draws so the container resizes
-      // smoothly on the same clock as the sent message's `@starting-style` entry. Draft
-      // edits — words, newlines, pasted pictures, or clearing the box — change `keptLine`
-      // and the card's cap in the same frame rather than waiting for ResizeObserver delivery.
+      // Capture the card's face rect before a reply send draws so the frame expands
+      // smoothly to the new size on `--lf-motion-box-resize`. Draft edits — words,
+      // newlines, pasted pictures, or clearing the box — change `keptLine` and the card's
+      // cap in the same frame rather than waiting for ResizeObserver delivery.
       reply: {
         options: {
-          sending: () => cardHeight.capture(),
+          sending: () => cardMotion.capture(),
           onChange: scheduleThreadPreviewPosition,
         },
       },
@@ -1570,7 +1684,7 @@ export function createThreadPreview({
 
   function close() {
     if (!current()) return;
-    cardHeight.cancel();
+    cardMotion.cancel();
     const closed = selection(readAtom);
     retirePreviewSession();
     // Unplaced, the card fades out where it stood (annotation-chrome.css), inert, and

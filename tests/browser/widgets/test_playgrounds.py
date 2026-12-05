@@ -2235,16 +2235,38 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     )
     assert stage.evaluate("node => getComputedStyle(node).borderTopWidth") == "0px"
 
-    # Inline radio pill and toggle button share the segmented face in both states.
-    pill_on, btn_on, pill_off, btn_off = page.evaluate(
-        """() => ['#tb-cutoff-45', '#tb-width-narrow', '#tb-cutoff-42', '#tb-width-wide'].map(sel => {
-          const s = getComputedStyle(document.querySelector(sel));
-          return [s.backgroundColor, s.borderTopColor, s.color];
+    # `<form method="dialog">` spans the top Preview band above submitted options and
+    # actions without horizontal overflow; its active radios and `aria-pressed` toggles
+    # share one neutral face distinct from submitted options' accent face, and toggling
+    # causes zero width shift.
+    form_box = playground.locator("#tb-inspect").bounding_box()
+    cutoff_box = playground.locator("#tb-cutoff").bounding_box()
+    assert form_box["width"] == pytest.approx(rail_box["width"] - 2, abs=2)
+    assert form_box["y"] == pytest.approx(rail_box["y"] + 1, abs=1)
+    assert form_box["y"] + form_box["height"] <= cutoff_box["y"] + 1
+    assert form_box["y"] + form_box["height"] <= submit_box["y"] + 1
+    assert rail.evaluate("node => node.scrollWidth <= node.clientWidth")
+
+    case_on, btn_on, cutoff_on, case_off, btn_off, cutoff_off = page.evaluate(
+        """() => ['#tb-case-long', '#tb-width-narrow', '#tb-cutoff-45',
+                  '#tb-case-short', '#tb-width-wide', '#tb-cutoff-42'].map(sel => {
+          const el = document.querySelector(sel);
+          const s = getComputedStyle(el);
+          const pill = getComputedStyle(el, '::before');
+          return [s.color, pill.backgroundColor, pill.borderTopColor];
         })"""
     )
-    assert pill_on == btn_on
-    assert pill_off == btn_off
-    assert pill_on != pill_off
+    assert case_on == btn_on
+    assert case_off == btn_off == cutoff_off
+    assert case_on != case_off
+    assert cutoff_on != cutoff_off
+    assert cutoff_on != case_on
+
+    width_before = page.locator("#tb-cutoff-42").bounding_box()["width"]
+    page.locator("#tb-cutoff-42").click()
+    width_after = page.locator("#tb-cutoff-42").bounding_box()["width"]
+    assert width_after == pytest.approx(width_before, abs=0.5)
+    page.locator("#tb-cutoff-45").click()
 
     # Detail popovers mount in both toolbar and stage, opening below the toolbar trigger,
     # while clicking Candidate A's body still selects it despite its detail popover.

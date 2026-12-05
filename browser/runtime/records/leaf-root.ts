@@ -17,7 +17,9 @@
    element of it keeps the key of the element it rewrote, so Effect UI keeps that
    element's node: an id names an element outright, an element the revision left alone
    is pinned by its words, and the rest of each run of siblings pairs by kind
-   (dom/dom-children.js, `matchNodes`). An element the revision left alone keeps its
+   (dom/dom-children.js, `matchNodes`). A widget no seat draws is the exception: it
+   holds what it built from its children, so one the revision rewrites is drawn anew
+   (`ownsChildren`). An element the revision left alone keeps its
    value whole, so the tree draws nothing under it, and an attribute that differs only
    by the address each revision was delivered at keeps the value it has, so an image
    the revision never touched never loads again. What the runtime wrote among an
@@ -38,6 +40,7 @@ import {
   dressed,
   freshKey,
   holdsMarkup,
+  seated,
   mountTree,
   sealed,
   sourceElement,
@@ -169,6 +172,13 @@ function sameTemplates(before: Element, after: Element): boolean {
   );
 }
 
+// A widget no seat draws, as a custom element its module defines with nothing of
+// Leaf's, builds from its children as it connects and holds what it built, so a
+// revision that rewrites it draws it anew, as a reload would, rather than editing
+// children under it.
+const ownsChildren = (element: Element) =>
+  upgrades(element.localName) && !seated(element.localName);
+
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
  *  hears each element of `before` and the element of `after` that rewrites it. */
@@ -191,6 +201,7 @@ function reviseSource(
       const prior = match && heldOf.get(match);
       if (!match || !prior || typeof prior === "string") return freshTree(element);
       if (sameMarkup(match, element, roots)) return prior;
+      if (ownsChildren(element)) return freshTree(element);
       rewrote(match, element);
       const markdown = markdownBody(element, prior.key);
       if (markdown) return markdown;
@@ -307,13 +318,15 @@ export function retains(
     const matches = matchNodes(sourceNodes(held), sourceNodes(wanted), Infinity);
     const next = sourceNodes(wanted).find((node) => matches.get(node) === step);
     if (!next) return false;
-    // An element the revision leaves alone keeps everything under it.
+    // An element the revision leaves alone keeps everything under it, and one it draws
+    // anew keeps nothing.
     if (
       next instanceof Element &&
       step instanceof Element &&
       sameMarkup(step, next, roots)
     )
       return true;
+    if (next instanceof Element && ownsChildren(next)) return false;
     held = step;
     wanted = next;
   }

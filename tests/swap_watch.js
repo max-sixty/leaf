@@ -413,7 +413,12 @@
             report(place, before, after, left, came);
         }
       for (const [element, size] of now) sizes.set(element, size);
-      for (const { node } of departed) release(node);
+      // An element can leave unheard: one taken out of a departed subtree after the
+      // subtree's departure was read, as a widget empties a message the page took
+      // away, is no longer inside it, and no observer hears a removal off the page. So
+      // the judgement lets go of every watched element that no longer stands, rather
+      // than keeping it, and every node it reaches, alive.
+      for (const element of watched) if (!element.isConnected) letGo(element);
     } finally {
       arrived = new Map();
       departed = [];

@@ -218,7 +218,7 @@ import {
 import { placeFocusedEditorSelection } from "./annotations/editor-view.js";
 import { move } from "./dom/dom-move.js";
 import { AUTHORED } from "./base/ui-marks.js";
-import { keepAcross, mountRoot } from "./readings/effect-root.js";
+import { keepAcross, markInputNodes, mountRoot } from "./readings/effect-root.js";
 import {
   Contents,
   drawNodes,
@@ -1661,8 +1661,11 @@ export function defineWidget<Props extends object, Model, Msg>(
         undefined,
         undefined,
         (_context, controls) =>
-          $.props.element[seated]($.props.box, $.props.source, $.props.placed, (given) =>
-            controls.emit(SeatMessage.Gave({ given })),
+          $.props.element[seated](
+            $.props.box,
+            $.props.source,
+            $.props.placed,
+            (given) => controls.emit(SeatMessage.Gave({ given })),
           ),
       ),
     ],
@@ -2069,11 +2072,16 @@ export function defineWidget<Props extends object, Model, Msg>(
       committedOf.set(this, () => keeper.committed());
       this.#tab = new Map(Object.entries(keptMembers(this, keptNames)));
       let inputsRead: InputResult | null = inputs ? null : { ok: true, value: {} };
-      const current = (): Given => ({
-        state: this.#state,
-        properties: this.#properties,
-        inputs: inputsRead,
-      });
+      // Its nodes compare as themselves, as the widget's props do (`markInputNodes`).
+      const current = (): Given => {
+        const given = {
+          state: this.#state,
+          properties: this.#properties,
+          inputs: inputsRead,
+        };
+        markInputNodes(given);
+        return given;
+      };
       // A set that moves the sets announces the draw it starts as it is made, inside
       // the host's pass that made it, and the seat is given them once the publication
       // that made them has made all it makes (base/batched.js).

@@ -360,7 +360,10 @@ export function mountChrome                           (
  *  the document and throwing on getters such as an SVG length's. `mountChrome` calls this
  *  before handing props to Effect UI, since chrome adopts nodes its owner keeps, such as
  *  an editor holding the user's words; a widget's props hold data. */
-function markInputNodes(value         )       {
+/** Mark each DOM node `value` holds, through its arrays and plain objects, to compare
+ *  as itself: Effect UI compares props that differ by reference structurally, and
+ *  a node compared so is walked through everything it holds. */
+export function markInputNodes(value         )       {
   const seen = new WeakSet        ();
   function visit(current         )       {
     if (current === null || typeof current !== "object" || seen.has(current)) return;

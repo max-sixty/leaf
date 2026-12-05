@@ -855,14 +855,16 @@ def test_a_passage_read_in_a_flowing_pane_returns_after_the_panes_scroll_alone(
             .scrollPaddingTop) || 0;
           const block = [...document.querySelectorAll('#merge-steps-pane p')]
             .find(p => p.getBoundingClientRect().top >= band);
-          block.id = 'read-step';
+          // Marked beside its own id, which names the section the reader's place
+          // stands in: renamed, the place would lose its passage.
+          block.dataset.readStep = '';
           window.__read = block;
           return block.getBoundingClientRect().top - band;
         }"""
     )
     measure = """() => window.__read.getBoundingClientRect().top
       - (parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop) || 0)"""
-    expect(page.locator("#read-step")).to_be_in_viewport()
+    expect(page.locator("[data-read-step]")).to_be_in_viewport()
     for width in (1200, 390):
         resized(page, width, 800)
         rendered(page)

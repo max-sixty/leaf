@@ -1,0 +1,28 @@
+/* Compact product-UI heading scale for `packages/ui` (`build/styles.mjs`).
+ * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
+ * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
+ * to (.lf-chrome, [data-lf-gen])`, so headings scale to `ui`'s 14 px sans body without
+ * duplicating any other flow rule or touching `reading` and `DRAWN_TEXT`. */
+
+h1 {
+  font-size: var(--lf-t-3);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: var(--lf-t-4);
+  font-weight: 600;
+}
+
+h3,
+h4 {
+  font-size: var(--lf-t-5);
+  font-weight: 600;
+}
+
+h4 {
+  line-height: 1.35;
+  margin: var(--lf-sp-4) 0 var(--lf-sp-1);
+  text-wrap: balance;
+}

@@ -55,11 +55,39 @@
       }
 
       /* A table on the stage takes the stage's width; its frame scrolls it when the
-         stage is narrower than its columns. */
+         stage is narrower than its columns. Custom widgets render inside `[data-lf-gen]`,
+         where the theme's flow face stops, so the explorer styles its own table cells. */
       .query-results {
         display: table;
         table-layout: fixed;
         width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .query-results :is(th, td) {
+        padding: var(--lf-sp-2) calc(var(--lf-sp-3) - 2px);
+        border-bottom: 1px solid var(--lf-rule);
+        vertical-align: top;
+      }
+
+      .query-results :is(th, td):not([align]) {
+        text-align: start;
+      }
+
+      .query-results tr > :first-child {
+        padding-inline-start: 0;
+      }
+
+      .query-results tr > :last-child {
+        padding-inline-end: 0;
+      }
+
+      .query-results th {
+        color: var(--lf-muted);
+        font-size: var(--lf-t-working-label);
+        font-weight: 600;
+        border-bottom-color: var(--lf-border);
       }
 
       .query-table-frame {

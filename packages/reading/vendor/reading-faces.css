@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-headings.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
@@ -519,16 +519,16 @@ kbd {
   }
 }
 
-/* Editorial prose face: headings, paragraphs, lists, quotes, scrolling block tables,
- * editorial figure framing, disclosures, definitions, rules and apparatus typography.
+/* Flow and editorial prose face.
  *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (document-wide,
- * bounded away from `.lf-chrome` and `[data-lf-gen]`) and `packages/ui` (scoped only
- * to `.reading-prose` narrative blocks), and composed directly by `layer.py` into
- * `DRAWN_TEXT` (thread transcripts, rendered Markdown, and `lf-text-document` Markdown
- * previews) in `lf-base`, `lf-shadow`, and `portable.css`. Each consumer wraps these
- * rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+ * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
+ * `ui-headings.css`, and `#region editorial` inside `.reading-prose`), and composed by
+ * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
+ * `lf-text-document` previews). Each consumer wraps these rules in
+ * `@layer lf-reading-face` and its own `@scope` boundary. */
 
+/* #region editorial */
 /* A table keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   table {
@@ -547,10 +547,6 @@ table {
      frame, whose reach beside the image is its lift's blur. The table clips at its
      own edges, so its outer cells keep this much room on their outer sides. */
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-  border-collapse: collapse;
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The editorial table is a block that scrolls its columns, and a breakout sizes that
@@ -561,11 +557,26 @@ table {
     min-inline-size: min(100%, var(--lf-col));
   }
 }
+/* #endregion */
+
+table {
+  border-collapse: collapse;
+  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  margin: calc(var(--lf-sp-3) + 2px) 0;
+  font-variant-numeric: tabular-nums;
+}
 
 table > * {
   --lf-top: 0px;
 }
 
+caption {
+  text-align: start;
+  font-weight: 600;
+  margin-bottom: calc(var(--lf-sp-2) - 2px);
+}
+
+/* #region editorial */
 /* A native caption joins the table's grid at the columns' full width; as a sticky
    inline-block it stands in the scrollport's own line and stays on screen as columns
    scroll. */
@@ -577,10 +588,8 @@ caption {
   position: sticky;
   --lf-head-inset: 0px;
   inset-inline: 0;
-  text-align: start;
-  font-weight: 600;
-  margin-bottom: 6px;
 }
+/* #endregion */
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
  * clips an outward ring on its edges. */
@@ -591,7 +600,7 @@ td {
 }
 
 blockquote {
-  margin: 18px 0;
+  margin: calc(var(--lf-sp-3) + 2px) 0;
   padding: 2px var(--lf-quote-inset);
   border-left: var(--lf-quote-rule);
   color: var(--lf-muted);
@@ -607,6 +616,7 @@ blockquote {
   font-size: 0.9em;
 }
 
+/* #region editorial */
 /* A row's heading keeps the name it holds whole up to a third of the reading column. */
 th[scope="row"] > :is(code, samp):only-child,
 th[scope="row"] > :only-child > :is(code, samp):only-child {
@@ -614,10 +624,11 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
   inline-size: max-content;
   max-inline-size: min(var(--lf-col) / 3, 33cqi);
 }
+/* #endregion */
 
 th,
 td {
-  padding: 8px 14px;
+  padding: var(--lf-sp-2) calc(var(--lf-sp-3) - 2px);
   border-bottom: 1px solid var(--lf-rule);
   vertical-align: top;
   --lf-block-frame: 1;
@@ -632,16 +643,16 @@ td:where(:not([align])) {
 @media screen and (width <= 40rem) {
   th,
   td {
-    padding-inline: 8px;
+    padding-inline: var(--lf-sp-2);
   }
 }
 
 tr > :first-child {
-  padding-inline-start: var(--lf-table-edge);
+  padding-inline-start: var(--lf-table-edge, 0px);
 }
 
 tr > :last-child {
-  padding-inline-end: var(--lf-table-edge);
+  padding-inline-end: var(--lf-table-edge, 0px);
 }
 
 th:not([scope="row"]) {
@@ -655,6 +666,7 @@ th[scope="row"] {
   font-weight: 600;
 }
 
+/* #region editorial */
 /* A table whose rows open with their names keeps that column in view as its other
    columns scroll sideways, with a fade on the names' far edge while columns scroll
    beneath them (cleared when focus enters the table via `--lf-names-focus`).
@@ -722,6 +734,7 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
     outline: 1px solid CanvasText;
   }
 }
+/* #endregion */
 
 /* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room
    inside the box it scrolls in, on every side. */
@@ -735,7 +748,7 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
    list with a `type` attribute keeps the browser's mapping. */
 ul,
 ol {
-  margin: 10px 0;
+  margin: calc(var(--lf-sp-2) + 2px) 0;
   padding-inline-start: var(--lf-list-inset);
 }
 
@@ -745,7 +758,7 @@ ol:where(:not([type])) {
 }
 
 li {
-  margin: 6px 0;
+  margin: calc(var(--lf-sp-1) + 2px) 0;
 }
 
 hr {
@@ -761,7 +774,7 @@ h1 {
   font-size: var(--lf-t-1);
   line-height: 1.16;
   letter-spacing: -0.014em;
-  margin: 0 0 12px;
+  margin: 0 0 calc(var(--lf-sp-3) - 4px);
   text-wrap: balance;
 }
 
@@ -769,21 +782,21 @@ h2 {
   font-size: var(--lf-t-2);
   line-height: 1.25;
   letter-spacing: -0.008em;
-  margin: var(--lf-h2-start) 0 12px;
+  margin: var(--lf-h2-start) 0 calc(var(--lf-sp-3) - 4px);
   text-wrap: balance;
 }
 
 h3 {
   font-size: var(--lf-t-3);
   line-height: 1.3;
-  margin: var(--lf-sp-5) 0 8px;
+  margin: var(--lf-sp-5) 0 var(--lf-sp-2);
   text-wrap: balance;
 }
 
 /* A paragraph ends on more than one word where the line breaker can move a second
  * one down. Inherited on paragraphs alone so editors and code blocks stay untouched. */
 p {
-  margin: 13px 0;
+  margin: calc(var(--lf-sp-3) - 3px) 0;
   text-wrap-style: pretty;
 }
 
@@ -794,7 +807,7 @@ hgroup > p:first-child {
   text-transform: uppercase;
   color: var(--lf-muted);
   font-weight: 500;
-  margin: 0 0 10px;
+  margin: 0 0 calc(var(--lf-sp-3) - 6px);
 }
 
 hgroup:has(> p:first-child + h2) {
@@ -806,7 +819,7 @@ hgroup:has(> p:first-child + h3) {
 }
 
 hgroup > :is(h1, h2, h3):not(:first-child) {
-  margin-top: 10px;
+  margin-top: calc(var(--lf-sp-3) - 6px);
 }
 
 /* A page of parts' header shares the column's height with its list of parts. */
@@ -833,7 +846,7 @@ figure {
 figcaption {
   font-size: var(--lf-t-5);
   color: var(--lf-muted);
-  margin-top: 8px;
+  margin-top: var(--lf-sp-2);
 }
 
 img,
@@ -843,6 +856,7 @@ canvas {
   vertical-align: middle;
 }
 
+/* #region editorial */
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
@@ -857,6 +871,7 @@ details:has(+ details) {
 details + details {
   margin-block-start: 0;
 }
+/* #endregion */
 
 summary {
   cursor: pointer;
@@ -865,7 +880,7 @@ summary {
 }
 
 dl {
-  margin: 10px 0;
+  margin: calc(var(--lf-sp-2) + 2px) 0;
 }
 
 dt {
@@ -873,7 +888,7 @@ dt {
 }
 
 dd {
-  margin: 0 0 8px 0;
+  margin: 0 0 var(--lf-sp-2) 0;
 }
 
 /* Apparatus words set in UI sans with tabular figures. */

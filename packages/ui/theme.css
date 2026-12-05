@@ -1,15 +1,10 @@
 /* Leaf's product-UI look, the bundled `ui` theme (`leaf page init --package ui`).
- * Built for operational surfaces — workspaces, dashboards, queues, patch reviews,
- * playgrounds and tools — where bare HTML tables, disclosure trees, headings and images
- * should stay clean and compact until the author styles them.
- *
- * It sets a neutral cool canvas under near-black ink, 14px system sans on `body`,
- * compact working spacing, and Leaf's native controls and `<pre><code>` highlighting
- * (`./vendor/ui-faces.css`, generated from the canonical kernel sources by
- * `build/styles.mjs`). Editorial prose rules stay off unless a region takes class
- * `reading-prose`. `ui` leaves Leaf's UI type tokens (`--lf-t-5`, `--lf-t-6`,
- * `--lf-t-working-label`) at full size so pane headers, badges and controls stay
- * legible. */
+ * Sets a neutral cool canvas under near-black ink, 14px system sans on `body`, compact
+ * working spacing (`--lf-sp-1..5`), and imports `./vendor/ui-faces.css` (built by
+ * `build/styles.mjs` from the shared flow face, `ui-headings.css`, native controls, and
+ * `<pre><code>` highlighting, with `#region editorial` scoped to `.reading-prose`).
+ * `ui` leaves Leaf's UI type tokens (`--lf-t-5`, `--lf-t-6`, `--lf-t-working-label`) at
+ * full size so pane headers, badges and controls stay legible. */
 
 @import "./vendor/ui-faces.css";
 

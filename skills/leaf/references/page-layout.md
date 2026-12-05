@@ -245,10 +245,9 @@ while the workspace is bounded; in a flowing layout they can grow with their con
 Each pane's body can scroll on its own, which helps with a long file or log but cannot
 make a cramped working region usable.
 
-Select `--package ui` for workspaces and other operational pages so the whole page takes
-compact working spacing, 14 px sans, and native `<table>`/`<details>` behavior without
-editorial tag leakage. Where a `ui` page holds a narrative block, give that section or
-article class `reading-prose` for editorial prose rhythm (`extending-leaf.md`, "Cascade layers, sheets, and tokens").
+Select `--package ui` for workspaces and other operational pages; add class
+`reading-prose` to a narrative section or article inside a `ui` page that needs
+editorial prose rules (`ui`'s author instructions in `leaf package list` describe both).
 
 For a queue of items decided one at a time, such as tickets or findings, make the body
 a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an

@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-headings.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
@@ -478,6 +478,276 @@ kbd {
     line-height: 1.25;
   }
 }
+/* Flow and editorial prose face.
+ *
+ * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
+ * `ui-headings.css`, and `#region editorial` inside `.reading-prose`), and composed by
+ * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
+ * `lf-text-document` previews). Each consumer wraps these rules in
+ * `@layer lf-reading-face` and its own `@scope` boundary. */
+
+
+table {
+  border-collapse: collapse;
+  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  margin: calc(var(--lf-sp-3) + 2px) 0;
+  font-variant-numeric: tabular-nums;
+}
+
+table > * {
+  --lf-top: 0px;
+}
+
+caption {
+  text-align: start;
+  font-weight: 600;
+  margin-bottom: calc(var(--lf-sp-2) - 2px);
+}
+
+
+/* The marks of a row or a cell stand inside its own box so the scrolling table never
+ * clips an outward ring on its edges. */
+tr,
+th,
+td {
+  --lf-ring-at: var(--lf-focus-ring-inset);
+}
+
+blockquote {
+  margin: calc(var(--lf-sp-3) + 2px) 0;
+  padding: 2px var(--lf-quote-inset);
+  border-left: var(--lf-quote-rule);
+  color: var(--lf-muted);
+  font-style: var(--lf-quote-style);
+  --lf-block-frame: 1;
+}
+
+/* A cell already supplies the identifier's frame and spacing. */
+:is(th, td) code:not(pre *),
+:is(th, td) samp:not(pre *) {
+  padding: 0;
+  background: none;
+  font-size: 0.9em;
+}
+
+
+th,
+td {
+  padding: var(--lf-sp-2) calc(var(--lf-sp-3) - 2px);
+  border-bottom: 1px solid var(--lf-rule);
+  vertical-align: top;
+  --lf-block-frame: 1;
+}
+
+/* A cell whose markup gives it an `align`, as a README's HTML table does, keeps it. */
+th:where(:not([align])),
+td:where(:not([align])) {
+  text-align: start;
+}
+
+@media screen and (width <= 40rem) {
+  th,
+  td {
+    padding-inline: var(--lf-sp-2);
+  }
+}
+
+tr > :first-child {
+  padding-inline-start: var(--lf-table-edge, 0px);
+}
+
+tr > :last-child {
+  padding-inline-end: var(--lf-table-edge, 0px);
+}
+
+th:not([scope="row"]) {
+  font-size: var(--lf-t-working-label);
+  color: var(--lf-muted);
+  font-weight: 600;
+  border-bottom-color: var(--lf-border);
+}
+
+th[scope="row"] {
+  font-weight: 600;
+}
+
+
+/* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room
+   inside the box it scrolls in, on every side. */
+:where(:is(div, section, article, aside, ul, ol, dl)[data-lf-bound]) {
+  box-sizing: border-box;
+  padding: var(--lf-focus-region-room);
+  --lf-top-start: calc(-1 * var(--lf-focus-region-room));
+}
+
+/* A list keeps the browser's markers at each depth over a page's `reset`, while a
+   list with a `type` attribute keeps the browser's mapping. */
+ul,
+ol {
+  margin: calc(var(--lf-sp-2) + 2px) 0;
+  padding-inline-start: var(--lf-list-inset);
+}
+
+ul:where(:not([type])),
+ol:where(:not([type])) {
+  list-style: revert;
+}
+
+li {
+  margin: calc(var(--lf-sp-1) + 2px) 0;
+}
+
+hr {
+  border: none;
+  block-size: 1lh;
+  background: linear-gradient(var(--lf-rule), var(--lf-rule)) center / 100% 1px
+    no-repeat;
+  margin: calc(var(--lf-hr-margin-block) + 0.5px - 0.5lh) 0;
+}
+
+/* Headings are the body face at weight, size and spacing. */
+h1 {
+  font-size: var(--lf-t-1);
+  line-height: 1.16;
+  letter-spacing: -0.014em;
+  margin: 0 0 calc(var(--lf-sp-3) - 4px);
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--lf-t-2);
+  line-height: 1.25;
+  letter-spacing: -0.008em;
+  margin: var(--lf-h2-start) 0 calc(var(--lf-sp-3) - 4px);
+  text-wrap: balance;
+}
+
+h3 {
+  font-size: var(--lf-t-3);
+  line-height: 1.3;
+  margin: var(--lf-sp-5) 0 var(--lf-sp-2);
+  text-wrap: balance;
+}
+
+/* A paragraph ends on more than one word where the line breaker can move a second
+ * one down. Inherited on paragraphs alone so editors and code blocks stay untouched. */
+p {
+  margin: calc(var(--lf-sp-3) - 3px) 0;
+  text-wrap-style: pretty;
+}
+
+/* An eyebrow is a `<p>` before a heading in `<hgroup>`. */
+hgroup > p:first-child {
+  font-size: var(--lf-t-6);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+  font-weight: 500;
+  margin: 0 0 calc(var(--lf-sp-3) - 6px);
+}
+
+hgroup:has(> p:first-child + h2) {
+  margin-top: var(--lf-h2-start);
+}
+
+hgroup:has(> p:first-child + h3) {
+  margin-top: var(--lf-sp-5);
+}
+
+hgroup > :is(h1, h2, h3):not(:first-child) {
+  margin-top: calc(var(--lf-sp-3) - 6px);
+}
+
+/* A page of parts' header shares the column's height with its list of parts. */
+@container style(--lf-parts-title: 1) {
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote {
+    font-size: var(--lf-t-5);
+    line-height: 1.45;
+  }
+  h1 {
+    font-size: var(--lf-t-3);
+    line-height: 1.25;
+    letter-spacing: normal;
+  }
+}
+
+figure {
+  margin: var(--lf-figure-margin-block) 0;
+}
+
+figcaption {
+  font-size: var(--lf-t-5);
+  color: var(--lf-muted);
+  margin-top: var(--lf-sp-2);
+}
+
+img,
+svg,
+video,
+canvas {
+  vertical-align: middle;
+}
+
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--lf-t-5);
+}
+
+dl {
+  margin: calc(var(--lf-sp-2) + 2px) 0;
+}
+
+dt {
+  font-weight: 600;
+}
+
+dd {
+  margin: 0 0 var(--lf-sp-2) 0;
+}
+
+/* Apparatus words set in UI sans with tabular figures. */
+figcaption,
+th:not([scope="row"]),
+summary,
+hgroup > p:first-child {
+  font-family: var(--lf-sans);
+  font-variant-numeric: tabular-nums;
+}
+/* Compact product-UI heading scale for `packages/ui` (`build/styles.mjs`).
+ * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
+ * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
+ * to (.lf-chrome, [data-lf-gen])`, so headings scale to `ui`'s 14 px sans body without
+ * duplicating any other flow rule or touching `reading` and `DRAWN_TEXT`. */
+
+h1 {
+  font-size: var(--lf-t-3);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: var(--lf-t-4);
+  font-weight: 600;
+}
+
+h3,
+h4 {
+  font-size: var(--lf-t-5);
+  font-weight: 600;
+}
+
+h4 {
+  line-height: 1.35;
+  margin: var(--lf-sp-4) 0 var(--lf-sp-1);
+  text-wrap: balance;
+}
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
 /* Shared links, inline code, and code-block face.
@@ -600,16 +870,6 @@ kbd {
   }
 }
 
-/* Editorial prose face: headings, paragraphs, lists, quotes, scrolling block tables,
- * editorial figure framing, disclosures, definitions, rules and apparatus typography.
- *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (document-wide,
- * bounded away from `.lf-chrome` and `[data-lf-gen]`) and `packages/ui` (scoped only
- * to `.reading-prose` narrative blocks), and composed directly by `layer.py` into
- * `DRAWN_TEXT` (thread transcripts, rendered Markdown, and `lf-text-document` Markdown
- * previews) in `lf-base`, `lf-shadow`, and `portable.css`. Each consumer wraps these
- * rules in `@layer lf-reading-face` and its own `@scope` boundary. */
-
 /* A table keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   table {
@@ -628,10 +888,6 @@ table {
      frame, whose reach beside the image is its lift's blur. The table clips at its
      own edges, so its outer cells keep this much room on their outer sides. */
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-  border-collapse: collapse;
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The editorial table is a block that scrolls its columns, and a breakout sizes that
@@ -641,10 +897,6 @@ table {
   table[data-lf-space] {
     min-inline-size: min(100%, var(--lf-col));
   }
-}
-
-table > * {
-  --lf-top: 0px;
 }
 
 /* A native caption joins the table's grid at the columns' full width; as a sticky
@@ -658,34 +910,6 @@ caption {
   position: sticky;
   --lf-head-inset: 0px;
   inset-inline: 0;
-  text-align: start;
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-
-/* The marks of a row or a cell stand inside its own box so the scrolling table never
- * clips an outward ring on its edges. */
-tr,
-th,
-td {
-  --lf-ring-at: var(--lf-focus-ring-inset);
-}
-
-blockquote {
-  margin: 18px 0;
-  padding: 2px var(--lf-quote-inset);
-  border-left: var(--lf-quote-rule);
-  color: var(--lf-muted);
-  font-style: var(--lf-quote-style);
-  --lf-block-frame: 1;
-}
-
-/* A cell already supplies the identifier's frame and spacing. */
-:is(th, td) code:not(pre *),
-:is(th, td) samp:not(pre *) {
-  padding: 0;
-  background: none;
-  font-size: 0.9em;
 }
 
 /* A row's heading keeps the name it holds whole up to a third of the reading column. */
@@ -694,46 +918,6 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
   display: inline-block;
   inline-size: max-content;
   max-inline-size: min(var(--lf-col) / 3, 33cqi);
-}
-
-th,
-td {
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--lf-rule);
-  vertical-align: top;
-  --lf-block-frame: 1;
-}
-
-/* A cell whose markup gives it an `align`, as a README's HTML table does, keeps it. */
-th:where(:not([align])),
-td:where(:not([align])) {
-  text-align: start;
-}
-
-@media screen and (width <= 40rem) {
-  th,
-  td {
-    padding-inline: 8px;
-  }
-}
-
-tr > :first-child {
-  padding-inline-start: var(--lf-table-edge);
-}
-
-tr > :last-child {
-  padding-inline-end: var(--lf-table-edge);
-}
-
-th:not([scope="row"]) {
-  font-size: var(--lf-t-working-label);
-  color: var(--lf-muted);
-  font-weight: 600;
-  border-bottom-color: var(--lf-border);
-}
-
-th[scope="row"] {
-  font-weight: 600;
 }
 
 /* A table whose rows open with their names keeps that column in view as its other
@@ -804,126 +988,6 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
   }
 }
 
-/* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room
-   inside the box it scrolls in, on every side. */
-:where(:is(div, section, article, aside, ul, ol, dl)[data-lf-bound]) {
-  box-sizing: border-box;
-  padding: var(--lf-focus-region-room);
-  --lf-top-start: calc(-1 * var(--lf-focus-region-room));
-}
-
-/* A list keeps the browser's markers at each depth over a page's `reset`, while a
-   list with a `type` attribute keeps the browser's mapping. */
-ul,
-ol {
-  margin: 10px 0;
-  padding-inline-start: var(--lf-list-inset);
-}
-
-ul:where(:not([type])),
-ol:where(:not([type])) {
-  list-style: revert;
-}
-
-li {
-  margin: 6px 0;
-}
-
-hr {
-  border: none;
-  block-size: 1lh;
-  background: linear-gradient(var(--lf-rule), var(--lf-rule)) center / 100% 1px
-    no-repeat;
-  margin: calc(var(--lf-hr-margin-block) + 0.5px - 0.5lh) 0;
-}
-
-/* Headings are the body face at weight, size and spacing. */
-h1 {
-  font-size: var(--lf-t-1);
-  line-height: 1.16;
-  letter-spacing: -0.014em;
-  margin: 0 0 12px;
-  text-wrap: balance;
-}
-
-h2 {
-  font-size: var(--lf-t-2);
-  line-height: 1.25;
-  letter-spacing: -0.008em;
-  margin: var(--lf-h2-start) 0 12px;
-  text-wrap: balance;
-}
-
-h3 {
-  font-size: var(--lf-t-3);
-  line-height: 1.3;
-  margin: var(--lf-sp-5) 0 8px;
-  text-wrap: balance;
-}
-
-/* A paragraph ends on more than one word where the line breaker can move a second
- * one down. Inherited on paragraphs alone so editors and code blocks stay untouched. */
-p {
-  margin: 13px 0;
-  text-wrap-style: pretty;
-}
-
-/* An eyebrow is a `<p>` before a heading in `<hgroup>`. */
-hgroup > p:first-child {
-  font-size: var(--lf-t-6);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--lf-muted);
-  font-weight: 500;
-  margin: 0 0 10px;
-}
-
-hgroup:has(> p:first-child + h2) {
-  margin-top: var(--lf-h2-start);
-}
-
-hgroup:has(> p:first-child + h3) {
-  margin-top: var(--lf-sp-5);
-}
-
-hgroup > :is(h1, h2, h3):not(:first-child) {
-  margin-top: 10px;
-}
-
-/* A page of parts' header shares the column's height with its list of parts. */
-@container style(--lf-parts-title: 1) {
-  p,
-  ul,
-  ol,
-  dl,
-  blockquote {
-    font-size: var(--lf-t-5);
-    line-height: 1.45;
-  }
-  h1 {
-    font-size: var(--lf-t-3);
-    line-height: 1.25;
-    letter-spacing: normal;
-  }
-}
-
-figure {
-  margin: var(--lf-figure-margin-block) 0;
-}
-
-figcaption {
-  font-size: var(--lf-t-5);
-  color: var(--lf-muted);
-  margin-top: 8px;
-}
-
-img,
-svg,
-video,
-canvas {
-  vertical-align: middle;
-}
-
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
@@ -938,33 +1002,5 @@ details:has(+ details) {
 details + details {
   margin-block-start: 0;
 }
-
-summary {
-  cursor: pointer;
-  font-weight: 600;
-  font-size: var(--lf-t-5);
-}
-
-dl {
-  margin: 10px 0;
-}
-
-dt {
-  font-weight: 600;
-}
-
-dd {
-  margin: 0 0 8px 0;
-}
-
-/* Apparatus words set in UI sans with tabular figures. */
-figcaption,
-th:not([scope="row"]),
-summary,
-hgroup > p:first-child {
-  font-family: var(--lf-sans);
-  font-variant-numeric: tabular-nums;
-}
-
 }
 }

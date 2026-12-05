@@ -163,6 +163,7 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
+import { drawsUnder } from "../dom/widget-elements.js";
 import {
   applicationState,
   documentChangesAtom,
@@ -1884,11 +1885,19 @@ function hear(records: readonly MutationRecord[]) {
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
   };
   let renaming = false;
-  // Whether an element came into or left the page's reading.
-  let restructured = false;
+  // Whether the page changed what its filings read (`refiles`).
+  let refiled = false;
   for (const record of records) {
     const { target } = record;
     if (renames(record) && !leafSurface(target)) renaming = true;
+    if (
+      record.attributeName === "id" &&
+      isElement(target) &&
+      target.isConnected &&
+      !leafSurface(target) &&
+      authorsHere(target)
+    )
+      refiled = true;
     if (hearers.size && !leafSurface(target)) {
       if (record.attributeName === "id" && isElement(target)) {
         if (record.oldValue) ids.add(record.oldValue);
@@ -1922,8 +1931,12 @@ function hear(records: readonly MutationRecord[]) {
     if (target.isConnected) {
       moved.add(page);
       touch(record, beneath);
-      if (record.type === "childList" && (heldElement(record) || leftElement(record)))
-        restructured = true;
+      if (
+        record.type === "childList" &&
+        authorsHere(target) &&
+        (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
+      )
+        refiled = true;
     }
     if (!keeping) continue;
     if (record.type === "characterData") written.add(target);
@@ -1941,16 +1954,32 @@ function hear(records: readonly MutationRecord[]) {
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();
   if (moved.has(page) || ids.size) tellHearers({ written, ids, renamed });
-  // The page's elements changed, or an id: every reader of the document reads it again
+  // The page changed what its filings read: every reader of the document reads it again
   // in the next pass, once however many changes that pass takes, a presentation already
   // claimed included. The claim writes nothing a reading reads until the pass paints, so
   // a reading that takes the changes itself (`drainReading`) may make it. Before the page
   // first presents, its first presentation reads it all.
-  if ((restructured || ids.size) && pagePresented()) void presentDocumentReaders();
+  if (refiled && pagePresented()) void presentDocumentReaders();
 }
-const heldElement = (record: MutationRecord) => [...record.addedNodes].some(isElement);
-const leftElement = (record: MutationRecord) =>
-  [...record.removedNodes].some(isElement);
+// What the page's filings read of its elements (records/thread/placement.js,
+// `pageFiling`): the ids threads, obligations and widgets are found by, whose places
+// give their page order, and the outline's parts, its headings and what names a
+// container by the authoring contract (addressable-names.js, `ownNaming`). A place found
+// by its quote is placement's to follow, which moves it for those who read it.
+const FILED = `[id], ${HEADING}, ${HEADERS}, summary, caption, figcaption, label, [aria-label], [label]`;
+// Whether `node`, come or gone, changes what a filing reads: an element that is or
+// holds one of those, and not one Leaf generated, whose ids and names are Leaf's.
+const refiles = (node: Node) =>
+  isElement(node) &&
+  !node.matches(GENERATED) &&
+  (node.matches(FILED) || node.querySelector(FILED) !== null);
+// Whether what changes under `element` is the author's: neither what Leaf generated nor
+// what a widget that draws its content drew (dom/widget-elements.js, `drawsUnder`),
+// whose draws reach the page's readers through the presentation that follows them.
+const authorsHere = (element: Node) =>
+  isElement(element) && !generatedOver(element, null) && !drawsUnder(element);
+const some = (nodes: NodeList, test: (node: Node) => boolean) =>
+  Array.prototype.some.call(nodes, test);
 // A change no record reports, to what the walk reads under each of `nodes`, or at each as
 // well (`reach`): the reading of the document it stands in is forgotten, and where that
 // is the page's, so are the pieces it touches (`forgetPiece`), and its hearers hear it.

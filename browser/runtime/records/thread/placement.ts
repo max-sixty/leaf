@@ -322,7 +322,7 @@ export function headingAfter(heading: Element) {
 //
 // The parts are read from the page's reading and the words that name them, which the
 // settlements change as well as the page's nodes, so a reader that takes `get` follows
-// both (readings/passages.js, `followWords`); `partOver` reads once.
+// both (readings/passages.js, `followWords`).
 export function partOver(get: AtomRead, node: Element) {
   followWords(get);
   const { over } = outlineOf(node);

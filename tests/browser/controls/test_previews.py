@@ -1337,9 +1337,10 @@ def test_a_message_s_parts_follow_an_edit_the_card_held_as_news(browser, serve):
     expect(card.locator(".lf-msg-body")).to_contain_text("Original paragraph.")
     part = """async (words) => {
       const {partOver} = await import('/runtime/records/thread/placement.js');
+      const {readAtom} = await import('/runtime/base/state-atom.js');
       const said = [...document.querySelectorAll('.lf-margin-preview .lf-msg-body p')]
         .find((p) => p.textContent.includes(words));
-      const over = partOver(said);
+      const over = partOver(readAtom, said);
       return over?.isConnected ? over.textContent.trim() : null;
     }"""
     assert page.evaluate(part, "Original paragraph.") == "Original heading"

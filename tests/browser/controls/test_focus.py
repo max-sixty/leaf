@@ -385,7 +385,7 @@ def test_a_scroll_box_in_a_panel_reply_takes_the_keyboard(browser, serve):
 
     The reply arrives while the panel is already open, because that is the case with
     exactly one reconcile in it. A diff renders asynchronously, so a sweep run where the
-    panel inserts its nodes walks a host whose shadow root is still null, and the panel
+    panel inserts its nodes walks a host that has drawn nothing yet, and the panel
     does not reconcile on a timer to fix it later: it reconciles on an open, on a fold
     finishing, and on a new event. Seeding the reply before the page loads gives
     two reconciles and hides all of that."""
@@ -416,14 +416,12 @@ def test_a_scroll_box_in_a_panel_reply_takes_the_keyboard(browser, serve):
     told(page)
     page.wait_for_function(
         """() => {
-        const d = document.querySelector('#rp-diff');
-        const viewport = d && d.shadowRoot
-          && d.shadowRoot.querySelector('code[data-code]');
+        const viewport = document.querySelector('#rp-diff code[data-code]');
         return Boolean(viewport) && viewport.tabIndex === 0;
     }"""
     )
     scrolls = page.locator("#rp-diff").evaluate(
-        "(d) => { const viewport = d.shadowRoot.querySelector('code[data-code]');"
+        "(d) => { const viewport = d.querySelector('code[data-code]');"
         " return Math.round(viewport.scrollWidth - viewport.clientWidth); }"
     )
     assert scrolls > 0, "this diff fits the panel, so it proves nothing"

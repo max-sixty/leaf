@@ -11,7 +11,7 @@
  * `HtmlCommand.focus`, and distinguishes stale-base conflicts from other refusals.
  * `HoldReading` holds a changed reading of the thread list and messages while their
  * growth would move what the reader sees; each of the user's own gestures and
- * "Show updates" release it. */
+ * "Show updates" release it. The page's theme.css styles what the view draws. */
 import {
   Command,
   Html,
@@ -24,44 +24,6 @@ import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
-
-const styles = `@layer lf-base {
-  :host { display:block; height:480px; container-type:inline-size; }
-  .inbox { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr);
-    gap:12px; padding:12px; border:1px solid var(--lf-rule); border-radius:8px; }
-  .head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
-  .head-meta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .head h4 { margin:0; }
-  .counts { color:var(--lf-muted); font-size:12px; font-variant-numeric:tabular-nums; }
-  .start-form { display:flex; gap:6px; align-items:center; flex:1; min-width:14rem; justify-content:flex-end; }
-  .start-form input, .reply-form input { flex:1; min-width:8rem; }
-  .panes { display:grid; grid-template-columns:minmax(0,13rem) minmax(0,1fr); gap:16px; min-height:0; }
-  .list, .detail { min-width:0; min-height:0; overflow:auto; --lf-holds-height:1; }
-  .list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
-  .list button { width:100%; min-width:0; text-align:start; display:flex; flex-direction:column; gap:2px; }
-  .list-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .list-meta { color:var(--lf-muted); font-size:12px; }
-  .detail { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px; }
-  .detail-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;
-    padding-bottom:8px; border-bottom:1px solid var(--lf-rule); }
-  .detail-actions { display:flex; flex-wrap:wrap; gap:6px; }
-  .turns { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px; overflow:auto; min-height:0; --lf-holds-height:1; }
-  .turn { padding:8px 10px; border:1px solid var(--lf-rule); border-radius:6px; display:flex; flex-direction:column; gap:6px; }
-  .turn-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; font-size:12px; color:var(--lf-muted); }
-  .turn-author { color:var(--lf-ink); font-weight:600; }
-  .turn-body { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .turn-foot { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .edit-form { display:flex; flex-direction:column; gap:6px; }
-  .edit-form textarea { width:100%; min-height:4rem; resize:vertical; font:inherit; box-sizing:border-box; }
-  .edit-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .reply-form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .conflict { margin:0; font-size:12px; color:var(--lf-danger, var(--lf-ink)); }
-  .empty { margin:0; color:var(--lf-muted); }
-  @container (width < 32.5rem) {
-    .panes { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,9rem) minmax(0,1fr); gap:10px; }
-  }
-}
-`;
 
 const ReactionChoice = Schema.Struct({
   emoji: Schema.String,
@@ -648,8 +610,6 @@ const projectThread = (thread) => {
 };
 
 defineWidget("lf-thread-inbox", ThreadInbox, {
-  shadow: true,
-  styles,
   inputs: (_host, { get }) => {
     const reading = readThreads(get);
     return {

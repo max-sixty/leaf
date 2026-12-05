@@ -290,6 +290,8 @@ recor = "recor"
 backfil = "backfil"
 # The media element's `seeked` event, named by the platform.
 seeked = "seeked"
+# A shadow root's `clonable` member, named by the platform.
+clonable = "clonable"
 # A simulator's device id, as `simctl` and safaridriver name it (leaf_dev/ios_safari.py).
 udid = "udid"
 # A variable in Pele's minified bundle that a seam in build/vendor.mjs names.

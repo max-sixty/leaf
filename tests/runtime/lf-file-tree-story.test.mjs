@@ -92,9 +92,7 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     ]);
   /** @param {string} name */
   const row = (name) =>
-    rows(/** @type {ShadowRoot} */ (el.shadowRoot)).find(
-      (item) => item.getAttribute("aria-label") === name,
-    );
+    rows(el).find((item) => item.getAttribute("aria-label") === name);
   /** @param {string} name */
   const fold = async (name) => {
     row(name)?.dispatchEvent(

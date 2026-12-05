@@ -6,5 +6,4 @@ import { TabSet, tabSetInputs } from "./lf-tabs.js";
 
 defineWidget("lf-parts", TabSet, {
   inputs: tabSetInputs(true),
-  statics: { lfPatch: "members" },
 });

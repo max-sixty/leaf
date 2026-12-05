@@ -2,9 +2,14 @@
 
 Write page behavior as you would on any web page: in a `<script>`, inline or a file
 under `page/` referenced as `/page/…`, or one from another server. Leaf runs every
-script once the page has parsed, as `defer` does, so `document.write` does nothing,
-a script sees the whole page, and an inline handler such as `onload` can fire before
-the function it calls is defined; attach handlers from the script instead. A
+script once, in document order, after it has drawn the page and before the page's
+controls first stand, so `document.write` does nothing, a script sees the whole page
+with each widget drawn inside its element, a listener it adds for `DOMContentLoaded`
+or the window's `load` hears it once the script has run, and an inline handler such
+as `onload` can fire before the function it calls is defined; attach handlers from
+the script instead. A widget's drawing stands between it and the children you wrote in it, so
+select those with a descendant selector, such as `#transport lf-option`, rather than a
+child selector. A
 script that imports is a module (`type="module"`), and its relative imports stay within `page/`. A
 module imports Leaf's helpers from `/runtime/widget-api.js`. For floating placement
 that native layout cannot express, import the bundled Floating UI library from
@@ -16,8 +21,9 @@ import.meta.url))`: a URL relative to the document reaches no page file, so fetc
 module under `page/` rather than an inline script. An export doesn't serve page files
 to fetch, so a page that fetches them works only while served.
 
-When you change only content and style, the open page updates in place: unchanged
-widgets keep their elements and the user's state, and changed widgets are replaced.
+When you change only content and style, the open page updates in place: every element
+you left alone keeps its node and the user's state in it, and a widget you changed keeps
+its element and draws again.
 When you change the registry or JavaScript, the page reloads. Leaf restores reading
 position, unsent drafts, and focus and control state for elements that keep their id and
 tag, but module state is lost.
@@ -44,11 +50,13 @@ asks four things of it:
   search box stops at that box, so the page's listeners never hear it bubble. Declare
   keys as an element's `lfCommands` to list them in Leaf's command reference
   (`extending-leaf.md`, "Commands and keyboard routes").
-- A revision that changes only content patches the page in place without running
-  scripts again, so an element it adds or replaces has none of the listeners the script
-  attached. Listen on `body`, which survives revisions, or set up again when
+- A revision that changes only content updates the page in place without running
+  scripts again, so an element it adds has none of the listeners the script attached.
+  Listen on `body`, which survives revisions, or set up again when
   `lf-page-interface` fires on `document` (`extending-leaf.md`, "Connection and Effect
-  lifetimes").
+  lifetimes"). Change the page's own elements by their attributes, classes and
+  styles, or add elements of your own; a script that replaces or moves the elements
+  you wrote leaves the next revision to reload the page.
 - Animate from JavaScript through `motion()`, which skips the animation for a user who
   asked for less motion. Leaf stops only its own CSS motion for that user, so stop or
   shorten the page's under `@media (prefers-reduced-motion: reduce)`.
@@ -60,8 +68,8 @@ so don't make page CSS or scripts depend on them.
 A page script may define custom elements with shadow DOM of their own. Comments can't
 quote the words only such a shadow root shows, and Leaf reads the element's own children
 in its place, so put words the user should quote in the light DOM and slot them, or
-write the element as a widget declaring `shadow` (`extending-leaf.md`, "Connection and
-Effect lifetimes").
+write the element as a widget (`extending-leaf.md`, "Connection and Effect lifetimes"),
+which draws in the page's own tree.
 
 Reach a widget's methods with `whileInterfaceConnected` (`extending-leaf.md`). The rest of
 `/runtime/widget-api.js` is there where its helpers save work; `extending-leaf.md` covers

@@ -23,11 +23,13 @@ const presentation = createPresentationCoordinator({
 // The fixed order of document-wide presentation stages: the document's readers hear that
 // it changed (`presentDocument`), projection decorates widget output, threads resolve
 // passages over that decoration, obligations locate controls in threads, and
-// annotations measure those targets. A widget's element draws a `state` Leaf
-// sets before that set returns (host/element-integration.js), so its nodes are in before
-// the pass that follows the publication. A draw a widget makes on its own schedule,
-// its first included, is ordered against no pass; the drawing of an arriving widget's
-// first sets (host/element-integration.js) presents the document again as it ends.
+// annotations measure those targets. Leaf's root draws the page as one Effect UI tree
+// (records/leaf-root.js), each widget a seat in it (effect-widget.js): a seat draws a
+// `state` Leaf sets in Effect UI's flush, which the set announces as it is made
+// (host/element-integration.js), so the pass that follows the publication waits for
+// those nodes. A draw a widget makes on its own schedule is ordered against no pass. A
+// revision presents as one region, whose ticket resolves once the tree's flush has
+// committed, and then presents the document again (`presentDocument`).
 // An imperative render commits in its synchronous stretch; what the thread stage decides
 // later, where it places and seats each thread, reaches the margin through its reading
 // (features/annotation-inventory.js, `inventoryReading`: `placed`, `claimed`), so a

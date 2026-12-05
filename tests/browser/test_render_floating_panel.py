@@ -2920,7 +2920,7 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
 
 # A shadow-DOM `PrimaryReader` that switches between whole-thread (`kind: 'thread'`)
 # and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
-SHADOW_PRIMARY_READER = """async () => {
+PACKAGE_PRIMARY_READER = """async () => {
   const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
   const { defineWidget, widgetProps } = await window.__lfWidgetServices();
   const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
@@ -2929,8 +2929,8 @@ SHADOW_PRIMARY_READER = """async () => {
     Threads: { token: Schema.Number, threads: Schema.Unknown },
     SetMode: { mode: Schema.Literals(['whole', 'split']) },
   });
-  const ShadowReader = Html.component({
-    name: 'ShadowReader',
+  const PackageReader = Html.component({
+    name: 'PackageReader',
     props: Schema.Struct({ ...widgetProps }),
     model: Schema.Struct({
       token: Schema.Number,
@@ -2979,8 +2979,8 @@ SHADOW_PRIMARY_READER = """async () => {
           ),
         ),
   });
-  defineWidget('lf-shadow-reader', ShadowReader, { shadow: true });
-  const host = document.createElement('lf-shadow-reader');
+  defineWidget('lf-package-reader', PackageReader);
+  const host = document.createElement('lf-package-reader');
   host.id = 'reader';
   host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
   document.querySelector('main').append(host);
@@ -2991,9 +2991,9 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     browser, serve
 ):
     """A long quote in the panel clamps to three lines under the label that opens it
-    whole; and a shadow-DOM `PrimaryReader` slots both whole-thread (`kind: 'thread'`)
-    and split (`kind: 'message'` + `kind: 'reply'`) parts through the widget's light tree
-    so document styles reach them and Reopen lands focus in the reply box."""
+    whole; and a package's `PrimaryReader` takes both whole-thread (`kind: 'thread'`)
+    and split (`kind: 'message'` + `kind: 'reply'`) parts in the places its view gives
+    them, and Reopen lands focus in the reply box."""
     url = serve(LONG_PAGE)
     words = "The earlier plan required a manual review before every rollout. " * 6
     panel_comment(
@@ -3016,9 +3016,9 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     expect(full).to_have_attribute("aria-expanded", "true")
     assert quote.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
 
-    # Now mount a shadow-DOM `PrimaryReader`: whole-thread parts slot into its light tree
-    # and Resolve -> Reopen returns focus to the reply box.
-    page.evaluate(SHADOW_PRIMARY_READER)
+    # Now mount a package's `PrimaryReader`: whole-thread parts stand where its view
+    # places them, and Resolve -> Reopen returns focus to the reply box.
+    page.evaluate(PACKAGE_PRIMARY_READER)
     reader = page.locator("#reader")
     expect(reader.locator(".lf-msg")).to_have_count(1)
     assert page.evaluate(
@@ -3032,23 +3032,17 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     expect(reader.locator("leaf-text")).to_be_focused()
 
     # Switching to split fragment parts (`message` + `reply`) retires the whole-thread
-    # slot and assigns the visible message and reply parts to their own shadow slots.
+    # place and puts the visible message and reply parts in places of their own.
     reader.locator(".switch-split").click()
     expect(reader.locator(".lf-msg")).to_be_visible()
     expect(reader.locator("leaf-text")).to_be_visible()
     assert page.evaluate(
         """() => {
           const host = document.querySelector('#reader');
-          const root = host.shadowRoot;
-          const wholeCount = root.querySelectorAll('.whole-slot').length;
-          const msgSlot = root.querySelector('.msg-slot slot');
-          const replySlot = root.querySelector('.reply-slot slot');
-          const msgAssigned = msgSlot?.assignedElements({ flatten: true }) ?? [];
-          const replyAssigned = replySlot?.assignedElements({ flatten: true }) ?? [];
           return {
-            wholeCount,
-            msgHasTurn: msgAssigned.some((el) => el.matches('.lf-msg') || Boolean(el.querySelector('.lf-msg'))),
-            replyHasField: replyAssigned.some((el) => el.matches('leaf-text') || Boolean(el.querySelector('leaf-text'))),
+            wholeCount: host.querySelectorAll('.whole-slot').length,
+            msgHasTurn: Boolean(host.querySelector('.msg-slot .lf-msg')),
+            replyHasField: Boolean(host.querySelector('.reply-slot leaf-text')),
           };
         }"""
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}

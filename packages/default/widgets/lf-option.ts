@@ -33,6 +33,7 @@ import {
 import {
   Contribute,
   authored,
+  authoredProps,
   authoredChildren,
   defineWidget,
   widgetProps,
@@ -164,6 +165,7 @@ const OptionFace = Html.component({
   name: "OptionFace",
   props: Schema.Struct({
     ...widgetProps,
+    ...authoredProps,
     face: Schema.optional(Face),
     option: ElementNode,
   }),

@@ -6,7 +6,7 @@
  * Each layout press advances the layout target, including a press on the selected mode,
  * releasing held thread news once per press. `ShowHeld` separately releases the widget's
  * held sidebar lists. The composer keeps its draft in a child so typing leaves the index
- * and reader alone. */
+ * and reader alone. The page's theme.css styles what the view draws. */
 import {
   Command,
   Component,
@@ -31,40 +31,6 @@ import {
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
-const styles = `@layer lf-base {
-  :host { display:block; height:560px; container-type:inline-size; }
-  .workspace { height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto;
-    gap:12px; padding:12px; border:1px solid var(--lf-rule); border-radius:8px; }
-  .toolbar,.compose { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .body { display:grid; grid-template-columns:minmax(0,12rem) minmax(0,1fr); gap:16px; min-height:0; }
-  /* The index, each queue in it, and the reader scroll on their own within the
-     reader's fixed height, as a mail client's panes do. */
-  .index,.reader { min-width:0; min-height:0; overflow:auto; --lf-holds-height:1; }
-  /* Leaf draws a rewrite's frame around the user's words, past the part's edge;
-     the reader keeps that room inside its scroll, in the gap beside it. */
-  .reader { padding-inline:12px; margin-inline:-12px; }
-  .index { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,2fr) repeat(3,minmax(0,1fr)); gap:8px; }
-  .group { min-width:0; min-height:0; display:flex; flex-direction:column; }
-  .group ul { overflow:auto; min-height:0; --lf-holds-height:1; }
-  .group h4 { flex:none; margin:0 0 6px; }
-  .counts { flex:none; min-height:2lh; margin:0 0 6px; }
-  .index button { width:100%; min-width:0; text-align:start; overflow:hidden; text-overflow:ellipsis; }
-
-  .index ul { list-style:none; margin:0; padding:0; }
-  .index li { display:flex; gap:4px; margin:4px 0; min-height:3rem; white-space:nowrap; }
-  .index li > button:first-child { flex:1; }
-  .index li > button:last-child:not(:first-child) { width:auto; }
-  .reader > div { margin-bottom:16px; }
-  .compose input { flex:1; min-width:8rem; }
-  .counts { color:var(--lf-muted); font-size:12px; font-variant-numeric:tabular-nums; }
-  @container (width < 31.25rem) {
-    .body { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(14rem,1fr) minmax(0,1fr); gap:8px; }
-    .index { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); }
-    .group h4 { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-    .counts { min-height:1lh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  }
-}
-`;
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
   key: Schema.String,
@@ -437,7 +403,5 @@ function indexReading(get) {
 }
 
 defineWidget("lf-conversation-workspace", ConversationWorkspace, {
-  shadow: true,
-  styles,
   inputs: (_host, { get }) => indexReading(get),
 });

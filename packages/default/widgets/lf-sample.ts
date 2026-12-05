@@ -275,6 +275,8 @@ export const SampleComponent = Html.component({
   name: "Sample",
   props: Schema.Struct({
     template: Schema.NullOr(Schema.String),
+    // The template's markup, so a revision that rewrites it draws a new frame.
+    markup: Schema.NullOr(Schema.String),
     label: Schema.String,
     window: Schema.Boolean,
     ...requests,
@@ -335,7 +337,7 @@ export const SampleComponent = Html.component({
         : $.run(ReturnToSample.make()),
   },
   view: (h, { loadState, failure, expanded, frame }) => {
-    const { template, label, window, threadTarget, restoreLocation } = h.props;
+    const { template, markup, label, window, threadTarget, restoreLocation } = h.props;
     if (template === null) return h.span.attr("hidden", "");
     const loading = loadState === "loading";
     return h.dialog
@@ -380,7 +382,7 @@ export const SampleComponent = Html.component({
         ),
         h.div.class("lf-sample-exhibit").children(
           h.iframe
-            .key(`${template}:${frame}`)
+            .key(`${template}:${frame}:${markup}`)
             .class("lf-sample-frame")
             .attr("title", label)
             .onMount(
@@ -400,6 +402,7 @@ defineWidget("lf-sample", SampleComponent, {
   properties: ["threadTarget", "restoreLocation"],
   inputs: (host) => ({
     template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
+    markup: host.querySelector(":scope > template[data-sample]")?.innerHTML ?? null,
     label: host.getAttribute("label") || "Leaf sample",
     window: host.hasAttribute("window"),
     threadTarget: null,

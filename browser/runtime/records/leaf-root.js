@@ -384,10 +384,10 @@ function carryUnnamed(body         , source         ) {
 
 // The node under `to` standing where `node` stands under `from`, child by child.
 const sameIn = (from      , node      , to      )                   => {
-  const parent = node.parentNode;
   if (node === from) return to;
-  const peer = parent && sameIn(from, parent, to);
-  return peer && sourceNodes(peer)[sourceNodes(parent).indexOf(node             )];
+  const parent = node.parentNode;
+  const peer = parent ? sameIn(from, parent, to) : undefined;
+  return peer && sourceNodes(peer)[sourceNodes(parent ).indexOf(node             )];
 };
 
 /** Draw the revision whose body is `after` in place of the one whose body is `before`,

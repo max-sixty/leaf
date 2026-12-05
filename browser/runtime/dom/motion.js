@@ -167,6 +167,17 @@ const COLLAPSED_BLOCK           = {
   overflow: "clip",
 };
 
+const activeUnfolds = new WeakMap                    ();
+const trackUnfold = (el         , played                  ) => {
+  if (!played) return null;
+  activeUnfolds.set(el, played);
+  const release = () => {
+    if (activeUnfolds.get(el) === played) activeUnfolds.delete(el);
+  };
+  played.finished.then(release, release);
+  return played;
+};
+
 // Give a block's room back from its ordinary CSS shape, over the time room takes to
 // go back (`--lf-motion-fold`, styles/tokens.css). Native intrinsic-size
 // interpolation supplies the starting height, and the other lengths start at their
@@ -197,15 +208,11 @@ export function foldBlock(
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
-  const activeUnfold = el
-    .getAnimations()
-    .filter(
-      (anim) =>
-        (anim.playState === "running" || anim.playState === "paused") &&
-        anim.effect instanceof KeyframeEffect &&
-        anim.effect.getKeyframes().some((frame) => "blockSize" in frame),
-    );
-  if (activeUnfold.length) {
+  const activeUnfold = activeUnfolds.get(el);
+  if (
+    activeUnfold &&
+    (activeUnfold.playState === "running" || activeUnfold.playState === "paused")
+  ) {
     // Capture live mid-unfold geometry before cancelling so folding continues downward
     // from the rendered pose instead of snapping up to natural height first.
     const style = getComputedStyle(el);
@@ -218,7 +225,8 @@ export function foldBlock(
       if (key !== "overflow" && key !== "minBlockSize")
         start[key] = style[key                             ]          ;
     start.blockSize = `${Math.max(0, parseFloat(style.blockSize) + adjustment)}px`;
-    for (const anim of activeUnfold) anim.cancel();
+    activeUnfolds.delete(el);
+    activeUnfold.cancel();
     return motion(
       el,
       [start, { ...COLLAPSED_BLOCK, display: "block", opacity: 0 }],
@@ -258,6 +266,11 @@ export function unfoldBlock(
   allocation                                                   = null,
 ) {
   if (!motionPlays()) return null;
+  const prev = activeUnfolds.get(el);
+  if (prev) {
+    activeUnfolds.delete(el);
+    prev.cancel();
+  }
   const ms = motionTime("--lf-motion-fold", el);
   if (allocation) {
     const adjustment =
@@ -267,18 +280,24 @@ export function unfoldBlock(
     const start = Math.max(0, natural + adjustment);
     if (natural - start < 1) return null;
     if (start >= 1)
-      return motion(
+      return trackUnfold(
         el,
-        [
-          { blockSize: `${start}px`, overflow: "clip" },
-          { blockSize: `${natural}px`, overflow: "clip" },
-        ],
-        ms,
+        motion(
+          el,
+          [
+            { blockSize: `${start}px`, overflow: "clip" },
+            { blockSize: `${natural}px`, overflow: "clip" },
+          ],
+          ms,
+        ),
       );
-    return motion(
+    return trackUnfold(
       el,
-      [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
-      ms,
+      motion(
+        el,
+        [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
+        ms,
+      ),
     );
   }
   const native = CSS.supports("block-size", "calc-size(auto, size)");
@@ -286,7 +305,10 @@ export function unfoldBlock(
     ? "calc-size(auto, size)"
     : `${parseFloat(getComputedStyle(el).blockSize)}px`;
   if (!native && !(parseFloat(target) > 0)) return null;
-  return motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms);
+  return trackUnfold(
+    el,
+    motion(el, [COLLAPSED_BLOCK, { blockSize: target, overflow: "clip" }], ms),
+  );
 }
 
 /** Play a transient WAAPI animation that leaves nothing filled once it ends, tracked in

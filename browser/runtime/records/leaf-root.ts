@@ -61,10 +61,7 @@ import { captureCarry, restoreCarry } from "./carry.js";
 import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
 import { inputs } from "../base/inputs.js";
-import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { readCaret } from "../dom/focus-targets.js";
-import type { Caret } from "../base/held-place.js";
+import { holdCurrentLocation } from "../dom/focus-holds.js";
 
 // ---------- the source ----------
 
@@ -333,6 +330,12 @@ let page: Page | null = null;
  *  what the browser painted, and pair each source node with what the tree drew. */
 export function mountPage(source: Element, pairs: SourcePairs) {
   const body = document.body;
+  // Where the user is in what the browser painted, with its caret, goes to the node the
+  // tree draws for the source node standing there, as the same place under a new node
+  // (dom/focus-holds.js), so work waiting on the user's place, as a reload's arrival
+  // does, follows them there.
+  const place = holdCurrentLocation();
+  const standing = place && sameIn(body, place.node, source);
   const carry = captureCarry(body, source);
   const unnamed = carryUnnamed(body, source);
   const nodes = freshChildren(source);
@@ -342,19 +345,20 @@ export function mountPage(source: Element, pairs: SourcePairs) {
   const tree = mountTree(body, nodes, () => reloadAt(new URL(location.href)));
   pairing = pairs;
   bind(source, body, pairs);
-  restoreCarry(carry.records)();
+  restoreCarry(carry.records.map(({ focus, ...record }) => record))();
   unnamed(pairs);
+  const drawn = standing && pairs.get(standing);
+  if (place && drawn instanceof Element) place.restore(drawn);
   // A block whose markup a revision writes again is dressed again, as the first was.
   dressed((element) => void paintDeclaredWords(element));
   page = { tree, nodes };
 }
 
-// What a user did, before the root drew the body, to a control with no id, which a carry
-// record can't name: its state, and focus with its caret, move to the node the tree drew
-// for the source node standing where the control stood.
+// The state of each control with no id that a user changed before the root drew the
+// body, which a carry record can't name, moves to the node the tree drew for the source
+// node standing where the control stood.
 function carryUnnamed(body: Element, source: Element) {
-  const active = focused(readAtom);
-  const moves: { at: Element; state: ControlState | null; caret?: Caret | null }[] = [];
+  const moves: { at: Element; state: ControlState }[] = [];
   for (const control of body.querySelectorAll(
     "input, textarea, select, details, [contenteditable]",
   )) {
@@ -362,22 +366,17 @@ function carryUnnamed(body: Element, source: Element) {
     const at = sameIn(body, control, source);
     if (!(at instanceof Element) || at.localName !== control.localName) continue;
     const state = inputs.controlState(control);
-    const changed =
-      state !== null &&
-      JSON.stringify(state) !== JSON.stringify(inputs.controlState(at));
-    if (!changed && control !== active) continue;
-    moves.push({
-      at,
-      state: changed ? state : null,
-      ...(control === active && { caret: readCaret(control) }),
-    });
+    if (
+      state === null ||
+      JSON.stringify(state) === JSON.stringify(inputs.controlState(at))
+    )
+      continue;
+    moves.push({ at, state });
   }
   return (pairs: SourcePairs) => {
-    for (const { at, state, caret } of moves) {
+    for (const { at, state } of moves) {
       const live = pairs.get(at);
-      if (!live) continue;
-      if (state) inputs.putControlState(live, state);
-      if (caret !== undefined) focusDestination(live, "return", { caret });
+      if (live) inputs.putControlState(live, state);
     }
   };
 }

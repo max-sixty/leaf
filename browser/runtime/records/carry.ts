@@ -287,7 +287,9 @@ export const documentState = (
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after
 // upgrade: their focus joins scroll in the returned post-layout correction, which
-// runs while the install still owns navigation.
+// runs while the install still owns navigation, on the element standing for each
+// record by then: Leaf's root may have drawn the body anew in between
+// (records/leaf-root.js, `mountPage`).
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
@@ -295,23 +297,28 @@ export function restoreCarry(
   held: ReadonlyMap<string, Element> = new Map(),
   handoffFocus: (move: () => void) => unknown = (move) => move(),
 ) {
-  const positions: { arrived: Element; record: CarryRecord }[] = [];
+  const standing = (record: CarryRecord) => {
+    const node = elementById(record.id, pageDocument());
+    return node?.localName === record.name ? node : null;
+  };
+  const positions: CarryRecord[] = [];
   for (const record of records ?? []) {
-    const arrived = elementById(record.id, pageDocument());
-    if (!arrived || arrived.localName !== record.name) continue;
+    const arrived = standing(record);
+    if (!arrived) continue;
     const kept = arrived === held.get(record.id);
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
       putControlState(arrived, record.state);
-    if (!kept) positions.push({ arrived, record });
+    if (!kept) positions.push(record);
   }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.
   const restoreFocus = (parts: boolean) =>
     handoffFocus(() => {
-      for (const { arrived, record } of positions) {
+      for (const record of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const target = keyedFocus(arrived, record);
+        const arrived = standing(record);
+        const target = arrived && keyedFocus(arrived, record);
         if (target)
           focusDestination(
             target,
@@ -322,13 +329,13 @@ export function restoreCarry(
     });
   restoreFocus(false);
   return () => {
-    for (const { arrived, record } of positions) {
-      if (!arrived.isConnected) continue;
-      if (record.scrollTop || record.scrollLeft)
-        setScroll(arrived, {
-          top: record.scrollTop || arrived.scrollTop,
-          left: record.scrollLeft || arrived.scrollLeft,
-        });
+    for (const record of positions) {
+      const arrived = standing(record);
+      if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
+      setScroll(arrived, {
+        top: record.scrollTop || arrived.scrollTop,
+        left: record.scrollLeft || arrived.scrollLeft,
+      });
     }
     // Initial generated controls have boxes but stay hidden until upgrade
     // (base.css). Their focus joins the post-layout correction; authored fields

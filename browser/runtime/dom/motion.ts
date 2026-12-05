@@ -10,6 +10,29 @@
 // disclosure. A message leaving a thread, as a reply the log refuses does, folds where
 // it stood (records/thread/transcript.js), and the thread gives its room back as it folds.
 //
+// Code that measures layout once a change has drawn—such as `holdUserPlace`
+// (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
+// `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
+// inserts it. If that node animates `block-size` or `height` from zero, those readers
+// measure its collapsed height, and the place they hold or the answer they scroll to
+// shifts as the node grows. New content therefore marks its arrival with colour,
+// opacity or a transform (browser/AGENTS.md, "Motion is brief and keeps the user
+// oriented"), as `arrivalTint` (records/thread/messages.js), sent turns in
+// styles/components/response.css, and `backgroundFlash` here do. A container that
+// tweens its own height keeps its final size available to readers:
+// `createHeightTransition` reports it through `targetHeight()`, which `restRect()` in
+// panel/box-motion-controller.js reads, and `cardMotion` in
+// annotations/annotation-overlay/thread-preview.js keeps the card's outer box at its
+// final height from the first frame by trading height for margin. Each thread surface
+// has its own layout reader, so test a change to arrival or container motion on every
+// surface: the `-k new_reply` cases in tests/browser/test_render_floating_panel.py,
+// tests/journeys/test_render_floating_panel.py,
+// tests/browser/margin/test_card_reply.py and tests/journeys/margin/test_card_reply.py
+// for the panel and margin card; and the `-k arriving` cases in
+// tests/browser/threads/test_seated_threads.py, the `-k seat_send` cases in
+// tests/browser/threads/test_composing.py and the `-k reply-above` cases in
+// tests/journeys/test_page_holds_still.py for seated threads and place holds.
+//
 // Projection composes the complete final state before rendering. Ordered containers
 // measure once around that composition and show one FLIP from the current layout to the
 // final layout. A widget whose drag moves its own nodes defers its correction.
@@ -160,6 +183,7 @@ export function foldBlock(
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;
+  // Firefox lacks calc-size(auto, size).
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const frames = (blockSize: string) => [
     { blockSize, display: "block", overflow: "clip", opacity: 1 },

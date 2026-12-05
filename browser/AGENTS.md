@@ -296,6 +296,11 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   `createHeightTransition`), and the box rests at its natural
   size. Motion that shows where something came from or went plays for a key as for a
   pointer.
+- **New content arrives at its full size.** Content joining a surface the user already
+  sees takes its full size in the frame that first draws it, and marks its arrival with
+  colour, opacity or a transform rather than by growing from zero. Leaf's place holds,
+  send landing and answer placement measure it in that frame; `runtime/dom/motion.js`
+  says how a container tween keeps them correct and which tests check them.
 - **Animations are restrained and finite, and acknowledge state changes.** The one
   continuous animation is the sheen that marks agent work in progress
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
@@ -427,8 +432,9 @@ land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
-Call an API every engine ships directly, with no fallback, and record remaining gaps in
-`notes/browser-support.md`.
+A test of the behavior behind the check runs in that engine and in one that ships the
+feature, since each takes a different branch. Call an API every engine ships directly,
+with no fallback, and record remaining gaps in `notes/browser-support.md`.
 
 ## The widget vocabulary stays open
 

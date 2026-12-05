@@ -442,17 +442,15 @@ export function createPanelThreadController({
   // panel shows them beside the page, so the user in it has not arrived at the ask
   // (`beside`).
   declareSide(
-    (node) => {
+    (get, node) => {
       const part = [openView(), head, replyOutlet].find((at) => at && under(node, at));
       const thread = part && openIn(part);
-      if (thread) return placedThread(readAtom, thread.id)?.place ?? null;
+      if (thread) return placedThread(get, thread.id)?.place ?? null;
       const id = under(node, stage)
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
-      const record = id ? readObligations(readAtom).byId.get(id) : null;
-      return record
-        ? obligationPlace(record, readAtom(obligationsAtom).all).node
-        : null;
+      const record = id ? readObligations(get).byId.get(id) : null;
+      return record ? obligationPlace(record, get(obligationsAtom).all).node : null;
     },
     { beside: true },
   );

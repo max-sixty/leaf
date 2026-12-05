@@ -357,29 +357,30 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
 
 ### Cascade layers, sheets, and tokens
 
-- **Layers**: document order is page `reset`, `lf-reset`, `lf-theme` (`theme.css`), page `base`,
+- **Layers**: document: page `reset`, `lf-reset`, `lf-theme` (`theme.css`), page `base`,
   `lf-base` (`defaults.css`, `widget-shadow.css`, `@layer lf-base`), `lf-layouts`, `lf-overrides`
-  (`overrides.css`), `lf-state`, page layers/unlayered. Shadow order is `lf-reset`, `lf-base`,
+  (`overrides.css`), `lf-state`, page layers/unlayered. Shadow: `lf-reset`, `lf-base`,
   `lf-layouts`, `lf-shadow` (`widget-shadow.css` + scoped `theme.css`/`defaults.css` for seated
   threads), `lf-overrides`, `lf-state`. Scope rules (`lf-tag .part`, `:host(lf-tag) .part`); avoid
-  `!important`/inline styles; inline local sheets via `@import "./styles/part.css";`. For
-  `authored(h)`, use `@scope (lf-tag) to ([data-lf-authored])` and separate selectors (not
-  `:is()`/`&` lists). Select themes first (`ui` for sans/controls/code + `.reading-prose`;
-  `reading` for prose; none for browser defaults); verify dark scheme in browser (`--render` is
-  light-only); use local fonts and `wear` for `mountSample` overrides.
+  `!important`/inline styles; inline sheets via `@import "./part.css";`. For `authored(h)`, use
+  `@scope (lf-tag) to ([data-lf-authored])` with separate selectors (not `:is()`/`&` lists). Theme
+  faces stop at `.lf-chrome` and `[data-lf-gen]` (resuming in `authored(h)`), so widgets style
+  their own generated DOM. Themes first (`ui`: compact sans/flow + `.reading-prose`; `reading`:
+  prose; none: browser defaults); check dark scheme in browser (`--render` is light-only); use local
+  fonts and `wear` for `mountSample` overrides.
 - **Tokens & box contracts**: see `browser/styles/tokens.css` and `$public-styling` (`leaf package
-  check` warns on unset properties). Set `--lf-paper`, `--lf-ink`, `--lf-accent` (Leaf derives
-  `--lf-card`, `--lf-muted`, `--lf-border`). Keep `--lf-ground` on solid surfaces (`background:
-  var(--lf-ground)`; `inherit` when transparent). Use `font` shorthands (`--lf-font-ui`,
-  `--lf-font-small`, `--lf-font-widget`), `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`,
+  check` warns on unset properties). Set `--lf-paper`, `--lf-ink`, `--lf-accent` (Leaf derives `--lf-card`,
+  `--lf-muted`, `--lf-border`). Keep `--lf-ground` on solid surfaces (`background: var(--lf-ground)`;
+  `inherit` when transparent). Use `font` shorthands (`--lf-font-ui`, `--lf-font-small`,
+  `--lf-font-widget`), `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`,
   `min-inline-size: min(24rem, 100%, 100cqi)`. Box declarations: `--lf-block-frame: 1 | trim`,
   `--lf-holds-edge: 1`, `--lf-drawing: 1`, `--lf-ring-at`/`--lf-wears-ring`/`.lf-ring-overlay`/
-  `.lf-ring-frame`. Disable interactive styling in `[data-lf-exhibit]`.
+  `.lf-ring-frame`. Disable interactive styles in `[data-lf-exhibit]`.
 
 ### Leaf's chrome
 
-Leaf's chrome inherits root tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`). To restyle
-one surface alone, target its public `part` (never private chrome classes):
+Chrome inherits root tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`). To restyle one
+surface, target its public `part` (not private chrome classes):
 
 | Part       | Surface                                             |
 | ---------- | --------------------------------------------------- |
@@ -387,11 +388,11 @@ one surface alone, target its public `part` (never private chrome classes):
 | `card`     | a thread card                                       |
 | `composer` | the comment box, and the choices a selection offers |
 
-Set tokens on `[part~="panel"|"card"|"composer"]` from any theme/page sheet (redeclare derived
-tokens like `--lf-card` beside `--lf-paper` and `--lf-focus-ring` beside `--lf-ok`). Put non-token
-rules (`letter-spacing`, `display`) in `chrome.css`: Leaf nests them inside `.lf-chrome` above its
-own rules (`&` for outer selectors like `html.dark & [part~="panel"]`; `@scope` is refused and
-`@layer` loses). `ThreadSeat` threads stand outside chrome.
+Set tokens on `[part~="panel"|"card"|"composer"]` from any sheet (redeclare `--lf-card` beside
+`--lf-paper`, `--lf-focus-ring` beside `--lf-ok`). Put non-token rules (`letter-spacing`,
+`display`) in `chrome.css`: Leaf nests them in `.lf-chrome` above its rules (`&` for outer
+selectors like `html.dark & [part~="panel"]`; `@scope` is refused and `@layer` loses). `ThreadSeat`
+threads stand outside chrome.
 
 ## Widgets that also run off Leaf
 

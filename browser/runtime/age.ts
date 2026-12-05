@@ -52,7 +52,7 @@
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
 import { documentRuntime } from "./base/effect-runtime.js";
-import { agePreview, agoAt, clockNow, clockPulseAtom } from "./state/presence.js";
+import { agePreview, agoAt, clockNow, clockAtom } from "./state/presence.js";
 
 const unbroken = new CSSStyleSheet();
 unbroken.replaceSync(":host { white-space: nowrap; }");
@@ -92,7 +92,7 @@ customElements.define(
 
     connectedCallback() {
       this.#following ??= documentRuntime.registry.subscribe(
-        clockPulseAtom,
+        clockAtom,
         () => this.#paint(),
         { immediate: true },
       );

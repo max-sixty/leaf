@@ -99,11 +99,17 @@ lf-prose-diff {
 /* A block only one text holds is itself a `del` or `ins` (prose-diff.ts,
  * `wrapWholeBlock`), so this box takes the place of the inline mark's ground, edge and
  * padding. It frames what it holds: its children's margins trim, and its own padding
- * stands the text clear of the tint. */
+ * stands the text clear of the tint. Its margin is weighed as the fold's is, under the
+ * body's edge trim, so a whole block that opens or ends the diff sits on the body's
+ * padding like any other block. */
+.lf-prose-diff-block-del,
+.lf-prose-diff-block-ins {
+  margin-block: var(--lf-sp-2);
+}
+
 .lf-prose-diff-body :is(.lf-prose-diff-block-del, .lf-prose-diff-block-ins) {
   --lf-block-frame: 1;
   display: block;
-  margin-block: var(--lf-sp-2);
   padding: var(--lf-clear) var(--lf-sp-2);
   border: 0;
   border-inline-start: 3px solid;

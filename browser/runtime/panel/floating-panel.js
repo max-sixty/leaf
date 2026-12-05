@@ -460,7 +460,7 @@ export function createFloatingPanel({
         return;
       }
       case "UpdatedQuery":
-        if (pageSearchOpen()) {
+        if (pageSearchOpen(readAtom)) {
           searchPageText(event.value);
           return;
         }
@@ -543,10 +543,10 @@ export function createFloatingPanel({
     {
     const state = initial ? store.peek() : get(store.atom);
     const top = initial ? null : (state.trail.at(-1) ?? null);
-    const search = initial ? "" : activeSearch(state);
+    const search = initial ? "" : activeSearch(state, get);
     const searchLabel = `Search ${search}`;
     const searchPrompt = SEARCH_PROMPTS[search || "threads"];
-    const input = initial ? null : fieldInput();
+    const input = initial ? null : fieldInput(get);
     const words = Boolean(draftOf(input));
     const reading = initial
       ? null
@@ -614,6 +614,7 @@ export function createFloatingPanel({
         searchMode: search,
         searchPrompt,
         query: initial ? "" : state.query,
+        queryEdit: initial ? 0 : state.queryEdit,
         mode,
         modePreview,
         exit: state.rowPress ? heldExit : nextExit,
@@ -822,8 +823,11 @@ export function createFloatingPanel({
   // search, with the menu as the On view's first tab.
   const menuSearching = (state               = store.peek()) =>
     showing({ view: "menu" }, state);
-  const activeSearch = (state               = store.peek())             =>
-    pageSearchOpen()
+  const activeSearch = (
+    state               = store.peek(),
+    get           = readAtom,
+  )             =>
+    pageSearchOpen(get)
       ? "page"
       : menuSearching(state)
         ? "menu"
@@ -900,12 +904,12 @@ export function createFloatingPanel({
     threadActions,
     observeFeedback,
     getStatus: status,
-    getTop: () => getTrail().at(-1),
+    getTop: (get = readAtom) => get(store.trailAtom).at(-1),
     getTrailLength: () => getTrail().length,
     isFolded: () => isFolded(),
     hasPointer: () => pointer !== null,
     isDrafted: () => drafted,
-    hasActiveSearch: () => Boolean(activeSearch()),
+    hasActiveSearch: (get = readAtom) => Boolean(activeSearch(get(store.atom), get)),
     streamSend: () => streamSend(),
     open,
     openPageField,
@@ -1633,7 +1637,7 @@ export function createFloatingPanel({
     getStatus: status,
     observeFeedback,
     unseenErrors: (get = readAtom) =>
-      errorsWaiting(fieldReading(null, fieldInput(), null, get), get),
+      errorsWaiting(fieldReading(null, fieldInput(get), null, get), get),
     ownViews: OWN_VIEWS,
     opensOverMenu: (route) => Boolean(panelRouteOver(route)?.includes("menu")),
     open,
@@ -2178,7 +2182,7 @@ export function createFloatingPanel({
           (thread) => isNews(thread) && threadAttention(thread, agent)?.turn === "user",
         ),
       kept:
-        news || (!folded && (writesInWith(get, fieldInput()) || words))
+        news || (!folded && (writesInWith(get, fieldInput(get)) || words))
           ? 0
           : keptDrafts(get),
     };
@@ -2310,7 +2314,7 @@ export function createFloatingPanel({
       leafOpens(
         fieldReading(
           get(store.trailAtom).at(-1)?.thread ?? null,
-          fieldInput(),
+          fieldInput(get),
           null,
           get,
         ),
@@ -2347,7 +2351,7 @@ export function createFloatingPanel({
       next: shell("next-match"),
       present() {
         paint();
-        if (pageSearchOpen()) {
+        if (pageSearchOpen(readAtom)) {
           searchInput.value = "";
           focusSearch();
         }

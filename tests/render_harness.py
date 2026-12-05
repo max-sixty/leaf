@@ -560,7 +560,9 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
     test that appends those events itself. `layer_registry` and `layer_widgets` add a
     project package, a registry and its widget modules, for a reading the layer makes
     from declarations, so the test does not depend on which shipped tag declares them.
-    `reading=False` leaves Leaf's `reading` theme out of the page's packages.
+    Markup takes Leaf's `reading` theme ahead of its packages unless `reading=False`;
+    an example keeps the selection it ships, whichever theme that names, as its
+    preview and the site do.
 
     Each call gets its own directory, reached through `serve.page_dir`. Sharing one
     meant a test that serves two examples in a single body re-initialised over the
@@ -646,7 +648,12 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
             template = ((example.resolve(), seed_log), prepare)
         else:
             template = None
-        initialized_page(d, selected_packages, template, reading=reading)
+        initialized_page(
+            d,
+            selected_packages,
+            template,
+            reading=reading if fixture is None else "reading" in selected_packages,
+        )
         if fixture:
             # The page pool can lend a copy hours after it stamped the template.
             # Its current publication is new to this test, so keep the timestamp

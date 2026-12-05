@@ -218,6 +218,26 @@ test("unfolded allocates a fresh Set on change and UnfoldGroup / SelectQueueTab 
   assert.equal(reducePanel(t3, { _tag: "CloseThreadsSearch" }), t3);
 });
 
+test("queryEdit advances on each change to the query, including a change back to earlier words", () => {
+  assert.equal(INITIAL_PANEL_STATE.queryEdit, 0);
+  const opened = reducePanel(INITIAL_PANEL_STATE, { _tag: "OpenThreadsSearch" });
+  // Opening search over an empty query changes no words, so the count holds.
+  assert.equal(opened.queryEdit, 0);
+  const typed = reducePanel(opened, { _tag: "SetQuery", query: "room" });
+  assert.equal(typed.queryEdit, 1);
+  assert.equal(reducePanel(typed, { _tag: "SetQuery", query: "room" }), typed);
+  const longer = reducePanel(typed, { _tag: "SetQuery", query: "rooms" });
+  const back = reducePanel(longer, { _tag: "SetQuery", query: "room" });
+  assert.equal(back.query, typed.query);
+  assert.equal(back.queryEdit, 3);
+  const closed = reducePanel(back, { _tag: "CloseThreadsSearch" });
+  assert.equal(closed.query, "");
+  assert.equal(closed.queryEdit, 4);
+  // Opening search over words left in the query clears them, which counts as a change.
+  const menuQuery = reducePanel(INITIAL_PANEL_STATE, { _tag: "SetQuery", query: "go" });
+  assert.equal(reducePanel(menuQuery, { _tag: "OpenThreadsSearch" }).queryEdit, 2);
+});
+
 test("opening-scoped threadHead, menuLines, and openItem stay guarded and reset on opening or queue-tab transitions", () => {
   // SetThreadHead ignores stale openingId, shares structurally equal readings, and resets on route change.
   const t1 = reducePanel(INITIAL_PANEL_STATE, {
@@ -597,6 +617,7 @@ test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelN
     searchMode: "",
     searchPrompt: "",
     query: "",
+    queryEdit: 0,
     pageSearchInput: null,
     searchControls: [],
     mode: null,

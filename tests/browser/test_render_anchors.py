@@ -1739,9 +1739,11 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     browser, serve
 ):
     """Unthemed pages keep native tables, author-coloured code and comments without
-    Leaf's code or prose faces. The `ui` theme keeps native tables, unstyled disclosures
-    and plain `<pre>` blocks while highlighting `<pre><code class="language-…">` and
-    giving `.reading-prose` regions editorial prose rules."""
+    Leaf's code or prose faces. The `ui` theme applies the shared flow face (compact
+    headings, proportional `.lf-lede`, ruled native `display: table` tables, and
+    `<pre><code class="language-…">` highlighting) while keeping `<details>` unpadded,
+    plain `<pre>` unwrapped, `.reading-prose` islands on `ui`'s heading scale, and
+    Leaf-drawn text on reading spacing without overwriting `--lf-sp-*`."""
     unthemed_url = serve(
         leaf_page(
             "Unthemed",
@@ -1763,10 +1765,9 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
         author="agent",
     )
     unthemed = open_page(browser, unthemed_url)
-    assert (
-        unthemed.locator("#own-table").evaluate("el => getComputedStyle(el).display")
-        == "table"
-    )
+    assert unthemed.locator("#own-table").evaluate(
+        "el => [getComputedStyle(el).display, getComputedStyle(el).borderCollapse]"
+    ) == ["table", "separate"]
     assert (
         unthemed.locator("#own-token").evaluate("el => getComputedStyle(el).color")
         == "rgb(160, 20, 80)"
@@ -1809,47 +1810,83 @@ def test_ui_and_unthemed_pages_keep_native_tables_and_gate_code_highlighting(
     assert msg_reading["tokens"] > 0, msg_reading
     assert msg_reading["tableDisplay"] == "block", msg_reading
 
-    ui_page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "UI theme",
-                '<table id="ui-table" style="width:100%">'
-                "<tr><td>Short</td><td>Columns</td></tr></table>"
-                '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
-                '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
-                '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
-                '<article class="reading-prose">'
-                '<table id="prose-table"><tr><td>One</td><td>Two</td></tr></table>'
-                '<details id="prose-details"><summary>More</summary><p>Detail</p></details>'
-                "</article>",
-            ),
-            packages=("ui",),
-            reading=False,
+    ui_url = serve(
+        leaf_page(
+            "UI theme",
+            '<h1 id="ui-h1">UI theme</h1>'
+            '<p id="ui-lede" class="lf-lede">Summary</p>'
+            '<h2 id="ui-h2">Section</h2>'
+            '<table id="ui-table" style="width:100%">'
+            "<thead><tr><th>Name</th><th>Value</th></tr></thead>"
+            "<tbody><tr><td>Short</td><td>Columns</td></tr></tbody></table>"
+            '<details id="ui-tree"><summary>src/</summary><p>a.ts</p></details>'
+            '<pre id="ascii-pre">A --- B\n|     |\nC --- D</pre>'
+            '<pre id="ui-code"><code class="language-yaml">key: value</code></pre>'
+            '<article class="reading-prose">'
+            '<h2 id="prose-h2">Background</h2>'
+            '<table id="prose-table"><tr><td>One</td><td>Two</td></tr></table>'
+            '<details id="prose-details"><summary>More</summary><p>Detail</p></details>'
+            "</article>",
         ),
+        packages=("ui",),
+        reading=False,
     )
+    ui_thread = panel_comment(
+        serve.page_dir,
+        "| Col | Val |\n| - | - |\n| x | 1 |",
+        author="agent",
+    )
+    ui_page = open_page(browser, ui_url)
     expect(ui_page.locator("#ui-code code")).to_have_attribute("data-lf-syntax", "yaml")
-    assert (
-        ui_page.locator("#ui-table").evaluate("el => getComputedStyle(el).display")
-        == "table"
+    ui_styles = ui_page.evaluate(
+        """() => {
+          const cs = (sel) => getComputedStyle(document.querySelector(sel));
+          const tbl = cs('#ui-table');
+          const tree = cs('#ui-tree');
+          return {
+            h1Size: parseFloat(cs('#ui-h1').fontSize),
+            h2Size: parseFloat(cs('#ui-h2').fontSize),
+            proseH2Size: parseFloat(cs('#prose-h2').fontSize),
+            ledeSize: parseFloat(cs('#ui-lede').fontSize),
+            tableDisplay: tbl.display,
+            tableCollapse: tbl.borderCollapse,
+            thAlign: cs('#ui-table th').textAlign,
+            tdBorderStyle: cs('#ui-table td').borderBottomStyle,
+            tdPadTop: cs('#ui-table td').paddingTop,
+            treeMarginPad: [tree.marginTop, tree.paddingTop],
+            asciiWhiteSpace: cs('#ascii-pre').whiteSpace,
+            proseTableDisplay: cs('#prose-table').display,
+            proseDetailsPadTop: cs('#prose-details').paddingTop,
+          };
+        }"""
     )
-    assert ui_page.locator("#ui-tree").evaluate(
-        "el => [getComputedStyle(el).marginTop, getComputedStyle(el).paddingTop]"
-    ) == ["0px", "0px"]
-    assert (
-        ui_page.locator("#ascii-pre").evaluate("el => getComputedStyle(el).whiteSpace")
-        == "pre"
+    assert ui_styles["proseH2Size"] == ui_styles["h2Size"], ui_styles
+    assert ui_styles["ledeSize"] < ui_styles["h1Size"], ui_styles
+    assert ui_styles["tableDisplay"] == "table", ui_styles
+    assert ui_styles["tableCollapse"] == "collapse", ui_styles
+    assert ui_styles["thAlign"] == "start", ui_styles
+    assert ui_styles["tdBorderStyle"] == "solid", ui_styles
+    assert ui_styles["tdPadTop"] == "6px", ui_styles
+    assert ui_styles["treeMarginPad"] == ["0px", "0px"], ui_styles
+    assert ui_styles["asciiWhiteSpace"] == "pre", ui_styles
+    assert ui_styles["proseTableDisplay"] == "block", ui_styles
+    assert ui_styles["proseDetailsPadTop"] == "8px", ui_styles
+    open_panel_thread(ui_page, ui_thread)
+    thread_table = ui_page.evaluate(
+        """() => {
+          const body = document.querySelector('.lf-fp-view[data-lf-route="thread"] .lf-msg-body');
+          return {
+            display: getComputedStyle(body.querySelector('table')).display,
+            tdPadTop: getComputedStyle(body.querySelector('td')).paddingTop,
+            bodySp3: getComputedStyle(body).getPropertyValue('--lf-sp-3').trim(),
+          };
+        }"""
     )
-    assert (
-        ui_page.locator("#prose-table").evaluate("el => getComputedStyle(el).display")
-        == "block"
-    )
-    assert (
-        ui_page.locator("#prose-details").evaluate(
-            "el => getComputedStyle(el).paddingTop"
-        )
-        == "8px"
-    )
+    assert thread_table == {
+        "display": "block",
+        "tdPadTop": "8px",
+        "bodySp3": "10px",
+    }, thread_table
 
 
 def test_code_colouring_keeps_each_blocks_words_and_annotations(

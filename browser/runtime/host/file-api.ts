@@ -4,11 +4,12 @@
    A captured document or export never gains write access to a live file. The state
    answer names each binding (`file_bindings.bound_files`), so `label` names a file
    before it is read, and holds the file as the source under the binding's id
-   (`data.file_sources`), whose run moves with each write, so `watch` hears a file move
-   on the page's own news rather than by reading it on a timer.
+   (`data.file_sources`), whose run moves with each write, so a reader of `run` hears a
+   file move on the page's own news rather than by reading it on a timer.
 
    `boundFile` reads what Leaf's state says of a file; `readFile` and `saveFile` ask
    the page's server, under a widget's `ReadFile` and `SaveFile` (effect-widget.js). */
+import { Atom } from "/vendor/effect-ui.js";
 import { pageUrl, serverReachable, serverReachableWith } from "../state/context.js";
 import { LayerRefused, RequestError, requestJson } from "../transport/layer-client.js";
 import { applicationState } from "../state/semantic-state.js";
@@ -76,28 +77,25 @@ export async function saveFile(
   }
 }
 
-// Each binding's label through a selection of its own, so a reader of one file's label
-// reads again only as that label moves.
-const labels = new Map<
-  string,
-  ReturnType<typeof applicationState.select<string | null>>
->();
-const labelOf = (binding: string) => {
-  let label = labels.get(binding);
-  if (!label) {
-    label = applicationState.select(
-      (root) => root.authoritative?.files[binding]?.label ?? null,
-    );
-    labels.set(binding, label);
-  }
-  return label;
-};
+// Each binding's label, and the run of its source, each a selection of its own, so a
+// reader of one file's label or run reads again only as that one moves.
+const labelOf = Atom.family(
+  (binding: string) =>
+    applicationState.select((root) => root.authoritative?.files[binding]?.label ?? null)
+      .atom,
+);
+const runOf = Atom.family(
+  (binding: string) =>
+    applicationState.select((root) =>
+      Object.hasOwn(root.data.sources, binding)
+        ? (root.data.sources[binding]?.run ?? null)
+        : null,
+    ).atom,
+);
 
-/** What Leaf's state says of the file bound as `binding`. `writable`, `label` and
- * `beside` read through `get`, as they are read, so a widget's `inputs` follows only
- * what it reads of them there. */
+/** What Leaf's state says of the file bound as `binding`. Each field reads through
+ * `get` as it is read, so a widget's `inputs` follows only what it reads of them there. */
 export function boundFile(get: AtomRead, binding: string) {
-  const label = labelOf(binding);
   return {
     get writable() {
       return serverReachableWith(get);
@@ -106,7 +104,14 @@ export function boundFile(get: AtomRead, binding: string) {
     // file the page binds, or null before the server has named it or where the page
     // binds none.
     get label() {
-      return get(label.atom);
+      return get(labelOf(binding));
+    },
+    // The run of the file's source, which moves each time the file is written, or null
+    // while the page binds no such file or names no source for it: a source under the
+    // id is the file's only while the page grants it. A run says only that the file was
+    // written; `readFile`'s revision says whether its text moved.
+    get run() {
+      return get(labelOf(binding)) === null ? null : get(runOf(binding));
     },
     // The address the page's own server answers a file at by its path from the bound
     // file's folder, such as a picture a README names, `../` included, or null where
@@ -117,28 +122,5 @@ export function boundFile(get: AtomRead, binding: string) {
             `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
           )
         : null,
-    // Calls back each time an adopted state answer carries a different label for this
-    // binding, or a different run of its source, the tab's first answer included,
-    // until the returned function stops it. A run says only that the file was
-    // written; `readFile`'s revision says whether its text moved.
-    watch(callback: () => void) {
-      let subscribing = true;
-      const stop = applicationState
-        .select((root) => {
-          // A source under the id is the file's only while the page grants it; a
-          // publication under an unbound id is not.
-          const name = root.authoritative?.files[binding]?.label;
-          if (!name) return "";
-          const file = Object.hasOwn(root.data.sources, binding)
-            ? root.data.sources[binding]
-            : null;
-          return `${name}\n${file?.run ?? ""}`;
-        })
-        .subscribe(() => {
-          if (!subscribing) callback();
-        });
-      subscribing = false;
-      return stop;
-    },
   };
 }

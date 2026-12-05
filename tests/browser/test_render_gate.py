@@ -203,6 +203,148 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
     assert 'data-height="240"' in words["<lf-sketch id=tall>"], words
 
 
+def test_preview_controls_report_layout_shift_across_states(browser, serve):
+    """Advice names each `<form method="dialog">` whose controls shift its bar or
+    sibling candidate controls when toggled, permits downward growth below controls
+    that moves no other control, skips `<form method="dialog">` inside `<dialog>`,
+    and stays quiet for CSS Grid-stacked states."""
+    findings = []
+
+    _, _, completed = render_gate_model._render_page(
+        browser,
+        serve(
+            leaf_page(
+                "Preview shifts",
+                """
+<h1>Preview shifts</h1>
+<section id="jumping-section">
+  <form method="dialog" id="jumping-form">
+    <label id="jump-compact"><input type="radio" name="jump-state" value="compact" checked> Compact</label>
+    <label id="jump-tall"><input type="radio" name="jump-state" value="tall"> Tall</label>
+  </form>
+  <article id="cand-1">
+    <label id="cand-1-label"><input type="radio" name="design" value="1" checked> Design 1</label>
+    <div id="jump-stage" style="block-size: 40px"></div>
+  </article>
+  <article id="cand-2">
+    <label id="cand-2-label"><input type="radio" name="design" value="2"> Design 2</label>
+  </article>
+</section>
+<section id="below-section">
+  <div id="below-stage" style="block-size: 40px"></div>
+  <form method="dialog" id="below-form">
+    <button type="button" id="below-toggle" aria-pressed="false">Expand</button>
+  </form>
+</section>
+<section id="bar-shift-section">
+  <form method="dialog" id="bar-shift-form" style="display: flex; gap: 8px">
+    <label id="bar-a"><input type="radio" name="bar-state" value="a" checked> A</label>
+    <label id="bar-b"><input type="radio" name="bar-state" value="b"> B</label>
+    <button type="button" id="bar-neighbor" aria-pressed="false">Neighbor</button>
+  </form>
+</section>
+<section id="filter-section">
+  <form method="dialog" id="filter-form">
+    <label><input type="checkbox" id="show-more"> Show more rows</label>
+  </form>
+  <div id="filter-rows" style="block-size: 40px"></div>
+</section>
+<section id="after-filter"><p>Content below filter.</p></section>
+<section id="stacked-section">
+  <form method="dialog" id="stacked-form">
+    <label id="stack-compact"><input type="radio" name="stack-state" value="compact" checked> Compact</label>
+    <label id="stack-tall"><input type="radio" name="stack-state" value="tall"> Tall</label>
+  </form>
+  <article id="stack-cand-1">
+    <label id="stack-cand-1-label"><input type="radio" name="stack-design" value="1" checked> Stacked 1</label>
+    <div id="stack-stage" class="stack-grid">
+      <div id="stack-p-compact" style="block-size: 40px">Short</div>
+      <div id="stack-p-tall" class="hidden-panel" style="block-size: 180px">Long</div>
+    </div>
+  </article>
+  <article id="stack-cand-2">
+    <label id="stack-cand-2-label"><input type="radio" name="stack-design" value="2"> Stacked 2</label>
+  </article>
+</section>
+<dialog open id="modal-box">
+  <form method="dialog" id="modal-form">
+    <label><input type="radio" name="modal-state" value="one" checked> One</label>
+    <label><input type="radio" name="modal-state" value="two"> Two</label>
+  </form>
+</dialog>
+<script type="module">
+  document.getElementById("jumping-form").addEventListener("change", (event) => {
+    document.getElementById("jump-stage").style.blockSize =
+      event.target.value === "tall" ? "180px" : "40px";
+  });
+  document.getElementById("below-toggle").addEventListener("click", (event) => {
+    const next = event.currentTarget.getAttribute("aria-pressed") !== "true";
+    event.currentTarget.setAttribute("aria-pressed", String(next));
+    document.getElementById("below-stage").style.blockSize = next ? "140px" : "40px";
+  });
+  document.getElementById("bar-shift-form").addEventListener("change", (event) => {
+    document.getElementById("bar-b").style.paddingInline =
+      event.target.value === "b" ? "30px" : "";
+  });
+  document.getElementById("show-more").addEventListener("change", (event) => {
+    document.getElementById("filter-rows").style.blockSize =
+      event.target.checked ? "180px" : "40px";
+  });
+  document.getElementById("stacked-form").addEventListener("change", (event) => {
+    const tall = event.target.value === "tall";
+    document.getElementById("stack-p-compact").classList.toggle("hidden-panel", tall);
+    document.getElementById("stack-p-tall").classList.toggle("hidden-panel", !tall);
+  });
+</script>
+""",
+                head="<style>"
+                ".stack-grid { display: grid; grid-template-columns: minmax(0, 1fr); }"
+                ".stack-grid > * { grid-area: 1 / 1; }"
+                ".hidden-panel { visibility: hidden; }"
+                "</style>",
+            )
+        ),
+        {"width": 1200, "height": 900},
+        3_000,
+        [],
+        then=lambda page, _: findings.extend(
+            render_gate_readings.preview_shift_advice(page)
+        ),
+    )
+    assert completed, findings
+    by_form = {f.at: f for f in findings if f.code == "preview-shift"}
+    assert set(by_form) == {
+        "<form id=jumping-form>",
+        "<form id=below-form>",
+        "<form id=bar-shift-form>",
+    }, findings
+
+    jump = by_form["<form id=jumping-form>"]
+    assert jump.severity == "advice"
+    assert jump.values["moved"] == "<label id=cand-2-label>"
+    assert jump.values["px"] == 140
+    assert jump.values["direction"] == "down"
+    assert jump.values["label"] == "Tall"
+    assert jump.values["in_bar"] is False
+    assert "hold the preview's height across states" in str(jump)
+
+    below = by_form["<form id=below-form>"]
+    assert below.severity == "advice"
+    assert below.values["px"] == 100
+    assert below.values["direction"] == "down"
+    assert below.values["in_bar"] is True
+    assert "place controls above the preview" in str(below)
+
+    bar = by_form["<form id=bar-shift-form>"]
+    assert bar.severity == "advice"
+    assert bar.values["moved"] == "<button id=bar-neighbor>"
+    assert bar.values["direction"] == "right"
+    assert bar.values["px"] >= 20
+    assert bar.values["in_bar"] is True
+    assert "keep control sizes constant" in str(bar)
+    assert str(bar).count("<form id=bar-shift-form>") == 1
+
+
 EARLY_KEYS_WIDGET = """
 customElements.define('lf-early', class extends HTMLElement {
   connectedCallback() {

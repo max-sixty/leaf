@@ -16,6 +16,7 @@ import {
   statusModel,
 } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { tickClock } from "/runtime/state/presence.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`activity.py`): the agent at
@@ -55,7 +56,13 @@ const said = (activity) => {
   return [summary, explanation];
 };
 
-test.beforeEach((t) => t.mock.timers.enable({ apis: ["Date"], now: NOW }));
+// Each test at `NOW`, which the clock reads at its tick.
+test.beforeEach((t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  return tickClock((message) => {
+    throw new Error(message);
+  });
+});
 
 test("working says the agent's own sentence, dated only in the disclosure", () => {
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
@@ -363,7 +370,8 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(reached("refused"), true);
 });
 
-// The served lists as `readQueues` publishes them, each row joined to its record.
+// The served lists as `queuesAtom` (state/queue-api.js) publishes them, each row joined
+// to its record.
 function publishedQueues(reading) {
   const { obligations, queues } = reading.browser.views["1"];
   const records = new Map(obligations.map((record) => [record.id, record]));

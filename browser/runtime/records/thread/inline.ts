@@ -469,7 +469,7 @@ export function renderThreadSurface(
 ) {
   const editor = () =>
     commands.composition.outlet() === host ? commands.composition.node() : null;
-  seatFor(host, commands, editor, {}, commands.repaint).present(
+  return seatFor(host, commands, editor, {}, commands.repaint).present(
     seatReading(threads, "outlet", commands, context, response),
   );
 }

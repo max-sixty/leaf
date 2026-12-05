@@ -4,7 +4,8 @@
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, thread head
-   nomination) read and decide: `trail`, `openingId`, `query`, `searching`, `queueTab`,
+   nomination) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
+   counts its changes), `searching`, `queueTab`,
    `threadExpanded`, `fieldExpanded`, `unfolded`, and the opening-scoped fields
    `threadHead`, `menuLines`, and `openItem` (reset automatically whenever `openingId`
    advances); and the panel-lived `rowPress`, whether a row's press is running its
@@ -38,6 +39,7 @@ export interface PanelUiState {
   readonly trail: readonly PanelRoute[];
   readonly openingId: number;
   readonly query: string;
+  readonly queryEdit: number;
   readonly searching: boolean;
   readonly queueTab: QueueTab;
   readonly threadExpanded: boolean;
@@ -87,6 +89,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   trail: EMPTY_TRAIL,
   openingId: 1,
   query: "",
+  queryEdit: 0,
   searching: false,
   queueTab: "you",
   threadExpanded: false,
@@ -98,6 +101,11 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   rowPress: false,
   copyRefused: false,
 });
+
+// A list search's highlighted row holds only until the query next changes, even back to
+// words it held before, so each change counts (panel-view.ts, `activeSearchKey`).
+const withQuery = (state: PanelUiState, query: string): PanelUiState =>
+  query === state.query ? state : { ...state, query, queryEdit: state.queryEdit + 1 };
 
 function withTrail(
   state: PanelUiState,
@@ -214,13 +222,13 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return withTrail(state, nextTrail);
     }
     case "SetQuery":
-      return action.query === state.query ? state : { ...state, query: action.query };
+      return withQuery(state, action.query);
     case "OpenThreadsSearch":
-      return state.searching ? state : { ...state, searching: true, query: "" };
+      return state.searching ? state : { ...withQuery(state, ""), searching: true };
     case "CloseThreadsSearch":
       return !state.searching && state.query === ""
         ? state
-        : { ...state, searching: false, query: "" };
+        : { ...withQuery(state, ""), searching: false };
     case "SelectQueueTab":
       return action.tab === state.queueTab
         ? state

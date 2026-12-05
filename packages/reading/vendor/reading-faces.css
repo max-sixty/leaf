@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
 @scope (:root, [data-lf-authored]) to (.lf-chrome, [data-lf-gen]) {
 /* The default face of a native control the page writes: Leaf's ui font (tokens.css,
  * `--lf-font-ui`), rather than the document's serif or the browser's 13.33px Arial, as
@@ -386,9 +386,23 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
-  appearance: auto;
-  background-image: none;
-  padding-inline-end: var(--wa-form-control-padding-inline);
+  background-blend-mode: normal;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  padding-inline-end: 30px;
+}
+
+:where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *):dir(rtl)) {
+  background-position: 8px;
+}
+
+@media (forced-colors: active) {
+  :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *)) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--wa-form-control-padding-inline);
+  }
 }
 
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder {
@@ -519,16 +533,16 @@ kbd {
   }
 }
 
-/* Editorial prose face: headings, paragraphs, lists, quotes, scrolling block tables,
- * editorial figure framing, disclosures, definitions, rules and apparatus typography.
+/* Flow and editorial prose face.
  *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (document-wide,
- * bounded away from `.lf-chrome` and `[data-lf-gen]`) and `packages/ui` (scoped only
- * to `.reading-prose` narrative blocks), and composed directly by `layer.py` into
- * `DRAWN_TEXT` (thread transcripts, rendered Markdown, and `lf-text-document` Markdown
- * previews) in `lf-base`, `lf-shadow`, and `portable.css`. Each consumer wraps these
- * rules in `@layer lf-reading-face` and its own `@scope` boundary. */
+ * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
+ * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
+ * `layer.py` into `DRAWN_TEXT` (thread transcripts, rendered Markdown, and
+ * `lf-text-document` previews). Each consumer wraps these rules in
+ * `@layer lf-reading-face` and its own `@scope` boundary. */
 
+/* #region editorial */
 /* A table keeps room under its content for an overlay scrollbar's track. */
 @media screen {
   table {
@@ -547,10 +561,6 @@ table {
      frame, whose reach beside the image is its lift's blur. The table clips at its
      own edges, so its outer cells keep this much room on their outer sides. */
   --lf-table-edge: max(var(--lf-focus-ring-room), var(--lf-raise-1-blur));
-  border-collapse: collapse;
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The editorial table is a block that scrolls its columns, and a breakout sizes that
@@ -561,11 +571,26 @@ table {
     min-inline-size: min(100%, var(--lf-col));
   }
 }
+/* #endregion */
+
+table {
+  border-collapse: collapse;
+  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  margin: 18px 0;
+  font-variant-numeric: tabular-nums;
+}
 
 table > * {
   --lf-top: 0px;
 }
 
+caption {
+  text-align: start;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+/* #region editorial */
 /* A native caption joins the table's grid at the columns' full width; as a sticky
    inline-block it stands in the scrollport's own line and stays on screen as columns
    scroll. */
@@ -577,10 +602,8 @@ caption {
   position: sticky;
   --lf-head-inset: 0px;
   inset-inline: 0;
-  text-align: start;
-  font-weight: 600;
-  margin-bottom: 6px;
 }
+/* #endregion */
 
 /* The marks of a row or a cell stand inside its own box so the scrolling table never
  * clips an outward ring on its edges. */
@@ -607,6 +630,7 @@ blockquote {
   font-size: 0.9em;
 }
 
+/* #region editorial */
 /* A row's heading keeps the name it holds whole up to a third of the reading column. */
 th[scope="row"] > :is(code, samp):only-child,
 th[scope="row"] > :only-child > :is(code, samp):only-child {
@@ -614,6 +638,7 @@ th[scope="row"] > :only-child > :is(code, samp):only-child {
   inline-size: max-content;
   max-inline-size: min(var(--lf-col) / 3, 33cqi);
 }
+/* #endregion */
 
 th,
 td {
@@ -637,11 +662,11 @@ td:where(:not([align])) {
 }
 
 tr > :first-child {
-  padding-inline-start: var(--lf-table-edge);
+  padding-inline-start: var(--lf-table-edge, 0px);
 }
 
 tr > :last-child {
-  padding-inline-end: var(--lf-table-edge);
+  padding-inline-end: var(--lf-table-edge, 0px);
 }
 
 th:not([scope="row"]) {
@@ -655,6 +680,7 @@ th[scope="row"] {
   font-weight: 600;
 }
 
+/* #region editorial */
 /* A table whose rows open with their names keeps that column in view as its other
    columns scroll sideways, with a fade on the names' far edge while columns scroll
    beneath them (cleared when focus enters the table via `--lf-names-focus`).
@@ -722,6 +748,7 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
     outline: 1px solid CanvasText;
   }
 }
+/* #endregion */
 
 /* A bounded block of blocks (base.css, `[data-lf-bound]`) keeps a region mark's room
    inside the box it scrolls in, on every side. */
@@ -843,6 +870,7 @@ canvas {
   vertical-align: middle;
 }
 
+/* #region editorial */
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
@@ -857,6 +885,7 @@ details:has(+ details) {
 details + details {
   margin-block-start: 0;
 }
+/* #endregion */
 
 summary {
   cursor: pointer;

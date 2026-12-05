@@ -292,14 +292,9 @@ export function createResponseSurface({
   let activePlacement: ReturnType<
     NonNullable<ResponseOptions["createPlacement"]>
   > | null = null;
-  let fabInlineOutlet: Element | null = null;
-  const fabInlineOutletAtom = createStateAtom<Element | null>(null);
-  const setFabInlineOutlet = (outlet: Element | null) => {
-    fabInlineOutlet = outlet;
-    fabInlineOutletAtom.set(outlet);
-  };
+  const fabInlineOutlet = createStateAtom<Element | null>(null);
   let fabPositionWaiters: ((ready: boolean) => void)[] = [];
-  const fabFocused = () => focused(readAtom, fabInlineOutlet ? null : document);
+  const fabFocused = () => focused(readAtom, fabInlineOutlet.peek() ? null : document);
 
   const fabDrawn = () => drawn(readAtom(composerOpenAtom) ? fabInput : fabBar);
   const answerFabPosition = (positioned: boolean) => {
@@ -317,11 +312,12 @@ export function createResponseSurface({
     !fabAnchor.peek()
       ? Promise.resolve(false)
       : !placement &&
-          fabInlineOutlet === responseHome &&
+          fabInlineOutlet.peek() === responseHome &&
           !fabDrawn() &&
           !fabFocusHandoff?.intent()
         ? Promise.resolve(false)
-        : ((fabInlineOutlet?.isConnected && fabBar.parentElement === fabInlineOutlet) ||
+        : ((fabInlineOutlet.peek()?.isConnected &&
+              fabBar.parentElement === fabInlineOutlet.peek()) ||
               placement?.ready()) &&
             fabDrawn()
           ? Promise.resolve(true)
@@ -350,8 +346,8 @@ export function createResponseSurface({
       ? get(fabHold.atom)
       : null;
   const presentFab = () => {
-    keeps(fabBar, "data-lf-presentation", fabInlineOutlet ? "inline" : null);
-    const nextHold = seatHold(fabInlineOutlet);
+    keeps(fabBar, "data-lf-presentation", fabInlineOutlet.peek() ? "inline" : null);
+    const nextHold = seatHold(fabInlineOutlet.peek());
     if (fabHold.peek() !== nextHold) {
       fabHold.set(nextHold);
       syncInput(fabInput);
@@ -404,16 +400,16 @@ export function createResponseSurface({
     // outlet has no visibility of its own. A rejected nomination leaves the previous
     // seat, geometry and held typing place intact so the cohort can try its fallback.
     const previousParent = fabBar.parentNode;
-    const previousOutlet = fabInlineOutlet;
+    const previousOutlet = fabInlineOutlet.peek();
     const restoreFocus = holdFocus(fabBar);
     if (fabBar.parentNode !== outlet) move(outlet, fabBar, null);
-    setFabInlineOutlet(outlet);
+    fabInlineOutlet.set(outlet);
     presentFab();
     if (!fabDrawn()) {
       if (previousParent && fabBar.parentNode !== previousParent)
         move(previousParent, fabBar, null);
       else if (!previousParent) fabBar.remove();
-      setFabInlineOutlet(previousOutlet);
+      fabInlineOutlet.set(previousOutlet);
       presentFab();
       restoreFocus?.();
       return false;
@@ -430,7 +426,7 @@ export function createResponseSurface({
     if (
       (placement || !place || !fabAnchor.peek() || !readAtom(composerOpenAtom)) &&
       fabBar.parentElement === responseHome &&
-      (!fabInlineOutlet || fabInlineOutlet === responseHome)
+      (!fabInlineOutlet.peek() || fabInlineOutlet.peek() === responseHome)
     )
       return false;
     // Resetting the inline presentation hides the response before moving it back to the
@@ -440,7 +436,7 @@ export function createResponseSurface({
     const restoreFocus = holdFocus(fabBar);
     const endTransfer = markTransferring(fabBar);
     stopFabPositioning({ reset: true, repositioning: place });
-    setFabInlineOutlet(placement ? null : responseHome);
+    fabInlineOutlet.set(placement ? null : responseHome);
     activePlacement = placement;
     presentFab();
     // Retiring an outlet must return the native editor even when its home is hidden.
@@ -630,8 +626,10 @@ export function createResponseSurface({
     } else {
       const previousFloating = activePlacement;
       const same = sameAnchor(previous, anchor);
-      const keptInline = Boolean(fabInlineOutlet?.isConnected && previous && same);
-      if (fabInlineOutlet && !keptInline) restoreFab({ place: false });
+      const keptInline = Boolean(
+        fabInlineOutlet.peek()?.isConnected && previous && same,
+      );
+      if (fabInlineOutlet.peek() && !keptInline) restoreFab({ place: false });
       if (!same) {
         if (previous) composer.resetResponseOptions();
         placement?.release();
@@ -1023,7 +1021,7 @@ export function createResponseSurface({
         (!hasQuote(words) || sameAnchor(words, anchor)) &&
         handoff.intent.handoff(() => {
           focusDestination(fabInput, "move");
-          if (fabInlineOutlet) scrollIntoView(fabInput, { block: "nearest" });
+          if (fabInlineOutlet.peek()) scrollIntoView(fabInput, { block: "nearest" });
         });
       if (!landed) endFabFocus();
     });
@@ -1057,7 +1055,7 @@ export function createResponseSurface({
     return composer.openComposer(anchor, text, options);
   }
   function fabHoldsCapturedPassage(get: AtomRead = readAtom) {
-    const at = focused(get, fabInlineOutlet ? null : document);
+    const at = focused(get, get(fabInlineOutlet.atom) ? null : document);
     return (
       fabInputTakingFocus || fabBar.contains(at) || reactionContextContains(get, at)
     );
@@ -1885,8 +1883,7 @@ export function createResponseSurface({
     seatFab,
     restoreFab,
     finishPlacement,
-    fabInlineOutlet: fabInlineOutletAtom.peek,
-    fabInlineOutletAtom: fabInlineOutletAtom.atom,
+    fabInlineOutlet: fabInlineOutlet.atom,
     fabResponseHome: () => responseHome,
     mount,
   };

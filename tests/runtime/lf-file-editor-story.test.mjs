@@ -3,7 +3,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
-import { Component, Effect, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
   FileEditor,
@@ -199,6 +199,7 @@ test("HtmlPlay drives pause and slow-save timing on TestClock and Retry over rea
         }),
       ),
       Announce.toLayer(() => Effect.void),
+      AtomRegistry.layer,
     ).pipe(Layer.provideMerge(TestHost.layer()), Layer.provideMerge(TestClock.layer()));
 
     yield* Effect.gen(function* () {

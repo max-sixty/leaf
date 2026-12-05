@@ -240,8 +240,8 @@ export function createFieldController({
   // that paint, and the leaf's dot would be set and cleared in one task.
   function sayable(get           = readAtom) {
     if (isFolded()) return [];
-    if (getTop()?.thread) get(draftsAtom);
-    const input = fieldInput();
+    if (getTop(get)?.thread) get(draftsAtom);
+    const input = fieldInput(get);
     if (!input || draftOf(input) !== "") return [];
     return get(errorsAtom).filter((error) => !error.passed && error.subject === null);
   }
@@ -749,16 +749,18 @@ export function createFieldController({
 
   // The editor standing in the row now, the page's or the open thread's reply, which
   // still shows its words while a search takes the keys (`standingInput`); the editor
-  // the user writes in, which is none while search owns the field (`fieldInput`).
-  const standingInput = () => {
-    const top = getTop();
+  // the user writes in, which is none while search owns the field (`fieldInput`). Each
+  // is read through `get`, or once with `readAtom`.
+  const standingInput = (get           = readAtom) => {
+    const top = getTop(get);
     return top?.thread
-      ? threadOf(top, readAtom(threadStateAtom))
+      ? threadOf(top, get(threadStateAtom))
         ? replyInput()
         : null
       : pageEditor().input;
   };
-  const fieldInput = () => (hasActiveSearch() ? null : standingInput());
+  const fieldInput = (get           = readAtom) =>
+    hasActiveSearch(get) ? null : standingInput(get);
 
   // A draft arriving in an empty field, or the last of it going, re-seats the row.
   function retype() {

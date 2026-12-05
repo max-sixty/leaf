@@ -29,7 +29,9 @@
      (src/leaf/pages/static-export.js).
    - It follows the clock with one subscription of its own and writes one text node. A
      mounted widget would make each age a stage Leaf dresses and watches
-     (dom/shadow-stage.js), which a list of ages pays once for each.
+     (dom/shadow-stage.js), which a list of ages pays once for each. It says its age at
+     the clock as it stands when it paints (`clockNow`), not at the last tick, which on
+     a page nothing ticks, such as an interactive export, may be long past.
    - That text stands straight in the shadow root. Leaf finds the element holding a
      letter there through the root's host (lib/shadow-tree.js, `holdingElement`), as
      it does for any widget's top-level text, so a span round the words would add an
@@ -50,7 +52,7 @@
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
 import { documentRuntime } from "./base/effect-runtime.js";
-import { agePreview, agoAt, clockPulseAtom } from "./state/presence.js";
+import { agePreview, agoAt, clockNow, clockPulseAtom } from "./state/presence.js";
 
 const unbroken = new CSSStyleSheet();
 unbroken.replaceSync(":host { white-space: nowrap; }");
@@ -73,9 +75,9 @@ customElements.define(
       root.append(this.#words);
     }
 
-    // The words for the page's clock as it stands, `now`.
-    #paint(now        ) {
-      const words = `\ufeff${agoAt(this.#moment, now)}`;
+    // The words for the page's clock as it stands.
+    #paint() {
+      const words = `\ufeff${agoAt(this.#moment, clockNow())}`;
       if (this.#words.data !== words) this.#words.data = words;
     }
 
@@ -85,13 +87,13 @@ customElements.define(
       moment               ,
     ) {
       this.#moment = moment;
-      if (this.#following) this.#paint(documentRuntime.registry.get(clockPulseAtom));
+      if (this.#following) this.#paint();
     }
 
     connectedCallback() {
       this.#following ??= documentRuntime.registry.subscribe(
         clockPulseAtom,
-        (now) => this.#paint(now),
+        () => this.#paint(),
         { immediate: true },
       );
     }

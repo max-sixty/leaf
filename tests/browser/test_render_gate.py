@@ -3485,13 +3485,15 @@ def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_repor
 ):
     """A closed disclosure draws only its summary, so a control a widget draws in its
     shadow root there is as reachable as any in the summary, and one its row clips is
-    reported. The same control in the closed body is drawn nowhere and asks nothing."""
+    reported. The same control in the closed body is drawn nowhere and asks nothing, nor
+    does one a widget's slot takes into a fold it lays out unseen."""
     row = "<div style='width: 120px; overflow: hidden'><div id='{}'></div></div>"
     source = leaf_page(
         "Clipped in a summary",
         '<h1 id="t">Clipped in a summary</h1>'
         f'<details id="shut"><summary>{row.format("in-summary")}</summary>'
-        f"{row.format('in-body')}</details>",
+        f"{row.format('in-body')}</details>"
+        '<div id="slotted"></div>',
     )
     page = open_page(browser, serve(source))
     page.evaluate(
@@ -3504,6 +3506,16 @@ def test_a_clipped_control_in_a_widget_in_a_closed_disclosure_s_summary_is_repor
             button.style.cssText = 'display: block; width: 300px';
             document.getElementById(id).attachShadow({mode: 'open'}).append(button);
           }
+          const host = document.getElementById('slotted');
+          host.attachShadow({mode: 'open'}).innerHTML =
+            '<div hidden="until-found" style="content-visibility: visible;'
+            + ' visibility: hidden; width: 120px; overflow: hidden"><slot></slot></div>';
+          const slotted = document.createElement('button');
+          slotted.id = 'slotted-control';
+          slotted.dataset.lfOffer = '';
+          slotted.textContent = 'Pick';
+          slotted.style.cssText = 'display: block; width: 300px';
+          host.append(slotted);
         }"""
     )
 

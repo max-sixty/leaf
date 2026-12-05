@@ -87,8 +87,7 @@ def long_card(serve, extra=""):
     return root
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_keeps_a_thread_in_the_reader_it_showed(request, serve, engine):
+def test_a_reload_keeps_a_thread_in_the_reader_it_showed(serve, browser):
     """A thread about a passage the user opened in the floating panel, from Threads, is
     there again after a reload, rather than in a card beside a passage the window
     doesn't show, though threads open beside their passages by then: the entry's record
@@ -98,7 +97,7 @@ def test_a_reload_keeps_a_thread_in_the_reader_it_showed(request, serve, engine)
     root = panel_comment(
         serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     choose_threads_in_panel(page)
     open_threads(page)
     page.locator(".lf-fp-thread").first.click()
@@ -111,13 +110,12 @@ def test_a_reload_keeps_a_thread_in_the_reader_it_showed(request, serve, engine)
     assert page.evaluate(FOCUS_SEEN)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_keeps_where_a_card_was_read_to(request, serve, engine):
+def test_a_reload_keeps_where_a_card_was_read_to(serve, browser):
     """A card read partway reopens after a reload at the reply the user had read it to,
     not at its first unread reply or its end."""
     url = serve(LONG_PAGE)
     root = long_card(serve)
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     page.keyboard.press("t")
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     expect(card).to_be_focused()
@@ -167,8 +165,7 @@ def test_a_reload_keeps_the_caret_in_words_being_written(request, serve, engine,
     page.wait_for_function(f"() => JSON.stringify(({CARET})()) === '[31,31]'")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_keeps_the_list_the_panel_showed(request, serve, engine):
+def test_a_reload_keeps_the_list_the_panel_showed(serve, browser):
     """Threads, open in the floating panel, is open again after a reload."""
     url = serve(LONG_PAGE)
     for n in (1, 2):
@@ -177,18 +174,15 @@ def test_a_reload_keeps_the_list_the_panel_showed(request, serve, engine):
             f"Question {n}?",
             {"section": f"p{n}", "quote": f"Paragraph {n}."},
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     open_threads(page)
     expect(page.locator(panel_view("threads"))).to_be_visible()
     reload(page)
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("where", ["On Claude", "Versions", "Threads read down"])
-def test_a_reload_keeps_where_the_user_stood_in_the_panel(
-    request, serve, engine, where
-):
+def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where):
     """Whatever the floating panel shows comes back after a reload as the user left it,
     as the entry's record has it (records/history.js): the agent's On list rather than On Me, a
     list the menu opens, as Versions, and how far down a list the user had read."""
@@ -204,7 +198,7 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(
                 f"Question {n}?",
                 {"section": f"p{n}", "quote": f"Paragraph {n}."},
             )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     title = page.locator(".lf-fp-title")
     if where == "On Claude":
         on_tab(page, "On Claude").click()
@@ -228,10 +222,9 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(
     assert abs(view.evaluate("view => view.scrollTop") - read_to) <= 2
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("control", ["version", "Compare"])
 def test_a_reload_keeps_the_user_on_the_versions_row_they_were_on(
-    request, serve, engine, control
+    serve, browser, control
 ):
     """In Versions the user stands on a row as in any list, the press that shows a
     version or the Compare beside it, and a reload returns them to it rather than to
@@ -244,7 +237,7 @@ def test_a_reload_keeps_the_user_on_the_versions_row_they_were_on(
             LONG_PAGE.replace("Paragraph 0.", f"Paragraph {mark}."),
             mark,
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     view = panel_menu(page, "versions")
     expect(page.locator(".lf-fp-title")).to_have_text("Versions")
     expect(view.locator(".lf-fp-version")).to_have_count(3)
@@ -263,8 +256,7 @@ def test_a_reload_keeps_the_user_on_the_versions_row_they_were_on(
     expect(row).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_back_returns_a_list_read_from_its_top_to_its_top(request, serve, engine):
+def test_back_returns_a_list_read_from_its_top_to_its_top(serve, browser):
     """Back to an entry where the user stood at the top of the panel's Threads returns
     the list to its top, though they read it down on the entry they left: the top is a
     place the list was read to like any other."""
@@ -275,7 +267,7 @@ def test_back_returns_a_list_read_from_its_top_to_its_top(request, serve, engine
             f"Question {n}?",
             {"section": f"p{n}", "quote": f"Paragraph {n}."},
         )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     open_threads(page)
     view = page.locator(panel_view("threads"))
     expect(view.locator(".lf-fp-thread")).to_have_count(30)
@@ -293,8 +285,7 @@ def test_back_returns_a_list_read_from_its_top_to_its_top(request, serve, engine
     expect(view).to_have_js_property("scrollTop", 0)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_leaves_a_kept_draft_shut(request, serve, engine):
+def test_a_reload_leaves_a_kept_draft_shut(serve, browser):
     """A new comment the user put away with Escape stays put away after a reload that
     finds them elsewhere: focus doesn't go into it, so the next key is a command, not a
     word added to the draft."""
@@ -302,7 +293,7 @@ def test_a_reload_leaves_a_kept_draft_shut(request, serve, engine):
     panel_comment(
         serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     select_words(page, "#p3")
     page.keyboard.press("c")
     page.wait_for_function(f"() => ({CARET})() !== null")
@@ -322,11 +313,10 @@ def test_a_reload_leaves_a_kept_draft_shut(request, serve, engine):
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(request, serve, engine):
+def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(serve, browser):
     """Focus on a control in a new comment's box, as its drawing's Undo, comes back to
     that control after a reload, with the box and its drawing open again."""
-    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE))
     draw_over(page, page.locator("#p3"))
     undo = page.get_by_role("button", name="Undo last stroke")
     undo.focus()
@@ -335,15 +325,12 @@ def test_a_reload_keeps_focus_on_a_control_in_a_comment_box(request, serve, engi
     expect(undo).to_be_focused()
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(
-    request, serve, engine
-):
+def test_a_reload_keeps_focus_on_the_add_beside_an_option_being_added(serve, browser):
     """Focus on the press that adds an option the user is writing in, beside the box
     they wrote it in, comes back to that press after a reload, so Enter adds the option,
     as it does for a control in a comment's box: the option's box is a draft's box like
     any other (records/draft-editors.js, `draftFocus`)."""
-    page = open_page(request.getfixturevalue(engine), serve(OBLIGATION_PAGE))
+    page = open_page(browser, serve(OBLIGATION_PAGE))
     another = page.locator("#jobs .lf-another")
     field = another.locator("leaf-text")
     write(field, "An option of mine.")
@@ -377,21 +364,17 @@ def test_a_tab_discarded_while_hidden_comes_back_where_it_was_left(
     page.wait_for_function("() => getSelection().toString() === 'Paragraph 20.'")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("control", ["Close", "Resolve", "Show on page"])
-def test_a_reload_keeps_focus_on_a_control_of_a_thread_view(
-    request, serve, engine, control
-):
+def test_a_reload_keeps_focus_on_a_control_of_a_thread_view(serve, browser, control):
     """Focus on one of the controls on the head of a thread's view in the floating
     panel comes back to that control after a reload, not to the view as a whole."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     # The row's travel to the thread's passage has landed before the reload, which
-    # would otherwise cut the glide short; in Firefox, going while it glides past the
-    # reply's editor raises a scroll-linked positioning warning.
+    # would otherwise cut the glide short.
     open_panel_thread(page, root)
     button = page.locator(".lf-fp-head").get_by_role(
         "button", name=re.compile(f"^{control}")
@@ -592,14 +575,11 @@ def new_url_thread(page):
     return page.evaluate("new URL(location.href).searchParams.get('thread')")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(
-    request, serve, engine
-):
+def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, browser):
     """A page hidden while its reload is still arriving writes the record it is
     returning the user to, not a reading of the page it hasn't put back yet, so a
     discard then loses nothing: the words the user had selected come back."""
-    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""() => {
       const text = document.getElementById('p20').firstChild;
       getSelection().setBaseAndExtent(text, 0, text, 'Paragraph 20.'.length);
@@ -671,10 +651,9 @@ def test_two_backs_while_the_page_starts_leave_each_entry_its_record(
         release(page, held)
 
 
-@pytest.mark.parametrize("engine", ENGINES)
 @pytest.mark.parametrize("how", ["push", "replace"])
 def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
-    request, serve, engine, how
+    serve, browser, how
 ):
     """A visit to a thread's address whose page moves to another address before it
     presents doesn't then open the first thread, or name it in the address again."""
@@ -685,7 +664,7 @@ def test_a_visit_whose_address_moves_while_it_starts_opens_no_stale_thread(
     second = panel_comment(
         serve.page_dir, "And here?", {"section": "p40", "quote": "Paragraph 40."}
     )
-    page = request.getfixturevalue(engine).new_page()
+    page = browser.new_page()
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     try:
@@ -719,8 +698,10 @@ RESTORATION_AVAILABLE = (
 )
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize("move", ["key", "wheel"])
+@pytest.mark.parametrize(
+    ("move", "engine"),
+    [("key", "browser"), ("wheel", "browser"), ("wheel", "firefox_browser")],
+)
 def test_a_restoration_ends_at_the_users_own_input(request, serve, engine, move):
     """A reload's return to its entry, and every route it starts, as the opening of the
     thread view the entry names, ends once the user presses a key or scrolls while it

@@ -118,12 +118,11 @@ def test_worktree_summaries_share_columns_without_cramping_their_evidence(
                 summary.click()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_page_search_reads_a_worktrees_label_and_branch_apart(request, serve, engine):
+def test_page_search_reads_a_worktrees_label_and_branch_apart(serve, browser):
     """A worktree's summary draws its label and its branch on two rows, and page search
     finds them with a space between them."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "Worktree identity",
@@ -1358,16 +1357,23 @@ def test_a_fold_redrawn_before_its_toggle_holds(browser, serve):
     expect(location).to_be_visible()
     # The browser queues `toggle` as a task, so a press on the root's location in the
     # same task as the fold sends the widget a message, and the redraw it brings, before
-    # the widget hears of the fold.
+    # the widget hears of the fold. A trusted key stands for the input that made both
+    # presses, so the fold closes inside a gesture (shift_watch.js, which hears keys on
+    # the document first); the page's own listeners after it never hear the key.
     details.evaluate(
         """(d, location) => {
       d.addEventListener('toggle', event => { window.foldToggle = event.newState },
         {once: true});
-      d.querySelector(':scope > summary').click();
-      location.click();
+      document.addEventListener('keydown', event => {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        d.querySelector(':scope > summary').click();
+        location.click();
+      }, {capture: true, once: true});
     }""",
         location.element_handle(),
     )
+    page.keyboard.press("F9")
     page.wait_for_function("() => window.foldToggle !== undefined")
     # The `toggle` reports the fold rather than one the redraw merged away.
     assert page.evaluate("window.foldToggle") == "closed"

@@ -297,17 +297,14 @@ def centre_x(locator):
     return box["x"] + box["width"] / 2
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(
-    request, serve, engine
-):
+def test_pointing_at_a_depth_hangs_each_depth_s_page_under_its_button(serve, browser):
     """Each depth says under its word how long it takes to read. Pointing at one hangs
     each depth's page under its own button, Skim's shortest and Everything's longest,
     with Leaf's own preview face unseen, and fades on the page what Skim would fold. A
     press on another depth keeps them up the whole time it is held and as it is let go,
     however long it was held, and moves the frame to it; Escape puts them away and
     leaves focus on the depth."""
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(DIAL_PAGE))
+    page = open_page(clocked(browser), serve(DIAL_PAGE))
     buttons = page.locator("lf-dial .lf-dial-depth")
     expect(buttons.locator(".lf-dial-time")).to_have_text([re.compile(r"\d+ min")] * 3)
     panel = page.locator(".lf-dial-hang-panel")

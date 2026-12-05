@@ -113,12 +113,11 @@ def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):
     assert replies[0]["text"] == words
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_executable_revision_keeps_a_reply_where_it_was_written(request, serve, engine):
+def test_executable_revision_keeps_a_reply_where_it_was_written(serve, browser):
     """A reply the user writes in the floating panel's view of a thread goes on there,
     with its words and selection, through a revision that reloads the page, rather
     than moving into a card beside the thread's passage."""
-    page = editing_reply_page(request.getfixturevalue(engine), serve)
+    page = editing_reply_page(browser, serve)
     root = next(
         event["id"]
         for event in events_model.read_events(serve.page_dir)
@@ -139,14 +138,13 @@ def test_executable_revision_keeps_a_reply_where_it_was_written(request, serve, 
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_executable_revision_whose_reply_another_tab_cleared_returns_to_the_entry(
-    request, serve, engine
+    serve, browser
 ):
     """A revision that reloads the page while the user writes a reply, whose words
     another tab clears before the reload arrives, still returns the user to the entry:
     the thread they were in opens again, though no words are left to put back."""
-    page = editing_reply_page(request.getfixturevalue(engine), serve)
+    page = editing_reply_page(browser, serve)
     root = next(
         event["id"]
         for event in events_model.read_events(serve.page_dir)

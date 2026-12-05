@@ -1,6 +1,6 @@
 """Rendered Markdown prose diff (`lf-prose-diff`): reflow invariance, table column
-alignment, formatting/link marks, folding unchanged stretches, live data updates,
-and commenting on rendered diff words."""
+alignment, formatting/link marks, atomic inline and display math typesetting, folding
+unchanged stretches, live data updates, and commenting on rendered diff words."""
 
 import pytest
 from playwright.sync_api import expect
@@ -64,6 +64,29 @@ Without sparkjoy, you have to judge the right moment to compact and mark it **im
 Closing paragraph stays the same.
 """
 
+MATH_BEFORE_MD = """Threshold `X*(0)` minimizes cost using max over $`x^2`$ and $`K`$.
+
+```math
+c(x) = h\\,x +
+c_0
+```
+
+```math
+J(X) = \\frac{g\\,F(X)}{X - K}
+```
+"""
+
+MATH_AFTER_MD = """Threshold $`X^*(0)`$ minimizes cost using $`\\max`$ over $`x^3`$ and $`K`$.
+
+```math
+c(x) = h\\,x + c_0
+```
+
+```math
+J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}
+```
+"""
+
 
 def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchanged(
     browser, serve
@@ -72,7 +95,8 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
         leaf_page(
             "Prose diff",
             "<h1>Prose diff</h1>"
-            '<lf-prose-diff id="readme-diff" before="before-doc" after="after-doc"></lf-prose-diff>',
+            '<lf-prose-diff id="readme-diff" before="before-doc" after="after-doc"></lf-prose-diff>'
+            '<lf-prose-diff id="math-diff" before="math-before" after="math-after"></lf-prose-diff>',
         )
     )
     page_data_model.cmd_data_set(
@@ -81,8 +105,55 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     page_data_model.cmd_data_set(
         serve.page_dir, "after-doc", {"name": "README.md", "text": AFTER_MD}
     )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "math-before", {"name": "cost-model.md", "text": MATH_BEFORE_MD}
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "math-after", {"name": "cost-model.md", "text": MATH_AFTER_MD}
+    )
 
     page = open_page(browser, live_url(url))
+    # Inline and display math diff atomically and finish typesetting before readiness.
+    math_diff = page.locator("#math-diff")
+    expect(math_diff.locator(".lf-prose-diff-summary")).to_have_text("2 changed blocks")
+    expect(math_diff.locator("pre.lf-prose-diff-pre")).to_have_count(0)
+    drawn = math_diff.evaluate(
+        """(el) => [...el.querySelectorAll("code.language-math")].map((code) => {
+          const math = code.firstElementChild?.shadowRoot?.querySelector("math");
+          return {
+            parent: code.parentElement?.localName,
+            mode: code.dataset.lfFormula,
+            display: math?.getAttribute("display") ?? null,
+            text: code.textContent.trim(),
+          };
+        })"""
+    )
+    assert drawn == [
+        {"parent": "ins", "mode": "inline", "display": None, "text": "X^*(0)"},
+        {"parent": "ins", "mode": "inline", "display": None, "text": "\\max"},
+        {"parent": "del", "mode": "inline", "display": None, "text": "x^2"},
+        {"parent": "ins", "mode": "inline", "display": None, "text": "x^3"},
+        {"parent": "p", "mode": "inline", "display": None, "text": "K"},
+        {
+            "parent": "pre",
+            "mode": "display",
+            "display": "block",
+            "text": "c(x) = h\\,x + c_0",
+        },
+        {
+            "parent": "pre",
+            "mode": "display",
+            "display": "block",
+            "text": "J(X) = \\frac{g\\,F(X)}{X - K}",
+        },
+        {
+            "parent": "pre",
+            "mode": "display",
+            "display": "block",
+            "text": "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}",
+        },
+    ]
+
     diff = page.locator("#readme-diff")
     page.wait_for_function(
         "() => document.querySelector('#readme-diff.lf-rendered') !== null"

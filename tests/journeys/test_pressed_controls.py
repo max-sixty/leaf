@@ -1,13 +1,14 @@
-"""The press check over the panel's views, on every corpus page.
+"""The press check over the panel's views.
 
 `journeys/widgets/test_pressed_controls.py` holds the rule and presses each bundled
 package's widgets. Leaf's own controls that send a reader's gestures stand in the
 floating panel's views: in On Me, where a reader answers a question, and in a
 thread's view, where they resolve and reopen the thread and react to its
 messages. A thread lives only in a page's log, so this opens On Me and then each
-thread the Threads view lists, on every corpus page with its log, and presses every
-control in the view. A thread's card in the margin offers the same gestures, but each
-takes away the control it was pressed on, so it leaves nothing to check."""
+thread the Threads view lists, on corpus pages whose logs between them reach each
+kind of control, and presses every control in the view. A thread's card in the margin
+offers the same gestures, but each takes away the control it was pressed on, so it
+leaves nothing to check."""
 
 import pytest
 from render_harness import (
@@ -19,11 +20,31 @@ from render_harness import (
 
 from journeys.widgets.test_pressed_controls import open_served, press_each_control
 from leaf_dev.browser import choose_threads_in_panel
-from leaf_dev.example_data import authored_sources
+from leaf_dev.example_data import named_source
 
 # A view of the panel and the actions on what it shows, such as a thread's Resolve,
 # but not the way out of it, its tabs, or the panel's own row.
 VIEWS = ".lf-fp-view, .lf-fp-aux"
+
+# The pages whose On Me items and threads reach each kind of panel control, with the
+# controls by name and the gestures whose press each page's sweep must read. The panel
+# draws the same controls on every page, so a page joins only for a kind of control no
+# other here holds. A Resolve's press is read only where a control still stands under
+# the pointer after it, which differs between Linux and macOS, so each thread's
+# Resolve or Reopen is required instead.
+PAGES = {
+    # A single choice in On Me, and threads with Resolve, Reopen and reactions.
+    "ship-review": (
+        {"Resolve thread", "Reopen", "👍"},
+        {"action", "reply", "undo", "unresolve"},
+    ),
+    # A multiple choice with Done, and a suggestion's Accept.
+    "deck": ({"Accept", "Done"}, {"action", "undo"}),
+    # A required draft's Edit.
+    "command-hub": ({"Edit"}, {"undo"}),
+    # A playground's Send.
+    "alert-thresholds": ({"Apply these settings"}, set()),
+}
 
 
 def open_on_me(page):
@@ -48,18 +69,18 @@ def open_thread(page, key):
     panel_settled(page, view="thread")
 
 
-@pytest.mark.parametrize("source", authored_sources(), ids=lambda source: source.stem)
+@pytest.mark.parametrize("name", PAGES)
 def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
-    browser, serve, source
+    browser, serve, name
 ):
     """Each control in On Me and in each listed thread's view keeps its face while
     its gesture travels and takes the next press (`press_each_control`). The sweep
-    presses in On Me wherever it lists an item, and reaches each thread's Resolve or
-    Reopen."""
-    page = open_served(browser.unwatched, serve(source))
+    presses in On Me, reads each thread's Resolve or Reopen, and reads the press of each
+    kind of gesture the page lists."""
+    page = open_served(browser.unwatched, serve(named_source(name)))
     open_on_me(page)
     owed = page.locator(f"{panel_view('queue')} .lf-fp-on-item").count()
-    answered, _, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
+    pressed, sent, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
     open_threads(page)
     if page.locator(f"{panel_view('threads')} .lf-fp-settled").count():
         show_resolved(page)
@@ -69,12 +90,23 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
     unsettled = []
     for key in keys:
         open_thread(page, key)
-        _, sent, found = press_each_control(
+        names, settled, found = press_each_control(
             page, VIEWS, lambda key=key: open_thread(page, key)
         )
         failures += found
-        if not {kind for _, kind in sent} & {"resolve", "unresolve"}:
+        pressed |= names
+        sent += settled
+        if not {kind for _, kind in settled} & {"resolve", "unresolve"}:
             unsettled.append(key)
     assert not failures, "\n".join(failures)
-    assert answered or not owed, "On Me lists items but the sweep pressed nothing"
+    assert owed, "On Me lists nothing on this page"
     assert not unsettled, f"no settlement was checked for {unsettled} of {keys}"
+    controls, gestures = PAGES[name]
+    unpressed = {
+        label
+        for label in controls
+        if not any(each.endswith(f'"{label}"') for each in pressed | dict(sent).keys())
+    }
+    assert not unpressed, f"the sweep pressed no {sorted(unpressed)}"
+    unsent = gestures - {kind for _, kind in sent}
+    assert not unsent, f"the sweep sent no {sorted(unsent)} gesture"

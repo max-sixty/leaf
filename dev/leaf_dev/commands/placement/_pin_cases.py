@@ -113,6 +113,21 @@ CASES = (
         ({"section": "quote-paragraph-end-p", "quote": "to read them."},),
     ),
     Case(
+        "quote-above-control",
+        "A passage ends at the edge of a clipped preview. A control on the next line"
+        " leaves room beneath the passage’s last word.",
+        '<div style="overflow:clip;width:100%"><button style="width:100%">Previous</button>'
+        '<p id="quote-above-control-p" style="margin:0;text-align:right">'
+        "Updates to the release schedule</p>"
+        '<button style="width:50%;height:52px">Next</button></div>',
+        (
+            {
+                "section": "quote-above-control-p",
+                "quote": "Updates to the release schedule",
+            },
+        ),
+    ),
+    Case(
         "quote-deep",
         "A passage in the middle line of a long paragraph, full lines above and below.",
         f'<p id="quote-deep-p">{WORDS} {MORE} {WORDS} {MORE} The pin for a passage'

@@ -2083,22 +2083,24 @@ SURFACES = {
 # its walk, is open only where this reading finds it.
 SHOWN = {"thread card": lambda page: page.evaluate(IN_THREAD) is not None}
 UNWIND = 3
-# Round trips after the first, which may build what the surface keeps for next time:
-# three, so a count that climbs on each of them is a leak rather than a late build. With
-# two, CI read the feature gallery's command reference at 53,317, 53,352 and 53,353
-# nodes, a build finishing, as a leak.
-AGAIN = 3
+# Round trips after the first that a leak reading takes, since the first may build what
+# the surface keeps for next time: three, so a count that climbs on each of them is a
+# leak rather than a late build. With two, CI read the feature gallery's command
+# reference at 53,317, 53,352 and 53,353 nodes, a build finishing, as a leak.
+LEAK_TRIPS = 3
 
 
-def surface_findings(page):
+def surface_findings(page, *, leaks=False):
     """Opening a surface from the page and closing it again returns the page the first
-    round trip left, and holds no more than it did. The first trip may build what the
-    surface keeps for next time and leave what it changed on purpose, such as threads
-    read or the last announcement; a later trip that leaves more is leaving something
-    behind, and a count of nodes or listeners that climbs on every trip is a leak.
-    Later trips preserve accessible content, control values, focus, caret, and layout.
-    DOM nodes and listeners, including invisible markers and detached cached nodes,
-    are measured separately for accumulation.
+    round trip left. The first trip may build what the surface keeps for next time and
+    leave what it changed on purpose, such as threads read or the last announcement; a
+    later trip that leaves more is leaving something behind. Later trips preserve
+    accessible content, control values, focus, caret, and layout.
+
+    With `leaks`, each surface takes `LEAK_TRIPS` later trips, and a count of DOM nodes
+    or listeners, invisible markers and detached cached nodes included, that climbs on
+    every trip is a leak. The surfaces are the layer's own, so a leak shows on any page
+    that offers them, and one page reads it (`test_closing_a_surface_leaks_nothing`).
 
     Each surface the page offers must open, so a key that stopped opening one fails
     here rather than passing for having left nothing behind. The keys start from the
@@ -2151,24 +2153,24 @@ def surface_findings(page):
         if not opened:
             findings.append(f"{'+'.join(keys)} opened no {surface}")
             continue
-        trips = [live_counts(page)]
-        for _ in range(AGAIN):
+        trips = [live_counts(page)] if leaks else []
+        for _ in range(LEAK_TRIPS if leaks else 1):
             press(keys)
             left = unwind()
-            trips.append(live_counts(page))
+            if leaks:
+                trips.append(live_counts(page))
             if changes := state_changes(first, settled_state(left)):
                 findings.append(
                     f"the {surface} closed again leaving\n" + "\n".join(changes[:12])
                 )
                 break
-        for what in trips[0]:
-            held = [trip[what] for trip in trips]
-            if len(trips) == AGAIN + 1 and all(
-                later > earlier for earlier, later in itertools.pairwise(held)
-            ):
-                findings.append(
-                    f"the {surface} leaks {what}: {held} after each round trip"
-                )
+        if len(trips) == LEAK_TRIPS + 1:
+            for what in trips[0]:
+                held = [trip[what] for trip in trips]
+                if all(later > earlier for earlier, later in itertools.pairwise(held)):
+                    findings.append(
+                        f"the {surface} leaks {what}: {held} after each round trip"
+                    )
     return findings
 
 

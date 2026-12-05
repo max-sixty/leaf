@@ -3825,52 +3825,133 @@
       ? null
       : { reason: "uncontained-absolute-receiver", node: box };
   };
-  const sizeReaches = (target, element, from, to, axis, change, proof) => {
-    const reject = (reason, node, readings = {}) => {
-      if (proof) proof.rejection = { reason, node, ...readings };
-      return false;
+  // Propagates vertical size changes (owned `<details>` closures and size animations)
+  // up their `from` layout paths into `element`'s `to` flow, combining sibling changes
+  // at shared ancestors. Returns the surviving sources that reach `element`.
+  const sizeReflow = (sources, element, from, to) => {
+    const reject = (items, reason, node, readings = {}) => {
+      for (const item of items) item.proof.rejection = { reason, node, ...readings };
     };
-    const size = axis === "top" ? "height" : "width";
     // The source keeps its old layout path; the receiving box must still belong to
     // that flow in the new reading. Leaving flow cannot borrow the old fold's credit.
     const path = [];
     for (let at = element; at; at = boxParent(at, to)) path.push(at);
     const holding = new Set(path);
-    let branch = target;
-    while (boxParent(branch, from) && !holding.has(boxParent(branch, from))) {
-      if (!inFlow(branch, from)) return reject("source-out-of-flow", branch);
-      branch = boxParent(branch, from);
-      const before = boxAt(branch, from),
-        after = boxAt(branch, to);
-      if (!before || !after)
-        return reject("missing-ancestor-box", branch, { before, after });
-      if (Math.abs(after[size] - before[size] - change) >= 1)
-        return reject("ancestor-size-mismatch", branch, { before, after });
+    const leafByNode = new Map();
+    const children = new Map();
+    const roots = new Set();
+    for (const source of sources) {
+      if (leafByNode.has(source.target)) continue;
+      let branch = source.target;
+      if (!inFlow(branch, from)) {
+        reject([source], "source-out-of-flow", branch);
+        continue;
+      }
+      leafByNode.set(branch, source);
+      while (boxParent(branch, from) && !holding.has(boxParent(branch, from))) {
+        const parent = boxParent(branch, from);
+        if (!inFlow(parent, from)) {
+          reject([source], "source-out-of-flow", parent);
+          leafByNode.delete(source.target);
+          branch = null;
+          break;
+        }
+        let list = children.get(parent);
+        if (!list) children.set(parent, (list = new Set()));
+        list.add(branch);
+        branch = parent;
+      }
+      if (branch) roots.add(branch);
     }
-    const flow = boxParent(branch, from);
-    if (!inFlow(branch, from)) return reject("source-out-of-flow", branch);
-    if (!flow) return reject("missing-flow", branch);
-    const reach = path.indexOf(flow);
-    if (reach < 1) return reject("receiver-outside-flow", flow);
-    const follower = path[reach - 1];
-    const unplaced = unplacedBy(element, follower, to, axis);
-    if (unplaced) return reject(unplaced.reason, unplaced.node);
-    // Block-level children stack vertically in a horizontal-writing block flow,
-    // whatever each lays out inside, as a grid row or a flex toolbar does. A block
-    // container can also hold inline siblings, whose height does not carry the next
-    // sibling down; a flex or grid flow, and vertical writing, have other axes.
-    if (
-      axis !== "top" ||
-      !["block", "flow-root"].includes(paintAt(flow, to).display) ||
-      paintAt(flow, to).writingMode !== "horizontal-tb" ||
-      !BLOCK_LEVEL.has(paintAt(branch, from).display) ||
-      !BLOCK_LEVEL.has(paintAt(follower, to).display)
-    )
-      return reject("unsupported-block-flow", flow);
-    if (!inFlow(follower, to)) return reject("receiver-out-of-flow", follower);
-    if (!followsAt(branch, follower, from))
-      return reject("receiver-not-following", follower);
-    return true;
+
+    const rejectSubtree = (node, blocker) => {
+      for (const child of children.get(node) ?? []) {
+        const leaf = leafByNode.get(child);
+        if (leaf) reject([leaf], "subsumed-by-ancestor", blocker);
+        rejectSubtree(child, blocker);
+      }
+    };
+    const propagate = (node) => {
+      const leaf = leafByNode.get(node);
+      if (leaf) {
+        // An outer resizing source's border-box change already includes its subtree.
+        rejectSubtree(node, node);
+        return { change: leaf.change, items: [leaf] };
+      }
+      const surviving = [];
+      for (const child of children.get(node) ?? []) {
+        const result = propagate(child);
+        if (result.items.length) surviving.push(result);
+      }
+      if (!surviving.length) return { change: 0, items: [] };
+      const items = surviving.flatMap((entry) => entry.items);
+      const change = surviving.reduce((sum, entry) => sum + entry.change, 0);
+      if (Math.abs(change) <= 1e-3) {
+        reject(items, "source-size-unchanged", node);
+        return { change: 0, items: [] };
+      }
+      const before = boxAt(node, from),
+        after = boxAt(node, to);
+      if (!before || !after) {
+        reject(items, "missing-ancestor-box", node, { before, after });
+        return { change: 0, items: [] };
+      }
+      const actual = after.height - before.height;
+      // Scale tolerance below 1px so a fixed-height ancestor with zero change cannot
+      // pass a sub-pixel child through to combine with other bounded children.
+      const tolerance = Math.abs(change) < 1 ? Math.abs(change) / 2 : 1;
+      if (Math.abs(actual - change) >= tolerance) {
+        reject(items, "ancestor-size-mismatch", node, { before, after });
+        return { change: 0, items: [] };
+      }
+      return { change, items };
+    };
+
+    const reached = [];
+    for (const branch of roots) {
+      const { items } = propagate(branch);
+      if (!items.length) continue;
+      const flow = boxParent(branch, from);
+      if (!flow) {
+        reject(items, "missing-flow", branch);
+        continue;
+      }
+      const reach = path.indexOf(flow);
+      if (reach < 1) {
+        reject(items, "receiver-outside-flow", flow);
+        continue;
+      }
+      const follower = path[reach - 1];
+      const unplaced = unplacedBy(element, follower, to, "top");
+      if (unplaced) {
+        reject(items, unplaced.reason, unplaced.node);
+        continue;
+      }
+      // A block-level branch ends any preceding line box in a horizontal-writing block
+      // flow and stacks vertically above every following in-flow sibling, whether that
+      // follower is block-level (such as a grid row) or an inline-level control in an
+      // anonymous block box (such as a bare button). An inline branch shares a line
+      // box with inline siblings; a flex or grid flow, and vertical writing, have
+      // other axes.
+      if (
+        !["block", "flow-root"].includes(paintAt(flow, to).display) ||
+        paintAt(flow, to).writingMode !== "horizontal-tb" ||
+        !BLOCK_LEVEL.has(paintAt(branch, from).display)
+      ) {
+        reject(items, "unsupported-block-flow", flow);
+        continue;
+      }
+      if (!inFlow(follower, to)) {
+        reject(items, "receiver-out-of-flow", follower);
+        continue;
+      }
+      if (!followsAt(branch, follower, from)) {
+        reject(items, "receiver-not-following", follower);
+        continue;
+      }
+      reached.push(...items);
+    }
+    return reached;
   };
   // A box places its content between its edges, as a flex box or a button centres its
   // label. So while a native animation changes the box's size, a node inside it moves
@@ -3963,25 +4044,37 @@
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const motion = { left: 0, top: 0, terms: [], sizePropagation: [] };
     if (!element) return motion;
+    let first = null,
+      last = null,
+      readLayout = false;
+    const endpoints = () => {
+      if (!readLayout) {
+        readLayout = true;
+        first = restingLayout(element, from);
+        last = restingLayout(element, to);
+      }
+      return first && last;
+    };
+    let toAncestry = null;
+    const isAncestor = (target) =>
+      (toAncestry ??= ancestryAt(element, to)).includes(target);
+    const reflowSources = [];
     for (const [details, closure] of nativeClosures) {
-      if (!closure.owned) continue;
+      if (!closure.owned || isAncestor(details)) continue;
       const before = boxAt(details, from),
-        after = boxAt(details, to),
-        first = layoutAt(element, from),
-        last = layoutAt(element, to);
-      if (!before || !after || !first || !last) continue;
+        after = boxAt(details, to);
+      if (!before || !after || !endpoints()) continue;
       const change = after.height - before.height;
-      if (
-        change <= -1 &&
-        Math.abs(last.top - first.top - change) < 1 &&
-        sizeReaches(details, element, from, to, "top", change)
-      )
-        credit(motion, "native_details_reflow", details, "top", change, {
-          before,
-          after,
-          first,
-          last,
-        });
+      if (change >= -1e-3) continue;
+      const proof = { target: details, axis: "top", before, after, first, last };
+      motion.sizePropagation.push(proof);
+      reflowSources.push({
+        branch: "native_details_reflow",
+        target: details,
+        change,
+        proof,
+        inputs: { before, after, first, last },
+      });
     }
     const seen = new Map();
     for (const animation of new Set(animations.map(continued))) {
@@ -3998,7 +4091,7 @@
           !last ||
           first.node !== last.node ||
           !ancestryAt(element, from).includes(first.node) ||
-          !ancestryAt(element, to).includes(first.node)
+          !isAncestor(first.node)
         )
           continue;
         const prior = animationTranslation("translate", first.value);
@@ -4018,51 +4111,40 @@
             after: last.value,
           });
       }
-      if (!ancestryAt(element, to).includes(target)) {
+      if (!isAncestor(target)) {
         if (appendTailMotion.has(animation)) continue;
-        // A size animation can move boxes later in its flow. The size change
+        // A vertical size animation can move boxes later in its flow. The size change
         // must propagate through its ancestors to a following in-flow branch.
         const properties = effectProperties(animation);
-        if (!properties.some((property) => SIZE_GEOMETRY.has(property))) continue;
+        if (
+          !properties.some(
+            (property) => property === "height" || property === "blockSize",
+          )
+        )
+          continue;
         const before = boxAt(target, from),
           after = boxAt(target, to);
-        const first = restingLayout(element, from),
-          last = restingLayout(element, to);
-        for (const axis of ["left", "top"]) {
-          const size = axis === "top" ? "height" : "width";
-          const logicalSize = axis === "top" ? "blockSize" : "inlineSize";
-          if (
-            !properties.some(
-              (property) => property === size || property === logicalSize,
-            )
-          )
-            continue;
-          // Retain the exact rejected proof, including border boxes. Computed
-          // animation values alone cannot explain why native reflow lost credit.
-          const proof = { target, axis, before, after, first, last };
-          motion.sizePropagation.push(proof);
-          if (!before || !after || !first || !last) {
-            proof.rejection = { reason: "missing-endpoint" };
-            continue;
-          }
-          const change = after[size] - before[size];
-          if (Math.abs(change) < 1) {
-            proof.rejection = { reason: "source-size-unchanged" };
-            continue;
-          }
-          if (Math.abs(last[axis] - first[axis] - change) >= 1) {
-            proof.rejection = { reason: "receiver-movement-mismatch" };
-            continue;
-          }
-          if (!sizeReaches(target, element, from, to, axis, change, proof)) continue;
-          credit(motion, "animation_reflow", target, axis, change, {
-            before,
-            after,
-            first,
-            last,
-            properties,
-          });
+        endpoints();
+        // Retain the exact rejected proof, including border boxes. Computed
+        // animation values alone cannot explain why native reflow lost credit.
+        const proof = { target, axis: "top", before, after, first, last };
+        motion.sizePropagation.push(proof);
+        if (!before || !after || !first || !last) {
+          proof.rejection = { reason: "missing-endpoint" };
+          continue;
         }
+        const change = after.height - before.height;
+        if (Math.abs(change) <= 1e-3) {
+          proof.rejection = { reason: "source-size-unchanged" };
+          continue;
+        }
+        reflowSources.push({
+          branch: "animation_reflow",
+          target,
+          change,
+          proof,
+          inputs: { before, after, first, last, properties },
+        });
         continue;
       }
       const readings = animated.get(animation);
@@ -4133,6 +4215,28 @@
           );
       }
       seen.set(target, properties);
+    }
+    if (reflowSources.length && first && last) {
+      const reached = sizeReflow(reflowSources, element, from, to);
+      const total = reached.reduce((sum, source) => sum + source.change, 0);
+      const moved = last.top - first.top - motion.top;
+      if (Math.abs(total) < 1) {
+        for (const source of reached)
+          source.proof.rejection = { reason: "source-size-unchanged" };
+      } else if (Math.abs(moved - total) >= 1) {
+        for (const source of reached)
+          source.proof.rejection = { reason: "receiver-movement-mismatch" };
+      } else {
+        for (const source of reached)
+          credit(
+            motion,
+            source.branch,
+            source.target,
+            "top",
+            source.change,
+            source.inputs,
+          );
+      }
     }
     innerReflow(motion, node, element, from, to, animations, boxes);
     return motion;

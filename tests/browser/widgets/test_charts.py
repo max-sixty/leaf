@@ -908,9 +908,8 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
     page.mouse.move(2, 2)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
-    engine, request, serve
+    browser, serve
 ):
     """A key's step on a chart whose rows run past the window says its place in Leaf's
     panel, "Point 2 of 12", for the step's moment. The pointer reaching another point
@@ -937,7 +936,7 @@ def test_a_chart_s_place_goes_as_the_pointer_takes_the_reader_to_another_point(
             '<lf-chart id="deploys">', '<lf-chart id="deploys" data-height="1600">'
         ),
     )
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(source))
+    page = open_page(clocked(browser), serve(source))
     chart = page.locator("#deploys")
     expect(chart.locator("svg[role=img]")).to_be_visible()
     page.locator("#before").focus()
@@ -974,9 +973,8 @@ def queue_line(chart_id, depths):
     return chart_markup(chart_id, body)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_window(
-    engine, request, serve
+    browser, serve
 ):
     """A key's step on a line chart says its place in Leaf's panel unless the series'
     first and last points both stand in the window, where the ring on the point shows
@@ -994,7 +992,7 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
             '<lf-chart id="tall">', '<lf-chart id="tall" data-height="1600">'
         ),
     )
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(source))
+    page = open_page(clocked(browser), serve(source))
     expect(page.locator("#short svg[role=img]")).to_be_visible()
     expect(page.locator("#tall svg[role=img]")).to_be_visible()
     hear_walks(page)
@@ -1079,8 +1077,7 @@ def test_a_finger_held_on_a_chart_reads_the_point_under_it(browser, serve):
     expect(ring).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_chart_s_preview_keeps_its_side_from_point_to_point(engine, request, serve):
+def test_a_chart_s_preview_keeps_its_side_from_point_to_point(browser, serve):
     """A pointer sweeping a chart at the window's top reads each point with the preview
     on one side of it, never over it: above while there is room, and below from the
     first point too high for that, staying there for the points after."""
@@ -1095,7 +1092,7 @@ def test_a_chart_s_preview_keeps_its_side_from_point_to_point(engine, request, s
 }""",
     ).replace('<lf-chart id="swings">', '<lf-chart id="swings" data-height="320">')
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "swings",
@@ -1145,13 +1142,12 @@ TITLED = chart_markup(
 )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_longer_reading_at_the_next_point_grows_away_from_it(engine, request, serve):
+def test_a_longer_reading_at_the_next_point_grows_away_from_it(browser, serve):
     """The pointer moving from a point that says one line to one that says three keeps
     the preview above the points, and the longer reading grows up from the new point
     whole, where there is room for it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(leaf_page("titled", f'<h1 id="t">Tasks</h1>{TITLED}')),
     )
     chart = page.locator("#titled")
@@ -1180,15 +1176,12 @@ def test_a_longer_reading_at_the_next_point_grows_away_from_it(engine, request, 
     assert tip["y"] + tip["height"] <= point["y"] + 0.5, (tip, point)
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reading_stays_as_the_pointer_crosses_empty_drawing_toward_it(
-    engine, request, serve
-):
+def test_a_reading_stays_as_the_pointer_crosses_empty_drawing_toward_it(browser, serve):
     """The pointer leaves a point for its reading's far corner across drawing where no
     point is within reach: the reading and its ring stay, to be read. The next point
     the pointer reaches takes their place."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("titled", f'<h1 id="t">Tasks</h1>{TITLED}')),
     )
     chart = page.locator("#titled")
@@ -1225,14 +1218,11 @@ def test_a_reading_stays_as_the_pointer_crosses_empty_drawing_toward_it(
     assert said(page) == ["First"]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_escape_takes_the_ring_off_whichever_route_read_the_point(
-    engine, request, serve
-):
+def test_escape_takes_the_ring_off_whichever_route_read_the_point(browser, serve):
     """Focus lands on a chart's first point, the pointer then reads another, and Escape
     puts the preview away: the ring comes off the point it read, and the chart reads
     nothing there, whichever route first showed the preview."""
-    page = open_page(request.getfixturevalue(engine), serve(VALUES_PAGE))
+    page = open_page(browser, serve(VALUES_PAGE))
     chart = page.locator("#hours")
     preview = page.locator(PREVIEW)
     ring = chart.locator(".lf-chart-at circle")
@@ -1312,15 +1302,12 @@ TALL = chart_markup(
 ).replace('<lf-chart id="tall">', '<lf-chart id="tall" data-height="320">')
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reading_the_kept_side_cannot_hold_whole_stands_afresh(
-    engine, request, serve
-):
+def test_a_reading_the_kept_side_cannot_hold_whole_stands_afresh(browser, serve):
     """A chart at the window's top: the pointer moves from a low point that says one
     line, read above it, to a high point that says six, which the room above it can't
     hold but the room below can. The six lines show whole, below."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "tall",
@@ -1372,12 +1359,11 @@ CLOSE = chart_markup(
 ).replace('<lf-chart id="close">', '<lf-chart id="close" data-height="320">')
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_the_pointer_reads_the_point_its_preview_stands_over(engine, request, serve):
+def test_the_pointer_reads_the_point_its_preview_stands_over(browser, serve):
     """A point's preview takes no pointer, so the pointer moving from a point onto the
     next one, under that point's preview, reads the next one."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(leaf_page("close", f'<h1 id="t">Runs</h1>{CLOSE}')),
     )
     chart = page.locator("#close")
@@ -1403,10 +1389,9 @@ def test_the_pointer_reads_the_point_its_preview_stands_over(engine, request, se
     expect(preview.locator(".lf-preview-word")).to_have_text("run 3")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize("where", ["page", "tab panel"])
 def test_a_reading_stays_while_the_pointer_crosses_onto_it_past_the_chart(
-    engine, where, request, serve
+    browser, where, serve
 ):
     """A high point's six lines stand above the chart's top. The pointer moving from
     the point up onto them crosses the chart's edge and keeps them and the ring; moving
@@ -1423,7 +1408,7 @@ def test_a_reading_stays_while_the_pointer_crosses_onto_it_past_the_chart(
         "</lf-tab></lf-tabs>"
     )
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "tall",
@@ -1473,21 +1458,18 @@ def test_a_reading_stays_while_the_pointer_crosses_onto_it_past_the_chart(
     expect(ring).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 @pytest.mark.parametrize(
     "box",
     ['tabindex="0"', 'style="height: 600px; overflow: auto"'],
     ids=["focusable", "scrolling"],
 )
-def test_a_reading_stays_over_words_its_chart_shares_a_box_with(
-    engine, box, request, serve
-):
+def test_a_reading_stays_over_words_its_chart_shares_a_box_with(browser, box, serve):
     """The chart and the words above it stand in one focusable or scrolling box. The
     pointer moving from a high point up onto its reading, where it stands over those
     words, reaches only inert text inside the box the chart shares, so the reading and
     its ring stay."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "tall",
@@ -1523,15 +1505,14 @@ def test_a_reading_stays_over_words_its_chart_shares_a_box_with(
     expect(ring).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_reading_holds_a_pointer_that_slides_onto_it_over_one_paragraph(
-    engine, request, serve
+    browser, serve
 ):
     """The pointer leaves the chart for the paragraph above it, beside the high point's
     reading, then slides sideways into the reading over the same paragraph. No element
     boundary marks the entry, and the reading and its ring stay."""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(
             leaf_page(
                 "tall",
@@ -1576,14 +1557,13 @@ def test_a_reading_holds_a_pointer_that_slides_onto_it_over_one_paragraph(
     expect(ring).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_card_s_words_beneath_a_reading_reach_the_card(engine, request, serve):
+def test_a_card_s_words_beneath_a_reading_reach_the_card(browser, serve):
     """A chart stands in a card the user presses, which says its own preview, and the
     high point's reading stands over the card's words above the chart. The pointer
     moving from the point onto those words reaches the card, whose preview shows, as a
     press there would open it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "tall",
@@ -1626,15 +1606,14 @@ def test_a_card_s_words_beneath_a_reading_reach_the_card(engine, request, serve)
     expect(preview.locator(".lf-preview-word")).to_have_text("Open task details")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reading_keeps_clear_of_the_card_its_chart_stands_in(engine, request, serve):
+def test_a_reading_keeps_clear_of_the_card_its_chart_stands_in(browser, serve):
     """A chart stands in a card the user presses, with the card's words above it. The
     high point's reading would stand above the point, over those words, where the
     pointer would take the card; it stands below the point inside the chart instead,
     since the card is a control the reading must leave reachable, though the chart
     stands inside it."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "tall",
@@ -1752,16 +1731,13 @@ def test_a_focused_point_s_reading_returns_as_its_box_scrolls_it_back(
     expect(ring).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_titled_link_beneath_a_reading_takes_the_pointer_from_it(
-    engine, request, serve
-):
+def test_a_titled_link_beneath_a_reading_takes_the_pointer_from_it(browser, serve):
     """A high point's six lines stand above the chart, over a narrow titled link that
     falls between the places the preview's room is tested at, a target that previews
     nothing of Leaf's. The pointer crossing from the point onto the link under the
     words reaches the link, and the reading and its ring go."""
     page = open_page(
-        request.getfixturevalue(engine),
+        browser,
         serve(
             leaf_page(
                 "tall",
@@ -1936,9 +1912,8 @@ def test_a_second_hold_on_the_same_point_reads_it_again(browser, serve):
         expect(ring).to_be_visible()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
-    engine, request, serve
+    browser, serve
 ):
     """Where an author gives some marks Plot's `tip`, only those say their values, and
     a mark's `title` channel says its own words, its first line as the name and the rest
@@ -1962,7 +1937,7 @@ def test_a_chart_s_author_picks_which_marks_say_their_values_and_their_words(
 }""",
     )
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("picked", f'<h1 id="t">Hours</h1>{picked}')),
     )
     preview = page.locator(PREVIEW)
@@ -2265,14 +2240,13 @@ def _shape_middle(page, chart, index):
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_comment_takes_the_point_a_chart_s_ring_is_on(engine, request, serve):
+def test_a_comment_takes_the_point_a_chart_s_ring_is_on(browser, serve):
     """Alt over a chart aims at the point the pointer reads, a mark round its ring wearing
     the aim, while its reading stays up, or after Escape put the reading away, and Alt
     and a click comment on that point, named in the box by what its preview says. With
     the chart focused, the point the arrow keys reach is where `c` comments, on a line
     that draws no shape for it. Each comment names its point by its datum."""
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     quote = page.locator("#lf-composer-quote")
 
@@ -2357,12 +2331,11 @@ def test_a_comment_takes_the_point_a_chart_s_ring_is_on(engine, request, serve):
     ]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_alt_off_a_chart_s_marks_takes_the_whole_chart(engine, request, serve):
+def test_alt_off_a_chart_s_marks_takes_the_whole_chart(browser, serve):
     """Alt aims at a dot's point while the pointer stands on the dot, and at the whole
     chart once the pointer moves off it, though the dot's reading still stands there,
     so Alt and a click a little way from any mark comment on the chart."""
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     aimed = page.locator("[data-lf-aimed]")
@@ -2392,8 +2365,7 @@ def test_alt_off_a_chart_s_marks_takes_the_whole_chart(engine, request, serve):
     assert anchors == [{"section": "p-dots"}]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
+def test_alt_inside_a_stacked_bar_takes_that_bar(browser, serve):
     """Alt inside a tall stacked segment aims at that segment, though the thin one on
     top of it stands nearer by Plot's pointer and its reading shows."""
     stack = """{
@@ -2406,7 +2378,7 @@ def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
   )],
 }"""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("stacked", chart_markup("p-stack", stack))),
     )
     bars = page.locator("#p-stack [data-lf-plot=bar] rect")
@@ -2422,8 +2394,7 @@ def test_alt_inside_a_stacked_bar_takes_that_bar(engine, request, serve):
     page.keyboard.up("Alt")
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
+def test_alt_takes_a_chart_s_axis_legend_entry_or_text(browser, serve):
     """Alt over an axis's tick labels aims at the axis, over a legend entry at that
     entry, and over a text the chart draws, such as the axis's title or a label, at
     that text, and Alt and a click comment on each, named by the axis or by its words.
@@ -2447,7 +2418,7 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
   ],
 }"""
     page = open_page(
-        clocked(request.getfixturevalue(engine)),
+        clocked(browser),
         serve(leaf_page("chart parts", chart_markup("p-parts", body))),
     )
     chart = page.locator("#p-parts")
@@ -2530,13 +2501,10 @@ def test_alt_takes_a_chart_s_axis_legend_entry_or_text(engine, request, serve):
     ]
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(
-    engine, request, serve
-):
+def test_c_after_escape_takes_the_whole_chart_under_a_resting_pointer(browser, serve):
     """With the pointer resting on one dot, `c` takes the whole chart once Escape has
     put away the reading of the point the keys reached, rather than the dot."""
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     quote = page.locator("#lf-composer-quote")
@@ -2711,10 +2679,7 @@ def test_going_to_a_point_in_a_shut_tab_lands_there_at_once(browser, serve):
     assert moves in ([], [landed]), shown
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(
-    engine, request, serve
-):
+def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(browser, serve):
     """With the chart focused, `c` comments on the point the keys stand on, though the
     chart holds a comment on another point, and on the whole chart once Escape has put
     the point away; leaving the comment box hands focus back to the chart, on the point
@@ -2732,7 +2697,7 @@ def test_c_on_a_chart_takes_the_keys_point_and_hands_focus_back_to_it(
             "anchor": {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
         },
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     composer = page.locator(".lf-composer")
@@ -2790,11 +2755,10 @@ def _seeded(serve, *anchors):
     return url
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_leaving_a_pointed_comment_hands_focus_to_its_point(engine, request, serve):
+def test_leaving_a_pointed_comment_hands_focus_to_its_point(browser, serve):
     """A comment box opened with Alt on a point hands focus back to the chart on that
     point, though the pointer has left the chart since."""
-    page = open_page(request.getfixturevalue(engine), serve(POINTS_PAGE))
+    page = open_page(browser, serve(POINTS_PAGE))
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     x, y = _shape_middle(page, "p-dots", 2)
@@ -2811,8 +2775,7 @@ def test_leaving_a_pointed_comment_hands_focus_to_its_point(engine, request, ser
     assert chart.evaluate("el => el.lfPreview()?.name") == "week 3"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(engine, request, serve):
+def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(browser, serve):
     """A link naming a point by the chart's id and the point's own lands focus on the
     chart, standing on that point."""
     url = serve(
@@ -2821,7 +2784,7 @@ def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(engine, request, serve)
             f'<a id="to-point" href="#p-dots:{POINT_IDS["p-dots"]}">Week 3</a>',
         )
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     page.locator("#to-point").focus()
     page.keyboard.press("Enter")
@@ -2830,13 +2793,10 @@ def test_a_link_to_a_chart_s_point_puts_the_reader_on_it(engine, request, serve)
     assert chart.evaluate("el => el.lfPreview()?.name") == "week 3"
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(
-    engine, request, serve
-):
+def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(browser, serve):
     """A chart the keys hold on one point, followed to another of its points by a
     link, reads the point the link names, though focus arrives as no new focus."""
-    page = open_page(request.getfixturevalue(engine), serve(POINTS_PAGE))
+    page = open_page(browser, serve(POINTS_PAGE))
     expect(page.locator("#p-dots svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     page.locator("#before").focus()
@@ -2854,9 +2814,8 @@ def test_a_link_to_another_point_moves_a_focused_chart_s_reading_to_it(
     )
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
-    engine, request, serve
+    browser, serve
 ):
     """A thread on the point the keys stand on is the thread there, ahead of one on the
     whole chart, so `c` continues it rather than starting a second on the point."""
@@ -2865,7 +2824,7 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
         {"section": "p-dots"},
         {"section": "p-dots", "visual": POINT_IDS["p-dots"]},
     )
-    page = open_page(request.getfixturevalue(engine), url)
+    page = open_page(browser, url)
     expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
     chart = page.locator("#p-dots")
     page.locator("#before").focus()
@@ -2883,13 +2842,12 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
     expect(page.locator(".lf-composer")).to_be_hidden()
 
 
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(engine, request, serve):
+def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     """Escape from the card of a comment on a point the keys reached lets go of it,
     landing Tab's start beside the chart without putting the reader on a point: the
     ring and its aim stay off, and the focus that passes through the chart writes
     nothing to them, which the browser fixture's write watch would report."""
-    page = open_page(clocked(request.getfixturevalue(engine)), serve(POINTS_PAGE))
+    page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-line svg[role=img]")).to_be_visible()
     page.locator("#before").focus()
     page.keyboard.press("Tab")

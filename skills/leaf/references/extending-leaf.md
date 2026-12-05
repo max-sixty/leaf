@@ -118,7 +118,7 @@ write only the declared `lf-*` tag.
 
 Leaf draws the page as one Effect UI tree; each widget element holds a _seat_, its component
 drawn from the latest `state`, bound `properties` and `inputs`, kept while a revision keeps the
-element. An element no tree draws, as in a message, draws a tree of its own while it stands.
+element. An element no tree draws, as in a message, draws a tree of its own.
 
 - **No manual subscriptions for `state`, bound `properties`, or `inputs`**: read them via
   `widgetProps`, `options.properties`, and `options.inputs` — no watchers, and nothing stopped or
@@ -137,7 +137,7 @@ element. An element no tree draws, as in a message, draws a tree of its own whil
   a `data-lf-gen="1"` box before the authored children; to place them, spread `authoredProps`
   and draw them with `authored(h, states)` or `outlet(h, element, places, states)`; `states`
   sets attributes or properties by id, and `more` adds the view's own elements. A widget that
-  moves its authored children declares `arranges: true`. A library's shadow root goes through
+  moves them declares `arranges: true`. A library's shadow root goes through
   `shadowStage`, never `attachShadow`. Mark speaking
   words `data-lf-said`, echoes `data-lf-echo`, apparatus via `controls.js`/`.lf-ui`.
   Startup fires `lf-presentation` and `lf-page-interface` (`whileInterfaceConnected`);

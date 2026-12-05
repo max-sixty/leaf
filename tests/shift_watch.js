@@ -901,7 +901,14 @@
       )
         continue;
       const duration = durationMs(style.transitionDuration);
-      if (duration) nativeClosures.set(node, { until: at + duration, settledAt: null });
+      if (duration)
+        nativeClosures.set(node, {
+          until: at + duration,
+          settledAt: null,
+          owned:
+            Boolean(open && !open.told) ||
+            [...landing].some((rendering) => !rendering.told),
+        });
     }
     announce();
   };
@@ -2004,11 +2011,6 @@
         ["left", "top", "right", "bottom"].every(
           (edge) => last.rect[edge] === rect[edge],
         );
-      const sameCoordinates =
-        last &&
-        ["position", "block", "anchor", "anchorX", "anchorY", "insetX", "insetY"].every(
-          (key) => last.paint[key] === paint[key],
-        );
       if (
         last?.rect.left === rect.left &&
         last.rect.top === rect.top &&
@@ -2047,7 +2049,6 @@
       written++;
       seen.push({
         at,
-        poseAt: sameBox && sameCoordinates ? last.poseAt : at,
         nativeOrigin,
         rect,
         fragments,
@@ -2066,9 +2067,6 @@
     return at;
   };
   const readingAt = (node, at) => placed.get(node)?.findLast((item) => item.at <= at);
-  // A coordinate binding can stand longer than the retained ledger. Its origin
-  // begins at the shared history boundary once the earlier samples are retired.
-  const poseAt = (node, at) => Math.max(readingAt(node, at).poseAt, retainedFrom);
   const boxAt = (node, at) => readingAt(node, at)?.rect;
   const paintAt = (node, at) => readingAt(node, at)?.paint;
   const ancestryAt = (node, at) => {
@@ -3257,6 +3255,15 @@
     motion[axis] += amount;
     motion.terms.push({ branch, owner, axis, amount, inputs });
   };
+  // How far `moved` lies within `[0, travel]` (direction-preserving), or null when
+  // `travel` is negligible or `moved` falls outside the 1px rounding margin.
+  const clampTravel = (moved, travel) => {
+    if (Math.abs(travel) <= 1e-3) return null;
+    const low = Math.min(0, travel),
+      high = Math.max(0, travel);
+    if (moved < low - 1 || moved > high + 1) return null;
+    return Math.min(high, Math.max(low, moved));
+  };
   const nativeScrollMotion = (node, from, to) => {
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const sticky = ancestryAt(element, to).find(
@@ -3298,12 +3305,9 @@
       const shifted = after[axis] - before[axis];
       // Scroll carries the sticky owner on that axis, through at most its native
       // scroll delta. Descendants retain their local position relative to it.
-      if (
-        scroll &&
-        shifted >= Math.min(0, -scroll) - 1 &&
-        shifted <= Math.max(0, -scroll) + 1
-      )
-        credit(motion, "sticky_scroll", sticky, axis, shifted, {
+      const amount = clampTravel(shifted, -scroll);
+      if (amount !== null)
+        credit(motion, "sticky_scroll", sticky, axis, amount, {
           before,
           after,
           scroll,
@@ -3342,16 +3346,18 @@
     const offset = (at, by) => boxAt(node, at)?.[axis] - boxAt(anchor, by)?.[axis];
     const place = (at) => layoutAt(anchor, at)?.[axis];
     for (const end of ends(to))
-      for (const start of ends(from))
+      for (const start of ends(from)) {
+        const amount =
+          boxAt(anchor, end)?.[axis] -
+          boxAt(anchor, start)?.[axis] -
+          (place(end) - place(start));
         if (
+          Math.abs(amount) > 1e-3 &&
           Math.abs(offset(to, end) - offset(from, start)) < 1 &&
           Math.abs(place(end) - place(start)) < 1
         )
-          return {
-            start,
-            end,
-            amount: boxAt(anchor, end)[axis] - boxAt(anchor, start)[axis],
-          };
+          return { start, end, amount };
+      }
     return null;
   };
   const scrollMotion = (node, from, to, animations = []) => {
@@ -3359,57 +3365,100 @@
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const anchored = { left: false, top: false };
     const ancestors = ancestryAt(element, to);
+    let crossesFixed = false,
+      crossesViewportFixed = false;
+    const matchesAttachment = (a, b) =>
+      Boolean(a && b) &&
+      a.tenure === b.tenure &&
+      a.subject === b.subject &&
+      a.anchor === b.anchor;
     for (const owner of ancestors) {
       const selections = floating.get(owner);
       const was = selections?.findLast((reading) => reading.at <= from)?.selection;
       const now = selections?.findLast((reading) => reading.at <= to)?.selection;
-      const crossesFixed = ancestors
-        .slice(0, ancestors.indexOf(owner))
-        .some(
-          (node) =>
-            paintAt(node, from)?.position === "fixed" ||
-            paintAt(node, to)?.position === "fixed",
-        );
-      const sameAttachment =
-        was &&
-        now &&
-        !crossesFixed &&
-        was.tenure === now.tenure &&
-        was.subject === now.subject &&
-        was.anchor === now.anchor;
+      const sameAttachment = !crossesFixed && matchesAttachment(was, now);
       if (sameAttachment && was.frame && was.frame === now.frame) {
         const before = readingAt(owner, from)?.nativeOrigin;
         const after = readingAt(owner, to)?.nativeOrigin;
+        const beforeBox = boxAt(was.frame, from);
+        const afterBox = boxAt(now.frame, to);
         const beforeLayout = layoutAt(was.frame, from);
         const afterLayout = layoutAt(now.frame, to);
+        const times = [
+          from,
+          ...selections
+            .filter((reading) => reading.at > from && reading.at < to)
+            .map((reading) => reading.at),
+          to,
+        ];
         for (const axis of ["left", "top"]) {
           if (
             !Number.isFinite(before?.[axis]) ||
             !Number.isFinite(after?.[axis]) ||
+            !beforeBox ||
+            !afterBox ||
             !beforeLayout ||
             !afterLayout ||
             Math.abs(beforeLayout[axis] - afterLayout[axis]) >= 1
           )
             continue;
           // An attachment limiter can release or constrain the same page-plane
-          // surface as its target enters the viewport. Its declared world point
-          // must still follow within the exact native source travel it consumed.
-          const travel = after[axis] - before[axis];
-          const placed = writtenPoint(now, axis) - writtenPoint(was, axis) + travel;
-          if (placed >= Math.min(0, travel) - 1 && placed <= Math.max(0, travel) + 1) {
-            credit(motion, "native_camera", owner, axis, placed, {
-              before,
-              after,
-              before_layout: beforeLayout,
-              after_layout: afterLayout,
-              before_selection: was,
-              after_selection: now,
-              crosses_fixed: crossesFixed,
-              travel,
-              placed,
-            });
-            anchored[axis] = true;
+          // surface as its target scrolls. Sum each step's bounded credit against
+          // the frame's pure scroll travel so later unpermitted drift cannot spend
+          // an earlier frame's scroll, nor can a reversing scroll drop it.
+          let hadTravel = false;
+          let credited = 0;
+          let valid = true;
+          for (let i = 1; i < times.length; i++) {
+            const t0 = times[i - 1],
+              t1 = times[i];
+            const s0 = selections.findLast((r) => r.at <= t0)?.selection;
+            const s1 = selections.findLast((r) => r.at <= t1)?.selection;
+            const b0 = boxAt(was.frame, t0),
+              b1 = boxAt(was.frame, t1);
+            const l0 = layoutAt(was.frame, t0),
+              l1 = layoutAt(was.frame, t1);
+            if (
+              !matchesAttachment(s0, was) ||
+              !matchesAttachment(s1, was) ||
+              s0.frame !== was.frame ||
+              s1.frame !== was.frame ||
+              !b0 ||
+              !b1 ||
+              !l0 ||
+              !l1 ||
+              Math.abs(l1[axis] - l0[axis]) >= 1
+            ) {
+              valid = false;
+              break;
+            }
+            const stepTravel = b1[axis] - b0[axis] - (l1[axis] - l0[axis]);
+            if (Math.abs(stepTravel) <= 1e-3) continue;
+            hadTravel = true;
+            const stepPlaced =
+              writtenPoint(s1, axis) - writtenPoint(s0, axis) + stepTravel;
+            const stepCredit = clampTravel(stepPlaced, stepTravel);
+            if (stepCredit !== null) credited += stepCredit;
           }
+          // The floating surface lags its anchor by the same frame the camera does,
+          // so add the endpoint camera-vs-box lag delta directly to the step sum.
+          const lag = after[axis] - afterBox[axis] - (before[axis] - beforeBox[axis]);
+          if (!valid || (!hadTravel && Math.abs(lag) <= 1e-3)) continue;
+          const amount = credited + lag;
+          credit(motion, "native_camera", owner, axis, amount, {
+            before,
+            after,
+            before_layout: beforeLayout,
+            after_layout: afterLayout,
+            before_selection: was,
+            after_selection: now,
+            crosses_fixed: crossesFixed,
+            credited,
+            lag,
+          });
+          // Mark the axis owned even on a 0-credit limiter hold so `native_anchor`
+          // below does not credit raw scroll over a stationary clamped surface.
+          anchored[axis] = true;
         }
       }
       if (sameAttachment && was.plane !== now.plane) {
@@ -3455,58 +3504,70 @@
       const prior = paintAt(owner, from),
         next = paintAt(owner, to);
       const anchor = prior?.anchor;
-      if (!anchor || anchor !== next?.anchor) continue;
-      // Native anchor layout can follow its scroller in the next frame. Credit the
-      // anchor's travel the node kept its place by (`laggedTravel`), and failing that,
-      // source scrolling since this retained portal pose was first observed.
-      const start = poseAt(owner, from);
-      const before = boxAt(anchor, start),
-        after = boxAt(anchor, to);
-      const beforeLayout = layoutAt(anchor, start),
-        afterLayout = layoutAt(anchor, to);
-      if (!before || !after || !beforeLayout || !afterLayout) continue;
-      const carried = nativeScrollMotion(anchor, start, to);
-      // An anchored surface follows its source's owned native translation too.
-      // Effects on a shared ancestor already carry the surface itself, so only the
-      // source's independent effects belong to this placement credit.
-      const owners = ancestryAt(owner, to);
-      const translated = animationMotion(
-        anchor,
-        start,
-        to,
-        animations.filter((animation) => !owners.includes(animation.effect.target)),
-      );
-      for (const [axis, held] of [
-        ["left", "anchorX"],
-        ["top", "anchorY"],
-      ]) {
-        if (!prior[held] || !next[held] || anchored[axis]) continue;
-        anchored[axis] = true;
-        const lag = laggedTravel(node, anchor, from, to, axis);
-        if (lag) {
-          credit(motion, "native_anchor", owner, axis, lag.amount, { anchor, ...lag });
-          continue;
-        }
-        const layoutStable =
-          Math.abs(afterLayout[axis] - beforeLayout[axis] - translated[axis]) < 1;
-        credit(
-          motion,
-          "native_anchor",
-          owner,
-          axis,
-          layoutStable ? after[axis] - before[axis] : carried[axis] + translated[axis],
-          {
+      if (anchor && anchor === next?.anchor && !crossesViewportFixed) {
+        // Native anchor layout can follow its scroller in the next frame. Credit the
+        // anchor's travel the node kept its place by (`laggedTravel`), and failing that,
+        // source scrolling or owned translation between `from` and `to`.
+        const before = boxAt(anchor, from),
+          after = boxAt(anchor, to);
+        const beforeLayout = layoutAt(anchor, from),
+          afterLayout = layoutAt(anchor, to);
+        if (before && after && beforeLayout && afterLayout) {
+          const carried = nativeScrollMotion(anchor, from, to);
+          // An anchored surface follows its source's owned native translation too.
+          // Effects on a shared ancestor already carry the surface itself, so only the
+          // source's independent effects belong to this placement credit.
+          const owners = ancestryAt(owner, to);
+          const translated = animationMotion(
             anchor,
-            pose_at: start,
-            before,
-            after,
-            before_layout: beforeLayout,
-            after_layout: afterLayout,
-            layout_stable: layoutStable,
-            sticky_terms: carried.terms,
-            animation_terms: translated.terms,
-          },
-        );
+            from,
+            to,
+            animations.filter((animation) => !owners.includes(animation.effect.target)),
+          );
+          for (const [axis, held] of [
+            ["left", "anchorX"],
+            ["top", "anchorY"],
+          ]) {
+            if (!prior[held] || !next[held] || anchored[axis]) continue;
+            const lag = laggedTravel(node, anchor, from, to, axis);
+            if (lag) {
+              credit(motion, "native_anchor", owner, axis, lag.amount, {
+                anchor,
+                ...lag,
+              });
+              anchored[axis] = true;
+              continue;
+            }
+            const layoutStable =
+              Math.abs(afterLayout[axis] - beforeLayout[axis] - translated[axis]) < 1;
+            const amount = layoutStable
+              ? after[axis] -
+                before[axis] -
+                (afterLayout[axis] - beforeLayout[axis]) +
+                translated[axis]
+              : carried[axis] + translated[axis];
+            if (Math.abs(amount) <= 1e-3) continue;
+            credit(motion, "native_anchor", owner, axis, amount, {
+              anchor,
+              before,
+              after,
+              before_layout: beforeLayout,
+              after_layout: afterLayout,
+              layout_stable: layoutStable,
+              sticky_terms: carried.terms,
+              animation_terms: translated.terms,
+            });
+            anchored[axis] = true;
+          }
+        }
+      }
+      if (prior?.position === "fixed" || next?.position === "fixed") {
+        crossesFixed = true;
+        if (
+          (prior?.position === "fixed" && !prior.block) ||
+          (next?.position === "fixed" && !next.block)
+        )
+          crossesViewportFixed = true;
       }
     }
     return motion;
@@ -3821,7 +3882,8 @@
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
     const motion = { left: 0, top: 0, terms: [], sizePropagation: [] };
     if (!element) return motion;
-    for (const details of nativeClosures.keys()) {
+    for (const [details, closure] of nativeClosures) {
+      if (!closure.owned) continue;
       const before = boxAt(details, from),
         after = boxAt(details, to),
         first = layoutAt(element, from),

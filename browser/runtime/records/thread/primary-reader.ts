@@ -29,7 +29,7 @@ import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import { kept } from "../../state/kept.js";
 import type { SemanticDocument } from "../../state/semantic-application.js";
-import type { readThreads } from "./state.js";
+import type { ThreadCollection } from "./state.js";
 import type { SurfaceContext } from "./inline.js";
 import type { ThreadCommands, ThreadOutlets, ThreadRecord } from "./thread-card.js";
 import type { ReplyOptions } from "./replies.js";
@@ -69,10 +69,7 @@ import type { ThreadPart } from "./destination.js";
    thread part as a card's does, or where its nomination stands it; among message parts
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
-export type PrimaryCollection = Pick<
-  ReturnType<typeof readThreads>,
-  "phase" | "threads"
->;
+export type PrimaryCollection = Pick<ThreadCollection, "phase" | "threads">;
 type ThreadOptions = ThreadOutlets & { drawn?: () => unknown };
 export type NominationParts = {
   signal: AbortSignal;

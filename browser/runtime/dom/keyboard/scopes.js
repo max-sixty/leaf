@@ -39,12 +39,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {
-  following,
-  readAtom,
-
-
-} from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 import {
   bindDrawnScope,
   drawnControls,
@@ -246,7 +241,7 @@ function reflect(source         , readAgain = true) {
 }
 function follow(source         , reflection            ) {
   if (stands(source)) {
-    reflection.follow = following(reflection.follow, reflection.atom, (reading) => {
+    reflection.follow ??= registry.subscribe(reflection.atom, (reading) => {
       if (reflected === source) return;
       if (reflecting) return apply(source, reading);
       movedSources.add(source);
@@ -254,7 +249,7 @@ function follow(source         , reflection            ) {
       if (!keyPass) repaint();
     });
   } else if (reflection.follow) {
-    reflection.follow.stop();
+    reflection.follow();
     reflection.follow = null;
   }
 }

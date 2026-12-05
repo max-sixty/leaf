@@ -355,7 +355,7 @@ const currentPickerInputs = (): PickerInputs => ({
   currentLabel: runtime.currentLabel,
   versions: runtime.versions,
   revisionLabels: runtime.state?.revision_labels,
-  lastSeen: lastSeen.read(),
+  lastSeen: lastSeen.peek(),
   comparison: readComparisonSelection(),
 });
 

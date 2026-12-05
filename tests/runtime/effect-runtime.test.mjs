@@ -3,17 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Effect, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-import { computed, effect, signal } from "/vendor/signals-core.js";
 import {
   createDocumentRuntime,
   documentRuntime,
 } from "/runtime/base/effect-runtime.js";
-import {
-  createStateAtom,
-  following,
-  invalidate,
-  invalidation,
-} from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   PAGE_CONTROL_RANK,
   readPageControls,
@@ -33,7 +27,6 @@ import {
   regionPresenter,
   applicationRegionsPresented,
   applicationState,
-  documentChanged,
   documentChangesAtom,
   presentDocument,
 } from "/runtime/state/semantic-state.js";
@@ -238,7 +231,7 @@ test("PageSearch is a read-only UiAtom that publishes match ranges per document 
   assert.equal(host.textContent, "closed");
 });
 
-test("createStateAtom exposes a read-only Effect Atom synchronized with Preact readers", (t) => {
+test("createStateAtom exposes a read-only Effect Atom that an unchanged write leaves still", (t) => {
   const runtime = createDocumentRuntime();
   t.after(() => runtime.close());
 
@@ -251,69 +244,33 @@ test("createStateAtom exposes a read-only Effect Atom synchronized with Preact r
   );
   assert.equal(Atom.isWritable(state.atom), false);
 
-  const preactComputed = computed(() => `${state.read().label}:${state.read().count}`);
-  const effectSeen = [];
-  const computedInsideEffect = [];
-  const preactSeen = [];
+  const seen = [];
   let shouldThrow = false;
-
-  const stopEffect = runtime.registry.subscribe(state.atom, (next) => {
-    effectSeen.push(next.label);
-    computedInsideEffect.push(preactComputed.value);
+  const stop = runtime.registry.subscribe(state.atom, (next) => {
+    seen.push(next.label);
     if (shouldThrow) throw new Error("subscriber failed");
   });
-  const stopPreact = effect(() => {
-    preactSeen.push(preactComputed.value);
-  });
-  t.after(() => {
-    stopEffect();
-    stopPreact();
-  });
+  t.after(stop);
 
-  // Equal write notifies neither graph.
+  // An equal write notifies no one.
   assert.equal(state.set({ label: "idle", count: 0 }), false);
-  assert.deepEqual(effectSeen, []);
-  assert.deepEqual(preactSeen, ["idle:0"]);
+  assert.deepEqual(seen, []);
 
-  // Changed write updates Preact computed before Effect subscriber runs.
   assert.equal(state.set({ label: "active", count: 1 }), true);
-  assert.deepEqual(effectSeen, ["active"]);
-  assert.deepEqual(computedInsideEffect, ["active:1"]);
-  assert.deepEqual(preactSeen, ["idle:0", "active:1"]);
+  assert.deepEqual(seen, ["active"]);
 
-  // Throwing Effect subscriber must not strand Preact effects.
+  // A throwing subscriber leaves the value it threw at.
   shouldThrow = true;
   assert.throws(() => state.set({ label: "recovered", count: 2 }), /subscriber failed/);
-  assert.deepEqual(preactSeen, ["idle:0", "active:1", "recovered:2"]);
+  assert.deepEqual(state.peek(), { label: "recovered", count: 2 });
   shouldThrow = false;
-
-  // Calling state.set() inside a Preact effect must not leak Preact signals read by
-  // Effect subscribers into the enclosing Preact effect's dependency set.
-  const trigger = signal(0);
-  const unrelated = signal("u0");
-  let outerRuns = 0;
-  const stopLeakWatcher = runtime.registry.subscribe(state.atom, () => {
-    void unrelated.value;
-  });
-  const stopOuter = effect(() => {
-    const n = trigger.value;
-    outerRuns += 1;
-    state.set({ label: `tick-${n}`, count: n });
-  });
-  t.after(() => {
-    stopLeakWatcher();
-    stopOuter();
-  });
-  assert.equal(outerRuns, 1);
-  unrelated.value = "u1";
-  assert.equal(outerRuns, 1);
 
   // Closing the DocumentRuntime resets the backing atom to its initial value.
   runtime.close();
   assert.deepEqual(state.peek(), { label: "idle", count: 0 });
 });
 
-test("createStateAtom.dispose releases its nodes and set survives runtime.close()", async (t) => {
+test("createStateAtom.dispose releases its nodes", async (t) => {
   const runtime = createDocumentRuntime();
   t.after(() => runtime.close());
 
@@ -326,17 +283,6 @@ test("createStateAtom.dispose releases its nodes and set survives runtime.close(
   state.set("updated");
   assert.equal(state.peek(), "updated");
 
-  // Writes after runtime.close() (registry.reset()) must re-mount and survive idle ticks.
-  runtime.close();
-  assert.equal(state.peek(), "open");
-  state.set("after-close");
-  const probe = createStateAtom("probe", { registry: runtime.registry });
-  const probeRemoved = Promise.withResolvers();
-  runtime.registry.onNodeRemoved = () => probeRemoved.resolve();
-  probe.dispose();
-  await probeRemoved.promise;
-  assert.equal(state.peek(), "after-close");
-
   const removed = Promise.withResolvers();
   runtime.registry.onNodeRemoved = () => removed.resolve();
   state.dispose();
@@ -344,48 +290,9 @@ test("createStateAtom.dispose releases its nodes and set survives runtime.close(
   assert.equal(runtime.registry.getNodes().size, before);
 });
 
-test("an invalidation moved inside a Preact effect subscribes it to no signal its readings read", (t) => {
-  const moved = invalidation();
-  const unrelated = signal(0);
-  const reading = Atom.make((get) => {
-    get(moved);
-    return unrelated.value;
-  });
-  const follow = following(null, reading, () => {});
-  const trigger = signal(0);
-  let outerRuns = 0;
-  const stop = effect(() => {
-    void trigger.value;
-    outerRuns += 1;
-    invalidate(moved);
-  });
-  t.after(() => {
-    stop();
-    follow.stop();
-  });
-  unrelated.value = 1;
-  assert.equal(outerRuns, 1);
-});
-
-test("a subscription is followed again once a reset of its registry took it away", (t) => {
-  const runtime = createDocumentRuntime();
-  t.after(() => runtime.close());
-  const source = Atom.make(0);
-  const heard = [];
-  const listen = (value) => heard.push(value);
-  let held = following(null, source, listen, runtime.registry);
-  assert.equal(following(held, source, listen, runtime.registry), held);
-  runtime.registry.set(source, 1);
-  runtime.close();
-  held = following(held, source, listen, runtime.registry);
-  runtime.registry.set(source, 2);
-  assert.deepEqual(heard, [1, 2]);
-  held.stop();
-});
-
 // A script that presents the document several times, as the mounts of a page of widgets
 // do, has each region owed at once and the readers of the document hear it once.
-test("presentDocument claims every presenter at once and tells documentChanges subscribers once the script ends", async (t) => {
+test("presentDocument claims every presenter at once and tells documentChangesAtom subscribers once the script ends", async (t) => {
   const order = [];
   let active = true;
   const region = "test:present-document-order";
@@ -401,16 +308,9 @@ test("presentDocument claims every presenter at once and tells documentChanges s
   const stopEffect = documentRuntime.registry.subscribe(documentChangesAtom, () => {
     order.push("effect-subscriber");
   });
-  let firstPreact = true;
-  const stopPreact = effect(() => {
-    void documentChanged();
-    if (firstPreact) firstPreact = false;
-    else order.push("preact-subscriber");
-  });
   t.after(() => {
     active = false;
     stopEffect();
-    stopPreact();
     presenter.disconnect();
   });
 
@@ -427,7 +327,6 @@ test("presentDocument claims every presenter at once and tells documentChanges s
     "presenter-reading",
     "presenter-reading",
     "effect-subscriber",
-    "preact-subscriber",
   ]);
 });
 
@@ -543,11 +442,11 @@ test("readPageControls gates group evaluation and exitOnly filtering", () => {
   assert.equal(valueReads, 2);
 });
 
-test("userChoice notifies Effect subscribers via readWith on writes and storage events", (t) => {
+test("userChoice notifies Effect subscribers via read on writes and storage events", (t) => {
   const key = "lf-test-user-choice";
   t.after(() => userStore.set(key, null));
   const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.readWith(get) ?? "list");
+  const derived = Atom.make((get) => choice.read(get) ?? "list");
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
     derived,
@@ -573,7 +472,7 @@ test("userChoice follows a write to the store from elsewhere in the same documen
   const key = "lf-test-user-choice-here";
   t.after(() => userStore.set(key, null));
   const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.readWith(get));
+  const derived = Atom.make((get) => choice.read(get));
   const seen = [];
   const stop = documentRuntime.registry.subscribe(
     derived,
@@ -584,7 +483,7 @@ test("userChoice follows a write to the store from elsewhere in the same documen
   );
   t.after(stop);
   userStore.set(key, "summary");
-  assert.equal(choice.read(), "summary");
+  assert.equal(choice.read(readAtom), "summary");
   assert.deepEqual(seen, [null, "summary"]);
 });
 

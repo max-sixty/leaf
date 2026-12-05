@@ -109,9 +109,6 @@ import { kept } from "../../state/kept.js";
 
 
 
-
-
-
 // A nomination places its part and, for a whole thread, may place the reply row
 // separately (thread-card.js, `ThreadOutlets`). Each outlet must be inside the
 // owner, connected, and reached through slots where it stands in a shadow tree.

@@ -26,7 +26,6 @@ export function createPendingLedger({
   enqueue: (event: Command) => unknown;
 }) {
   const handles = new Map<string, DeliveryHandle>();
-  const snapshot = () => readApplication().unresolved;
   const sending = () => readApplication().effective.sending;
 
   return {
@@ -57,7 +56,6 @@ export function createPendingLedger({
       enqueue(attempted);
       return handle;
     },
-    snapshot,
     nextSending: () => {
       const [attempt] = sending();
       return attempt ? handles.get(attempt) : null;

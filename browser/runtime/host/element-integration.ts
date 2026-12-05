@@ -109,7 +109,7 @@
    (dom/shadow-stage.js), whatever its tag declares. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom, untrackedRead, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -251,16 +251,15 @@ function host(element: Element) {
     try {
       owed();
     } catch (error) {
-      if (!failures.length) untrackedRead(() => reportFailure(element, error));
+      if (!failures.length) reportFailure(element, error);
       failures.push(error);
     }
   };
   // The data body and each bound input, followed by `drawAtom` and delivered here.
   const setInputs = (failures: unknown[], owns: () => boolean) => {
-    // What a setter reads is the element's own to follow, never the pass's.
     if (!written)
       attempt(failures, () => {
-        untrackedRead(() => data.initialize());
+        data.initialize();
         written = true;
       });
     attempt(failures, () => data.deliver(owns));
@@ -410,7 +409,7 @@ function host(element: Element) {
           void (connection === current && element.isConnected && widgetMounted());
         void drawingOf(element).then(read, read);
       };
-      if (now) untrackedRead(pass);
+      if (now) pass();
       else owe(element, "host", pass);
     });
   hosted.set(element, () => {
@@ -418,45 +417,42 @@ function host(element: Element) {
     connectOwner(element);
     if (!before || connection !== before || !element.isConnected) return;
     before.needsState = true;
-    untrackedRead(() => draw(before, frameOf(readAtom), true));
+    draw(before, frameOf(readAtom), true);
   });
   watchOwner(element, {
-    // A paint that mounts the element connects it inside that paint, and what the
-    // connection reads is its own to follow, never that paint's.
-    connect: () =>
-      untrackedRead(() => {
-        const region = descriptor
-          ? attachWidgetPresentation(descriptor.id, "render")
-          : attachApplicationPresentation(name);
-        const leaveData = data.connect(name);
-        const drawAtom = Atom.make(frameOf);
-        let stop: (() => void) | null = null;
-        const current: Connection = {
-          region,
-          ticket: null,
-          firstPass: true,
-          needsState: true,
-          leave: () => {
-            stop?.();
-            leaveData?.();
-            region.disconnect();
-          },
-        };
-        connection = current;
-        // Subscribed before the first pass, so what that pass's setters move draws the
-        // pass after it.
-        const dispose = documentRuntime.registry.subscribe(
-          drawAtom,
-          (frame) => draw(current, frame),
-          { immediate: false },
-        );
-        if (connection !== current) {
-          dispose();
-          return;
-        }
-        stop = dispose;
-        draw(current, readAtom(drawAtom), true);
-      }),
+    connect: () => {
+      const region = descriptor
+        ? attachWidgetPresentation(descriptor.id, "render")
+        : attachApplicationPresentation(name);
+      const leaveData = data.connect(name);
+      const drawAtom = Atom.make(frameOf);
+      let stop: (() => void) | null = null;
+      const current: Connection = {
+        region,
+        ticket: null,
+        firstPass: true,
+        needsState: true,
+        leave: () => {
+          stop?.();
+          leaveData?.();
+          region.disconnect();
+        },
+      };
+      connection = current;
+      // Subscribed before the first pass, so what that pass's setters move draws the
+      // pass after it.
+      const dispose = documentRuntime.registry.subscribe(
+        drawAtom,
+        (frame) => draw(current, frame),
+        { immediate: false },
+      );
+      if (connection !== current) {
+        dispose();
+        return;
+      }
+      stop = dispose;
+      draw(current, readAtom(drawAtom), true);
+    },
     disconnect() {
       const previous = connection;
       connection = null;
@@ -471,20 +467,18 @@ const dressed = new WeakSet<ShadowRoot>();
 document.addEventListener(CONNECT, (event) => {
   const [element] = event.composedPath();
   if (!(element instanceof Element)) return;
-  untrackedRead(() => {
-    const root = element.shadowRoot;
-    if (root && !dressed.has(root)) {
-      dressed.add(root);
-      adoptShadowStage(root);
-    }
-    const entry = registry[element.localName];
-    if (!entry?.verbs && !entry?.inputs) return;
-    asked.add(element);
-    const connectNow = hosted.get(element);
-    if (connectNow) connectNow();
-    else host(element);
-    if (!entry.verbs || widgetDescriptor(element)) event.preventDefault();
-  });
+  const root = element.shadowRoot;
+  if (root && !dressed.has(root)) {
+    dressed.add(root);
+    adoptShadowStage(root);
+  }
+  const entry = registry[element.localName];
+  if (!entry?.verbs && !entry?.inputs) return;
+  asked.add(element);
+  const connectNow = hosted.get(element);
+  if (connectNow) connectNow();
+  else host(element);
+  if (!entry.verbs || widgetDescriptor(element)) event.preventDefault();
 });
 
 /** Drive each element whose tag declares `verbs` or `inputs` from outside while it

@@ -2276,8 +2276,34 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     page.locator("#tb-cutoff-45").click()
 
     # Switching a `<select>` between long and short options keeps both the control and
-    # its neighbors in place (guarded by shift_watch as well).
+    # its neighbors in place (guarded by shift_watch as well), while drawing Leaf's
+    # neutral SVG chevron clear of the widest label and falling back under forced colors.
     select_el = page.locator("#tb-state-select")
+    select_metrics = select_el.evaluate(
+        """el => {
+          const s = getComputedStyle(el);
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+          const textWidth = ctx.measureText(el.options[0].text).width;
+          const padLeft = parseFloat(s.paddingLeft);
+          const padRight = parseFloat(s.paddingRight);
+          const chevronStart = el.clientWidth - 22;
+          return {
+            appearance: s.appearance,
+            bg: s.backgroundImage,
+            textWidth,
+            textEnd: padLeft + textWidth,
+            chevronStart,
+            padRight,
+          };
+        }"""
+    )
+    assert select_metrics["appearance"] == "none", select_metrics
+    assert "data:image/svg+xml" in select_metrics["bg"], select_metrics
+    assert select_metrics["textWidth"] > 0, select_metrics
+    assert select_metrics["textEnd"] <= select_metrics["chevronStart"] - 4, (
+        select_metrics
+    )
     select_before = select_el.bounding_box()["width"]
     neighbor_before = page.locator("#tb-width-narrow").bounding_box()["x"]
     select_el.select_option("short")
@@ -2286,6 +2312,9 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
         neighbor_before, abs=0.5
     )
     select_el.select_option("long")
+    page.emulate_media(forced_colors="active")
+    assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
+    page.emulate_media(forced_colors="null")
 
     # Detail popovers mount in both toolbar and stage, opening below the toolbar trigger,
     # while clicking Candidate A's body still selects it despite its detail popover.

@@ -33,7 +33,7 @@
    primitive values share a revision, a digest of the value. A null value, or an input
    the markup leaves unbound, names words no bound value supplied, stamped without a
    source. Off a Leaf page no one listens, and the marks mean nothing. */
-import { readAtom, untrackedRead, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   awaitsData,
   bindsInput,
@@ -144,7 +144,7 @@ export class ElementData {
     for (const entry of this.#inputs) {
       if (!entry.bound) continue;
       if (!owns()) break;
-      const read = untrackedRead(() => this.#reader(entry)(readAtom));
+      const read = this.#reader(entry)(readAtom);
       // A failed reading is reported whoever owns the element by then.
       if (!read.ok) failed ??= { error: read.error };
       if (!owns()) break;
@@ -163,7 +163,7 @@ export class ElementData {
       this.#sent.set(property, { snapshot, primitives });
       try {
         // What the element's setter reads is the element's own to follow.
-        untrackedRead(() => Object.assign(this.#element, { [property]: value }));
+        Object.assign(this.#element, { [property]: value });
       } catch (error) {
         if (owns()) this.#sent.set(property, { snapshot: undefined, primitives });
         failed ??= { error };

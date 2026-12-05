@@ -22,11 +22,12 @@ import { pageCommand } from "/runtime/dom/keyboard/register.js";
 import {
   gestureReading,
   liveEl,
-  noticeReading,
+  noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 applicationState.setPhase("ready");
 
@@ -115,7 +116,7 @@ test("a letter is the page command's until Go-to is armed, then a hint miss boun
   assert.equal(press("e").handled, true);
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "No g e shortcut");
-  assert.equal(wordsText(noticeReading().message), "No g e shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g e shortcut");
   assert.deepEqual(reacted, []);
   assert.equal(goTo.goToSequenceActive(), false);
 });
@@ -133,24 +134,24 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   const unbound = press("Z", { shiftKey: true });
   assert.deepEqual(unbound, { handled: true, prevented: true });
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(noticeReading().visible, true);
-  assert.equal(wordsText(noticeReading().message), "No g Z shortcut");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
   assert.equal(gestureReading().moment, "error");
   t.mock.timers.tick(30);
   assert.equal(liveEl.textContent, "No g Z shortcut");
 
   // Starting a fresh Go-to retires the prior miss notice immediately.
   assert.equal(press("g").handled, true);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 
   // CapsLock safety: unshifted `i` (ev.key === "I", shiftKey: false) reports `g i`,
   // and shifted `z` (ev.key === "z", shiftKey: true) reports `g Z`.
   assert.deepEqual(press("I", { shiftKey: false }), { handled: true, prevented: true });
-  assert.equal(wordsText(noticeReading().message), "No g i shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g i shortcut");
 
   assert.equal(press("g").handled, true);
   assert.deepEqual(press("z", { shiftKey: true }), { handled: true, prevented: true });
-  assert.equal(wordsText(noticeReading().message), "No g Z shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
 
   // Inside a filter, both lowercase and uppercase misses bounce out of Go-to.
   assert.equal(press("g").handled, true);
@@ -162,7 +163,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(press("h").handled, true);
   assert.deepEqual(press("Z", { shiftKey: true }), { handled: true, prevented: true });
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(wordsText(noticeReading().message), "No g h Z shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g h Z shortcut");
 
   // Startup INPUT_PENDING (`ready() === false`) must not trigger a false miss notice.
   versionsReady.set(false);
@@ -171,7 +172,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
     handled: false,
     prevented: false,
   });
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
   versionsReady.set(true);
   goTo.setGoToSequence(false);
 
@@ -188,7 +189,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.deepEqual(press("/"), { handled: true, prevented: true });
   assert.equal(searched, 1);
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
   searchControl.remove();
 
   // Modified shortcuts and non-character keys are not claimed as missing shortcuts.
@@ -197,7 +198,7 @@ test("unavailable or unbound Go-to chords disarm with standard keycaps via dispa
   assert.equal(press("F2").handled, false);
   assert.equal(press(" ").handled, false);
   assert.equal(goTo.goToSequenceActive(), true);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
 });
 
 // The sequence's rows and words read the filter and the letters typed through `get`, so

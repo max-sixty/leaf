@@ -6,13 +6,8 @@
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
    and the public widget facade reach the mounted application through host/mounted.js. */
 import { documentRuntime } from "./base/effect-runtime.js";
-import {
-  createStateAtom,
-  mirrored,
-  readAtom,
-
-} from "./base/state-atom.js";
-import { annotationMode, offlineInteractive } from "./state/context.js";
+import { createStateAtom, readAtom,               } from "./base/state-atom.js";
+import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
   applicationState,
   setPresentationFailureReporter,
@@ -65,9 +60,8 @@ import {
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
 import {
-  pendingPlacementWith,
+  pendingPlacement,
   placedThread,
-  placedThreadWith,
   readThreads as readPlacementThreads,
   threadsInSection,
 } from "./records/thread/placement.js";
@@ -166,7 +160,10 @@ function createApplication({
   );
   const { ledger, post } = commandDispatch;
   watchPendingTraffic(applicationState.select((root) => root.effective.sending));
-  const hasPending = () => ledger.snapshot().length > 0;
+  // The gestures this tab has sent that the log hasn't answered, and whether any
+  // stands, read through `get`, or once with `readAtom`.
+  const pendingEntries = (get          ) => get(runtimeAtoms.unresolved);
+  const hasPending = (get          ) => pendingEntries(get).length > 0;
 
   let threadPresenter                                             ;
   let threadDestinations                                             ;
@@ -299,7 +296,7 @@ function createApplication({
   });
   const drawingPaint = createDrawingInk({
     drawings: () => [
-      ...(annotationRenderer?.postedDrawings(threadList()) ?? []),
+      ...(annotationRenderer?.postedDrawings(threadList(readAtom)) ?? []),
       ...drawing.drawings(),
     ],
   });
@@ -330,7 +327,7 @@ function createApplication({
     shiftDrawings: drawingPaint.shifted,
     queueLegend: designMode.queueLegend,
     legendScrolled: designMode.legendScrolled,
-    activeActionAnchor: () => responseSurface.fabAnchorAt(mirrored),
+    activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
     refreshActionBar: () => responseSurface.refreshFab(),
     scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
     syncReactLayout: () => reactions.syncReactLayout(),
@@ -531,7 +528,7 @@ function createApplication({
     landInThread,
   };
   const settlementView = {
-    pendingEntries: ledger.snapshot,
+    pendingEntries,
     actions: threadActions,
     undo,
   };
@@ -788,7 +785,7 @@ function createApplication({
     if (!anchor) return null;
     const outlet = get(responseSurface.fabInlineOutletAtom) ?? null;
     const home = compositionSurface.responseHome();
-    const pending = pendingPlacementWith(get);
+    const pending = pendingPlacement(get);
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
@@ -871,8 +868,7 @@ function createApplication({
         const ids = new Set        ();
         const sectionThreads = regionId ? threadsInSection(get, regionId) : [];
         for (const thread of [...sectionThreads, ...scoped.threads])
-          if (placedThreadWith(get, thread.id)?.status === "outdated")
-            ids.add(thread.id);
+          if (placedThread(get, thread.id)?.status === "outdated") ids.add(thread.id);
         return ids;
       },
       get composing() {
@@ -970,7 +966,7 @@ function createApplication({
     createPlacement: annotationRenderer?.createFloatingResponsePlacement,
     threadHere: (get) => threadDestinations.threadHere(get),
     threadAtCurrentLocation: (get) => threadDestinations.threadAtCurrentLocation(get),
-    threadTarget: (get, id) => threadDestinations.threadTargetWith(get, id),
+    threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
     currentTarget,
     markAt: anchorPaint.markAt,
     visualActionAnchor: anchorControls.visualActionAnchor,
@@ -1057,7 +1053,7 @@ function createApplication({
         { kind: "on-me", target: items.currentLocationIn(readAtom) },
         {
           kind: "comment",
-          target: placedThread(currentLocationThreadId())?.place ?? null,
+          target: placedThread(readAtom, currentLocationThreadId())?.place ?? null,
         },
       ]),
     paintTouchControls,
@@ -1104,7 +1100,7 @@ function createApplication({
     navigateToDatum: anchorTravel.navigateToDatum,
     openObligation,
     nextObligation: ({ within, from }) => {
-      const region = elementNamed(within, from);
+      const region = elementNamed(readAtom, within, from);
       return region ? queueWalk.nextWithin({ within: region }) : Promise.resolve(false);
     },
     openThread: threadActions.open,

@@ -29,7 +29,7 @@ const save = () => issue(SaveFile.make({ binding: "notes", ...snapshot }));
 
 test("a connection returns the host response without publishing or retrying", async (t) => {
   applicationState.identify(1, null, true);
-  const before = applicationState.read();
+  const before = applicationState.peek();
   const answer = {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -42,7 +42,7 @@ test("a connection returns the host response without publishing or retrying", as
     return new Response(JSON.stringify(answer));
   });
   assert.deepEqual(await read("/items?page=2"), answer);
-  assert.equal(applicationState.read(), before);
+  assert.equal(applicationState.peek(), before);
   assert.equal(fetch.mock.callCount(), 1);
   fetch.mock.mockImplementation(
     async () =>

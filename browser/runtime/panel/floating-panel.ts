@@ -1,7 +1,7 @@
 /* The floating panel: Leaf's chrome, as one box hovering over the foot of the page. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
- * base/page-controls.js), the threads (`readThreads`), the queues (`readQueues`), the
+ * base/page-controls.js), the threads (`readThreads`), the queues (`queuesAtom`), the
  * versions (`versionPicker`), the drafts (records/drafts.js), the passing notices
  * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
  *
@@ -282,7 +282,7 @@ import {
 } from "../annotations/composing/input.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { placedThread, placedThreadWith } from "../records/thread/placement.js";
+import { placedThread } from "../records/thread/placement.js";
 import type { createObligationView } from "../records/obligations/view.js";
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
@@ -445,9 +445,9 @@ export function createFloatingPanel({
         return;
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
-        const thread = threadOf(top);
+        const thread = threadOf(top, readAtom(threadStateAtom));
         if (!thread) return;
-        if (placedThread(thread.id)?.message)
+        if (placedThread(readAtom, thread.id)?.message)
           void openThreadSubject(thread.id, { intent: retainUserIntent() });
         else showOnPage(thread.key);
         return;
@@ -603,7 +603,7 @@ export function createFloatingPanel({
           Boolean(
             top?.thread &&
             (state.threadHead?.resolved ??
-              threadOf(top, threadState ?? undefined)?.resolved),
+              (threadState && threadOf(top, threadState)?.resolved)),
           ),
         head: top ? headProps(top, closeAtFoot, search, state, get) : null,
         joinedNotice: initial ? null : joinedNoticeProps(get),
@@ -614,6 +614,7 @@ export function createFloatingPanel({
         searchMode: search,
         searchPrompt,
         query: initial ? "" : state.query,
+        queryEdit: initial ? 0 : state.queryEdit,
         mode,
         modePreview,
         exit: state.rowPress ? heldExit : nextExit,
@@ -1282,7 +1283,7 @@ export function createFloatingPanel({
       const view = shownView();
       if (!view) return;
       const rows = listRows();
-      const thread = threadOf(left);
+      const thread = threadOf(left, readAtom(threadStateAtom));
       const stood =
         rows.find((node) => place?.row != null && rowKey(node) === place.row) ??
         (place?.row != null
@@ -1406,7 +1407,9 @@ export function createFloatingPanel({
     // draws that reply, and a session left standing would carry the user back to it.
     // A thread the page takes from the panel takes the session with it (`handedOn`).
     if (changed && before?.thread && !handedOn)
-      dismissReply(threadByKey(before.thread)?.key ?? before.thread);
+      dismissReply(
+        threadByKey(before.thread, readAtom(threadStateAtom))?.key ?? before.thread,
+      );
     // The view going away goes in the paint that draws the one arriving, whose words
     // fade in as the card transitions to its new height.
     if (changed) extendViewMotion();
@@ -1729,8 +1732,11 @@ export function createFloatingPanel({
   // or On's card, whose question the reader draws from it.
   const rowOf = (row: HTMLElement, id: string | null) =>
     id !== null &&
-    (threadByKey(rowKey(row))?.id === id ||
-      threadByKey(drawnThreadId(row.querySelector(".lf-fp-asked")))?.id === id);
+    (threadByKey(rowKey(row), readAtom(threadStateAtom))?.id === id ||
+      threadByKey(
+        drawnThreadId(row.querySelector(".lf-fp-asked")),
+        readAtom(threadStateAtom),
+      )?.id === id);
 
   // ---------- On: obligations answered where they are read ----------
   const {
@@ -1813,7 +1819,7 @@ export function createFloatingPanel({
     const thread = top.view === "thread" ? threadOf(top, get(threadStateAtom)) : null;
     let onPage = null;
     if (thread) {
-      const inMessage = Boolean(placedThreadWith(get, thread.id)?.message);
+      const inMessage = Boolean(placedThread(get, thread.id)?.message);
       const hasSeat =
         opening.onPageSeat ||
         (Boolean(thread.anchor) && (inMessage || showsOnPage(get, thread.key)));
@@ -1970,7 +1976,7 @@ export function createFloatingPanel({
     // as a refused send's or an undone comment's, leaves it nothing to draw, so it goes
     // with its thread, as a card does (margin-projection.js), whoever opened it.
     const top = getTrail().at(-1);
-    if (top?.thread && !threadOf(top)) {
+    if (top?.thread && !threadOf(top, readAtom(threadStateAtom))) {
       try {
         close();
       } catch (error) {
@@ -2025,7 +2031,7 @@ export function createFloatingPanel({
     const leavesReply = !replying && editorSeat.contains(replyOutlet);
     const hadEditorFocus = currentLocationIn(readAtom, editorSeat);
     if (leavesReply && hadEditorFocus && !search) pendingLeaveReply = true;
-    const heading = threadOf(top)?.id ?? null;
+    const heading = threadOf(top, readAtom(threadStateAtom))?.id ?? null;
     keeps(replyOutlet, "data-lf-thread", heading);
     keeps(replyOutlet, "data-lf-thread-view", heading === null ? null : "");
     // The editor standing in the row paints what its words read whenever the panel
@@ -2383,9 +2389,13 @@ export function createFloatingPanel({
       const top = getTrail().at(-1);
       const route = list && ({ view: list.view } as PanelRoute);
       if (list?.tab) chooseQueueTab(list.tab);
-      if (threadOf(top) && route && getTrail().at(-2)?.view === route.view)
+      if (
+        threadOf(top, readAtom(threadStateAtom)) &&
+        route &&
+        getTrail().at(-2)?.view === route.view
+      )
         return backTo(list, intent);
-      if (threadOf(top)) close();
+      if (threadOf(top, readAtom(threadStateAtom))) close();
       if (route && !showing(route)) open(route, { focus: false });
       if (!list) return whenCommitted();
       const drawn = present().then(
@@ -2422,11 +2432,11 @@ export function createFloatingPanel({
         ? closestAcross(under, THREAD_ROW)
         : null;
       return row instanceof HTMLElement
-        ? (threadByKey(row.dataset.lfKey)?.id ?? null)
+        ? (threadByKey(row.dataset.lfKey, readAtom(threadStateAtom))?.id ?? null)
         : null;
     },
     threadRow: (id: string) => {
-      const key = threadByKey(id)?.key;
+      const key = threadByKey(id, readAtom(threadStateAtom))?.key;
       return key && showing({ view: "threads" })
         ? (shownView()?.querySelector(
             `${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`,

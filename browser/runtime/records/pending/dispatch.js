@@ -10,6 +10,7 @@
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
+
 import { randomId } from "../../base/ids.js";
 import { saidNow } from "../../state/presence.js";
 import { writeLaunchesAgent } from "../../transport/layer-client.js";
@@ -22,6 +23,7 @@ import { messageText } from "../thread/messages.js";
 
 
 
+import { readAtom } from "../../base/state-atom.js";
 
 
 
@@ -87,7 +89,7 @@ export function createCommandDispatch() {
     startPost(event)?.answer ?? Promise.resolve(null);
   const dispatchWidget = (descriptor                  , command               ) => {
     const { withdraw } = current();
-    const reading = applicationState.selectWidget(descriptor).read();
+    const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)

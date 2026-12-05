@@ -941,7 +941,7 @@ export function wireInput(
       return;
     }
     focusDestination(ta, "return");
-    const revision = applicationState.read().document.revision;
+    const revision = applicationState.peek().document.revision;
     if (!stopDictationRevision)
       stopDictationRevision = applicationState
         .select((root) => root.document.revision)

@@ -732,6 +732,9 @@ lf-tabs[data-lf-views] > lf-tab {
         > [data-lf-gen]
         .lf-tabstrip[popover]:not(:popover-open) {
         display: none;
+        /* A closed drawer scrolls nothing, so it is no reading region (lf-tabs.js),
+         * though the rule for a full-height set's list (below) reaches it. */
+        --lf-holds-height: 0;
       }
       lf-tabs[list="side"][data-lf-views] > lf-tab {
         grid-column: 1 / -1;

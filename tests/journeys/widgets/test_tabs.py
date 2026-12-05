@@ -94,11 +94,13 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     assert walked["itemTop"] == before["itemTop"] and walked["page"] <= 0, walked
 
     # A reader's large root font, there from first paint: a script setting it on the
-    # open page would move the page without input. At 20px root font, 730px is below
-    # 44rem (880px), so the queue bar stands over the scrolling open item.
+    # open page would move the page without input. At 20px root font, an 890px window
+    # is past 44rem (880px), so the workspace fills it, while the set inside the
+    # workspace's padding is below 44rem, so the queue bar stands over the scrolling
+    # open item.
     large = "<style>html { font-size: 20px }</style></head>"
     page = open_page(browser, serve(source.replace("</head>", large, 1)))
-    resized(page, 730, 600)
+    resized(page, 890, 600)
     page.wait_for_function(
         """() => {
           const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();

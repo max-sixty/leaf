@@ -363,7 +363,8 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(reached("refused"), true);
 });
 
-// The served lists as `readQueues` publishes them, each row joined to its record.
+// The served lists as `queuesAtom` (state/queue-api.js) publishes them, each row joined
+// to its record.
 function publishedQueues(reading) {
   const { obligations, queues } = reading.browser.views["1"];
   const records = new Map(obligations.map((record) => [record.id, record]));

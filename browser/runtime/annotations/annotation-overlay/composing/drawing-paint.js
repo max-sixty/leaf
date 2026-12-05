@@ -7,6 +7,7 @@
 import { exactTarget } from "../../../readings/resolved-target.js";
 import { placedThread } from "../../../records/thread/placement.js";
 
+import { readAtom } from "../../../base/state-atom.js";
 
 export function postedDrawings(
   threads
@@ -17,7 +18,7 @@ export function postedDrawings(
   const drawings = [];
   for (const thread of threads) {
     if (thread.resolved || !thread.root.drawing) continue;
-    const place = placedThread(thread.id);
+    const place = placedThread(readAtom, thread.id);
     const target = exactTarget(place);
     if (!target) continue;
     drawings.push({

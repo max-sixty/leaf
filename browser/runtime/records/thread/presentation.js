@@ -26,7 +26,7 @@
 import { Atom, Cause, Effect } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { reportPageError } from "../../transport/layer-client.js";
-import { threadCollectionAtom } from "./state.js";
+import { threadCollectionAtom, threadStateAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
 import { createPrimaryReader,                    } from "./primary-reader.js";
@@ -48,7 +48,7 @@ import {
 
 
 } from "./anchor-placement.js";
-
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -230,7 +230,10 @@ export function createThreadPresentation({
       // drawing it (records/thread/focus.js, `holdThreadPlace`).
       const restorePlace = holdThreadPlace(openThread, {
         threadAt,
-        seated: (id) => Boolean(surfaceFocusTarget(id, { part: "thread" })),
+        seated: (id) =>
+          Boolean(
+            surfaceFocusTarget(id, readAtom(threadStateAtom), { part: "thread" }),
+          ),
         travellingTo,
       });
       const continueReplies = holdReplyCompositions(threads, continueThread);

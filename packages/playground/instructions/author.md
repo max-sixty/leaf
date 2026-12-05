@@ -23,9 +23,10 @@ Build a playground as a design tool rather than a settings form:
   contributor slice ("Stateful previews").
 - **Outcomes move with settings.** Show what each change causes (alert counts, panel
   widths, budget status) beside the control, updating live.
-- **Keep controls still and reachable.** Never place controls below a variable-height
-  preview. For a resizing shared preview, hold its frame to its tallest state and keep
-  any status line above it to one non-wrapping line (or below the frame).
+- **Keep controls and candidates still.** Never place controls below a variable-height
+  preview. Hold a shared preview's height across its states
+  (`references/page-layout.md`, "Space for changing text"), and keep any status line
+  above it to one non-wrapping line (or below the frame).
 
 ## Layout and controls
 
@@ -106,9 +107,9 @@ hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (states, te
 viewport widths) in a `<form method="dialog">` inside `<aside>` so Leaf separates them
 visually from submitted options and excludes them from submitted values and Reset;
 switching a case keeps the configuration, applying a preset keeps the case, and every
-candidate shows the same case. Prefer concise inline radio `<fieldset>` controls over
-`<select>` for states and cases so every state is visible and reachable in one click;
-reserve `<select>` for lists too long to fit cleanly inline. Include data in submitted
+candidate shows the same case. Use inline `<fieldset>` radios or
+`button[aria-pressed]` toggles for states and cases rather than `<select>`, reserving
+`<select>` for long lists. Include data in submitted
 configuration only when editing that data is the task.
 Range/number inputs submit numbers, checkboxes submit booleans, `<select multiple>`
 submits an array, other fields submit strings, and unchecked radio groups submit `null`.

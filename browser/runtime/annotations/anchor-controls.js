@@ -55,6 +55,7 @@ import { composerQuote } from "./composing/selection.js";
 
 
 
+import { readAtom } from "../base/state-atom.js";
 
 const MSG_REF = '.lf-msg-body a[href^="#"]';
 // Why a message's link to a section the shown version lacks goes nowhere.
@@ -348,7 +349,10 @@ export function createAnchorControls({
         const was = seated.get(id);
         return (
           was &&
-          !sameSeats(was.seats, seatsOf(was.thread, anchorPlacement.placedAt(id)))
+          !sameSeats(
+            was.seats,
+            seatsOf(was.thread, anchorPlacement.placedAt(readAtom, id)),
+          )
         );
       });
       if (moved) queueInvalidation();

@@ -20,10 +20,9 @@ both documents, so `page check` detects a same-container reorder that contradict
 user's move. `tests/*/test_interact_document.py` exercises both that case and later
 revisions that must retain the recorded order.
 
-Some state units identify external records rather than elements: `lf-diff` uses file
-paths. Its declaration names a detail field as the unit, without declaring which
-source owns that record. `direct_dependencies` includes the unit among identities;
-`action_rests_on` retains identities contained by the owner. A typed record unit remains a possible way to state that distinction.
+No bundled widget's state unit now names an external record, such as a file path,
+rather than an element. A typed record unit remains a possible way to state that
+distinction if one does.
 
 ## Remaining proposal
 

@@ -1115,7 +1115,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
   /** @param {Map<string, object>} authored */
   const capture = (authored) =>
     applicationState.captureDocument({
-      ...applicationState.read().document,
+      ...applicationState.peek().document,
       registry: {},
       descriptors: new Map(),
       authored,
@@ -1348,6 +1348,9 @@ test("shadow stages filled in one script after the page presents tell the docume
       words.textContent = "Staged words";
       shadowStage(host, [words]);
     }
+    // The page's watcher hears the hosts arrive before the pass, as a browser delivers
+    // its records in the script's own microtasks, and the test DOM a task later.
+    drainReading();
     await new Promise((resolve) => setTimeout(resolve, 0));
     return heard - before;
   };
@@ -1356,6 +1359,65 @@ test("shadow stages filled in one script after the page presents tell the docume
     assert.equal(await filling(32), 1);
   } finally {
     stop();
+    document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
+    document.body.innerHTML = "";
+  }
+});
+
+// The page's watcher presents the document's readers once the page changes what its
+// filings read (`refiles`): an element with an id, a heading or a container's name,
+// come or gone, or an id changed. What Leaf generates in the page, what a widget that
+// draws its content draws, and an element of neither kind present nothing.
+test("only a change to what the page's filings read presents the document's readers", async () => {
+  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
+  freshVocabulary();
+  registry["lf-drawing"] = { content: "empty" };
+  document.body.innerHTML = `<main><section id="s"><h2>Head</h2><p id="p">Words.</p>
+    <lf-drawing id="d"></lf-drawing></section></main>`;
+  document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
+  let heard = 0;
+  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
+  const after = async (change) => {
+    const before = heard;
+    change();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return heard - before;
+  };
+  // The page as written, heard before any change below.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const section = document.getElementById("s");
+  try {
+    const quiet = Object.assign(document.createElement("span"), {
+      className: "lf-ui lf-quiet",
+      id: "lf-quiet-1",
+    });
+    assert.equal(await after(() => document.getElementById("p").append(quiet)), 0);
+    assert.equal(await after(() => quiet.remove()), 0);
+    assert.equal(await after(() => section.append(document.createElement("p"))), 0);
+    const drawn = Object.assign(document.createElement("div"), { id: "drawn-row" });
+    assert.equal(await after(() => document.getElementById("d").append(drawn)), 0);
+    assert.equal(await after(() => section.append(document.createElement("h3"))), 1);
+    assert.equal(await after(() => (document.getElementById("p").id = "q")), 1);
+    const named = document.createElement("div");
+    named.append(Object.assign(document.createElement("p"), { id: "inner" }));
+    assert.equal(await after(() => section.prepend(named)), 1);
+    // A wrapper holding only what Leaf generated, its id and name Leaf's.
+    const wrapper = document.createElement("div");
+    wrapper.append(
+      Object.assign(document.createElement("span"), {
+        className: "lf-ui",
+        id: "lf-generated",
+      }),
+    );
+    assert.equal(await after(() => section.append(wrapper)), 0);
+    // A name given to a container, as a revision labelling the box round a passage
+    // names the part it holds.
+    assert.equal(await after(() => named.setAttribute("aria-label", "Inner box")), 1);
+  } finally {
+    stop();
+    delete registry["lf-drawing"];
     document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
     document.body.innerHTML = "";
   }

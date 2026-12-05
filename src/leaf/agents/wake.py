@@ -19,6 +19,7 @@ from leaf.agents.presence import claimant_reading, read_work, turn_ending
 from leaf.base.detached import retry_delay
 from leaf.base.harness import claim_harness
 from leaf.base.leases import wait_is_live
+from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import turn_closed
 from leaf.log.interaction_log import note as record_observation
@@ -272,9 +273,10 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
 
 def wake_session(session_id: str) -> None:
     """Nudge `session_id` for each page it holds whose input could wake it, as
-    admission would with no watch holding the lease."""
+    admission would with no watch holding the lease, skipping a page gone or one
+    this Leaf can't read (`refusals.PageUnreadable`)."""
     for page_dir in owned_pages(session_id):
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(FileNotFoundError, PageUnreadable), reading_page():
             wake_pending_page(page_dir)
 
 

@@ -100,9 +100,9 @@ import type { ContributionOffer, ContributionSource } from "./contributions.js";
 import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
-  placedThreadWith,
-  placementsWith,
-  savedDraftPlaceWith,
+  placedThread,
+  followPlacements,
+  savedDraftPlace,
   type Placement,
 } from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
@@ -187,7 +187,7 @@ export const inventoryReading = (get: AtomRead) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
   claimed: get(claimedThreadsAtom),
-  placed: placementsWith(get),
+  placed: followPlacements(get),
   drafts: get(draftsAtom),
   obligations: get(obligationsAtom),
   projection: get(currentProjectionAtom),
@@ -227,14 +227,14 @@ const hasDiscussion = (replies: ReadonlySet<string>, thread: ThreadRecord) =>
   !thread.resolved || repliesTo(replies, threadKey(thread));
 
 export function createAnnotationInventory({
-  placedAt = placedThreadWith,
-  savedAt = savedDraftPlaceWith,
+  placedAt = placedThread,
+  savedAt = savedDraftPlace,
   openThread,
   goToObligation,
   resumeDraft,
 }: {
-  placedAt?: typeof placedThreadWith;
-  savedAt?: typeof savedDraftPlaceWith;
+  placedAt?: typeof placedThread;
+  savedAt?: typeof savedDraftPlace;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   goToObligation: (record: AnswerableObligation) => Promise<boolean>;
   resumeDraft: (context: string, route?: { travel?: boolean }) => Promise<void>;

@@ -10,6 +10,7 @@ import {
   semanticNewsReading,
 } from "/runtime/host/semantic-news.js";
 import { servedThread, servedWorkflow } from "../served.mjs";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 // `unread: false` leaves a message out of its thread's server `unread` reading: read
 // already, or not agent content at all (a reaction). `agent`
@@ -573,7 +574,7 @@ test("news is ordered by when each message last moved", () => {
 });
 
 test("held producer batches preserve interrupted news and merge later arrivals", async (t) => {
-  const { NOTICE_MS, answerStep, notice, noticeReading, liveEl } =
+  const { NOTICE_MS, answerStep, notice, noticeReadingAtom, liveEl } =
     await import("/runtime/transport/notifications.js");
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
@@ -609,13 +610,13 @@ test("held producer batches preserve interrupted news and merge later arrivals",
     await delivered.promise;
   };
   await announce(news.slice(0, 2));
-  assert.equal(words(noticeReading().message), "2 replies in 2 threads");
-  assert.equal(noticeReading().visible, true);
+  assert.equal(words(readAtom(noticeReadingAtom).message), "2 replies in 2 threads");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
   // A walk's step takes the seat for its moment, holding news back meanwhile.
   answerStep();
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
   for (const item of news.slice(2)) await announce([item]);
-  assert.equal(noticeReading().visible, false);
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
   assert.deepEqual(announcements, [
     "2 replies in 2 threads",
     "Words of queued-2.",
@@ -623,8 +624,8 @@ test("held producer batches preserve interrupted news and merge later arrivals",
   ]);
   const before = [...announcements];
   t.mock.timers.tick(NOTICE_MS);
-  assert.equal(words(noticeReading().message), "4 replies in 2 threads");
-  assert.equal(noticeReading().visible, true);
+  assert.equal(words(readAtom(noticeReadingAtom).message), "4 replies in 2 threads");
+  assert.equal(readAtom(noticeReadingAtom).visible, true);
   t.mock.timers.tick(30);
   await window.happyDOM.whenAsyncComplete();
   assert.deepEqual(

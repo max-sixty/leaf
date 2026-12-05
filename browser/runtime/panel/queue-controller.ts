@@ -29,7 +29,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ago, clockTime, shortAgo } from "../state/presence.js";
-import { planAtom, queuesAtom, type readQueues } from "../state/queue-api.js";
+import { planAtom, queuesAtom, type Queues } from "../state/queue-api.js";
 import {
   carriesObligation,
   emptyOnList,
@@ -39,7 +39,7 @@ import {
   onList,
 } from "../state/queues.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
-import { agentAtom, agentName } from "../state/semantic-state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 import type { AgeProps } from "./panel-helpers.js";
@@ -72,9 +72,7 @@ import {
 type QueueActions = ReturnType<typeof createQueueActions>;
 type Withdraw = ReturnType<typeof createUndo>["withdraw"];
 type QueueWalk = ReturnType<typeof createQueueWalk>;
-type PanelQueueItem =
-  | ReturnType<typeof readQueues>["on_user"][number]
-  | ReturnType<typeof readQueues>["done"][number];
+type PanelQueueItem = Queues["on_user"][number] | Queues["done"][number];
 type PanelQueueList = "you" | "agent" | "done";
 
 export interface QueueReading {
@@ -231,7 +229,7 @@ const emptyListText = (name: string, get: AtomRead = readAtom) => {
   return words.endsWith("…") ? words : `${words}.`;
 };
 
-export const tabLabel = (tab: QueueTab, agent: string = agentName()) =>
+export const tabLabel = (tab: QueueTab, agent: string) =>
   onList(tab === "agent" ? agent : "me");
 
 // The stop the `m` walk stands on while the field says its position
@@ -329,7 +327,7 @@ export function createQueueController({
   // those in their seats, one answered in that view included.
   let seated: PanelQueueItem[] | null = null;
   let carrying: ReadonlyMap<string, readonly string[]> = new Map();
-  const layoutOf = (get: AtomRead = readAtom) => agentLayout.readWith(get) ?? "list";
+  const layoutOf = (get: AtomRead = readAtom) => agentLayout.read(get) ?? "list";
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view

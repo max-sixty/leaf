@@ -91,7 +91,7 @@ export function createObligationView({
   presentedControl: (control: Element) => Element;
 }) {
   const obligationNode = (item: Obligation | null) =>
-    item ? obligationPlace(item).node : null;
+    item ? obligationPlace(item, readAtom(obligationsAtom).all).node : null;
   const hasObligation = (items: readonly Obligation[], candidate: Obligation | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -568,7 +568,11 @@ export function createObligationView({
     // A context other than the widget itself is the group the author declared round it.
     const inGroup = next.source.id !== next.prompt.target;
     const destination = () => {
-      const { node: target, source, context } = obligationPlace(next);
+      const {
+        node: target,
+        source,
+        context,
+      } = obligationPlace(next, readAtom(obligationsAtom).all);
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {

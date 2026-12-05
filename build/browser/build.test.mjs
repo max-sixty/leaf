@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const vendor = "browser/vendor";
 const read = (name) => outputs.get(`${vendor}/${name}`).toString();
 
-test("compiler paths discover package modules and type the framework's bundles", async (context) => {
+test("compiler paths discover package modules", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-compiler-paths-"));
   context.after(() => rm(scratch, { recursive: true }));
   const put = async (name, text) => {
@@ -34,24 +34,16 @@ test("compiler paths discover package modules and type the framework's bundles",
   config.compilerOptions.noUncheckedSideEffectImports = true;
   config.include = ["imports.ts"];
   await put("browser/types/tsconfig.json", JSON.stringify(config));
-  await put(
-    "browser/types/signals-core.d.ts",
-    "export declare const count: (value: number) => number;\n",
-  );
-  await put("browser/vendor/signals-core.js", "export const count = 1;\n");
   await put("packages/playground/vendor/playground-support.js", "void 0;\n");
   await put("packages/playwright/widgets/lf-trace.js", "export const trace = 1;\n");
   await put(
     "browser/types/imports.ts",
     `
-import { count } from "/vendor/signals-core.js";
 import "/vendor/playground-support.js";
 import { trace } from "/widgets/lf-trace.js";
 import { future } from "/vendor/lf-future.js";
 import { widget } from "/widgets/lf-future.js";
-count(trace + future + widget);
-// @ts-expect-error The bundle reads as its declaration, not as the minified module.
-count("wrong");
+void (trace + future + widget);
 `,
   );
   const check = () =>
@@ -191,7 +183,7 @@ test("locked source reproduces the complete committed output", async () => {
   const rebuilt = await buildOutputs();
   assert.deepEqual(rebuilt, outputs);
   await checkOutputs(outputs);
-  assert.ok(read("signals-core.LICENSES.txt").includes("===== @preact/signals-core "));
+  assert.ok(read("effect-ui.LICENSES.txt").includes("===== effect "));
 });
 
 test("checking stale output refuses it without changing any bytes", async (context) => {
@@ -208,17 +200,17 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await assert.rejects(checkOutputs(outputs, scratch), /tsconfig\.paths\.json/);
   assert.equal(await readFile(path.join(scratch, paths), "utf8"), "{}\n");
   await writeFile(path.join(scratch, paths), outputs.get(paths));
-  const module = path.join(scratch, vendor, "signals-core.js");
+  const module = path.join(scratch, vendor, "effect-ui.js");
   const stale = Buffer.from("export const stale = true;\n");
   await writeFile(module, stale);
   await assert.rejects(
     checkOutputs(outputs, scratch),
-    /Stale browser output.*\n.*signals-core\.js/s,
+    /Stale browser output.*\n.*effect-ui\.js/s,
   );
   assert.deepEqual(await readFile(module), stale);
   await rm(module);
-  await assert.rejects(checkOutputs(outputs, scratch), /signals-core\.js/);
-  await writeFile(module, outputs.get(`${vendor}/signals-core.js`));
+  await assert.rejects(checkOutputs(outputs, scratch), /effect-ui\.js/);
+  await writeFile(module, outputs.get(`${vendor}/effect-ui.js`));
   // A module whose source is gone is stale too.
   await writeFile(path.join(scratch, vendor, "removed.js"), "");
   await assert.rejects(checkOutputs(outputs, scratch), /vendor\/removed\.js/);

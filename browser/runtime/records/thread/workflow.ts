@@ -16,7 +16,7 @@
    `threadAttention`'s, which Threads states as its status and the margin and Page Map
    as its line (`features/margin-model.js`, `threadMarks`). Each word is said by the agent or by
    Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
-   (`semantic-state.agentName`), from its application-facing caller, so this model
+   (`semantic-state.agentAtom`), from its application-facing caller, so this model
    stays free of application state. */
 import { agentSays, leafSays } from "../../base/voice.js";
 import type { ServedRecordState } from "../../../types/contract.js";

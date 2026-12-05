@@ -29,7 +29,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { ago, clockTime, shortAgo } from "../state/presence.js";
-import { planAtom, queuesAtom,                 } from "../state/queue-api.js";
+import { planAtom, queuesAtom,             } from "../state/queue-api.js";
 import {
   carriesObligation,
   emptyOnList,
@@ -39,7 +39,7 @@ import {
   onList,
 } from "../state/queues.js";
 
-import { agentAtom, agentName } from "../state/semantic-state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import { userChoice } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 
@@ -68,8 +68,6 @@ import {
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
-
-
 
 
 
@@ -231,7 +229,7 @@ const emptyListText = (name        , get           = readAtom) => {
   return words.endsWith("…") ? words : `${words}.`;
 };
 
-export const tabLabel = (tab          , agent         = agentName()) =>
+export const tabLabel = (tab          , agent        ) =>
   onList(tab === "agent" ? agent : "me");
 
 // The stop the `m` walk stands on while the field says its position
@@ -329,7 +327,7 @@ export function createQueueController({
   // those in their seats, one answered in that view included.
   let seated                          = null;
   let carrying                                         = new Map();
-  const layoutOf = (get           = readAtom) => agentLayout.readWith(get) ?? "list";
+  const layoutOf = (get           = readAtom) => agentLayout.read(get) ?? "list";
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view

@@ -17,6 +17,7 @@ from browser.test_render_gate import (
     _added,
     adopted_sheet_findings,
     axe_findings,
+    has_open_thread,
     held_scroller_findings,
     pressable_paper_findings,
     resize_findings,
@@ -679,46 +680,19 @@ def test_closing_a_surface_leaks_nothing(browser, serve):
     page = still_page(
         browser, serve(named_source("log-retention")), width=RESIZE_PATH[0]
     )
+    assert has_open_thread(page), "the page's log holds no open thread for a card"
     assert surface_findings(page, leaks=True) == []
 
 
-# The pages whose widgets, scripts, seeded logs, versions, data, bound files, frames
-# and live samples between them hold every other authored page's: what Firefox says
-# in its console comes from what a page holds, so a page joins only for something no
-# other here holds.
-FIREFOX_PAGES = (
-    "catch-up",
-    "code-comparison",
-    "command-hub",
-    "data-explorer",
-    "deploy-config",
-    "diff-thread-gallery",
-    "dynamic-widgets",
-    "feature-gallery",
-    "github-discoveries",
-    "incident-report",
-    "lost-update",
-    "motion-playground",
-    "notification-playground",
-    "pr-walkthrough",
-    "prose-diff",
-    "review-a-fix",
-    "rust-sort",
-    "shadow-scale",
-    "worktree-diffs",
-    "wt-merge",
-)
-
-
-@pytest.mark.parametrize("name", FIREFOX_PAGES)
+@pytest.mark.parametrize("source", authored_sources(), ids=lambda p: p.stem)
 def test_page_fixture_opens_without_firefox_console_warnings(
-    firefox_browser, serve, name
+    firefox_browser, serve, source
 ):
     """Firefox says in its console what Chrome never does, such as a `document.write`
     that made it reparse the document, layout forced before the page loaded, or a
-    response blocked as opaque. Each page, every live sample loaded, leaves the
-    console as `firefox_browser` requires: empty."""
-    page = open_page(firefox_browser, serve(named_source(name)))
+    response blocked as opaque. Every page of the corpus, each live sample loaded,
+    leaves the console as `firefox_browser` requires: empty."""
+    page = open_page(firefox_browser, serve(source))
     # A sample starts its page as it nears the window, so every one starts first.
     render_checks_model.start_near_work(page)
     for sample in page.locator("lf-sample:has(> template[data-sample])").all():

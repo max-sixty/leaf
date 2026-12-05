@@ -1431,15 +1431,18 @@ def test_a_new_revision_restores_each_panes_semantic_landmark(browser, serve, na
     assert right.evaluate("el => el.scrollTop") > 0
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_revision_that_replaces_a_panes_body_returns_the_reader_to_their_place_in_it(
-    browser, serve
+    engine, request, serve
 ):
     """A revision that writes a pane's body as another element replaces the body, so
     the box the reader had scrolled is gone and the new one starts at its top. The new
     body takes the region the old one held within the revision's own handoff, which puts
     the passage the reader was on back where it stood. The pane itself is edited in
     place, the name it gives assistive technology with its label."""
-    page = open_page(browser, live_url(serve(READING_REGIONS_PAGE)))
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(READING_REGIONS_PAGE))
+    )
     pane_scroll_behavior(page, page.locator("#left-reading"), "bounded")
     body = page.locator("#left-reading > :not(header, footer)")
     body.evaluate("el => el.scrollTop = 300")

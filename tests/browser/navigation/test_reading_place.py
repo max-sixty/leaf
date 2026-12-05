@@ -517,7 +517,10 @@ def test_history_returns_a_selection_in_unnamed_prose_across_a_revision(serve, b
     )
 
 
-def test_history_returns_a_widgets_named_control_across_a_revision(serve, browser):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_history_returns_a_widgets_named_control_across_a_revision(
+    request, serve, engine
+):
     """Focus on a control a widget generates comes back by the key the widget names it
     by inside its element (records/carry.js), though a revision has drawn the widget again."""
     page_html = leaf_page(
@@ -529,7 +532,7 @@ def test_history_returns_a_widgets_named_control_across_a_revision(serve, browse
         '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
     )
     url = serve(page_html)
-    page = open_page(browser, live_url(url))
+    page = open_page(request.getfixturevalue(engine), live_url(url))
     source = page.locator('#snippet pre[data-lf-carry="source"]')
     source.focus()
     expect(source).to_be_focused()

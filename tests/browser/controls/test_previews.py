@@ -417,7 +417,10 @@ WORDS_LINE = """(words) => {
 }"""
 
 
-def test_a_mark_s_preview_stands_clear_of_the_mark_on_the_next_line(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_mark_s_preview_stands_clear_of_the_mark_on_the_next_line(
+    engine, request, serve
+):
     """A passage mark's preview keeps clear of another thread's mark as of any control,
     though the mark is a range of words in the same paragraph, so the pointer going on
     to that mark finds it and its press opens that thread, rather than landing on the
@@ -435,7 +438,7 @@ def test_a_mark_s_preview_stands_clear_of_the_mark_on_the_next_line(browser, ser
             for which, words in STACKED_WORDS.items()
         ],
     )
-    page = open_page(browser, url)
+    page = open_page(request.getfixturevalue(engine), url)
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 2")
     first, second = (
         page.evaluate(WORDS_LINE, words) for words in STACKED_WORDS.values()

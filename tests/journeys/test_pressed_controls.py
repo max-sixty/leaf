@@ -27,18 +27,21 @@ from leaf_dev.example_data import named_source
 VIEWS = ".lf-fp-view, .lf-fp-aux"
 
 # The pages whose On Me items and threads reach each kind of panel control, with the
-# gestures each must send. The panel draws the same controls on every page, so a page
-# joins only for a kind of control no other here holds.
+# controls by name and the gestures each page's sweep must reach. The panel draws the
+# same controls on every page, so a page joins only for a kind of control no other
+# here holds.
 PAGES = {
-    # A single choice in On Me, and threads with Resolve, Reopen, reactions, a widget
-    # in a reply and a question asked in a thread.
-    "ship-review": {"action", "reply", "resolve", "undo", "unresolve"},
-    # A multiple choice with Done, and a suggestion's Accept and Reject.
-    "deck": {"action", "undo"},
-    # A required draft's Edit, Save and Cancel.
-    "command-hub": {"undo"},
+    # A single choice in On Me, and threads with Resolve, Reopen and reactions.
+    "ship-review": (
+        {"Resolve thread", "Reopen", "👍"},
+        {"action", "reply", "resolve", "undo", "unresolve"},
+    ),
+    # A multiple choice with Done, and a suggestion's Accept.
+    "deck": ({"Accept", "Done"}, {"action", "undo"}),
+    # A required draft's Edit.
+    "command-hub": ({"Edit"}, {"undo"}),
     # A playground's Send.
-    "alert-thresholds": set(),
+    "alert-thresholds": ({"Apply these settings"}, set()),
 }
 
 
@@ -75,7 +78,7 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
     page = open_served(browser.unwatched, serve(named_source(name)))
     open_on_me(page)
     owed = page.locator(f"{panel_view('queue')} .lf-fp-on-item").count()
-    answered, sent, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
+    pressed, sent, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
     open_threads(page)
     if page.locator(f"{panel_view('threads')} .lf-fp-settled").count():
         show_resolved(page)
@@ -85,15 +88,23 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
     unsettled = []
     for key in keys:
         open_thread(page, key)
-        _, settled, found = press_each_control(
+        names, settled, found = press_each_control(
             page, VIEWS, lambda key=key: open_thread(page, key)
         )
         failures += found
+        pressed |= names
         sent += settled
         if not {kind for _, kind in settled} & {"resolve", "unresolve"}:
             unsettled.append(key)
     assert not failures, "\n".join(failures)
-    assert owed and answered, "On Me lists nothing here, or the sweep pressed nothing"
+    assert owed, "On Me lists nothing on this page"
     assert not unsettled, f"no settlement was checked for {unsettled} of {keys}"
-    missing = PAGES[name] - {kind for _, kind in sent}
-    assert not missing, f"the sweep sent no {sorted(missing)} gesture"
+    controls, gestures = PAGES[name]
+    unpressed = {
+        label
+        for label in controls
+        if not any(each.endswith(f'"{label}"') for each in pressed | dict(sent).keys())
+    }
+    assert not unpressed, f"the sweep pressed no {sorted(unpressed)}"
+    unsent = gestures - {kind for _, kind in sent}
+    assert not unsent, f"the sweep sent no {sorted(unsent)} gesture"

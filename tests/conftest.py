@@ -1020,15 +1020,12 @@ def webkit_browser(_webkit, request):
 
 
 @pytest.fixture
-def iphone(_webkit, _playwright, request):
+def iphone(webkit_browser, _playwright):
     """A WebKit context shaped like an iPhone: its viewport, pixel ratio, touch, and
     user agent. WebKit is the engine iPhone browsers run on, so this is what a phone
-    user meets whichever browser they open the page in. Browser problems are rejected
-    as in `browser`, and its pages arrive readable for the same reason."""
-    from render_harness import WatchedContext
-
-    with _lent(_webkit, request):
-        yield WatchedContext(_webkit.new_context(**_playwright.devices["iPhone 15"]))
+    user meets whichever browser they open the page in. It is a context of
+    `webkit_browser`'s loan, which rejects its browser problems and closes it."""
+    return webkit_browser.new_context(**_playwright.devices["iPhone 15"])
 
 
 @pytest.fixture

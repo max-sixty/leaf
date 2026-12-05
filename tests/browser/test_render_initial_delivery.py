@@ -179,7 +179,6 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
 PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
 import { CONNECT } from '/runtime/lib/widget-events.js';
 customElements.define('lf-progressive-proof', class extends HTMLElement {
- static lfPatch = 'members';
  static observedAttributes = ['label'];
  #button = null;
  connectedCallback() {
@@ -293,22 +292,18 @@ def test_native_input_survives_progressive_render_revision_and_export(
         assert page.locator("#leading-code").text_content() == "\nAuthored code"
         expect(page.locator("#authored-area")).to_have_value("\nRevised area")
 
-        page.evaluate(
-            "window.proofButton=document.getElementById('proof').shadowRoot.querySelector('button')"
-        )
         page.locator("#early-draft").click()
         page.locator("#early-draft").evaluate("e => e.setSelectionRange(2,7)")
 
-        # A member-only revision keeps the generated control and native editor
-        # nodes, including the caret, after explicit Open latest activation.
+        # A revision of the widget's children draws the widget anew, since its module
+        # built from them, and the words typed in it and the caret come with it after
+        # explicit Open latest activation.
         revised = revised.replace("Authored evidence.", "Revised evidence.")
         stamp_page(serve.page_dir, revised, "Revise the slotted evidence")
         told(page)
         open_latest(page)
         expect(page.locator("#prose")).to_have_text("Revised evidence.")
-        assert page.evaluate(
-            "proofButton===document.getElementById('proof').shadowRoot.querySelector('button')"
-        )
+        expect(page.locator("#proof .proof-control")).to_have_text("revised")
         assert page.locator("#early-draft").evaluate(
             "e => e.value==='Typed before upgrade' && e.selectionStart===2 && e.selectionEnd===7"
         )

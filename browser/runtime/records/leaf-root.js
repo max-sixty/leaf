@@ -22,8 +22,9 @@
    by the address each revision was delivered at keeps the value it has, so an image
    the revision never touched never loads again. What the runtime wrote among an
    element's classes stays where the author's change to them moves only the author's.
-   A widget whose module draws it itself, with no seat, is drawn anew where the revision
-   changes its markup (`drawnAnew`), since the tree can't draw again what it drew.
+   A widget no seat draws, a custom element its module defines with nothing of Leaf's,
+   builds from its children as it connects and holds what it built, so one the revision
+   rewrites is drawn anew, as a reload would draw it (`drawnAnew`).
    The revision presents as one region (`document:revision`): a ticket is taken before
    the tree is given the source, and resolved once Effect UI's flush has committed, and
    the document's readers then hear that it changed (`presentDocument`).
@@ -53,7 +54,7 @@ import {
   attachApplicationPresentation,
   presentDocument,
 } from "../state/semantic-state.js";
-import { bodyIsData, declarationFor, upgrades } from "../state/registry.js";
+import { declarationFor, upgrades } from "../state/registry.js";
 import { renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
 import { fencePassageParts, LEAF_SURFACE } from "../readings/passages.js";
@@ -64,10 +65,7 @@ import { captureCarry, restoreCarry } from "./carry.js";
 import { reloadAt } from "./history.js";
 import { paintDeclaredWords } from "./declared-words.js";
 import { inputs } from "../base/inputs.js";
-import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { readCaret } from "../dom/focus-targets.js";
-
+import { holdCurrentLocation } from "../dom/focus-holds.js";
 
 // ---------- the source ----------
 
@@ -175,19 +173,9 @@ function sameTemplates(before         , after         )          {
   );
 }
 
-// A widget whose module draws it itself rather than through a seat, from a data body or
-// from nothing the author wrote in it, read what it draws from as it connected, and the
-// tree can't draw again what the module drew from it: a revision that changes its
-// markup draws it anew, as a new element its module draws afresh. One that shows the
-// author's children as they stand keeps its element, and the tree writes them.
-const drawnAnew = (element         ) => {
-  const declaration = declarationFor(element);
-  return (
-    upgrades(element.localName) &&
-    !seated(element.localName) &&
-    (bodyIsData(declaration) || declaration?.content === "empty")
-  );
-};
+// Whether a revision that rewrites `element` draws it anew (the header).
+const drawnAnew = (element         ) =>
+  upgrades(element.localName) && !seated(element.localName);
 
 /** The source of `after`'s children, keeping each key and value the source of
  *  `before`'s children, `held`, gave the element it rewrote (the header). `rewrote`
@@ -332,7 +320,8 @@ export function retains(
     const matches = matchNodes(sourceNodes(held), sourceNodes(wanted), Infinity);
     const next = sourceNodes(wanted).find((node) => matches.get(node) === step);
     if (!next) return false;
-    // An element the revision leaves alone keeps everything under it.
+    // An element the revision leaves alone keeps everything under it, and one it draws
+    // anew keeps nothing.
     if (
       next instanceof Element &&
       step instanceof Element &&
@@ -358,6 +347,12 @@ let page              = null;
  *  what the browser painted, and pair each source node with what the tree drew. */
 export function mountPage(source         , pairs             ) {
   const body = document.body;
+  // Where the user is in what the browser painted, with its caret, goes to the node the
+  // tree draws for the source node standing there, as the same place under a new node
+  // (dom/focus-holds.js), so work waiting on the user's place, as a reload's arrival
+  // does, follows them there.
+  const place = holdCurrentLocation();
+  const standing = place && sameIn(body, place.node, source);
   const carry = captureCarry(body, source);
   const unnamed = carryUnnamed(body, source);
   const nodes = freshChildren(source);
@@ -367,19 +362,20 @@ export function mountPage(source         , pairs             ) {
   const tree = mountTree(body, nodes, () => reloadAt(new URL(location.href)));
   pairing = pairs;
   bind(source, body, pairs);
-  restoreCarry(carry.records)();
+  restoreCarry(carry.records.map(({ focus, ...record }) => record))();
   unnamed(pairs);
+  const drawn = standing && pairs.get(standing);
+  if (place && drawn instanceof Element) place.restore(drawn);
   // A block whose markup a revision writes again is dressed again, as the first was.
   dressed((element) => void paintDeclaredWords(element));
   page = { tree, nodes };
 }
 
-// What a user did, before the root drew the body, to a control with no id, which a carry
-// record can't name: its state, and focus with its caret, move to the node the tree drew
-// for the source node standing where the control stood.
+// The state of each control with no id that a user changed before the root drew the
+// body, which a carry record can't name, moves to the node the tree drew for the source
+// node standing where the control stood.
 function carryUnnamed(body         , source         ) {
-  const active = focused(readAtom);
-  const moves                                                                      = [];
+  const moves                                         = [];
   for (const control of body.querySelectorAll(
     "input, textarea, select, details, [contenteditable]",
   )) {
@@ -387,22 +383,17 @@ function carryUnnamed(body         , source         ) {
     const at = sameIn(body, control, source);
     if (!(at instanceof Element) || at.localName !== control.localName) continue;
     const state = inputs.controlState(control);
-    const changed =
-      state !== null &&
-      JSON.stringify(state) !== JSON.stringify(inputs.controlState(at));
-    if (!changed && control !== active) continue;
-    moves.push({
-      at,
-      state: changed ? state : null,
-      ...(control === active && { caret: readCaret(control) }),
-    });
+    if (
+      state === null ||
+      JSON.stringify(state) === JSON.stringify(inputs.controlState(at))
+    )
+      continue;
+    moves.push({ at, state });
   }
   return (pairs             ) => {
-    for (const { at, state, caret } of moves) {
+    for (const { at, state } of moves) {
       const live = pairs.get(at);
-      if (!live) continue;
-      if (state) inputs.putControlState(live, state);
-      if (caret !== undefined) focusDestination(live, "return", { caret });
+      if (live) inputs.putControlState(live, state);
     }
   };
 }

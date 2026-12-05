@@ -982,7 +982,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     browser, serve
 ):
     """A tab set's module builds its strip beside the panels and reads only their labels
-    (`lfPatch`), so a revision that rewrites a sentence in one tab edits that
+    through its seat, so a revision that rewrites a sentence in one tab edits that
     sentence: the tab set, the tab the user has open and the question in the other tab
     are the elements they were. A revision that adds a tab changes what the strip was
     built from, and the set is rebuilt with a tab for it."""
@@ -1035,7 +1035,6 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
 
 
 DRAWN_DATA = """customElements.define('lf-drawn-data', class extends HTMLElement {
- static lfPatch = 'members';
  connectedCallback() {
   if (this.querySelector('output')) return;
   const drawn = document.createElement('output');
@@ -1047,9 +1046,8 @@ DRAWN_DATA = """customElements.define('lf-drawn-data', class extends HTMLElement
 
 def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serve):
     """A widget that draws its content itself (`content: data`) reads the text a
-    revision edits, so the revision replaces it and the replacement draws the new text,
-    whatever its class declares as `lfPatch`. Edited in place, its `<pre>` held the new
-    text beside a drawing of the old."""
+    revision edits, so the revision replaces it and the replacement draws the new text.
+    Edited in place, its `<pre>` held the new text beside a drawing of the old."""
 
     def source(text):
         return leaf_page(
@@ -1098,14 +1096,13 @@ customElements.define('lf-gripped', class extends HTMLElement {
 });"""
 
 
-def test_a_user_on_a_control_a_widget_drew_stays_on_it_across_a_revision(
-    browser, serve
-):
-    """A revision that rewrites the words a widget shows keeps the widget, and a user on
-    a control its module drew stays on it, though the control stands in the widget's
-    shadow root, where focus read only in the page's own tree is the host's. A board
-    puts its cards in afresh, and keys each card's grip, so rewording one card leaves
-    the user on the grip of another, of the same `data-lf-carry` key."""
+def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser, serve):
+    """A revision that rewrites a widget replaces it, and a user on a control the
+    widget's module drew is on the replacement's control of the same `data-lf-carry`
+    key. The control may stand in the widget's declared shadow root, where focus read
+    only in the page's own tree is the host's and the host would take it back. A board
+    keys each card's grip, so rewording one card leaves the user on the grip of
+    another."""
 
     def source(words, card="First."):
         return leaf_page(
@@ -1138,10 +1135,12 @@ def test_a_user_on_a_control_a_widget_drew_stays_on_it_across_a_revision(
         ),
     )
     page.locator("#held button").focus()
+    page.evaluate("() => { window.__held = document.getElementById('held'); }")
 
     stamp_page(serve.page_dir, source("Two."), "reword")
     wait_for_revision(page, 2)
     expect(page.locator("#held p")).to_have_text("Two.")
+    assert page.evaluate("window.__held !== document.getElementById('held')")
     expect(page.locator("#held button")).to_be_focused()
 
     page.locator("#card-b .lf-grip").focus()

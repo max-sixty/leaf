@@ -226,16 +226,23 @@ const sameList = (a                   , b                   ) => {
   const [mine, other] = [[...a], [...b]];
   return other.length === mine.length && mine.every((each, at) => each === other[at]);
 };
+// Two maps compare entry by entry in order, since the painters read their order: two
+// faces at one place go to the earlier route (readings/key-badges/command-hints.js,
+// `reserve`).
 const sameKeys =       (
   a           ,
   b           ,
   items                                 ,
-) =>
-  a.size === b.size &&
-  [...a].every(([key, value]) => {
-    const other = b.get(key);
-    return other !== undefined && sameList(items(value), items(other));
-  });
+) => {
+  const [mine, other] = [[...a], [...b]];
+  return (
+    other.length === mine.length &&
+    mine.every(([key, value], at) => {
+      const [otherKey, otherValue] = other[at] ;
+      return key === otherKey && sameList(items(value), items(otherValue));
+    })
+  );
+};
 const listed = (items                   ) => items;
 const NOTHING_PAINTED           = {
   available: new Map(),

@@ -1726,6 +1726,72 @@ test("a face shows over its control or the box that holds it, and is withheld ov
   }
 });
 
+// Two faces at one place: the earlier route wears it (`reserve`), so rows declared again
+// in a new order, with the same keys, hand it to the row now first.
+test("a face two commands share goes to the row now first when the rows are declared again in a new order", async () => {
+  const { createCommandHints } =
+    await import("../../browser/runtime/readings/key-badges/command-hints.js");
+  const owner = document.createElement("section");
+  const holder = document.createElement("div");
+  const first = document.createElement("button");
+  const second = document.createElement("button");
+  const firstFace = document.createElement("kbd");
+  const secondFace = document.createElement("kbd");
+  holder.append(firstFace, secondFace, first, second);
+  owner.append(holder);
+  document.body.append(owner);
+  const boxes = new Map([
+    [holder, new DOMRect(0, 0, 200, 20)],
+    [first, new DOMRect(100, 0, 50, 20)],
+    [second, new DOMRect(150, 0, 50, 20)],
+    [firstFace, new DOMRect(4, 4, 12, 12)],
+    [secondFace, new DOMRect(4, 4, 12, 12)],
+  ]);
+  for (const [element, box] of boxes) {
+    element.getBoundingClientRect = () => box;
+    element.getClientRects = () => [box];
+    element.checkVisibility = () => true;
+  }
+  // No chrome stands here to seat the chip a withheld face's route takes instead.
+  for (const control of [first, second]) control.checkVisibility = () => false;
+  // The faces take no pointer, so the hit test at their place finds the box holding them.
+  document.elementFromPoint = (x, y) => {
+    const { left, top, right, bottom } = boxes.get(holder);
+    return x >= left && x <= right && y >= top && y <= bottom ? holder : null;
+  };
+  const rows = [
+    [first, firstFace, "1"],
+    [second, secondFace, "2"],
+  ].map(([control, bindingBadge, key]) => ({
+    id: `probe.order-${key}`,
+    title: `Order ${key}`,
+    keys: [key],
+    control,
+    bindingBadge,
+    run: () => {},
+  }));
+  keys(owner, "Order", rows);
+  reflectFirstScopes();
+  first.focus();
+  const hints = createCommandHints({
+    presentedControl: (control) => control,
+  });
+  const worn = () =>
+    [firstFace, secondFace].map((face) => face.hasAttribute("data-lf-binding-badge"));
+  try {
+    hints.paint(paintedReaching());
+    assert.deepEqual(worn(), [true, false]);
+    keys(owner, "Order", [...rows].reverse());
+    reflectFirstScopes();
+    hints.paint(paintedReaching());
+    assert.deepEqual(worn(), [false, true]);
+  } finally {
+    hints.destroy();
+    delete document.elementFromPoint;
+    owner.remove();
+  }
+});
+
 test("a row with target stays live when absent, maps its mounted target, and skips an undefined bindingBadge", async () => {
   const { createCommandHints } =
     await import("../../browser/runtime/readings/key-badges/command-hints.js");

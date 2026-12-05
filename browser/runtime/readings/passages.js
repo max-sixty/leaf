@@ -2263,7 +2263,7 @@ export function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
   const before = readingHolders;
-  // Read once: a reading kept as a `computed` depends on the pieces it read, which
+  // Read once: a kept reading (`state/kept.js`) depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
   const moved =

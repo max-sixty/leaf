@@ -120,6 +120,22 @@ export function captureInitialDocument() {
   for (const textarea of source.querySelectorAll("textarea"))
     textarea.value = textarea.defaultValue;
   const pairs = pairSources(source, body, new SourcePairs());
+  // The parser attaches a shadow root the page declares (`<template shadowrootmode>`)
+  // to its host and keeps no template, and a copy takes no shadow root, so the source
+  // declares each again, as a revision's source, which no parser attached, does. No
+  // widget has drawn yet, so each open root on an authored element is one the page
+  // declared.
+  for (const copy of source.querySelectorAll("*")) {
+    const root = pairs.get(copy)?.shadowRoot;
+    if (!root) continue;
+    const declared = inert.createElement("template");
+    declared.setAttribute("shadowrootmode", root.mode);
+    if (root.delegatesFocus) declared.setAttribute("shadowrootdelegatesfocus", "");
+    if (root.clonable) declared.setAttribute("shadowrootclonable", "");
+    if (root.serializable) declared.setAttribute("shadowrootserializable", "");
+    declared.innerHTML = root.innerHTML;
+    copy.prepend(declared);
+  }
   // Native disclosures can already have been used while modules were loading.
   // Their parse-time owner supplies the authored default for the source baseline;
   // the live node keeps the user's choice, as it does for every later revision.

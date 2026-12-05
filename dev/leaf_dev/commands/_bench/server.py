@@ -51,7 +51,9 @@ from leaf_dev.commands._bench.report import (
     BUDGET_MS,
     COUNT_FLOORS,
     echo_functions,
+    echo_unfitted,
     exponent,
+    fits_growth,
     function_fits,
     interleaved,
     lowest,
@@ -452,7 +454,9 @@ def bench_server(
         steepest(fits, fitted, "lines")
         columns = [(str(row["n"]), row) for row in rows]
         order = ["events", *(r for path in paths for r in (path, f"{path} lines"))]
-        click.echo(table(name, columns, order, [("exponent", fits, readings)]))
+        exponents = [("exponent", fits, readings)] if fits_growth(sized) else []
+        click.echo(table(name, columns, order, exponents))
+        echo_unfitted(sized)
         echo_functions("", fitted, "lines", readings)
         if why := over_budget(rows):
             click.echo(f"  click: {why}")

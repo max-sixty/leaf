@@ -29,6 +29,9 @@ customElements.define(
         this.#result.toggleAttribute("data-lf-said", true);
         root.append(this.#result);
         if (!this.matches("[data-lf-exhibit] *")) {
+          // Each button owns its click; the rows name it so their keys press it.
+          this.passButton.addEventListener("click", () => this.review("pass"));
+          this.failButton.addEventListener("click", () => this.review("fail"));
           const buttons = el("div", "review-buttons");
           buttons.append(this.passButton, this.failButton);
           root.append(buttons);
@@ -42,7 +45,6 @@ customElements.define(
                 control: this.passButton,
                 bindingBadge: null,
                 when: () => this.state?.review.available ?? false,
-                run: () => this.review("pass"),
               },
               {
                 id: "review.fail",
@@ -51,7 +53,6 @@ customElements.define(
                 control: this.failButton,
                 bindingBadge: null,
                 when: () => this.state?.review.available ?? false,
-                run: () => this.review("fail"),
               },
             ],
           };
@@ -69,6 +70,7 @@ customElements.define(
     }
 
     review(outcome) {
+      if (!this.state?.review.available) return;
       return sendGesture(this, "lf-action", {
         verb: "review",
         detail: { outcome },
@@ -87,6 +89,8 @@ customElements.define(
             : "Not reviewed";
       keeps(this.#result, "data-outcome", outcome ?? "");
       keepsText(this.#result, result);
+      for (const button of [this.passButton, this.failButton])
+        keeps(button, "aria-disabled", this.#state.review.available ? null : "true");
       if (this.isConnected)
         this.dispatchEvent(
           new CustomEvent(COMMANDS, { bubbles: true, composed: true }),

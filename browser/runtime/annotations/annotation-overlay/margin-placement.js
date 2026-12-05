@@ -202,44 +202,63 @@ export function seatsBy(
   inline         ,
   passage         ,
   { cover, beside }                                                           ,
-  size        ,
-  gap        ,
+  {
+    size,
+    gap,
+    inset,
+    bounds,
+  }                                                           ,
 )          {
   const height = home.bottom - home.top;
   const box = union(parts) ?? home;
   const end = parts.at(-1);
   const outside = (part     ) => {
-    const seat = {
+    const edge = {
       left: part.right + gap,
       right: part.right + gap + size,
       top: part.top,
       bottom: part.top + height,
     };
-    const level = { ...seat, bottom: Math.min(seat.bottom, part.bottom) };
-    return beside(level) ? null : seat;
+    // A passage's highlight identifies its words even where the clip makes
+    // the marker straddle their edge. Other subjects keep the outside seat.
+    const seat = passage ? boundedHome(edge, bounds) : edge;
+    const level = {
+      ...seat,
+      top: Math.max(seat.top, part.top),
+      bottom: Math.min(seat.bottom, part.bottom),
+    };
+    return seat.right < part.left || level.bottom <= level.top || beside(level)
+      ? null
+      : seat;
   };
-  // Below the corner only where the row under the subject is empty from its left edge
-  // to the corner: beside the next block's words, a pin reads as that block's.
-  // Measured from the subject's own foot, not its home's: a subject shorter than a pin
-  // would otherwise skip the block below it.
+  // Measure below the subject's foot. A short subject's home is taller than
+  // the subject itself and its foot would skip the block immediately below it.
   const under = {
     left: Math.min(home.left, box.left),
     right: home.right,
     top: box.bottom + gap,
     bottom: box.bottom + gap + height,
   };
-  const belowClear = !cover.some((box) => overlaps(box, under));
+  // A passage's highlight identifies its last word, even beside another line.
+  // A block's pin below it reads as that block's only where the band is empty.
+  const endRight = Math.min(end?.right ?? home.right, bounds.right);
+  const below =
+    passage && end
+      ? { ...under, left: endRight - size, right: endRight }
+      : !cover.some((box) => overlaps(box, under))
+        ? { ...under, left: home.right - size }
+        : null;
   return {
     before: [outside(box), ...(inline && end ? [outside(end)] : [])],
     home: { ...home, left: home.right - size },
     after: [
       {
-        left: passage ? box.right : home.right - size,
-        right: passage ? box.right + size : home.right,
+        left: passage ? box.right - inset : home.right - size,
+        right: passage ? box.right - inset + size : home.right,
         top: box.top - gap - height,
         bottom: box.top - gap,
       },
-      ...(belowClear ? [{ ...under, left: home.right - size }] : []),
+      below,
     ],
   };
 }

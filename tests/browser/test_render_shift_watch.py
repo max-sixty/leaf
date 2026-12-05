@@ -5925,12 +5925,12 @@ def test_real_floating_plane_retains_local_motion(
         assert errors == [], errors
 
 
-@pytest.mark.parametrize("display", ["block", "grid", "flex"])
-def test_a_native_closure_carries_each_block_level_box_after_it(browser, display):
+@pytest.mark.parametrize("display", ["block", "grid", "flex", "inline"])
+def test_a_native_closure_carries_each_box_after_it(browser, display):
     """A closing disclosure's `::details-content` shrinks on its own clock after the
-    press's rendering ends, and carries every block-level box that follows it in the
-    flow up with it, whatever the box lays out inside: a grid row, as each later root's
-    location in a call diff is, moves whole like a block."""
+    press's rendering ends, and carries every in-flow box that follows it in the block
+    flow up with it — block-level boxes such as grid rows (as each later root's
+    location in a call diff is) as well as inline boxes in an anonymous block box."""
     page = browser.new_page()
     page.goto(
         "data:text/html,"
@@ -6367,3 +6367,277 @@ def test_native_closure_credit_requires_input_ownership(browser, owned):
     else:
         assert names_move(errors, "a"), errors
         assert {error.code for error in errors} == {"moved-without-input"}, errors
+
+
+@pytest.mark.parametrize(
+    "layout", ["siblings", "shared-wrapper", "nested", "bounded-and-sibling"]
+)
+def test_multiple_native_closures_credit_their_combined_reflow(browser, layout):
+    """Owned `<details>` closing together in the same frame credit the combined reflow
+    of following content across sibling folds, shared wrappers, nested closures
+    (without double-counting an inner fold swallowed by an outer one), and a sibling
+    beside a bounded ancestor."""
+    markup = {
+        "siblings": (
+            '<details id="first" open><summary>First</summary>'
+            '<div style="height:120px">First body</div></details>'
+            '<details id="second" open><summary>Second</summary>'
+            '<div style="height:120px">Second body</div></details>'
+        ),
+        "shared-wrapper": (
+            '<div id="group">'
+            '<details id="first" open><summary>First</summary>'
+            '<div style="height:120px">First body</div></details>'
+            '<details id="second" open><summary>Second</summary>'
+            '<div style="height:120px">Second body</div></details>'
+            "</div>"
+        ),
+        "nested": (
+            '<details id="first" open><summary>Outer</summary>'
+            '<div style="height:80px">Outer body</div>'
+            '<details id="second" open><summary>Inner</summary>'
+            '<div style="height:120px">Inner body</div></details>'
+            '<div id="inside-after"><a href="#">inside</a></div>'
+            "</details>"
+        ),
+        "bounded-and-sibling": (
+            '<div id="group">'
+            '<div id="bound" style="height:160px;overflow:hidden">'
+            '<details id="first" open><summary>Bounded</summary>'
+            '<div style="height:120px">Bounded body</div></details></div>'
+            '<details id="second" open><summary>Sibling</summary>'
+            '<div style="height:120px">Sibling body</div></details>'
+            "</div>"
+        ),
+    }[layout]
+    expected_drop = 100 if layout == "bounded-and-sibling" else 180
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><style>body{margin:0}"
+            "details{interpolate-size:allow-keywords}"
+            "details::details-content{block-size:auto;overflow:clip;"
+            "transition:block-size 400ms linear,content-visibility 400ms allow-discrete}"
+            "details:not([open])::details-content{block-size:0}</style>"
+            '<button id="act" type="button">Collapse all</button>'
+            + markup
+            + '<div id="after"><a id="after-link" href="#">after.py:10</a></div>'
+            "<script>act.addEventListener('click', () => {"
+            "  first.open = false; second.open = false;"
+            "});</script>"
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    top = page.locator("#after").evaluate("node => node.getBoundingClientRect().top")
+    page.locator("#act").click()
+    page.wait_for_function(
+        "([top, drop]) => document.querySelector('#after').getBoundingClientRect().top < top - drop",
+        arg=[top, expected_drop],
+    )
+    page.wait_for_function(
+        """() => [...document.querySelectorAll('details')].every(
+          d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
+        )"""
+    )
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []
+
+
+@pytest.mark.parametrize(
+    "defect", ["extra-drift", "mixed-ownership", "nested-passive-outer"]
+)
+def test_multiple_native_closures_reject_unexplained_or_unowned_movement(
+    browser, defect
+):
+    """Multi-fold closure credit never masks extra scripted drift, unowned passive
+    closures closing alongside an owned fold, or an unowned outer fold around an owned
+    inner fold; rejected native closures retain their geometry proof in findings."""
+    markup = {
+        "extra-drift": (
+            '<details id="first" open><summary>First</summary>'
+            '<div style="height:120px">First body</div></details>'
+            '<details id="second" open><summary>Second</summary>'
+            '<div style="height:120px">Second body</div></details>'
+        ),
+        "mixed-ownership": (
+            '<div id="group">'
+            '<details id="first" open><summary>Owned</summary>'
+            '<div style="height:120px">Owned body</div></details>'
+            '<details id="second" open><summary>Passive</summary>'
+            '<div style="height:120px">Passive body</div></details>'
+            "</div>"
+        ),
+        "nested-passive-outer": (
+            '<details id="second" open><summary>Passive outer</summary>'
+            '<div style="height:80px">Outer body</div>'
+            '<details id="first" open><summary>Owned inner</summary>'
+            '<div style="height:120px">Inner body</div></details>'
+            "</details>"
+        ),
+    }[defect]
+    click_action = (
+        "first.open = false; second.open = false;"
+        if defect == "extra-drift"
+        else "first.open = false;"
+    )
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            "<!doctype html><style>body{margin:0}"
+            "details{interpolate-size:allow-keywords}"
+            "details::details-content{block-size:auto;overflow:clip;"
+            "transition:block-size 600ms linear,content-visibility 600ms allow-discrete}"
+            "details:not([open])::details-content{block-size:0}</style>"
+            '<button id="act" type="button">Collapse</button>'
+            + markup
+            + '<div id="after" style="position:relative">'
+            '<a id="after-link" href="#">after.py:10</a></div>'
+            f"<script>act.addEventListener('click', () => {{ {click_action} }});</script>"
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    page.locator("#act").click()
+    page.wait_for_function("() => !window.lfInputRenderingOpen()")
+    if defect == "extra-drift":
+        page.evaluate("document.querySelector('#after').style.top = '20px'")
+    else:
+        page.evaluate("document.querySelector('#second').open = false")
+    page.wait_for_function(
+        """() => [...document.querySelectorAll('details')].every(
+          d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
+        )"""
+    )
+    paint(page)
+    judge_watches()
+    errors = take_browser_errors(page)
+    assert names_move(errors, "a#after-link"), errors
+    assert {error.code for error in errors} == {"moved-without-input"}, errors
+    if defect == "extra-drift":
+        proofs = [
+            proof
+            for error in errors
+            if within(error.values["node"], "a#after-link")
+            for comparison in shift_evidence(error)["comparisons"]
+            for proof in comparison["size_propagation"]
+            if within(proof["target"], "details#first")
+            or within(proof["target"], "details#second")
+        ]
+        assert any(
+            proof["rejection"]["reason"] == "receiver-movement-mismatch"
+            for proof in proofs
+        ), proofs
+
+
+@pytest.mark.parametrize("bounded", [False, True], ids=["propagated", "bounded"])
+def test_subpixel_size_changes_combine_only_when_ancestors_transmit_them(
+    browser, bounded
+):
+    """Sub-pixel vertical size changes that sum to 1px or more credit the combined move
+    through a shared non-block (flex-column) wrapper when the wrapper grows with them,
+    and are rejected as `ancestor-size-mismatch` when fixed-height wrappers absorb
+    them."""
+    sources = (
+        '<div id="wrap1" style="height:20px;overflow:hidden">'
+        '<div id="s1" style="height:10px"></div></div>'
+        '<div id="wrap2" style="height:20px;overflow:hidden">'
+        '<div id="s2" style="height:10px"></div></div>'
+        if bounded
+        else '<div id="group" style="display:flex;flex-direction:column">'
+        '<div id="s1" style="height:10px"></div>'
+        '<div id="s2" style="height:10px"></div>'
+        "</div>"
+    )
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0">'
+            '<button id="start" type="button">Start</button>'
+            + sources
+            + '<button id="control" style="position:relative;display:block">Control</button>'
+            "<script>start.addEventListener('pointerdown', () => {"
+            "  window.e1 = s1.animate([{height:'10px'}, {height:'10.6px'}],"
+            "    {duration:400, fill:'forwards'});"
+            "  window.e2 = s2.animate([{height:'10px'}, {height:'10.6px'}],"
+            "    {duration:400, fill:'forwards'});"
+            "  e1.playbackRate = e2.playbackRate = 0;"
+            "  e1.currentTime = e2.currentTime = 0;"
+            "});</script>"
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    page.locator("#start").click()
+    assert page.evaluate("e1.playState === 'running' && e2.playState === 'running'")
+    paint(page)
+    page.evaluate(
+        """bounded => {
+          e1.currentTime = 400;
+          e2.currentTime = 400;
+          if (bounded) control.style.top = '1.2px';
+        }""",
+        bounded,
+    )
+    paint(page)
+    judge_watches()
+    if not bounded:
+        assert take_browser_errors(page) == []
+    else:
+        errors = consume_browser_errors(page, moved_within("button#control"))
+        proofs = [
+            proof
+            for error in errors
+            for comparison in shift_evidence(error)["comparisons"]
+            for proof in comparison["size_propagation"]
+            if within(proof["target"], "div#s1") or within(proof["target"], "div#s2")
+        ]
+        assert any(
+            proof["rejection"]["reason"] == "ancestor-size-mismatch" for proof in proofs
+        ), proofs
+
+
+def test_diff_collapse_all_files_credits_combined_reflow(browser, serve):
+    """Clicking "Collapse all files" in `<lf-diff>` closes every file disclosure in one
+    frame, moving later file headers and page content after `<lf-diff>` by the sum of
+    the collapsing files above them."""
+    patch = "".join(
+        f"diff --git a/src/f{index}.py b/src/f{index}.py\n"
+        f"--- a/src/f{index}.py\n+++ b/src/f{index}.py\n@@ -1,4 +1,4 @@\n"
+        + "".join(f"-old{line}\n+new{line}\n" for line in range(4))
+        for index in range(3)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Collapse all",
+                f'<h1>Collapse all</h1><lf-diff id="patch" collapsed><pre>{escape(patch)}'
+                '</pre></lf-diff><p id="after">Following section</p>',
+            )
+        ),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+    diff = page.locator("#patch")
+    folds = diff.locator("details.lf-diff-fold")
+    press = diff.locator(".lf-diff-fold-all")
+    press.click()
+    for index in range(3):
+        expect(folds.nth(index)).to_have_attribute("open", "")
+    rendered(page)
+    expect(press).to_have_accessible_name("Collapse all files")
+    press.click()
+    for index in range(3):
+        expect(folds.nth(index)).not_to_have_attribute("open", "")
+    page.wait_for_function(
+        """() => [...document.querySelector('#patch').shadowRoot
+          .querySelectorAll('details.lf-diff-fold')].every(
+            d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
+          )"""
+    )
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []

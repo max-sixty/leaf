@@ -296,6 +296,11 @@ Motion helps the eye follow a change and costs the user time whenever they wait 
   `createHeightTransition`), and the box rests at its natural
   size. Motion that shows where something came from or went plays for a key as for a
   pointer.
+- **Post-draw layout readers see arriving content at its final size.** Leaf's place
+  holds, send landing and answer placement measure new content in the frame that first
+  draws it, so an arrival animation never collapses a node to zero height before those
+  readers run. `runtime/dom/motion.js` names those readers, how arrival and container
+  motion keep their measurements right, and which tests check them.
 - **Animations are restrained and finite, and acknowledge state changes.** The one
   continuous animation is the sheen that marks agent work in progress
   (`@keyframes lf-sheen`), which stops when the work ends and is static under reduced
@@ -427,9 +432,11 @@ land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
-Call an API every engine ships directly, with no fallback. Where an engine draws a page
-differently but its content stays readable and its controls work, leave the difference
-and add no styling to make engines match. Record gaps in `notes/browser-support.md`.
+A test of the behavior behind the check runs in that engine and in one that ships the
+feature, since each takes a different branch. Call an API every engine ships directly,
+with no fallback. Where an engine draws a page differently but its content stays
+readable and its controls work, leave the difference and add no styling to make engines
+match. Record gaps in `notes/browser-support.md`.
 
 ## The widget vocabulary stays open
 

@@ -15,7 +15,9 @@
  * - `architecture/effect-component-hardening`: Effect UI components use tag-map `update`
  *   handlers and neither `throw` nor cast inside pure callbacks.
  * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
- *   Effect UI callbacks and eager boundary arguments. */
+ *   Effect UI callbacks and eager boundary arguments.
+ * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
+ *   retrieved from `.getAnimations()`. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -30,6 +32,7 @@ const relPosix = (file) =>
 const unwrap = (node) => {
   let current = node;
   while (
+    current?.type === "ChainExpression" ||
     current?.type === "TSAsExpression" ||
     current?.type === "TSNonNullExpression" ||
     current?.type === "TSSatisfiesExpression"
@@ -38,6 +41,14 @@ const unwrap = (node) => {
   }
   return current;
 };
+
+function resolveVariable(name, node, sourceCode) {
+  for (let scope = sourceCode.getScope(node); scope; scope = scope.upper) {
+    const variable = scope.set.get(name);
+    if (variable && variable.defs.length > 0) return variable;
+  }
+  return null;
+}
 
 function walkAst(node, visitorKeys, visit) {
   if (!node || typeof node.type !== "string") return;
@@ -1046,12 +1057,7 @@ function isHostIoNode(node, sourceCode) {
       return null;
     }
     // Only flag unresolved or configured globals (not shadowed locals or parameters).
-    let scope = sourceCode.getScope(node);
-    while (scope) {
-      const variable = scope.set.get(node.name);
-      if (variable && variable.defs.length > 0) return null;
-      scope = scope.upper;
-    }
+    if (resolveVariable(node.name, node, sourceCode)) return null;
     return node.name;
   }
   if (
@@ -1208,6 +1214,159 @@ export const effectPurityRule = {
   },
 };
 
+// --- 10. architecture/no-get-animations-mutation ---
+// Mutating animations returned by `.getAnimations()` interrupts unrelated CSS
+// transitions and author animations on the element or subtree. Keep the `Animation`
+// handle your code started and mutate that instead.
+
+const ANIMATION_MUTATORS = new Set([
+  "cancel",
+  "finish",
+  "pause",
+  "play",
+  "reverse",
+  "updatePlaybackRate",
+]);
+const LIST_PRESERVING_METHODS = new Set([
+  "filter",
+  "slice",
+  "concat",
+  "reverse",
+  "toReversed",
+  "sort",
+  "toSorted",
+  "flat",
+]);
+const LIST_ELEMENT_METHODS = new Set(["find", "findLast", "at", "pop", "shift"]);
+const LIST_ITERATION_METHODS = new Set([
+  "forEach",
+  "map",
+  "filter",
+  "some",
+  "every",
+  "find",
+  "findLast",
+  "flatMap",
+]);
+
+export const noGetAnimationsMutationRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+
+    const isGetAnimationsList = (node, seen) => {
+      const expr = unwrap(node);
+      if (!expr) return false;
+      if (expr.type === "CallExpression") {
+        const method = methodOf(expr);
+        return (
+          method === "getAnimations" ||
+          (LIST_PRESERVING_METHODS.has(method) &&
+            isGetAnimationsList(expr.callee.object, seen))
+        );
+      }
+      if (expr.type === "ConditionalExpression") {
+        return (
+          isGetAnimationsList(expr.consequent, seen) ||
+          isGetAnimationsList(expr.alternate, seen)
+        );
+      }
+      if (expr.type === "LogicalExpression") {
+        return (
+          isGetAnimationsList(expr.left, seen) || isGetAnimationsList(expr.right, seen)
+        );
+      }
+      if (expr.type === "Identifier") {
+        const variable = resolveVariable(expr.name, expr, sourceCode);
+        if (!variable || seen.has(variable)) return false;
+        const nextSeen = new Set(seen);
+        nextSeen.add(variable);
+        return variable.defs.some(
+          (def) =>
+            def.type === "Variable" &&
+            def.node.id === def.name &&
+            isGetAnimationsList(def.node.init, nextSeen),
+        );
+      }
+      return false;
+    };
+
+    const isAnimationFromGetAnimations = (node, seen) => {
+      const expr = unwrap(node);
+      if (!expr) return false;
+      if (expr.type === "CallExpression") {
+        return (
+          LIST_ELEMENT_METHODS.has(methodOf(expr)) &&
+          isGetAnimationsList(expr.callee.object, seen)
+        );
+      }
+      if (expr.type === "MemberExpression" && expr.computed) {
+        return isGetAnimationsList(expr.object, seen);
+      }
+      if (expr.type === "ConditionalExpression") {
+        return (
+          isAnimationFromGetAnimations(expr.consequent, seen) ||
+          isAnimationFromGetAnimations(expr.alternate, seen)
+        );
+      }
+      if (expr.type === "LogicalExpression") {
+        return (
+          isAnimationFromGetAnimations(expr.left, seen) ||
+          isAnimationFromGetAnimations(expr.right, seen)
+        );
+      }
+      if (expr.type === "Identifier") {
+        const variable = resolveVariable(expr.name, expr, sourceCode);
+        if (!variable || seen.has(variable)) return false;
+        const nextSeen = new Set(seen);
+        nextSeen.add(variable);
+        return variable.defs.some((def) => {
+          if (def.type === "Parameter") {
+            const fn = def.node;
+            if (fn.params[0] !== def.name) return false;
+            const call = fn.parent;
+            return (
+              call?.type === "CallExpression" &&
+              call.arguments[0] === fn &&
+              LIST_ITERATION_METHODS.has(methodOf(call)) &&
+              isGetAnimationsList(call.callee.object, nextSeen)
+            );
+          }
+          if (def.type !== "Variable") return false;
+          const decl = def.node;
+          const forOf = decl.parent?.parent;
+          if (forOf?.type === "ForOfStatement" && forOf.left === decl.parent) {
+            return decl.id === def.name && isGetAnimationsList(forOf.right, nextSeen);
+          }
+          if (!decl.init) return false;
+          if (decl.id === def.name) {
+            return isAnimationFromGetAnimations(decl.init, nextSeen);
+          }
+          return (
+            decl.id.type === "ArrayPattern" &&
+            def.name.parent === decl.id &&
+            isGetAnimationsList(decl.init, nextSeen)
+          );
+        });
+      }
+      return false;
+    };
+
+    return {
+      CallExpression(node) {
+        const method = methodOf(node);
+        if (!ANIMATION_MUTATORS.has(method)) return;
+        if (isAnimationFromGetAnimations(node.callee.object, new Set())) {
+          context.report({
+            node,
+            message: `Do not call \`${method}()\` on animations from \`getAnimations()\`: they include transitions and animations other code started. Keep the \`Animation\` handle your code started (for example in a \`WeakMap\` keyed by element) and call \`${method}()\` on that.`,
+          });
+        }
+      },
+    };
+  },
+};
+
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
   "controls-by-role": controlsByRoleRule,
@@ -1218,4 +1377,5 @@ export const extraArchitectureRules = {
   "no-unsafe-cast": noUnsafeCastRule,
   "effect-component-hardening": effectComponentHardeningRule,
   "effect-purity": effectPurityRule,
+  "no-get-animations-mutation": noGetAnimationsMutationRule,
 };

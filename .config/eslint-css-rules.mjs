@@ -91,7 +91,10 @@ function walkCssFiles(dir) {
   return out.sort();
 }
 
-const SHIPPED_CSS_FILES = [...walkCssFiles(ASSETS_DIR), ...walkCssFiles(PACKAGES_DIR)];
+export const SHIPPED_CSS_FILES = [
+  ...walkCssFiles(ASSETS_DIR),
+  ...walkCssFiles(PACKAGES_DIR),
+];
 
 const IMPORT_RE = /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?[^;]*;/g;
 
@@ -164,7 +167,23 @@ const MASK_PROPERTIES = new Set([
   "-webkit-mask-image",
 ]);
 
-function maskOnlyFromTexts(texts, seed = new Set()) {
+export const MOTION_PROPERTIES = new Set([
+  "animation",
+  "animation-delay",
+  "animation-duration",
+  "animation-name",
+  "animation-timing-function",
+  "transition",
+  "transition-delay",
+  "transition-duration",
+  "transition-property",
+  "transition-timing-function",
+]);
+export const SUPPRESSED_MOTION_RE =
+  /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
+export const REDUCED_MOTION_RE = /prefers-reduced-motion\s*:\s*reduce\b/;
+
+function propertyConsumers(texts) {
   const consumers = new Map();
   const declRe = /(?:^|[{;])\s*(--[A-Za-z0-9_-]+|[a-z-]+)\s*:\s*([^;{}]+)/gim;
   for (const raw of texts) {
@@ -182,6 +201,10 @@ function maskOnlyFromTexts(texts, seed = new Set()) {
       }
     }
   }
+  return consumers;
+}
+
+function maskOnlyFromConsumers(consumers, seed = new Set()) {
   const maskOnly = new Set(seed);
   let changed = true;
   while (changed) {
@@ -197,9 +220,27 @@ function maskOnlyFromTexts(texts, seed = new Set()) {
   return maskOnly;
 }
 
-const MASK_ONLY_PROPERTIES = maskOnlyFromTexts(
+function motionVarsFromConsumers(consumers, seed = new Set()) {
+  const motionVars = new Set(seed);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [prop, targets] of consumers) {
+      if (motionVars.has(prop)) continue;
+      if ([...targets].some((t) => MOTION_PROPERTIES.has(t) || motionVars.has(t))) {
+        motionVars.add(prop);
+        changed = true;
+      }
+    }
+  }
+  return motionVars;
+}
+
+const SHIPPED_CONSUMERS = propertyConsumers(
   SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
 );
+const MASK_ONLY_PROPERTIES = maskOnlyFromConsumers(SHIPPED_CONSUMERS);
+const SHIPPED_MOTION_VARS = motionVarsFromConsumers(SHIPPED_CONSUMERS);
 
 // Layout classes owned by `browser/layouts.css`.
 const layoutsText = stripComments(
@@ -425,7 +466,7 @@ function varReadsFromTokens(tokens) {
 }
 
 /** Split `text` on any character in `separators` outside `()`, `[]` and strings. */
-function splitTop(text, separators) {
+export function splitTop(text, separators) {
   const parts = [];
   let depth = 0;
   let start = 0;
@@ -473,15 +514,17 @@ function expandSelectorList(preludeText, parentSelectors) {
  * - `inKeyframes`: inside `@keyframes`
  * - `selectors`: expanded complex selectors of enclosing `Rule`s
  * - `media`: normalized `@media` preludes enclosing the node
+ * - `containers`: normalized `@container` preludes enclosing the node
  * - `scopes`: normalized `@scope` preludes enclosing the node
  * - `contexts`: raw rule preludes and `@scope` preludes (for `interface-font`)
  */
-function ancestorInfo(node, sourceCode) {
+export function ancestorInfo(node, sourceCode) {
   const ancestors = sourceCode.getAncestors(node);
   const chain = [...ancestors, node];
   let inKeyframes = false;
   let selectors = [];
   const media = [];
+  const containers = [];
   const scopes = [];
   const contexts = [];
   for (const item of chain) {
@@ -490,6 +533,8 @@ function ancestorInfo(node, sourceCode) {
       if (kw === "keyframes") inKeyframes = true;
       else if (kw === "media" && item.prelude) {
         media.push(normalizeWs(sourceCode.getText(item.prelude)));
+      } else if (kw === "container" && item.prelude) {
+        containers.push(normalizeWs(sourceCode.getText(item.prelude)));
       } else if (kw === "scope" && item.prelude) {
         const p = normalizeWs(sourceCode.getText(item.prelude));
         scopes.push(p);
@@ -501,10 +546,10 @@ function ancestorInfo(node, sourceCode) {
       selectors = expandSelectorList(raw, selectors);
     }
   }
-  return { inKeyframes, selectors, media, scopes, contexts };
+  return { inKeyframes, selectors, media, containers, scopes, contexts };
 }
 
-function declValueText(decl, sourceCode) {
+export function declValueText(decl, sourceCode) {
   return normalizeWs(sourceCode.getText(decl.value));
 }
 
@@ -570,7 +615,7 @@ function scopeStartSelectors(preludeText) {
   return [];
 }
 
-function stripArguments(selector) {
+export function stripArguments(selector) {
   let out = "";
   let depth = 0;
   let quote = null;
@@ -778,7 +823,10 @@ const themeColoursRule = {
     let maskOnly = MASK_ONLY_PROPERTIES;
     return {
       StyleSheet() {
-        maskOnly = maskOnlyFromTexts([sourceCode.text], MASK_ONLY_PROPERTIES);
+        maskOnly = maskOnlyFromConsumers(
+          propertyConsumers([sourceCode.text]),
+          MASK_ONLY_PROPERTIES,
+        );
       },
       Atrule(node) {
         if (node.name.toLowerCase() !== "media" || !node.prelude) return;
@@ -894,17 +942,6 @@ const themeRadiiRule = {
 };
 
 // 4. leaf-css/theme-motion
-const MOTION_PROPERTIES = new Set([
-  "animation",
-  "animation-delay",
-  "animation-duration",
-  "animation-timing-function",
-  "transition",
-  "transition-delay",
-  "transition-duration",
-  "transition-timing-function",
-]);
-
 function hasRawMotion(tokens) {
   for (const token of tokens) {
     if (
@@ -1247,30 +1284,76 @@ const ringPlacementRule = {
 // its hover half out. A reveal (opacity, pointer events), a raise (z-index) and a rule
 // that takes a paint away (`none`, `transparent`) are no tint, since a tap that leaves
 // them standing shows nothing false.
+//
+// A transition or animation under `:hover` takes the same guard, and so does a custom
+// property that a `transition*` or `animation*` value reads, such as
+// `--lf-msg-control-fade`. On touch, a tapped control keeps matching `:hover`, so its
+// transition stays on, and an element that mounts or unhides fades in again from its
+// `@starting-style`. For the same reason, no transition or animation stands under
+// `@media (hover: none)` or `not (hover: hover)`, where touch shows reveal controls at
+// once.
 const HOVER_PAINT_RE =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
+
+const isNoHoverMedia = (cond) =>
+  splitTop(cond, ",").some(
+    (branch) =>
+      /\bnot\s*\(\s*hover\s*:\s*hover\s*\)/.test(branch) ||
+      (branch.includes("hover: none") && !/\bnot\b/.test(branch)),
+  );
 
 const hoverMediaRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode } = context;
+    let motionVars = SHIPPED_MOTION_VARS;
     return {
+      StyleSheet() {
+        motionVars = motionVarsFromConsumers(
+          propertyConsumers([sourceCode.text]),
+          SHIPPED_MOTION_VARS,
+        );
+      },
       Block(block) {
         const info = ancestorInfo(block, sourceCode);
         if (info.inKeyframes) return;
-        if (!info.selectors.some((s) => s.includes(":hover"))) return;
+        const hasHover = info.selectors.some((s) => s.includes(":hover"));
         const guarded = info.media.some(
           (cond) => cond.includes("hover: hover") && !cond.includes("not"),
         );
-        if (guarded) return;
+        const noHover = info.media.some(isNoHoverMedia);
+        const unguardedHover = hasHover && !guarded;
+        if (!unguardedHover && !noHover) return;
         for (const decl of block.children) {
           if (decl.type !== "Declaration") continue;
-          const prop = decl.property.toLowerCase();
+          const rawProp = decl.property;
+          const prop = rawProp.toLowerCase();
           const val = declValueText(decl, sourceCode);
-          if (HOVER_PAINT_RE.test(prop) && val !== "none" && val !== "transparent") {
+          if (
+            unguardedHover &&
+            HOVER_PAINT_RE.test(prop) &&
+            val !== "none" &&
+            val !== "transparent"
+          ) {
             context.report({
               node: decl,
               message: `Hover paint \`${prop}: ${val}\` stands outside \`@media (hover: hover)\`, so a touch tap would leave it painted.`,
+            });
+            continue;
+          }
+          const isMotion =
+            MOTION_PROPERTIES.has(prop) ||
+            (rawProp.startsWith("--") && motionVars.has(rawProp));
+          if (!isMotion || SUPPRESSED_MOTION_RE.test(val)) continue;
+          if (noHover) {
+            context.report({
+              node: decl,
+              message: `Motion \`${rawProp}: ${val}\` under \`@media (hover: none)\` or \`not (hover: hover)\` keeps reveal transitions active on touch and replays \`@starting-style\` fades on mount.`,
+            });
+          } else {
+            context.report({
+              node: decl,
+              message: `Hover motion \`${rawProp}: ${val}\` stands outside \`@media (hover: hover)\`, so a sticky touch \`:hover\` keeps the motion active.`,
             });
           }
         }
@@ -1808,9 +1891,7 @@ const reducedMotionOwnerRule = {
       Declaration(node) {
         const info = ancestorInfo(node, sourceCode);
         if (info.inKeyframes) return;
-        const reduced = info.media.some(
-          (m) => m.includes("prefers-reduced-motion") && m.includes("reduce"),
-        );
+        const reduced = info.media.some((m) => REDUCED_MOTION_RE.test(m));
         if (!reduced) return;
         const prop = node.property.toLowerCase();
         if (prop !== "animation" && prop !== "animation-name") return;

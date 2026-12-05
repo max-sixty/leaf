@@ -61,7 +61,6 @@ import {
   Contribute,
   authored,
   authoredProps,
-  authoredChildren,
   defineWidget,
   Members,
   MemberSets,
@@ -177,16 +176,12 @@ const DriveStudy = Mount.makeStream(
         const previews = controls.parentElement .querySelector(
           ":scope > [data-lf-authored]",
         ) ;
+        // The recordings the previews hold as drawn, which the observer below hears
+        // arrive, rather than none of them before the view's places report.
         const videos = ()                     =>
-          authoredChildren(host)
-            .flatMap((node) =>
-              node instanceof HTMLVideoElement
-                ? [node]
-                : node instanceof Element
-                  ? [...node.querySelectorAll("video")]
-                  : [],
-            )
-            .filter((video) => video.closest("lf-motion") === host);
+          [...previews.querySelectorAll("video")].filter(
+            (video) => video.closest("lf-motion") === host,
+          );
         let last                       ;
         let frame                = null;
         let failed = false;
@@ -224,6 +219,9 @@ const DriveStudy = Mount.makeStream(
         };
         const tick = () => {
           frame = requestAnimationFrame(tick);
+          // A study a page's script took out of the document stops, as the browser
+          // pauses its recordings there, though its seat stands (effect-widget.js).
+          if (!host.isConnected) return interrupt();
           const list = videos();
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };

@@ -163,10 +163,12 @@ import {
   pageUpgraded,
 } from "../base/page-paint.js";
 import { reportPageError } from "../transport/layer-client.js";
+import { drawsUnder } from "../dom/widget-elements.js";
 import {
   applicationState,
   documentChangesAtom,
   presentDocument,
+  presentDocumentReaders,
 } from "../state/semantic-state.js";
 import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
@@ -1357,7 +1359,17 @@ export const named = (get          , el      ) => {
 // declared label, stage or slot, and what a walk read there before the change is gone
 // by the time the record is read. A message is one piece: a record in it forgets its
 // whole reading.
-const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
+// What names an element by the authoring contract (addressable-names.js, `ownNaming`):
+// a disclosure's summary, a figure's or table's caption, a control's <label>, and the
+// attributes that name their own element. `for` and `type` name nothing themselves,
+// but a change to either decides which <label> names a control.
+export const SUMMARY = "summary";
+export const CAPTIONS = "figcaption, caption";
+const NAMED_BY = ["label", "aria-label", "alt"];
+const NAMING_ATTRIBUTES = [...NAMED_BY, "for", "type"];
+const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`)].join(
+  ", ",
+);
 const READING_MARKERS = [
   "class",
   marks.content.attribute,
@@ -1883,9 +1895,19 @@ function hear(records                           ) {
     for (const named of queryAllUnder(node, "[id]")) ids.add(named.id);
   };
   let renaming = false;
+  // Whether the page changed what its filings read (`refiles`).
+  let refiled = false;
   for (const record of records) {
     const { target } = record;
     if (renames(record) && !leafSurface(target)) renaming = true;
+    if (
+      renames(record) &&
+      isElement(target) &&
+      target.isConnected &&
+      !leafSurface(target) &&
+      authorsHere(target)
+    )
+      refiled = true;
     if (hearers.size && !leafSurface(target)) {
       if (record.attributeName === "id" && isElement(target)) {
         if (record.oldValue) ids.add(record.oldValue);
@@ -1919,6 +1941,12 @@ function hear(records                           ) {
     if (target.isConnected) {
       moved.add(page);
       touch(record, beneath);
+      if (
+        record.type === "childList" &&
+        authorsHere(target) &&
+        (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
+      )
+        refiled = true;
     }
     if (!keeping) continue;
     if (record.type === "characterData") written.add(target);
@@ -1936,7 +1964,35 @@ function hear(records                           ) {
   for (const scope of moved) forget(scope);
   if (renaming || ids.size) pageVersion.move();
   if (moved.has(page) || ids.size) tellHearers({ written, ids, renamed });
+  // The page changed what its filings read: every reader of the document reads it again
+  // in the next pass, once however many changes that pass takes, a presentation already
+  // claimed included. The claim writes nothing a reading reads until the pass paints, so
+  // a reading that takes the changes itself (`drainReading`) may make it. Before the page
+  // first presents, its first presentation reads it all.
+  if (refiled && pagePresented()) void presentDocumentReaders();
 }
+// What the page's filings read of its elements (records/thread/placement.js,
+// `pageFiling`): the ids threads, obligations and widgets are found by, whose places
+// give their page order, and the outline's parts, its headings and what names a
+// container (`NAMES`). A place found by its quote moves for those who read it as
+// placement places it again, which it does once the words it holds are written anew or
+// their element moves, whose live ranges the browser collapses as it leaves
+// (records/thread/anchor-placement.js, `liveRanges`).
+const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
+// Whether `node`, come or gone, changes what a filing reads: an element that is or
+// holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.
+const refiles = (node      ) =>
+  isElement(node) &&
+  !node.matches(GENERATED) &&
+  (node.matches(FILED) ||
+    [...node.querySelectorAll(FILED)].some((held) => !generatedOver(held, node)));
+// Whether what changes under `element` is the author's: neither what Leaf generated nor
+// what a widget that draws its content drew (dom/widget-elements.js, `drawsUnder`),
+// whose draws reach the page's readers through the presentation that follows them.
+const authorsHere = (element      ) =>
+  isElement(element) && !generatedOver(element, null) && !drawsUnder(element);
+const some = (nodes          , test                         ) =>
+  Array.prototype.some.call(nodes, test);
 // A change no record reports, to what the walk reads under each of `nodes`, or at each as
 // well (`reach`): the reading of the document it stands in is forgotten, and where that
 // is the page's, so are the pieces it touches (`forgetPiece`), and its hearers hear it.
@@ -2207,7 +2263,7 @@ export function drainReading() {
   hear(watchReading().takeRecords());
   const vocabulary = registry.$layer?.generation;
   const before = readingHolders;
-  // Read once: a reading kept as a `computed` depends on the pieces it read, which
+  // Read once: a kept reading (`state/kept.js`) depends on the pieces it read, which
   // a moved settlement forgets below, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
   const moved =

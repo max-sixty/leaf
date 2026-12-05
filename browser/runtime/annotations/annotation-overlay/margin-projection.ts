@@ -165,7 +165,7 @@ import { standsIn, visualAt } from "../../readings/anchor-resolution.js";
 import { paintTrace } from "../../readings/target-paint.js";
 import { outlineChange } from "../../features/margin-bars.js";
 
-import { threadNamed } from "../../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { draftPreview, threadPreview } from "../../records/thread/messages.js";
 import { draftsAtom } from "../../records/drafts.js";
@@ -764,10 +764,10 @@ export function createMarginProjection({
     const behavior = readingBehavior(face);
     const line = readingContext(choice);
     // A lone item's line that says how long ago something was, as a receipt's or a
-    // to-do's does, worded as the preview reads it, as a thread's age is.
+    // to-do's does, worded as the preview reads it, as a thread's age is, from the item's
+    // latest collection: a to-do started again with the same words is the same item.
     const lone = items.length === 1 ? items[0] : null;
-    const says =
-      lone && line === (lone.context ?? null) ? sourceItem(lone)?.says : null;
+    const aged = lone && line === (lone.context ?? null) ? lone : null;
     node.lfEntry = entry;
     presentContributionReading(
       node,
@@ -800,7 +800,9 @@ export function createMarginProjection({
             ? (route) =>
                 threadPreview(
                   choice.items.map(
-                    (item) => threadNamed(item.thread.id) ?? item.thread,
+                    (item) =>
+                      threadNamed(item.thread.id, readAtom(threadStateAtom)) ??
+                      item.thread,
                   ),
                   route === "focus" && choice.items.length === 1
                     ? spokenContext(choice)
@@ -815,8 +817,12 @@ export function createMarginProjection({
                     readAtom(draftsAtom).filter(({ context }) => contexts.has(context)),
                   );
                 }
-              : says
-                ? () => contributionPreview(node, says(clockNow()))
+              : aged && sourceItem(aged)?.says
+                ? () =>
+                    contributionPreview(
+                      node,
+                      sourceItem(aged)?.says?.(clockNow()) ?? line,
+                    )
                 : null,
       },
     );
@@ -1294,7 +1300,11 @@ export function createMarginProjection({
       card?: boolean;
     } = {},
   ) {
-    if (designModeActive() || !windowHoldsCard() || (threadsInPanel() && !asked))
+    if (
+      designModeActive() ||
+      !windowHoldsCard() ||
+      (threadsInPanel(readAtom) && !asked)
+    )
       return null;
     const previous = card.selection(readAtom);
     const disclosed =
@@ -1343,11 +1353,16 @@ export function createMarginProjection({
       closePreview();
       return;
     }
-    if (standsIn(threadNamed(id)?.anchor, placedThread(id))) {
+    if (
+      standsIn(
+        threadNamed(id, readAtom(threadStateAtom))?.anchor,
+        placedThread(readAtom, id),
+      )
+    ) {
       void openPageThread(id);
       return;
     }
-    if (designModeActive() || !windowHoldsCard() || threadsInPanel()) {
+    if (designModeActive() || !windowHoldsCard() || threadsInPanel(readAtom)) {
       void openPageThread(id, { travel: false });
       return;
     }
@@ -1382,7 +1397,7 @@ export function createMarginProjection({
   function followCardThread(selected: NonNullable<PreviewSelection>) {
     const id = selected.choice.items.find((item) => item.id === selected.threadItem)
       ?.thread.id;
-    const thread = id ? threadNamed(id) : undefined;
+    const thread = id ? threadNamed(id, readAtom(threadStateAtom)) : undefined;
     if (
       id &&
       !carryingThreadPlace(focused(readAtom)) &&
@@ -1641,7 +1656,7 @@ export function createMarginProjection({
   // A package's reading names its id only within its contribution, so a thread is
   // found among an entry's threads alone.
   const threadEntry = (id: string) => {
-    const itemId = marginThreadItem(threadNamed(id));
+    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
     return pageInventory.find((candidate) =>
       threadReading(candidate)?.items.some((item) => item.id === itemId),
     );
@@ -1663,7 +1678,7 @@ export function createMarginProjection({
       card?: boolean;
     } = {},
   ) {
-    const itemId = marginThreadItem(threadNamed(id));
+    const itemId = marginThreadItem(threadNamed(id, readAtom(threadStateAtom)));
     const entry = threadEntry(id);
     if (!entry || designModeActive()) return null;
     const choice = threadReading(entry);

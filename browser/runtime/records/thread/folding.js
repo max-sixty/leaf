@@ -34,9 +34,8 @@ import { whenDocumentPresented } from "../../state/semantic-state.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { quotedWords } from "../../lib/words.js";
 import { threadName } from "./messages.js";
-import { anyOpenThread, threadNamed } from "./state.js";
-import { readAtom } from "../../base/state-atom.js";
-
+import { anyOpenThread, threadNamed, threadStateAtom } from "./state.js";
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -82,7 +81,7 @@ export async function settleThread({
   const land = prepareLanding?.();
   const since = inputCount();
   const attempt = randomId();
-  const thread = threadNamed(key);
+  const thread = threadNamed(key, readAtom(threadStateAtom));
   const named = thread ? quotedWords(threadName(thread), NAMED) : "the thread";
   const answer = actions.setResolved(key, !resolved, { attempt });
   if (!answer) return;
@@ -96,7 +95,8 @@ export async function settleThread({
   await landGesture({
     land,
     answer,
-    pending: () => pendingEntries().some((entry) => entry.event.attempt === attempt),
+    pending: () =>
+      pendingEntries(readAtom).some((entry) => entry.event.attempt === attempt),
     // The landing has moved focus, so the return is the user's while no input has
     // come since the gesture, wherever focus now stands.
     refused: async () => {

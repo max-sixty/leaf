@@ -63,11 +63,12 @@ import type { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { raiseError } from "../../transport/errors.js";
-import { threadNamed } from "./state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import type { ThreadArrival } from "../document-arrival.js";
 import type { RecordList, ThreadClaim } from "../history.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { createThreadDestinations } from "./destination.js";
+import { readAtom } from "../../base/state-atom.js";
 
 // The query parameter that names the thread an entry shows.
 export const THREAD_PARAM = "thread";
@@ -101,7 +102,7 @@ export function createThreadAddress({
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {
     const name = url.searchParams.get(THREAD_PARAM);
-    return name ? (threadNamed(name)?.id ?? name) : null;
+    return name ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name) : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
@@ -146,7 +147,7 @@ export function createThreadAddress({
     // navigation or the user's own input ends.
     return async () => {
       if (!intent()) return false;
-      if (!threadNamed(id)) {
+      if (!threadNamed(id, readAtom(threadStateAtom))) {
         raiseError(`Thread ${id} is unavailable`);
         return false;
       }
@@ -175,7 +176,7 @@ export function createThreadAddress({
     const beside = plan.kind === "fresh" && plan.besideFragment;
     return async () => {
       if (!intent()) return null;
-      const thread = threadNamed(id);
+      const thread = threadNamed(id, readAtom(threadStateAtom));
       if (!thread) {
         raiseError(`Thread ${id} is unavailable`);
         return null;

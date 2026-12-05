@@ -594,7 +594,7 @@ const holders = new Set<HeldNews>();
  *  as the presenter that drew the seat draws it again. Gives the draws that show it
  *  (`HeldNews.show`), or null where no seat held anything of it. */
 export function showHeld(id: string) {
-  const thread = threadIdNamed(id);
+  const thread = threadIdNamed(id, readAtom(threadStateAtom));
   const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
   return draws.length ? Promise.all(draws) : null;
 }

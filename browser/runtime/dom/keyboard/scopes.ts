@@ -39,12 +39,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import {
-  following,
-  readAtom,
-  type AtomRead,
-  type Following,
-} from "../../base/state-atom.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import {
   bindDrawnScope,
   drawnControls,
@@ -152,7 +147,7 @@ const readingOf = (get: AtomRead, source: Element): Reading =>
     : { shortcuts: "", refused: null, ownValid: false };
 // The engine's one record of a scoped element: its reading's atom and, while it stands
 // with a scope on it, the subscription that applies the reading.
-type Reflection = { readonly atom: Atom.Atom<Reading>; follow: Following | null };
+type Reflection = { readonly atom: Atom.Atom<Reading>; follow: (() => void) | null };
 const reflections = new WeakMap<Element, Reflection>();
 function reflectionOf(source: Element) {
   let reflection = reflections.get(source);
@@ -246,7 +241,7 @@ function reflect(source: Element, readAgain = true) {
 }
 function follow(source: Element, reflection: Reflection) {
   if (stands(source)) {
-    reflection.follow = following(reflection.follow, reflection.atom, (reading) => {
+    reflection.follow ??= registry.subscribe(reflection.atom, (reading) => {
       if (reflected === source) return;
       if (reflecting) return apply(source, reading);
       movedSources.add(source);
@@ -254,7 +249,7 @@ function follow(source: Element, reflection: Reflection) {
       if (!keyPass) repaint();
     });
   } else if (reflection.follow) {
-    reflection.follow.stop();
+    reflection.follow();
     reflection.follow = null;
   }
 }

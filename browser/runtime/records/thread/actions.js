@@ -10,12 +10,13 @@ import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
 import { announce } from "../../transport/notifications.js";
-import { threadCollectionAtom, threadNamed } from "./state.js";
+import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 
 
 
 
 
+import { readAtom } from "../../base/state-atom.js";
 
 
 
@@ -64,7 +65,7 @@ export function createThreadActions({
   };
   const reply = (key        , text        , { attempt }                       = {}) => {
     if (!text) return null;
-    const thread = threadNamed(key);
+    const thread = threadNamed(key, readAtom(threadStateAtom));
     if (!thread) return null;
     const revision = runtime.currentRevision;
     if (revision === null) return null;
@@ -86,7 +87,7 @@ export function createThreadActions({
     text        ,
     { attempt, base }                                      = {},
   ) => {
-    const thread = threadNamed(key);
+    const thread = threadNamed(key, readAtom(threadStateAtom));
     if (!thread) return null;
     const message = thread.msgs.find(
       (item) => item.id === messageId || item.key === messageId,
@@ -110,7 +111,7 @@ export function createThreadActions({
   ) => {
     if (typeof resolved !== "boolean")
       throw new TypeError("A settlement needs its desired state");
-    const thread = threadNamed(key);
+    const thread = threadNamed(key, readAtom(threadStateAtom));
     if (!thread || Boolean(thread.resolved) === resolved) return null;
     return post({
       kind: resolved ? "resolve" : "unresolve",
@@ -129,7 +130,7 @@ export function createThreadActions({
   ) => {
     if (typeof active !== "boolean")
       throw new TypeError("A reaction needs its desired state");
-    const thread = threadNamed(key);
+    const thread = threadNamed(key, readAtom(threadStateAtom));
     const message = thread?.msgs.find((item) => item.key === messageKey);
     const choice =
       message && message.reactions?.choices.find((item) => item.emoji === emoji);
@@ -159,7 +160,7 @@ export function createThreadActions({
 
            = {},
     ) {
-      const thread = threadNamed(key);
+      const thread = threadNamed(key, readAtom(threadStateAtom));
       if (!thread) return null;
       const target =
         message === null ? thread : thread.msgs.find((item) => item.key === message);

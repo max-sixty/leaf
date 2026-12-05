@@ -83,8 +83,9 @@ browser returns to the server's state.
 
 Each value of Leaf's own that a presenter or a view depends on is read through a
 selector of the state or, where none covers it, held in a state atom
-(`base/state-atom.js`), and a value derived from those is computed where it is read. No
-new Preact signal is added; an existing one stays until its readers move. Code that
+(`base/state-atom.js`), and a value derived from those is computed where it is read. A
+reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
+reader has one name for both. Code that
 changes such a value publishes the state or sets the atom and calls no renderer. Code
 that needs the DOM a change leads to waits on the presentation promises
 `state/semantic-state.js` gives, and decides no renderer's order. A fact the browser
@@ -140,10 +141,10 @@ Python, rather than combining the readiness stamps itself.
 
 An Effect UI view draws a change a microtask after the call that asked for it, so code
 that reads what a draw leaves waits on that draw's promise (`readings/effect-root.ts`).
-A view's owner reads state through `readPart` selectors that return exactly what the
+A view's owner reads state through selections (`selectPart`) that return exactly what the
 view draws and passes their answers as props, so the view draws again only when an
-answer changes; a Mount that runs a writer which reads state runs it in a signals
-`effect`.
+answer changes; a Mount that runs a writer which reads state runs it again from a
+subscription to what the writer reads.
 
 A runtime or bundled widget module is TypeScript, or JavaScript with JSDoc types until
 it is rewritten (`../../build/AGENTS.md` says how one is compiled and served). Checks:

@@ -10,7 +10,7 @@ import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawnThreadId, messageWithId, threadPart, THREAD } from "./selectors.js";
-import { threadNamed } from "./state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { replyControlDestination, replyIsEditing, replyThreadKey } from "./replies.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
@@ -130,14 +130,14 @@ export const currentLocationThreadId = () => heldThreadId() ?? pressed;
 // never began in, as the empty box an opening leaves.
 const mayReplyTo = (id        , intent            ) =>
   restrictUserIntent(intent, () => {
-    const thread = threadNamed(id);
+    const thread = threadNamed(id, readAtom(threadStateAtom));
     return Boolean(
       thread && (!thread.resolved || replyIsEditing(readAtom, threadKey(thread))),
     );
   });
 // Whether the thread `id` names stands open.
 const standsOpen = (id        ) => {
-  const thread = threadNamed(id);
+  const thread = threadNamed(id, readAtom(threadStateAtom));
   return Boolean(thread && !thread.resolved);
 };
 
@@ -252,7 +252,7 @@ export function holdThreadPlace(
   const key = destination && replyThreadKey(node);
   const thread = !destination && closestAcross(node, ".lf-page-thread");
   const id = key
-    ? threadNamed(key)?.id
+    ? threadNamed(key, readAtom(threadStateAtom))?.id
     : thread
       ? drawnThreadId(thread)
       : threadAt(node);

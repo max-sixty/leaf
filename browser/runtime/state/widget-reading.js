@@ -3,6 +3,7 @@
    that `state` as the application's current reading holds it (`widgetStateWith`),
    which the class's statics read beside the answer they word or judge. */
 
+
 import { applicationState, selectPart } from "./semantic-state.js";
 
 

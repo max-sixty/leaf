@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import {
   byRenderedOrder,
@@ -13,7 +14,8 @@ import {
   renderedOrdering,
 } from "/runtime/lib/shadow-tree.js";
 import { stepFrom } from "/runtime/records/current-target.js";
-import { threadPlace } from "/runtime/records/thread/placement.js";
+import { pageFiling, threadPlace } from "/runtime/records/thread/placement.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 
 // <main><p first/><section><p held/></section><x-widget>#shadow<p inner-a/><p inner-b/></x-widget><p last/></main>
 function page() {
@@ -201,7 +203,7 @@ test("a thread on another thread's message keeps its order whether or not it is 
     { id: "on-reply", anchor: { section: "in-reply" } },
   ];
   const order = () =>
-    byRenderedOrder(threads, (thread) => threadPlace(thread, () => null)).map(
+    byRenderedOrder(threads, (thread) => threadPlace(readAtom, thread, () => null)).map(
       (thread) => thread.id,
     );
   try {
@@ -211,4 +213,18 @@ test("a thread on another thread's message keeps its order whether or not it is 
   } finally {
     document.body.replaceChildren();
   }
+});
+
+// A filing of the page, read once at a time, as a press of `m` or a preview reads one,
+// files the page once, and again only once the page is presented (`pageFiling`).
+test("a filing of the page read once at a time files it again only as the page is presented", async () => {
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  let filed = 0;
+  const filing = pageFiling(() => ++filed);
+  assert.equal(readAtom(filing), 1);
+  // After the registry's own task that takes away a node no one follows.
+  await setImmediate();
+  assert.equal(readAtom(filing), 1, "a later task reads the filing it made");
+  await presentDocument();
+  assert.equal(readAtom(filing), 2);
 });

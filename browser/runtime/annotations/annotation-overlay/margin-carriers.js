@@ -456,16 +456,23 @@ function arrangeLaneMembers(lane             , members                        ) 
       cursors.set(oldHome, node.nextElementSibling);
     move(holder, node, before ?? null);
   };
-  const runs = new Map                     ();
-  const cutRuns = new Map                ();
-  // A withheld row keeps its carrier and frames where they stand, so a shown row
-  // allocating a run takes the next one they leave free, keeping document order.
-  const kept = new Set                            (
+  // A withheld row keeps its carrier and frames where they stand. A shown row starting a
+  // run keeps the frame and carrier it stood in, unless a withheld row keeps them or an
+  // earlier row took them this pass, and otherwise takes the first one left free. Frames
+  // of one key draw alike and seating puts them in document order, so a row that took
+  // another one, as when a withheld row before it leaves, would move boxes only to draw
+  // what already stood.
+  const taken = new Set         (
     members
       .filter((read) => !read.target)
       .flatMap(({ home, container }) => [home, container])
-      .filter(Boolean),
+      .filter((node)                  => Boolean(node)),
   );
+  const freeRun = (held                    , own                ) => {
+    if (own && held.includes(own) && !taken.has(own)) return held.indexOf(own);
+    const free = held.findIndex((node) => !taken.has(node));
+    return free < 0 ? held.length : free;
+  };
   const previous
 
 
@@ -482,20 +489,22 @@ function arrangeLaneMembers(lane             , members                        ) 
   for (const read of members) {
     const { row } = read;
     if (read.target) {
+      // Where the row stands from the last pass: its carrier, if any, and its frame.
+      const stoodHome = row.parentElement;
+      const stoodIn =
+        stoodHome && isCarrier(stoodHome) ? stoodHome.parentElement : stoodHome;
       const [firstCut, ...moreCuts] = read.cuts;
       if (!firstCut) read.container = lane;
       else if (previous.cutKey === read.cutKey && previous.container !== lane)
         read.container = previous.container;
       else {
         const held = cutFramesByKey.get(`${idOf(lane)}|${read.cutKey}`) ?? [];
-        let run = cutRuns.get(read.cutKey) ?? 0;
-        while (kept.has(held[run])) run += 1;
-        cutRuns.set(read.cutKey, run + 1);
         read.container = cutRun(
           lane,
           { cutKey: read.cutKey, cuts: [firstCut, ...moreCuts] },
-          run,
+          freeRun(held, stoodIn),
         );
+        taken.add(read.container);
       }
       const container = read.container;
       // A line's pin at a code block's right edge stands there through a sideways
@@ -513,11 +522,9 @@ function arrangeLaneMembers(lane             , members                        ) 
       )
         read.home = previous.home;
       else {
-        const key = carrierFor(container, read.carrier, axes, 0);
-        let run = runs.get(key) ?? 0;
-        while (kept.has(carrierFor(container, read.carrier, axes, run))) run += 1;
-        runs.set(key, run + 1);
-        read.home = carrierFor(container, read.carrier, axes, run);
+        const held = carriers.get(container)?.get(read.carrier)?.[axes] ?? [];
+        read.home = carrierFor(container, read.carrier, axes, freeRun(held, stoodHome));
+        taken.add(read.home);
       }
       read.axes = axes;
     }

@@ -63,11 +63,10 @@ test("the kernel preserves native packages and shared state", async () => {
       'import { state } from "/runtime/widget-api.js"; state.clicks += 1;',
     "vendor/example.js": 'export { state } from "/runtime/vendor-bridge.js";',
     "vendor/effect-ui.js": "export const render = (strings) => strings.join('');\n",
-    "vendor/signals-core.js": "export const signal = (value) => ({ value });\n",
     "runtime/records/framework.js":
       'export { rendered } from "./framework/render.js";\n',
     "runtime/records/framework/render.js":
-      'import { render } from "/vendor/effect-ui.js";\nimport { signal } from "/vendor/signals-core.js";\nimport { state } from "../../state.js";\n\nexport const rendered = () => render([signal(state).value]);\n',
+      'import { render } from "/vendor/effect-ui.js";\nimport { state } from "../../state.js";\n\nexport const rendered = () => render([state]);\n',
     ...Object.fromEntries(
       library.map((path) => [path, `export const home = ${JSON.stringify(path)};\n`]),
     ),
@@ -116,8 +115,8 @@ test("the kernel preserves native packages and shared state", async () => {
 
     // The kernel is runtime modules and chunks named after their modules, but for
     // the one holding what the portable helpers reach, the shared state here; it
-    // absorbs the framework and its signals and leaves widgets, upstream vendor
-    // modules, and the classic scripts nothing imports native. Each library module
+    // absorbs the framework and leaves widgets, vendor modules, and the classic
+    // scripts nothing imports native. Each library module
     // keeps its own path, for the package that imports it there.
     for (const path of library) assert(kernel.has(path), path);
     assert.deepEqual(besideLibrary([...kernel.keys()].sort()), [
@@ -147,7 +146,6 @@ test("the kernel preserves native packages and shared state", async () => {
       "runtime/transport/layer-client.js",
       "runtime/vendor-bridge.js",
       "runtime/widget-api.js",
-      "vendor/signals-core.js",
     ]);
     assert.match(kernel.get("leaf.js").toString(), /import\("\/widgets\/custom.js"\)/);
     const javascript = [...kernel]
@@ -159,7 +157,7 @@ test("the kernel preserves native packages and shared state", async () => {
     assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
     // A lazily imported kernel module is a chunk, and its vendor import stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
-    assert.doesNotMatch(javascript, /from "[^"]*signals-core|bundle-[A-Z0-9]{8}/);
+    assert.doesNotMatch(javascript, /bundle-[A-Z0-9]{8}/);
   } finally {
     await rm(temporary, { recursive: true });
   }

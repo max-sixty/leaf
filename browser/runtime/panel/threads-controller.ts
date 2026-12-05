@@ -26,14 +26,14 @@ import {
   threadPreview,
 } from "../records/thread/messages.js";
 import {
-  resolveThreadPlaceWith,
-  savedDraftPlaceWith,
-  threadPlaceWith,
+  resolveThreadPlace,
+  savedDraftPlace,
+  threadPlace,
 } from "../records/thread/placement.js";
-import { type readThreads, threadStateAtom } from "../records/thread/state.js";
+import { type ThreadCollection, threadStateAtom } from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
-import { agentAtom, agentName } from "../state/semantic-state.js";
+import { agentAtom } from "../state/semantic-state.js";
 import {
   isNews,
   lastChange,
@@ -48,7 +48,7 @@ import type {
   ThreadsListProps,
 } from "./threads-list.js";
 
-type ThreadRecord = ReturnType<typeof readThreads>["threads"][number];
+type ThreadRecord = ThreadCollection["threads"][number];
 
 // What a row whose face ends in a word and an age adds to its preview: the word and
 // the clock time behind the age, as "Resolved Sat, Nov 21, 2026, 9:05 AM PT", since
@@ -233,9 +233,9 @@ export function createThreadsController({
         : rows,
       (row) =>
         row.thread
-          ? resolveThreadPlaceWith(get, row.thread)
-          : threadPlaceWith(get, { id: row.context, anchor: row.anchor }, (context) =>
-              savedDraftPlaceWith(get, context),
+          ? resolveThreadPlace(get, row.thread)
+          : threadPlace(get, { id: row.context, anchor: row.anchor }, (context) =>
+              savedDraftPlace(get, context),
             ),
     );
     const drawn = getOpening().drawnDrafts;
@@ -343,9 +343,9 @@ export function createThreadsController({
       return draft ? draftPreview([draft], excerptWords(about, PREVIEWED_LINE)) : null;
     },
     previewThread: (key: string, route: Route) => {
-      const thread = threadByKey(key);
+      const thread = threadByKey(key, readAtom(threadStateAtom));
       if (!thread) return null;
-      const attention = threadAttention(thread, agentName());
+      const attention = threadAttention(thread, readAtom(agentAtom));
       const resolved = thread.resolved?.ts;
       const read = threadPreview(
         [thread],

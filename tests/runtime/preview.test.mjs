@@ -251,7 +251,7 @@ test("a standing preview reads again only once a renderer's own region has commi
   t.mock.timers.tick(PREVIEW_TIMERS.DWELL);
   assert.equal(a.reads(), 1);
 
-  applicationState.setHostAvailable(!applicationState.read().hostAvailable);
+  applicationState.setHostAvailable(!applicationState.peek().hostAvailable);
   assert.equal(applicationPresented(), true, "the publication claimed nothing");
   const root = attachApplicationPresentation("page:root");
   t.after(() => root.disconnect());

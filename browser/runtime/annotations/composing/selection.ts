@@ -23,12 +23,7 @@
    The response surface (annotations/composing/surface.js) constructs the command owner with its bar's
    commands and boot's travel, delivery, and repaint capabilities. Importing this module exposes only passive nodes and live draft
    readings. mount binds the field and its controls after those owners exist. */
-import {
-  type AtomRead,
-  createStateAtom,
-  mirrored,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { responseAction } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction } from "../../lib/controls.js";
@@ -244,7 +239,7 @@ const pendingAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
 const pendingAbout = createStateAtom<"design" | null>(null);
 const pendingDrawing = createStateAtom<DraftDrawing | null>(null, { equals: alike });
 export const composerOpenAtom = boxOpen.atom;
-export const composerAbout = pendingAbout.read;
+export const composerAbout = (get: AtomRead) => get(pendingAbout.atom);
 export const composerDraft = (get: AtomRead): ThreadDraft => ({
   open: get(boxOpen.atom),
   anchor: get(pendingAnchor.atom),
@@ -297,7 +292,7 @@ export function createSelectionComposer({
   // reopened on the re-minted anchor, it posts that anchor, the rendering last aimed at.
   const COMPOSER_KEY = commentContext("");
   let syncComposer: InputSync;
-  let pendingRevision = applicationState.read().document.revision;
+  let pendingRevision = applicationState.peek().document.revision;
   // The draft owns its mode; the response action and editor hint present it.
   let suggestionMode = false;
   const composerDraftPayload = () =>
@@ -381,7 +376,7 @@ export function createSelectionComposer({
   // a spelling each, the one over the field alone would read a box holding a picture
   // and nothing else as empty.
   const holdsContent = (draft: string | null | undefined) =>
-    Boolean(draft || pendingDrawing.read());
+    Boolean(draft || pendingDrawing.peek());
   const composerHolds = (get: AtomRead = readAtom) =>
     !syncComposer.empty(get) || Boolean(get(pendingDrawing.atom));
 
@@ -486,13 +481,13 @@ export function createSelectionComposer({
     return next;
   }
 
-  function syncResponseOptions(anchor: Anchor | null = fabAnchorAt(mirrored)) {
+  function syncResponseOptions(anchor: Anchor | null = fabAnchorAt(readAtom)) {
     keepsHidden(
       fabSuggest,
       !(
         anchor?.quote &&
         !designModeActive() &&
-        (!boxOpen.read() || (!pendingAbout.read() && !pendingDrawing.read()))
+        (!boxOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek()))
       ),
     );
     keepsHidden(fabOptionsTrigger, !responseOptionsAvailable());
@@ -572,7 +567,7 @@ export function createSelectionComposer({
       drawing = undefined,
       focus = true,
       point = undefined,
-      revision = applicationState.read().document.revision,
+      revision = applicationState.peek().document.revision,
     }: {
       suggest?: boolean | undefined;
       about?: "design" | null | undefined;
@@ -786,7 +781,7 @@ export function createSelectionComposer({
       hint: () =>
         suggestionMode
           ? "Replacement text"
-          : pendingAbout.read()
+          : pendingAbout.peek()
             ? "Comment on the interface…"
             : COMMENT_HINT,
       sends: () => (suggestionMode ? "suggest" : "comment"),
@@ -799,7 +794,7 @@ export function createSelectionComposer({
       // The floating composer stands for the page's life, moving between its seats.
       lasting: true,
       drawing: {
-        read: pendingDrawing.read,
+        read: pendingDrawing.peek,
         target: () => drawingEdits.target(pendingAnchor.peek()),
         replace: (drawn) => drawingEdits.replace(pendingAnchor.peek(), drawn),
         undoStroke: () => drawingEdits.undoStroke(pendingAnchor.peek()),
@@ -808,7 +803,7 @@ export function createSelectionComposer({
       // The second send an outlet's hold offers (`fabHoldAt`), whose comment holds the
       // widget it is about while its thread is open. A suggestion and a drawing's
       // comment hold nothing (`$events`, comment).
-      altLabel: () => (suggestionMode || pendingDrawing.read() ? null : fabHoldAt()),
+      altLabel: () => (suggestionMode || pendingDrawing.peek() ? null : fabHoldAt()),
       send: async (_text, raw, owns, _typed, alternate) => {
         const anchor = structuredClone(pendingAnchor.peek());
         const holds = alternate ? anchor?.section : null;

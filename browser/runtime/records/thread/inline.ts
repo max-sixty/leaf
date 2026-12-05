@@ -55,8 +55,8 @@ export type SurfaceContext = {
   ready: boolean;
   gestured: readonly string[];
 };
-/** The surface context as `get` reads it: the thread presenter's reading, which holds
- * each field as it is, and a Preact reader's (`mirrored`). */
+/** The surface context as `get` reads it, as the thread presenter's reading does,
+ * which holds each field as it is, or once with `readAtom`. */
 export const surfaceContext = (get: AtomRead): SurfaceContext => ({
   agent: get(agentAtom),
   ready: get(runtimeAtoms.phase) === "ready",

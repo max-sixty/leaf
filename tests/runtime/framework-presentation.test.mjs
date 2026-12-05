@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effect } from "/vendor/signals-core.js";
 import { Effect } from "/vendor/effect-ui.js";
 import { createDocumentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import {
@@ -789,27 +788,6 @@ test("a failing completion observer cannot fail or starve renderer completion", 
   assert.ok(failures.length > 0);
   stopFailed();
   stopHealthy();
-});
-
-test("a paint creating a child presentation does not subscribe to completion changes", async () => {
-  const { coordinator } = setup();
-  const publication = coordinator.begin();
-  let paints = 0;
-  let child;
-  const stop = effect(() => {
-    paints += 1;
-    // A widget can connect while its containing region paints. Its own presentation
-    // belongs to that widget, and resolving it must not repaint the containing region.
-    if (paints === 1) child = coordinator.attach("child").present();
-  });
-  try {
-    coordinator.seal(publication);
-    child.resolve();
-    await child.ready;
-    assert.equal(paints, 1);
-  } finally {
-    stop();
-  }
 });
 
 test("an async stage commits its synchronous stretch before downstream stages run while passed waits for its tail", async () => {

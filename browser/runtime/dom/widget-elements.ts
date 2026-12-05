@@ -292,6 +292,9 @@ export const drawnByWidget = (node: Node) => {
     if (drawsItsContent(registry[at.localName])) return true;
   return false;
 };
+// Whether a widget drew what stands under `element`: the widget itself, or one round it.
+export const drawsUnder = (element: Element) =>
+  drawsItsContent(registry[element.localName]) || drawnByWidget(element);
 
 // The chrome a widget injects: a control, or the box that holds controls. Three
 // markers, one per question asked of it — `lf-ui` for apparatus identity, which

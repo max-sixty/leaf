@@ -2012,6 +2012,18 @@ def test_threads_search_reads_rendered_messages_and_summaries(browser, serve):
     expect(view.locator("#crop h3")).to_have_text("Should I reshoot it wider?")
 
 
+# Records each value the page writes into one field, as `field.lfValueWrites`.
+WATCH_VALUE_WRITES = """field => {
+  const own = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  field.lfValueWrites = [];
+  Object.defineProperty(field, "value", {
+    configurable: true,
+    get() { return own.get.call(this); },
+    set(value) { this.lfValueWrites.push(value); own.set.call(this, value); },
+  });
+}"""
+
+
 def test_keys_in_threads_act_on_threads(browser, serve):
     """Go to Threads lands on its list's first row, where `/` finds threads and d and u
     page the list rather than the page under it."""
@@ -2058,14 +2070,19 @@ def test_keys_in_threads_act_on_threads(browser, serve):
     page.keyboard.press("ArrowDown")
     expect(rows.first).to_have_attribute("aria-selected", "true")
     # Typing while a stepped row is highlighted refines live without leaving the input.
+    # The page writes nothing into the field while the user types: a write of the words
+    # from before a keystroke takes its letter off the screen for any frame painted
+    # before the next write.
     page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
+    search.evaluate(WATCH_VALUE_WRITES)
     page.keyboard.type("s")
     expect(search).to_have_value("about the rooms")
     expect(rows).to_have_count(0)
     page.keyboard.press("Backspace")
     expect(rows).to_have_count(12)
     expect(rows.first).to_have_attribute("aria-selected", "true")
+    assert search.evaluate("field => field.lfValueWrites") == []
     page.keyboard.press("Escape")
     expect(search).to_have_value("")
     expect(rows).to_have_count(15)

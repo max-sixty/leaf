@@ -66,9 +66,10 @@ import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
   anyOpenThread,
-  readThreads,
+  threadCollectionAtom,
   threadList,
   threadNamed,
+  threadStateAtom,
 } from "../records/thread/state.js";
 import {
   resolveThreadPlace,
@@ -114,15 +115,20 @@ function walkStops(): Stops {
   const drafted = new Set<string>();
   for (const draft of readAtom(draftsAtom)) {
     const anchor = draftAnchor(draft);
-    const thread = anchor ? null : threadNamed(draft.name);
+    const thread = anchor ? null : threadNamed(draft.name, readAtom(threadStateAtom));
     if (thread) drafted.add(thread.id);
     if (anchor) drafts.set(draft.context, anchor);
   }
-  for (const thread of threadList())
+  for (const thread of threadList(readAtom))
     if (!thread.resolved || drafted.has(thread.id))
-      places.set(thread.id, resolveThreadPlace(thread));
+      places.set(thread.id, resolveThreadPlace(readAtom, thread));
   for (const [context, anchor] of drafts)
-    places.set(context, threadPlace({ id: context, anchor }, savedDraftPlace));
+    places.set(
+      context,
+      threadPlace(readAtom, { id: context, anchor }, (saved) =>
+        savedDraftPlace(readAtom, saved),
+      ),
+    );
   const placeOf = (key: string) => places.get(key) ?? null;
   return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
 }
@@ -198,7 +204,11 @@ function stepThread(
   const stops = walkStops();
   const { keys, placeOf, drafts } = stops;
   if (!keys.length) {
-    notice(readThreads().phase === "offline" ? THREADS_OFFLINE : NO_OPEN_THREADS);
+    notice(
+      readAtom(threadCollectionAtom).phase === "offline"
+        ? THREADS_OFFLINE
+        : NO_OPEN_THREADS,
+    );
     return;
   }
   const { noun, qualifier } = listNames(stops);

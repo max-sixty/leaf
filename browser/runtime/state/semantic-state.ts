@@ -4,13 +4,14 @@
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { type AtomRead, invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   createPresentationCoordinator,
   createPresentationPipeline,
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
+import { version } from "./kept.js";
 
 import { bindQueuedWork } from "../lib/queued-work.js";
 
@@ -54,9 +55,10 @@ export const applicationState = createSemanticApplication({
     for (const claim of publicationClaims) claim();
   },
 });
-export const readApplication = applicationState.read;
-// A selection of one part of the root, exposing both its Effect `atom` (in
-// `documentRuntime.registry`) and its Preact-compatible `read()` / `subscribe()`. A part
+// The root, read once.
+export const readApplication = applicationState.peek;
+// A selection of one part of the root, its `atom` in `documentRuntime.registry`, which a
+// reader follows through `get` or reads once with `readAtom`. A part
 // is read for the page's life, by readers that read it once as often as by ones that
 // follow it, so it stays mounted: a reading once is then a look at its value rather
 // than a node built and dropped.
@@ -67,19 +69,12 @@ export const selectPart = <T>(
   documentRuntime.registry.mount(part.atom);
   return part;
 };
-// A reader of one part of the root, through its own selection's Preact mirror, for a
-// reader that doesn't take `get`. A reading kept by what it reads (state/kept.js)
-// follows it, so it reads again only when that part moves; one that read the whole root
-// would read again on every publication. It goes with the mirrors (base/state-atom.js).
-export const readPart = <T>(derive: (root: ReturnType<typeof readApplication>) => T) =>
-  selectPart(derive).read;
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
-export const agentName = agentPart.read;
-/** The agent's name as a reader that takes `get` reads it (widget-api.js, `agentName`). */
-export const agentNameWith = (get: AtomRead) => get(agentAtom);
+/** The agent's name, read through `get` (widget-api.js, `agentName`). */
+export const agentName = (get: AtomRead) => get(agentAtom);
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived.
 const pageClaimedPart = selectPart((root) => root.authoritative?.claim_session != null);
@@ -210,10 +205,12 @@ export const regionPresenter = <T extends object>({
   return Object.freeze({ present, disconnect, committed: presenter.committed });
 };
 
-// How many passes have presented a change to the document under every region
-// (`presentDocument`). A reader of the page's own nodes that the page's reading doesn't
-// hear (readings/passages.js, `pageReadingVersion`), as a datum's label is, reads it. It
-// is an outside reading, so a reactive render that reads one follows it and repaints
+// Moved by each pass that presents a change to the document under every region
+// (`presentDocument`), or to the page's elements, which the page's watcher hears however
+// they changed, as a live revision moves or adds them (`presentDocumentReaders`). A
+// reader of the page's own nodes that the page's reading doesn't hear
+// (readings/passages.js, `pageReadingVersion`), as a datum's label is, follows it
+// (base/state-atom.js, "Invalidations"), so a reactive render that reads one repaints
 // when the nodes it drew from change, as the floating panel's quote does when a datum's
 // label does. It moves in the first stage of the pass, a region of its own, so its
 // readers read the page once however many changes reach that pass, as the mounts of a
@@ -221,14 +218,25 @@ export const regionPresenter = <T extends object>({
 // (panel/names.js), and a move for each mount would have a page of n widgets read their
 // names n² times as it loads. The other regions have claimed by then, which owes them
 // nothing more.
-const documentChanges = createStateAtom(0);
-export const documentChangesAtom = documentChanges.atom;
-export const documentChanged = documentChanges.read;
+export const documentChangesAtom = invalidation();
+// The same move as a reading kept by what it read reads it (state/kept.js, `version`),
+// as one reading what a widget drew does (readings/anchor-resolution.js), since a kept
+// reading follows no atom.
+const presented = version();
+export const documentPresented = () => presented.read();
 const documentReaders = pipeline.presenter({
   stage: "document:readers",
   attach: () => presentation.attach("document:readers"),
-  paint: () => void documentChanges.set(documentChanges.peek() + 1),
+  paint: () => {
+    presented.move();
+    invalidate(documentChangesAtom);
+  },
 });
+
+/** Claim the document's readers alone, so each reads the page again once in the pass
+ * and a region whose reading that moves claims itself. The page's watcher does, as an
+ * element comes into or leaves the page or an id changes (readings/passages.js, `hear`). */
+export const presentDocumentReaders = () => documentReaders.sync(true);
 
 /** Claim every document-wide region now, so whoever waits for the page to be presented
  * waits for this presentation. */

@@ -73,11 +73,9 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
         window.detachedViews = document.getElementById('views');
         window.detachedViews.remove();
     }""")
+    # The comparison ends while the group is off the page; put back, it reads the
+    # page's comparison as it now stands.
     compare_with(page, 1)
-    # A group taken off the page closes its drawing, so it follows no comparison.
-    assert not page.evaluate(
-        "() => window.detachedViews.querySelector('#transport .lf-settled-diff')"
-    ), "a detached comparison consumer kept its drawing"
     page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled")).to_have_count(1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_count(0)

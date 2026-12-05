@@ -70,7 +70,7 @@ from browser.threads import open_panel_thread
 from leaf.agents import delivery as delivery_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
-from leaf.source.render_checks import rendered
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -271,6 +271,7 @@ def test_a_row_too_narrow_to_dock_a_rail_stacks_it_instead(browser, serve):
         viewport={"width": 460, "height": 900}, color_scheme="light"
     )
     page.goto(serve(STACKED_OPTIONS_PAGE), wait_until="load")
+    wait_until_ready(page)
     rail = page.locator("#st-sd dl.lf-facts").bounding_box()
     prose = page.locator("#st-sd p").bounding_box()
     card = page.locator("#st-sd").bounding_box()

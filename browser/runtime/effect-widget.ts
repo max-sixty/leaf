@@ -2355,6 +2355,8 @@ export function defineWidget<Props extends object, Model, Msg>(
   const mountOwnTree = (element: InstanceType<typeof Widget>) => {
     const scope = Scope.makeUnsafe();
     const live = places ? [...element.childNodes].filter(authoredNode) : undefined;
+    // The view's props hold them, which compare each node as itself (`markInputNodes`).
+    if (live) markInputNodes(live);
     const source = sourceElement(element);
     const own = document.createElement("div");
     own.setAttribute("data-lf-gen", "1");

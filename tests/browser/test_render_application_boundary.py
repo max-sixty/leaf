@@ -2481,6 +2481,7 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
         leaf_page(
             "Package reader",
             '<h1>Package reader</h1><p id="notes">Revised announcement notes</p><lf-conversation-workspace id="replacement"></lf-conversation-workspace>',
+            head='<style>@import url("/page/theme.css");</style>',
         ),
         "Replace the reader owner while retaining its conversations",
     )

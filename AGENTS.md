@@ -87,10 +87,12 @@ with:
   guidance asks, such as a look or a rule of an area's `AGENTS.md`, is the change's
   own to weigh and take.
 - **A requirement that keeps code complicated.** When a guarantee, one of these
-  principles, or a choice the maintainer made expecting far less code is what
-  keeps code complicated (`SOUL.md`, "Keep Leaf's code plain"), tell the
-  maintainer what the requirement costs in code and what the user would see with
-  less of it, and keep the requirement until they decide.
+  principles, a feature or an earlier choice is what keeps code complicated
+  (`SOUL.md`, "Keep Leaf's code plain"), tell the maintainer which requirement it is,
+  what keeping it costs in code and what the user would see if Leaf relaxed it, and
+  keep it until they decide. The usual sign is a change that keeps working around
+  such a requirement on the way to a goal the maintainer set, or that costs far more
+  code than the maintainer expected.
 - **Taking a feature away.** A feature is something a user can do on a page, or a page
   or widget an author can build, by whatever route—not a package-interface name or an
   exact look or first paint. `.claude/skills/developing-leaf/references/removals.md`

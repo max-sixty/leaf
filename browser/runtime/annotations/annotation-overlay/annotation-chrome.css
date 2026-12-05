@@ -533,7 +533,7 @@
     min-height: 0;
     min-width: 0;
   }
-  /* Natural transcript, passive-space and editor tracks shrink into the outer bound.
+  /* Natural transcript and editor tracks shrink into the outer bound.
      The card's head line stands at its top (below), and under it the quote of words
      the card's bracket no longer marks, as once a revision rewrote them (thread-card.js,
      `#drawQuote`), holding still while the messages scroll, as the floating panel's
@@ -544,9 +544,7 @@
   .lf-margin-thread .lf-page-thread {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows:
-      auto minmax(0, max-content) minmax(auto, max-content) minmax(0, max-content)
-      minmax(auto, max-content);
+    grid-template-rows: auto minmax(0, max-content) repeat(2, minmax(auto, max-content));
     min-height: 0;
     min-width: 0;
   }
@@ -572,11 +570,8 @@
   .lf-margin-thread .lf-thread-transcript .lf-msg-head .lf-msg-controls {
     margin-inline-end: var(--lf-margin-symbol-end);
   }
-  .lf-margin-thread .lf-reply-space {
-    grid-row: 4;
-  }
   .lf-margin-thread .lf-thread-reply {
-    grid-row: 5;
+    grid-row: 4;
   }
   /* The card accompanies a live page: scrolling continues there at either edge,
      including when all turns fit and the transcript has no scroll travel. */

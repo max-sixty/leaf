@@ -1361,17 +1361,15 @@ export const named = (get          , el      ) => {
 // whole reading.
 // What names an element by the authoring contract (addressable-names.js, `ownNaming`):
 // a disclosure's summary, a figure's or table's caption, a control's <label>, and the
-// attributes an element is named by, with `for` and `type`, which decide the <label>
-// that names a control.
+// attributes that name their own element. `for` and `type` name nothing themselves,
+// but a change to either decides which <label> names a control.
 export const SUMMARY = "summary";
 export const CAPTIONS = "figcaption, caption";
-const NAMING_ATTRIBUTES = ["label", "aria-label", "alt", "for", "type"];
-const NAMES = [
-  SUMMARY,
-  CAPTIONS,
-  "label",
-  ...NAMING_ATTRIBUTES.map((name) => `[${name}]`),
-].join(", ");
+const NAMED_BY = ["label", "aria-label", "alt"];
+const NAMING_ATTRIBUTES = [...NAMED_BY, "for", "type"];
+const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`)].join(
+  ", ",
+);
 const READING_MARKERS = [
   "class",
   marks.content.attribute,

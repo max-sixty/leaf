@@ -137,7 +137,7 @@ element. An element no tree draws, as in a message, draws a tree of its own.
   a `data-lf-gen="1"` box before the authored children; to place them, spread `authoredProps`
   and draw them with `authored(h, states)` or `outlet(h, element, places, states)`; `states`
   sets attributes or properties by id, and `more` adds the view's own elements. A widget that
-  moves them declares `arranges: true`. A library's shadow root goes through
+  moves its children declares `arranges: true`. A library's shadow root goes through
   `shadowStage`, never `attachShadow`. Mark speaking
   words `data-lf-said`, echoes `data-lf-echo`, apparatus via `controls.js`/`.lf-ui`.
   Startup fires `lf-presentation` and `lf-page-interface` (`whileInterfaceConnected`);

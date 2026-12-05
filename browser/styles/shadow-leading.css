@@ -33,6 +33,7 @@
       *,
       *::before,
       *::after,
+      *::backdrop,
       details::details-content {
         animation: none !important;
         transition: none !important;

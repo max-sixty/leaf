@@ -263,6 +263,20 @@
 // upgrading changes in nearly every frame, and each of those readings forced a style
 // and layout pass of its own.
 //
+// Credit accounting. A scroll credit excuses only movement that scroll travel explains.
+// Anchored and camera branches subtract the layout's own change from a box's movement
+// before they credit travel, and credit nothing when no travel is left, so sub-pixel
+// drift of a box that stayed put is never excused (`laggedTravel`, `native_anchor`,
+// `native_camera`). A credit taken from scroll never exceeds the travel it follows or
+// runs against it (`clampTravel`). A run of several frames is credited frame by frame
+// through each recorded selection, so scroll in an early frame cannot excuse drift in a
+// later one, and a scroll that reverses keeps its credit (`native_camera`). A native
+// transition counts as the user's only when an open gesture or landing owns it, by the
+// rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
+// the user made is credited (`nativeClosures`). A new credit branch comes with two tests
+// in `tests/browser/test_render_shift_watch.py`: one where nothing travels, and one
+// where drift spans several frames.
+//
 // Movement findings retain the exact comparison and credits that decided them,
 // alongside the sampled scroll/attachment/animation inputs. Only admitted failures
 // serialize that evidence; healthy frames emit nothing. Passive chains keep their

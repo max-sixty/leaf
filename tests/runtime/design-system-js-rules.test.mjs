@@ -10,6 +10,7 @@ import {
   kernelSelectorBoundariesJsRule,
   layoutStyleIsolationJsRule,
   motionPlaysRule,
+  noGetAnimationsMutationRule,
   noTsSuppressionRule,
   noUnsafeCastRule,
   pressRoleRule,
@@ -280,4 +281,66 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
       impure,
     );
   }
+});
+
+test("no-get-animations-mutation allows read-only getAnimations and tracked handles while refusing playback mutations on getAnimations", () => {
+  const allowed = `
+    const own = motion(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 100 });
+    own?.cancel();
+    own?.finish();
+    const running = el.getAnimations().some((a) => a.playState === "running");
+    const fade = el.hidden ? null : el.getAnimations().find((a) => a.transitionProperty === "opacity");
+    fade?.finished.then(done, done);
+    const list = el.getAnimations({ subtree: true });
+    for (const { finished } of list) finished.then(done);
+    {
+      const a = el.getAnimations()[0];
+      {
+        const a = foldBlock(el, 0, 10);
+        a?.cancel();
+      }
+      void a;
+    }
+    el.getAnimations().forEach(() => own?.cancel());
+  `;
+  assert.deepEqual(
+    ruleReports(noGetAnimationsMutationRule, allowed, { filename: pkgFile }),
+    [],
+  );
+  assert.deepEqual(
+    ruleReports(noGetAnimationsMutationRule, allowed, { filename: pkgTsFile }),
+    [],
+  );
+
+  for (const invalid of [
+    `for (const a of el.getAnimations()) a.cancel();`,
+    `for (const a of el.getAnimations({ subtree: true }) ?? []) a.finish();`,
+    `el.getAnimations().forEach((a) => a.cancel());`,
+    `el.getAnimations().map((a) => a.pause());`,
+    `el.getAnimations().filter((a) => a.playState === "running").forEach((a) => a.reverse());`,
+    `const anims = el.getAnimations(); for (const anim of anims) anim.cancel();`,
+    `const anims = el.getAnimations(); for (let i = 0; i < anims.length; i++) anims[i].updatePlaybackRate(2);`,
+    `const fade = el.hidden ? null : el.getAnimations().find((a) => a.playState === "running"); fade?.cancel();`,
+    `const [first] = el.getAnimations(); first?.play();`,
+    `el.getAnimations()[0]?.finish();`,
+  ]) {
+    assert.equal(
+      ruleReports(noGetAnimationsMutationRule, invalid, { filename: pkgFile }).length,
+      1,
+      invalid,
+    );
+    assert.equal(
+      ruleReports(noGetAnimationsMutationRule, invalid, { filename: pkgTsFile }).length,
+      1,
+      `ts: ${invalid}`,
+    );
+  }
+  assert.equal(
+    ruleReports(
+      noGetAnimationsMutationRule,
+      `el.getAnimations().forEach((a: Animation) => (a as Animation)?.cancel());`,
+      { filename: pkgTsFile },
+    ).length,
+    1,
+  );
 });

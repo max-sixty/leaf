@@ -8,9 +8,17 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  MOTION_PROPERTIES,
+  REDUCED_MOTION_RE,
+  SHIPPED_CSS_FILES,
+  SUPPRESSED_MOTION_RE,
+  ancestorInfo,
   coinedClasses,
   cssRules,
+  declValueText,
   leaksPackageTag,
+  splitTop,
+  stripArguments,
 } from "../../.config/eslint-css-rules.mjs";
 import { cssRuleReports } from "./lint-rule.mjs";
 
@@ -241,20 +249,64 @@ test("ring-placement requires ring offset tokens", () => {
   assert.equal(reports("ring-placement", ".bad { --lf-ring-at: 2px; }").length, 1);
 });
 
-test("hover-media requires @media (hover: hover) for painted hover states", () => {
-  assert.deepEqual(
-    reports(
-      "hover-media",
-      "@media (hover: hover) { .a:hover { color: var(--lf-accent); } } .b:hover { opacity: 1; background: none; }",
-    ),
-    [],
-  );
+test("hover-media requires @media (hover: hover) for painted hover states and hover/touch motion", () => {
+  const allowed = `
+    .ok { transition: var(--lf-fade, none); }
+    @media (hover: hover) {
+      .a:hover { color: var(--lf-accent); transition: opacity var(--lf-motion-disclosure); }
+      .ok:is(:hover, :focus-visible) { --lf-fade: opacity var(--lf-motion-disclosure); }
+    }
+    .b:hover { opacity: 1; background: none; transition: none; transition-duration: 0s; animation-play-state: paused; }
+    @media (hover: none) {
+      .ok { --lf-offered: 1; transition: none; --lf-fade: none; }
+    }
+    @media not (hover: hover) {
+      .b:hover { background-color: transparent; }
+    }
+  `;
+  assert.deepEqual(reports("hover-media", allowed), []);
+
   assert.equal(
     reports("hover-media", ".a:hover { background: var(--lf-tint); }").length,
     1,
   );
   assert.equal(
     reports("hover-media", ".a { &:hover { color: var(--lf-accent); } }").length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "hover-media",
+      ".a:hover { transition: opacity var(--lf-motion-disclosure); }",
+    ).length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "hover-media",
+      ".a { transition: var(--lf-fade, none); } .a:is(:hover, :focus-visible) { --lf-fade: opacity var(--lf-motion-disclosure); }",
+    ).length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "hover-media",
+      ".a { transition: var(--lf-fade, none); } @media (hover: none) { .a { --lf-fade: opacity var(--lf-motion-disclosure); } }",
+    ).length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "hover-media",
+      "@media (hover: none) { .a { transition: opacity var(--lf-motion-disclosure); } }",
+    ).length,
+    1,
+  );
+  assert.equal(
+    reports(
+      "hover-media",
+      "@media not (hover: hover) { .a { transition: opacity var(--lf-motion-disclosure); } }",
+    ).length,
     1,
   );
 });
@@ -522,4 +574,221 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and
   }
   assert.ok(checked > 0, "expected authored HTML pages with inline <style> blocks");
   assert.deepEqual(findings, []);
+});
+
+function selectorPseudos(selector) {
+  const subject = splitTop(selector, " >+~").at(-1) ?? "";
+  // Closed-shadow `::part(...)` cannot be reached by global gates, and `::slotted(...)`
+  // targets light-DOM elements that `*` already matches.
+  if (subject.includes("::part(") || subject.includes("::slotted(")) return [];
+  return [...stripArguments(subject).matchAll(/::[a-z-]+/gi)].map((m) =>
+    m[0].toLowerCase(),
+  );
+}
+
+function collectAnimatedPseudos(sheets) {
+  const animated = new Map();
+  const collector = {
+    meta: { type: "problem", schema: [] },
+    create(context) {
+      const { sourceCode } = context;
+      return {
+        Declaration(node) {
+          const prop = node.property.toLowerCase();
+          if (!MOTION_PROPERTIES.has(prop)) return;
+          const info = ancestorInfo(node, sourceCode);
+          if (info.inKeyframes) return;
+          if (info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+            return;
+          }
+          const val = declValueText(node, sourceCode);
+          if (SUPPRESSED_MOTION_RE.test(val)) return;
+          for (const sel of info.selectors) {
+            for (const pseudo of selectorPseudos(sel)) {
+              const sources = animated.get(pseudo) ?? [];
+              sources.push(context.filename);
+              animated.set(pseudo, sources);
+            }
+          }
+        },
+      };
+    },
+  };
+  for (const { filename, code } of sheets) {
+    cssRuleReports(collector, code, { filename });
+  }
+  return animated;
+}
+
+function collectGatePseudos(filename, code, matchBlock) {
+  const buckets = new Map();
+  const collector = {
+    meta: { type: "problem", schema: [] },
+    create(context) {
+      const { sourceCode } = context;
+      return {
+        Block(block) {
+          const info = ancestorInfo(block, sourceCode);
+          if (info.inKeyframes) return;
+          const decls = block.children.filter((c) => c.type === "Declaration");
+          const hasTransitionNone = decls.some(
+            (d) =>
+              d.property.toLowerCase() === "transition" &&
+              declValueText(d, sourceCode) === "none",
+          );
+          const hasAnimSuppressed = decls.some((d) => {
+            const prop = d.property.toLowerCase();
+            const val = declValueText(d, sourceCode);
+            return (
+              (prop === "animation" && val === "none") ||
+              (prop === "animation-duration" && /^0\.01ms$/.test(val))
+            );
+          });
+          if (!hasTransitionNone || !hasAnimSuppressed) return;
+          const important = decls.every((d) => Boolean(d.important));
+          for (const sel of info.selectors) {
+            const bucket = matchBlock({ info, sel, important });
+            if (!bucket) continue;
+            let set = buckets.get(bucket);
+            if (!set) {
+              set = new Set();
+              buckets.set(bucket, set);
+            }
+            for (const pseudo of selectorPseudos(sel)) set.add(pseudo);
+          }
+        },
+      };
+    },
+  };
+  cssRuleReports(collector, code, { filename });
+  return buckets;
+}
+
+function uncoveredMotionPseudos(sheets, gates) {
+  const animated = collectAnimatedPseudos(sheets);
+  const covered = new Map([
+    ...collectGatePseudos(
+      gates.state.filename,
+      gates.state.code,
+      ({ info, sel, important }) => {
+        if (!info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+          return null;
+        }
+        if (important && sel.includes(".lf-chrome") && sel.includes(".lf-ui")) {
+          return "browser/state.css (reduced-motion chrome/ui)";
+        }
+        if (!important && !sel.includes(".lf-chrome")) {
+          return "browser/state.css (reduced-motion document)";
+        }
+        return null;
+      },
+    ),
+    ...collectGatePseudos(
+      gates.base.filename,
+      gates.base.code,
+      ({ sel, important }) => {
+        if (!important || !sel.includes("body:not([data-lf-presented])")) return null;
+        return sel.includes("~ .lf-chrome")
+          ? "browser/base.css (pre-presentation chrome)"
+          : "browser/base.css (pre-presentation document)";
+      },
+    ),
+    ...collectGatePseudos(
+      gates.shadow.filename,
+      gates.shadow.code,
+      ({ info, important }) => {
+        if (
+          !important ||
+          !info.containers.some((c) => c.includes("--lf-before-presentation: 1"))
+        ) {
+          return null;
+        }
+        return "browser/styles/shadow-leading.css (pre-presentation shadow)";
+      },
+    ),
+  ]);
+  const expectedGates = [
+    "browser/state.css (reduced-motion document)",
+    "browser/state.css (reduced-motion chrome/ui)",
+    "browser/base.css (pre-presentation document)",
+    "browser/base.css (pre-presentation chrome)",
+    "browser/styles/shadow-leading.css (pre-presentation shadow)",
+  ];
+  const gaps = [];
+  for (const pseudo of [...animated.keys()].sort()) {
+    for (const gate of expectedGates) {
+      if (!covered.get(gate)?.has(pseudo)) {
+        gaps.push(
+          `${gate} missing ${pseudo} (add any engine-specific pseudo-element in a rule of its own so other engines do not drop the shared selector list)`,
+        );
+      }
+    }
+  }
+  return { animated: [...animated.keys()].sort(), gaps };
+}
+
+test("global reduced-motion and pre-presentation gates cover every animated pseudo-element", () => {
+  const shippedSheets = SHIPPED_CSS_FILES.map((filename) => ({
+    filename,
+    code: fs.readFileSync(filename, "utf8"),
+  }));
+  const readGate = (rel) => {
+    const filename = file(rel);
+    return { filename, code: fs.readFileSync(filename, "utf8") };
+  };
+  const shippedGates = {
+    state: readGate("browser/state.css"),
+    base: readGate("browser/base.css"),
+    shadow: readGate("browser/styles/shadow-leading.css"),
+  };
+
+  const { animated, gaps } = uncoveredMotionPseudos(shippedSheets, shippedGates);
+  assert.deepEqual(animated, [
+    "::after",
+    "::backdrop",
+    "::before",
+    "::details-content",
+  ]);
+  assert.deepEqual(gaps, []);
+
+  // Fault controls: a new animated pseudo-element (including under
+  // `prefers-reduced-motion: no-preference`) or a dropped gate selector must fail,
+  // while adding a pseudo-element in its own rule in a gate satisfies coverage.
+  const synthetic = uncoveredMotionPseudos(
+    [
+      ...shippedSheets,
+      {
+        filename: pkgSheet,
+        code: "@media (prefers-reduced-motion: no-preference) { .probe::marker { transition: color var(--lf-motion-mark); } }",
+      },
+    ],
+    shippedGates,
+  );
+  assert.equal(synthetic.gaps.length, 5);
+  assert.ok(synthetic.gaps.every((gap) => gap.includes("missing ::marker")));
+
+  const missingDetails = uncoveredMotionPseudos(shippedSheets, {
+    ...shippedGates,
+    state: {
+      ...shippedGates.state,
+      code: shippedGates.state.code.replaceAll("details::details-content", "details"),
+    },
+  });
+  assert.equal(missingDetails.gaps.length, 1);
+  assert.match(
+    missingDetails.gaps[0],
+    /^browser\/state\.css \(reduced-motion document\) missing ::details-content\b/,
+  );
+
+  const separateRule = uncoveredMotionPseudos(shippedSheets, {
+    ...shippedGates,
+    shadow: {
+      ...shippedGates.shadow,
+      code: shippedGates.shadow.code.replace(
+        "details::details-content {",
+        "details { animation: none !important; transition: none !important; }\n      details::details-content {",
+      ),
+    },
+  });
+  assert.deepEqual(separateRule.gaps, []);
 });

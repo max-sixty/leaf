@@ -1036,27 +1036,30 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
 
 ORDERED_PAGE = leaf_page(
     "ordered",
-    "<h1 id='t'>Ordered</h1><p id='p1'>One paragraph.</p>",
+    "<h1 id='t'>Ordered</h1><p id='p1'>One paragraph.</p>"
+    """<script>
+window.__classicHeard = [];
+document.addEventListener("DOMContentLoaded", () => __classicHeard.push("ready"));
+window.addEventListener("load", () => __classicHeard.push("load"));
+</script>""",
     head="""<script type="module">
 import "/runtime/widget-api.js";
-window.__leafReadyHeard = false;
+window.__leafReadyHeard = 0;
 document.addEventListener("DOMContentLoaded", () => {
-  window.__leafReadyHeard = true;
+  window.__leafReadyHeard += 1;
 });
 </script>""",
 )
 
 
-def test_a_page_module_importing_the_widget_api_hears_dom_content_loaded(
-    browser, serve
-):
-    """A page module runs before `DOMContentLoaded`, as every deferred module does.
-
-    Pages wire their behavior on that event. The widget API sits over the runtime's
-    stylesheets, so an await at module scope anywhere under it starts the page module
-    after the event instead, and a listener like this one never hears it."""
+def test_page_scripts_hear_dom_content_loaded_and_load_once(browser, serve):
+    """Pages wire their behavior on `DOMContentLoaded` and `load`, so a listener a page
+    script adds for either hears it once, a module's and a classic script's alike,
+    though Leaf runs the scripts after the document has said both."""
     page = open_page(browser, serve(ORDERED_PAGE))
-    assert page.evaluate("() => window.__leafReadyHeard")
+    page.wait_for_function("() => document.readyState === 'complete'")
+    assert page.evaluate("() => window.__leafReadyHeard") == 1
+    assert page.evaluate("() => window.__classicHeard") == ["ready", "load"]
 
 
 def test_script_region_moves_reload_without_leaving_duplicate_nodes(browser, serve):

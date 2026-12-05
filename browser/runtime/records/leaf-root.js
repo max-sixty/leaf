@@ -385,27 +385,95 @@ export async function revisePage(
  *  included, and before the page interface first stands. A copy runs in the inert
  *  script's place, so `document.currentScript` and its neighbours are where the author
  *  wrote them, then leaves, so the tree holds only what it drew. The document has said
- *  `DOMContentLoaded`, and maybe `load`, by then (page-behavior.md). Saying either
- *  again would restart every library that waits for it, as a diagram library
- *  rendering the page's diagrams over the tree's. A revision runs nothing. */
+ *  `DOMContentLoaded`, and maybe `load`, by then, so a listener a script adds for
+ *  either as it runs hears it once the script has run, as on any page (`hearLate`).
+ *  The document doesn't say either again, which would restart every library that
+ *  heard it already, as a diagram library rendering the page's diagrams over the
+ *  tree's. A revision runs nothing. */
 export async function runPageScripts() {
   // The draws a seat starts follow one another in microtasks, all settled by the next
   // task. A script a page script copies in later runs no more than a copy does on any
   // page.
   await new Promise((resolve) => setTimeout(resolve));
+  hearLate();
   for (const drawn of document.querySelectorAll                   (
     'script[type="text/x-leaf-inert"]',
   ))
     if (drawn.isConnected) await runScript(drawn);
 }
 
+// The listeners each page script's copy added as it ran for an event the document said
+// before it ran, which hear it once the copy has run (`heard`).
+
+
+
+
+
+const owed = new Map                           ();
+// The inline module copy running, between the marks its text says around its body: a
+// module runs with no `document.currentScript`, which names a classic copy as it runs.
+const modules = new Map                           ();
+let running                           = null;
+const MARK = "leaf.pageScript";
+
+const said = (target             , type        ) =>
+  type === "DOMContentLoaded"
+    ? (target === document || target === window) && document.readyState !== "loading"
+    : type === "load" && target === window && document.readyState === "complete";
+
+// Notes each listener a page script's copy adds as it runs for an event already said.
+function hearLate() {
+  const add = window.EventTarget.prototype.addEventListener;
+  for (const target of [document, window]                 )
+    target.addEventListener = function (
+
+      type        ,
+      listener                                           ,
+      options                                    ,
+    ) {
+      add.call(this, type, listener, options);
+      const late = owed.get((document.currentScript ?? running)                     );
+      if (late && listener && said(this, type))
+        late.push({ target: this, type, listener });
+    };
+  Reflect.set(window, Symbol.for(MARK), (id        , starts         ) => {
+    const script = modules.get(id) ;
+    running = starts ? script : null;
+    if (!starts) heard(script);
+  });
+}
+
+// Each listener `script` added for an event already said hears it, as dispatch would
+// call it, a failure reported as dispatch reports one.
+function heard(script                   ) {
+  for (const { target, type, listener } of owed.get(script) ?? []) {
+    const event = new Event(type);
+    try {
+      if (typeof listener === "function") listener.call(target, event);
+      else listener.handleEvent(event);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+  owed.delete(script);
+}
+
+let copies = 0;
 // Runs a copy of the inert script `drawn` in its place, as the browser would run it.
 async function runScript(drawn                   ) {
   const live = document.createElement("script");
   for (const { name, value } of drawn.attributes)
     if (name !== "type" && name !== "data-lf-type") live.setAttribute(name, value);
   if (drawn.dataset.lfType) live.type = drawn.dataset.lfType;
-  live.text = drawn.text;
+  owed.set(live, []);
+  // An inline module says where its body starts, on its first line, so its lines keep
+  // their numbers, and where it ends, on a line after its last.
+  if (live.type === "module" && !live.src) {
+    const id = ++copies;
+    modules.set(id, live);
+    const mark = `globalThis[Symbol.for("${MARK}")]`;
+    live.text = `${mark}(${id}, true);${drawn.text}\n;${mark}(${id}, false);`;
+  } else live.text = drawn.text;
   // A script from a file, as delivery makes every classic one, runs after insertion
   // and says so (`load`, or `error`), so the next waits for it and order holds. An
   // inline module says nothing as it runs, so it runs as a module always does, once
@@ -418,5 +486,6 @@ async function runScript(drawn                   ) {
   drawn.before(live);
   if (!ran) return void setTimeout(() => live.remove());
   await ran;
+  heard(live);
   live.remove();
 }

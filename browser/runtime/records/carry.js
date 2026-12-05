@@ -14,7 +14,10 @@
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
  * and defaultValue do not provide a consistent baseline for these controls.
- * Nonzero inner scroll offsets, focus, and the focused control's caret also cross,
+ * A popover or dialog the browser holds open in its top layer opens again, a dialog
+ * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
+ * the page. Nonzero inner scroll offsets, focus, and the focused control's caret also
+ * cross,
  * except a reading region body's vertical offset: where that scrolls to is the region
  * continuity's, which lands it on a passage rather than on a pixel offset the revision
  * has moved. Continuity keeps no sideways place, so a region's sideways offset crosses
@@ -55,10 +58,12 @@ import { inputs } from "../base/inputs.js";
 import {
   closestAcross,
   hostIn,
+  nativeLayerKind,
   renderedUnder,
   skipped,
   upFrom,
 } from "../lib/shadow-tree.js";
+import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
@@ -243,6 +248,7 @@ function keyedFocus(
 
 
 
+
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept. Only a key naming
 // an element by its id or its owner's key carries focus here (the header).
@@ -263,6 +269,8 @@ export function captureCarry(root            , authored            ) {
     const state = controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
       record.state = state;
+    const layer = nativeLayerKind(node);
+    if (layer) record.layer = layer;
     if (!skipped(node)) {
       if (node.scrollTop && !regionBodies.has(node)) record.scrollTop = node.scrollTop;
       if (node.scrollLeft) record.scrollLeft = node.scrollLeft;
@@ -308,6 +316,12 @@ export function restoreCarry(
     const kept = arrived === held.get(record.id);
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
       putControlState(arrived, record.state);
+    // A dialog drawn open from markup stands open but not modal, so it closes first.
+    if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
+      const layer = arrived               ;
+      closeNativeLayer(layer);
+      showNativeLayer(layer, { modal: record.layer === "modal" });
+    }
     if (!kept) positions.push(record);
   }
   // Values and disclosures are owed even when a connected widget took focus during

@@ -78,6 +78,8 @@ export function clippedControls() {
       a = renderedParent(a)
     ) {
       const s = getComputedStyle(a);
+      // A `display: contents` ancestor generates no box, so it neither clips nor scrolls.
+      if (s.display === "contents") continue;
       const { across, down } = sealedAxes(s);
       if (across || down) {
         const f = a.getBoundingClientRect();

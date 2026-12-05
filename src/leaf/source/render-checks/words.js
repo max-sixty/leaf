@@ -1,5 +1,6 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { colourableAs, colouredAs, inPage } from "/runtime/check-api.js";
+import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, upFrom } from "/runtime/lib/shadow-tree.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, place, unique } from "./locate.js";
@@ -206,8 +207,14 @@ function paintedRuns(root, { holdFloating = true, holdHidden = true } = {}) {
       // SVG text ranges retain geometry below display:none groups, and Chromium's
       // checkVisibility still returns true for them. Their ancestry paints no words.
       if (style.display === "none") return null;
-      if (style.overflowX !== "visible" || style.overflowY !== "visible")
-        clips.push(ancestor.getBoundingClientRect());
+      // A `display: contents` element generates no box, so neither overflow nor position
+      // applies to it; climb straight through to its parent.
+      if (style.display === "contents") {
+        ancestor = ancestor.parentElement;
+        continue;
+      }
+      const { x, y } = clippingAxes(style);
+      if (x || y) clips.push(ancestor.getBoundingClientRect());
       // An out-of-flow box is laid out against its containing block rather than against
       // the ancestry: an overflow between the two does not clip it, and one at or above
       // the containing block does, so the climb goes on from there. A board column's

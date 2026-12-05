@@ -3934,6 +3934,42 @@ customElements.define('stage-row', class extends HTMLElement {{
     ) == [("<div id=own>", False), ("<div> in <stage-row id=stages>", True)], findings
 
 
+def test_display_contents_overflow_clip_neither_clips_nor_hides_outer_clip(
+    browser, serve
+):
+    """A `display: contents` element generates no box so its `overflow: clip` cannot
+    clip its descendants (no false `clipped-out` / `clipped-control`) and must not hide
+    a genuine clipping ancestor above it."""
+    source = leaf_page(
+        "Boxless overflow clip",
+        """<h1>Boxless overflow clip</h1>
+<div id="boxless-free" style="display: contents; overflow: clip">
+  <p id="free-text">Visible words through boxless wrapper.</p>
+  <button id="free-btn" type="button">Visible button</button>
+</div>
+<div id="real-clip" style="width: 120px; height: 60px; overflow: hidden">
+  <div id="boxless-inside" style="display: contents; overflow: clip">
+    <p id="really-cut" style="width: 240px; margin: 0">Hidden past real clip.</p>
+    <button id="really-cut-btn" type="button" style="margin-left: 160px">Hidden button</button>
+  </div>
+</div>""",
+    )
+    page = open_page(browser, serve(source))
+    page.evaluate(
+        "() => document.querySelectorAll('#free-btn, #really-cut-btn').forEach(el => el.setAttribute('data-lf-offer', ''))"
+    )
+    misplaced = render_checks_model.evaluate_probe(page, "misplacedBoxes")
+    clipped_out = {f["at"] for f in misplaced if f["code"] == "clipped-out"}
+    assert "<p id=free-text>" not in clipped_out, misplaced
+    assert "<button id=free-btn>" not in clipped_out, misplaced
+    assert "<p id=really-cut>" in clipped_out, misplaced
+
+    clipped_ctrls = render_checks_model.evaluate_probe(page, "clippedControls")
+    ctrl_ids = {f["id"] for f in clipped_ctrls if f["code"] == "clipped-control"}
+    assert "free-btn" not in ctrl_ids, clipped_ctrls
+    assert "really-cut-btn" in ctrl_ids, clipped_ctrls
+
+
 def test_an_obligation_spanning_its_block_is_a_breakout(browser, serve):
     """An obligation holding a wide block keeps it inside the ring. Boxes pulled or
     sized past the actual page edge remain render-gate findings: each is past the

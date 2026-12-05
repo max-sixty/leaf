@@ -70,19 +70,21 @@ export function nearestScrollBy(start: number, end: number, low: number, high: n
   return 0;
 }
 
-// Which padding-box edges clip descendants. Overflow is per axis; paint containment
-// and content visibility clip both even when overflow computes visible. Each names the
-// values that clip rather than the one that does not, so an engine that computes no
-// value for a property, as WebKit before 18 does for `content-visibility`, reads as not
-// clipping rather than clipping every box. The function names nothing outside itself:
-// the shift watch carries its source into the page under test (`shift_watch_source` in
-// tests/render_harness.py).
+// Which padding-box edges clip descendants. A `display: contents` element generates no
+// box and clips nothing regardless of its overflow or containment. Otherwise overflow is
+// per axis; paint containment and content visibility clip both even when overflow computes
+// visible. Each names the values that clip rather than the one that does not, so an engine
+// that computes no value for a property, as WebKit before 18 does for `content-visibility`,
+// reads as not clipping rather than clipping every box. The function names nothing outside
+// itself: the shift watch carries its source into the page under test (`shift_watch_source`
+// in tests/render_harness.py).
 export const clippingAxes = (
   style: Pick<
     CSSStyleDeclaration,
-    "contain" | "contentVisibility" | "overflowX" | "overflowY"
+    "contain" | "contentVisibility" | "display" | "overflowX" | "overflowY"
   >,
 ) => {
+  if (style.display === "contents") return { x: false, y: false };
   const clips = /^(hidden|clip|scroll|auto)$/;
   const both =
     /paint|strict|content/.test(style.contain) ||

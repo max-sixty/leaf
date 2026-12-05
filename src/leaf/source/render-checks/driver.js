@@ -36,20 +36,15 @@
           for (const element of [node, ...node.querySelectorAll("[data-lf-height]")])
             if (element.hasAttribute("data-lf-height")) shownUndrawn.observe(element);
   };
-  // A driver evaluated into a page already parsed (`_ensure_driver`) saw no arrival.
-  if (document.readyState === "loading") {
-    const parsing = new MutationObserver(arrived);
-    parsing.observe(document, { childList: true, subtree: true });
-    document.addEventListener(
-      "DOMContentLoaded",
-      () => {
-        arrived(parsing.takeRecords());
-        parsing.disconnect();
-      },
-      { once: true },
-    );
-  }
+  // Arrivals are read until the heights are, since Leaf's root draws the body again
+  // in place of the parsed one once its widget modules load (records/leaf-root.js),
+  // and the elements it draws are the ones that draw. A driver evaluated into a page
+  // already drawn (`_ensure_driver`) sees no arrival.
+  const arrivals = new MutationObserver(arrived);
+  arrivals.observe(document, { childList: true, subtree: true });
   const undrawnHeights = () => {
+    arrived(arrivals.takeRecords());
+    arrivals.disconnect();
     shownUndrawn.disconnect();
     return undrawn;
   };

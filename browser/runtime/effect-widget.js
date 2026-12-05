@@ -28,7 +28,9 @@
    - A widget whose own code moves its author's children, as a board moves its cards
      between columns, says so (`arranges`): the seat puts them among the element's
      children as they were served, which the tree draws no part of, and puts them in
-     afresh where a revision changes them.
+     afresh where a revision changes them. The seat then starts again, so the
+     component arranges the new children from `init`, and a drag or press under way
+     on the old ones ends.
 
    Trees of their own. A widget element no tree draws, as on a page without Leaf, in an
    agent's message, or one a script makes, connects with no seat among its children;
@@ -192,7 +194,8 @@
    element's `error` and show Leaf's failure box after the element's children. A later
    successful reading of the inputs removes the box, and draws the widget where no
    reading had succeeded yet; a failed component stands failed until its seat starts
-   again. A failure the widget's own drawing reports, as a Mount does with `failSoft`,
+   again, as a reload or a revision that changes the element's source starts it. A
+   failure the widget's own drawing reports, as a Mount does with `failSoft`,
    stands until the seat starts its next draw. */
 import {
   Atom,
@@ -308,6 +311,7 @@ const memberSets                = Symbol("leaf.memberSets");
 const fell                = Symbol("leaf.fell");
 const collected                = Symbol("leaf.collected");
 const said                = Symbol("leaf.said");
+const fallen                = Symbol("leaf.fallen");
 
 export const widgetProps = {
   state: Schema.optional(strictRef             (isWidgetState)),
@@ -1557,6 +1561,7 @@ export function defineWidget                                  (
     Hosted: { element: ElementRef, box: BoxRef },
     Gave: { given: GivenRef },
     Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
+    Restarted: {},
   });
   const SeatEvent = UiSchema.TaggedEnum({
     Placed: { keys: Schema.Array(Schema.String), all: Schema.Boolean },
@@ -1583,6 +1588,7 @@ export function defineWidget                                  (
       Hosted: ($) => $.model,
       Gave: ($) => $.model,
       Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
+      Restarted: ($) => $.model,
     },
     view: (h) => {
       const { given, element } = h.props;
@@ -1652,6 +1658,7 @@ export function defineWidget                                  (
       Hosted: ($) => $.model,
       Gave: ($, { given }) => $.evolve({ given: () => given }),
       Placed: ($, placing) => $.emit(SeatEvent.Placed(placing)),
+      Restarted: ($) => $.model,
     },
     subscriptions: ($) => [
       // Keyed by name alone: a seat's element stands for the seat's life, and a key
@@ -1739,12 +1746,17 @@ export function defineWidget                                  (
             }),
           );
           // A revision that changes what the tree draws the element from, or which of
-          // the author's children the view places, has the inputs read again.
+          // the author's children the view places, has the inputs read again. One that
+          // changes the source of a widget whose component failed, or whose children
+          // it puts in afresh, starts the seat again, since that component draws
+          // nothing more, or drew nodes that are gone.
           yield* Stream.runForEach(changes, ({ placed, source }) =>
             Effect.sync(() => {
               const link = seatOf.get(element);
               let moved = false;
               if (source !== from) {
+                if (from !== null && (arranges || (element                 )[fallen]()))
+                  Queue.offerUnsafe(queue, SeatMessage.Restarted());
                 from = source;
                 if (arranges) {
                   for (const node of arranged) node.parentNode?.removeChild(node);
@@ -1777,6 +1789,8 @@ export function defineWidget                                  (
       element: Schema.NullOr(ElementRef),
       box: Schema.NullOr(BoxRef),
       placed: PlacingRef,
+      // How many times the seat started again (`SeatBox`), which keys its sets.
+      starts: Schema.Number,
     }),
     message: SeatMessage,
     reads: { seats: Seats },
@@ -1785,12 +1799,14 @@ export function defineWidget                                  (
       element: null,
       box: null,
       placed: NONE_PLACED,
+      starts: 0,
     }),
     update: {
       Hosted: ($, { element, box }) =>
         $.evolve({ element: () => element, box: () => box }),
       Gave: ($) => $.model,
       Placed: ($, placing) => $.evolve({ placed: () => placing }),
+      Restarted: ($) => $.evolve({ starts: (starts) => starts + 1 }),
     },
     view: (h, model) => {
       const { source } = h.props;
@@ -1816,7 +1832,7 @@ export function defineWidget                                  (
               .onMount(SeatBox({ placed, source }))
               .children(
                 model.element && model.box
-                  ? drawSets(h, {
+                  ? drawSets(h, model.starts, {
                       element: model.element,
                       box: model.box,
                       source,
@@ -1831,10 +1847,11 @@ export function defineWidget                                  (
     },
   });
 
-  // The seat's sets, as the seat draws them once its element stands.
-  const drawSets = (h         , props                         ) =>
+  // The seat's sets, as the seat draws them once its element stands, keyed anew each
+  // time the seat starts again.
+  const drawSets = (h         , starts        , props                         ) =>
     (SeatSets                        )(h, {
-      key: "seated",
+      key: `seated-${starts}`,
       props,
       onEmit: { Placed: (placing         ) => SeatMessage.Placed(placing) },
     });
@@ -2020,6 +2037,11 @@ export function defineWidget                                  (
       return !this.#hosted || given.state !== undefined;
     }
 
+    // Whether the component failed (`fell`), which only its seat starting again ends.
+    [fallen]() {
+      return this.#failed;
+    }
+
     // What a seat beginning and the seat standing follow of the element, until it ends:
     // what it was last given, where it gives the next, and whether a seat's
     // subscription has claimed it.
@@ -2072,16 +2094,11 @@ export function defineWidget                                  (
       committedOf.set(this, () => keeper.committed());
       this.#tab = new Map(Object.entries(keptMembers(this, keptNames)));
       let inputsRead                     = inputs ? null : { ok: true, value: {} };
-      // Its nodes compare as themselves, as the widget's props do (`markInputNodes`).
-      const current = ()        => {
-        const given = {
-          state: this.#state,
-          properties: this.#properties,
-          inputs: inputsRead,
-        };
-        markInputNodes(given);
-        return given;
-      };
+      const current = ()        => ({
+        state: this.#state,
+        properties: this.#properties,
+        inputs: inputsRead,
+      });
       // A set that moves the sets announces the draw it starts as it is made, inside
       // the host's pass that made it, and the seat is given them once the publication
       // that made them has made all it makes (base/batched.js).
@@ -2170,6 +2187,9 @@ export function defineWidget                                  (
           if (!result.ok) return this.isConnected && failSoft(this, result.error);
           if (!this.#failed) this.#mended();
           if (inputsRead?.ok && sameFields(result.value, inputsRead.value)) return;
+          // The nodes it read compare as themselves in the widget's props, as a chrome
+          // view's do (`markInputNodes`).
+          if (result.ok) markInputNodes(result.value);
           inputsRead = result;
           offer();
         };
@@ -2184,6 +2204,7 @@ export function defineWidget                                  (
         const first = registry.get(inputsAtom);
         if (!first.ok) failSoft(this, first.error);
         else {
+          markInputNodes(first.value);
           inputsRead = first;
           this.#mended();
         }
@@ -2192,6 +2213,7 @@ export function defineWidget                                  (
         given: current(),
         give: null                                   ,
         claimed: false,
+        over: false,
         start: (give                        ) => {
           seat.give = give;
           give(seat.given);
@@ -2199,7 +2221,11 @@ export function defineWidget                                  (
           const drawn = keeper.drawn();
           for (const announced of waiting.splice(0)) announced.resolve(drawn);
         },
+        // A seat ends once: as the next one begins (`#begin`), and again as the
+        // subscription that claimed it closes, which must leave the next one alone.
         end: () => {
+          if (seat.over) return;
+          seat.over = true;
           if (this.#seat === seat) this.#seat = null;
           if (seatOf.get(this) === link) seatOf.delete(this);
           // A draw announced for a start that won't come is no draw to wait for.
@@ -2250,7 +2276,10 @@ export function defineWidget                                  (
     }
 
     // The component's failure.
+    // Effect UI calls it each time it draws the failed component's fallback, as where a
+    // revision gives it new props, so the failure is reported once.
     [fell](cause         ) {
+      if (this.#failed) return;
       this.#failed = true;
       queueMicrotask(() => {
         if (this.#failed) failSoft(this, Cause.squash(cause                        ));

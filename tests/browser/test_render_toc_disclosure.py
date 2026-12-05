@@ -34,7 +34,15 @@ def test_an_outline_first_paints_with_its_complete_reading_scope(
     )
     context = browser.new_context(viewport={"width": 390, "height": 844})
     held = []
-    context.route("**/parse-pause.js", lambda route: held.append(route))
+    # The parse holds on the first load. Leaf's root draws the body again from what
+    # the browser parsed, and the script it draws loads again with nothing to hold.
+    context.route(
+        "**/parse-pause.js",
+        lambda route: route.fulfill(
+            status=200, content_type="text/javascript", body=""
+        ),
+    )
+    context.route("**/parse-pause.js", lambda route: held.append(route), times=1)
     url = serve(source)
 
     def pause_delivery(route):

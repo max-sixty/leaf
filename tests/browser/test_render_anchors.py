@@ -4939,11 +4939,9 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     page = open_page(browser, url)
     marker = '[data-lf-margin-for^="id:{}/"] .lf-margin-marker'
     in_seat = """section => {
-      const chain = [];
-      for (let at = document.activeElement; at; at = at.shadowRoot?.activeElement)
-        chain.push(at);
-      return chain[0]?.id === section && chain.some((node) =>
-        node.closest?.('.lf-diff-thread-outlet .lf-page-thread'));
+      const at = document.activeElement;
+      return at?.closest('lf-diff')?.id === section &&
+        Boolean(at.closest('.lf-diff-thread-outlet .lf-page-thread'));
     }"""
 
     with subtests.test(case="walk"):
@@ -5063,7 +5061,9 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
         ):
             expect(row(key)).to_be_attached()
             expect(row(key)).to_be_hidden()
-        diff_row = page.locator('.lf-margin-cluster[data-lf-margin-for^="id:patch/"]')
+        diff_row = page.locator(
+            '.lf-margin-cluster[data-lf-margin-for^="datum:patch/"]'
+        )
         expect(diff_row).to_be_attached()
         expect(diff_row).to_be_hidden()
         # A quote inside `<summary>` itself stays visible while closed, as does one in

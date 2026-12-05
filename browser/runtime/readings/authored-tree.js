@@ -22,7 +22,9 @@
    a revision changes it. So whoever reads the element as it connects, such as Leaf
    setting a data widget's body from its `<pre>` (host/element-data.js), reads the
    markup. The element's `Redressed` Mount tells `dressed` of each later write, so
-   whoever dressed the first dresses it again.
+   whoever dressed the first dresses it again. A template that declares a shadow root
+   (`shadowrootmode`) attaches it to its parent with that markup instead, as the parser
+   does (`DeclaredShadow`).
 
    Widgets. An element whose tag a widget defines draws a seat in place of its children
    (`registerSeat`, effect-widget.ts): the widget's component and the author's children
@@ -192,6 +194,35 @@ const Redressed = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
+/** Attaches the shadow root a `<template shadowrootmode>` declares to the template's
+ *  parent, holding the template's markup, as the parser does for the document it
+ *  parses, and writes the markup again as a revision rewrites it. A tree makes the
+ *  template as an element, where the attribute declares nothing. A parent that can't
+ *  take the root keeps the template inert, as the parser leaves it. */
+const DeclaredShadow = Mount.make(
+  "leaf/DeclaredShadow",
+  { args: { markup: Schema.String } },
+  (template         , _args, changes) => {
+    const mode = template.getAttribute("shadowrootmode");
+    const host = template.parentElement;
+    let root                    = null;
+    if (host && (mode === "open" || mode === "closed"))
+      try {
+        root = host.attachShadow({
+          mode,
+          delegatesFocus: template.hasAttribute("shadowrootdelegatesfocus"),
+          clonable: template.hasAttribute("shadowrootclonable"),
+          serializable: template.hasAttribute("shadowrootserializable"),
+        });
+      } catch {
+        // An element that hosts no shadow root, or already hosts one.
+      }
+    return Stream.runForEach(changes, ({ markup }) =>
+      Effect.sync(() => root?.setHTMLUnsafe(markup)),
+    ).pipe(Effect.as(Component.noop));
+  },
+);
+
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
 export const drawNodes =      (h             , nodes                       )        =>
   nodes.map((node) =>
@@ -205,7 +236,11 @@ const drawElement = (h               , node               )          => {
   if (node.markup !== undefined)
     return element
       .prop("innerHTML"         , node.markup         )
-      .onMount(Redressed({ markup: node.markup })         );
+      .onMount(
+        (node.tag === "template" && "shadowrootmode" in node.attrs
+          ? DeclaredShadow({ markup: node.markup })
+          : Redressed({ markup: node.markup }))         ,
+      );
   const seat = seats.get(node.tag);
   if (seat) return element.children(seat(h, node)         );
   if (node.tag.includes("-")) element = element.onMount(Unseated()         )         ;

@@ -347,9 +347,11 @@ def test_pr_review_observed_age_refreshes_without_a_data_change(browser, serve):
 
 
 def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
-    """A delayed paint leaves with its owner, while a same-batch move retains it: one
-    brief is taken out of the page and another moved within it while the Markdown
-    module they wait on is held."""
+    """A delayed paint stays with its brief's seat, which the page's tree keeps
+    whatever a page's script does to the element: one brief is taken out of the page
+    and another moved within it while the Markdown module they wait on is held, and
+    the moved one draws its brief once the module arrives, with no error from the
+    one taken out."""
     authored = leaf_page(
         "pull request disconnect",
         '<lf-pr-brief id="reviewed-pr" source="pr-1842"></lf-pr-brief>'
@@ -399,9 +401,7 @@ def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
         page.evaluate(
             """() => lfUnwatched(() => {
               window.heldPrDrawing = window.prDrawing;
-              const element = document.getElementById('reviewed-pr');
-              window.detachedPr = element;
-              element.remove();
+              document.getElementById('reviewed-pr').remove();
               const moved = document.getElementById('moved-pr');
               const parent = moved.parentElement;
               moved.remove();
@@ -420,11 +420,6 @@ def test_pr_review_disconnect_during_markdown_load_is_safe(browser, serve):
             "Keep delayed rendering safe"
         )
         assert page.evaluate("() => window.heldPrDrawing") is True
-        # The generated box can leave with the root. The late load must not publish a brief.
-        assert page.evaluate(
-            """() => !window.detachedPr.querySelector('.pr-brief')
-              && !window.detachedPr.hasAttribute('data-lf-draw-reported')"""
-        )
     finally:
         while held:
             held.pop(0).continue_()

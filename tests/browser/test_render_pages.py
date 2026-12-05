@@ -3278,7 +3278,7 @@ def test_each_part_of_a_page_of_parts_is_laid_out_as_a_page_of_its_own(browser, 
 
     resized(page, 390, 800)
     stacked = page.evaluate(
-        """() => ['#title', '#parts > [data-lf-gen] .lf-tabbar', '#work'].map(selector => {
+        """() => ['#title', '#parts > [data-lf-gen] .lf-tabbar', '#note'].map(selector => {
           const box = document.querySelector(selector).getBoundingClientRect();
           return [Math.round(box.top), Math.round(box.bottom), Math.round(box.width)];
         })"""

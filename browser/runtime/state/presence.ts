@@ -8,13 +8,8 @@ import type { ServedState } from "../../types/contract.js";
 
 let clockSkew = 0;
 let calibrated = false;
-// The skew atom readers last recomputed against.
+// The skew the clock was last set against.
 let notifiedSkew = 0;
-// A reactive dependency for the shared clock's temporal readings.
-const pulse = createStateAtom(0);
-// Bumped when server time first arrives or the skew moves a second, so readers of the
-// clock see server-calibrated time.
-const calibration = createStateAtom(0);
 // The moment a reading answers for while one made at a moment already past is read
 // again (`atClock`), else none.
 let pinned: number | null = null;
@@ -23,18 +18,13 @@ const serverNow = () => pinned ?? wallNow();
 // The calibrated server time now, as a reading made now answers for it.
 export const clockNow = () => serverNow();
 
-// Read-only shared Atom of calibrated epoch milliseconds. Always samples unpinned
-// calibrated wall time so a synchronous preview read inside `atClock` never poisons
-// the cached atom value. Off Leaf no timer ticks and no server calibrates it, so it
-// samples local time on first read and stays still.
-const clockAtom: Atom.Atom<number> = Atom.make((get) => {
-  get(pulse.atom);
-  get(calibration.atom);
-  return wallNow();
-});
-// What an atom reading of the clock depends on: each tick, and each calibration, since
-// a reading made before the server's time arrived answers against the wrong clock.
-export const clockPulseAtom = clockAtom;
+// The calibrated server time in epoch milliseconds, as every atom reading of the clock
+// reads it: set at each tick, and as the server's time first arrives or the skew moves a
+// whole second, since a reading made before the server's time arrived answers against
+// the wrong clock. It is set unpinned, so a reading inside `atClock` never pins it. Off
+// Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
+const clock = createStateAtom(wallNow());
+export const clockAtom = clock.atom;
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
@@ -66,7 +56,7 @@ export async function tickClock(
   reportError: (reason: unknown, context: string) => unknown,
 ) {
   try {
-    pulse.set(pulse.peek() + 1);
+    clock.set(wallNow());
   } catch (error) {
     reportError(error, "clock paint failed");
   }
@@ -83,14 +73,14 @@ export const observeServerNow = (
   const first = !calibrated;
   calibrated = true;
   // Every reading carries the server's time to the millisecond, so the measured skew
-  // jitters with each one. No reading shows a time finer than a second, so atom readers
-  // recompute only once the skew is a whole second from the one they last read;
-  // `saidNow` still uses the exact skew.
+  // jitters with each one. No reading shows a time finer than a second, so the clock is
+  // set again only once the skew is a whole second from the one it was set against;
+  // `clockNow` and `saidNow` still use the exact skew.
   clockSkew = next;
   if (first || Math.abs(next - notifiedSkew) >= 1000) {
     notifiedSkew = next;
     try {
-      calibration.set(calibration.peek() + 1);
+      clock.set(wallNow());
     } catch (error) {
       if (reportError) reportError(error, "clock calibration failed");
       else throw error;
@@ -123,10 +113,7 @@ const wordsWith = <T>(get: AtomRead, atom: Atom.Atom<T>, words: (now: number) =>
 const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const compact = key.startsWith("short");
   const ts = key.slice(key.indexOf(" ") + 1);
-  return Atom.make((get) => {
-    get(clockPulseAtom);
-    return formatAge(ts, wallNow(), compact);
-  });
+  return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
 });
 const ageWith = (get: AtomRead, ts: string | null | undefined, compact: boolean) =>
   ts
@@ -205,35 +192,27 @@ const dayWords = (at: Date, today: number) => {
   });
 };
 type Said = { day: string; time: string };
-const saidWords = (at: Date, now: number): Said => {
-  const recent = recentWords(at, now);
-  return recent
-    ? { day: "", time: recent }
-    : { day: dayWords(at, dayOf(new Date(now))), time: timeOfDay(at) };
-};
 // The reader's day, which a tick moves once a day.
-const todayAtom = Atom.make((get) => {
-  get(clockPulseAtom);
-  return dayOf(new Date(wallNow()));
-});
+const todayAtom = Atom.make((get) => dayOf(new Date(get(clockAtom))));
 // Whether a timestamp names a moment, which is what a message says when it was said by.
 export const namesMoment = (ts: string | null | undefined): ts is string =>
   Boolean(ts) && !Number.isNaN(new Date(ts ?? "").getTime());
 // When each moment was said, as `ago`'s atoms keep an age: one atom for each moment
-// `namesMoment` accepts. Within the hour its words follow the tick; past it, only the
-// day and a calibration, which can put the moment back within the hour, so a tick moves
-// the atoms of recent messages alone. A drawn message reads its own
+// `namesMoment` accepts. Within the hour it says an age, which follows the clock
+// (`recent`); past it, its time and day, which follow only the day, so a tick, or a
+// calibration that puts the moment back within the hour, formats a time of day only
+// where the words change. A drawn message reads its own
 // (records/thread/transcript.js, `SaidTime`), so a tick redraws the time of each message
 // whose words it changes, and nothing else.
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {
     const at = new Date(ts);
+    const recent = Atom.make((get) => recentWords(at, get(clockAtom)));
     return Atom.make((get): Said => {
-      get(calibration.atom);
-      const now = wallNow();
-      if (recentWords(at, now)) get(clockPulseAtom);
-      else get(todayAtom);
-      return saidWords(at, now);
+      const time = get(recent);
+      return time
+        ? { day: "", time }
+        : { day: dayWords(at, get(todayAtom)), time: timeOfDay(at) };
     }).pipe(Atom.withEquality<Said>((a, b) => a.day === b.day && a.time === b.time));
   }),
   {

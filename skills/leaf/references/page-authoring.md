@@ -188,10 +188,10 @@ page of parts, whose column parts each take their own outline right after their 
 ## Style the page
 
 Leaf bundles two themes (the main skill's "Author the page"): `ui` for operational
-surfaces (neutral canvas, 14 px sans, compact working spacing, themed controls and
-`<pre><code>` blocks without editorial bare-tag leakage, plus `reading-prose` for
-opt-in narrative blocks) and `reading` for long-form writing (warm paper, 17 px serif,
-editorial headings, tables, figures, and disclosures). Leaf draws its class idioms, such
+surfaces (neutral canvas, 14 px sans, compact headings and spacing, ruled native
+tables, themed controls, and `<pre><code>` blocks, plus `reading-prose` for opt-in
+editorial regions) and `reading` for long-form writing (warm paper, 17 px serif,
+editorial prose rhythm). Leaf draws its class idioms, such
 as `.lf-callout`, on every page, so a page of ordinary content needs no CSS of its
 own: polish it through clearer content and hierarchy within that treatment. Where the
 task calls for a design of its own, such as an instrument, an arrangement, or a look
@@ -342,9 +342,9 @@ descendants. Leaf fits media to its container (below), so an image or SVG meant 
 scroll in the box needs `max-width: none`. For a box that scrolls vertically, see
 `page-layout.md`, "Bounds and widths".
 
-Leaf fits an image or SVG to its container on every page. On a page that wears the
-reading face, as a page in the `reading` theme does, Leaf also wraps a `<pre>`'s long lines, and a table's columns size to their
-content. It puts each line of a `<pre>` in a `<span data-lf-pre-line>`, so the rows a line wraps onto
+Leaf fits an image or SVG to its container on every page. On a page in the `reading`
+theme (or inside `.reading-prose` on a `ui` page), Leaf also wraps plain `<pre>` lines
+and gives `<table>` `display: block` scrolling so its columns size to their content. It puts each line of a `<pre>` in a `<span data-lf-pre-line>`, so the rows a line wraps onto
 hang from its indent behind a mark; a selector such as `pre span` reaches those spans
 too. A block whose columns must line up past its container's width, such as a diagram
 drawn in characters, keeps its lines with `white-space: pre` and scrolls them sideways. Such
@@ -352,11 +352,12 @@ a block or a table scrolls inside a box that sets its own width, such as the col
 panel or any other block. A box that takes its width from its content, such as a flex
 item or a grid `auto` track, widens to its lines or the table's columns instead, past
 a phone's window if they need it, so give that box `min-width: 0` to keep it scrolling
-inside. A page without the face keeps the browser's tables and code blocks, so it puts
-one that can outgrow a narrow window in a box of its own that scrolls sideways, as
-above. Text that can't break, such as a bare identifier or a cell kept on
+inside. On a `ui` page outside `.reading-prose`, or on an unthemed page, tables keep
+native `display: table` layout and plain `<pre>` blocks do not wrap, so put a wide table
+or code block in a box of its own that scrolls sideways, as above. Text that can't break, such as a bare identifier or a cell kept on
 one line, holds its column at its full length, and once the table scrolls sideways,
-prose in the other columns wraps a word per line. Under the face, put identifiers in
+prose in the other columns wraps a word per line. Under the editorial table treatment
+(`reading` or `.reading-prose`), put identifiers in
 `<code>`, which can break inside a cell, and write each row's name as its first cell,
 a `<th scope="row">`: a `<code>` name that is all the heading holds stays whole, up to
 a third of the column, and the names stay in view while the other columns scroll. Keep

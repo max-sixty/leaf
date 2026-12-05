@@ -494,3 +494,34 @@ def test_resource_collection_does_not_interpret_arbitrary_attributes_as_dependen
     document = SourceDocument(f'<p title="{value}">Hi</p>')
     assert not document.authoring.media_refs
     assert not document.authoring.resource_refs
+
+
+def test_modules_read_on_concurrent_requests_all_resolve():
+    """A server reads a page's modules on as many threads as the browser has requests
+    in flight, and a page that starts several modules at once asks for them together.
+    Each read must resolve: one that fails answers that module with a 500, and the page
+    never starts."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from leaf.source.resource_urls import javascript_imports
+
+    readers = 6
+    together = Barrier(readers)
+    # Distinct bytes per reader, since a module already read is not read again, and
+    # long enough that the reads overlap.
+    body = "export const x = [" + "{a: 1, b: [2, 3]}, " * 10_000 + "];\n"
+
+    def read(index):
+        together.wait()
+        return [
+            javascript_imports(
+                f"import './dep{index}.js';\n// {turn}\n{body}".encode(),
+                f"/page/m{index}.js",
+            )[0][2]
+            for turn in range(4)
+        ]
+
+    with ThreadPoolExecutor(readers) as pool:
+        results = list(pool.map(read, range(readers)))
+    assert results == [[f"./dep{index}.js"] * 4 for index in range(readers)]

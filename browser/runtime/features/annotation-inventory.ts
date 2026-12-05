@@ -63,7 +63,7 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { notice } from "../transport/notifications.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
 import { threadName } from "../records/thread/messages.js";
-import { outlineContexts } from "../records/thread/placement.js";
+import { outlineContexts, pageFiling } from "../records/thread/placement.js";
 import {
   isPageWidgetWorkflow,
   isWorkflowProgress,
@@ -73,7 +73,13 @@ import {
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentSays, leafSays } from "../base/voice.js";
-import { renderedOrdering, shadowHost, under } from "../lib/shadow-tree.js";
+import {
+  composedParentNode,
+  isElement,
+  renderedOrdering,
+  shadowHost,
+  under,
+} from "../lib/shadow-tree.js";
 import { placeOf } from "../records/current-target.js";
 import {
   obligationPlace,
@@ -223,6 +229,12 @@ function receiptOf(
 
 // A resolved thread leaves the margin, unless a reply is being written in it: saved
 // words and an editing session are distinct, and only an active session keeps it.
+// A thread with a discussion, filed under the element placement put it at, and its
+// placement (`threadsByPlace`).
+type Filed = {
+  thread: ThreadRecord;
+  placement: NonNullable<ReturnType<typeof placedThread>>;
+};
 const hasDiscussion = (replies: ReadonlySet<string>, thread: ThreadRecord) =>
   !thread.resolved || repliesTo(replies, threadKey(thread));
 
@@ -584,49 +596,67 @@ export function createAnnotationInventory({
   // as a chart's keys stand on a point (`focusedVisualPart`), and at no other place in
   // the picture. There it outranks a thread on the whole picture, as a pointed row
   // does, since it is about where the user stands.
-  function threadIdsAt(get: AtomRead, node: Node | null) {
-    const place = placeOf(get, node);
-    // A node at no place on the page, as a field in the chrome, has no thread there.
-    if (!place) return [];
-    let standsOn: string | null | undefined;
-    // How a thread on part `element` of picture `target` stands at the place: 3 where
-    // it is about where the user stands, null where it is about another part, and
-    // undefined for any other thread.
-    const partRank = ({ anchor }: ThreadRecord, element: Element, target: Element) => {
-      if (!anchor?.visual || element === target) return undefined;
-      if (place && under(place, element)) return 3;
-      if (place !== target) return null;
-      if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
-      return standsOn === anchor.visual ? 3 : null;
-    };
-    let best = null;
+  //
+  // The threads with a discussion are filed under the element placement put each at,
+  // which is Leaf's own state: filed once for every reader, read through `get`, which
+  // follows the threads, the replies being written and placement. A reading of the
+  // threads at a node climbs from the place it stands for through the page as it stands
+  // now, so a node moved while focus stays on it is read where it is, and takes the
+  // threads filed under the nearest element that holds one about where it stands.
+  const threadsByPlace = pageFiling((get) => {
+    const byPlace = new Map<Element, Filed[]>();
     const replies = get(replySessionsAtom);
     for (const thread of get(threadCollectionAtom).threads) {
       if (!hasDiscussion(replies, thread)) continue;
       const placement = placedAt(get, thread.id);
       const target = placement?.place;
-      if (!target || !under(place, target)) continue;
+      if (!target) continue;
+      const filed = byPlace.get(target);
+      if (filed) filed.push({ thread, placement });
+      else byPlace.set(target, [{ thread, placement }]);
+    }
+    return byPlace;
+  });
+  function threadIdsAt(get: AtomRead, node: Node | null) {
+    const place = placeOf(get, node);
+    // A node at no place on the page, as a field in the chrome, has no thread there.
+    if (!place) return [];
+    const byPlace = get(threadsByPlace);
+    for (let at: Node | null = place; at; at = composedParentNode(at)) {
+      if (!isElement(at)) continue;
+      const filed = byPlace.get(at);
+      const ids = filed ? threadsAt(place, at, filed) : [];
+      if (ids.length) return ids;
+    }
+    return [];
+  }
+  // Which of the threads filed under `target`, an element holding `place`, are at the
+  // place, read off where each stands now: its pointed row's box and the part of a
+  // picture focus stands on.
+  function threadsAt(place: Element, target: Element, filed: readonly Filed[]) {
+    let standsOn: string | null | undefined;
+    // How a thread on part `element` of picture `target` stands at the place: 3 where
+    // it is about where the user stands, null where it is about another part, and
+    // undefined for any other thread.
+    const partRank = ({ anchor }: ThreadRecord, element: Element) => {
+      if (!anchor?.visual || element === target) return undefined;
+      if (under(place, element)) return 3;
+      if (place !== target) return null;
+      if (standsOn === undefined) standsOn = focusedVisualPart(target)?.id ?? null;
+      return standsOn === anchor.visual ? 3 : null;
+    };
+    let best = null;
+    for (const { thread, placement } of filed) {
       const part =
-        placement.kind === "element"
-          ? partRank(thread, placement.element, target)
-          : undefined;
+        placement.kind === "element" ? partRank(thread, placement.element) : undefined;
       if (part === null) continue;
       const point = livePoint(target, placement.point);
       const rank = part ?? (!point ? 1 : under(place, point) ? 2 : 0);
-      if (
-        best &&
-        target === best.target &&
-        point === best.point &&
-        rank === best.rank
-      ) {
+      if (best && point === best.point && rank === best.rank) {
         best.ids.push(thread.id);
         continue;
       }
-      if (
-        !best ||
-        (target === best.target ? rank >= best.rank : under(target, best.target))
-      )
-        best = { target, point, rank, ids: [thread.id] };
+      if (!best || rank >= best.rank) best = { point, rank, ids: [thread.id] };
     }
     return best?.ids ?? [];
   }

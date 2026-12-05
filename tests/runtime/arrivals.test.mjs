@@ -30,7 +30,7 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { clockPulseAtom, tickClock } = await import("/runtime/state/presence.js");
+const { clockAtom, tickClock } = await import("/runtime/state/presence.js");
 const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
 
 // A second observer acknowledges delivery of the same mutation batch as arrivals, in
@@ -544,7 +544,7 @@ test("a clock render reports its failure once and recovers on the next reading",
   });
   defineWidget("leaf-clocked", Clocked, {
     inputs: (_element, { get }) => {
-      get(clockPulseAtom);
+      get(clockAtom);
       const tick = clock;
       if (tick === 1) throw new Error("clock refused");
       return { tick };

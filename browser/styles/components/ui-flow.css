@@ -1,0 +1,82 @@
+/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
+ * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
+ * `prose-face.css`, inside `@layer lf-reading-face` and `@scope (:root, [data-lf-authored])
+ * to (.lf-chrome, [data-lf-gen])`, so `ui` pages scale headings and spacing from
+ * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
+
+h1 {
+  font-size: var(--lf-t-3);
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: var(--lf-sp-2);
+}
+
+h2 {
+  font-size: var(--lf-t-4);
+  font-weight: 600;
+  margin-bottom: var(--lf-sp-2);
+}
+
+h3,
+h4 {
+  font-size: var(--lf-t-5);
+  font-weight: 600;
+}
+
+h3 {
+  margin-bottom: var(--lf-sp-2);
+}
+
+h4 {
+  line-height: 1.35;
+  margin: var(--lf-sp-4) 0 var(--lf-sp-1);
+  text-wrap: balance;
+}
+
+hgroup > p:first-child {
+  margin-bottom: var(--lf-sp-1);
+}
+
+hgroup > :is(h1, h2, h3):not(:first-child) {
+  margin-top: var(--lf-sp-1);
+}
+
+p,
+ul,
+ol,
+dl {
+  margin: var(--lf-sp-2) 0;
+}
+
+li {
+  margin: var(--lf-sp-1) 0;
+}
+
+dd {
+  margin-bottom: var(--lf-sp-2);
+}
+
+table,
+blockquote {
+  margin: var(--lf-sp-3) 0;
+}
+
+caption {
+  margin-bottom: var(--lf-sp-1);
+}
+
+th,
+td {
+  padding: var(--lf-sp-2) var(--lf-sp-3);
+}
+
+@media screen and (width <= 40rem) {
+  th,
+  td {
+    padding-inline: var(--lf-sp-2);
+  }
+}
+
+figcaption {
+  margin-top: var(--lf-sp-2);
+}

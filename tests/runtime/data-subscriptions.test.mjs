@@ -127,7 +127,7 @@ test("a widget reads its own binding, captured at its first read", async () => {
 
 test("a widget follows conditional clock reads and its owner lifetime", async () => {
   await scene();
-  const { clockPulseAtom, tickClock } = await import("/runtime/state/presence.js");
+  const { clockAtom, tickClock } = await import("/runtime/state/presence.js");
   let calls = 0;
   let trackClock = false;
   let reread;
@@ -145,7 +145,7 @@ test("a widget follows conditional clock reads and its owner lifetime", async ()
     inputs: (_element, { get, reread: ask }) => {
       reread = ask;
       calls += 1;
-      if (trackClock) get(clockPulseAtom);
+      if (trackClock) get(clockAtom);
       return { calls };
     },
   });

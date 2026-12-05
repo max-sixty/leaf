@@ -570,7 +570,7 @@ export function createUndo({
     ...[...document.querySelectorAll(THREAD)].filter(
       (node) => drawnThreadId(node) === id,
     ),
-    surfaceFocusTarget(id, readAtom(threadStateAtom), { part: "thread" }),
+    surfaceFocusTarget(readAtom, id, { part: "thread" }),
   ];
   const inView = (place           ) =>
     [

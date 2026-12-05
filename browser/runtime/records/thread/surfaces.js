@@ -27,10 +27,9 @@ import {
   datumAimTarget,
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
-import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
+import { drawnThreadId } from "./selectors.js";
 import { renderThreadSurface, clearThreadSurface,                  } from "./inline.js";
 import {
-
 
   threadIdNamed,
   threadNamed,
@@ -99,12 +98,18 @@ const noopSeatHandle                   = Object.freeze({
 const registrations = new Map                            ();
 const holds = new WeakMap                 ();
 const refusedSeatOwners = new WeakSet         ();
-// The threads a widget seat drew at the last commit, set only when they change, so a
-// reading of them, as the margin's is, is claimed when a commit changes them.
-const claimedIds = createStateAtom                     (new Set());
+// The threads a widget seat took at the last commit, each by the node its outlet drew
+// for it, or null where the outlet drew none, set only when they change. So a reading of
+// which threads seats take, as the margin's is, is claimed when a commit changes them,
+// and a reading of a seat's drawing (`surfaceFocusTarget`) reads it again when a commit
+// draws a thread anew.
+
+const claimedIds = createStateAtom        (new Map());
 export const claimedThreadsAtom = claimedIds.atom;
 export const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
+const sameClaims = (a        , b        ) =>
+  a.size === b.size && [...a].every(([id, node]) => b.has(id) && b.get(id) === node);
 
 /** The hold label configured on a mounted `ThreadSeat` outlet, if any. */
 export const seatHold = (outlet                            )                =>
@@ -152,19 +157,38 @@ function createOwner(owner         , commands                 )                 
     byDatum: new Map(),
     outlets: new Set(),
     reconcileQueued: false,
-    stopSide: declareSide((node) => {
+    stopSide: declareSide((get, node) => {
       const outlet = [...registration.outlets].find((item) => under(node, item));
       if (!outlet) return null;
       const thread = closestAcross(node, ".lf-page-thread");
       if (thread && under(thread, outlet))
-        return placedThread(readAtom, drawnThreadId(thread))?.place ?? null;
-      return outlet === commands.composition.outlet()
-        ? (pendingPlacement(readAtom)?.place ?? null)
+        return placedThread(get, drawnThreadId(thread))?.place ?? null;
+      return outlet === commands.composition.outlet(get)
+        ? (pendingPlacement(get)?.place ?? null)
         : null;
     }),
   };
   registrations.set(owner, registration);
   return registration;
+}
+
+function clearOutlet(outlet         ) {
+  clearThreadSurface(outlet);
+  outlet.removeAttribute("data-lf-thread-surface");
+}
+
+// The threads drawn under `roots`, which their seats are about to take down, stay
+// claimed, drawn nowhere, until the next commit seats them again or lets them go
+// (`seatThreads`), so the margin goes on leaving them out while no route lands on the
+// nodes taken down.
+function releaseDrawn(roots                 ) {
+  const claims = claimedIds.peek();
+  const drawnIn = (node                ) =>
+    node !== null && roots.some((root) => under(node, root));
+  if ([...claims.values()].some(drawnIn))
+    claimedIds.set(
+      new Map([...claims].map(([id, node]) => [id, drawnIn(node) ? null : node])),
+    );
 }
 
 function clearOwner(registration                   ) {
@@ -175,16 +199,14 @@ function clearOwner(registration                   ) {
     )
   )
     registration.composition.restore();
-  for (const outlet of registration.outlets) {
-    clearThreadSurface(outlet);
-    outlet.removeAttribute("data-lf-thread-surface");
-  }
+  for (const outlet of registration.outlets) clearOutlet(outlet);
   registration.outlets.clear();
 }
 
 function retireOwner(registration                   ) {
   if (registrations.get(registration.owner) !== registration) return;
   registrations.delete(registration.owner);
+  releaseDrawn([...registration.outlets]);
   clearOwner(registration);
   scheduleReconcile(registration);
 }
@@ -243,8 +265,8 @@ export function registerThreadSeat(
       if (registration.composition.outlet() === outlet)
         registration.composition.restore();
       if (registration.outlets.delete(outlet)) {
-        clearThreadSurface(outlet);
-        outlet.removeAttribute("data-lf-thread-surface");
+        releaseDrawn([outlet]);
+        clearOutlet(outlet);
       }
       if (registration.byOutlet.size === 0) retireOwner(registration);
       else scheduleReconcile(registration);
@@ -256,6 +278,7 @@ export function registerThreadSeat(
  *  `node` leaves the document (e.g. during Effect UI root teardown). */
 export function releaseThreadSeats(node      ) {
   if (registrations.size === 0) return;
+  let released = false;
   for (const registration of registrations.values()) {
     if (registration.outlets.size === 0) continue;
     if (
@@ -269,8 +292,10 @@ export function releaseThreadSeats(node      ) {
       registration.composition.restore();
     for (const outlet of [...registration.outlets]) {
       if (!under(outlet, node)) continue;
-      clearThreadSurface(outlet);
-      outlet.removeAttribute("data-lf-thread-surface");
+      // A root holding no seat, as most widgets' roots are, releases nothing.
+      if (!released) releaseDrawn([node]);
+      released = true;
+      clearOutlet(outlet);
       registration.outlets.delete(outlet);
     }
   }
@@ -424,15 +449,21 @@ export function seatThreads(
         compositionOutlet && commands.composition.seat(compositionOutlet),
     );
     if (!seated) commands.composition.restore();
-    const nextClaimed = new Set        ();
+    const nextClaimed = new Map                        ();
     for (const { registration, byOutlet } of plans) {
       for (const outlet of registration.outlets)
         if (!byOutlet.has(outlet)) clearThreadSurface(outlet);
       for (const [outlet, threads] of byOutlet) {
         const response =
           outlet === commands.composition.outlet() ? commands.composition.node() : null;
-        renderThreadSurface(outlet, threads, commands, context, response);
-        for (const thread of threads) nextClaimed.add(thread.id);
+        for (const { descriptor, view } of renderThreadSurface(
+          outlet,
+          threads,
+          commands,
+          context,
+          response,
+        ))
+          nextClaimed.set(descriptor.id, view.node);
       }
     }
     for (const { registration, byOutlet } of plans) {
@@ -442,7 +473,7 @@ export function seatThreads(
         outlet.toggleAttribute("data-lf-thread-surface", true);
       registration.outlets = new Set(byOutlet.keys());
     }
-    if (!sameSet(claimedIds.peek(), nextClaimed)) claimedIds.set(nextClaimed);
+    if (!sameClaims(claimedIds.peek(), nextClaimed)) claimedIds.set(nextClaimed);
   } catch (error) {
     if (
       !previousComposition?.isConnected ||
@@ -465,16 +496,13 @@ export function seatsStandBy({ threads, pending }        ) {
   });
 }
 
-// The node a widget's outlet draws for a thread's part.
+// The node a widget's outlet draws for a thread's part, read through `get`, which
+// follows the threads and the node drawn for each, or once with `readAtom`.
 export function surfaceFocusTarget(
+  get          ,
   name        ,
-  state             ,
   { part = "reply" }                        = {},
 ) {
-  const id = threadIdNamed(name, state);
-  const thread = [...registrations.values()]
-    .flatMap((registration) => [...registration.outlets])
-    .map((outlet) => drawnThreadsWithId(outlet, id)[0])
-    .find(Boolean);
+  const thread = get(claimedThreadsAtom).get(threadIdNamed(name, get(threadStateAtom)));
   return thread ? threadFocusDestination(thread, { part, message: name }) : null;
 }

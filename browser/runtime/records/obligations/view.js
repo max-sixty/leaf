@@ -664,12 +664,9 @@ export function createObligationView({
     return ready;
   }
 
-  let stopContextScopes                      = null;
-  const actionsChanged = () => void syncObligations();
-
   function mount() {
     if (presenter) return;
-    stopContextScopes = contextScopes("While answering", obligationContext);
+    contextScopes("While answering", obligationContext);
     presenter = regionPresenter({
       region: "obligations",
       reading: (get) => ({ obligations: get(obligationsAtom) }),
@@ -677,24 +674,11 @@ export function createObligationView({
     });
     // The region's first paint, which registration alone doesn't claim.
     void presenter.present();
-    document.addEventListener(PRESENTATION, actionsChanged);
-  }
-
-  function destroy() {
-    if (presenter) {
-      document.removeEventListener(PRESENTATION, actionsChanged);
-      presenter.disconnect();
-      presenter = null;
-    }
-    stopContextScopes?.();
-    stopContextScopes = null;
-    answeringAll.dispose();
-    paintLocation(null);
+    document.addEventListener(PRESENTATION, () => void syncObligations());
   }
 
   return {
     mount,
-    destroy,
     buildBulkAnswers,
     syncObligations,
     currentLocationIn,

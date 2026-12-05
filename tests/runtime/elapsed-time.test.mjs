@@ -18,9 +18,15 @@ import { readAtom } from "../../browser/runtime/base/state-atom.js";
 
 const before = (ms) => new Date(Date.now() - ms).toISOString();
 const MINUTE = 60 * 1000;
+// The clock's tick, which an atom reading of the clock reads the time at.
+const tick = () =>
+  tickClock((message) => {
+    throw new Error(message);
+  });
 
-test("the sentence and compact elapsed readings name the same figure", (t) => {
+test("the sentence and compact elapsed readings name the same figure", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-03T12:00:00Z") });
+  await tick();
   // Ninety minutes rounds to two hours in both, where a floor put "1h" beside "2h ago";
   // and the rounded figure picks the unit, so the minute before an hour reads "1h",
   // where it read "60m".
@@ -68,7 +74,7 @@ test("an age's preview says its clock time in the reader's own zone", platform, 
 test(
   "a message says how long ago within the hour, then its time and day",
   platform,
-  (t) => {
+  async (t) => {
     const zone = process.env.TZ;
     t.after(() => {
       process.env.TZ = zone;
@@ -79,6 +85,7 @@ test(
       apis: ["Date"],
       now: Date.parse("2026-11-16T03:20:00Z"),
     });
+    await tick();
     const said = (/** @type {string} */ ts) =>
       namesMoment(ts) ? documentRuntime.registry.get(Said.family(ts)) : null;
     assert.deepEqual(said("2026-11-16T03:19:40Z"), {
@@ -187,6 +194,7 @@ test("a message's words follow a calibration that puts it back within the hour",
   // Said 50 minutes ago by the server, whose clock runs 15 minutes behind this one.
   const ts = new Date(base - 65 * MINUTE).toISOString();
   observeServerNow(new Date(base).toISOString());
+  await tick();
   let latest;
   const stop = documentRuntime.registry.subscribe(
     Said.family(ts),

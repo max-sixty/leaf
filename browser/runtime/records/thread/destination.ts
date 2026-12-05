@@ -262,9 +262,7 @@ export function createThreadDestinations({
     const ids = threadIdsAt(get, active);
     const drawn = [
       shown,
-      ...ids.map((id) =>
-        surfaceFocusTarget(id, get(threadStateAtom), { part: "thread" }),
-      ),
+      ...ids.map((id) => surfaceFocusTarget(get, id, { part: "thread" })),
     ]
       .filter((thread) => thread !== null)
       .filter((thread) => ids.some((id) => id === drawnThreadId(thread)));
@@ -311,7 +309,7 @@ export function createThreadDestinations({
         : null;
     const candidates = [
       primary,
-      surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
+      surfaceFocusTarget(readAtom, id, { part }),
       preview?.focusTarget(id, { part }),
     ].filter((candidate) => candidate != null);
     return candidates.find(presented) ?? candidates[0] ?? null;
@@ -573,7 +571,7 @@ export function createThreadDestinations({
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.
-        const surface = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        const surface = surfaceFocusTarget(readAtom, id, { part });
         if (!scroll && (!surface || !presented(surface))) return DECLINED;
         if (preview) intent.handoff(preview.close);
         dismissPrimary();
@@ -587,15 +585,12 @@ export function createThreadDestinations({
             return null;
         } else if (focus === false) {
           if (scroll)
-            await reveal(
-              surfaceFocusTarget(id, readAtom(threadStateAtom), { part }),
-              intent,
-            ).ready;
+            await reveal(surfaceFocusTarget(readAtom, id, { part }), intent).ready;
           if (!mayPresent()) return null;
         } else if (
           !(await arrive(
             () => {
-              const current = surfaceFocusTarget(id, readAtom(threadStateAtom), {
+              const current = surfaceFocusTarget(readAtom, id, {
                 part,
               });
               return (
@@ -612,10 +607,9 @@ export function createThreadDestinations({
           ))
         )
           return null;
-        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        return surfaceFocusTarget(readAtom, id, { part });
       };
-      if (surfaceFocusTarget(id, readAtom(threadStateAtom), { part }))
-        return openSurface();
+      if (surfaceFocusTarget(readAtom, id, { part })) return openSurface();
       // A card stands beside its passage while the passage is drawn
       // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
       // reveals the passage as it arrives. A thread opened where the user is reveals
@@ -712,10 +706,10 @@ export function createThreadDestinations({
         departure,
       });
       if (!arrived) return null;
-      if (focus && surfaceFocusTarget(id, readAtom(threadStateAtom), { part })) {
+      if (focus && surfaceFocusTarget(readAtom, id, { part })) {
         const seated = await arrive(
           () => {
-            const current = surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+            const current = surfaceFocusTarget(readAtom, id, { part });
             return (
               current && {
                 where: current,
@@ -728,7 +722,7 @@ export function createThreadDestinations({
         );
         if (!seated) return null;
         dismissPrimary();
-        return surfaceFocusTarget(id, readAtom(threadStateAtom), { part });
+        return surfaceFocusTarget(readAtom, id, { part });
       }
       if (!control) return threadTarget(readAtom, id);
       intent.handoff(() => focusDestination(control, "move"));

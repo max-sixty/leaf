@@ -164,6 +164,35 @@ async function projectPreWithCode(css, filename) {
     .trim();
 }
 
+/** Split every `#region <name> ...` through `#endregion` block out of a CSS source,
+ * returning `{ rest, extracted }`. Fails when no matching region exists or one is
+ * unclosed.
+ * @param {string} text
+ * @param {string} name
+ * @param {string} from */
+function partitionRegions(text, name, from) {
+  const open = `/* #region ${name} `;
+  const close = "/* #endregion */";
+  /** @type {string[]} */
+  const extracted = [];
+  let rest = "";
+  let pos = 0;
+  for (let start = text.indexOf(open); start >= 0; start = text.indexOf(open, pos)) {
+    const lineEnd = text.indexOf("\n", start);
+    const end = text.indexOf(close, lineEnd);
+    if (lineEnd < 0 || end < 0) throw new Error(`Unclosed region "${name}" in ${from}`);
+    rest += text.slice(pos, start);
+    extracted.push(text.slice(lineEnd + 1, end).trim());
+    pos = end + close.length;
+    if (text[pos] === "\n") pos++;
+  }
+  if (!extracted.length) throw new Error(`No region "${name}" in ${from}`);
+  return {
+    rest: (rest + text.slice(pos)).trim(),
+    extracted: extracted.join("\n\n"),
+  };
+}
+
 /** Package-scoped theme face sheets built from the canonical kernel component sheets so
  * each bundled theme package stays self-contained (`leaf.source.layer.stylesheet`
  * forbids cross-package `@import`) while sharing one maintained source per rule. */
@@ -196,17 +225,26 @@ export async function styleOutputs() {
     resolve(root, "browser/styles/components/prose-face.css"),
     "utf8",
   );
+  const uiFlow = await readFile(
+    resolve(root, "browser/styles/components/ui-flow.css"),
+    "utf8",
+  );
   const uiCodeFace = await projectPreWithCode(
     codeFace,
     "browser/styles/components/code-face.css",
   );
+  const { rest: flowFace, extracted: editorialFace } = partitionRegions(
+    proseFace,
+    "editorial",
+    "browser/styles/components/prose-face.css",
+  );
   const header =
-    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, and browser/styles/components/prose-face.css by build/styles.mjs. */\n";
+    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */\n";
   const scopedControls = `@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${pageControlFace}\n${pageControls}\n}\n`;
   outputs.set(
     "packages/ui/vendor/ui-faces.css",
     Buffer.from(
-      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${uiCodeFace}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${proseFace}\n}\n}\n`,
+      `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${uiCodeFace}\n${flowFace}\n${uiFlow.trim()}\n}\n@scope (${PROSE_SCOPE}) to (${THEME_LIMIT}) {\n${codeFace}\n${editorialFace}\n}\n}\n`,
     ),
   );
   outputs.set(
@@ -273,16 +311,13 @@ async function regions(source, projections) {
   /** @param {string} text @param {string} from @param {string} name
    * @param {Record<string, string | null>} select @param {RegExp | undefined} drops */
   function region(text, from, name, select, drops) {
-    const start = text.indexOf(`/* #region ${name} `);
-    const end = text.indexOf("/* #endregion */", start);
-    if (start < 0 || end < 0) throw new Error(`No region "${name}" in ${from}`);
     const map = new Map(
       Object.entries(select).map(([key, to]) => [
         key,
         to === null ? null : components(to),
       ]),
     );
-    const flat = parse(text.slice(text.indexOf("\n", start) + 1, end));
+    const flat = parse(partitionRegions(text, name, from).extracted);
     const rules = parse(flat, {
       Rule: {
         style(/** @type {any} */ rule) {

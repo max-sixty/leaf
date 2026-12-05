@@ -287,9 +287,12 @@ hearPlacements((widget) => {
 });
 
 /** Whether drawing the revision whose body is `after` in place of the one whose body
- *  is `before` keeps `node`: whether the revision keeps the element the tree drew
- *  nearest over it, and every element over that one. A node the tree drew nothing over
- *  is no part of the body it draws, and stays. */
+ *  is `before` leaves `node` as the user has it: whether the revision keeps the element
+ *  the tree drew nearest over it and every element over that one, and, where the tree
+ *  drew `node` itself, leaves its markup alone, since the user's work in it rests on
+ *  that markup, as an editor's on its attributes and a comment's quote on the words of
+ *  its section. A node the tree drew nothing over is no part of the body it draws, and
+ *  stays. */
 export function retains(
   before         ,
   after         ,
@@ -311,8 +314,7 @@ export function retains(
     const matches = matchNodes(sourceNodes(held), sourceNodes(wanted), Infinity);
     const next = sourceNodes(wanted).find((node) => matches.get(node) === step);
     if (!next) return false;
-    // A text node the revision rewrites is written in place, and an element it leaves
-    // alone keeps everything under it.
+    // An element the revision leaves alone keeps everything under it.
     if (
       next instanceof Element &&
       step instanceof Element &&
@@ -322,7 +324,7 @@ export function retains(
     held = step;
     wanted = next;
   }
-  return true;
+  return node !== at;
 }
 
 // ---------- the page ----------

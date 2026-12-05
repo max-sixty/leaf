@@ -157,6 +157,7 @@ export function foldBlock(
   el: HTMLElement,
   allocation: { container: Element; priorSize: number } | null = null,
 ) {
+  if (!motionPlays()) return null;
   const adjustment = allocation
     ? allocation.priorSize - allocation.container.getBoundingClientRect().height
     : 0;

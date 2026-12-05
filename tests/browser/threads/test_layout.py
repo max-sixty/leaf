@@ -21,6 +21,8 @@ from render_harness import (
     holding,
     leaf_page,
     open_page,
+    open_threads,
+    panel_field,
     resized,
     round_trip,
     scroll_settled,
@@ -255,6 +257,57 @@ def test_a_later_message_copies_its_markdown_from_the_card_s_edge(browser, serve
         "data-lf-copy-status", "success"
     )
     assert page.evaluate("navigator.clipboard.readText()") == source
+
+
+def test_touch_message_controls_show_without_replaying_a_fade(browser, serve):
+    """Under `(hover: none)`, message controls stay shown with no reveal fade
+    (`controls.css`), so opening a thread, sending a reply, or remounting controls
+    after Edit -> Discard never replays `@starting-style` from `opacity: 0`."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        has_touch=True,
+        is_mobile=True,
+        reduced_motion="no-preference",
+    )
+    page = open_page(browser, serve(LONG_PAGE, comments=1), context=context)
+    assert page.evaluate("() => matchMedia('(hover: none)').matches")
+
+    read_controls = """message => [...message.querySelectorAll('.lf-msg-control')]
+      .filter(control => getComputedStyle(control).display !== 'none')
+      .map(control => ({
+        opacity: getComputedStyle(control).opacity,
+        transition: getComputedStyle(control).transitionProperty,
+        anims: control.getAnimations().map(anim => anim.transitionProperty ?? anim.playState),
+      }))"""
+
+    def assert_steady(message, stage):
+        controls = message.evaluate(read_controls)
+        assert controls, f"no visible controls at {stage}"
+        for control in controls:
+            assert control == {
+                "opacity": "1",
+                "transition": "none",
+                "anims": [],
+            }, (stage, control)
+
+    open_threads(page)
+    page.locator(".lf-fp-thread").first.tap()
+    opening = page.locator(f"{PANEL_THREAD} .lf-msg").first
+    opening.wait_for()
+    assert_steady(opening, "thread open")
+
+    write(panel_field(page), "Touch reply")
+    with sending(page, "the touch reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    sent = page.locator(f"{PANEL_THREAD} .lf-msg").last
+    assert_steady(sent, "fresh send")
+
+    sent.locator(".lf-msg-edit").tap()
+    discard = sent.locator(".lf-msg-edit-actions .lf-msg-control").first
+    discard.wait_for()
+    discard.tap()
+    sent.locator(".lf-msg-edit").wait_for()
+    assert_steady(sent, "after Edit -> Discard tap")
 
 
 # A head's delivery receipt beside its message's controls: whether it shows whole, its

@@ -33,6 +33,7 @@ from render_harness import (
     root_overflow,
     round_trip,
     sending,
+    told,
     undo,
 )
 
@@ -814,14 +815,87 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
         == 0
     )
 
+    # A direct accept -> reject flip while `lf-old` is mid-fold (e.g. another tab
+    # undid Accept and chose Reject between polls) cancels the stale fold on the newly
+    # kept `lf-old` slot instead of letting it keep collapsing to 0px beside `lf-new`.
+    # Hold `/api/state` across both appends so the page receives the undo and the
+    # rejection in a single reading, without passing through pending (`#reopen`).
+    page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=accept]").click()
+    round_trip(page)
+    page.evaluate(
+        f"() => {{ const m = {folds}.at(-1);"
+        " m.currentTime = m.effect.getTiming().duration / 2; }"
+    )
+    mid_before_flip = page.evaluate(at)
+    assert 0 < mid_before_flip < tall
+    decision = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ][-1]
+    held_states = []
+
+    def hold_state(route):
+        held_states.append(route)
+
+    page.route("**/api/state*", hold_state)
+    page.evaluate("""() => {
+      const sug = document.getElementById('sug');
+      window.__lfSugStates = [];
+      new MutationObserver(() =>
+        window.__lfSugStates.push(sug.getAttribute('data-lf-state'))
+      ).observe(sug, {attributes: true, attributeFilter: ['data-lf-state']});
+    }""")
+    try:
+        append_command(
+            serve.page_dir,
+            {
+                "kind": "undo",
+                "author": "user",
+                "undoes": decision["id"],
+                "answered": False,
+            },
+        )
+        append_command(
+            serve.page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": 1,
+                "widget": "sug",
+                "action": "decide",
+                "detail": {"outcome": "reject"},
+                "answered": True,
+            },
+        )
+    finally:
+        page.unroute("**/api/state*", hold_state)
+        while held_states:
+            held_states.pop(0).continue_()
+    told(page)
+    expect(page.locator("#sug[data-lf-state='reject']")).to_have_count(1)
+    assert page.evaluate("() => window.__lfSugStates") == ["reject"]
+    flipped = old.evaluate("""el => ({
+      retired: el.hasAttribute('data-lf-retired'),
+      height: el.getBoundingClientRect().height,
+      opacity: Number(getComputedStyle(el).opacity),
+      folds: el.getAnimations().filter((played) =>
+        !(played instanceof CSSTransition) &&
+        !played.effect.getKeyframes().some((frame) => "backgroundColor" in frame)
+      ).length,
+    })""")
+    assert not flipped["retired"], flipped
+    assert flipped["folds"] == 0, f"stale fold still running on kept slot: {flipped}"
+    assert flipped["opacity"] == pytest.approx(1, abs=0.001), flipped
+    assert flipped["height"] > mid_before_flip, flipped
+    page.evaluate(f"() => {folds}.at(-1).finish()")
+    expect(page.locator("#sug lf-new")).to_be_hidden()
+    expect(old).to_be_visible()
+
 
 def test_a_user_who_asked_for_less_motion_gets_the_collapse_at_once(browser, serve):
     """The fold is a courtesy to the eye, and an eye that asked for stillness is owed
-    the outcome instead — the same bargain the board's own FLIP makes.
-
-    Asked of the context rather than of the page, because the runtime reads the
-    preference once as it loads: emulating it afterwards changes what the media query
-    would answer and not what the module already recorded."""
+    the outcome instead — the same bargain the board's own FLIP makes."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900},
         color_scheme="light",
@@ -831,6 +905,7 @@ def test_a_user_who_asked_for_less_motion_gets_the_collapse_at_once(browser, ser
         browser, serve(SHORT_SUGGESTION), context=context, init_script=HOLD_MOTION
     )
     page.locator("[data-lf-margin-for='sug'] [data-lf-margin-entry-key=accept]").click()
+    round_trip(page)
     expect(page.locator("#sug lf-old")).to_be_hidden()
     assert page.evaluate("() => window.__lfHeld.length") == 0, (
         "a user who asked for less motion was given a fold to sit through"

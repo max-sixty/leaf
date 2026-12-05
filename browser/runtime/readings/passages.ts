@@ -465,7 +465,11 @@ export const elementOver = (n: Node): Element => {
 // says the page has a problem, and the page never presents (leaf.js). A page already
 // upgraded keeps running without those words, and without the root: a mark or a
 // projection painted into it is never cleared, and an id inside it stops resolving,
-// since every sweep of declared roots (`declaredRoot`) has dropped it.
+// since every sweep of declared roots (`declaredRoot`) has dropped it. A module that
+// stages the same words again in another root, as a plain custom element's does when it
+// upgrades over the body as served and again over the body Leaf's root draws, makes the
+// same mistake, which the page has already reported (`refusals`).
+const refusals = new Set<string>();
 function refusesBareText(root: ShadowRoot) {
   const bare = [...root.childNodes].filter(isText).find((node) => node.data.trim());
   if (!bare) return false;
@@ -475,6 +479,8 @@ function refusesBareText(root: ShadowRoot) {
   // (`drainReading`) rather than inside the walk that met the text.
   readingVocabulary = undefined;
   const refusal = bareTextRefusal(bare);
+  if (refusals.has(refusal.message)) return true;
+  refusals.add(refusal.message);
   reportPageError(refusal);
   if (!pageUpgraded())
     window.dispatchEvent(

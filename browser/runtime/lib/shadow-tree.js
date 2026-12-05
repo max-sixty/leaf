@@ -344,11 +344,14 @@ export function nativeLayerHolding(node             )                 {
 // drawer, else the box holding it, as a gloss holds its card.
 export function popoverOpener(popover         )                 {
   const root = popover.getRootNode();
-  const id = popover.id && CSS.escape(popover.id);
-  const control =
-    id && "querySelector" in root
-      ? root.querySelector(`[popovertarget="${id}"], [commandfor="${id}"]`)
-      : null;
+  const tree = isShadowRoot(root) ? root : popover.ownerDocument;
+  const { id } = popover;
+  const names = (control         ) =>
+    control.getAttribute("popovertarget") === id ||
+    control.getAttribute("commandfor") === id;
+  const control = id
+    ? [...tree.querySelectorAll("[popovertarget], [commandfor]")].find(names)
+    : undefined;
   return control ?? renderedParent(popover);
 }
 

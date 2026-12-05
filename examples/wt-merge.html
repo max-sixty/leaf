@@ -34,9 +34,13 @@
       lf-merge-film .film-inspect[data-phone-only] {
         display: none;
       }
-      /* Keep the native disclosure's open state for the narrow composition. */
-      lf-merge-film .film-settings::details-content {
-        content-visibility: visible;
+      /* Wide, the settings show whatever the disclosure's state, which the narrow
+         composition keeps. Only the wide one overrides the browser's closed
+         content: Chromium and WebKit don't take `revert` back to it. */
+      @container merge-film (width >= 35rem) {
+        lf-merge-film .film-settings::details-content {
+          content-visibility: visible;
+        }
       }
       lf-merge-film .film-settings summary {
         display: none;
@@ -240,9 +244,6 @@
         }
         lf-merge-film .film-inspect[data-phone-only]:not([hidden]) {
           display: grid;
-        }
-        lf-merge-film .film-settings::details-content {
-          content-visibility: revert;
         }
         lf-merge-film .film-caption {
           display: block;

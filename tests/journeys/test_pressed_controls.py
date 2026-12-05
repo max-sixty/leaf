@@ -27,14 +27,16 @@ from leaf_dev.example_data import named_source
 VIEWS = ".lf-fp-view, .lf-fp-aux"
 
 # The pages whose On Me items and threads reach each kind of panel control, with the
-# controls by name and the gestures each page's sweep must reach. The panel draws the
-# same controls on every page, so a page joins only for a kind of control no other
-# here holds.
+# controls by name and the gestures whose press each page's sweep must read. The panel
+# draws the same controls on every page, so a page joins only for a kind of control no
+# other here holds. A Resolve's press is read only where a control still stands under
+# the pointer after it, which differs between Linux and macOS, so each thread's
+# Resolve or Reopen is required instead.
 PAGES = {
     # A single choice in On Me, and threads with Resolve, Reopen and reactions.
     "ship-review": (
         {"Resolve thread", "Reopen", "👍"},
-        {"action", "reply", "resolve", "undo", "unresolve"},
+        {"action", "reply", "undo", "unresolve"},
     ),
     # A multiple choice with Done, and a suggestion's Accept.
     "deck": ({"Accept", "Done"}, {"action", "undo"}),
@@ -73,8 +75,8 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
 ):
     """Each control in On Me and in each listed thread's view keeps its face while
     its gesture travels and takes the next press (`press_each_control`). The sweep
-    presses in On Me, reaches each thread's Resolve or Reopen, and sends each kind of
-    gesture the page holds."""
+    presses in On Me, reads each thread's Resolve or Reopen, and reads the press of each
+    kind of gesture the page lists."""
     page = open_served(browser.unwatched, serve(named_source(name)))
     open_on_me(page)
     owed = page.locator(f"{panel_view('queue')} .lf-fp-on-item").count()

@@ -14,7 +14,10 @@
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
  * and defaultValue do not provide a consistent baseline for these controls.
- * Nonzero inner scroll offsets, focus, and the focused control's caret also cross,
+ * A popover or dialog the browser holds open in its top layer opens again, a dialog
+ * as the modal it was (`layer`), as where the user opened one before Leaf's root drew
+ * the page. Nonzero inner scroll offsets, focus, and the focused control's caret also
+ * cross,
  * except a reading region body's vertical offset: where that scrolls to is the region
  * continuity's, which lands it on a passage rather than on a pixel offset the revision
  * has moved. Continuity keeps no sideways place, so a region's sideways offset crosses
@@ -55,10 +58,12 @@ import { inputs } from "../base/inputs.js";
 import {
   closestAcross,
   hostIn,
+  nativeLayerKind,
   renderedUnder,
   skipped,
   upFrom,
 } from "../lib/shadow-tree.js";
+import { closeNativeLayer, showNativeLayer } from "../dom/keyboard/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
@@ -243,6 +248,7 @@ function keyedFocus(
 
 
 
+
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept. Only a key naming
 // an element by its id or its owner's key carries focus here (the header).
@@ -263,6 +269,8 @@ export function captureCarry(root            , authored            ) {
     const state = controlState(node);
     if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
       record.state = state;
+    const layer = nativeLayerKind(node);
+    if (layer) record.layer = layer;
     if (!skipped(node)) {
       if (node.scrollTop && !regionBodies.has(node)) record.scrollTop = node.scrollTop;
       if (node.scrollLeft) record.scrollLeft = node.scrollLeft;
@@ -287,7 +295,9 @@ export const documentState = (
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after
 // upgrade: their focus joins scroll in the returned post-layout correction, which
-// runs while the install still owns navigation.
+// runs while the install still owns navigation, on the element standing for each
+// record by then: Leaf's root may have drawn the body anew in between
+// (records/leaf-root.js, `mountPage`).
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
@@ -295,23 +305,34 @@ export function restoreCarry(
   held                               = new Map(),
   handoffFocus                                = (move) => move(),
 ) {
-  const positions                                              = [];
+  const standing = (record             ) => {
+    const node = elementById(record.id, pageDocument());
+    return node?.localName === record.name ? node : null;
+  };
+  const positions                = [];
   for (const record of records ?? []) {
-    const arrived = elementById(record.id, pageDocument());
-    if (!arrived || arrived.localName !== record.name) continue;
+    const arrived = standing(record);
+    if (!arrived) continue;
     const kept = arrived === held.get(record.id);
     if (record.state && (!kept || arrived instanceof HTMLSelectElement))
       putControlState(arrived, record.state);
-    if (!kept) positions.push({ arrived, record });
+    // A dialog drawn open from markup stands open but not modal, so it closes first.
+    if (record.layer && !kept && nativeLayerKind(arrived) !== record.layer) {
+      const layer = arrived               ;
+      closeNativeLayer(layer);
+      showNativeLayer(layer, { modal: record.layer === "modal" });
+    }
+    if (!kept) positions.push(record);
   }
   // Values and disclosures are owed even when a connected widget took focus during
   // replacement. Only focus yields to that newer owner; its handoff keeps the same
   // input generation and adopts the synchronous transfer when still permitted.
   const restoreFocus = (parts         ) =>
     handoffFocus(() => {
-      for (const { arrived, record } of positions) {
+      for (const record of positions) {
         if (!record.focus || (record.part !== undefined) !== parts) continue;
-        const target = keyedFocus(arrived, record);
+        const arrived = standing(record);
+        const target = arrived && keyedFocus(arrived, record);
         if (target)
           focusDestination(
             target,
@@ -322,13 +343,13 @@ export function restoreCarry(
     });
   restoreFocus(false);
   return () => {
-    for (const { arrived, record } of positions) {
-      if (!arrived.isConnected) continue;
-      if (record.scrollTop || record.scrollLeft)
-        setScroll(arrived, {
-          top: record.scrollTop || arrived.scrollTop,
-          left: record.scrollLeft || arrived.scrollLeft,
-        });
+    for (const record of positions) {
+      const arrived = standing(record);
+      if (!arrived || !(record.scrollTop || record.scrollLeft)) continue;
+      setScroll(arrived, {
+        top: record.scrollTop || arrived.scrollTop,
+        left: record.scrollLeft || arrived.scrollLeft,
+      });
     }
     // Initial generated controls have boxes but stay hidden until upgrade
     // (base.css). Their focus joins the post-layout correction; authored fields

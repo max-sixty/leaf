@@ -1116,12 +1116,25 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
 def test_a_pressed_shot_gets_its_mask_ahead_of_the_other_shots_readings(browser, serve):
     """A press is the reader's, so its mask goes ahead of the difference readings queued
     for the page's other shots, waiting at most for the one already running."""
-    pairs = "".join(
-        f'<lf-shot id="pair-{n}" alt="pair {n}" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>'
-        for n in range(4)
-    )
+    # Each pair has images of its own: the page's shots share one reading of a pair, so
+    # pairs of the same images would leave no other reading queued behind the press.
+    media = {}
+    pairs = ""
+    for n in range(4):
+        sources = {}
+        for side, color in (
+            ("before", (210, 220, 235 - n)),
+            ("after", (235, 215, 205)),
+        ):
+            data = solid_png(600, 300, color)
+            sources[side] = f"/media/{hashlib.sha256(data).hexdigest()[:16]}.png"
+            media[sources[side]] = data
+        pairs += (
+            f'<lf-shot id="pair-{n}" alt="pair {n}" before="{sources["before"]}"'
+            f' after="{sources["after"]}"></lf-shot>'
+        )
     source = leaf_page("Press one of many", f"<h1>Press one of many</h1>{pairs}")
-    url = serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    url = serve(source, media=media)
     # A frame after the page shows, every shot's reading has joined the queue.
     page = open_page(
         browser,

@@ -141,13 +141,13 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
 
 
 @pytest.mark.parametrize("touch,scheme", [(False, "light"), (True, "dark")])
-def test_response_and_message_reading_keep_their_face_across_shadow_seating(
+def test_response_and_message_reading_keep_their_face_across_widget_seating(
     browser, serve, touch, scheme
 ):
     """Response text, focus cues and Markdown reading survive source-widget seating.
 
     Sending the same Markdown on both sides additionally exercises the complete
-    reading vocabulary installed in declared trees, including a table that must
+    reading vocabulary inside a widget's drawing, including a table that must
     scroll within its message instead of widening the page.
     """
     patch = "diff --git a/config.py b/config.py\n--- a/config.py\n+++ b/config.py\n@@ -1 +1 @@\n-old\n+new\n"
@@ -276,15 +276,10 @@ def test_response_and_message_reading_keep_their_face_across_shadow_seating(
     assert sent_insets == {"block": "12px", "end": text_end}
     page.keyboard.press("Escape")
     diff = page.locator("#patch")
-    # An author can dress a declared tree too. Install the same inputs before
-    # opening its field, so the test does not reflow a focused editor itself.
-    diff.evaluate("""node => {
-      node.shadowRoot.append(document.querySelector('#response-inset-override').cloneNode(true));
-    }""")
+    # The page's own inputs dress the field the diff seats, which stands in the page.
     diff.locator(".lf-diff-line-comment").last.click()
     inline = diff.locator(".lf-fab-input")
     expect(inline).to_be_focused()
-    assert inline.evaluate("node => node.getRootNode() instanceof ShadowRoot")
     assert face(inline) == physical_face
     seated_insets = insets(inline, ".lf-fab-bar")
     assert seated_insets == physical_insets | {"top": 12}
@@ -620,7 +615,7 @@ def test_file_tree_lands_at_the_file_start_after_reading_down(browser, serve, sc
     def starts_below_header():
         page.wait_for_function("""() => {
           const body = document.getElementById('evidence');
-          const fold = [...document.getElementById('patch').shadowRoot
+          const fold = [...document.getElementById('patch')
             .querySelectorAll('.lf-diff-fold')].find(node => node.checkVisibility());
           const summary = fold?.querySelector('summary');
           const firstLine = fold?.querySelector('.lf-diff-line > [data-line]');

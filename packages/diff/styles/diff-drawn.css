@@ -1,0 +1,689 @@
+/* What the diff's view draws in the element's own tree (lf-diff.ts), scoped to the
+   element and stopping at the author's notes the view places among its rows
+   (`data-lf-authored`), which wear their own look (notes.css). `:scope` is the element,
+   which the view marks `lf-rendered` once its files stand drawn. */
+@scope (lf-diff) to ([data-lf-authored]) {
+  /* `clip` rather than `hidden`, and the difference is the whole of why the file header
+     below can pin. Both clip a rounded corner identically; only `hidden` also makes the
+     box a scroll container, and a sticky child is held by the nearest scrolling ancestor —
+     which would be this box, which never scrolls, so the header stuck to nothing and
+     scrolled away with its rows. The widget's condition is a default at zero
+     specificity: naming the widget must not make this margin reset outrank the action
+     row's placement, for either textual evidence or file metadata. */
+  :where(:scope.lf-rendered) :where(.lf-diff-file) > details,
+  :where(:scope.lf-rendered) .lf-diff-metadata {
+    margin: 0;
+    padding: 0;
+    overflow: clip;
+    background: var(--lf-pre-bg);
+    border: 1px solid var(--lf-code-border);
+    border-radius: var(--lf-diff-r-start) var(--lf-diff-r-start) var(--lf-diff-r-end)
+      var(--lf-diff-r-end);
+  }
+  :scope.lf-rendered {
+    --lf-diff-head-inset: 10px;
+  }
+  :scope.lf-rendered :where(.lf-diff-file) > details > summary,
+  :scope.lf-rendered .lf-diff-metadata {
+    padding: 7px var(--lf-diff-head-inset);
+    font: var(--lf-font-ui);
+    color: var(--lf-code-ink);
+    background: var(--lf-code-chrome);
+  }
+  :scope.lf-rendered .lf-diff-fold > .lf-error {
+    padding: 10px;
+  }
+  /* The file's row pins over the rows it names (below), so it is one line of a stated
+     height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
+     to `--lf-top` and to the room a landing leaves above them. A path too long for the
+     line gives way from its folders first, which end in an ellipsis, and the file's own
+     name is cut only where it alone is too long; the path's title then holds it whole.
+     Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
+     and conversation labels have different type sizes. */
+  :scope.lf-rendered :where(.lf-diff-file) > details > summary,
+  :scope.lf-rendered
+    .lf-diff-file-thread-outlet
+    > .lf-resolved-threads
+    > .lf-resolved-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    block-size: var(--lf-diff-head-h);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  :scope.lf-rendered :where(.lf-diff-file) > details > summary::before,
+  :scope.lf-rendered
+    .lf-diff-file-thread-outlet
+    > .lf-resolved-threads
+    > .lf-resolved-summary::before {
+    flex: none;
+    font: var(--lf-font-ui);
+  }
+  /* The file's head is a flex row whose gap parts the arrow from the path. */
+  :scope.lf-rendered :where(.lf-diff-file) > details > summary::before {
+    align-self: center;
+    margin: 0;
+  }
+  /* Source paths may change with new evidence; their region gives way while the
+     statistics and adjacent actions keep their trailing columns. */
+  .lf-diff-path {
+    white-space: pre-wrap;
+  }
+  .lf-diff-head > .lf-diff-path {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    white-space: pre;
+  }
+  /* Both names share one allocation: folders receive only the room left by the
+     basenames and arrow. Side wrappers retain their meaning without dividing width. */
+  .lf-diff-head :is(.lf-diff-source-path, .lf-diff-destination-path) {
+    display: contents;
+  }
+  .lf-diff-head .lf-diff-arrow {
+    flex: none;
+    white-space: normal;
+    margin-inline: 0.4ch;
+  }
+  /* Chrome breaks at a <wbr> even where nothing may wrap. */
+  .lf-diff-head wbr {
+    display: none;
+  }
+  .lf-diff-head .lf-diff-dir {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: max-content;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-diff-head .lf-diff-dir-ancestor {
+    flex: 1 1 0;
+  }
+  .lf-diff-head :is(.lf-diff-source-path, .lf-diff-destination-path) .lf-diff-dir {
+    flex: 1 1 0;
+  }
+  /* The path observer reads the width of a wide letter and this font's native ellipsis
+     without adding words or allocating another column. It paints the folder only where
+     both fit, since a box's first character is clipped rather than ellipsed (CSS
+     Overflow, `text-overflow`), as Firefox draws it: a box with room for the ellipsis
+     alone shows a cut letter and no ellipsis there. */
+  .lf-diff-head .lf-diff-dir::before {
+    content: "m…" / "";
+    position: absolute;
+    visibility: hidden;
+    inline-size: max-content;
+  }
+  .lf-diff-head .lf-diff-dir[data-lf-folder-hidden] {
+    opacity: 0;
+  }
+  .lf-diff-head .lf-diff-base {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* One basename takes its full width before folders. A rename shares its two
+     basenames instead, so neither can take the whole path allocation. */
+  .lf-diff-head > .lf-diff-path > .lf-diff-base {
+    flex-shrink: 0;
+  }
+  .lf-diff-head > .lf-diff-stat {
+    flex: none;
+  }
+  /* A finger's press on the row reads its path rather than selecting it or opening the
+     platform's long-press menu. */
+  @media (pointer: coarse) {
+    .lf-diff-head {
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  }
+  /* The row leaves the bar of presses its column, the bar's width and 14px between it
+     and the path. */
+  .lf-diff-file:has(> .lf-diff-file-actions > *) > .lf-diff-fold > .lf-diff-head {
+    padding-right: calc(10px + var(--lf-diff-actions) + 14px);
+  }
+  /* A metadata row is not pinned, so it wraps. The press is out of its flow, so the row
+     reaches at least as far down as the bar's foot: under a finger the bar is the taller
+     and the row follows it rather than letting it hang over the patch. */
+  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata {
+    box-sizing: border-box;
+    min-height: calc(var(--lf-diff-action-top) + var(--lf-diff-action-h));
+  }
+  /* And the bar's room is taken only beside the bar: a float as wide and as tall as it,
+     so a long path wraps before the presses and then takes the row's whole width under
+     them. The width is the bar's 11px inset less the 1px border it stands inside and the
+     row's own 10px padding, and 14px between a path and the presses; the height runs from
+     the row's content edge (the border and 7px padding) to the bar's foot, less the 4px
+     of leading above a line's ink, so the line whose ink starts under the bar takes the
+     full width. */
+  .lf-diff-file:has(> .lf-diff-file-actions > *) .lf-diff-metadata::before {
+    content: "";
+    float: right;
+    width: calc(var(--lf-diff-actions) + 14px);
+    height: calc(var(--lf-diff-action-top) + var(--lf-diff-action-h) - 12px);
+  }
+  /* The drawing's spacing runs between its parts and never past its edges: the toolbar
+     has no margin above it and a file none below it (.lf-diff-file). The element states how
+     far the diff stands off, and an edge margin in here collapses out through the element
+     past the frame trim, which zeroes the element's own margin at a frame's start or end
+     but not its drawing's, so a diff opening a column or closing a panel moved what
+     followed it 8px at upgrade.
+     The canonical search is the tools row itself. Its count and fold control stay inside
+     that same frame, so one single frame holds at desktop and phone widths. */
+  .lf-diff-tools {
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 var(--lf-diff-gap);
+  }
+  .lf-diff-progress {
+    color: var(--lf-code-muted);
+    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* The file comment is a sibling of its disclosure, so each keeps its own action.
+     Both follow the sticky header; the shared height reserves the comment's square.
+     The files the filter shows are one bordered list: each draws its top edge on the
+     hairline above it, and only the list's two ends keep their corners (the radii here,
+     which the file's box reads). A card a file, 8px apart, made forty-six files forty-six
+     boxes of one line each. A file's own conversations hang under it in their own box
+     (.lf-diff-file-thread-outlet), so that file ends a run of the list and the next file
+     shown starts another 8px below. The view marks where each run starts and ends
+     (`files`, lf-diff.ts), since the nearest shown file before another, past those the
+     filter hides, is not something a selector can read. */
+  .lf-diff-file {
+    position: relative;
+    display: flow-root;
+    margin: -1px 0 0;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+    --lf-diff-r-start: 0px;
+    --lf-diff-r-end: 0px;
+    --lf-diff-actions: var(--lf-diff-action-h);
+    --lf-diff-head-h: var(--lf-diff-head-line);
+  }
+  .lf-diff-run-start {
+    margin-top: var(--lf-diff-gap);
+    --lf-diff-r-start: var(--lf-r);
+  }
+  .lf-diff-run-end {
+    --lf-diff-r-end: var(--lf-r);
+  }
+  /* A diff of one file draws no filter (lf-diff.ts), so its file opens the drawing, with
+     no gap or shared hairline above it to stand off from. */
+  .lf-diff-file:first-child {
+    margin-top: 0;
+  }
+  .lf-diff-file:has(> .lf-diff-file-actions > *) {
+    --lf-diff-head-h: var(--lf-diff-head-pressed);
+  }
+  /* On screen the file's head rises beside its bar of presses; paper drops the bar. */
+  @media screen {
+    .lf-diff-file:has(> .lf-diff-file-actions > *)
+      > :is(.lf-diff-fold, .lf-diff-metadata) {
+      margin-top: calc(-1 * (var(--lf-diff-action-h) + var(--lf-diff-action-top)));
+    }
+  }
+  .lf-diff-file-actions {
+    position: relative;
+    /* Stand over the pinned name (3) and the line numbers (2) that scroll under it. */
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    width: fit-content;
+    height: var(--lf-diff-action-h);
+    margin: var(--lf-diff-action-top) 11px 0 auto;
+    font: var(--lf-font-ui);
+  }
+  /* An inline patch without comment controls has no action row to pull over. */
+  .lf-diff-file-actions:empty {
+    display: none;
+  }
+  .lf-diff-file-comment {
+    --lf-icon-action-face: var(--lf-diff-action-h);
+  }
+  /* An auxiliary control of the filter field, like its Clear: the field's frame carries
+     the focus band for the group, and the press shows it is the one focused by its fill.
+     Its face stands clear of the field's frame above and below (`--lf-clear`), inside
+     the field's line less its 1px border, so the field keeps the height it has without
+     it, and a finger's floor is its reach, as it is every other press's. */
+  .lf-diff-fold-all {
+    --lf-icon-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
+    margin-inline-end: -3px;
+  }
+  .lf-diff-fold-all[data-lf-focus-visible] {
+    outline: none;
+  }
+  .lf-diff-fold-all[inert] {
+    visibility: hidden;
+  }
+  /* One row owns its source and numbered comment button. The source's gutter space
+     leaves selection/copy entirely in the source; the button is native chrome and sticks
+     at the scrollport's start edge while long lines scroll horizontally beneath it. */
+  .lf-diff-line {
+    position: relative;
+    display: flex;
+  }
+  .lf-diff-line > [data-line] {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-block-size: 1lh;
+    padding-inline: calc(var(--lf-diff-gutter) + 2ch) 8px;
+  }
+  .lf-diff-line > [data-line]::before {
+    position: absolute;
+    /* Paper removes control padding, so the marker owns its gap from the number. */
+    inset-inline-start: calc(var(--lf-diff-gutter) + 0.5ch);
+    user-select: none;
+  }
+  .lf-diff-line > [data-line-type="change-addition"]::before {
+    content: "+";
+    color: var(--lf-ok-ink);
+  }
+  .lf-diff-line > [data-line-type="change-deletion"]::before {
+    content: "-";
+    color: var(--lf-danger-ink);
+  }
+  /* A line's numbers, old then new in a cell each, stick at the start edge over the
+     gutter's width on its line, set against the code in the code's muted ink, a press or
+     not. Pulling the next flex item back by the gutter's width lets `[data-line]` keep
+     the whole row's box so selection brackets and focus rings frame the line numbers too;
+     the gutter takes an opaque row ground only while the code scrolls beneath it. Where
+     they take a comment they are a gutter press (controls.css, `.lf-gutter`), which draws
+     that ink and ground, with its + in the room before the numbers, shown for the line
+     the pointer is over. */
+  .lf-diff-line-number {
+    position: sticky;
+    z-index: 2;
+    inset-inline-start: 0;
+    flex: none;
+    width: var(--lf-diff-gutter);
+    margin-inline-end: calc(-1 * var(--lf-diff-gutter));
+    --lf-aim-floor: 0px;
+    min-width: 0;
+    min-height: 0;
+    padding-inline: 28px 1ch;
+    padding-block: 0;
+    font: inherit;
+    display: grid;
+    grid-template-columns: repeat(2, var(--lf-diff-digits));
+    column-gap: 1ch;
+    align-content: start;
+    align-items: start;
+    justify-content: end;
+    text-align: right;
+    user-select: none;
+  }
+  span.lf-diff-line-number {
+    background: transparent;
+    color: var(--lf-code-muted);
+  }
+  .lf-diff-line:hover > .lf-diff-line-comment::before {
+    opacity: 1;
+  }
+  /* A file the filter leaves out keeps the box until-found gives it, which spends no room
+     once it shares no hairline. */
+  .lf-diff-file[hidden="until-found"] {
+    margin: 0;
+  }
+  /* The filter field is not listed here. It is a vendored text field, whose Tab stop and
+     ringed box are both inside its own shadow root, so a rule here would reach
+     neither; the shared Web Awesome theme draws that band once for every package. */
+  /* A line's press stands in a stack of lines, one above the next, so it reaches no
+     further than its own line: a reach would lie over the press on the next. */
+  .lf-diff-line-comment::after {
+    content: none;
+  }
+  /* For the same reason its ring stands on its edge (base.css, "Where it stands"). */
+  .lf-diff-comment {
+    --lf-ring-at: 0px;
+  }
+  /* The file's own row, and the box it opens clips (overflow above), so the ring it wears
+     is inset — base.css's rule for a control packed into something rather than standing
+     on its own. Outside, its top run was drawn into the border the details draws and lost
+     with it. */
+  :scope.lf-rendered .lf-diff-file > details > summary {
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  /* A row a hunk step lands on (lf-diff.ts, `land`), inset for three reasons at once. The
+     code box clips what it holds (Pierre's overflow and containment), and a row runs the
+     box's whole width, so the outset band the layer draws for any other stop lost both its
+     sides there; each row is positioned, so the row after painted over its lower run; and
+     a landing puts the row flush under the pinned header, which covered its upper run.
+     Outset, a landed row showed no ring at all. */
+  :scope.lf-rendered .lf-diff-line > [data-line] {
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+  /* The file header pins at the top of what scrolls it while its own rows go past: the name
+     of the part you are reading has to be on screen for the whole of it, not only at its
+     start. In a long diff, opening one file and reading down it would otherwise leave
+     nothing on screen saying which file it was.
+     The slot is `--lf-top`, inherited from the page: below the head room and any
+     sticky header under it where the window scrolls, and the pane's own top edge where a workspace
+     pane does (layouts.css), so the header stops where the box holding it starts showing
+     rows. The header stacks too, so the file's fold, which does not itself scroll, takes
+     `--lf-top` past it from the value the file met (`--lf-diff-top-outer`), and the header
+     keeps that value. Opaque already (the summary's
+     background), because the rows pass underneath it.
+     Screen only: paper has no scroll to pin against. And only where the view says the
+     page's own scroller is the one underneath (`data-lf-pinned`) — a diff in a reply
+     scrolls in the panel's list rather than in the document. */
+  @media screen {
+    :scope.lf-rendered .lf-diff-body[data-lf-pinned] .lf-diff-file {
+      --lf-diff-top-outer: var(--lf-top);
+    }
+    :scope.lf-rendered .lf-diff-body[data-lf-pinned] .lf-diff-file > details {
+      --lf-top: calc(var(--lf-diff-top-outer) + var(--lf-diff-head-h));
+    }
+    :scope.lf-rendered .lf-diff-body[data-lf-pinned] .lf-diff-file > details > summary {
+      position: sticky;
+      --lf-head-inset: 0px;
+      --lf-top: var(--lf-diff-top-outer);
+      top: var(--lf-top, 0px);
+      /* Stand over the line numbers (2) that scroll under the pinned name. */
+      z-index: 3;
+    }
+    /* The press with it, as far down the pinned line as it stands at rest: its own gap
+       less the 1px border the summary's box starts inside. */
+    :scope.lf-rendered .lf-diff-body[data-lf-pinned] .lf-diff-file-actions {
+      position: sticky;
+      top: calc(var(--lf-top, 0px) + var(--lf-diff-action-top) - 1px);
+      --lf-head-inset: calc(var(--lf-diff-action-top) - 1px);
+    }
+  }
+  /* The path is evidence — a file's name in the file's own face — so it takes the
+     code's font rather than its row's. */
+  .lf-diff-path {
+    font: var(--lf-font-code);
+    overflow-wrap: anywhere;
+  }
+  .lf-diff-additions {
+    color: var(--lf-ok-ink);
+  }
+  .lf-diff-deletions {
+    color: var(--lf-danger-ink);
+  }
+  .lf-diff-metadata > .lf-diff-stat {
+    white-space: normal;
+  }
+  .lf-diff-evidence {
+    padding: 7px 10px;
+    color: var(--lf-code-muted);
+    font: var(--lf-font-small);
+    background: var(--lf-code-chrome);
+  }
+  .lf-diff-stat {
+    color: var(--lf-code-muted);
+    margin-left: 8px;
+    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* Highlighted tokens use Leaf's syntax palette. Native blocks own layout, so
+     source rows and conversations need no synchronized columns or measurements. */
+  /* The code's canvas is the ground anything Leaf draws on it stands on, such as a
+     conversation's card (surfaces.css), and its quiet grey border frames what stands
+     there; a field on it is the canvas, since nothing stands lighter than white. The
+     user chose this over the author notes' grey, which made a conversation look like a
+     note. */
+  :scope.lf-rendered .lf-diff-fold > pre {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-top: 1px solid var(--lf-code-border);
+    border-radius: 0;
+    overflow: visible;
+    color: var(--lf-code-ink);
+    --lf-ground: var(--lf-pre-bg);
+    --lf-card: var(--lf-pre-bg);
+    --lf-border: var(--lf-code-border);
+    background: var(--lf-ground);
+  }
+  :scope.lf-rendered code[data-code] {
+    isolation: isolate;
+    display: block;
+    overflow: auto hidden;
+    overscroll-behavior-x: auto;
+    --lf-more-fade-start: 0px;
+    container-type: inline-size;
+    container-type: inline-size scroll-state;
+    font-family: var(--lf-mono);
+    font-size: var(--lf-code-size);
+    line-height: var(--lf-code-line);
+    white-space: pre;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+  }
+  @media screen {
+    :scope.lf-rendered code[data-code][data-lf-scroll-direction="rtl"] {
+      --lf-diff-gutter-edge: right;
+    }
+    :scope.lf-rendered code[data-code][data-lf-more-before] span.lf-diff-line-number {
+      background:
+        linear-gradient(
+          to var(--lf-diff-gutter-edge, left),
+          var(--lf-code-border) 1px,
+          transparent 1px
+        ),
+        var(--lf-ground);
+    }
+  }
+  /* Where a row's code starts, past its numbers and its sign, for the notes docked among
+     the rows to stand at (styles/notes.css). */
+  .lf-diff-rows {
+    --lf-diff-code-at: calc(var(--lf-diff-gutter) + 2ch);
+    width: max-content;
+    min-width: 100%;
+  }
+  pre[data-overflow="wrap"] .lf-diff-rows {
+    width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .lf-diff-line[data-line-type="change-deletion"] {
+    background: var(--lf-code-del-fill);
+  }
+  .lf-diff-line[data-line-type="change-deletion"] > .lf-diff-line-number {
+    --lf-ground: var(--lf-code-del-fill);
+  }
+  .lf-diff-line[data-line-type="change-addition"] {
+    background: var(--lf-code-add-fill);
+  }
+  .lf-diff-line[data-line-type="change-addition"] > .lf-diff-line-number {
+    --lf-ground: var(--lf-code-add-fill);
+  }
+  .lf-diff-line[data-line-type="change-deletion"] > button {
+    color: var(--lf-danger-ink);
+  }
+  .lf-diff-line[data-line-type="change-addition"] > button {
+    color: var(--lf-ok-ink);
+  }
+  [data-line-type="change-deletion"] [data-diff-span] {
+    background: var(--lf-code-del-mark);
+  }
+  [data-line-type="change-addition"] [data-diff-span] {
+    background: var(--lf-code-add-mark);
+  }
+  [data-separator],
+  [data-no-newline] {
+    padding-inline: calc(var(--lf-diff-gutter) + 2ch) var(--lf-sp-2);
+    color: var(--lf-code-muted);
+    background: var(--lf-code-chrome);
+    white-space: pre-wrap;
+  }
+  [data-separator] svg {
+    display: none;
+  }
+  /* A separator's label describes the source rather than quoting it, so it takes the
+     chrome's face, as the path does the reverse. The row keeps the source's face,
+     so its inset measures the code column in the code's `ch`; the label is a block so
+     its line box holds only its own face and a non-expandable row stays one source line
+     tall. */
+  [data-separator-wrapper],
+  [data-no-newline] > span {
+    display: block;
+    position: sticky;
+    inset-inline-start: var(--lf-diff-code-at);
+    inline-size: fit-content;
+    max-inline-size: calc(100cqw - var(--lf-diff-code-at) - var(--lf-sp-2));
+    font: var(--lf-font-small);
+    line-height: var(--lf-code-line);
+  }
+  /* An expandable separator pins its count and inline presses to the code column while
+     wide source lines scroll sideways. Vertical padding clears adjacent rows so a 0px focus
+     ring stays unclipped without touching the letters. Actions share a flex wrapper so
+     narrow viewports keep them together on one line. */
+  .lf-diff-separator-bar,
+  .lf-diff-separator-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--lf-sp-3);
+  }
+  .lf-diff-separator-bar {
+    position: sticky;
+    inset-inline-start: var(--lf-diff-code-at);
+    padding-block: var(--lf-sp-1);
+    font: var(--lf-font-small);
+    line-height: var(--lf-code-line);
+    max-inline-size: calc(100cqw - var(--lf-diff-code-at) - var(--lf-sp-2));
+  }
+  .lf-diff-expand {
+    --lf-ring-at: 0px;
+  }
+  /* Container units are the visible reader width, while max-content lets source rows
+     extend horizontally. Inline-size containment keeps a long remark from widening
+     the source; sticky positioning keeps the conversation in view while it scrolls.
+     The outlet is a row of the code's own ground, and each thread in it stands as a
+     card capped at the thread-card measure (surfaces.css). Under a line, the outlet spans
+     from the code's first column to a gap short of the rows' end, as an author's note does
+     (styles/notes.css), so the line numbers run on past it; a diff too narrow to give the
+     card its least width there starts it that gap from the rows' edge instead. */
+  .lf-diff-thread-outlet {
+    min-width: 0;
+    white-space: normal;
+    font: var(--lf-font-message);
+    contain: inline-size;
+  }
+  .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+    box-sizing: border-box;
+    position: sticky;
+    inset-inline-start: 0;
+    inline-size: 100cqw;
+    padding-block: var(--lf-sp-2);
+    padding-inline: clamp(
+        var(--lf-sp-2),
+        100cqw - var(--lf-thread-card-min) - var(--lf-sp-2),
+        var(--lf-diff-code-at)
+      )
+      var(--lf-sp-2);
+  }
+  .lf-diff-file-thread-outlet {
+    margin-top: var(--lf-diff-gap);
+  }
+  /* The file's Resolved disclosure is a full-width row like the file's own, its marker
+     where the file's stands inside the file's one-pixel border, and its focus ring inset
+     on its edge. */
+  :scope.lf-rendered
+    .lf-diff-file-thread-outlet
+    > .lf-resolved-threads
+    > .lf-resolved-summary {
+    --lf-ring-at: var(--lf-focus-ring-inset);
+    padding-inline: calc(var(--lf-diff-head-inset) + 1px);
+  }
+  /* Paper has no sideways scroll; wrap evidence within the printed sheet. */
+  @media print {
+    .lf-diff-line-comment::before {
+      display: none;
+    }
+    :scope.lf-rendered .lf-diff-file > details > summary {
+      padding-right: 10px;
+    }
+    :scope.lf-rendered .lf-diff-metadata {
+      padding-right: 0;
+    }
+    .lf-diff-file > .lf-diff-fold > .lf-diff-head::before,
+    .lf-diff-file .lf-diff-metadata::before {
+      display: none;
+    }
+    /* A file's row cuts its path to one line only because the screen can give the whole
+       path back (its preview, to a pointer, the keyboard and a held press) and pins that
+       line at a stated height. Paper does neither, so the row grows to hold the whole
+       path, breaking after its slashes, and inside a name only where one name alone
+       outruns the line. */
+    :scope.lf-rendered :where(.lf-diff-file) > details > summary {
+      block-size: auto;
+      min-block-size: var(--lf-diff-head-h);
+      align-items: baseline;
+      white-space: normal;
+    }
+    .lf-diff-head > .lf-diff-path {
+      display: block;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .lf-diff-head .lf-diff-dir[data-lf-folder-hidden] {
+      opacity: 1;
+    }
+    .lf-diff-head wbr {
+      display: inline;
+    }
+    .lf-diff-file[hidden="until-found"] {
+      content-visibility: visible;
+      margin-top: -1px;
+    }
+    [data-line] {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .lf-diff-rows {
+      width: 100%;
+    }
+    .lf-diff-line-number {
+      position: static;
+    }
+    [data-separator-wrapper],
+    [data-no-newline] > span {
+      position: static;
+      inline-size: auto;
+      max-inline-size: none;
+    }
+    .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet) {
+      position: static;
+      inline-size: 100%;
+    }
+    .lf-diff-separator-bar {
+      position: static;
+      max-inline-size: none;
+    }
+    .lf-diff-expand {
+      display: none;
+    }
+  }
+}
+
+/* Author prose follows a source row without taking its code face or change tint. Like
+   conversations, its width and sideways position belong to the reader: the outlet the
+   view draws for a note under its row (lf-diff.ts, `noteOutlet`) holds it across the
+   code's visible width while the rows scroll beneath. */
+.lf-diff-rows > .lf-diff-note-outlet {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100cqw;
+}
+@media print {
+  .lf-diff-rows > .lf-diff-note-outlet {
+    position: static;
+    inline-size: 100%;
+  }
+}

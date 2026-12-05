@@ -785,14 +785,8 @@ def drop_draft(tab: Tab) -> None:
 
 
 def aim_at_line(tab: Tab) -> Goals:
-    """Put away the comment box an earlier sample opened, and rest the mouse over the
-    comment control of one of `PATCH`'s lines, another line each sample."""
-    tab.page.keyboard.press("Escape")
-    until(
-        tab.page,
-        "() => !document.getElementById('patch').shadowRoot.querySelector('.lf-fab-bar')",
-        "the diff's comment box never closed",
-    )
+    """Rest the mouse over the comment control of one of `PATCH`'s lines, another line
+    each sample."""
     tab.page.mouse.move(4, 4)
     control = tab.page.locator("#patch .lf-diff-line-comment").nth(2 + 3 * tab.sample)
     control.scroll_into_view_if_needed()
@@ -801,6 +795,17 @@ def aim_at_line(tab: Tab) -> Goals:
     tab.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     tab.quiet(600)
     return {"painted": ("composer", "patch")}
+
+
+def put_away_line_box(tab: Tab) -> None:
+    """Put away the comment box `open` opened on a diff line, which stands in the page
+    as the page's own box does, so the inputs after it find only theirs."""
+    tab.page.keyboard.press("Escape")
+    until(
+        tab.page,
+        "() => !document.getElementById('patch').querySelector('.lf-fab-bar')",
+        "the diff's comment box never closed",
+    )
 
 
 def send(tab: Tab) -> None:
@@ -1378,7 +1383,15 @@ INPUTS: dict[str, Input] = {
     "draft-start": Input(
         type_letter, 8, empty_draft, leave=drop_draft, after=60, needs="h1"
     ),
-    "open": Input(press, 4, aim_at_line, paints=True, after=400, needs="#patch"),
+    "open": Input(
+        press,
+        4,
+        aim_at_line,
+        leave=put_away_line_box,
+        paints=True,
+        after=400,
+        needs="#patch",
+    ),
     "fold": Input(
         press,
         4,

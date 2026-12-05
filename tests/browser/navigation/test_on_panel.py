@@ -224,6 +224,70 @@ def test_a_discussed_paragraph_moved_to_another_section_moves_its_conversation(
     assert page.evaluate(CONVERSATIONS) == [1, 0]
 
 
+RENAMED_PLACE = """async () => {
+  const {partOver} = await import('/runtime/records/thread/placement.js');
+  const {addressableLabelWith} = await import('/runtime/readings/addressable-names.js');
+  const {documentOutline, pageDocument} = await import('/runtime/readings/passages.js');
+  const {readAtom} = await import('/runtime/base/state-atom.js');
+  const words = document.querySelector('#sec-a p');
+  const part = partOver(readAtom, words);
+  return {
+    part: part && addressableLabelWith(readAtom, part),
+    outline: documentOutline(pageDocument()).outline.map((h) => h.textContent),
+    toc: [...document.querySelectorAll('#toc a')].map((a) => a.textContent.trim()),
+  };
+}"""
+
+
+def test_a_heading_a_live_revision_rewords_renames_its_section_wherever_it_is_named(
+    browser, serve
+):
+    """The outline, the page's contents and the place a thread on the section's words
+    stands in each name the section by its heading's words, so a live revision that
+    rewords the heading, which the root writes into the heading's own text, renames the
+    section in each of them."""
+    section = (
+        '<section id="sec-a"><h2 id="h-a">{}</h2>'
+        "<p>The first paragraph has words.</p></section>"
+        '<section id="sec-b"><h2 id="h-b">Beta</h2><p>Beta stands here.</p></section>'
+    )
+    url = serve(
+        leaf_page("Renamed", '<lf-toc id="toc"></lf-toc>' + section.format("Alpha"))
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why these words?",
+            "anchor": {"quote": "first paragraph has words"},
+        },
+    )
+    page = open_page(browser, live_url(url))
+    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha')")
+    assert page.evaluate(RENAMED_PLACE) == {
+        "part": "Alpha",
+        "outline": ["Alpha", "Beta"],
+        "toc": ["Top", "Alpha", "Beta"],
+    }
+    page.evaluate("window.heldHeading = document.getElementById('h-a')")
+
+    (serve.page_dir / "index.html").write_text(
+        leaf_page(
+            "Renamed", '<lf-toc id="toc"></lf-toc>' + section.format("Alpha twice")
+        )
+    )
+    told(page)
+    page.wait_for_function(f"({RENAMED_PLACE})().then((r) => r.part === 'Alpha twice')")
+    assert page.evaluate(RENAMED_PLACE) == {
+        "part": "Alpha twice",
+        "outline": ["Alpha twice", "Beta"],
+        "toc": ["Top", "Alpha twice", "Beta"],
+    }
+    assert page.evaluate("window.heldHeading === document.getElementById('h-a')")
+
+
 def test_m_walks_what_waits_on_you_and_on_me_counts_it(browser, serve):
     """`m` stops, in page order, at a thread whose question waits on the user as well
     as at an open obligation, and passes a thread waiting on the agent; `t` still walks both

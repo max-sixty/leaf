@@ -101,15 +101,46 @@ export function bindWidgetDescriptors(
   for (const { element, descriptor } of bindings) byElement.set(element, descriptor);
 }
 
+// The descriptors of the revision the page's tree drew last, by id, which an element it
+// drew takes as it first asks (records/leaf-root.js).
+let drawn                                        = new Map();
+
+/** Give each element the page's tree draws from now on the descriptor its revision's
+ *  source captured under its id, unless it was bound one before. */
+export const drawDescriptors = (descriptors                                       ) =>
+  void (drawn = descriptors);
+
 export function widgetDescriptor(owner         ) {
   const captured = byElement.get(owner);
   if (captured) return captured;
+  const staged = drawn.get(owner.id);
+  if (
+    staged &&
+    descriptorStillMatches(owner, staged) &&
+    document.body.contains(owner)
+  ) {
+    byElement.set(owner, staged);
+    return staged;
+  }
   // An element's descriptor is bound for its life, so the adopted descriptors are read
   // once, and no reader follows them through this read.
   const replacement = readAtom(adoptedDescriptors).get(owner.id);
   if (!replacement || !descriptorStillMatches(owner, replacement)) return null;
   byElement.set(owner, replacement);
   return replacement;
+}
+
+/** The descriptor of the source the page's tree drew `owner` from last, which a
+ *  revision that keeps the element moves on, where the one bound to it for its life
+ *  (`widgetDescriptor`), which its state follows, stays; that bound one where no page
+ *  tree draws the element. */
+export function drawnDescriptor(owner         ) {
+  const staged = drawn.get(owner.id);
+  return staged &&
+    descriptorStillMatches(owner, staged) &&
+    document.body.contains(owner)
+    ? staged
+    : widgetDescriptor(owner);
 }
 
 // Mention, not use: a widget inside one the registry marks `exhibit` is quoted

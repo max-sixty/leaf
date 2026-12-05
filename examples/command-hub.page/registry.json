@@ -102,7 +102,6 @@
   },
   "lf-atlas-task": {
     "description": "One goal or piece of work, with ownership, status, and optional nested subgoals.",
-    "shadow": true,
     "attributes": {
       "properties": {
         "label": {
@@ -144,7 +143,6 @@
   },
   "lf-atlas-worker": {
     "description": "One worker’s identity, durable remit, current state, and reported activity. Give the worker’s name in <strong slot=\"name\">, followed by a <div> holding the remit and evidence. An empty name slot uses the worker’s id.",
-    "shadow": true,
     "attributes": {
       "properties": {
         "state": {

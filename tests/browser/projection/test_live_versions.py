@@ -7,6 +7,7 @@ import pytest
 from click.testing import CliRunner
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    LIVE_READING,
     LIVE_V1,
     LIVE_V2,
     LIVE_V3,
@@ -174,11 +175,17 @@ def test_a_stamped_live_draft_and_its_unstamped_view_keep_distinct_menu_rows(
     # of the following to get there. A composer the user opened is one of the gestures
     # a revision install defers to and does not end when focus moves; words in a box the
     # user merely has focus in do, and the draft store rather than a hold is what
-    # carries those across the install (`browser/runtime/records/carry.js`).
+    # carries those across the install (`browser/runtime/records/carry.js`). The
+    # composer holds only a revision that rewrites the passage it is on, so the third
+    # revision rewrites it.
     page.locator("#live-reading").click(click_count=3)
     page.locator(".lf-fab-input").click()
     write(page.locator(".lf-composer leaf-text"), "Keep reading this revision.")
-    (serve.page_dir / "index.html").write_text(LIVE_V3)
+    (serve.page_dir / "index.html").write_text(
+        LIVE_V3.replace(
+            LIVE_READING, LIVE_READING.replace("halfway", "most of the way")
+        )
+    )
     told(page)
     # The fourth row is the one the third revision brings, so wait on the news that
     # revision lights rather than on the title, which already said this before the write

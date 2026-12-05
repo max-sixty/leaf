@@ -485,7 +485,8 @@ export async function runPageScripts() {
   // `edited`).
   for (const { id, name, state } of carried) {
     const node = document.getElementById(id);
-    if (state && node?.localName === name && !inputs.edited(node))
+    if (!state || node?.localName !== name || inputs.edited(node)) continue;
+    if (JSON.stringify(inputs.controlState(node)) !== JSON.stringify(state))
       inputs.putControlState(node, state);
   }
   carried = [];

@@ -52,6 +52,7 @@ from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
+from leaf.agents import wake as wake_model
 from leaf.base import claims as claims_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -2580,6 +2581,23 @@ def test_the_watch_and_the_pages_follower_skip_a_page_they_cant_read(
     monkeypatch.setattr(file_changes_model, "wait", release)
     hooks_model.cmd_pages({"session_id": "s1"})
     capsys.readouterr()
+
+
+def test_a_session_wide_nudge_skips_a_page_it_cant_read(claimed, tmp_path, monkeypatch):
+    """A harness that doesn't watch between turns nudges every page its session
+    holds once Stop closes the turn, and a watch nudges them once it lets go of the
+    lease. A page this Leaf can't read leaves that nudge reaching the rest."""
+    logged_under_an_older_protocol(claimed)
+    vendoring_model.renew_layer(claimed, harness_model.session_harness())
+    sibling, _waiting = holding_a_readable_sibling(tmp_path)
+    nudged = []
+    monkeypatch.setattr(
+        wake_model, "wake_page", lambda page, kind: nudged.append(page.page_dir)
+    )
+
+    wake_model.wake_session("s1")
+
+    assert nudged == [sibling]
 
 
 def test_a_claim_holds_its_page_only_while_its_session_lives(claimed, monkeypatch):

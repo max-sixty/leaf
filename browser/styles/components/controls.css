@@ -1941,12 +1941,27 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: transparent;
   }
 }
-/* The platform reserves room for its arrow independently of the author's padding.
-   The library's background chevron shares that padding with the selected label. */
+/* A one-line select draws Leaf's thin chevron 8px from its trailing edge, in room its
+   trailing padding holds, so its width stays its widest option's whatever is picked.
+   The user chose this over the platform arrow, which Chromium draws heavy and close to
+   the border, and over `appearance: base-select`, whose width follows the picked option.
+   The cost they accepted: page CSS that sets the select's padding takes that room, and
+   the chevron then covers the end of the widest option. In forced colours the platform
+   control returns, since the palette can't recolour a picture. */
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"])).lf-ui {
-  appearance: auto;
-  background-image: none;
-  padding-inline-end: var(--wa-form-control-padding-inline);
+  background-blend-mode: normal;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 8px center;
+  background-size: 14px 14px;
+  padding-inline-end: 30px;
+  &:dir(rtl) {
+    background-position: left 8px center;
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--wa-form-control-padding-inline);
+  }
 }
 :is(input, textarea).lf-ui::placeholder {
   color: var(--lf-quiet);

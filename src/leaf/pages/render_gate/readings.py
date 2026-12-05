@@ -522,3 +522,29 @@ def drawn_height_advice(page) -> list[Finding]:
     is, has another height at another width, and the one `data-height` that holds it
     still holds it at one width, so it is read only as the page loaded."""
     return [Finding.read(height) for height in evaluate_probe(page, "drawnHeights")]
+
+
+def preview_shift_advice(page) -> list[Finding]:
+    """Advice naming each page-local `<form method="dialog">` whose controls shift
+    their bar or sibling candidate controls when toggled at the desktop viewport
+    (`render-checks/preview-shift.js`).
+
+    Run last in the desktop sweep, because toggling controls can mutate page-local
+    state that no control alone can restore."""
+    plan = evaluate_probe(page, "previewShiftPlan")
+    if not plan:
+        return []
+    found = []
+    for form_index, entry in enumerate(plan):
+        worst = None
+        for action_index in range(entry["count"]):
+            evaluate_probe(page, "previewShiftApply", form_index, action_index)
+            rendered(page)
+            shift = evaluate_probe(
+                page, "previewShiftMeasure", form_index, action_index
+            )
+            if shift and (worst is None or shift["px"] > worst["px"]):
+                worst = shift
+        if worst is not None:
+            found.append(Finding("preview-shift", entry["at"], worst))
+    return found

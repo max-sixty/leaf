@@ -432,6 +432,12 @@ counter, an invisible representative widest value can share the cell with the
 changing value; `font-variant-numeric: tabular-nums` equalizes digit widths but does
 not reserve space for additional digits.
 
+The same stacking holds a preview's height while the user switches its states: put each
+state in the one `grid-area: 1 / 1` cell and give every state but the current one
+`visibility: hidden`, which also keeps focus and clicks off it. When the states can't
+all be drawn ahead, give the preview frame a `min-block-size` of the tallest state you
+expect.
+
 ## Activity from several contributors
 
 When several workers report to one orchestrator, write a page-owned adapter that declares their report verbs and

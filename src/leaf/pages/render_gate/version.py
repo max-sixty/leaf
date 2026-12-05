@@ -14,6 +14,7 @@ from leaf.pages.render_gate.readings import (
     arrangement_changes,
     drawn_height_advice,
     open_widgets,
+    preview_shift_advice,
     settle_at,
     shrunk_label_advice,
     squeezed_advice,
@@ -270,10 +271,10 @@ def _render_page(
         devtools=devtools,
     )
     found = _page_findings(context)
+    heard = len(errors)
     if then is not None:
         then(page, registry)
     # Last, because opening a thread changes what the page shows `then`.
-    heard = len(errors)
     found += thread_findings(context, found)
     found += errors[heard:]
     found += output_findings(
@@ -306,8 +307,10 @@ def _render_version_attempt(
     moves the page again, a settled holder whose mark or still-showing slot words
     disagree with the log's decision, and an SVG paint token that does not resolve to
     valid paint; and as advice, an attribute a module left on a widget that its entry
-    never declared (a file's reading sees one writer, and this is the other), and a
-    drawing whose height differs from the box it showed before drawing. Then, resizing
+    never declared (a file's reading sees one writer, and this is the other), a
+    drawing whose height differs from the box it showed before drawing, and a
+    page-local `<form method="dialog">` whose controls shift their bar or sibling
+    candidate controls when toggled. Then, resizing
     that loaded page through every width from 360px to 1920px (`readings.sweep`), it
     reads the geometry that moves with the window: a control clipped out of reach, a
     box cutting off its own content where no scroll reaches it, words drawn on top of
@@ -356,8 +359,10 @@ def _render_version_attempt(
         advice.extend(shrunk_label_advice(widths))
         advice.extend(squeezed_advice(widths))
         arrangement.extend(arrangement_changes(widths))
-        # Back to the desktop viewport for the readings `_render_page` takes last.
+        # Back to the desktop viewport for the readings `_render_page` takes last,
+        # and run preview-shift toggles last here since they mutate page-local state.
         settle_at(page, desktop["width"], desktop["height"])
+        advice.extend(preview_shift_advice(page))
 
     try:
         # The page is also the page-code reading's, where one is asked for, and a page

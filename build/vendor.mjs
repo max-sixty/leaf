@@ -261,6 +261,16 @@ const bundles = {
   // goes, when the revision rewrites other words of the same text node
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
   // words the two share at either end, so a selection on either side stays put.
+  //
+  // Effect UI finds what stands above an instance by scanning the whole tree: the
+  // owner a reader reads shared state from, among every owner in the tree, and the dirty
+  // instances to draw before an instance under a slot takes a message, among every dirty
+  // one. Leaf's page is one tree whose seats each own state their parts read and stand
+  // under a slot (runtime/effect-widget.js), so loading a page cost the square of its
+  // widgets. The adaptations ask the same question of fewer instances: one stands above
+  // another where its path and a `/` begin the other's path, or a slot path over it, so
+  // the tree keeps its owners by path, and its list of dirty instances keeps them by
+  // path too, and each lookup reads only the paths that begin the instance's own.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -281,6 +291,81 @@ const bundles = {
               "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
               "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
             "Effect UI text writes",
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
+        edit: (source) =>
+          [
+            [
+              "      owners: new Set(),",
+              "      owners: new Set(),\n      byPath: new Map(),",
+            ],
+            [
+              "    sharedOf(inst.tree).owners.add(inst);",
+              "    sharedOf(inst.tree).owners.add(inst);\n" +
+                "    const placed = sharedOf(inst.tree).byPath;\n" +
+                "    placed.set(inst.path, (placed.get(inst.path) ?? new Set()).add(inst));",
+            ],
+            [
+              "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  if (inst.owning !== undefined) {\n" +
+                "    shared.owners.delete(inst);\n" +
+                "    const same = shared.byPath.get(inst.path);\n" +
+                "    same?.delete(inst);\n" +
+                "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
+                "  }",
+            ],
+            [
+              "  for (const owner of sharedOf(inst.tree).owners) {\n" +
+                '    const prefix = owner.path + "/";\n' +
+                "    if (!owner.closed && paths.some(path => path.startsWith(prefix)) && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                "  }",
+              "  const byPath = sharedOf(inst.tree).byPath;\n" +
+                "  for (const path of paths) {\n" +
+                '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      for (const owner of byPath.get(path.slice(0, end)) ?? []) {\n" +
+                "        if (!owner.closed && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                "      }\n" +
+                "    }\n" +
+                "  }",
+            ],
+          ].reduce(
+            (edited, [original, replacement]) =>
+              seam(edited, original, replacement, "Effect UI owner lookup"),
+            source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/kernel\.js$/,
+        edit: (source) =>
+          [
+            [
+              "  inst.tree.dirty.push(inst);",
+              "  const dirty = inst.tree.dirty;\n" +
+                "  dirty.push(inst);\n" +
+                "  const byPath = (dirty.byPath ??= new Map());\n" +
+                "  const same = byPath.get(inst.path);\n" +
+                "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
+                "  else same.push(inst);",
+            ],
+            [
+              "    for (let index = 0; index < dirty.length; index++) {\n" +
+                "      const at = dirty[index];\n" +
+                '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
+                "    }",
+              '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
+                "      if (same === undefined) continue;\n" +
+                "      for (let index = 0; index < same.length; index++) {\n" +
+                "        if (same[index].dirty) above.push(same[index]);\n" +
+                "      }\n" +
+                "    }",
+            ],
+          ].reduce(
+            (edited, [original, replacement]) =>
+              seam(edited, original, replacement, "Effect UI drawing above a message"),
+            source,
           ),
       },
     ],

@@ -37,7 +37,9 @@
    as it connects it draws a tree of its own over them, and that
    tree closes a microtask after the element leaves the document, unless it has come
    back, or two for a widget with members, past the flush that reports a change made as
-   it left. A move keeps it (`connectedMoveCallback`). A tree whose view places the
+   it left. A move keeps it (`connectedMoveCallback`). An element the page's tree draws
+   stays its seat's while a page's script holds it out of the document, and its inputs
+   read only while it stands there (`SeatLink.stands`). A tree whose view places the
    author's children draws them from their source, and from the same source again
    where the element returns with none.
 

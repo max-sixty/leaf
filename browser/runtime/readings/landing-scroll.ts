@@ -392,25 +392,43 @@ const ringed = (where: Destination) =>
 type ShownOptions = { block?: ScrollLogicalPosition; ringed?: boolean };
 export const alreadyShown = (where: Destination, options?: ShownOptions) =>
   targetShown(where, options);
-// The popover over the page that `shown` stands in, or null: a destination in it stands
-// where the popover stands, at the box it opens beside (lib/shadow-tree.js,
-// `popoverOpener`), and shows only while that box shows, since Firefox holds a card
-// whose phrase is out of view at the window's edge, far from the phrase.
+// The popover over the page that `shown` stands in, or null.
 const pagePopover = (shown: Element | Range) => {
   const layer = nativeLayerHolding(placeHolder(shown));
   return layer && nativeLayerKind(layer) === "popover" && !inChrome(layer)
     ? layer
     : null;
 };
-export function targetShown(
+// The box in the page a destination in a popover over the page stands at: the box its
+// popover opens beside (lib/shadow-tree.js, `popoverOpener`), and where that box stands
+// in a popover too, the box that one opens beside, out to a box in no page popover. Null
+// where the destination stands in no page popover, and where the openers lead back to a
+// popover already passed, as a menu's item and its submenu's Back name each other with
+// both open, which leaves no box in the page to stand at. A destination in a popover
+// shows only while that box shows, since Firefox holds a card whose phrase is out of
+// view at the window's edge, far from the phrase.
+function pageStand(shown: Element | Range): Element | null {
+  const passed = new Set<Element>();
+  let box: Element | null = null;
+  for (let popover = pagePopover(shown); popover; popover = pagePopover(box)) {
+    if (passed.has(popover)) return null;
+    passed.add(popover);
+    box = popoverOpener(popover);
+    if (!box) return null;
+  }
+  return box;
+}
+export function targetShown(target: LandingTarget, options?: ShownOptions): boolean {
+  const stand = pageStand(shownFor(landingNode(target)));
+  return (!stand || shownHere(stand)) && shownHere(target, options);
+}
+// Whether `target` shows where it stands, its popover's place in the page aside.
+function shownHere(
   target: LandingTarget,
   { block = "nearest", ringed: on = ringed(landingNode(target)) }: ShownOptions = {},
 ): boolean {
   const where = landingNode(target);
   const shown = shownFor(where);
-  const popover = pagePopover(shown);
-  const opener = popover && popoverOpener(popover);
-  if (opener && !targetShown(opener)) return false;
   const box = destinationBox(where);
   const out = on ? marginBox(where, box) : box;
   // Past the chrome's covers where their motion leaves them, against which a landing
@@ -658,8 +676,8 @@ function landingAim(
 // in its place where it fits whole (`fitsWhole`), so the label comes in with the item
 // where there is room and the item comes in alone where there is not. A destination in
 // a popover over the page lands as the user opens one: its boxes reveal it inside the
-// popover, and the box the popover opens beside (`pagePopover`) lands in the page where
-// it isn't shown, carrying the popover, which stands at that box, into view with it.
+// popover, and the box in the page it stands at (`pageStand`) lands where it isn't
+// shown, carrying the popover, which stands at that box, into view with it.
 export const scrollIntoView = (
   target: Destination | null | undefined,
   options?: Parameters<typeof landTarget>[1],
@@ -713,8 +731,10 @@ export function landTarget(
   for (const { box, by } of innerMoves(intended, targetScroller, within, sideways))
     if (by.left || by.top) land(box, by, "instant", { kept, aim: aim(box) });
   if (popover) {
-    const opener = popoverOpener(popover);
-    if (opener && !targetShown(opener)) landTarget(opener, { behavior, block, kept });
+    // The box it stands at stands in no page popover, so its own landing goes no
+    // further than the page.
+    const stand = pageStand(shown);
+    if (stand && !shownHere(stand)) landTarget(stand, { behavior, block, kept });
     return;
   }
   if (!targetScroller) return;

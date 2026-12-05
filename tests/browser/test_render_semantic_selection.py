@@ -1659,6 +1659,40 @@ def test_a_search_step_into_a_popover_holding_its_own_close_control_lands(
     expect(page.locator("#holder")).to_be_in_viewport()
 
 
+def test_a_search_step_into_a_menu_whose_submenu_names_it_back_lands(browser, serve):
+    """A menu's item names its submenu and the submenu's Back names the menu, so with
+    both open each popover's opener stands in the other. A step onto words the menu
+    scrolls out of its view lands them inside the menu, the openers leading to no box
+    in the page."""
+    filler = "".join(f"<p>Reading context {n}.</p>" for n in range(60))
+    lines = "".join(f"<p>Menu line {n}.</p>" for n in range(20))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Menu and submenu",
+                f"<h1>Menus</h1>{filler}"
+                '<div id="menu" popover="manual" style="max-height: 160px">'
+                '<button popovertarget="submenu">More</button>'
+                f'{lines}<p id="far">needle in the menu</p></div>'
+                '<div id="submenu" popover="manual" style="margin-top: 0">'
+                '<button popovertarget="menu">Back</button><p>Submenu.</p></div>',
+            )
+        ),
+    )
+    page.evaluate(
+        """() => {
+          document.getElementById('menu').showPopover();
+          document.getElementById('submenu').showPopover();
+        }"""
+    )
+    page.keyboard.press("/")
+    search = page.get_by_role("searchbox", name="Search page text")
+    search.fill("needle")
+    expect(page.locator(".lf-page-search-status")).to_have_text("1 of 1")
+    expect(page.locator("#far")).to_be_in_viewport()
+
+
 def test_page_search_counts_the_words_an_off_screen_box_skips(browser, serve):
     """A word the browser skips in an off-screen `content-visibility: auto` box, as a
     long text document's runs are, counts by that box (readings/passage-search.js,

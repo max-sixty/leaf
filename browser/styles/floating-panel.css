@@ -612,6 +612,9 @@
     min-height: 0;
     max-height: none;
   }
+  .lf-floating-panel[data-lf-expand-motion] :is(.lf-fp-opened, .lf-fp-stage) {
+    overflow: clip;
+  }
   .lf-floating-panel[data-lf-expand-motion="row"] .lf-fp-row {
     flex: 1 1 0%;
     min-height: 0;
@@ -952,6 +955,9 @@
     flex: 1 1 auto;
     min-height: 0;
   }
+  .lf-fp-opened > :not(.lf-fp-stage) {
+    flex-shrink: 0;
+  }
   .lf-floating-panel:not([data-lf-open]) .lf-fp-opened {
     display: none;
   }
@@ -1289,12 +1295,7 @@
      own, which fades what passes under it. */
   .lf-fp-view[data-lf-route="thread"] {
     --lf-fp-fade-end: 0px;
-    --lf-fp-view-pad-end: 10px;
-    /* The room under the thread's last message, which with the view's padding makes
-       the message's half-gap (`--lf-msg-gap / 2`, surfaces.css) over the field, filled
-       whole by its ground band. */
-    --lf-fp-transcript-end: calc(var(--lf-msg-gap) / 2 - var(--lf-fp-view-pad-end));
-    padding-block: 10px var(--lf-fp-view-pad-end);
+    padding-block: 10px 0;
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
@@ -1306,19 +1307,11 @@
   .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not([data-lf-awaits]) {
     --lf-fp-fade-end: 12px;
   }
-  /* New reply (thread-card.js, `#fitAnswer`) on the panel's ground, which runs down to
-     the view's edge through the view's padding, which the foot's margin gives back, as
-     it does the transcript's inset, so at the view's end the foot stands where it stuck
-     and the room it takes is the press's alone. A sticky box sticks at its scroller's
-     content edge, inside that padding, so it sticks the padding's depth lower, or what
-     scrolls under it would show through the padding below the press. */
+  /* New reply (thread-card.js, `#fitAnswer`) stands on the panel's ground at the view's
+     foot, pulling past the transcript's horizontal inset to the panel's edges. */
   .lf-fp-view .lf-awaited {
     --lf-awaited-ground: var(--lf-fp-surface);
-    bottom: calc(-1 * var(--lf-fp-view-pad-end));
     margin-inline: calc(-1 * var(--lf-fp-text-edge)) calc(-1 * var(--lf-thread-pad));
-    margin-block-end: calc(
-      -1 * (var(--lf-fp-view-pad-end) + var(--lf-fp-transcript-end))
-    );
     padding-block: 10px 6px;
   }
   /* A resolved thread recesses only its transcript well between the untouched header
@@ -1842,15 +1835,15 @@
      card's runs to the card's, so each message's head, and its controls, its last
      item, end react and copy under the view head's ✕, and each message ends its words
      the thread's inset inside it, as it starts them. Its first author stands 16px
-     under the quote, the quote head's 12px included, and its last words half a message's
-     gap over the field (`--lf-fp-transcript-end`, above), filled whole by its ground. */
+     under the quote, the quote head's 12px included, and its last words stand half a
+     message's gap over the field inside that message's own bottom padding. */
   .lf-fp-messages > .lf-page-thread {
     padding: 0;
   }
   .lf-fp-messages .lf-thread-transcript {
-    padding-block: var(--lf-sp-1) var(--lf-fp-transcript-end);
-    /* How far its messages paint their ground (surfaces.css): to the view's sides and
-       over the room above them; the last message keeps its half-gap down to the field. */
+    padding-block: var(--lf-sp-1) 0;
+    /* How far its messages pull their padded ground (surfaces.css): to the view's sides
+       and over the room above them; the last message's bottom half-gap meets the field. */
     --lf-transcript-start: var(--lf-fp-text-edge);
     --lf-transcript-end: var(--lf-thread-pad);
     --lf-transcript-top: var(--lf-sp-1);

@@ -70,6 +70,7 @@ import {                createStateAtom, readAtom } from "../../base/state-atom.
 import { move } from "../../dom/dom-move.js";
 import { chromeRoot, chromeForeground } from "../../base/chrome.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { createHeightTransition } from "../../dom/motion.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
 
@@ -511,6 +512,8 @@ function wireReply(
     binding: null,
     changed: () => made.binding?.onChange(),
     sync,
+    playShrink: null,
+    cancelShrink: null,
   };
   composition = made;
   rowCompositions.set(row, made);
@@ -548,16 +551,23 @@ onCurrentLocation((node, cause, left) => {
 // which moves no focus. The returned detach gives it up.
 function attach(composition             , binding         ) {
   const { context, controls, sync } = composition;
+  const shrink = createHeightTransition(composition.row);
   composition.binding = binding;
+  composition.playShrink = () => shrink.play({ durationToken: "--lf-motion-fold" });
+  composition.cancelShrink = shrink.cancel;
   composition.send = (_text, raw, owns) => {
-    const { actions, landSent, sending, sent } = binding;
+    const { actions, landSent, sent } = binding;
     const land = sendLanding(controls.input);
-    sending?.();
+    if (!shrink.active()) shrink.cancel();
+    shrink.capture();
     // The box a refusal brings the user back to is this row's, in whichever view holds
     // it by then.
     const back = () =>
       controls.input.isConnected && composition.binding?.landInThread(controls.input);
-    if (!sendReply(context, composition.key, raw, owns, actions, back)) return;
+    if (!sendReply(context, composition.key, raw, owns, actions, back)) {
+      shrink.cancel();
+      return;
+    }
     landSent(controls.input);
     if (sent) return sent();
     land();
@@ -584,14 +594,19 @@ function attach(composition             , binding         ) {
     },
   });
   controls.input.addEventListener("pointerdown", begin);
+  controls.input.addEventListener("input", shrink.cancel);
   // A row handed on to another view (`give`) keeps its dictation, as it keeps focus,
   // caret and history; one this view ends with it stops listening.
   return ({ handingOn = false } = {}) => {
+    shrink.cancel();
     if (!handingOn) sync.cancelDictation();
     stopMirror();
     controls.input.removeEventListener("pointerdown", begin);
+    controls.input.removeEventListener("input", shrink.cancel);
     composition.binding = null;
     composition.send = null;
+    composition.playShrink = null;
+    composition.cancelShrink = null;
     views.set(new Set([...views.peek()].filter((view) => view !== attached)));
   };
 }
@@ -640,9 +655,8 @@ export async function restoreReplyEditing(
 // draft, input, delivery and recovery lifetime rather than constructing another one.
 // A presentation may say what its empty box reads (`hint`), what stands before that
 // (`hintLead`), the press its end offers (`enters`), and is named (`accessibleName`), hold its sends while it covers the box's words (`busy`), take no words while its owner says so (`closed`), and
-// land a send's turn itself (`sent`), as the floating panel's view does at its end,
-// told before the send draws (`sending`). The view draws its row again
-// on `redraw`, as it takes another in its place.
+// land a send's turn itself (`sent`), as the floating panel's view does at its end.
+// The view draws its row again on `redraw`, as it takes another in its place.
 export function createReplyView(
   key        ,
   commands               ,
@@ -658,7 +672,6 @@ export function createReplyView(
     busy = () => false,
     closed = () => false,
     cornerAtRest = () => true,
-    sending = null,
     sent = null,
   }               = {},
 ) {
@@ -685,7 +698,6 @@ export function createReplyView(
     box,
     onChange,
     editLast,
-    sending,
     sent,
     give: () => {
       detach({ handingOn: true });
@@ -713,6 +725,8 @@ export function createReplyView(
       return composition.controls.input;
     },
     cancelDictation: () => composition.sync.cancelDictation(),
+    playShrink: () => composition.playShrink?.(),
+    cancelShrink: () => composition.cancelShrink?.(),
     // Paint the box again where what its `hint` reads has changed.
     sync: () => composition.sync(),
     // A view drawing the thread takes its session's row where no view holds it: one

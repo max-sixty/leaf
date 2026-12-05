@@ -21,7 +21,7 @@ import { announceRoom, declareCover, declareRestClip } from "../dom/geometry.js"
 import { nativeModalAdmits } from "../dom/keyboard/layer-stack.js";
 import { createHeightTransition, playMotion, tweenMotion } from "../dom/motion.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { atLayoutPrecision, layoutPx } from "../lib/keeps.js";
+import { atLayoutPrecision, keeps, layoutPx } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
 import { holdPlaceOf } from "../readings/user-place.js";
@@ -201,6 +201,14 @@ export function createBoxMotionController({
   let capturedRow: number | null = null;
   let boxMotion: Animation | null = null;
   const innerMotions: Animation[] = [];
+  let viewPin: {
+    anim: Animation;
+    naturalH: number;
+    pinnedH: number;
+    headH: number;
+    nonViewH: number;
+    maxCard: number;
+  } | null = null;
   let sending = false;
   let sendGen = 0;
 
@@ -247,15 +255,39 @@ export function createBoxMotionController({
 
   const syncExpandMotion = () => {
     if (!boxMotion && !heightMotion.active() && innerMotions.length === 0) {
-      delete host.dataset.lfExpandMotion;
+      keeps(host, "data-lf-expand-motion", null);
     }
   };
 
-  const clearBoxMotion = () => {
-    delete host.dataset.lfExpandMotion;
+  const cancelBoxAnimations = () => {
     boxMotion?.cancel();
     boxMotion = null;
+    viewPin = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
+  };
+
+  const syncViewPin = () => {
+    if (!viewPin) return;
+    const effect = viewPin.anim.effect;
+    if (!(effect instanceof KeyframeEffect)) return;
+    const cap = viewPin.maxCard;
+    if (!Number.isFinite(cap)) return;
+    const delta = elementBorderFrame(head).height - viewPin.headH;
+    const nextH = Math.min(
+      viewPin.naturalH,
+      Math.max(0, cap - (viewPin.nonViewH + delta)),
+    );
+    if (Math.abs(nextH - viewPin.pinnedH) < 0.5) return;
+    viewPin.pinnedH = nextH;
+    effect.setKeyframes([
+      { height: `${nextH}px`, maxHeight: "none" },
+      { height: `${nextH}px`, maxHeight: "none" },
+    ]);
+  };
+
+  const clearBoxMotion = () => {
+    keeps(host, "data-lf-expand-motion", null);
+    cancelBoxAnimations();
   };
 
   const cancelMotion = () => {
@@ -290,10 +322,21 @@ export function createBoxMotionController({
     capturedRow = null;
     capturedRowPad = null;
     capturedScroll = null;
-    // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
-    // resting heights at the destination width.
-    clearBoxMotion();
+    // Cancel active host/inner WAAPIs first so `card`, `view`, and `row` measure their
+    // natural resting heights at the destination width. Only clear `"row"`/`"open-row"`
+    // before measuring (they lift the field's bounds); leaving `"open"` in place avoids
+    // an unchanged remove+set cycle when one open-panel resize interrupts another.
+    const prevMaxCard = viewPin?.maxCard ?? Number.NaN;
+    cancelBoxAnimations();
+    const prevMode = host.getAttribute("data-lf-expand-motion");
+    if (prevMode === "row" || prevMode === "open-row")
+      keeps(host, "data-lf-expand-motion", null);
     const toBox = readBox();
+    const toRow = readRowHeight();
+    const view = host.hasAttribute("data-lf-open") ? shownView() : null;
+    const viewH = view ? elementBorderFrame(view).height : 0;
+    const headH = elementBorderFrame(head).height;
+    const maxCard = Number.parseFloat(getComputedStyle(card).maxHeight) || prevMaxCard;
     const durationToken =
       kind === "fold" ? "--lf-motion-panel-fold" : "--lf-motion-box-resize";
     const easingToken =
@@ -301,7 +344,6 @@ export function createBoxMotionController({
     const playedHeight = heightMotion.play({ durationToken, easingToken });
     const restCard =
       !playedHeight && kind === "expand" ? elementBorderFrame(card).height : 0;
-    const toRow = readRowHeight();
     const widthChanged = Boolean(
       fromBox &&
       toBox &&
@@ -329,15 +371,18 @@ export function createBoxMotionController({
       if (anim) boxMotion = anim;
     }
     const animateInner = playedHeight || boxMotion !== null;
+    let nextMode: "row" | "open-row" | "open" | null = null;
     if (animateInner) {
-      const hold = (el: Element | null, frames: Keyframe[]) => {
-        if (!el) return;
+      const hold = (el: Element | null, frames: Keyframe[]): Animation | null => {
+        if (!el) return null;
         const anim = tweenMotion(el, frames, { duration, easing }, (finished) => {
           const at = innerMotions.indexOf(finished);
           if (at >= 0) innerMotions.splice(at, 1);
+          if (viewPin?.anim === finished) viewPin = null;
           syncExpandMotion();
         });
         if (anim) innerMotions.push(anim);
+        return anim;
       };
       if (kind === "expand") {
         // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
@@ -348,18 +393,46 @@ export function createBoxMotionController({
             { height: `${restCard}px`, maxHeight: "none" },
           ]);
         }
-        host.dataset.lfExpandMotion = "row";
-      } else if (kind === "open-expand") {
-        if (fromRow !== null && toRow !== null && Math.abs(toRow - fromRow) >= 1) {
+        nextMode = "row";
+      } else if (host.hasAttribute("data-lf-open")) {
+        // Hold `.lf-fp-view` at its resting height inside `.lf-fp-stage { overflow: clip }`
+        // so `.lf-fp-head` rides `card.top`, `.lf-fp-controls` (tabs) stay pinned above
+        // `.lf-fp-row`, and the open scroller never resizes or triggers `keepFoot` mid-tween.
+        // If `.lf-fp-head` wraps during the tween (e.g. `Next unread` arriving on a narrow
+        // phone), `syncViewPin` reduces the pinned height in the same pre-paint frame so
+        // `view.bottom` and its sticky controls never snap when the tween ends.
+        if (view && viewH > 0) {
+          const anim = hold(view, [
+            { height: `${viewH}px`, maxHeight: "none" },
+            { height: `${viewH}px`, maxHeight: "none" },
+          ]);
+          if (anim) {
+            const toCardH =
+              heightMotion.targetHeight() ?? elementBorderFrame(card).height;
+            viewPin = {
+              anim,
+              naturalH: viewH,
+              pinnedH: viewH,
+              headH,
+              nonViewH: toCardH - viewH,
+              maxCard,
+            };
+          }
+        }
+        const shrinkRow =
+          (kind === "open-expand" || kind === "send") &&
+          fromRow !== null &&
+          toRow !== null &&
+          Math.abs(toRow - fromRow) >= 1;
+        if (shrinkRow) {
           hold(host.querySelector(".lf-fp-row"), [
             { height: `${fromRow}px`, minHeight: "0px" },
             { height: `${toRow}px`, minHeight: "0px" },
           ]);
-          host.dataset.lfExpandMotion = "open-row";
-        } else {
-          host.dataset.lfExpandMotion = "open";
         }
+        nextMode = kind === "open-expand" && shrinkRow ? "open-row" : "open";
       }
+      keeps(host, "data-lf-expand-motion", nextMode);
       const toRowPad = readRowPad();
       if (fromRowPad && toRowPad && fromRowPad !== toRowPad) {
         hold(host.querySelector(".lf-fp-row"), [
@@ -375,6 +448,8 @@ export function createBoxMotionController({
         const ft = host.querySelector(".lf-fp-field leaf-text");
         if (ft instanceof HTMLElement) setScroll(ft, { top: fromScroll });
       }
+    } else {
+      keeps(host, "data-lf-expand-motion", null);
     }
     announceReach();
     return animateInner;
@@ -395,6 +470,7 @@ export function createBoxMotionController({
     announceReach();
   });
   const follow = sizeObserver(() => {
+    syncViewPin();
     readCorner();
     announceReach();
   });
@@ -409,7 +485,9 @@ export function createBoxMotionController({
   declareCover(host, () => card.getBoundingClientRect(), restRect);
   // Union live and resting rects so opening animations still unveil `seenRect` up to
   // `restRect` while wide->narrow collapses never mark live edges clipped for `key-badges`.
-  declareRestClip(card, () => {
+  // Register on `opened` and `stage` alongside `card` because `[data-lf-expand-motion]`
+  // clips both while unveiling a view whose resting height is pinned inside `stage`.
+  const restClip = () => {
     if (!heightMotion.active() && !boxMotion) return null;
     const rect = card.getBoundingClientRect();
     const { left, top, right, bottom } = restRect();
@@ -419,7 +497,10 @@ export function createBoxMotionController({
       right: Math.max(rect.right, right),
       bottom: Math.max(rect.bottom, bottom),
     };
-  });
+  };
+  for (const box of [card, stage.parentElement, stage]) {
+    if (box) declareRestClip(box, restClip);
+  }
 
   function captureBoxState() {
     heightMotion.capture();
@@ -429,8 +510,8 @@ export function createBoxMotionController({
     if (capturedScroll === null) capturedScroll = readFieldScroll();
   }
 
-  // Capture pre-send height so the card smoothly resizes once the sent message draws and
-  // the field clears, on the same clock as the sent message's `@starting-style` entry.
+  // Capture pre-send height so the card smoothly resizes once a bare page comment opens
+  // its thread view and the field clears.
   function streamSend() {
     captureBoxState();
     pendingHeight = "send";
@@ -703,6 +784,7 @@ export function createBoxMotionController({
   function mount(parent: Element) {
     parent.append(host);
     follow.observe(card);
+    follow.observe(head);
     addEventListener("resize", announceReach);
   }
 

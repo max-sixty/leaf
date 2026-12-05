@@ -100,6 +100,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
+import { keeps } from "../../lib/keeps.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { worksInside } from "../../dom/widget-elements.js";
@@ -116,7 +117,7 @@ import {
   showsContents,
 } from "../../dom/geometry.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
-import { foldBlock, motionPlays } from "../../dom/motion.js";
+import { foldBlock, motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { voicedNodes } from "../../base/voice.js";
 import { Said, agePreview, clockTime, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
@@ -386,7 +387,9 @@ const MessageNode = Mount.makeStream(
               return;
             }
             if (fold) return;
-            // A message leaving folds away without the tint it arrived in.
+            // A message leaving folds away without the tint it arrived in; `foldBlock`
+            // captures any live unfold pose before cancelling it so folding continues
+            // downward without snapping up to natural height first.
             tint?.cancel();
             tint = null;
             const gone = () =>
@@ -1055,6 +1058,13 @@ function pickReaction(
 
 
 
+
+
+
+
+const rowKey = (row     ) =>
+  row.kind === "message" ? `message:${row.row.key}` : `${row.kind}:${row.id}`;
+
 export class Transcript {
   // The transcript's own element, which the thread's view draws (thread-view.js) and
   // gives it as the view first draws (`attach`).
@@ -1069,6 +1079,8 @@ export class Transcript {
   #model                         = null;
   #awaited                           = null;
   #arrived = false;
+  #pendingUnfold                       = null;
+  #unfold                   = null;
   #handles                             = new Map();
   // The rows the component draws now, by key, and their order, which a message folding
   // away keeps its place in (`#withFolds`).
@@ -1238,11 +1250,17 @@ export class Transcript {
     model                 ,
     {
       arrived = false,
+      unfold = false,
       awaited = null,
-    }                                                            = {},
+    }
+
+
+
+      = {},
   ) {
     this.#awaited = awaited;
     this.#arrived = arrived;
+    if (!unfold) this.#pendingUnfold = null;
     this.#retired = false;
     const prior = this.#model;
     const priorSummaries = new Set(prior?.summaries.map(({ id }) => id) ?? []);
@@ -1293,7 +1311,7 @@ export class Transcript {
     // A summary that left the thread no longer stands open.
     const present = new Set(model.summaries.map(({ id }) => id));
     for (const id of this.#expanded) if (!present.has(id)) this.#expanded.delete(id);
-    this.#draw();
+    this.#draw(unfold);
   }
 
   // A draw a drawing of one of its messages asks for (`drawsSoon`).
@@ -1306,7 +1324,7 @@ export class Transcript {
   // asked for, or a fold finishing, after the thread let go of it draws nothing, which
   // would make its messages drawings again.
   #retired = false;
-  #draw()                {
+  #draw(unfold = false)                {
     this.#soon.drawing();
     const model = this.#model;
     if (!model || this.#retired) return this.#drawn;
@@ -1336,6 +1354,12 @@ export class Transcript {
     const workingAt = working ? place(working.position) : null;
     const standing = steps.map((step) => ({ step, at: place(step.sequence) }));
     const host = working ? standing.findLast(({ at }) => at === workingAt) : undefined;
+    const priorRows = this.#rows;
+    const hadFace = priorRows.some((row) => row.kind === "face");
+    const facePriorSize =
+      unfold && hadFace && motionPlays() && this.node.isConnected
+        ? this.node.getBoundingClientRect().height
+        : null;
     const rows        = [];
     const facing = new Map                ();
     const messageRow = (message              , place                 = {})      => ({
@@ -1403,6 +1427,25 @@ export class Transcript {
     }
     const tail = rows.at(-1);
     if (tail?.kind === "face") tail.tail = true;
+    const prevKeys = new Set(priorRows.map(rowKey));
+    const added = rows.filter((row) => !prevKeys.has(rowKey(row)));
+    if (added.length) {
+      this.#unfold?.cancel();
+      this.#unfold = null;
+      if (unfold && tail && added.length === 1 && added[0] === tail) {
+        if (tail.kind === "message" && !tail.place.folded)
+          this.#pendingUnfold = {
+            kind: "message",
+            key: tail.row.key,
+            priorSize: facePriorSize,
+          };
+        else if (tail.kind === "face")
+          this.#pendingUnfold = { kind: "face", key: tail.id, priorSize: null };
+        else this.#pendingUnfold = null;
+      } else {
+        this.#pendingUnfold = null;
+      }
+    }
     this.#facing = facing;
     this.#rows = this.#withFolds(rows);
     const draw = this.#drew(this.#props(this.#rows));
@@ -1410,6 +1453,39 @@ export class Transcript {
     // Which drawing holds each authored message's widgets, once this draw shows them.
     settleDrawn(draw);
     return draw;
+  }
+
+  /** Unfold a single arriving tail turn once layout and answer-fit have read its
+   *  settled height (thread-card.js). At most one node unfolds per transcript. */
+  unfoldArrival()       {
+    const pending = this.#pendingUnfold;
+    this.#pendingUnfold = null;
+    if (!pending) return;
+    const node =
+      pending.kind === "message"
+        ? this.messageNode(pending.key)
+        : this.node.querySelector             (
+            `:scope > [data-lf-face="${CSS.escape(pending.key)}"]`,
+          );
+    if (!node || !showsContents(node)) return;
+    const played = unfoldBlock(
+      node,
+      pending.priorSize !== null
+        ? { container: this.node, priorSize: pending.priorSize }
+        : null,
+    );
+    if (!played) return;
+    this.#unfold = played;
+    if (pending.kind === "message") keeps(node, "data-lf-append-tail", "");
+    const release = () => {
+      if (this.#unfold === played) this.#unfold = null;
+      if (pending.kind === "message") keeps(node, "data-lf-append-tail", null);
+    };
+    played.finished.then(release, release);
+  }
+
+  dropUnfold() {
+    this.#pendingUnfold = null;
   }
 
   #coveredId(key        ) {
@@ -1434,9 +1510,7 @@ export class Transcript {
   // first.
   #withFolds(rows       ) {
     if (!this.#folding.size) return rows;
-    const key = (row     ) =>
-      row.kind === "message" ? `message:${row.row.key}` : `${row.kind}:${row.id}`;
-    const staying = new Set(rows.map(key));
+    const staying = new Set(rows.map(rowKey));
     const after = new Map                      ();
     let anchor                = null;
     for (const row of this.#rows) {
@@ -1446,11 +1520,11 @@ export class Transcript {
         const rows = after.get(anchor);
         if (rows) rows.push(folding);
         else after.set(anchor, [folding]);
-      } else if (staying.has(key(row))) anchor = key(row);
+      } else if (staying.has(rowKey(row))) anchor = rowKey(row);
     }
     return [
       ...(after.get(null) ?? []),
-      ...rows.flatMap((row) => [row, ...(after.get(key(row)) ?? [])]),
+      ...rows.flatMap((row) => [row, ...(after.get(rowKey(row)) ?? [])]),
     ];
   }
 
@@ -1472,6 +1546,9 @@ export class Transcript {
 
   retire() {
     this.#retired = true;
+    this.#pendingUnfold = null;
+    this.#unfold?.cancel();
+    this.#unfold = null;
     this.#folding.clear();
     for (const handle of this.#handles.values()) handle.retire();
   }

@@ -14,6 +14,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    HOLD_MOTION,
     PANEL_PAGE,
     SEATED_OBLIGATION_PAGE,
     THREAD_DIFF_PAGE,
@@ -320,6 +321,54 @@ def test_an_idle_card_replaces_progress_with_the_answer(browser, serve, request)
     expect(thread.locator(".lf-thread-checkpoint")).to_have_count(0)
     expect(thread.locator(".lf-thread-news")).to_have_count(0)
     assert opening.bounding_box() == resting, "the answer moved what stood above it"
+
+
+def test_an_idle_card_settles_when_a_shorter_answer_replaces_tall_progress(
+    browser, serve, request
+):
+    """When a shorter answer replaces a tall multi-line working message, `unfoldBlock`
+    skips backwards shrinking so the answer settles directly at its natural height with
+    no empty gap while keeping the opening message still."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Check release.", {"section": "h-how"})
+    claim_for_codex(serve.page_dir, request)
+    thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        "Checking the deployment manifest across all three staging clusters and comparing "
+        "every recorded revision hash against the release branch before reporting back "
+        "with a concise single-line summary for the maintainer",
+        ephemeral=True,
+        identity={"agent": "Codex", "session": "codex-thread"},
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="no-preference")
+    resized(page, 1440, 900)
+    open_margin_card(page, "h-how")
+    thread = page.locator(card_of(root))
+    expect(thread.locator(".lf-thread-working")).to_be_visible()
+    opening = thread.locator(".lf-msg").first
+    resting = opening.bounding_box()
+    before_reply = thread.locator(".lf-thread-reply").bounding_box()
+
+    page.evaluate("() => {" + HOLD_MOTION + "}")
+    reply = thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        "Done.",
+        identity={"agent": "Codex", "session": "codex-thread"},
+    )
+    told(page)
+    answer = thread.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+    expect(answer).to_be_visible()
+    rendered(page)
+    block_anims = answer.evaluate(
+        "el => el.getAnimations().filter(a => a.effect?.getKeyframes().some(f => 'blockSize' in f)).length"
+    )
+    assert block_anims == 0, block_anims
+    assert opening.bounding_box() == resting, "the answer moved what stood above it"
+    after_reply = thread.locator(".lf-thread-reply").bounding_box()
+    assert after_reply["y"] < before_reply["y"] - 20, (before_reply, after_reply)
 
 
 def test_pending_progress_is_the_threads_working_message_and_never_unread(

@@ -576,12 +576,12 @@ leaf-composition-field,
   > leaf-text[data-lf-focus-visible] {
   outline: none;
 }
-/* A reply box meets the last message's half-gap band flush (surfaces.css), with no bare
-   paper strip between them. A formatting context keeps an attached shelf's top clearance
-   from collapsing into this gap. */
+/* A reply box meets the last message's bottom half-gap padding flush (surfaces.css),
+   with no bare paper strip between them. A formatting context keeps an attached shelf's
+   top clearance from collapsing into adjacent margins. */
 .lf-thread-reply {
   display: flow-root;
-  margin-top: calc(var(--lf-msg-gap) / 2);
+  margin-top: 0;
   min-width: 0;
 }
 :is(.lf-thread-reply, .lf-fab-bar, .lf-msg-editor) .lf-compose-field {
@@ -765,34 +765,6 @@ leaf-composition-field,
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-msg,
 :is(.lf-margin-preview, [data-lf-thread-surface]) .lf-thread-working {
   --lf-msg-text-end: var(--lf-comment-text-end);
-}
-/* A message this tab is sending (`aria-busy` while its send is unresolved) enters with a
-   brief fade and rise on the same clock as its container's resize transition. Every
-   message the user sent keeps its `data-lf-attempt`, so the entry keys on the send
-   rather than on that attribute: `@starting-style` applies again whenever an element
-   goes from `display: none` to shown, and a message revealed later, as a resolved
-   thread's history opening, stays where it lays out. Existing turns stay opaque on first
-   paint so opening a thread reads visible unread replies immediately without flashing
-   Next unread. Reduced motion and pre-presentation disable transitions in `state.css`
-   and `base.css`. */
-.lf-msg[data-lf-attempt] {
-  overflow-anchor: none;
-  transition:
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
-    translate var(--lf-motion-box-resize, var(--lf-motion-fold)) var(--lf-motion-ease);
-  &[aria-busy="true"] {
-    @starting-style {
-      opacity: 0;
-      translate: 0 8px;
-    }
-  }
-}
-/* A card Send opened out of the floating comment box (`data-lf-grows`) already stands
-   its opening turn's words where the user typed them, so that turn stays opaque and
-   stationary while the card expands outward around it; replies sent later in the same
-   card are subsequent turns and keep the fade and rise above. */
-.lf-margin-preview[data-lf-grows] .lf-msg:first-child[data-lf-attempt] {
-  transition: none;
 }
 /* A rewrite in the card is the comment box the card grew from, its frame and padding in
    the room each line of the message already keeps (`.lf-msg-editor`). Rejected: the

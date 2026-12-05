@@ -648,8 +648,12 @@ export function replaceEntry(url                                  , state       
  *  document's own write, no step of the user's, and keeps the entry's state. The
  *  browser scrolls to the target as its layout next settles, so only an arrival that
  *  lands there anyway asks (features/version-continuity.js, `landFragment`). An
- *  address with no fragment would load the document again. */
+ *  address with no fragment would load the document again. A document the browser
+ *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
+ *  `popstate`, which counts as the user's step (base/document-inputs.js), so it keeps
+ *  no target. */
 export function retarget() {
+  if (!window.navigation.currentEntry) return;
   const state = history.state;
   writing = true;
   try {

@@ -649,7 +649,10 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         else:
             template = None
         initialized_page(
-            d, selected_packages, template, reading=reading and fixture is None
+            d,
+            selected_packages,
+            template,
+            reading=reading if fixture is None else "reading" in selected_packages,
         )
         if fixture:
             # The page pool can lend a copy hours after it stamped the template.

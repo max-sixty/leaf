@@ -198,7 +198,14 @@
     [reading, ran, due] = [null, null, false];
   };
   const ask = () => {
-    if (reading || !watched.size || !document.documentElement) return;
+    if (reading || !document.documentElement) return;
+    // An element can leave unheard: one taken out of a subtree after the subtree's own
+    // departure was read, as a widget empties a message the page took away, is no
+    // longer in the subtree when that is let go, and no observer hears a removal off
+    // the page. So each reading lets go of what no longer stands, rather than keeping
+    // it, and every node it reaches, alive.
+    for (const element of watched) if (!element.isConnected) letGo(element);
+    if (!watched.size) return;
     reading = new IntersectionObserver((entries) => {
       endReading();
       readPainted(entries);

@@ -182,8 +182,8 @@ export default {
     {
       name: "page-keyboard-from-boot-only",
       comment:
-        "panel/page-keys/page.js declares the page's own keys as it evaluates and exports " +
-        "nothing; only leaf.js imports it, for that effect.",
+        "panel/page-keys/page.js declares the page's own keys as it evaluates; only leaf.js " +
+        "imports it, for that effect and to call declareCurrentLocation.",
       severity: "error",
       from: { path: owners, pathNot: isModule("panel/page-keys/page.js") },
       to: { path: isModule("panel/page-keys/page.js") },

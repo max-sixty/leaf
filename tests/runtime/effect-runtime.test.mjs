@@ -292,7 +292,7 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
 
 // A script that presents the document several times, as the mounts of a page of widgets
 // do, has each region owed at once and the readers of the document hear it once.
-test("presentDocument claims every presenter at once and tells documentChanges subscribers once the script ends", async (t) => {
+test("presentDocument claims every presenter at once and tells documentChangesAtom subscribers once the script ends", async (t) => {
   const order = [];
   let active = true;
   const region = "test:present-document-order";

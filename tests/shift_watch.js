@@ -3468,16 +3468,15 @@
         // Credit only the plane switch itself: read the first sample on `now.plane`
         // after `from` so later size growth on the destination plane (credited by
         // appendGrowth on its own step) is not double-counted across multi-frame runs.
-        const switched =
-          selections.find(
-            (reading) =>
-              reading.at > from &&
-              reading.at <= to &&
-              reading.selection?.plane === now.plane &&
-              reading.selection.tenure === was.tenure &&
-              reading.selection.subject === was.subject &&
-              reading.selection.anchor === was.anchor,
-          ) ?? { at: to, selection: now };
+        const switched = selections.find(
+          (reading) =>
+            reading.at > from &&
+            reading.at <= to &&
+            reading.selection?.plane === now.plane &&
+            reading.selection.tenure === was.tenure &&
+            reading.selection.subject === was.subject &&
+            reading.selection.anchor === was.anchor,
+        ) ?? { at: to, selection: now };
         // A selection's point is measured from its frame's box: the subject anchor's
         // in the page's plane, the holding region's in a region's, the window's in
         // the window's.

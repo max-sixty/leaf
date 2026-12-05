@@ -1219,7 +1219,13 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
                 port["y"] + port["height"] - 5 - reply_before["height"]
             )
         else:
-            carried = 80 if fault == "tail_then_arrival" else 64 if fault == "tail_unfold" else 40
+            carried = (
+                80
+                if fault == "tail_then_arrival"
+                else 64
+                if fault == "tail_unfold"
+                else 40
+            )
             assert page.locator("#reply").bounding_box()["y"] == (
                 reply_before["y"] + carried
             )

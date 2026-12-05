@@ -253,7 +253,11 @@ export function unfoldBlock(
         ],
         ms,
       );
-    return motion(el, [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }], ms);
+    return motion(
+      el,
+      [COLLAPSED_BLOCK, { blockSize: `${natural}px`, overflow: "clip" }],
+      ms,
+    );
   }
   const native = CSS.supports("block-size", "calc-size(auto, size)");
   const target = native

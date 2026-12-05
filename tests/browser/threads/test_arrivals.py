@@ -336,7 +336,9 @@ def test_undoing_a_reply_mid_unfold_folds_down_without_snapping_upward(browser, 
         "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 20; })"
     )
     mid_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
-    mid_msg_h = page.locator(".lf-floating-panel .lf-msg").nth(1).bounding_box()["height"]
+    mid_msg_h = (
+        page.locator(".lf-floating-panel .lf-msg").nth(1).bounding_box()["height"]
+    )
 
     page.evaluate("() => window.__lfHeld.splice(0)")
     page.keyboard.press("Meta+z")
@@ -347,9 +349,9 @@ def test_undoing_a_reply_mid_unfold_folds_down_without_snapping_upward(browser, 
         "() => window.__lfHeld.forEach(a => { a.pause(); a.currentTime = 0; })"
     )
     fold_card_h = page.locator(".lf-fp-card").bounding_box()["height"]
-    fold_msg_h = (
-        page.locator(".lf-floating-panel .lf-msg[inert]").bounding_box()["height"]
-    )
+    fold_msg_h = page.locator(".lf-floating-panel .lf-msg[inert]").bounding_box()[
+        "height"
+    ]
     page.evaluate("""() => {
       Element.prototype.animate = window.__lfAnimate;
       delete window.__lfAnimate;
@@ -406,7 +408,8 @@ def test_revealing_held_news_in_a_capped_card_scrolls_without_jumping_the_card(
         append_agent_reply(
             serve.page_dir,
             root,
-            f"Earlier turn {i}. " + "Background context to fill the card height cap. " * 6,
+            f"Earlier turn {i}. "
+            + "Background context to fill the card height cap. " * 6,
         )
     page = open_page(browser, url)
     page.emulate_media(reduced_motion="no-preference")
@@ -419,7 +422,9 @@ def test_revealing_held_news_in_a_capped_card_scrolls_without_jumping_the_card(
     write(reply, "Drafting a follow-up while news arrives.")
     rendered(page)
 
-    append_agent_reply(serve.page_dir, root, "First held reply arriving while drafting.")
+    append_agent_reply(
+        serve.page_dir, root, "First held reply arriving while drafting."
+    )
     append_agent_reply(
         serve.page_dir, root, "Second held reply arriving while drafting."
     )

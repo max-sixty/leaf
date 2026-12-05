@@ -7237,8 +7237,14 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
             controlsBottom: controls.bottom,
           };
         }""")
-        assert tab_reading["controlsTop"] >= tab_reading["cardTop"] - 1, (ms, tab_reading)
-        assert tab_reading["controlsBottom"] <= tab_reading["rowTop"] + 1, (ms, tab_reading)
+        assert tab_reading["controlsTop"] >= tab_reading["cardTop"] - 1, (
+            ms,
+            tab_reading,
+        )
+        assert tab_reading["controlsBottom"] <= tab_reading["rowTop"] + 1, (
+            ms,
+            tab_reading,
+        )
         assert tab_reading["controlsTop"] == pytest.approx(tabs_before["y"], abs=1.5), (
             ms,
             tabs_before,

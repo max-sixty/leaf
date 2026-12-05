@@ -11,7 +11,7 @@
   inherits: false;
   initial-value: 0s;
 }
-@media screen and (prefers-reduced-motion: no-preference) {
+@media screen {
   @supports (block-size: calc-size(auto, size)) and (interactivity: inert) {
     .lf-diff-fold,
     .lf-call-group {

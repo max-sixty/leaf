@@ -189,10 +189,10 @@ test("same-named button does not shadow a field, clearing instruction restores a
   const host = await playground(
     "parsimony-fixes",
     `
+    <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
     <aside>
       <button type="button" name="tone" value="noise">Noise</button>
       <label>Tone <input name="tone" value="calm"></label>
-      <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
     </aside>
     <div id="cand-list">
       <article id="cand-a">
@@ -256,6 +256,42 @@ test("same-named button does not shadow a field, clearing instruction restores a
       host.querySelector('lf-playground-output output[for="tone"]').textContent,
       "loud",
     );
+  } finally {
+    host.remove();
+  }
+});
+
+test("toolbar lens mounts direct <form method=dialog> via Outlet and restores it on disconnect", async () => {
+  const host = document.createElement("lf-playground");
+  host.id = "toolbar-lens-roundtrip";
+  host.setAttribute("controls", "toolbar");
+  host.innerHTML = `
+    <form method="dialog" id="tl-form"><label>State <input name="local-s" value="a"></label></form>
+    <aside id="tl-aside">
+      <fieldset id="tl-opt"><legend>Tone</legend><label><input type="radio" name="tone" value="calm" checked> Calm</label></fieldset>
+    </aside>
+    <div id="tl-stage"><p>Preview</p></div>
+    <lf-playground-output>Tone: <output for="tone"></output>.</lf-playground-output>`;
+  document.body.append(host);
+  try {
+    const lens = host.querySelector(
+      ".lf-playground-rail > .lf-playground-lens > .lf-playground-lens-fields",
+    );
+    const form = host.querySelector("#tl-form");
+    const aside = host.querySelector("#tl-aside");
+    const opt = host.querySelector("#tl-opt");
+    assert.ok(lens?.hasAttribute("data-lf-authored"));
+    assert.equal(form?.parentElement, lens);
+    assert.equal(opt?.parentElement, aside);
+    assert.ok(host.querySelector(".lf-playground-choice-head"));
+    assert.deepEqual(host.values, { tone: "calm" });
+
+    host.remove();
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(form?.parentElement, host);
+    assert.equal(aside?.parentElement, host);
+    assert.equal(host.firstElementChild, form);
+    assert.equal(form?.nextElementSibling, aside);
   } finally {
     host.remove();
   }

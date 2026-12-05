@@ -104,6 +104,7 @@ names what a package answers with the browser's own call instead.
 | Whether a box scrolls, for a script or for the user                                                   | `dom/geometry.js` `scrollContainer`, `userScrollport`                                  |
 | The box an input scrolls, along the chain native scrolling follows                                    | `readings/scroll-containers.js` `inputScroller`, `scrollChainOf`                       |
 | Which axes a box clips                                                                                | `lib/rect.js` `clippingAxes`                                                           |
+| How far a box translated along an axis, excluding in-place growth or shrink                           | `lib/rect.js` `carriedBy`                                                              |
 | Whether a box is at its scroll end                                                                    | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                       |
 | The positions a box's scroll takes on each axis, and whether a write would move it                    | `lib/scroll-range.js` `scrollRange`, `scrollMoves`                                     |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                               | `dom/geometry.js` `scrolledBox`                                                        |

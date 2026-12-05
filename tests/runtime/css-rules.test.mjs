@@ -125,13 +125,13 @@ test("reduced-motion-owner keeps reduced motion in state.css and forbids animati
     ),
     [],
   );
-  assert.deepEqual(
+  assert.equal(
     reports(
       "reduced-motion-owner",
       "@media screen and (prefers-reduced-motion: no-preference) { @supports (block-size: calc-size(auto, size)) { .x::details-content { block-size: auto; } } }",
       { filename: pkgSheet },
-    ),
-    [],
+    ).length,
+    1,
   );
   assert.equal(
     reports(

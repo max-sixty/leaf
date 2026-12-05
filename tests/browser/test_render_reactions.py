@@ -2182,7 +2182,8 @@ def test_a_message_reaction_trigger_meets_its_header_and_covers_no_words(
 def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
     """A margin card offers reactions on an agent's reply as the panel's view of the
     thread does: by the reply's own trigger and by `e` from the card, so a thread about
-    a passage doesn't take them only in the panel."""
+    a passage doesn't take them only in the panel. Removing the last reaction returns the
+    card to its pre-reaction height without leaving empty space below the message."""
     url = serve(PANEL_PAGE)
     root = panel_comment(serve.page_dir, "Why this cap?", {"section": "how-cap"})
     reply = append_carried_log_record(
@@ -2202,6 +2203,8 @@ def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
     strip = message.locator(":scope > .lf-react-strip")
     palette = strip.locator(".lf-react-palette:popover-open")
     expect(card.locator("leaf-text")).to_be_focused()
+    rendered(page)
+    resting_height = card.bounding_box()["height"]
     page.keyboard.press("Escape")
     expect(card).to_be_focused()
     page.keyboard.press("e")
@@ -2215,6 +2218,14 @@ def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
         strip.locator(".lf-react").first.click()
     reacted = events_model.read_events(serve.page_dir)[-1]
     assert (reacted["kind"], reacted["parent"]) == ("reply", reply), reacted
+    expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
+    rendered(page)
+    assert card.bounding_box()["height"] > resting_height + 10
+    with sending(page, "removing the reaction"):
+        strip.locator('.lf-react[aria-pressed="true"]').first.click()
+    expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(0)
+    rendered(page)
+    assert card.bounding_box()["height"] == pytest.approx(resting_height, abs=0.5)
 
 
 def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(

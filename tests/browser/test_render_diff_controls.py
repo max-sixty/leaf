@@ -1226,6 +1226,12 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     summary.press("Enter")
     assert height() == pytest.approx(full, abs=1)
     page.emulate_media(reduced_motion="reduce")
+    assert (
+        details.evaluate(
+            "d => getComputedStyle(d, '::details-content').transitionProperty"
+        )
+        == "none"
+    )
     summary.click()
     assert not details.evaluate("d=>d.open")
     assert height() < full
@@ -1237,6 +1243,29 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     )
     details.evaluate("d => d.open = true")
     assert height() == pytest.approx(full, abs=1)
+
+    # Pre-presentation suppression reaches `::details-content` in both light DOM
+    # (base.css, `call`) and declared shadow trees (shadow-leading.css, `file`), so
+    # closing a fold before `data-lf-presented` settles without transitioning.
+    page.emulate_media(reduced_motion="no-preference")
+    pre = details.evaluate("""d => lfUnwatched(() => {
+      document.body.removeAttribute('data-lf-presented');
+      const transition = getComputedStyle(d, '::details-content').transitionProperty;
+      d.open = false;
+      const closed = d.getBoundingClientRect().height;
+      const cv = getComputedStyle(d, '::details-content').contentVisibility;
+      d.open = true;
+      document.body.setAttribute('data-lf-presented', '');
+      return {
+        shadow: d.getRootNode() instanceof ShadowRoot,
+        transition,
+        closed,
+        cv,
+      };
+    })""")
+    assert pre["shadow"] == (kind == "file"), pre
+    assert pre["transition"] == "none", pre
+    assert pre["closed"] < full and pre["cv"] == "hidden", pre
 
 
 def test_a_second_toggle_before_the_next_frame_holds(browser, serve):

@@ -270,6 +270,7 @@ export const TabsMessage = UiSchema.TaggedEnum({
   RevealedPanel: { id: Schema.String },
   PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   ScrolledStrip: {},
+  EndedTravel: {},
   ResizedStrip: {
     vertical: Schema.Boolean,
     holds: Schema.Boolean,
@@ -286,8 +287,12 @@ const tabId = (id        ) => `lf-tab-${id}`;
 // and each tab, by its panel's id.
 const StripRef = Html.ref("TabSet.strip", "div");
 const BarRef = Html.ref("TabSet.bar", "div");
+const SelectionRef = Html.ref("TabSet.selection", "span");
 const TabRef = Html.ref("TabSet.tab", "span");
 const TabNameRef = Html.ref("TabSet.tab-name", "span");
+
+// The active reveal highlight for each tab set, so a later switch cancels only it.
+const revealFlash = new WeakMap                    ();
 
 // ---------------------------------------------------------------------------
 // What an act does: the Commands, on the author's panels and the drawn strip
@@ -379,10 +384,6 @@ export const OpenPanel = Command.make(
       const previous = panelOf(leftId);
       const tab = open && Option.getOrNull(yield* refs.lookup(TabRef.at(open.id)));
       const switched = open !== null && open !== previous;
-      const left =
-        switched && previous
-          ? Option.getOrNull(yield* refs.lookup(TabRef.at(previous.id)))
-          : null;
       if (how === "arrival") dress(host, panels, side);
       // The page's navigation says so before Leaf shows its panel, which names it in
       // the address.
@@ -403,8 +404,7 @@ export const OpenPanel = Command.make(
         if (how !== "reveal") viewsOf(host).show(open);
         rove(panels, open);
         // Switching again ends the highlight a reveal started.
-        for (const motion of left?.firstElementChild?.getAnimations() ?? [])
-          motion.cancel();
+        revealFlash.get(host)?.cancel();
       }
       if (tab) {
         if (how === "step" && open) {
@@ -440,7 +440,10 @@ export const OpenPanel = Command.make(
         // Motion's shared gate answers reduced motion and initial presentation.
         const name =
           open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
-        if (how === "reveal" && switched && previous && name) backgroundFlash(name);
+        if (how === "reveal" && switched && previous && name) {
+          const flash = backgroundFlash(name);
+          if (flash) revealFlash.set(host, flash);
+        }
       }
       if ((how === "press" || how === "reveal") && strip.matches(":popover-open"))
         strip.hidePopover();
@@ -555,8 +558,11 @@ function opened(
   const to = ids.indexOf(id);
   if (to < 0) return null;
   const from = model.open === null ? -1 : ids.indexOf(model.open);
+  const down = props.side || (props.parts && props.root);
   const travel =
-    to === from ? model.travel : pointer && from >= 0 && Math.abs(to - from) === 1;
+    to === from
+      ? model.travel
+      : !down && pointer && from >= 0 && Math.abs(to - from) === 1;
   const command = opening(props, to, from, how);
   return { model: { ...model, open: id, travel }, command };
 }
@@ -888,6 +894,7 @@ export const TrackStrip = Mount.makeStream(
         const refs = yield* Renderer.Refs;
         const strip = Option.getOrNull(yield* refs.lookup(StripRef));
         const bar = Option.getOrNull(yield* refs.lookup(BarRef));
+        const selection = Option.getOrNull(yield* refs.lookup(SelectionRef));
         const host = view.closest             (SETS) ;
         const views = viewsOf(host);
         // Whether the set is the page's navigation, as the latest draw gives it. A set
@@ -930,8 +937,24 @@ export const TrackStrip = Mount.makeStream(
             // `display: contents` on desktop) still reports thin-cutoff transitions, and
             // desktop panel height growth never triggers the observer.
             if (bar) sizes.observe(bar);
+            // Clear `data-lf-selection-travel` once the underline's transition finishes so
+            // later layout changes (such as a search or diff chip) never animate the line.
+            const endTravel = () => {
+              if (
+                selection &&
+                !selection
+                  .getAnimations()
+                  .some(
+                    (anim) =>
+                      anim.playState === "running" || anim.playState === "paused",
+                  )
+              )
+                Queue.offerUnsafe(queue, TabsMessage.EndedTravel());
+            };
+            selection?.addEventListener("transitionend", endTravel);
             return () => {
               sizes.disconnect();
+              selection?.removeEventListener("transitionend", endTravel);
             };
           }),
           (close) => Effect.sync(close),
@@ -1059,6 +1082,7 @@ export const TabSet = Html.component({
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
     PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
+    EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     // Scrolling or resizing the strip ends the underline's travel at its open tab,
     // and the open tab stays in the strip as its width changes. Widening a thin side
     // list or page of parts back to a side rail closes the overlay popover drawer.
@@ -1204,7 +1228,11 @@ export const TabSet = Html.component({
         Edge(h, "start"),
         tabs,
         Edge(h, "end"),
-        h.span.key("selection").class("lf-tab-selection").attr("aria-hidden", "true"),
+        h.span
+          .key("selection")
+          .ref(SelectionRef)
+          .class("lf-tab-selection")
+          .attr("aria-hidden", "true"),
       );
     const stripWithToggle = down
       ? baseStrip.on("toggle", ({ open }) => TabsMessage.DrawerChanged({ open }))

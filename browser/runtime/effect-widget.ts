@@ -259,7 +259,6 @@ import { keepMember, keptMembers } from "./state/tab-store.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import type { AtomRead } from "./base/state-atom.js";
 import {
-  drawsInto,
   holdsAuthored,
   isLeafBox,
   putBox,
@@ -819,8 +818,10 @@ const HoldAuthored = Mount.make(
             for (const node of held)
               if (!nodes.includes(node) && node.parentNode === holder)
                 move(element, node);
+            // What Leaf put among them, as a quiet word, keeps its place before them.
             let at = holder.firstChild;
             for (const node of nodes) {
+              while (at && isLeafBox(at)) at = at.nextSibling;
               if (node === at) at = at.nextSibling;
               else move(holder, node, at);
               if (node instanceof Element && states) stateLive(node, states);
@@ -1707,7 +1708,6 @@ export function defineWidget<Props extends object, Model, Msg>(
         Effect.gen(function* () {
           const element = box.parentElement;
           if (!element) return;
-          drawsInto(box, element);
           elementOf.set(box, element);
           putBox(box);
           Queue.offerUnsafe(
@@ -2315,7 +2315,6 @@ export function defineWidget<Props extends object, Model, Msg>(
     own.style.display = "contents";
     own.style.setProperty("--lf-full-height", "inherit");
     element.prepend(own);
-    drawsInto(own, element);
     elementOf.set(own, element);
     putBox(own);
     const placed: Placing = live ? { keys: [], all: false, live } : NONE_PLACED;

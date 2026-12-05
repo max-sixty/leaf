@@ -509,7 +509,10 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     (d / "index.html").write_text(FILM_PAGE)
     broken = check(1, LEAF_BROWSER_EXECUTABLE=headless_shell)
     errors = [f["text"] for f in broken["findings"] if f["severity"] == "error"]
-    assert len(errors) == 2, broken
+    # A widget module that defines a plain custom element upgrades the body as served,
+    # and the element the root then draws in its place connects again, so a throw on
+    # connecting is reported from each connection, under its own stack: two failures.
+    assert len({error.splitlines()[0] for error in errors}) == 2, broken
     errors = "\n".join(errors)
     assert "map is not a function" in errors
     assert "at paint (" in errors

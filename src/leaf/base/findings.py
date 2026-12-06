@@ -1153,9 +1153,10 @@ _TEXT = {
         f" rule a browser drops without a word: {v['message']}"
     ),
     "unlayered-reset": lambda at, v: (
-        f"{v['sheet']} line {v['row']}: unlayered universal reset (`*`) overrides"
-        " Leaf's layered widgets and Layouts; wrap the reset in `@layer reset { … }`"
-        ' (or `@layer base { … }`) (page-layout.md, "Page CSS and Leaf\'s controls")'
+        f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
+        " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
+        " `@layer reset { … }` (or `@layer base { … }`)"
+        ' (page-layout.md, "Page CSS and Leaf\'s controls")'
     ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"

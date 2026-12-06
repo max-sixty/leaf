@@ -19,8 +19,9 @@ One arranges a block's children:
 
 Content standing beside `main` in `body` (such as site-wide chrome) takes no Layout,
 gutter, or `data-width`; lay it out with your own CSS, and keep the page's title and a
-Layout's `header` and `footer` inside `main` so workspaces and pages of parts fit the
-window.
+Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
+window, so anything beside it scrolls the page; a page of parts fixes its title and list
+at the window's top, so it takes nothing beside `main`.
 
 On a column page, boards, diagrams, and diffs declare their own width, and any other
 block can break out with `data-width` ("Bounds and widths"). On a sidebar page, each
@@ -69,9 +70,10 @@ since the entry is itself a control.
 ## Document flow
 
 A `layout-column` is ordinary block flow at the reading measure, centered, with both
-margins available to wide blocks. `section`, `article`, and `details` pass that breakout
-space to descendants at any depth unless they carry a Layout such as `layout-tiles`.
-Other wrappers (`div`, lists, callouts, custom grids) contain their children:
+margins available to wide blocks; column blocks' margins collapse normally and floats
+stand beside the prose. `section`, `article`, and `details` pass that breakout space to
+descendants at any depth unless they carry a Layout such as `layout-tiles`. Other
+wrappers (`div`, lists, callouts, custom grids) contain their children:
 
 ```html
 <main class="layout-column">
@@ -84,9 +86,11 @@ Other wrappers (`div`, lists, callouts, custom grids) contain their children:
 </main>
 ```
 
-Because `section` passes breakout space through, draw framed boxes on a `div` to contain
-wide children, or put `data-width` on the frame itself. Give a tab set `flow="page"` to
-share the document's breakout space without a frame; omit it for a framed tab set.
+Because `section` passes breakout space through, a wide block inside a framed `section`
+runs over the frame's border and padding: draw framed boxes on a `div` to contain wide
+children, or put `data-width` on the frame itself. Placement alone does not choose a tab
+set's visual flow: give it `flow="page"` to share the document's breakout space without a
+frame, or omit it for a framed tab set.
 
 To hang a short note in the margin beside the passage it qualifies, float it there
 with the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that

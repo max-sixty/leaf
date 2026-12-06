@@ -1871,7 +1871,9 @@ def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizin
     produce no advice."""
     benign = PAGE.replace(
         "</head>",
-        "<style>* { box-sizing: border-box; } @layer reset { * { margin: 0; padding: 0; } }</style></head>",
+        "<style>* { box-sizing: border-box; } "
+        "@layer reset { * { margin: 0; padding: 0; } } "
+        "@layer base { * { margin: 0; } }</style></head>",
     )
     (page_dir / "index.html").write_text(benign)
     status, findings = check_findings(page_dir)
@@ -1888,6 +1890,17 @@ def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizin
     [advice] = found(findings, "unlayered-reset")
     assert advice.severity == "advice"
     assert "<style>" in advice.values["sheet"]
+
+    # Named layers other than `reset` and `base`, and anonymous layers, also outrank
+    # Leaf's own layered widget rules.
+    custom_layer = PAGE.replace(
+        "</head>",
+        "<style>@layer utilities { * { margin: 0; } } @layer { * { padding: 0; } }</style></head>",
+    )
+    (page_dir / "index.html").write_text(custom_layer)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert found(findings, "unlayered-reset")
 
 
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():

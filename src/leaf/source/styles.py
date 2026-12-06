@@ -459,16 +459,32 @@ def _has_bare_universal_selector(prelude) -> bool:
     return False
 
 
+_SAFE_RESET_LAYERS = frozenset({"reset", "base"})
+
+
+def _in_safe_reset_layer(prelude) -> bool:
+    """Whether a `@layer` block sits in `reset` or `base`, the only author layers
+    ranked below Leaf's own widget and chrome rules."""
+    parts = [
+        token.lower_value if token.type == "ident" else token.value
+        for token in prelude
+        if token.type not in {"whitespace", "comment"}
+    ]
+    return bool(parts) and "".join(parts).split(".", 1)[0] in _SAFE_RESET_LAYERS
+
+
 def unlayered_resets(
     source: str, sheet: str, declarations: bool = False
 ) -> tuple[Finding, ...]:
-    """Each unlayered universal CSS reset (`* { margin/padding/border/all: … }`) in an
-    authored stylesheet (`unlayered-reset`, advice).
+    """Each universal CSS reset (`* { margin/padding/border/all: … }`) outside
+    `@layer reset` or `@layer base` in an authored stylesheet (`unlayered-reset`,
+    advice).
 
-    Leaf layers its Layouts, theme, and widget rules under `@layer` (`layer.py`), so an
-    unlayered universal reset overrides every widget's spacing and borders, while a
-    benign `* { box-sizing: border-box; }` or a reset wrapped in `@layer reset` /
-    `@layer base` does not."""
+    Leaf layers its Layouts, theme, and widget rules under `@layer` (`layer.py`), so a
+    universal reset that is unlayered or in any layer other than `reset` or `base`
+    overrides every widget's spacing and borders, while a benign
+    `* { box-sizing: border-box; }` or a reset wrapped in `@layer reset` / `@layer base`
+    does not."""
     if declarations or _read_css(source, declarations).invalid:
         return ()
     import tinycss2
@@ -478,10 +494,12 @@ def unlayered_resets(
     def walk(nodes):
         for node in nodes:
             if node.type == "at-rule":
-                if (
-                    node.lower_at_keyword in _CONDITIONAL_GROUP_AT_RULES
-                    and node.content is not None
-                ):
+                if node.content is None:
+                    continue
+                if node.lower_at_keyword == "layer":
+                    if not _in_safe_reset_layer(node.prelude):
+                        walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
+                elif node.lower_at_keyword in _CONDITIONAL_GROUP_AT_RULES:
                     walk(tinycss2.parse_rule_list(node.content, skip_comments=True))
                 continue
             if node.type != "qualified-rule" or node.content is None:

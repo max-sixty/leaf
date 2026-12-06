@@ -2742,6 +2742,25 @@ _TEXT = {
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
+    # What the render check says of an open thread on a part the page shows it
+    # nowhere on (`anchor_capture.undrawn_threads`), as a reply's move or a revision
+    # can leave one.
+    "undrawn-part": _fails(
+        _PASSAGE,
+        lambda at, v: (
+            f"open thread {v['thread']} stands on part {v['part']!r} of"
+            f" § {v['section']}, which the visual didn't draw, so the page shows no"
+            " marker for it; "
+            + (
+                f"it drew {', '.join(v['drew'])}. Move the thread with `leaf thread"
+                f" reply --section {v['section']}` and --part naming one of those, or"
+                " without --part for the whole visual"
+                if v["drew"]
+                else "it drew no part at all. Move the thread with `leaf thread reply"
+                f" --section {v['section']}` without --part for the whole visual"
+            )
+        ),
+    ),
     "unchecked-part": lambda at, v: (
         f"Leaf couldn't read what § {v['section']} draws, so it didn't check part"
         f" {v['part']!r}"

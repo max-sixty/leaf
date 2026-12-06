@@ -7,7 +7,9 @@ that draws a part on request or once it can (`drawsAbsentParts` in
 `state/visual-parts.js`). `leaf page state` lists the parts, so an agent naming one
 takes its id from what the page drew rather than working it out from a widget's prose.
 `leaf thread create --part` reads both, and refuses a part the page would show nowhere
-(`anchor_capture.drawn_part`).
+(`anchor_capture.drawn_part`). The check itself names each open thread that stands on
+such a part, as a reply's move or a revision can leave one, among its findings
+(`anchor_capture.undrawn_threads`).
 
 The reading holds only while the page shows the version and holds the data the reading
 read. Until a check reads the page again, `page state` lists no parts and `thread

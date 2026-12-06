@@ -197,7 +197,7 @@ def drawn_part(section: str, part: str, drawing: Drawing) -> Finding | None:
     visual = (drawing.visuals or {}).get(section)
     if visual is None:
         return Finding("unchecked-part", values={"section": section, "part": part})
-    drew = [drawn["id"] for drawn in visual["parts"]]
+    drew = _drew(visual)
     if part in drew or (visual["whole"] and not drew):
         return None
     if visual["whole"]:
@@ -219,3 +219,41 @@ def drawn_part(section: str, part: str, drawing: Drawing) -> Finding | None:
         f"§ {section} drew no part {part!r} {drawing.when}; {named} out --part to put "
         "the thread on the whole visual"
     )
+
+
+def _drew(visual: dict) -> list[str]:
+    """The ids of the parts a visual drew, as a drawing read it (`Drawing`)."""
+    return [drawn["id"] for drawn in visual["parts"]]
+
+
+def _shown_nowhere(part: str, visual: dict) -> bool:
+    """Whether the page shows a thread on `part` nowhere, as a drawing read `visual`:
+    the visual didn't draw the part and doesn't put such a thread on the whole visual
+    (`whole`)."""
+    return not visual["whole"] and part not in _drew(visual)
+
+
+def undrawn_threads(threads: dict, visuals: dict[str, dict]) -> list[Finding]:
+    """A finding for each open thread in `threads` (`events.build_threads`) that
+    stands on a part the page shows it nowhere on, as a drawing read the page's
+    `visuals` (`Drawing`): a part its visual didn't draw, where the visual doesn't put
+    such a thread on the whole visual. `thread create --part` refuses such a part
+    (`drawn_part`), but a reply's move and a revision that stops drawing a part can
+    leave a thread there, and this tells the agent of each, however it came there. A
+    visual the drawing didn't read says nothing of its threads."""
+    found = []
+    for thread in threads.values():
+        anchor = thread["anchor"] or {}
+        visual = visuals.get(anchor.get("section"))
+        part = anchor.get("visual")
+        if thread["resolved"] or part is None or visual is None:
+            continue
+        if _shown_nowhere(part, visual):
+            values = {
+                "thread": thread["id"],
+                "section": anchor["section"],
+                "part": part,
+                "drew": _drew(visual),
+            }
+            found.append(Finding("undrawn-part", values=values))
+    return found

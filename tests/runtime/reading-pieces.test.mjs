@@ -1309,6 +1309,42 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   assert.match(pageText().raw, /Renamed/);
 });
 
+// Leaf says a widget's state to a listener in a word it puts before the element's own
+// children, silent on screen and generated (records/declared-words.js, `quietWord`), and
+// writes a new word into it on every pass that changes the state. No reading reads that
+// word, so putting it in or rewriting it keeps the page's reading, and every reading
+// derived from it.
+test("a word of Leaf's own put in or rewritten leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = '<main><p id="asked">Pick one</p></main>';
+  const reading = pageText();
+  const before = pageReadingVersion();
+  const quiet = Object.assign(document.createElement("span"), {
+    className: "lf-ui lf-quiet",
+    textContent: "answered",
+  });
+  quiet.setAttribute("data-lf-gen", "");
+  by("asked").prepend(quiet);
+  assert.equal(pageReadingVersion(), before, "a quiet word put in");
+  quiet.textContent = "changed";
+  assert.equal(pageReadingVersion(), before, "a quiet word rewritten");
+  assert.equal(pageText(), reading);
+});
+
+// The document's <head> holds no words of the page: a tab's title, the page's status
+// icon and the scripts Leaf runs are written there as the page works.
+test("a write to the document's head leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = "<main><p>Words</p></main>";
+  const reading = pageText();
+  const before = pageReadingVersion();
+  document.title = "A new title";
+  document.head.append(document.createElement("meta"));
+  assert.equal(pageReadingVersion(), before);
+  assert.equal(pageText(), reading);
+  document.head.querySelector("meta:last-of-type")?.remove();
+});
+
 // Text added among a declared host's children takes the place of a slot's fallback, so the
 // page's words change though the text itself is chrome no reading reads.
 test("unread text assigned over a slot's fallback moves the page's reading", () => {

@@ -2,119 +2,76 @@
 
 ## Pre-handover review
 
-The main skill's "Publish and review" section says when a page takes this review.
-It adds the browser render check to the markup check every activation runs:
+`SKILL.md`, "Publish and review", says when a page takes this review. Run the browser
+render check alongside markup checks and fix every failure (a screenshot does not replace
+it):
 
 ```bash
 leaf page check <page> --render
 ```
 
-Fix every failure; a screenshot is no substitute. The check reads the desktop at the
-size of the window the user last viewed the page in, over the last day, or in a
-1280x720 laptop window before they have; `browser.desktop` names the size it read and
-which of the two it was.
+The check reads desktop at the user's recent window size (or `1280x720` beforehand, named
+in `browser.desktop`) and saves screenshots at desktop, widest-window, and phone widths
+(up to eight down each width, plus before each layout breakpoint). Inspect the end of a
+longer page yourself, checking every capture for illegible drawing labels, lone tiles,
+pins covering headings, and summaries arriving too late on a phone. Test recorded actions
+in a disposable copy [served without an agent claim](serving-pages.md#page-lifetime) so
+test gestures stay out of the user's page.
 
-A clean check saves screens at desktop, widest-window and phone widths, up to eight down
-the page at each width, plus one just before each layout change, such as a sidebar
-stacking. Inspect the end of a longer page yourself. Look in every screen for illegible
-labels in drawings, lone tiles, pins covering headings, and a summary that comes too
-late on a phone, and fix what the page controls.
+Decide whether a fresh reader (such as a subagent given only the user's request, saved
+screens, and served page — without your notes) should review before handoff: use one for
+durable records, shared pages, or decision arguments where a missing link breaks the
+chain, and skip it for a quick page the user is waiting on mid-task. Have the fresh reader
+try the task from the initial view, judge how easy it is to find, compare, and act, and
+report anything unclear or described only in words when a picture belongs — before reading
+source.
 
-Test recorded actions in a disposable review copy
-[served without an agent claim](serving-pages.md#page-lifetime), so the tests stay out
-of the user's page and task.
-
-Then decide whether a fresh reader sees the page before the user does. A reader with
-only the user's request and the saved screens catches what your own notes fill in for
-you: a step you skipped, a term you never defined, something you only described in words
-when it needed a picture. A subagent can be that reader, and it costs the time it takes
-before the user gets the page. Give the page one when it will be read later or by other
-people, who can't ask you what you meant, or when it makes an argument the user must
-follow to decide, where one gap breaks the chain. Hand over without one when the page is
-short and the user is waiting on it in the middle of their own work: there the wait
-costs more than the reader would find, and the user can ask about anything unclear as
-they read.
-
-When you run one, give it only the request, saved screens and served page, without
-your notes. Have it try the task from the initial view, verify the visible outcome,
-and judge the effort of finding information, comparing it and reaching a decision or
-action. Its first judgment comes from what the user can see and do, before reading
-source or the author's explanations. Have it report anything it can't follow, has to
-guess or has to picture from a description, and fix what it finds.
-
-In your own read-through, check that headings state findings, claims have evidence,
-decisions have controls, and every line of prose is needed, and draw anything the page
-explains only in words when a picture would show it.
-
-For a page with contents, start at the top at desktop and phone widths and jump to a
-later section without first scrolling to find the navigation. Follow the page's links
-with pointer and keyboard, and check that each destination leaves the user oriented.
-
-For a page with obligations on On Me, the check also saves the window at each of the first
-eight as `m` reaches it from the top (`conversation-loop.md`, "The On lists"). At each,
-review the question against `authoring-on-me.md`, "On the page", and check that the
-numbers shown match the actions offered and the next `m` reaches the next item on the
-user's On Me list.
-
-If you can't see the rendered page, review the words, evidence and choices from the
-active HTML and `leaf page state <page>`, and report the visual and keyboard review as
-not done. When the check's `browser.ran` leaves out a gate its `asked` names, as where
-no browser could launch or the browser failed, report that gate as unfinished; a
-finding says why.
+In your own pass, check that headings state findings, claims carry evidence, decisions
+have controls, and every line of prose is needed. On pages with navigation, jump
+from the top at desktop and phone widths and follow links by pointer and keyboard. On
+pages with On Me items, review the first eight `m` stops saved by the check against
+`authoring-on-me.md`, "On the page" (`conversation-loop.md`, "The On lists"). If you
+cannot view the rendered page or `browser.ran` omits a requested gate in `browser.asked`,
+review the HTML and `leaf page state <page>` and report the omitted check as unfinished.
 
 ## Page diagnostics
 
-`leaf page inspect <page>` reports the saved source's CSS and JavaScript inventory,
-attributed to files and locations, separately from the selected layer. Page-owned widget
-implementations are listed too. `--revision N` inspects an immutable revision;
-`--compare-to N` adds changed source files and metric deltas from revision N.
-These are source bytes, not transfer or execution measurements. CSS generated by
-JavaScript is outside the CSS inventory. The report's `words` counts the prose a reader
-sees on arrival (`shown`) apart from that inside a closed `<details>` or under `hidden`
-(`collapsed`), so collapsed supporting material, such as a quoted source, adds nothing
-to what the reader faces. Both count blocks of a sentence or more; `scanned` counts the
-words shown on arrival in shorter blocks, such as headings, labels and short cells, so
-a page of tables shows its size there. Code counts nothing.
+`leaf page inspect <page>` reports the saved source's CSS/JS inventory (separate from the
+selected layer), page-owned widgets, and word counts: `shown` (prose visible on arrival),
+`collapsed` (inside closed `<details>` or `hidden`), and `scanned` (short blocks like
+headings, labels, and table cells; code counts zero). Pass `--revision N` to inspect a
+stored revision and `--compare-to N` for file and metric deltas.
 
-**About this page** in the Leaf menu shows page details, the displayed revision's inventory and a
-passive reading of the current tab. **Copy diagnostics** copies the structured report,
-including the rendering environment captured with each observation. **Show on page**
-reveals an observed element; a stale target requires a fresh observation. Retained
-browser readings keep their own revision, viewport, runtime, layer and freshness.
-Source comparisons do not subtract browser measurements across different states.
-Exports and public previews show browser context alone, without starting a private session.
-The report supplies measurements for a design judgment, without scores or CSS budgets.
-It is optional and adds no handoff gate.
+**About this page** in the Leaf menu shows page details, revision inventory, and live-tab
+readings (**Copy diagnostics** copies the structured report; **Show on page** scrolls to
+an element while current). Diagnostics are optional measurements with no scores, CSS
+budgets, or handoff gates.
 
 ## Stamp checkpoints
 
-Stamp a record at each checkpoint the user would name, such as an approved plan or the end of
-the conversation, and wherever a reference requires a stamped version, as taking in an
-answer to a page's obligation does (`authoring-revisions.md`). Answering a message is not by
-itself a checkpoint.
+Stamp a record at each checkpoint the user would name (an approved plan, a settled stage,
+or completion) and whenever a reference requires one (such as recording a page obligation
+answer per `authoring-revisions.md`; routine thread replies don't need a stamp):
 
 ```bash
 leaf page stamp <page> --text "<what changed>"
 ```
 
-The stamp gives the current source the next public version number. A browser at the
-page's root follows new revisions; one open at `/versions/vN.html` stays on that
-version.
+Stamping assigns the next public version number. Browsers at the page root follow new
+revisions; `/versions/vN.html` stays pinned to that version.
 
 ## Ending
 
-To finish, handle every event in the delivered batch and write the answer each
-acknowledged update's `answer` names (`conversation-loop.md`, "Delivered event batches"). A finished record ends on a
-stamped final version that honours open obligations and the reports still in force; an
-unstamped page can close directly. Then run:
+Handle every delivered event and write each owed answer (`conversation-loop.md`,
+"Delivered event batches"). End a finished record on a stamped version that honours open
+obligations and standing reports (an unstamped page can close directly), then run:
 
 ```bash
 leaf page close <page>
 ```
 
-`page close` ends the agent's side of the page. It refuses while an update, a worker's
-report or a page error is unread, an update still owes its answer, or one of your
-to-dos is open, and it settles no obligation. It takes the page off the watch, and closing the last
-watched page ends the watcher. It doesn't stop the server or delete the page
-(`serving-pages.md`, "Page lifetime"). Don't close a persistent page because one
-session's work on it is done.
+`page close` ends the agent's side of the page (refusing while unread updates, worker
+reports, page errors, owed answers, or open to-dos remain, and settling no obligations),
+removes it from the watch, and stops the watcher when no watched pages remain — without
+stopping the server or deleting the page (`serving-pages.md`, "Page lifetime"). Leave a
+persistent page open when only one session's work on it finishes.

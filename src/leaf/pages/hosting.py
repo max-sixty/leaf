@@ -561,6 +561,8 @@ def started_server(page_dir: Path, url: str, *, harness: Harness | None = None) 
         note(Finding("loopback-only"))
     active = harness if harness is not None else session_harness()
     sidecar = active.sidecar_url() if active is not None else None
+    if sidecar:
+        note(Finding("sidecar-handoff", values={"url": sidecar}))
     return {
         "url": url,
         **({"sidecar_url": sidecar} if sidecar else {}),

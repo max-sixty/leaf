@@ -5103,8 +5103,13 @@ sequenceDiagram
               them from, swaps in just the words that change, checks that the page then
               reads as the fork asked, saves it as any save is checked, and tells the
               agent the old and new words, so the agent can change them back or rewrite
-              them. A fix that needs more than a sentence, or that Leaf can't place,
-              goes to the agent instead.
+              them. Any other stale passage, one that needs more than a few words or
+              whose fix Leaf can't place, goes to a repair fork: a fork of the session
+              with its tools, which rewrites the passage in the page's source, and Leaf
+              tells the agent what changed or remains undone. Leaf starts one only while
+              no turn has opened since the check read the conversation, and only in a
+              permission mode that asks the user nothing; otherwise the passage reaches
+              the agent as a finding.
             </p>
             <p id="fork-findings">
               Only the agent settles an On Me item or adds to its own list, so the other

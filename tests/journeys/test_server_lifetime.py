@@ -16,9 +16,9 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
+    available_loopback_port,
     declared,
     fetch,
-    fetch_hanging_up,
     install_payload,
     page_packages,
     publish,
@@ -35,6 +35,10 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.harnesses.antigravity import (
+    ANTIGRAVITY_APP_ENDPOINT,
+    AntigravityHarness,
+)
 from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -73,8 +77,7 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
             return response.headers["Leaf-Server"]
 
     # The record names the serving incarnation, which its responses carry as
-    # `Leaf-Server`. Read the record rather than the server: a fetch the server
-    # closes leaves the port in TIME_WAIT, and the restart would wait that out.
+    # `Leaf-Server`.
     original = server_model.running_server(page_dir)
     assert original is not None
     before = original["server_id"]
@@ -98,13 +101,11 @@ def test_page_init_restarts_a_served_page_under_the_sessions_wait(
     )
 
     selection = _another_selection(page_dir) if changed else []
-    # Reusing the recorded URL can wait through native TCP cooldown before
-    # preparation finishes, independently of the session's continued watch.
     revendored = subprocess.run(
         [*LEAF_COMMAND, "page", "init", *selection, str(page_dir)],
         capture_output=True,
         text=True,
-        timeout=hosting_model.PORT_WAIT_SECONDS + STATED_TIMEOUT,
+        timeout=STATED_TIMEOUT,
         check=False,
     )
     assert revendored.returncode == 0, revendored.stderr
@@ -218,7 +219,7 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
         "text": "Can the replacement route this?",
         "attempt": "replacement_route_1",
     }
-    status, body = fetch_hanging_up(endpoint, json.dumps(comment).encode())
+    status, body = fetch(endpoint, json.dumps(comment).encode(), token=None)
     assert status == 200, body
 
     project_layer = page_dir.parent / ".leaf"
@@ -710,3 +711,82 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
     monkeypatch.setattr(hosting_model, "write_service", write_and_wait_for_exit)
     assert hosting_model.cmd_stop(page_dir) is True
     server.wait(timeout=STATED_TIMEOUT)
+
+
+def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
+    page_dir, tmp_path
+):
+    """Replacing a plugin directory in place (as `agy plugin install` does)
+    restarts a `--host` (`bind="::"`) Antigravity server onto the new copy at its
+    recorded URL, even when the server was started from that deleted directory and
+    a client holds a keep-alive connection open across the restart."""
+    publish(page_dir)
+    owner_pid = AntigravityHarness.process_pid() or os.getpid()
+    ANTIGRAVITY_APP_ENDPOINT.write(
+        cleanup_model.state_home() / "antigravity-app.json",
+        {
+            "address": f"127.0.0.1:{available_loopback_port()}",
+            "token": "",
+            "pid": owner_pid,
+        },
+    )
+    agy_env = harness_model.scrubbed_environment() | {
+        "ANTIGRAVITY_CONVERSATION_ID": "agy-conv-swap"
+    }
+    plugin_dir = tmp_path / "plugins" / "leaf"
+    install_payload(plugin_dir)
+    started = subprocess.run(
+        [
+            str(plugin_dir / "bin" / "leaf"),
+            "server",
+            "start",
+            "--host",
+            "127.0.0.1",
+            str(page_dir),
+        ],
+        cwd=plugin_dir,
+        env=agy_env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert started.returncode == 0, f"{started.stdout}{started.stderr}"
+    url = json.loads(started.stdout)["url"]
+    before = server_model.running_server(page_dir)
+    assert before is not None
+    if socket.has_dualstack_ipv6():
+        assert read_record(page_dir / "service.json")["bind"] == "::"
+
+    parts = urllib.parse.urlsplit(url)
+    assert parts.hostname is not None and parts.port is not None
+    connection = http.client.HTTPConnection(
+        parts.hostname, parts.port, timeout=STATED_TIMEOUT
+    )
+    try:
+        connection.request("GET", f"/api/state?{parts.query}")
+        response = connection.getresponse()
+        assert response.status == 200 and response.read()
+
+        replacement = tmp_path / "plugins" / "replacement"
+        previous = tmp_path / "plugins" / "previous"
+        install_payload(replacement)
+        plugin_dir.rename(previous)
+        replacement.rename(plugin_dir)
+        shutil.rmtree(previous)
+
+        after = wait_for(
+            lambda: server_model.running_server(page_dir),
+            lambda running: bool(
+                running and running["server_id"] != before["server_id"]
+            ),
+            failure="in-place plugin update did not restart the page server",
+        )
+        assert after["url"] == url
+        state_url = parts._replace(path="/api/state").geturl()
+        with urllib.request.urlopen(state_url, timeout=STATED_TIMEOUT) as check:
+            assert check.status == 200
+            assert check.headers["Leaf-Server"] == after["server_id"]
+    finally:
+        connection.close()
+        hosting_model.cmd_stop(page_dir)

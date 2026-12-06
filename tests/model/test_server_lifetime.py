@@ -224,7 +224,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     def by_page():
         return {entry["page"]: entry for entry in presence_model.page_list()}
 
-    # 1. Claimed page restarting through block -> start_server (TIME_WAIT window).
+    # 1. Claimed page restarting through block -> start_server.
     # Uses `dead=True` + `fixture_service` so `cmd_stop` does not wait on an
     # in-process `HELD_LEASES` lock with no serving thread to release it.
     claimed = tmp_path / "claimed"
@@ -238,7 +238,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     observed = {}
 
     def fake_start(page, **_kwargs):
-        # During start_server (where TIME_WAIT bind happens), restart mark is still set.
+        # During start_server, restart mark is still set until commit replaces it.
         observed["during_start"] = by_page()[claimed_key]
         return hosting_model.PageStart(expected_url, None, page, True)
 

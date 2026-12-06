@@ -81,12 +81,6 @@ if TYPE_CHECKING:
     from leaf.base.record_types import ServiceRecord
     from leaf.base.server import PageAddress, RunningService
 
-# The side that closes a TCP connection first keeps its address in TIME_WAIT, for
-# 30 s on macOS. A server is that side for the keep-alive connections it closes or
-# exits with, so a wildcard address there, which address reuse cannot rebind, stays
-# in use for that long after it stops (`listening_socket`).
-PORT_WAIT_SECONDS = 90
-
 # How long a stopping server lets its clients finish before it drops their
 # connections (`_page_uvicorn`). A page's answers take milliseconds, so a client
 # still unfinished after this has stopped sending or reading. It is generous, so a
@@ -114,24 +108,24 @@ def listening_socket(bind: str, port: int) -> socket.socket:
 
     A new service asks the OS for a port with zero; a recorded address binds its
     port again. The kernel's bind checks keep two Leaf listeners, in any processes,
-    off overlapping addresses; no port lease or record stands beside them. A bind
-    that sets SO_REUSEADDR passes TIME_WAIT, so EADDRINUSE there means a live
-    listener holds the port, and it raises at once: a previous Leaf server closes
-    its listener before it releases the lease a restart waits on (`cmd_stop`), so
-    the holder is a process waiting would not move. Only a bind without the option
-    retries EADDRINUSE, for up to PORT_WAIT_SECONDS. Other failures keep their
+    off overlapping addresses; no port lease or record stands beside them. Every
+    fixed-port bind sets SO_REUSEADDR so it passes TIME_WAIT and FIN_WAIT_2 left
+    by connections a stopped server closed. EADDRINUSE therefore means another
+    socket holds an overlapping address, which outside a concurrent start's
+    probes is a live listener, and it raises at once: a previous Leaf server
+    closes its listener before it releases the lease a restart waits on
+    (`cmd_stop`), so waiting would not move the holder. Other failures keep their
     original error.
 
-    SO_REUSEADDR lets a restart pass the TIME_WAIT connections the previous server
-    left on its port, and it is set wherever it keeps the exclusion. On Linux every
-    bind sets it, the first one included, because Linux passes a TIME_WAIT connection
-    only when the listener that accepted it set the option too. On BSD kernels only a
-    fixed port at a specific address sets it, since there the new socket's option
-    alone decides, and the bind then fails as in use while a wildcard listener holds
-    the port (`_refuse_wildcard_listener`). A wildcard bind there stays strict: the
-    kernel refuses it beside any specific listener, so it cannot slip in after that
-    check, and it also refuses it over TIME_WAIT, so a `--host` restart on macOS
-    still waits out the cooldown.
+    On Linux every bind sets SO_REUSEADDR, the first one included, because Linux
+    passes a TIME_WAIT connection only when the listener that accepted it set the
+    option too, and Linux already refuses a reusing bind beside any overlapping
+    listener. On BSD kernels only a fixed-port bind sets it, because there the
+    new socket's option alone decides. Each such bind binds first and then probes
+    the other side, so of two overlapping binds at least one sees the other: a
+    specific bind probes each wildcard that covers it
+    (`_refuse_wildcard_listener`), and a wildcard bind probes each local
+    interface address (`_refuse_specific_listeners`).
 
     Resetting connections, so that the server never holds TIME_WAIT, was rejected:
     the server exits with its keep-alive connections open (`stop_when_service_ends`),
@@ -141,14 +135,9 @@ def listening_socket(bind: str, port: int) -> socket.socket:
     A stated host binds both IP families. Only `::` falls back to IPv4 when IPv6
     is unavailable; a literal IPv6 address never widens to every interface.
     """
-
-    def reuses(host: str) -> bool:
-        return REUSE_EXCLUDES_LISTENERS or (
-            bool(port) and not ipaddress.ip_address(host).is_unspecified
-        )
+    reuse = REUSE_EXCLUDES_LISTENERS or bool(port)
 
     def bound(family: int, host: str) -> socket.socket:
-        reuse = reuses(host)
         sock = socket.socket(family, socket.SOCK_STREAM)
         try:
             if reuse:
@@ -158,33 +147,103 @@ def listening_socket(bind: str, port: int) -> socket.socket:
             sock.bind((host, port))
             sock.listen(socket.SOMAXCONN)
             if reuse and not REUSE_EXCLUDES_LISTENERS:
-                _refuse_wildcard_listener(family, port)
+                if ipaddress.ip_address(host).is_unspecified:
+                    _refuse_specific_listeners(family, port)
+                else:
+                    _refuse_wildcard_listener(family, port)
         except BaseException:
             sock.close()
             raise
         return sock
 
-    # `::` falls back to `0.0.0.0`, which reuses exactly when `::` does.
-    waits = bool(port) and not reuses(bind)
-    deadline = time.monotonic() + PORT_WAIT_SECONDS
-    while True:
+    if ":" not in bind:
+        return bound(socket.AF_INET, bind)
+    try:
+        return bound(socket.AF_INET6, bind)
+    except OSError as error:
+        if error.errno != errno.EAFNOSUPPORT or bind != "::":
+            raise
+        return bound(socket.AF_INET, "0.0.0.0")
+
+
+def _probe_reuse_bind(
+    family: int,
+    sockaddr: tuple,
+    *,
+    v6only: bool = False,
+) -> None:
+    """Bind a temporary SO_REUSEADDR socket without listening, raising EADDRINUSE
+    while another listener holds `sockaddr`."""
+    try:
+        probe = socket.socket(family, socket.SOCK_STREAM)
+    except OSError as error:
+        if error.errno == errno.EAFNOSUPPORT:
+            return
+        raise
+    with probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if v6only and family == socket.AF_INET6:
+            probe.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         try:
-            if ":" not in bind:
-                return bound(socket.AF_INET, bind)
-            try:
-                return bound(socket.AF_INET6, bind)
-            except OSError as error:
-                if error.errno != errno.EAFNOSUPPORT or bind != "::":
-                    raise
-                return bound(socket.AF_INET, "0.0.0.0")
+            probe.bind(sockaddr)
         except OSError as error:
-            if (
-                not waits
-                or error.errno != errno.EADDRINUSE
-                or time.monotonic() >= deadline
+            if error.errno in (
+                errno.EADDRNOTAVAIL,
+                errno.EAFNOSUPPORT,
+                errno.ENODEV,
             ):
-                raise
-            time.sleep(0.25)
+                return
+            raise
+
+
+def _refuse_specific_listeners(family: int, port: int) -> None:
+    """Raise EADDRINUSE while a specific-address listener covered by a BSD
+    wildcard holds `port`.
+
+    A BSD kernel matches a SO_REUSEADDR bind only against sockets at the same
+    address. After the wildcard listener is bound, a reusing bind of each local
+    specific address in the covered families (with IPV6_V6ONLY set for IPv6)
+    passes our own wildcard listener and every TIME_WAIT or FIN_WAIT_2
+    connection, and fails with EADDRINUSE only while another listener holds that
+    specific address.
+    """
+    import psutil
+
+    families = (
+        {socket.AF_INET, socket.AF_INET6}
+        if family == socket.AF_INET6
+        else {socket.AF_INET}
+    )
+    targets: list[tuple[int, str]] = [(socket.AF_INET, "127.0.0.1")]
+    if socket.AF_INET6 in families:
+        targets.append((socket.AF_INET6, "::1"))
+    seen = set(targets)
+    for addresses in psutil.net_if_addrs().values():
+        for entry in addresses:
+            if entry.family not in families:
+                continue
+            key = (int(entry.family), entry.address)
+            if (
+                key in seen
+                or ipaddress.ip_address(entry.address.split("%", 1)[0]).is_unspecified
+            ):
+                continue
+            seen.add(key)
+            targets.append(key)
+    for addr_family, address in targets:
+        try:
+            infos = socket.getaddrinfo(
+                address,
+                port,
+                addr_family,
+                socket.SOCK_STREAM,
+                0,
+                socket.AI_NUMERICHOST,
+            )
+        except socket.gaierror:
+            continue
+        for fam, _, _, _, sockaddr in infos:
+            _probe_reuse_bind(fam, sockaddr, v6only=True)
 
 
 def _refuse_wildcard_listener(family: int, port: int) -> None:
@@ -200,15 +259,7 @@ def _refuse_wildcard_listener(family: int, port: int) -> None:
     if family == socket.AF_INET:
         wildcards.append((socket.AF_INET, "0.0.0.0"))
     for wildcard_family, host in wildcards:
-        try:
-            probe = socket.socket(wildcard_family, socket.SOCK_STREAM)
-        except OSError as error:
-            if error.errno != errno.EAFNOSUPPORT:
-                raise
-            continue
-        with probe:
-            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            probe.bind((host, port))
+        _probe_reuse_bind(wildcard_family, (host, port))
 
 
 class LeafHTTPServer:
@@ -219,8 +270,8 @@ class LeafHTTPServer:
     that raises out of the constructor instead of exiting the process. Serving hands
     uvicorn a duplicate, which it closes when serving ends. The owner closes this
     server only after that loop returns, or after joining its serving thread; that
-    releases the original socket. Fixed-address preparation can wait for TCP
-    cooldown; a stop waits behind that private preparation before disabling it.
+    releases the original socket. A stop waits behind private preparation before
+    disabling it.
 
     `server_id` names the serving process on every answer. Startup recovery uses it
     to detect a replacement after failure. Page records survive process replacement,
@@ -1082,9 +1133,9 @@ def restarting_server(
     this writes carries a mark (`<pid>:<token>`), which any other stop replaces,
     and the service is enabled again only while the mark is still there. The mark
     stays on the record while `start_server` brings the replacement up (so
-    `presence.page_list` recognizes the restart across bind waits such as macOS
-    `TIME_WAIT`) until the new server's commit replaces the record, and is cleared
-    if the block or start fails. Readers treat the mark as live only while the
+    `presence.page_list` recognizes the restart while the replacement binds and
+    publishes its first row) until the new server's commit replaces the record, and
+    is cleared if the block or start fails. Readers treat the mark as live only while the
     named pid still runs or `SERVER_LOCK` is held, so a killed restart reads as
     stopped rather than stuck restarting. The start that follows is a revival,
     "only if still enabled", so a stop after that is kept too. A start the server

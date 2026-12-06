@@ -268,9 +268,11 @@
 // before they credit travel, and credit nothing when no travel is left, so sub-pixel
 // drift of a box that stayed put is never excused (`laggedTravel`, `native_anchor`,
 // `native_camera`). A credit taken from scroll never exceeds the travel it follows or
-// runs against it (`clampTravel`). A run of several frames is credited frame by frame
-// through each recorded selection, so scroll in an early frame cannot excuse drift in a
-// later one, and a scroll that reverses keeps its credit (`native_camera`). A native
+// runs against it (`clampTravel`). A floating surface's run is credited reading by
+// reading of its holder, each pairing the camera's travel with the point written for
+// it, so travel the surface already followed cannot excuse its later drift, a point a
+// lagging solver writes for travel not yet followed is paid by that travel, and a
+// scroll that reverses keeps its credit (`native_camera`). A native
 // transition counts as the user's only when an open gesture or landing owns it, by the
 // rule `tick` uses, so a script that closes a `<details>` on its own fails while a fold
 // the user made is credited (`nativeClosures`). A new credit branch comes with two tests
@@ -3471,13 +3473,15 @@
       if (sameAttachment && was.frame && was.frame === now.frame) {
         const before = readingAt(owner, from)?.nativeOrigin;
         const after = readingAt(owner, to)?.nativeOrigin;
-        const beforeBox = boxAt(was.frame, from);
-        const afterBox = boxAt(now.frame, to);
         const beforeLayout = layoutAt(was.frame, from);
         const afterLayout = layoutAt(now.frame, to);
+        // Step through the holder's own readings, each of which records the camera
+        // beside the point written for it: a point the limiter writes in answer to
+        // travel the holder has not yet followed lands with that travel, in the
+        // holder's next reading, however many frames the solver lags by.
         const times = [
           from,
-          ...selections
+          ...(placed.get(owner) ?? [])
             .filter((reading) => reading.at > from && reading.at < to)
             .map((reading) => reading.at),
           to,
@@ -3486,8 +3490,6 @@
           if (
             !Number.isFinite(before?.[axis]) ||
             !Number.isFinite(after?.[axis]) ||
-            !beforeBox ||
-            !afterBox ||
             !beforeLayout ||
             !afterLayout ||
             Math.abs(beforeLayout[axis] - afterLayout[axis]) >= 1
@@ -3505,8 +3507,8 @@
               t1 = times[i];
             const s0 = selections.findLast((r) => r.at <= t0)?.selection;
             const s1 = selections.findLast((r) => r.at <= t1)?.selection;
-            const b0 = boxAt(was.frame, t0),
-              b1 = boxAt(was.frame, t1);
+            const c0 = readingAt(owner, t0)?.nativeOrigin?.[axis],
+              c1 = readingAt(owner, t1)?.nativeOrigin?.[axis];
             const l0 = layoutAt(was.frame, t0),
               l1 = layoutAt(was.frame, t1);
             if (
@@ -3514,8 +3516,8 @@
               !matchesAttachment(s1, was) ||
               s0.frame !== was.frame ||
               s1.frame !== was.frame ||
-              !b0 ||
-              !b1 ||
+              !Number.isFinite(c0) ||
+              !Number.isFinite(c1) ||
               !l0 ||
               !l1 ||
               Math.abs(l1[axis] - l0[axis]) >= 1
@@ -3523,7 +3525,7 @@
               valid = false;
               break;
             }
-            const stepTravel = b1[axis] - b0[axis] - (l1[axis] - l0[axis]);
+            const stepTravel = c1 - c0;
             if (Math.abs(stepTravel) <= 1e-3) continue;
             hadTravel = true;
             const stepPlaced =
@@ -3531,12 +3533,8 @@
             const stepCredit = clampTravel(stepPlaced, stepTravel);
             if (stepCredit !== null) credited += stepCredit;
           }
-          // The floating surface lags its anchor by the same frame the camera does,
-          // so add the endpoint camera-vs-box lag delta directly to the step sum.
-          const lag = after[axis] - afterBox[axis] - (before[axis] - beforeBox[axis]);
-          if (!valid || (!hadTravel && Math.abs(lag) <= 1e-3)) continue;
-          const amount = credited + lag;
-          credit(motion, "native_camera", owner, axis, amount, {
+          if (!valid || !hadTravel) continue;
+          credit(motion, "native_camera", owner, axis, credited, {
             before,
             after,
             before_layout: beforeLayout,
@@ -3545,7 +3543,6 @@
             after_selection: now,
             crosses_fixed: crossesFixed,
             credited,
-            lag,
           });
           // Mark the axis owned even on a 0-credit limiter hold so `native_anchor`
           // below does not credit raw scroll over a stationary clamped surface.

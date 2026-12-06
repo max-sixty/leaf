@@ -1305,11 +1305,14 @@ export function createSemanticApplication({
     }
   };
   // Write the inputs `changes` names, together. A transition that moves no input opens
-  // no presentation, so nothing hears of it.
+  // no presentation, so nothing hears of it. One whose readings fail to fold, as on a
+  // served queue row naming no obligation, puts back the inputs it wrote and throws, so
+  // the page keeps the readings it had.
   function publish(changes                 ) {
     const moved = Object.entries(changes).flatMap(([name, value]) => {
       const atom = inputs[name                ]                          ;
-      return atom.equals(now(atom), value) ? [] : [[atom, value]         ];
+      const prior = now(atom);
+      return atom.equals(prior, value) ? [] : [[atom, value, prior]         ];
     });
     if (!moved.length) return;
     batched(() => {
@@ -1318,6 +1321,12 @@ export function createSemanticApplication({
         afterBatch(seal);
       }
       for (const [atom, value] of moved) registry.set(atom, immutable(value));
+      try {
+        now(reading);
+      } catch (error) {
+        for (const [atom, , prior] of moved) registry.set(atom, prior);
+        throw error;
+      }
     });
   }
 

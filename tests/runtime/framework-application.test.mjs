@@ -424,6 +424,27 @@ test("the state read once inside a batch reads what a transition in it leads to"
   assert.equal(inside, "accept");
 });
 
+// An answer whose readings fail to fold, as one with a queue row naming no obligation,
+// is refused whole: the page keeps the state it had, and the next answer is adopted.
+test("an answer whose readings fail to fold leaves the state as it was", () => {
+  const app = setup();
+  const stop = app.select((root) => root.effective.queues).subscribe(() => {});
+  const before = app.peek().effective.queues;
+  const bad = state(2);
+  bad.browser.views[1].queues = {
+    on_user: [servedObligationRow(ASKED, { id: "nowhere", subject: { kind: "page" } })],
+    on_agent: [],
+    done: [],
+  };
+  assert.throws(() => app.adopt(bad), /names no obligation/);
+  assert.equal(app.peek().authoritative.reading, "reading-1");
+  assert.equal(app.peek().effective.queues, before);
+  app.setReach({ reach: "broken" });
+  assert.equal(app.adopt(state(3)), true);
+  assert.equal(app.peek().authoritative.reading, "reading-3");
+  stop();
+});
+
 test("the public Thread collection contains conversations while page widgets stay page-wide", () => {
   const app = capture();
   const reading = state(1);

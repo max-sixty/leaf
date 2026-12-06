@@ -124,12 +124,15 @@ const documentPresenters: Array<() => Promise<void>> = [];
 // subscriber would claim at the wrong moment: it hears the publication as the batch
 // drains, before the publication's other subscribers, such as a widget's element
 // drawing the state it moved (host/element-integration.js), have queued their work, so
-// the region would paint ahead of it. The reading also holds what else of Leaf's the
-// region paints from, a state atom such as the comment box's draft, and a change to one
-// of those, heard while no publication is under way, claims as the reading's subscriber
-// hears it: as it is set, or as the batch around it ends. That subscriber holds the
-// reading's node until the region disconnects; the registry drops a node nothing holds,
-// and a rebuilt one would answer a new reading, and claim a paint, at every publication.
+// the region would paint ahead of it. Inside an `Atom.batch` a caller opens itself
+// around a publication, rather than `batched`, the readings are not yet current as the
+// publication's batch ends, so there the region claims as the caller's batch drains,
+// after the seal. The reading also holds what else of Leaf's the region paints from, a
+// state atom such as the comment box's draft, and a change to one of those, heard while
+// no publication is under way, claims as the reading's subscriber hears it: as it is
+// set, or as the batch around it ends. That subscriber holds the reading's node until
+// the region disconnects; the registry drops a node nothing holds, and a rebuilt one
+// would answer a new reading, and claim a paint, at every publication.
 //
 // `paint(value, current)` runs on the next presentation pass, in `DOCUMENT_STAGES`
 // order, and paints from `value`, after an await included: a change to the reading

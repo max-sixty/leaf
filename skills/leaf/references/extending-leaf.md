@@ -102,7 +102,10 @@ observers, and timers in a `Mount` (`Effect.acquireRelease` or `Stream`) or
 `outlet(h, element, places, states)`, passing `arranges: true` in `defineWidget`
 `options` when moving children. Use `frame-pass.js` (`nextRender`, `sizeObserver`),
 `keeps.js`, `shadowStage` (when a third-party library needs a shadow root), and
-`lf-hold` during drags or scrubs.
+`lf-hold` during drags or scrubs. Report a failure by throwing from `options.inputs`,
+dispatching `new ErrorEvent("error")`, or calling `failSoft` (`failure.js`); `lf-error`
+is for an action Leaf refused. Announce to screen readers with `Announce` (or
+`lf-announce`), and set screen-reader prefixes with `data-lf-quiet`.
 
 ## State, data, and coordination
 
@@ -183,7 +186,8 @@ Declare `reading-role: pane` or mark scroll boxes `data-lf-scroll="NAME"` (uniqu
 var(--lf-top)` and `scroll-margin-top`/`--lf-head-inset` so focus lands below headers),
 clip cards with `overflow: clip`, and give scrolled author content passing under sticky
 headers `isolation: isolate` so its z-indexes stay below the header. Animate with CSS
-transitions or `motion()` from `/runtime/widget-api.js`.
+transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
+`hidden="until-found"` and `beforematch` so find-in-page and anchor travel reach it.
 
 ## Threads, visual parts, and margin contributions
 

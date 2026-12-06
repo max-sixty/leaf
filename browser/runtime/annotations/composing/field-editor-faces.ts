@@ -2,11 +2,13 @@
  * fields that edit Markdown in place.
  *
  * `readFaces` measures the computed type, margins, padding and insets of the display
- * element's blocks through a hidden sibling probe and emits CSS rules for the `.lf-face-*`,
- * `.lf-starts-*` and `.lf-ends-*` classes. `standBlocks` assigns those classes to the
- * editor's lines so each block and inter-block gap stands at the display's exact vertical
- * rhythm. `oneLinePerGap` collapses runs of blank lines between blocks back to the single
- * blank line the display draws as a gap whenever doing so preserves the rendered output.
+ * element's blocks through a hidden sibling probe and emits CSS: the `.lf-face-*` classes
+ * for each block's type, and each block's margins and padding as variables.
+ * `standBlocks` adds those variables up into the room between each two rows, as the
+ * display collapses margins and stacks padding, so each row stands at the display's
+ * exact vertical rhythm. `oneLinePerGap` collapses runs of blank lines between blocks
+ * back to the single blank line the display draws as a gap whenever doing so preserves
+ * the rendered output.
  */
 import { placedMarkdownTokens, renderMarkdown } from "../../lib/markdown.js";
 import {
@@ -16,7 +18,7 @@ import {
   isCode,
   type PlacedTokens,
 } from "./field-editor-reading.js";
-import type { EditorState, Facet, Range } from "@codemirror/state";
+import type { EditorState, Facet, Line, Range } from "@codemirror/state";
 import type { Decoration } from "@codemirror/view";
 import type { Token } from "markdown-it";
 
@@ -48,19 +50,16 @@ const FACE_ELEMENTS = {
   ol: () => document.createElement("ol"),
   li: () => document.createElement("li"),
 };
-// The gap two blocks' margins leave between them, collapsed as the platform collapses
-// adjoining margins, in px or as CSS over the two a gap line names (`standBlocks`).
-const collapsed = (a: number, b: number) => Math.max(a, b, 0) + Math.min(a, b, 0);
-const GAP =
-  "calc(max(var(--lf-gap-end), var(--lf-gap-start), 0px) + " +
-  "min(var(--lf-gap-end), var(--lf-gap-start), 0px))";
+// The blocks whose padding sets their rows apart from their neighbours'. A code block's
+// is its fence lines' or its edge lines' own (field-editor-preview.js, `decorate`).
+const PADDED = new Set(["blockquote", "table"]);
 
 // The rules that draw each block in the face the cascade gives it in `display`, the
 // element whose blocks the field's words are shown as: their type, and the margins and
 // padding that set them apart from their neighbours. The probe is an empty copy of that
 // element standing beside the field, in its place among its siblings, so the page's own
 // rules, which skip Leaf's interface, and its density reach the probe's blocks as they
-// reach the display's. A list's outer margins collapse with its first and last items'.
+// reach the display's.
 export function readFaces(field: HTMLElement, display: HTMLElement) {
   const probe = display.cloneNode(false);
   probe.removeAttribute("id");
@@ -156,25 +155,17 @@ export function readFaces(field: HTMLElement, display: HTMLElement) {
   ]);
   probe.remove();
   const rules = [];
-  for (const [tag, { type, start, end }] of faces) {
-    const list = tag === "ul" || tag === "ol";
-    rules.push(
-      `.lf-face-${tag} { ${type} }`,
-      `.lf-starts-${tag} { --lf-gap-start: ${list ? collapsed(start, li.start) : start}px }`,
-      `.lf-ends-${tag} { --lf-gap-end: ${list ? collapsed(end, li.end) : end}px }`,
-    );
+  const sides = [];
+  for (const [tag, { type, start, end, padStart, padEnd }] of faces) {
+    rules.push(`.lf-face-${tag} { ${type} }`);
+    sides.push(`--lf-${tag}-mt: ${start}px; --lf-${tag}-mb: ${end}px;`);
+    if (PADDED.has(tag))
+      sides.push(`--lf-${tag}-pt: ${padStart}px; --lf-${tag}-pb: ${padEnd}px;`);
   }
-  // Each room above or below a line is its own term, which text-field.js adds up on the
-  // line (`.cm-line`), as the display adds a quote's padding to the gap above it and a
-  // code block's to its quote's.
   rules.push(
-    `.lf-face-gap { line-height: ${GAP} }`,
-    `.lf-face-gap-above { --lf-above-gap: ${GAP} }`,
+    `.cm-content { ${sides.join(" ")} }`,
     `.lf-face-code { padding-inline: ${pre.inset} }`,
     `.lf-face-quote { margin-inline-start: ${quote.indent}; --lf-quote-inset: ${quote.inset} }`,
-    `.lf-face-quote-first { --lf-above-quote: ${quote.padStart}px }`,
-    `.lf-face-quote-last { --lf-below-quote: ${quote.padEnd}px }`,
-    `.lf-face-table-last { --lf-below-table: ${table.padEnd}px }`,
     // A table's rows (`decorate`): the head's lower padding is its delimiter row's line.
     `.lf-face-table .lf-md-cell { padding-block: ${td.face.padStart}px ${td.face.padEnd}px; padding-inline: ${td.inline} }`,
     `.lf-face-table .lf-md-cell:first-child { padding-inline-start: ${td.edges[0]} }`,
@@ -185,108 +176,196 @@ export function readFaces(field: HTMLElement, display: HTMLElement) {
     `.lf-face-table.lf-md-table-head .lf-md-cell:first-child { padding-inline-start: ${th.edges[0]} }`,
     `.lf-face-table.lf-md-table-head .lf-md-cell-end { padding-inline-end: ${th.edges[1]} }`,
     `.lf-face-table.lf-md-table-rule { line-height: ${th.face.padEnd}px }`,
-    `.lf-face-item { --lf-above-item: ${collapsed(li.end, li.start)}px }`,
-    `.lf-face-list-lead { --lf-above-item: ${collapsed(0, li.start)}px }`,
-    `.lf-face-list-tail { --lf-below-item: ${collapsed(0, li.end)}px }`,
   );
   return rules.join("\n");
 }
 
-// Each outermost block's lines name its face, and the lines between two blocks the gap
-// the display leaves there: the blank lines that part them in the source, or the
-// second's first line where none do. Only a field that edits in place has rules for the
-// names (`readFaces`). A quote's and an item's insets are their boxes' (`decorate`). An
-// item after the first in a list stands its gap above it.
-// The display trims the outer margins of its first and last blocks, so the field
-// leaves none there, but a list's first and last items keep theirs.
+// A box the display draws a block in, by the tag the renderer sends the block as, or ""
+// where Leaf reads no margins for it: a tight list's paragraph, which the renderer sends
+// as bare words, or a block of HTML. A quote trims its first and last children's outer
+// margins, and the trim follows each edge down through the edge child's own first or
+// last child (base.css); the draft trims its own first and last children's only
+// (draft.css). `trimmed` is a box's top margin trimmed, and `edge` its passing that on.
+type Box = {
+  tag: string;
+  parent: Box | null;
+  to: number;
+  kids: number;
+  trimmed: boolean;
+  edge: boolean;
+};
+// A margin or a padding between two rows, of a box around the row above (`a`) or below.
+type Part = { name: string; pad: boolean; side: "a" | "b" };
 const blockTag = (token: Token) => (isCode(token) ? "pre" : token.tag);
 
+// The room the parts leave, as CSS over the margins and paddings `readFaces` reads: each
+// run of margins collapsed as the platform collapses adjoining margins, and each
+// padding, which parts two runs, added.
+function sum(parts: Part[]) {
+  const terms = [];
+  let run: string[] = [];
+  const flush = () => {
+    const vars = run.map((name) => `var(${name})`).join(", ");
+    if (run.length) terms.push(`max(${vars}, 0px) + min(${vars}, 0px)`);
+    run = [];
+  };
+  for (const { name, pad } of parts) {
+    if (!pad) run.push(name);
+    else {
+      flush();
+      terms.push(`var(${name})`);
+    }
+  }
+  flush();
+  return terms.length ? `calc(${terms.join(" + ")})` : null;
+}
+
+// Each row of the draft stands the room the display leaves between it and the row
+// before: the margins of the boxes that end after that row and start before this one,
+// collapsed, and the paddings between them. Paddings stand on the rows beside them,
+// inside their own boxes. The margins stand on the blank lines between the two rows;
+// with none, they stand on the second row, or on the first where only the second starts
+// a quote or a code block, so they stay outside its frame as the display's margin does.
+// One blank line stands as all the margins. In a run of them, the first and last lines
+// stand as the room the prose leaves above and below a paragraph, and each line between
+// as one of its lines, so every Return shows a line. Words typed on the one line between
+// two gaps move nothing. The display draws the run as one gap, and saving writes it as
+// one blank line (`oneLinePerGap`). The room below a row stands on its last line, or the
+// first of those the preview joins it to (`joined`). Each block's lines also wear its
+// type (`readFaces`). Only a field that edits in place has the margins and paddings
+// these name.
 export function standBlocks(
   state: EditorState,
   blocks: PlacedTokens,
   out: Range<Decoration>[],
-  line: (className: string) => Decoration,
+  line: (spec: { class?: string; attributes?: { style: string } }) => Decoration,
+  joined: (line: Line) => boolean,
 ) {
-  const named = (from: number, cls: string) => out.push(line(cls).range(from));
-  // One blank line stands as the gap. In a run of them, the first and last lines stand
-  // as the gaps the prose leaves above and below a paragraph, and each line between as
-  // one of its lines, so every Return shows a line. Words typed on the one line between
-  // two gaps move nothing. In a longer run, the lines beside the new paragraph become its
-  // gaps, so the words below it rise by a line less a gap. The display draws the run as
-  // one gap, and saving writes it as one blank line (`oneLinePerGap`).
-  const gapLines = (from: number, to: number, prior: string, next: string) => {
-    const first = state.doc.lineAt(from);
-    const last = state.doc.lineAt(to - 1);
-    if (first.number === last.number) {
-      named(first.from, `lf-face-gap lf-ends-${prior} lf-starts-${next}`);
-      return;
-    }
-    named(first.from, `lf-face-gap lf-ends-${prior} lf-starts-p`);
-    for (let n = first.number + 1; n < last.number; n++)
-      named(state.doc.line(n).from, "lf-face-p");
-    named(last.from, `lf-face-gap lf-ends-p lf-starts-${next}`);
+  const { doc } = state;
+  const named = (n: number, cls: string) =>
+    out.push(line({ class: cls }).range(doc.line(n).from));
+  const styled = (n: number, style: string) =>
+    out.push(line({ attributes: { style } }).range(doc.line(n).from));
+  const blank = blankLines(doc, blocks);
+  const root: Box = {
+    tag: "",
+    parent: null,
+    to: Infinity,
+    kids: 0,
+    trimmed: false,
+    edge: false,
   };
-  // The block before the one being read in each container still open, by level: the
-  // draft itself and each quote. A list's items stand apart by their own gap.
-  const before: ({ tag: string; to: number } | null)[] = [];
-  const open: { type: string; to: number; level: number }[] = [];
-  let item: { to: number } | null = null;
-  const blank = blankLines(state.doc, blocks);
+  // A box and the boxes around it, innermost first.
+  const around = (box: Box | undefined) => {
+    const boxes = [];
+    for (let b = box; b && b !== root; b = b.parent ?? undefined) boxes.push(b);
+    return boxes;
+  };
+  const p = (edge: string, side: "a" | "b") => ({
+    name: `--lf-p-${edge}`,
+    pad: false,
+    side,
+  });
+  let last: { box: Box; line: number } | undefined;
+
+  // The room between the last row and the next, or the draft's end.
+  const stand = (next?: { box: Box; line: number }) => {
+    const above = around(last?.box);
+    const below = around(next?.box);
+    const ending = above.filter((b) => !below.includes(b));
+    const starting = below.filter((b) => !above.includes(b)).reverse();
+    const closes = (b: Box) =>
+      b.parent === root ? !next : ending.includes(b.parent as Box);
+    const edgeEnd = (b: Box): boolean =>
+      b !== root &&
+      closes(b) &&
+      (b.parent?.tag === "blockquote" || edgeEnd(b.parent as Box));
+    const parts: Part[] = [];
+    const add = (b: Box, edge: string, side: "a" | "b") =>
+      b.tag &&
+      (edge[0] === "m" || PADDED.has(b.tag)) &&
+      parts.push({ name: `--lf-${b.tag}-${edge}`, pad: edge[0] === "p", side });
+    for (const b of ending) {
+      add(b, "pb", "a");
+      if (!(closes(b) && (b.parent === root || edgeEnd(b)))) add(b, "mb", "a");
+    }
+    for (const b of starting) {
+      if (!b.trimmed) add(b, "mt", "b");
+      add(b, "pt", "b");
+    }
+    // The paddings of the boxes around the row above, up to the last, stand on it, and
+    // those around the row below, from the first; the margins between are the gap.
+    let inAbove = 0;
+    parts.forEach((part, at) => part.pad && part.side === "a" && (inAbove = at + 1));
+    let inBelow = parts.findIndex((part) => part.pad && part.side === "b");
+    if (inBelow < 0) inBelow = parts.length;
+    let gap = parts.slice(inAbove, inBelow);
+    const rooms = [];
+    for (let n = (last?.line ?? Infinity) + 1; next && n < next.line; n++)
+      if (blank(n)) rooms.push(n);
+    const [first, ...rest] = rooms;
+    const final = rest.pop();
+    if (first !== undefined) {
+      const run =
+        final === undefined
+          ? gap
+          : [...gap.filter((x) => x.side === "a"), p("mt", "b")];
+      styled(first, `line-height: ${sum(run) ?? "0px"}`);
+      for (const n of rest) named(n, "lf-face-p");
+      if (final !== undefined)
+        styled(
+          final,
+          `line-height: ${sum([p("mb", "a"), ...gap.filter((x) => x.side === "b")])}`,
+        );
+      gap = [];
+    }
+    const framed = (boxes: Box[]) =>
+      boxes.some((b) => b.tag === "blockquote" || b.tag === "pre");
+    const low = !next || (framed(starting) && !framed(ending));
+    const under = sum([...parts.slice(0, inAbove), ...(low ? gap : [])]);
+    const over = sum([...(low ? [] : gap), ...parts.slice(inBelow)]);
+    if (last && under) {
+      let n = last.line;
+      while (n > 1 && joined(doc.line(n))) n--;
+      styled(n, `--lf-room-below: ${under}`);
+    }
+    if (next && over) styled(next.line, `--lf-room-above: ${over}`);
+  };
+
+  let open = root;
+  let leaf = 0;
   for (const { token, from, to } of blocks) {
-    if (!token.block) continue;
+    // A table's rows are the table's own.
+    if (!token.block || from < leaf) continue;
+    while (open.to <= from) open = open.parent as Box;
+    const element = !token.hidden;
     const tag = blockTag(token);
-    // A heading and a code block wear their faces wherever they stand.
+    const at = element && open.kids++ === 0;
+    const frame = open.tag === "blockquote" || open.edge;
+    const box: Box = {
+      ...{ tag: element && Object.hasOwn(FACE_ELEMENTS, tag) ? tag : "", parent: open },
+      ...{ to, kids: 0, trimmed: at && (frame || open === root), edge: at && frame },
+    };
     if (token.type === "heading_open")
-      eachLine(state.doc, from, to, (each) => named(each.from, `lf-face-${tag}`));
+      eachLine(doc, from, to, (each) => named(each.number, `lf-face-${tag}`));
     else if (isCode(token))
-      eachLine(state.doc, from, to, (each) => named(each.from, "lf-face-code"));
-    else if (token.type === "table_open") {
-      eachLine(state.doc, from, to, (each) => named(each.from, "lf-face-table"));
-      named(state.doc.lineAt(Math.max(from, to - 1)).from, "lf-face-table-last");
-    }
-    for (let last = open.at(-1); last && last.to <= from; last = open.at(-1)) {
-      before.length = last.level + 1;
-      open.pop();
-    }
-    const within = open.at(-1)?.type;
-    // Only an item after another of its own list stands that item's gap above it.
-    if (token.type === "bullet_list_open" || token.type === "ordered_list_open")
-      item = null;
-    else if (token.type === "list_item_open") {
-      if (item?.to === from) named(from, "lf-face-item");
-      item = { to };
-    }
-    if (CONTAINER.test(token.type))
-      open.push({ type: token.type, to, level: token.level });
-    if (token.type === "list_item_open" || within === "list_item_open") continue;
-    const level = token.level;
-    if (!Object.hasOwn(FACE_ELEMENTS, tag)) {
-      before[level] = null;
+      eachLine(doc, from, to, (each) => named(each.number, "lf-face-code"));
+    else if (token.type === "table_open")
+      eachLine(doc, from, to, (each) => named(each.number, "lf-face-table"));
+    else if (token.type === "paragraph_open" && token.level === 0)
+      eachLine(doc, from, to, (each) => named(each.number, "lf-face-p"));
+    if (CONTAINER.test(token.type)) {
+      open = box;
       continue;
     }
-    // A quote trims its edge blocks' margins down through the lists they open (base.css,
-    // the frame trim), so only a list at the draft's own edge keeps its edge item's.
-    const list = level === 0 && (tag === "ul" || tag === "ol");
-    if (list && from === 0) named(0, "lf-face-list-lead");
-    if (list && to >= state.doc.length)
-      named(state.doc.lineAt(state.doc.length).from, "lf-face-list-tail");
-    const prior = before[level];
-    if (prior && prior.to < from) gapLines(prior.to, from, prior.tag, tag);
-    else if (prior)
-      named(from, `lf-face-gap-above lf-ends-${prior.tag} lf-starts-${tag}`);
-    // A block's reading can take in the blank lines after it, which part it from the next.
-    let end = to;
-    while (end > from && blank(state.doc.lineAt(end - 1).number))
-      end = state.doc.lineAt(end - 1).from;
-    before[level] = { tag, to: end };
-    before.length = level + 1;
-    if (token.type === "paragraph_open" && level === 0)
-      eachLine(state.doc, from, to, (each) => named(each.from, "lf-face-p"));
-    else if (token.type === "blockquote_open" && level === 0) {
-      named(from, "lf-face-quote-first");
-      named(state.doc.lineAt(Math.max(from, end - 1)).from, "lf-face-quote-last");
-    }
+    const first = doc.lineAt(from).number;
+    let end = doc.lineAt(Math.max(from, to - 1)).number;
+    while (end > first && blank(end)) end--;
+    leaf = to;
+    stand({ box, line: first });
+    last = { box, line: end };
   }
+  stand();
 }
 
 // The words as a field that edits in place saves them: each run of blank lines

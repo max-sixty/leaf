@@ -255,6 +255,26 @@ STACKED = """> - quoted item
 
 Closing words."""
 
+# Blocks inside list items and quotes: a nested list, a loose list holding code, and a
+# nested quote whose paragraph runs on across two source lines.
+NESTED = """Opening words.
+
+- outer item
+  - nested item
+  - deeper item
+- next item
+
+1. Step one
+
+       indented code
+
+2. Finish two
+
+> > Deep quote
+> > runs on
+
+Closing words."""
+
 # A picture named by a reference, and one whose source spans two lines.
 NAMED_PICTURES = """![Room layout][room]
 
@@ -312,15 +332,17 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     word stays where the prose showed it.
 
     A line where several of the prose's boxes start stood only one box's room above
-    it, as a quote's padding without its code block's, so the words below it moved. It
-    stands each box's room, added up as the prose adds them."""
+    it, as a quote's padding without its code block's, and the blocks inside a list
+    item or a quote stood no room between them, so the words below moved. Each row
+    stands the room the prose leaves, its margins collapsed and its paddings added."""
     url = serve(
         leaf_page(
             "Draft faces",
             f'<h1>Draft faces</h1><lf-draft id="faces"><pre>{DRAFT_BLOCKS}</pre></lf-draft>'
             f'<lf-draft id="named"><pre>{NAMED_PICTURES}</pre></lf-draft>'
             f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>'
-            f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>',
+            f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>'
+            f'<lf-draft id="nested"><pre>{NESTED}</pre></lf-draft>',
         )
     )
     (serve.page_dir / "media").mkdir(exist_ok=True)
@@ -427,23 +449,18 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         ), pictures
         page.keyboard.press("Escape")
 
-    with subtests.test("a draft whose boxes start on one line"):
-        draft = page.locator("#stacked")
-        words = [
-            "quoted",
-            "another",
-            "outer",
-            "ledger",
-            "Heading",
-            "indented",
-            "Closing",
-        ]
-        shown = draft.evaluate(DRAFT_AS_DRAWN, words)
-        draft_control(page, "edit", "stacked").click()
-        expect(draft.locator("leaf-text")).to_be_focused()
-        rendered(page)
-        assert draft.evaluate(DRAFT_AS_DRAWN, words) == shown
-        page.keyboard.press("Escape")
+    for draft_id, words in (
+        ("stacked", ["quoted", "another", "outer", "ledger", "Heading", "indented"]),
+        ("nested", ["outer", "deeper", "next", "Step", "indented", "Deep", "Closing"]),
+    ):
+        with subtests.test("a draft whose boxes nest", draft=draft_id):
+            draft = page.locator(f"#{draft_id}")
+            shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+            draft_control(page, "edit", draft_id).click()
+            expect(draft.locator("leaf-text")).to_be_focused()
+            rendered(page)
+            assert draft.evaluate(DRAFT_AS_DRAWN, words) == shown
+            page.keyboard.press("Escape")
 
     with subtests.test("a draft a file wrapped"):
         draft = page.locator("#wrapped")

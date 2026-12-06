@@ -250,8 +250,10 @@ sheet.replaceSync(`
   .cm-editor .cm-content.cm-lineWrapping { white-space: pre-wrap; }
   /* CodeMirror's caret stops beside a widget hang from the text's top, which stands
      above a line set tighter than its type, as a heading's is, and would make that
-     line taller than the heading it draws. The field's caret is the platform's. */
-  .cm-widgetBuffer { vertical-align: top; }
+     line taller than the heading it draws, and are no taller than a line, so a blank
+     line standing as a gap shorter than its type (\`standBlocks\`) keeps the gap's
+     height beside a container's inset. The field's caret is the platform's. */
+  .cm-widgetBuffer { vertical-align: top; max-block-size: 1lh; }
   /* The placeholder is a layer under the words, as a textarea's is, never content in
      the line: a widget in an empty line is what the platform would draw the caret
      against. Both layers share one grid cell, inside the host's padding. */
@@ -401,14 +403,15 @@ sheet.replaceSync(`
      instead. */
   .cm-line.lf-md-code-pad-start { --lf-above-code: var(--lf-code-line); }
   .cm-line.lf-md-code-pad-end { --lf-below-code: var(--lf-code-line); }
-  /* A line's room above and below is the sum of each box's that starts or ends on it,
-     as the display stacks a gap, a quote's padding and a code block's padding, each
-     term set by the class that names it (here and \`readFaces\`). */
+  /* A line's room above and below is the room the display leaves between its row and
+     the next (\`standBlocks\`) and a code block's padding, and a code line's wrap marks
+     stand past it (marks.css, \`[data-lf-pre-line]\`). */
   .cm-line {
-    padding-block-start: calc(var(--lf-above-gap, 0px) + var(--lf-above-quote, 0px) +
-      var(--lf-above-item, 0px) + var(--lf-above-code, 0px));
-    padding-block-end: calc(var(--lf-below-quote, 0px) + var(--lf-below-table, 0px) +
-      var(--lf-below-item, 0px) + var(--lf-below-code, 0px)); }
+    --lf-line-above: calc(var(--lf-room-above, 0px) + var(--lf-above-code, 0px));
+    --lf-line-below: calc(var(--lf-room-below, 0px) + var(--lf-below-code, 0px));
+    padding-block: var(--lf-line-above) var(--lf-line-below); }
+  .lf-md-code-block {
+    --lf-pre-line-above: var(--lf-line-above); --lf-pre-line-below: var(--lf-line-below); }
 `);
 
 type FieldEditor = Awaited<ReturnType<typeof loadFieldEditor>>;

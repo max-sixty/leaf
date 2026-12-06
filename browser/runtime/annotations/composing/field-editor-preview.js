@@ -673,7 +673,13 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    standBlocks(state, placed, out, line);
+    standBlocks(
+      state,
+      placed,
+      out,
+      (spec) => Decoration.line(spec),
+      (each) => jointBefore(state, each) !== null,
+    );
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),

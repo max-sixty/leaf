@@ -2,7 +2,7 @@
    pure folds publish synchronously, and the presenters that paint it. DOM nodes and
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { afterBatch } from "../base/batched.js";
 import {                invalidate, invalidation } from "../base/state-atom.js";
@@ -17,10 +17,11 @@ import { version } from "./kept.js";
 
 import { bindQueuedWork } from "../lib/queued-work.js";
 
-let reportPresentationFailure = (reason         ) =>
-  console.error("leaf: presentation failed", reason);
+// Whoever is told of a failure the page carries on past (`setFailureReporter`).
+let reportFailure = (reason         , title        ) =>
+  console.error(`leaf: ${title}`, reason);
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) => reportPresentationFailure(reason),
+  reportFailure: (reason) => reportFailure(reason, "Presentation failed"),
 });
 // The fixed order of document-wide presentation stages: the document's readers hear that
 // it changed (`presentDocument`), projection decorates widget output, threads resolve
@@ -58,6 +59,7 @@ export const applicationState = createSemanticApplication({
   claim: () => {
     for (const claim of publicationClaims) claim();
   },
+  reportFailure: (reason) => reportFailure(reason, "A reading contradicts the page"),
 });
 // The root, read once.
 export const readApplication = applicationState.peek;
@@ -103,10 +105,22 @@ export const foldOf = applicationState.foldOf;
 export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
 // The origin of each unit in force on one widget (`projectionOrigins`), kept while it
 // holds, so a gesture on another widget reads nothing of this one.
+// A projection that contradicts the authored state, as a widget's fold can, keeps the
+// origins last read, or none, and is reported.
 const originsOf = Atom.family((id        ) =>
-  Atom.make((get) =>
-    projectionOrigins(get(authoredStatesAtom).get(id), get(foldOf(id)).projection),
-  ).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
+  Atom.make((get)                                       => {
+    const authored = get(authoredStatesAtom).get(id);
+    const { projection } = get(foldOf(id));
+    try {
+      return projectionOrigins(authored, projection);
+    } catch (error) {
+      reportFailure(error, "A reading contradicts the page");
+      return Option.getOrElse(
+        get.self                                      (),
+        () => [],
+      );
+    }
+  }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
 );
 /** The origin of each unit in force on the page, which the widgets' marks
  * (records/projection/presentation.js) and Page Map's provenance rows
@@ -298,10 +312,10 @@ export const whenProjectionRegionsPresented = (
   );
 export const watchPresentation = presentation.subscribe;
 export const readApplicationPresentation = presentation.read;
-export function setPresentationFailureReporter(
+export function setFailureReporter(
   report                                             ,
 ) {
-  reportPresentationFailure = (reason) => report(reason, "Presentation failed");
+  reportFailure = report;
 }
 export const watchSemantic = (
   callback                                                       ,

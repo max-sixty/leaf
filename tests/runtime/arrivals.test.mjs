@@ -528,9 +528,8 @@ test("a clock render reports its failure once and recovers on the next reading",
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
   const { defineWidget } = await import("/runtime/effect-widget.js");
   const { Html, Schema } = await import("/vendor/effect-ui.js");
-  const { setPresentationFailureReporter } =
-    await import("/runtime/state/semantic-state.js");
-  setPresentationFailureReporter(reportCarried);
+  const { setFailureReporter } = await import("/runtime/state/semantic-state.js");
+  setFailureReporter(reportCarried);
   let clock = 0;
   const Clocked = Html.component({
     name: "Clocked",

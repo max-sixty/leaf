@@ -207,8 +207,8 @@ const threadWorkflow = (id, { thread = "root", input = thread, ...changes } = {}
     obligation: `update:${input}`,
     ...changes,
   });
-const capture = (extraDescriptors = [], extraAuthored = []) => {
-  const app = createSemanticApplication({ registry });
+const capture = (extraDescriptors = [], extraAuthored = [], options = {}) => {
+  const app = createSemanticApplication({ registry, ...options });
   app.identify(1);
   app.captureDocument({
     ...app.peek().document,
@@ -239,8 +239,8 @@ const capture = (extraDescriptors = [], extraAuthored = []) => {
   });
   return app;
 };
-const setup = (extraDescriptors = [], extraAuthored = []) => {
-  const app = capture(extraDescriptors, extraAuthored);
+const setup = (extraDescriptors = [], extraAuthored = [], options = {}) => {
+  const app = capture(extraDescriptors, extraAuthored, options);
   app.adopt(state(1));
   return app;
 };
@@ -1212,12 +1212,60 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
   }
 });
 
-// A reading the page can't fold, here one listing a row with no record, changes no
-// widget: not one the root already captures, nor one only its document would capture.
-test("a reading the page can't fold leaves every widget as it was", () => {
-  const app = setup();
-  const broken = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
-  broken.browser.views[1].queues = {
+// A reading whose entry a widget's authored state can't hold, which only an internal
+// fault serves, fails that widget's fold alone. The widget draws the state it last
+// folded, the failure is reported, and the rest of the page takes the reading.
+test("a widget whose fold fails keeps its last state while the page takes the reading", () => {
+  const reported = [];
+  const other = { ...descriptor, id: "other" };
+  const authored = {
+    tag: "lf-choice",
+    specs: new Map([["decide", spec]]),
+    state: { decide: { action: null, value: null, detail: {} } },
+  };
+  const app = setup([[other.id, other]], [[other.id, authored]], {
+    reportFailure: (reason) => reported.push(reason.message),
+  });
+  const accepted = { ...action("first"), id: "e1", seq: 1 };
+  app.adopt(state(2, [accepted]));
+  assert.equal(decision(app), "accept");
+  const contradicting = { ...action("second", "reject"), id: "e2", seq: 2 };
+  const elsewhere = { ...action("third", "reject"), widget: "other", id: "e3", seq: 3 };
+  const reading = state(3, [accepted, contradicting, elsewhere]);
+  const choice = reading.browser.views[1].document.projection.widgets.choice;
+  choice.entries[1].spec = { ...spec, unit: "option" };
+  choice.desired = [contradicting.id];
+  app.adopt(reading);
+  assert.equal(decision(app), "accept");
+  assert.equal(outcomeOf(registry.get(app.readingOf(descriptor)).state), "accept");
+  assert.equal(outcomeOf(foldedState(app, "other")), "reject");
+  assert.equal(app.peek().authoritative.taken, 3);
+  assert.deepEqual(reported, ["Missing authored units for choice/decide"]);
+});
+
+// A widget whose first reading fails draws what its markup holds.
+test("a widget whose first fold fails draws its authored state", () => {
+  const reported = [];
+  const app = capture([], [], { reportFailure: (reason) => reported.push(reason) });
+  const reading = state(1, [{ ...action("first"), id: "e1", seq: 1 }]);
+  reading.browser.views[1].document.projection.widgets.choice.entries[0].spec = {
+    ...spec,
+    unit: "option",
+  };
+  app.adopt(reading);
+  assert.equal(decision(app), null);
+  assert.equal(reported.length, 1);
+});
+
+// A row naming no record, which only an internal fault serves, is left out of its list
+// and reported, and the rest of the reading stands.
+test("a queue row naming no record is left out and the reading stands", () => {
+  const reported = [];
+  const app = setup([], [], {
+    reportFailure: (reason) => reported.push(reason.message),
+  });
+  const reading = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
+  reading.browser.views[1].queues = {
     on_user: [
       servedObligationRow(
         { id: "widget:nowhere", thread: null },
@@ -1227,32 +1275,10 @@ test("a reading the page can't fold leaves every widget as it was", () => {
     on_agent: [],
     done: [],
   };
-  const extra = {
-    tag: "lf-choice",
-    specs: new Map([["decide", spec]]),
-    state: { decide: { action: null, value: null, detail: {} } },
-  };
-  const document = {
-    ...app.peek().document,
-    authored: new Map([...app.peek().document.authored, ["extra", extra]]),
-  };
-  assert.throws(() => app.adopt(broken, document), /names no obligation/);
-  assert.equal(decision(app), null);
-  assert.equal(registry.get(app.foldOf("extra")).widget, undefined);
-});
-
-// A widget whose fold the obligations and threads never read fails to fold within the
-// publication too, so the root stands as it was.
-test("a reading a widget can't fold leaves the root and the widget as they were", () => {
-  const app = setup();
-  const before = app.peek().authoritative;
-  const inconsistent = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
-  const [entry] =
-    inconsistent.browser.views[1].document.projection.widgets.choice.entries;
-  entry.spec = { ...spec, unit: "option" };
-  assert.throws(() => app.adopt(inconsistent), /Missing authored units/);
-  assert.equal(app.peek().authoritative, before);
-  assert.equal(decision(app), null);
+  app.adopt(reading);
+  assert.equal(decision(app), "accept");
+  assert.deepEqual(app.peek().effective.queues.on_user, []);
+  assert.deepEqual(reported, ["Queue item widget:nowhere names no obligation"]);
 });
 
 test("receipt adoption keeps attempts until presentation proof and preserves dependent undo", () => {

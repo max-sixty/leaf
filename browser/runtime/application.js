@@ -10,7 +10,7 @@ import { createStateAtom, readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
   applicationState,
-  setPresentationFailureReporter,
+  setFailureReporter,
   whenApplicationRegionsPresented,
   whenWidgetsPresented,
   presentDocument,
@@ -154,7 +154,7 @@ function createApplication({
   const overlaySelected = annotationMode === "overlay";
   const commandDispatch = createCommandDispatch();
   // A renderer's rejection reaches the coordinator after a paint may have reported it.
-  setPresentationFailureReporter(reportCarried);
+  setFailureReporter(reportCarried);
   documentRuntime.setDefectReporter((error, label) =>
     reportCarried(error, label ?? "runtime fiber failed"),
   );

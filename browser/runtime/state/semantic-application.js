@@ -14,7 +14,7 @@ import {
   obligationPlaceNames,
 } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal, Option } from "/vendor/effect-ui.js";
 
 import { afterBatch, batched } from "../base/batched.js";
 import { createApplicationPublisher, share } from "../base/snapshot.js";
@@ -432,22 +432,30 @@ function normalizedObligations(
   folded                            ,
   descriptors                                 ,
   said                              ,
+  reportFailure                           ,
 )                  {
   const all = (obligations ?? []).map((item)                   => {
     if (!hasObligationSource(item, "widget")) return item;
     const sourceId = item.source.id;
     const verb = descriptors.get(sourceId)?.declaration.awaits?.value;
     const word = said.get(sourceId);
+    const served = word === undefined ? item : saidAnswered(item, word);
     const fold = verb ? folded(sourceId) : null;
-    if (!verb || !fold?.widget)
-      return word === undefined ? item : saidAnswered(item, word);
-    return widgetObligation(
-      item,
-      fold.widget,
-      fold.projection.pendingWithdrawals,
-      verb,
-      word,
-    );
+    if (!verb || !fold?.widget) return served;
+    try {
+      return widgetObligation(
+        item,
+        fold.widget,
+        fold.projection.pendingWithdrawals,
+        verb,
+        word,
+      );
+    } catch (error) {
+      // A widget whose state holds nothing at the verb it awaits keeps the record the
+      // server served, as its gestures' word leaves it.
+      reportFailure(error);
+      return served;
+    }
   });
   // A widget's record keeps where the server says it stands and its next actor, which
   // only the log decides, apart from what its widget's own gestures say of its answer.
@@ -537,12 +545,25 @@ const servedRow =                   (item   , workflow                 ) => ({
 
 /** @param record each of `items` by its id */
 function localQueues(
-  served            ,
+  listed            ,
   workflows                     ,
   items                 ,
   local                             ,
   record                                       ,
+  reportFailure                           ,
 ) {
+  // A row naming no record, which only an internal fault serves, is left out.
+  const named = (rows                      ) =>
+    rows.filter((item) => {
+      if (record.has(item.id)) return true;
+      reportFailure(new Error(`Queue item ${item.id} names no obligation`));
+      return false;
+    });
+  const served = {
+    on_user: named(listed.on_user),
+    on_agent: named(listed.on_agent),
+    done: named(listed.done),
+  };
   const inventoryAt = new Map(items.all.map((item, at) => [item.id, at]));
   // The threads holding a send this tab has in flight.
   const sentIn = new Set(
@@ -554,11 +575,8 @@ function localQueues(
         : [],
     ),
   );
-  const obligationOf = (item           ) => {
-    const current = record.get(item.id);
-    if (!current) throw new Error(`Queue item ${item.id} names no obligation`);
-    return current;
-  };
+  // Every served row names a record (`named`), and a local row its own.
+  const obligationOf = (item           ) => record.get(item.id) ;
   // Whether an item the server listed as open still stands open in this tab: a
   // record still on the list's side, unless it is an update in a thread this tab has
   // sent to since, whose own record stands for it.
@@ -751,7 +769,12 @@ export function createSemanticApplication({
   presentation,
   registry = AtomRegistry.make(),
   claim = () => undefined,
+  reportFailure = (reason) =>
+    console.error("leaf: a reading contradicts the page", reason),
 }
+
+
+
 
 
 
@@ -789,6 +812,10 @@ export function createSemanticApplication({
       Atom.keepAlive,
     ),
   );
+  // A slice that contradicts the authored state, which only an internal fault serves,
+  // fails this widget's fold alone: the failure is reported, and the widget keeps the
+  // state it last folded, or its authored state, so it draws no state the user didn't
+  // leave.
   const foldOf = Atom.family((id        ) =>
     Atom.make((get)             => {
       const projection = foldProjection({
@@ -796,10 +823,18 @@ export function createSemanticApplication({
         pendingEntries: get(localOf(id)),
       });
       const authored = get(authoredOf(id));
-      return {
-        projection,
-        widget: authored && foldWidget(authored, entriesInForce(projection)),
-      };
+      try {
+        return {
+          projection,
+          widget: authored && foldWidget(authored, entriesInForce(projection)),
+        };
+      } catch (error) {
+        reportFailure(error);
+        return Option.getOrElse(get.self            (), () => ({
+          projection: foldProjection(),
+          widget: authored && foldWidget(authored, []),
+        }));
+      }
     }).pipe(Atom.keepAlive),
   );
   // Write what each widget the document captures folds from, for each of those that
@@ -832,11 +867,6 @@ export function createSemanticApplication({
       }
       registry.set(localOf(id), local.get(id) ?? NO_LOCAL);
     }
-    // A fold the document or the reading moved folds here, where a reading the page
-    // can't fold fails before the root moves (`publish`), rather than as the batch
-    // drains.
-    if (viewMoved)
-      for (const id of next.document.authored.keys()) registry.get(foldOf(id));
   }
   // The gestures this tab draws on each widget, from the root `next` showing `view`. A
   // revision may reuse a widget/verb with a different operation. Keep its pending
@@ -1068,6 +1098,7 @@ export function createSemanticApplication({
           foldedWidget,
           document.descriptors,
           gestureAnswers(local),
+          reportFailure,
         )
       : NO_OBLIGATIONS;
     // The thread a gesture stands in. A message stands in the thread that draws it,
@@ -1254,6 +1285,7 @@ export function createSemanticApplication({
       items,
       localRecords,
       obligationsById,
+      reportFailure,
     );
     const serving = servingIndex(workflows);
     const contextual =                                                    (
@@ -1334,27 +1366,21 @@ export function createSemanticApplication({
       // fold to. Otherwise each widget's atoms take what moved, and the rest of the
       // fold is shared against the current reading, so a part whose contents did not
       // move keeps its identity: that is what an epoch and every selection compare.
-      if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
-        try {
-          writeWidgets(next, prior);
-          next.effective = share(
-            prior.effective,
-            derive(
-              next.document,
-              next.authoritative,
-              next.unresolved,
-              next.settled,
-              next.markingRead,
-              next.phase,
-              next.hostAvailable,
-            ),
-          );
-        } catch (error) {
-          // A batch keeps what its writes made before one threw, so a reading the page
-          // can't fold puts back what the root it leaves standing folds from.
-          writeWidgets(prior, next);
-          throw error;
-        }
+      if (FOLD_INPUTS.some((input) => next[input] !== prior[input])) {
+        writeWidgets(next, prior);
+        next.effective = share(
+          prior.effective,
+          derive(
+            next.document,
+            next.authoritative,
+            next.unresolved,
+            next.settled,
+            next.markingRead,
+            next.phase,
+            next.hostAvailable,
+          ),
+        );
+      }
       next.data = share(prior.data, next.data);
       next.semanticEpoch =
         prior.semanticEpoch +

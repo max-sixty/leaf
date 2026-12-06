@@ -21,7 +21,7 @@ from leaf.records.markup_checks.markup import unpointable_blocks
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.data import bound_file_conflicts, read_contracts, read_data
 from leaf.source.data_contracts import measurement_lag
-from leaf.source.layer import other_serving_leaf
+from leaf.source.layer import PAGE_BASE_LAYER, PAGE_RESET_LAYER, other_serving_leaf
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import IncompatibleLayer
@@ -93,7 +93,9 @@ def _page_file_drops(page_dir: Path) -> list[Finding]:
         except (OSError, UnicodeDecodeError):
             continue
         found.extend(css_drops(css, path))
-        found.extend(unlayered_resets(css, path))
+        found.extend(
+            unlayered_resets(css, path, safe_layers=(PAGE_RESET_LAYER, PAGE_BASE_LAYER))
+        )
     return found
 
 
@@ -246,7 +248,9 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     errors.extend(
         finding
         for css, sheet, declarations in delivered_sheets(document)
-        for finding in unlayered_resets(css, sheet, declarations)
+        for finding in unlayered_resets(
+            css, sheet, declarations, safe_layers=(PAGE_RESET_LAYER, PAGE_BASE_LAYER)
+        )
     )
     errors.extend(_page_file_drops(page_dir))
     notes = tuple(error for error in errors if not error.refuses)

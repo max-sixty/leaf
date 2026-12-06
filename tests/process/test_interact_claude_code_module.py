@@ -23,7 +23,7 @@ from interact_support import (
     wait_for,
 )
 
-from leaf.agents import clerk as clerk_model
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
@@ -908,7 +908,7 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
         failure=lambda: f"no repair reported: {list(driven.diagnostics.queue)}",
     )
     assert "changed 1 passage" in told, told
-    [line] = clerk_model.queued(driven.session)
+    [line] = agent_queue_model.queued(driven.session)
     assert line.startswith(
         'Leaf\'s turn-end check changed "jobs/backfill.py:88." to '
         '"jobs/cutoff.py:12, since #881." in '
@@ -934,7 +934,7 @@ def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
         failure=lambda: f"no repair reported: {list(driven.diagnostics.queue)}",
     )
     assert driven.spawns.empty()
-    [line] = clerk_model.queued(driven.session)
+    [line] = agent_queue_model.queued(driven.session)
     assert summary in line, line
     assert "the session's permission mode, default, would ask the user" in line, line
     driven.quit()

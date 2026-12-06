@@ -677,11 +677,15 @@ const onUserRank = (item           ) => (item.kind === "update" ? 1 : 0);
  * it applied, or undefined for a widget the document doesn't capture. */
 
 
+// The parts of a root each widget's atoms are written from (`writeWidgets`).
+
 // What a widget no gesture has reached draws from.
 const NO_LOCAL                               = Object.freeze([]);
 const NO_UNDO                       = Object.freeze([]);
+const NO_MEMBERS                                              = Object.freeze({});
 
 // What a widget's reading reads besides its descriptor, each by identity.
+
 
 
 
@@ -729,7 +733,11 @@ function widgetReading(inputs              , descriptor                  ) {
         },
       ]),
   );
-  return { state: current?.state ?? {}, actions };
+  return {
+    state: current?.state ?? {},
+    memberships: currentDescriptor ? inputs.memberships : NO_MEMBERS,
+    actions,
+  };
 }
 
 
@@ -752,10 +760,10 @@ export function createSemanticApplication({
   = {}) {
   // Each captured widget's state is atoms of its own. A publication writes what the
   // widget folds from (`writeWidgets`): its authored state, which the document keeps
-  // while the widget's markup stands; its slice of the served view, which a patched
-  // reading keeps while it doesn't change (transport/layer-client.js, `completeState`)
-  // and a whole one that didn't change matches by its contents; the gestures this tab
-  // draws on it; and the Undo the view offers on it. Each write's own change check
+  // while the widget's markup stands; its slice of the served view, which a reading
+  // keeps while it doesn't change (transport/layer-client.js, `completeState`, and
+  // `share` in `publish` for a whole one); the gestures this tab draws on it; and the
+  // Undo the view offers on it. Each write's own change check
   // decides which widgets fold again, so a publication about one widget folds that
   // widget alone, and every other keeps the very state it had. The fold reads only
   // what is written, so a reader in the publication itself, as `derive` is, reads the
@@ -767,10 +775,7 @@ export function createSemanticApplication({
     Atom.make                              (undefined).pipe(Atom.keepAlive),
   );
   const servedOf = Atom.family((_id        ) =>
-    Atom.make                              (null).pipe(
-      Atom.withEquality((a, b) => Equal.equals(a, b)),
-      Atom.keepAlive,
-    ),
+    Atom.make                              (null).pipe(Atom.keepAlive),
   );
   const localOf = Atom.family((_id        ) =>
     Atom.make                              (NO_LOCAL).pipe(
@@ -800,18 +805,12 @@ export function createSemanticApplication({
   // Write what each widget the document captures folds from, for each of those that
   // moved since the root `prior`: the document, the shown view, and the ledger. A widget
   // the document no longer captures folds from nothing, so it holds no state.
-  function writeWidgets(
-    next                ,
-    prior                                                  ,
-  ) {
+  function writeWidgets(next               , prior               ) {
     const documentMoved = next.document !== prior.document;
     const view = shownView(
       next.authoritative?.browser.views[String(next.document.revision)],
     );
-    const viewMoved =
-      documentMoved ||
-      next.authoritative !== prior.authoritative ||
-      next.document.revision !== prior.document.revision;
+    const viewMoved = documentMoved || next.authoritative !== prior.authoritative;
     const local = drawnLocally(next, view);
     if (documentMoved)
       for (const id of prior.document.authored.keys())
@@ -843,7 +842,7 @@ export function createSemanticApplication({
   // gave it, or as a pending action by the rule above, and withdraws it under the id it
   // draws under, so a target the log has answered but no reading holds yet goes by its
   // pending id.
-  function drawnLocally(next                , view                 ) {
+  function drawnLocally(next               , view                 ) {
     const { document, unresolved } = next;
     const events = next.authoritative?.events ?? [];
     const drawsAction = (e                      ) => {
@@ -925,23 +924,83 @@ export function createSemanticApplication({
   const statesPart = publisher.select((root) => root.document.registry.$states);
   const hostAvailablePart = publisher.select((root) => root.hostAvailable);
   const readyPart = publisher.select((root) => root.phase === "ready");
-  // A captured widget's reading, as its element draws it and its commands check it,
-  // which follows that widget's atoms and the few page-wide facts every reading reads,
-  // so a gesture on another widget doesn't read it again.
+  const authoredPart = publisher.select((root) => root.document.authored);
+  /* An attribute set's owner draws its members' marks from its own state, so its
+   * reading follows which members it holds, and a member moved into it draws again
+   * with its new owner's marks. Capture supplies authored parentage; the position folds
+   * in force move units between containers. The members follow the document and those
+   * folds alone, so a gesture that moves no unit reads none of this. */
+  const ownedMembers = Atom.make((get) => {
+    const descriptors = get(descriptorsPart.atom);
+    const parents = new Map(
+      [...descriptors].map(([id, descriptor]) => [id, descriptor.parent?.id]),
+    );
+    const owners                           = new Map();
+    for (const [id, { specs }] of get(authoredPart.atom))
+      for (const [verb, { record }] of specs)
+        if (record?.kind === "attribute")
+          owners.set(record.attr, (owners.get(record.attr) ?? new Set()).add(id));
+        else if (record?.kind === "position") {
+          const state = get(foldOf(id)).widget?.state[verb];
+          if (state && "ranks" in state)
+            for (const [container, units] of Object.entries(state.value))
+              for (const unit of units) parents.set(unit, container);
+        }
+    const members                                        = new Map();
+    for (const [attr, named] of owners)
+      for (const id of descriptors.keys()) {
+        const seen = new Set([id]);
+        for (let parent = parents.get(id); parent; parent = parents.get(parent)) {
+          if (seen.has(parent)) break;
+          seen.add(parent);
+          if (!named.has(parent)) continue;
+          const slots = members.get(parent) ?? {};
+          members.set(parent, slots);
+          (slots[attr] ??= []).push(id);
+          break;
+        }
+      }
+    return { owners, members };
+  });
+  // The members each attribute the widget owns names, those its own creations add,
+  // which no document captures yet, among them.
+  const membershipsOf = Atom.family((id        ) =>
+    Atom.make((get)                                              => {
+      const { owners, members } = get(ownedMembers);
+      const descriptors = get(descriptorsPart.atom);
+      const created = [...get(foldOf(id)).projection.desired.values()].flatMap(
+        ({ spec, unit }) => (spec.creates && !descriptors.has(unit) ? [unit] : []),
+      );
+      return Object.fromEntries(
+        [...owners].flatMap(([attr, named]) =>
+          named.has(id)
+            ? [[attr, [...(members.get(id)?.[attr] ?? []), ...created].sort()]]
+            : [],
+        ),
+      );
+    }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
+  );
+  // A captured widget's reading, read through `get`: its fold, Undo and members, and
+  // the few page-wide facts every reading reads.
+  const readingWith = (get          , descriptor                  ) =>
+    widgetReading(
+      {
+        registered: get(descriptorsPart.atom).get(descriptor.id),
+        states: get(statesPart.atom)[descriptor.tag],
+        fold: get(foldOf(descriptor.id)),
+        undo: get(undoOf(descriptor.id)),
+        memberships: get(membershipsOf(descriptor.id)),
+        hostAvailable: get(hostAvailablePart.atom),
+        ready: get(readyPart.atom),
+      },
+      descriptor,
+    );
+  // That reading kept as an atom, as a widget's element draws it, which hears a gesture
+  // on that widget alone.
   const readingOf = Atom.family((descriptor                  ) =>
-    Atom.make((get) =>
-      widgetReading(
-        {
-          registered: get(descriptorsPart.atom).get(descriptor.id),
-          states: get(statesPart.atom)[descriptor.tag],
-          fold: get(foldOf(descriptor.id)),
-          undo: get(undoOf(descriptor.id)),
-          hostAvailable: get(hostAvailablePart.atom),
-          ready: get(readyPart.atom),
-        },
-        descriptor,
-      ),
-    ).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
+    Atom.make((get) => readingWith(get, descriptor)).pipe(
+      Atom.withEquality((a, b) => Equal.equals(a, b)),
+    ),
   );
   let dataTaken = -Infinity;
   let order = 0;
@@ -1266,21 +1325,27 @@ export function createSemanticApplication({
       // fold to. Otherwise each widget's atoms take what moved, and the rest of the
       // fold is shared against the current reading, so a part whose contents did not
       // move keeps its identity: that is what an epoch and every selection compare.
-      if (FOLD_INPUTS.some((input) => next[input] !== prior[input])) {
-        writeWidgets(next, prior);
-        next.effective = share(
-          prior.effective,
-          derive(
-            next.document,
-            next.authoritative,
-            next.unresolved,
-            next.settled,
-            next.markingRead,
-            next.phase,
-            next.hostAvailable,
-          ),
-        );
-      }
+      if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
+        try {
+          writeWidgets(next, prior);
+          next.effective = share(
+            prior.effective,
+            derive(
+              next.document,
+              next.authoritative,
+              next.unresolved,
+              next.settled,
+              next.markingRead,
+              next.phase,
+              next.hostAvailable,
+            ),
+          );
+        } catch (error) {
+          // A batch keeps what its writes made before one threw, so a reading the page
+          // can't fold puts back what the root it leaves standing folds from.
+          writeWidgets(prior, next);
+          throw error;
+        }
       next.data = share(prior.data, next.data);
       next.semanticEpoch =
         prior.semanticEpoch +
@@ -1402,6 +1467,7 @@ export function createSemanticApplication({
       foldProjection(admittedSlice(slice)),
     foldOf,
     readingOf,
+    readingWith,
     // Every captured widget's state, read once, as the replay render check and a
     // revision's comparison read the whole page.
     readFolds() {
@@ -1527,17 +1593,17 @@ export function createSemanticApplication({
           ? before.unresolved.find((item) => item.localId === event.undoes)
           : null;
       const localTarget = undoTarget?.projection;
-      // A logged target is classified in its widget's slice of the shown view, whether
-      // or not the document captures the widget, as a message nobody has opened
-      // doesn't.
-      const logged =
-        event.kind === "undo"
-          ? before.authoritative?.events.findLast(({ id }) => id === event.undoes)
+      // A logged target is one the view offers to take back, classified in its
+      // widget's slice of that view, whether or not the document captures the widget,
+      // as a message nobody has opened doesn't.
+      const offered =
+        event.kind === "undo" && !localTarget
+          ? own(before.effective.view?.undo.candidates, event.undoes)?.event
           : undefined;
       const classified =
-        logged?.kind === "action"
-          ? sliceIn(before.effective.view, logged.widget)?.entries.find(
-              (entry) => entry.event.id === logged.id,
+        offered?.kind === "action"
+          ? sliceIn(before.effective.view, offered.widget)?.entries.find(
+              (entry) => entry.event.id === offered.id,
             )
           : undefined;
       const target =

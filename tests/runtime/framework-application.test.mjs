@@ -13,6 +13,7 @@ import {
   servedReading,
   servedState,
   servedThread,
+  servedUndo,
   servedWorkflow,
 } from "../served.mjs";
 
@@ -161,6 +162,13 @@ const state = (taken, events = [], changes = {}) =>
       views: {
         1: {
           basis: { through_seq: events.length },
+          // Each action the user's to take back, newest first.
+          undo: servedUndo(
+            events
+              .filter((event) => event.author !== "agent")
+              .map((event) => ({ event }))
+              .reverse(),
+          ),
           document: {
             projection: servedProjection(
               events.map((event) => ({
@@ -1204,6 +1212,35 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
   }
 });
 
+// A reading the page can't fold, here one listing a row with no record, changes no
+// widget: not one the root already captures, nor one only its document would capture.
+test("a reading the page can't fold leaves every widget as it was", () => {
+  const app = setup();
+  const broken = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
+  broken.browser.views[1].queues = {
+    on_user: [
+      servedObligationRow(
+        { id: "widget:nowhere", thread: null },
+        { subject: { kind: "widget", id: "choice" } },
+      ),
+    ],
+    on_agent: [],
+    done: [],
+  };
+  const extra = {
+    tag: "lf-choice",
+    specs: new Map([["decide", spec]]),
+    state: { decide: { action: null, value: null, detail: {} } },
+  };
+  const document = {
+    ...app.peek().document,
+    authored: new Map([...app.peek().document.authored, ["extra", extra]]),
+  };
+  assert.throws(() => app.adopt(broken, document), /names no obligation/);
+  assert.equal(decision(app), null);
+  assert.equal(registry.get(app.foldOf("extra")).widget, undefined);
+});
+
 test("receipt adoption keeps attempts until presentation proof and preserves dependent undo", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");
@@ -2053,4 +2090,137 @@ test("pending undo removes a custom obligation answer before authoritative compl
   });
   app.refuse("re-pick");
   assert.equal(app.peek().effective.obligations.all[0].answer.event.id, accepted.id);
+});
+
+test("unchanged selection republishes when a move changes its members", () => {
+  const move = {
+    unit: "unit",
+    writer: "user",
+    record: { kind: "position", within: "lf-audit-lane" },
+  };
+  const choose = {
+    unit: "widget",
+    writer: "user",
+    record: { kind: "attribute", attr: "selected" },
+  };
+  const declared = (id, tag, verbs, parent = null) => ({
+    ...descriptor,
+    id,
+    tag,
+    declaration: {
+      verbs: verbs,
+    },
+    parent: parent && { id: parent, tag: "lf-audit-manifest" },
+    ancestors: [],
+  });
+  const board = declared("manifest", "lf-audit-manifest", { move });
+  const north = declared("north", "lf-audit-lane", { choose }, "manifest");
+  const south = declared("south", "lf-audit-lane", { choose }, "manifest");
+  const cargo = declared("cargo", "lf-audit-cargo", {}, "north");
+  const baseline = (owner, value) => [
+    owner.id,
+    {
+      tag: owner.tag,
+      specs: new Map([["choose", choose]]),
+      state: { choose: { action: null, value, detail: { value } } },
+    },
+  ];
+  const app = setup(
+    [board, north, south, cargo].map((owner) => [owner.id, owner]),
+    [
+      [
+        board.id,
+        {
+          tag: board.tag,
+          specs: new Map([["move", move]]),
+          state: {
+            move: {
+              value: { north: ["cargo"], south: [] },
+              units: {},
+              ranks: { cargo: "1" },
+            },
+          },
+        },
+      ],
+      baseline(north, ["cargo"]),
+      baseline(south, []),
+    ],
+  );
+  const destination = app.readingOf(south);
+  const before = registry.get(destination).state;
+  let paints = 0;
+  const stop = registry.subscribe(destination, () => paints++, { immediate: true });
+  const placed = app.enqueue(
+    {
+      kind: "action",
+      widget: "manifest",
+      action: "move",
+      detail: { unit: "cargo", value: "south", rank: "1" },
+      revision: 1,
+      attempt: "move",
+    },
+    "now",
+  );
+  assert.equal(paints, 2);
+  assert.deepEqual(registry.get(destination).memberships, { selected: ["cargo"] });
+  assert.deepEqual(registry.get(destination).state, before);
+  app.enqueue({ kind: "undo", undoes: placed.localId, attempt: "undo" }, "now");
+  assert.equal(paints, 3);
+  assert.deepEqual(registry.get(destination).memberships, { selected: [] });
+  stop();
+});
+
+test("parent memberships include flat creations until undone", () => {
+  const sow = {
+    unit: "seed",
+    writer: "user",
+    creates: { child: "lf-seedling", words: "label" },
+  };
+  const choose = {
+    unit: "widget",
+    writer: "user",
+    record: { kind: "attribute", attr: "selected" },
+  };
+  const tray = {
+    ...descriptor,
+    id: "tray",
+    tag: "lf-tray",
+    declaration: {
+      verbs: { sow, choose },
+    },
+  };
+  const app = setup(
+    [[tray.id, tray]],
+    [
+      [
+        tray.id,
+        {
+          tag: tray.tag,
+          specs: new Map([
+            ["sow", sow],
+            ["choose", choose],
+          ]),
+          state: {
+            sow: { value: {}, units: {} },
+            choose: { action: null, value: [], detail: { value: [] } },
+          },
+        },
+      ],
+    ],
+  );
+  const selected = app.readingOf(tray);
+  const created = app.enqueue(
+    {
+      kind: "action",
+      revision: 1,
+      widget: "tray",
+      action: "sow",
+      detail: { seed: "elm", label: "Elm" },
+      attempt: "sow-elm",
+    },
+    "now",
+  );
+  assert.deepEqual(registry.get(selected).memberships.selected, ["elm"]);
+  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
+  assert.deepEqual(registry.get(selected).memberships.selected, []);
 });

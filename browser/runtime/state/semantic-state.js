@@ -108,12 +108,18 @@ const originsOf = Atom.family((id        ) =>
     projectionOrigins(get(authoredStatesAtom).get(id), get(foldOf(id)).projection),
   ).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
 );
-/** The origin of each unit in force on the page, widget by widget, which the widgets'
- * marks (records/projection/presentation.js) and Page Map's provenance rows
- * (features/annotation-inventory.js) show. */
-export const stateOriginsAtom = Atom.make((get) =>
-  [...get(authoredStatesAtom).keys()].flatMap((id) => get(originsOf(id))),
-);
+/** The origin of each unit in force on the page, which the widgets' marks
+ * (records/projection/presentation.js) and Page Map's provenance rows
+ * (features/annotation-inventory.js) show: each once, though two widgets name one
+ * unit. */
+export const stateOriginsAtom = Atom.make((get) => {
+  const origins                                                            = new Map();
+  for (const id of get(authoredStatesAtom).keys())
+    for (const held of get(originsOf(id)))
+      if (!origins.has(`${held.origin}:${held.unit}`))
+        origins.set(`${held.origin}:${held.unit}`, held);
+  return [...origins.values()];
+});
 export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
 const widgetRegion = (widget        , kind        ) => `widget:${widget}:${kind}`;
@@ -266,7 +272,7 @@ export const presentDocument = () => {
 // A publication made inside a batch claims as that batch drains (base/batched.js), so
 // the pass is the one standing then.
 export const whenDocumentPresented = () =>
-  new Promise      ((resolve) => afterBatch(resolve)).then(pipeline.passed);
+  new Promise      ((resolve) => afterBatch(() => resolve(pipeline.passed())));
 
 // What `whenDocumentPresented` waits for, and the work registered apart from the
 // presenters too, such as a widget's asynchronous preparation or a gesture that holds

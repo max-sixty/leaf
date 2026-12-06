@@ -25,7 +25,10 @@
    is, runs at once. So does one owed inside a batch a caller opens with `Atom.batch`
    around Leaf's writes: each listener's passes run as that listener's own draw
    returns, in the order the listeners hear the batch, and a widget may be given more
-   than one set of props. */
+   than one set of props. What follows the batch then runs as Leaf's outermost
+   `batched` returns, before the caller's batch drains, so a publication there seals
+   before a region whose reading is derived from its writes has claimed, and the region
+   claims as that batch drains. Leaf opens its own batches with `batched`. */
 import { Atom } from "/vendor/effect-ui.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 

@@ -148,7 +148,7 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
       const {watchSemantic, readApplication, readApplicationPresentation, applicationPresented} =
         await window.__lfCheckApi();
       let previous = readApplication().effective.thread.collection.threads.length;
-      watchSemantic(() => {
+      watchSemantic(root => {
           const count = root.effective.thread.collection.threads.length;
           if (previous > 0 && count === 0) queueMicrotask(() => {
             window.rejectionPresentation = {

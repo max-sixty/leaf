@@ -1,7 +1,7 @@
 /* Thread readers select the application's thread reading, independent of panel
    rendering. A reader reads the threads through `get`, or once with `readAtom`. */
-import { selectPart } from "../../state/semantic-state.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { applicationState, selectPart } from "../../state/semantic-state.js";
+import type { Atom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 const threadPart = selectPart((root) => root.effective.thread);
@@ -14,9 +14,9 @@ export const threadList = (get: AtomRead) => get(threadCollectionAtom).threads;
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,
 // and a change to the page leaves the lists standing. Filed again only as the threads
-// move, and kept as the same lists while they come out equal.
-export const threadsBySection = Atom.make((get) => {
-  const { threads } = get(threadCollectionAtom);
+// move.
+export const threadsBySection = applicationState.select((root) => {
+  const { threads } = root.effective.thread.collection;
   const filed = new Map<string, (typeof threads)[number][]>();
   for (const held of threads) {
     const section = held.anchor?.section;
@@ -26,7 +26,7 @@ export const threadsBySection = Atom.make((get) => {
     else filed.set(section, [held]);
   }
   return filed;
-}).pipe(Atom.withEquality(Equal.equals));
+});
 // Whether any thread stands open, which the `t` walk's readiness and a Resolve's next
 // step ask (records/thread/folding.js): the open threads' order is the walk's business, and
 // sorting them for a count cost a sort of every thread per input.

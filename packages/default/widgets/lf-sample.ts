@@ -435,7 +435,10 @@ export const SampleComponent = Html.component({
       return drawAuthored(h, h.props.children ?? []);
     }
     const loading = loadState === "loading";
-    return h.div.class("lf-sample-shell").children(
+    return h.div
+      .class("lf-sample-shell")
+      .attr("data-lf-load-state", loadState)
+      .children(
       h.dialog
         .class("lf-sample-view")
         .attr("open", "")

@@ -13,6 +13,7 @@ import {
   authoredStatesAtom,
   foldOf,
   regionPresenter,
+  selectEffective,
   selectPart,
   stateOriginsAtom,
   whenProjectionRegionsPresented,
@@ -132,11 +133,7 @@ export function createProjectionPresentation() {
   // Publication keeps the coverage records while no event joins the log (base/snapshot.js,
   // `share`), so a presentation that moves no widget event, such as a thread's repaint,
   // waits for nothing and walks no log.
-  const covered = selectPart((root) =>
-    root.phase === "waiting" || root.authoritative === null
-      ? null
-      : root.effective.coverage,
-  );
+  const covered = selectEffective((effective) => effective.coverage);
   let latest          = null;
   covered.subscribe((records) => {
     latest = records;

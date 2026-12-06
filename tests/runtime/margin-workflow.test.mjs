@@ -137,9 +137,9 @@ test("a refused widget move without a projection coordinate does not break the a
     "2026-10-31T12:00:00Z",
   );
   applicationState.refuse(attempt);
-  const pending = applicationState
-    .peek()
-    .effective.workflows.find((item) => item.id === `rejected:${attempt}`);
+  const pending = readAtom(applicationState.effective.atom).workflows.find(
+    (item) => item.id === `rejected:${attempt}`,
+  );
   assert.equal(pending.coordinate, null);
   const inventory = createAnnotationInventory({
     openThread: () => {},

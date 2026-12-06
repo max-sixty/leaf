@@ -1176,8 +1176,8 @@ def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     page.locator("#tl-land").click()
     holding(page, held, 1, "the held choice")
     queues = """async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const queues = readApplication().effective.queues;
+      const {readAtom, effectiveAtom} = await window.__lfCheckApi();
+      const queues = readAtom(effectiveAtom).queues;
       const rows = (list) => list.map((row) => [row.id, row.also]);
       return {on_user: rows(queues.on_user), done: rows(queues.done)};
     }"""

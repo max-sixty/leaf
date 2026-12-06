@@ -1,13 +1,13 @@
 /* Compiled from state.ts by build/typescript.mjs; edit that file. */ /* Thread readers select the application root, independent of panel rendering. A reader
    reads the threads through `get`, or once with `readAtom`. */
-import { applicationState, selectPart } from "../../state/semantic-state.js";
+import { applicationState, selectEffective } from "../../state/semantic-state.js";
 
 
 
-const threadPart = selectPart((root) => root.effective.thread);
+const threadPart = selectEffective((effective) => effective.thread);
 export const threadStateAtom = threadPart.atom;
 
-const collectionPart = selectPart((root) => root.effective.thread.collection);
+const collectionPart = selectEffective((effective) => effective.thread.collection);
 export const threadCollectionAtom = collectionPart.atom;
 
 export const threadList = (get          ) => get(threadCollectionAtom).threads;

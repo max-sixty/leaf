@@ -5,7 +5,8 @@
    resolves with the admitted event or with null when it is refused, and `read`. A
    handle's `event` and `admitted` read the latest entry for its attempt. `read`
    resolves only in `present`, when the receipt is presented. */
-import { applicationState, readApplication } from "../../state/semantic-state.js";
+import { applicationState, sendingAtom } from "../../state/semantic-state.js";
+import { readAtom } from "../../base/state-atom.js";
 
 
 
@@ -26,7 +27,7 @@ export function createPendingLedger({
 
  ) {
   const handles = new Map                        ();
-  const sending = () => readApplication().effective.sending;
+  const sending = () => readAtom(sendingAtom);
 
   return {
     enqueue(event                ) {

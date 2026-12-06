@@ -145,11 +145,12 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
     # Observe the instant after the immutable rejection publishes and seals, before
     # its queued imperative application. A later settled read cannot see an overclaim.
     page.evaluate("""async () => {
-      const {watchSemantic, readApplication, readApplicationPresentation, applicationPresented} =
+      const {watchSemantic, readAtom, effectiveAtom, readApplicationPresentation, applicationPresented} =
         await window.__lfCheckApi();
-      let previous = readApplication().effective.thread.collection.threads.length;
-      watchSemantic(root => {
-          const count = root.effective.thread.collection.threads.length;
+      const threads = () => readAtom(effectiveAtom).thread.collection.threads;
+      let previous = threads().length;
+      watchSemantic(() => {
+          const count = threads().length;
           if (previous > 0 && count === 0) queueMicrotask(() => {
             window.rejectionPresentation = {
               ...readApplicationPresentation(), presented: applicationPresented(),

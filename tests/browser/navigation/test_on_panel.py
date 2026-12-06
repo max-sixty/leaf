@@ -41,9 +41,9 @@ pytestmark = pytest.mark.shifts_unsurveyed
 # What waits on the user, as On Me counts it (panel/floating-panel.js, `onUserCount`): the
 # queue's own reading, since a gesture's next step can stand in the marks' place.
 ON_ME = """async () => {
-  const {readApplication} = await window.__lfCheckApi();
+  const {readAtom, effectiveAtom} = await window.__lfCheckApi();
   window.__lfOnMe = () => {
-    const queues = readApplication().effective.queues;
+    const queues = readAtom(effectiveAtom).queues;
     return queues.phase === "ready" ? queues.on_user.length : null;
   };
 }"""

@@ -1,8 +1,8 @@
 /* Compiled from snapshot.ts by build/typescript.mjs; edit that file. */ /**
  * One immutable snapshot publication primitive, independent of Leaf's folds.
  *
- * The application owner prepares complete, validated serializable candidates and
- * assigns their semantic epochs. Publication takes ownership of those values,
+ * The application owner prepares complete, validated serializable candidates.
+ * Publication takes ownership of those values,
  * shares every subtree equal to the current reading's, freezes them, and replaces one
  * private Effect Atom synchronously inside its `AtomRegistry`. Producers leave Map/Set
  * values extensible so this owner can secure their mutation methods in place. This
@@ -42,18 +42,11 @@ import { batched } from "./batched.js";
 
 
 
-
-
-
-
-
-
-
-
 // Publications take ownership of mutable producer values; previously secured
 // subtrees retain identity and need no further traversal.
 const secured                  = new WeakSet();
-function immutable   (value   )               {
+/** `value`, frozen in place with every subtree, its Maps and Sets refusing mutation. */
+export function immutable   (value   )               {
   if (value !== null && typeof value === "object" && !secured.has(value)) {
     if (value instanceof Map) {
       for (const [key, child] of value) {
@@ -304,7 +297,7 @@ function compared                  (
   return copy     ;
 }
 
-export function createApplicationPublisher                               (
+export function createApplicationPublisher                  (
   initial   ,
   {
     registry = AtomRegistry.make(),

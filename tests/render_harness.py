@@ -2490,11 +2490,11 @@ def expect_error_waits_in_menu(page, message, *, press=None, run=False):
 # own obligation reading, which the On panel's Done list and the `m` walk select from. Before
 # the page has admitted a state answer the reading is empty, which is no count at all.
 _OBLIGATIONS_ANSWERED = """async () => {
-  const { readApplication } = await window.__lfCheckApi();
+  const { readApplication, readAtom, effectiveAtom } = await window.__lfCheckApi();
   window.__lfObligationsAnswered = () => {
     const application = readApplication();
     if (application.phase !== 'ready') return null;
-    const items = application.effective.obligations;
+    const items = readAtom(effectiveAtom).obligations;
     const all = items.all.filter(item => item.source.kind === "widget");
     const unanswered = items.unanswered.filter(item => item.source.kind === "widget");
     return `${all.length - unanswered.length}/${all.length}`;

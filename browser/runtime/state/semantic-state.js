@@ -75,6 +75,23 @@ export const selectPart =    (
   documentRuntime.registry.mount(part.atom);
   return part;
 };
+// The root's derived part (`effective`), which a reader follows through `get` or reads
+// once with `readAtom`, and a selection of one part of it, kept as `selectPart` keeps
+// one of the root.
+export const effectiveAtom = applicationState.effective.atom;
+export const selectEffective =    (
+  derive                                                   ,
+) => {
+  const part = applicationState.select(derive, applicationState.effective);
+  documentRuntime.registry.mount(part.atom);
+  return part;
+};
+// The shown revision's server view, and the attempts still waiting for their POST's
+// answer, in ledger order.
+export const viewAtom = applicationState.view.atom;
+export const sendingAtom = applicationState.sending.atom;
+documentRuntime.registry.mount(viewAtom);
+documentRuntime.registry.mount(sendingAtom);
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
@@ -317,9 +334,5 @@ export function setFailureReporter(
 ) {
   reportFailure = report;
 }
-export const watchSemantic = (
-  callback                                                       ,
-) =>
-  applicationState
-    .select((root) => root.semanticEpoch)
-    .subscribe(() => callback(readApplication()));
+export const watchSemantic = (callback               ) =>
+  documentRuntime.registry.subscribe(applicationState.semantic, () => callback());

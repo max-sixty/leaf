@@ -1,9 +1,10 @@
 /** One semantic root for accepted state, authored values, and ordered local attempts,
- * and each captured widget's state in atoms of its own.
+ * each captured widget's state in atoms of its own, and the atoms derived from them.
  *
  * DOM capture transfers typed initial values; transport transfers complete admitted
- * readings, which the server serves widget by widget. The pure folds derive every
- * published reading synchronously, a widget's from that widget's inputs alone.
+ * readings, which the server serves widget by widget. A publication writes those
+ * inputs; the pure folds derive every reading of them in atoms, a widget's from that
+ * widget's inputs alone, read once the publication's batch drains.
  * Internal producers transfer ownership on publication and retain no mutable borrow.
  * Public widget values are copied at their package boundary.
  * Promises, rendering instances, and proof of presentation stay outside this owner.
@@ -17,7 +18,12 @@ import { VERB_WRITERS } from "./kernel-facts.js";
 import { Atom, AtomRegistry, Equal, Option } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { afterBatch, batched } from "../base/batched.js";
-import { createApplicationPublisher, share } from "../base/snapshot.js";
+import {
+  createApplicationPublisher,
+  immutable,
+  sameFields,
+  share,
+} from "../base/snapshot.js";
 import {
   coordinateOf,
   entriesInForce,
@@ -468,23 +474,6 @@ function normalizedObligations(
 
 const NO_QUEUES: WireQueues = { on_user: [], on_agent: [], done: [] };
 
-// The ids of the captured widgets that declare `awaits`, of the page's markup and of
-// messages': whether a region's markup asks the user something, whatever the inventory
-// says of its obligation (records/obligations/place.js, `asks`).
-function askingWidgets(descriptors: SemanticDocument["descriptors"]) {
-  const declaring = [...descriptors.values()].filter(
-    ({ declaration }) => declaration.awaits !== undefined,
-  );
-  return {
-    onPage: declaring
-      .filter(({ document }) => document.kind === "page")
-      .map(({ id }) => id),
-    inMessages: declaring
-      .filter(({ document }) => document.kind !== "page")
-      .map(({ id }) => id),
-  };
-}
-
 // Each obligation by its id, indexed as the reading arrives, so a reader asking for one
 // does no walk of its own.
 const obligationIndex = (all: readonly ObligationRecord[]) =>
@@ -521,6 +510,13 @@ const pendingUndo = (
 // A served view as the page reads it, less its basis.
 const shownView = (served: ServedView | undefined): PageView | null =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
+// The shown revision's server view, of a root. Its basis is transport identity, which the
+// adoption boundary has already matched to the log reading, so a read that moved only
+// the log's sequence moves no view.
+const viewOf = (root: {
+  document: Pick<SemanticDocument, "revision">;
+  authoritative: AuthoritativeState | null;
+}) => shownView(root.authoritative?.browser.views[String(root.document.revision)]);
 
 /* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
  * the view's served lists (`served_state.queues`), with this tab's unresolved sends
@@ -789,9 +785,10 @@ export function createSemanticApplication({
   // Undo the view offers on it. Each write's own change check
   // decides which widgets fold again, so a publication about one widget folds that
   // widget alone, and every other keeps the very state it had. The fold reads only
-  // what is written, so a reader in the publication itself, as `derive` is, reads the
-  // fold the publication leaves: inside a batch, a write marks only its atom's direct
-  // readers for rebuilding (base/batched.js). A widget's atoms stay while the page
+  // what is written, so a reader inside a batch still open after the publication, as a
+  // gesture's own word on its question is read (host/widget-state.js), reads the fold
+  // the publication leaves: inside a batch, a write marks only its atom's direct readers
+  // for rebuilding (base/batched.js). A widget's atoms stay while the page
   // stands, as the document keeps every widget it captured, and one a revision drops
   // folds from nothing.
   const authoredOf = Atom.family((_id: string) =>
@@ -937,23 +934,50 @@ export function createSemanticApplication({
       version: null as string | null,
       sources: {} as Record<string, SourceReading>,
     },
-    effective: derive(
-      {
-        revision: null,
-        registry: { $states: {} },
-        authored: new Map(),
-        descriptors: new Map(),
-      },
-      null,
-      [],
-      [],
-      [],
-      "waiting",
-      true,
-    ),
-    semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
+  const viewPart = publisher.select(viewOf);
+  // The attempts still waiting for their POST's answer, in ledger order.
+  const sendingPart = publisher.select((root) =>
+    root.unresolved
+      .filter((entry) => SENDING.has(entry.state))
+      .map((entry) => entry.event.attempt),
+  );
+  // The root's parts `derive` folds, which keep their identity while none of them
+  // moves, so a publication that moves only the reach or the data derives nothing.
+  const foldInputs = publisher.select(
+    ({ document, authoritative, unresolved, settled, markingRead, phase }) => ({
+      document,
+      authoritative,
+      unresolved,
+      settled,
+      markingRead,
+      phase,
+    }),
+  );
+  /* The root's derived part: obligations, workflows, threads, queues and coverage. It
+   * is an atom derived from the root and the widgets' folds, so it is derived once the
+   * batch that moves them drains, never inside it, and a reader hears it with the root
+   * it is derived from. It is shared against its last value, so a part whose contents
+   * did not move keeps its identity, which every selection of it compares, and a record
+   * it holds in several places is one object in all of them (base/snapshot.js,
+   * `share`). */
+  type Effective = Immutable<ReturnType<typeof derive>>;
+  const effectiveAtom = Atom.make((get) =>
+    immutable(share(Option.getOrUndefined(get.self<Effective>()), derive(get))),
+  ).pipe(Atom.keepAlive);
+  const effective = Object.freeze({
+    atom: effectiveAtom,
+    subscribe: (listener: (value: Effective) => unknown) =>
+      registry.subscribe(effectiveAtom, listener, { immediate: true }),
+  });
+  // What the page's report of the user's view follows (panel/user-view.js): the root's
+  // derived part, the shown view, the data, the phase and the shown revision.
+  const semantic = Atom.make((get) => {
+    const { data, phase, document } = get(publisher.atom);
+    const view = get(viewPart.atom);
+    return { effective: get(effectiveAtom), view, data, phase, revision: document.revision };
+  }).pipe(Atom.withEquality(sameFields));
   // The parts of the root a widget's reading reads besides its own atoms.
   const descriptorsPart = publisher.select((root) => root.document.descriptors);
   const statesPart = publisher.select((root) => root.document.registry.$states);
@@ -1051,29 +1075,26 @@ export function createSemanticApplication({
 
   if (presentation) presentation.seal(presentation.begin());
 
-  function derive(
-    document: SemanticDocument,
-    state: AuthoritativeState | null,
-    unresolved: LedgerEntry[],
-    settled: LedgerEntry[],
-    markingRead: ContentVersion[],
-    phase: string,
-    hostAvailable: boolean,
-  ) {
+  // The root's derived part, read through `get`: what the root's fold inputs, the shown
+  // view and the folds of the widgets its obligations and threads hold derive.
+  function derive(get: AtomRead) {
+    const {
+      document,
+      authoritative: state,
+      unresolved,
+      settled,
+      markingRead,
+      phase,
+    } = get(foldInputs.atom);
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
     const refused = unresolved.filter((entry) => entry.state === "refused");
-    // The shown revision's server view, resolved here once for every reader of this
-    // document's page state. Its basis is transport identity, which the adoption
-    // boundary has already matched to the log reading; left in, a read that only moved
-    // the log's sequence would publish a new semantic epoch.
-    const served = state?.browser.views[String(document.revision)];
-    const view = shownView(served);
-    const coverage = logCoverage(
-      view?.document.projection,
-      view?.thread.projection,
-      events,
-    );
+    const view = get(viewPart.atom);
+    // What the page's applied stamp counts, or null before the server's first reading.
+    const coverage =
+      phase === "waiting" || !state
+        ? null
+        : logCoverage(view?.document.projection, view?.thread.projection, events);
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The obligations need the log to say which
@@ -1090,8 +1111,7 @@ export function createSemanticApplication({
             : [],
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
-    // A captured widget's fold, as the publication's writes leave it (`writeWidgets`).
-    const foldedWidget = (id: string) => registry.get(foldOf(id));
+    const foldedWidget = (id: string) => get(foldOf(id));
     const servedItems = ready
       ? normalizedObligations(
           view?.obligations,
@@ -1306,7 +1326,6 @@ export function createSemanticApplication({
     // publication shares each record once, at its list, and every other place takes that
     // object (base/snapshot.js, `share`).
     return {
-      hostAvailable,
       obligations: {
         phase,
         ...items,
@@ -1315,7 +1334,6 @@ export function createSemanticApplication({
         contexts: obligationContexts(all),
       },
       workflows,
-      asking: askingWidgets(document.descriptors),
       thread: {
         named: threadsNamed,
         collection: { phase, threads },
@@ -1324,72 +1342,31 @@ export function createSemanticApplication({
         // reading settled (held-news.js, `gesturedOn`).
         gestured: [...new Set([...unresolved, ...settled].flatMap(threadsOfEntry))],
       },
-      // The agent's plan in force, as the server read it (`plans.plan_reading`).
-      plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served lists
       // with this tab's sends placed against them (`localQueues`).
       queues,
-      // Part of the effective reading, so a read that changes only the view's
-      // reports, publication time, or undo list opens an epoch and reaches its readers.
-      view,
       coverage,
-      // The attempts still waiting for their POST's answer, in ledger order.
-      sending: unresolved
-        .filter((entry) => SENDING.has(entry.state))
-        .map((entry) => entry.event.attempt),
-      activity: state?.activity ?? null,
     };
   }
 
-  // The parts of the root `derive` folds into `effective`, in its order.
-  const FOLD_INPUTS = [
-    "document",
-    "authoritative",
-    "unresolved",
-    "settled",
-    "markingRead",
-    "phase",
-    "hostAvailable",
-  ] as const satisfies readonly (keyof typeof initial)[];
-
+  /* A publication writes the root and what each widget folds from, in one batch, and
+   * reads nothing derived from them: whoever reads a write hears the publication once,
+   * as the batch drains, when every atom derived from its writes, however far, reads as
+   * it leaves them (base/batched.js). The root's derived part is such an atom
+   * (`effective`), and so is every reading of a widget. */
   function publish(changes: Partial<typeof initial>) {
     const prior = publisher.peek();
     const next = { ...prior, ...changes } as typeof initial;
     // The server's reading as the root holds it, so each record the new answer left
     // alone is the very object the root held.
     next.authoritative = share(prior.authoritative, next.authoritative);
-    // The widgets' writes and the root's are one batch, so whoever reads either hears
-    // the publication once.
     return batched(() => {
-      // A publication that moves no input of the fold, such as a widget's data or
-      // the server's reach, folds nothing: the root already holds what those inputs
-      // fold to. Otherwise each widget's atoms take what moved, and the rest of the
-      // fold is shared against the current reading, so a part whose contents did not
-      // move keeps its identity: that is what an epoch and every selection compare.
-      if (FOLD_INPUTS.some((input) => next[input] !== prior[input])) {
+      if (
+        next.document !== prior.document ||
+        next.authoritative !== prior.authoritative ||
+        next.unresolved !== prior.unresolved
+      )
         writeWidgets(next, prior);
-        next.effective = share(
-          prior.effective,
-          derive(
-            next.document,
-            next.authoritative,
-            next.unresolved,
-            next.settled,
-            next.markingRead,
-            next.phase,
-            next.hostAvailable,
-          ),
-        );
-      }
-      next.data = share(prior.data, next.data);
-      next.semanticEpoch =
-        prior.semanticEpoch +
-        Number(
-          next.effective !== prior.effective ||
-            next.data !== prior.data ||
-            next.phase !== prior.phase ||
-            next.document.revision !== prior.document.revision,
-        );
       // A publication that moves nothing opens no presentation, so its subscribers
       // hear nothing of it.
       return publisher.publish(next, () => {
@@ -1491,6 +1468,10 @@ export function createSemanticApplication({
   return Object.freeze({
     peek: publisher.peek,
     select: publisher.select,
+    effective,
+    view: viewPart,
+    sending: sendingPart,
+    semantic,
     // Whether a publication is under way, whose end claims the regions it moved
     // (`claim`), as a subscriber hearing it before then would claim too early.
     publishing: () => activePresentation !== null,
@@ -1633,11 +1614,11 @@ export function createSemanticApplication({
       // as a message nobody has opened doesn't.
       const offered =
         event.kind === "undo" && !localTarget
-          ? own(before.effective.view?.undo.candidates, event.undoes)?.event
+          ? own(viewOf(before)?.undo.candidates, event.undoes)?.event
           : undefined;
       const classified =
         offered?.kind === "action"
-          ? sliceIn(before.effective.view, offered.widget)?.entries.find(
+          ? sliceIn(viewOf(before), offered.widget)?.entries.find(
               (entry) => entry.event.id === offered.id,
             )
           : undefined;

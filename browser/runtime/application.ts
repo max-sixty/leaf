@@ -159,7 +159,7 @@ function createApplication({
     reportCarried(error, label ?? "runtime fiber failed"),
   );
   const { ledger, post } = commandDispatch;
-  watchPendingTraffic(applicationState.select((root) => root.effective.sending));
+  watchPendingTraffic(applicationState.sending);
   // The gestures this tab has sent that the log hasn't answered, and whether any
   // stands, read through `get`, or once with `readAtom`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);

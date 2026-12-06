@@ -330,10 +330,8 @@ test("page obligations come from the shown revision, not a waiting activation", 
   const shown = reading({ pageObligations: [item("shown")] });
   const waiting = reading({ pageObligations: [item("waiting")] });
   const selected = semanticNewsReading({
-    effective: {
-      view: { obligations: shown.obligations, thread: shown.thread },
-      queues: { on_user: [item("shown")] },
-    },
+    view: { obligations: shown.obligations, thread: shown.thread },
+    queues: { on_user: [item("shown")] },
     authoritative: {
       active: { revision: 2 },
       browser: {

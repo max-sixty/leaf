@@ -66,7 +66,11 @@
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
 import { queuesAtom,                       } from "../../state/queue-api.js";
-import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  selectEffective,
+  selectPart,
+} from "../../state/semantic-state.js";
 
 
 import { under } from "../../lib/shadow-tree.js";
@@ -77,7 +81,7 @@ import { threadNamed, threadStateAtom } from "../thread/state.js";
 
 
 
-const pageObligationsPart = selectPart((root) => root.effective.obligations);
+const pageObligationsPart = selectEffective((effective) => effective.obligations);
 export const obligationsAtom = pageObligationsPart.atom;
 
 /** The page's reading less its indexes, holding what one region holds, each placed
@@ -289,9 +293,21 @@ function heldBy(region      , page                 ) {
 }
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
-// messages', as the fold reads them once for every region (state/semantic-application.js,
-// `askingWidgets`).
-const askingAtom = selectPart((root) => root.effective.asking).atom;
+// messages', read once for every region: whether a region's markup asks the user
+// something, whatever the inventory says of its obligation.
+const askingAtom = selectPart((root) => {
+  const declaring = [...root.document.descriptors.values()].filter(
+    ({ declaration }) => declaration.awaits !== undefined,
+  );
+  return {
+    onPage: declaring
+      .filter(({ document }) => document.kind === "page")
+      .map(({ id }) => id),
+    inMessages: declaring
+      .filter(({ document }) => document.kind !== "page")
+      .map(({ id }) => id),
+  };
+}).atom;
 const askingOnPage = pageFiling((get) =>
   filedAbove(get(askingAtom).onPage, elementById),
 );

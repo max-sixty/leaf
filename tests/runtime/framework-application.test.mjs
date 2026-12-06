@@ -139,6 +139,8 @@ const servedProjection = (entries, actions = [], desired = []) => {
   for (const id of desired) slice(widgetOf.get(id)).desired.push(id);
   return { widgets };
 };
+// The root's derived part in `app`, read once.
+const effectiveOf = (app) => registry.get(app.effective.atom);
 // Widget `id`'s state in `app`, read once.
 const foldedState = (app, id) => registry.get(app.foldOf(id)).widget?.state;
 const action = (attempt, outcome = "accept") => ({
@@ -306,10 +308,10 @@ test("semantic publication opens before subscribers and seals the newest nested 
 
   // Transport-only adoption still opens and seals a fresh presentation boundary;
   // coordinator readiness needs no second copy of the application's semantic epoch.
-  const epoch = app.peek().semanticEpoch;
+  const epoch = registry.get(app.semantic);
   lifecycle.length = 0;
   app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().semanticEpoch, epoch);
+  assert.equal(registry.get(app.semantic), epoch);
   assert.deepEqual(lifecycle, [
     ["begin", 3],
     ["seal", 3],
@@ -338,7 +340,7 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(app.peek().authoritative.events[0].id, "e1");
   assert.equal(app.peek().unresolved.length, 2);
   assert.throws(
-    () => app.peek().effective.obligations.byId.set("wrong", {}),
+    () => effectiveOf(app).obligations.byId.set("wrong", {}),
     TypeError,
   );
   assert.throws(() => {
@@ -442,7 +444,7 @@ test("the public Thread collection contains conversations while page widgets sta
   reading.browser.views[1].obligations = [item];
   app.adopt(reading);
 
-  const effective = app.peek().effective;
+  const effective = effectiveOf(app);
   assert.deepEqual(Object.keys(effective.thread.collection), ["phase", "threads"]);
   assert.deepEqual(effective.obligations.all, [item]);
 });
@@ -540,7 +542,7 @@ test("a widget event the view classifies nowhere counts toward the applied stamp
   const read = state(2);
   read.events = [terminal];
   app.adopt(read);
-  assert.deepEqual(app.peek().effective.coverage, [
+  assert.deepEqual(effectiveOf(app).coverage, [
     { event: terminal, coordinate: null },
   ]);
 });
@@ -553,16 +555,16 @@ test("a publication that adds no widget event keeps the coverage records", () =>
   const read = state(2);
   read.events = [{ ...action("old"), id: "e-old", seq: 1 }];
   app.adopt(read);
-  const before = app.peek().effective.coverage;
+  const before = effectiveOf(app).coverage;
   app.enqueue(
     { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
     "now",
   );
-  assert.equal(app.peek().effective.coverage, before);
+  assert.equal(effectiveOf(app).coverage, before);
   const later = state(3);
   later.events = [...read.events, { ...action("new"), id: "e-new", seq: 2 }];
   app.adopt(later);
-  assert.equal(app.peek().effective.coverage.length, 2);
+  assert.equal(effectiveOf(app).coverage.length, 2);
 });
 
 test("the selected revision keeps actions carried from earlier revisions in force", () => {
@@ -724,14 +726,14 @@ test("accepted reading order includes non-event activity and data taken in order
   assert.equal(app.overtaken(state(3)), false);
   assert.equal(app.adopt(state(2)), false);
   assert.equal(app.peek().authoritative.reading, "reading-3");
-  assert.deepEqual(app.peek().effective.activity, newer.activity);
-  const before = app.peek().semanticEpoch;
+  assert.deepEqual(app.peek().authoritative.activity, newer.activity);
+  const before = registry.get(app.semantic);
   assert.equal(
     app.acceptData({ version: "b", sources: { input: { value: 5 } } }, 2),
     true,
   );
   assert.equal(app.acceptData({ version: "a", sources: {} }, 1), false);
-  assert.ok(app.peek().semanticEpoch > before);
+  assert.notEqual(registry.get(app.semantic), before);
   assert.equal(app.peek().data.sources.input.value, 5);
 });
 
@@ -768,7 +770,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
     threadWorkflow("second-work", { input: "newer", seq: 2 }),
   ];
   app.adopt(reading);
-  const thread = app.peek().effective.thread.collection.threads[0];
+  const thread = effectiveOf(app).thread.collection.threads[0];
   assert.deepEqual(
     thread.msgs.map((message) => [message.id, message.workflows[0]?.id]),
     [
@@ -784,7 +786,7 @@ test("one publication keeps per-input workflows and user-first thread attention"
   );
   // The user's own send shows on its message at once; whose turn the thread is then
   // waits for the log's reading of it.
-  const sent = app.peek().effective.thread.collection.threads[0];
+  const sent = effectiveOf(app).thread.collection.threads[0];
   assert.deepEqual(
     sent.msgs.map((message) => [message.id, message.workflows[0]?.id]),
     [
@@ -816,11 +818,11 @@ test("a refused send hands its thread to the user to send again", () => {
     { kind: "reply", parent: "root", attempt: "local", text: "Second", revision: 1 },
     "2026-09-22T10:01:00-07:00",
   );
-  assert.equal(app.peek().effective.thread.collection.threads[0].attention, null);
+  assert.equal(effectiveOf(app).thread.collection.threads[0].attention, null);
   app.refuse("local");
   // Where the thread stands, by the record that speaks for it.
   const standing = (held) => {
-    const { attention } = held.peek().effective.thread.collection.threads[0];
+    const { attention } = effectiveOf(held).thread.collection.threads[0];
     return [attention.id, attention.next_actor, attention.state, attention.reason];
   };
   assert.deepEqual(standing(app), [
@@ -877,7 +879,7 @@ test("every thread gesture the ledger holds names the thread it stands in", () =
     ];
     app.adopt(reading);
     for (const event of events) app.enqueue(event, "2026-09-22T10:01:00-07:00");
-    return app.peek().effective.thread.gestured;
+    return effectiveOf(app).thread.gestured;
   };
   const reaction = { kind: "reply", parent: "root", attempt: "mark", emoji: "👍" };
   for (const gesture of [
@@ -912,19 +914,19 @@ test("an answer concerns the thread it closes from the reading that logs it", ()
     },
     "now",
   );
-  assert.deepEqual(app.peek().effective.thread.gestured, []);
+  assert.deepEqual(effectiveOf(app).thread.gestured, []);
   const logged = servedReading("suggestion accepted");
   const accepted = logged.events.at(-1);
   app.accept("accept", accepted);
   app.adopt(logged);
-  assert.deepEqual(app.peek().effective.thread.gestured, ["e1"]);
+  assert.deepEqual(effectiveOf(app).thread.gestured, ["e1"]);
 
   // Taking the acceptance back concerns the thread it closed, which the undo reopens.
   const undoing = createSemanticApplication({ registry });
   undoing.identify(1);
   undoing.adopt(logged);
   undoing.enqueue({ kind: "undo", undoes: accepted.id, attempt: "take-back" }, "now");
-  assert.deepEqual(undoing.peek().effective.thread.gestured, ["e1"]);
+  assert.deepEqual(effectiveOf(undoing).thread.gestured, ["e1"]);
 });
 
 test("a refused local message publishes one failed workflow before retirement", () => {
@@ -936,22 +938,22 @@ test("a refused local message publishes one failed workflow before retirement", 
     revision: 1,
   };
   app.enqueue(event, "2026-09-22T10:00:00-07:00");
-  const sending = app.peek().effective.workflows.at(-1);
+  const sending = effectiveOf(app).workflows.at(-1);
   assert.deepEqual([sending.local, sending.state], [true, "waiting"]);
   app.refuse("refused");
-  const failed = app.peek().effective.workflows.at(-1);
+  const failed = effectiveOf(app).workflows.at(-1);
   assert.deepEqual(
     [failed.local, failed.state, failed.reason],
     [true, "waiting", "handed_back"],
   );
   // It serves the record of the resend it leaves, which is the user's.
-  const resend = app
-    .peek()
-    .effective.obligations.all.find((item) => item.id === failed.obligation);
+  const resend = effectiveOf(app).obligations.all.find(
+    (item) => item.id === failed.obligation,
+  );
   assert.equal(resend.next_actor, "user");
-  assert.equal(app.peek().effective.thread.collection.threads.length, 0);
+  assert.equal(effectiveOf(app).thread.collection.threads.length, 0);
   app.release(new Set(["refused"]));
-  assert.equal(app.peek().effective.workflows.length, 0);
+  assert.equal(effectiveOf(app).workflows.length, 0);
 });
 
 test("a send keeps whether it had to launch the agent while it waits", () => {
@@ -960,7 +962,7 @@ test("a send keeps whether it had to launch the agent while it waits", () => {
   app.enqueue(comment("first"), "now", "Hi", true);
   app.enqueue(comment("later"), "now");
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.local, item.launching]),
+    effectiveOf(app).workflows.map((item) => [item.local, item.launching]),
     [
       [true, true],
       [true, false],
@@ -972,7 +974,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
   const app = setup();
   app.enqueue(action("move"), "now");
   app.refuse("move");
-  const [move] = app.peek().effective.workflows;
+  const [move] = effectiveOf(app).workflows;
   assert.deepEqual(
     [move.subject, move.thread, move.obligation, move.coordinate],
     [{ kind: "widget", id: "choice" }, null, "update:rejected:move", coordinate],
@@ -981,7 +983,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
   for (const event of [{ kind: "resolve", parent: "root" }]) {
     app.enqueue({ ...event, attempt: "other" }, "now");
     app.refuse("other");
-    assert.deepEqual(app.peek().effective.workflows, []);
+    assert.deepEqual(effectiveOf(app).workflows, []);
     app.release(new Set(["other"]));
   }
   // Every field the server sends, and what only the tab knows: that the send is its
@@ -1008,7 +1010,7 @@ test("a version being marked read reads read, outside the gesture ledger", () =>
     servedThread([root], { unread: { "agent-root": "agent-root" } }),
   ];
   app.adopt(reading);
-  const thread = () => app.peek().effective.thread.collection.threads[0];
+  const thread = () => effectiveOf(app).thread.collection.threads[0];
   assert.equal(thread().msgs[0].unread, true);
   assert.deepEqual(thread().unread, [{ message: "agent-root", version: "agent-root" }]);
 
@@ -1017,8 +1019,8 @@ test("a version being marked read reads read, outside the gesture ledger", () =>
   assert.equal(thread().msgs[0].unread, false);
   assert.deepEqual(thread().unread, []);
   assert.deepEqual(app.peek().unresolved, []);
-  assert.deepEqual(app.peek().effective.sending, []);
-  assert.deepEqual(app.peek().effective.workflows, []);
+  assert.deepEqual(registry.get(app.sending.atom), []);
+  assert.deepEqual(effectiveOf(app).workflows, []);
   app.settleMarkRead(original);
   assert.equal(thread().msgs[0].unread, true);
 
@@ -1035,26 +1037,26 @@ test("semantic epochs include visible revision facts but not transport metadata"
   const asked = state(2);
   const choice = wireObligation("choice", "lf-choice");
   asked.browser.views[1].obligations = [choice];
-  const before = app.peek().semanticEpoch;
+  const before = registry.get(app.semantic);
   app.adopt(asked);
-  assert.ok(app.peek().semanticEpoch > before);
+  assert.notEqual(registry.get(app.semantic), before);
 
-  const beforeRevisionFacts = app.peek().semanticEpoch;
+  const beforeRevisionFacts = registry.get(app.semantic);
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
   revisionFacts.browser.views[1].queues = obligationQueues([choice]);
   app.adopt(revisionFacts);
-  assert.ok(app.peek().semanticEpoch > beforeRevisionFacts);
+  assert.notEqual(registry.get(app.semantic), beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
-  assert.deepEqual(app.peek().effective.view, published);
+  assert.deepEqual(registry.get(app.view.atom), published);
 
-  const stable = app.peek().semanticEpoch;
+  const stable = registry.get(app.semantic);
   const metadata = structuredClone(revisionFacts);
   metadata.taken = 4;
   metadata.browser.basis.through_seq = 7;
   metadata.browser.views[1].basis.through_seq = 7;
   app.adopt(metadata);
-  assert.equal(app.peek().semanticEpoch, stable);
+  assert.equal(registry.get(app.semantic), stable);
 });
 
 test("historical view projection uses the publisher's captured document contract", () => {
@@ -1277,7 +1279,7 @@ test("a queue row naming no record is left out and the reading stands", () => {
   };
   app.adopt(reading);
   assert.equal(decision(app), "accept");
-  assert.deepEqual(app.peek().effective.queues.on_user, []);
+  assert.deepEqual(effectiveOf(app).queues.on_user, []);
   assert.deepEqual(reported, ["Queue item widget:nowhere names no obligation"]);
 });
 
@@ -1377,7 +1379,7 @@ for (const { name, event, steps } of lifecycle)
           : decision(app) === "accept"
             ? "gesture"
             : null;
-      const [thread] = app.peek().effective.thread.collection.threads;
+      const [thread] = effectiveOf(app).thread.collection.threads;
       return thread?.root.id === "e1" ? "log" : thread ? "gesture" : null;
     };
     const signals = {
@@ -1389,13 +1391,13 @@ for (const { name, event, steps } of lifecycle)
     };
     app.enqueue(event, "now");
     assert.equal(app.entry("gesture").state, "sending");
-    assert.deepEqual(app.peek().effective.sending, ["gesture"]);
+    assert.deepEqual(registry.get(app.sending.atom), ["gesture"]);
     assert.equal(drawn(), "gesture");
     for (const [signal, next, from] of steps) {
       signals[signal]();
       assert.equal(app.entry("gesture")?.state ?? null, next, `after ${signal}`);
       assert.deepEqual(
-        app.peek().effective.sending,
+        registry.get(app.sending.atom),
         next?.startsWith("sending") ? ["gesture"] : [],
         `sending after ${signal}`,
       );
@@ -1447,22 +1449,22 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
   app.enqueue(comment, "now");
   assert.equal(app.peek().phase, "waiting");
   assert.equal(
-    app.peek().effective.thread.collection.threads[0].root.text,
+    effectiveOf(app).thread.collection.threads[0].root.text,
     "Keep this",
   );
-  assert.equal(app.peek().effective.thread.collection.phase, "waiting");
-  assert.equal(app.peek().effective.thread.collection.threads.length, 1);
+  assert.equal(effectiveOf(app).thread.collection.phase, "waiting");
+  assert.equal(effectiveOf(app).thread.collection.threads.length, 1);
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   const read = state(2);
   read.events = [accepted];
   read.browser.views[1].thread.threads = [servedThread([accepted])];
   app.adopt(read);
-  assert.equal(app.peek().effective.thread.collection.threads.length, 1);
+  assert.equal(effectiveOf(app).thread.collection.threads.length, 1);
   assert.equal(app.peek().unresolved.length, 1);
   app.accept("comment", accepted);
   assert.equal(app.peek().unresolved.length, 0);
-  assert.equal(app.peek().effective.thread.collection.threads.length, 1);
-  assert.equal(app.peek().effective.thread.collection.threads[0].root.id, "e1");
+  assert.equal(effectiveOf(app).thread.collection.threads.length, 1);
+  assert.equal(effectiveOf(app).thread.collection.threads[0].root.id, "e1");
 });
 
 test("the reading that logs an accepted comment retires it in its own publication", () => {
@@ -1478,13 +1480,13 @@ test("the reading that logs an accepted comment retires it in its own publicatio
   assert.deepEqual(app.peek().unresolved, []);
   // The pass drawing that reading still reads the thread as the user's gesture, and
   // its proof moves nothing a paint reads.
-  assert.deepEqual(app.peek().effective.thread.gestured, ["e1"]);
+  assert.deepEqual(effectiveOf(app).thread.gestured, ["e1"]);
   const adopted = app.peek();
   app.present([logged]);
   assert.equal(app.peek(), adopted);
   // The next reading is news like any other.
   app.adopt(state(3));
-  assert.deepEqual(app.peek().effective.thread.gestured, []);
+  assert.deepEqual(effectiveOf(app).thread.gestured, []);
 });
 
 // Whether the user's comment still counts as their gesture in its thread, after each
@@ -1526,7 +1528,7 @@ for (const { name, steps, gestured } of settling)
     steps.forEach((signal, index) => {
       signals[signal]();
       assert.equal(
-        app.peek().effective.thread.gestured.length > 0,
+        effectiveOf(app).thread.gestured.length > 0,
         gestured[index],
         `after ${steps.slice(0, index + 1).join(", ")}`,
       );
@@ -1539,10 +1541,10 @@ test("refusal removes a local thread without requiring a saved reading", () => {
     { kind: "comment", attempt: "early", text: "Keep my words", revision: 1 },
     "now",
   );
-  assert.equal(app.peek().effective.thread.collection.threads.length, 1);
+  assert.equal(effectiveOf(app).thread.collection.threads.length, 1);
   app.refuse("early");
   assert.equal(app.peek().phase, "waiting");
-  assert.deepEqual(app.peek().effective.thread.collection.threads, []);
+  assert.deepEqual(effectiveOf(app).thread.collection.threads, []);
 });
 
 for (const resolved of [null, { author: "user" }]) {
@@ -1566,7 +1568,7 @@ for (const resolved of [null, { author: "user" }]) {
     ];
     app.adopt(accepted);
     const turn = () => {
-      const thread = app.peek().effective.thread.collection.threads[0];
+      const thread = effectiveOf(app).thread.collection.threads[0];
       return [thread.attention?.next_actor ?? null, thread.resolved];
     };
     assert.deepEqual(turn(), [owed, resolved]);
@@ -1651,7 +1653,7 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
   app.adopt(accepted);
 
   app.enqueue({ kind: "undo", undoes: kept.id, attempt: "take-back" }, "now");
-  const pending = app.peek().effective;
+  const pending = effectiveOf(app);
   assert.deepEqual(pending.obligations.user, []);
   assert.deepEqual(pending.queues.on_user, []);
   assert.deepEqual(
@@ -1676,7 +1678,7 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     servedThread([item], { attention: reopened.id }),
   ];
   app.adopt(answeredUndo);
-  const { thread, queues } = app.peek().effective;
+  const { thread, queues } = effectiveOf(app);
   assert.deepEqual(thread.collection.threads[0].attention, reopened);
   assert.deepEqual(
     queues.on_user.map(({ kind, id }) => [kind, id]),
@@ -1690,7 +1692,7 @@ test("the publisher carries the server's obligation reading, page obligations be
   // still stands, so neither the wait for that reading nor an offline page lists it.
   for (const phase of ["waiting", "offline"]) {
     app.setPhase(phase);
-    assert.deepEqual(app.peek().effective.obligations.all, []);
+    assert.deepEqual(effectiveOf(app).obligations.all, []);
   }
 
   const read = state(2);
@@ -1703,7 +1705,7 @@ test("the publisher carries the server's obligation reading, page obligations be
   app.adopt(read);
 
   const record = page;
-  assert.deepEqual(app.peek().effective.obligations, {
+  assert.deepEqual(effectiveOf(app).obligations, {
     phase: "ready",
     all: [record, threadAsk],
     user: [record],
@@ -1726,7 +1728,7 @@ test("the publisher carries the server's obligation reading, page obligations be
     ]),
   });
   assert.throws(() => {
-    app.peek().effective.obligations.all[0].source.id = "other";
+    effectiveOf(app).obligations.all[0].source.id = "other";
   }, TypeError);
 
   // A local gesture does not edit the reading: the user sees their answer in the
@@ -1734,7 +1736,7 @@ test("the publisher carries the server's obligation reading, page obligations be
   // state this POST returns.
   app.enqueue(action("answer"), "now");
   assert.deepEqual(
-    app.peek().effective.obligations.user.map(({ source }) => source.id),
+    effectiveOf(app).obligations.user.map(({ source }) => source.id),
     ["choice"],
   );
   assert.equal(decision(app), "accept");
@@ -1807,7 +1809,7 @@ test("a reaction root is not a spoken turn awaiting the user", () => {
   accepted.browser.views[1].thread.threads = [servedThread([root])];
 
   app.adopt(accepted);
-  assert.equal(app.peek().effective.thread.collection.threads[0].attention, null);
+  assert.equal(effectiveOf(app).thread.collection.threads[0].attention, null);
 });
 
 test("a revision preserves pending delivery while replacing incompatible speculative state", () => {
@@ -1931,9 +1933,9 @@ test("An obligation contains the local typed answer while completion waits for a
   reading.browser.views[1].obligations = [item];
   reading.browser.views[1].queues = obligationQueues([item]);
   app.adopt(reading);
-  assert.equal(app.peek().effective.obligations.all[0].answer, null);
+  assert.equal(effectiveOf(app).obligations.all[0].answer, null);
   app.enqueue(action("typed"), "now");
-  const pending = app.peek().effective.obligations;
+  const pending = effectiveOf(app).obligations;
   assert.deepEqual(pending.all[0].answer, {
     value: { outcome: "accept" },
     event: null,
@@ -1941,9 +1943,9 @@ test("An obligation contains the local typed answer while completion waits for a
   assert.equal(pending.all[0].state, "waiting");
   assert.equal(pending.all[0], pending.user[0]);
   assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.queues.on_user[0].kind, "widget");
+  assert.equal(effectiveOf(app).queues.on_user[0].kind, "widget");
   app.refuse("typed");
-  assert.equal(app.peek().effective.obligations.all[0].answer, null);
+  assert.equal(effectiveOf(app).obligations.all[0].answer, null);
 });
 
 test("empty completed answer and wrapper changes preserve obligation identity", () => {
@@ -1981,15 +1983,15 @@ test("empty completed answer and wrapper changes preserve obligation identity", 
   reading.browser.views[1].obligations = [item];
   reading.browser.views[1].queues = obligationQueues([item]);
   app.adopt(reading);
-  assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, []);
-  assert.equal(app.peek().effective.queues.on_user.length, 0);
-  assert.equal(app.peek().effective.queues.done[0].kind, "widget");
+  assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, []);
+  assert.equal(effectiveOf(app).queues.on_user.length, 0);
+  assert.equal(effectiveOf(app).queues.done[0].kind, "widget");
   const wrapped = structuredClone(reading);
   wrapped.taken = 3;
   wrapped.browser.views[1].obligations[0].prompt.target = "new-context";
   app.adopt(wrapped);
-  assert.equal(app.peek().effective.obligations.all[0].id, "widget:choice");
-  assert.equal(app.peek().effective.obligations.all[0].prompt.target, "new-context");
+  assert.equal(effectiveOf(app).obligations.all[0].id, "widget:choice");
+  assert.equal(effectiveOf(app).obligations.all[0].prompt.target, "new-context");
 });
 
 test("a pending undo's word reopens a completed empty answer and refusal restores it", () => {
@@ -2045,15 +2047,15 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     reading.browser.views[1].obligations = [item];
     reading.browser.views[1].queues = obligationQueues([item]);
     app.adopt(reading);
-    assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
+    assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, value);
     app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now");
     // The widget says the undo leaves its question open, as the runtime asks it.
     app.answer("undo-empty", () => false);
-    assert.equal(app.peek().effective.obligations.all[0].state, "waiting");
-    assert.equal(app.peek().effective.obligations.all[0].answer, null);
-    assert.equal(app.peek().effective.queues.on_user[0].obligation.answer, null);
+    assert.equal(effectiveOf(app).obligations.all[0].state, "waiting");
+    assert.equal(effectiveOf(app).obligations.all[0].answer, null);
+    assert.equal(effectiveOf(app).queues.on_user[0].obligation.answer, null);
     app.refuse("undo-empty");
-    assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, value);
+    assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, value);
   }
 });
 
@@ -2089,7 +2091,7 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
   ];
   app.adopt(reading);
   app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-earlier" }, "now");
-  assert.equal(app.peek().effective.obligations.all[0].answer, null);
+  assert.equal(effectiveOf(app).obligations.all[0].answer, null);
 });
 
 test("pending undo removes a custom obligation answer before authoritative completion changes", () => {
@@ -2111,25 +2113,25 @@ test("pending undo removes a custom obligation answer before authoritative compl
   reading.browser.views[1].obligations = [item];
   reading.browser.views[1].queues = obligationQueues([item]);
   app.adopt(reading);
-  assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, {
+  assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, {
     outcome: "accept",
   });
   app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-answer" }, "now");
-  const pending = app.peek().effective.obligations.all[0];
+  const pending = effectiveOf(app).obligations.all[0];
   assert.equal(pending.state, "done");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.queues.done[0].obligation.answer, null);
+  assert.equal(effectiveOf(app).queues.done[0].obligation.answer, null);
   app.refuse("undo-answer");
-  assert.deepEqual(app.peek().effective.obligations.all[0].answer.value, {
+  assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, {
     outcome: "accept",
   });
   app.enqueue(action("re-pick", "reject"), "now");
-  assert.deepEqual(app.peek().effective.obligations.all[0].answer, {
+  assert.deepEqual(effectiveOf(app).obligations.all[0].answer, {
     value: { outcome: "reject" },
     event: null,
   });
   app.refuse("re-pick");
-  assert.equal(app.peek().effective.obligations.all[0].answer.event.id, accepted.id);
+  assert.equal(effectiveOf(app).obligations.all[0].answer.event.id, accepted.id);
 });
 
 test("unchanged selection republishes when a move changes its members", () => {

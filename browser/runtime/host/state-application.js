@@ -13,8 +13,10 @@
    finish before that landing; declining stale focus never retracts accepted truth. */
 import {
   applicationState,
+  effectiveAtom,
   whenDocumentPresented,
   readApplication,
+  viewAtom,
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
@@ -251,7 +253,11 @@ export function createStateApplication({
         // Only the accepted candidate that this full document just presented can
         // establish news. A queued notice formats against the latest such reading,
         // so a later answer does not repeat a superseded failure or edit.
-        const newsReading = semanticNewsReading(readApplication());
+        const newsReading = semanticNewsReading({
+          view: readAtom(viewAtom),
+          authoritative: readApplication().authoritative,
+          queues: readAtom(effectiveAtom).queues,
+        });
         const reading = observeSemanticNews(
           presentedNews?.observed ?? null,
           newsReading,

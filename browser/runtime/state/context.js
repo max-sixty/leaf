@@ -3,7 +3,7 @@
    root. Accepted facts are never installed here independently of application
    publication. */
 import { Atom } from "/vendor/effect-ui.js";
-import { selectPart } from "./semantic-state.js";
+import { selectEffective, selectPart, viewAtom } from "./semantic-state.js";
 import { readAtom,               } from "../base/state-atom.js";
 
 
@@ -146,18 +146,17 @@ const statePart = selectPart((root) => root.authoritative);
 const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
 const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
-const viewPart = selectPart((root) => root.effective.view);
 // The gestures the page can take back, newest first: the list ⌘Z walks, each by the
 // record the view serves for it. Like every part, it is kept for the page's life.
 const undoAtom = Atom.make((get) => {
-  const undo = get(viewPart.atom)?.undo;
+  const undo = get(viewAtom)?.undo;
   return undo ? undo.order.map((id) => undo.candidates[id] ) : [];
 }).pipe(Atom.keepAlive);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
 const phasePart = selectPart((root) => root.phase);
 const documentPart = selectPart((root) => root.document);
-const workflowsPart = selectPart((root) => root.effective.workflows);
+const workflowsPart = selectEffective((effective) => effective.workflows);
 const dataPart = selectPart((root) => root.data);
 const seqPart = selectPart(
   (root) => root.authoritative?.browser.basis.through_seq ?? null,
@@ -176,7 +175,7 @@ export const runtimeAtoms = Object.freeze({
   versions: versionsPart.atom,
   revisionLabels: revisionLabelsPart.atom,
   seen: seenPart.atom,
-  view: viewPart.atom,
+  view: viewAtom,
   undo: undoAtom,
   unresolved: unresolvedPart.atom,
   phase: phasePart.atom,

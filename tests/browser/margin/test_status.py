@@ -435,8 +435,8 @@ def test_agent_progress_stays_on_the_thread_control(browser, serve, reduced_moti
     )
     # A secondary entry can publish the same canonical workflow receipt.
     page.evaluate("""async () => {
-      const {readApplication} = await window.__lfCheckApi();
-      const receipt = readApplication().effective.workflows.find(
+      const {readAtom, effectiveAtom} = await window.__lfCheckApi();
+      const receipt = readAtom(effectiveAtom).workflows.find(
         item => item.state === 'running'
       );
       window.setAgentCancelReceipt(receipt);
@@ -511,8 +511,8 @@ def test_each_seat_agrees_with_the_page_map_on_a_controls_receipt(browser, serve
     page.evaluate("""async () => {
       const {registerContribution} =
         await window.__lfCheckApi();
-      const {readApplication} = await window.__lfCheckApi();
-      const ownReceipt = readApplication().effective.workflows.find(
+      const {readAtom, effectiveAtom} = await window.__lfCheckApi();
+      const ownReceipt = readAtom(effectiveAtom).workflows.find(
         item => item.state === 'waiting' && item.seen
       );
       let approving = false;

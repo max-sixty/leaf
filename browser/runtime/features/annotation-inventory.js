@@ -30,7 +30,7 @@ import { marginEntry, threadMarks } from "./margin-model.js";
 import {
   agentAtom,
   foldOf,
-  selectPart,
+  selectEffective,
   stateOriginsAtom,
 } from "../state/semantic-state.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
@@ -127,10 +127,10 @@ import {
 const WAITING_ON_ME = leafSays("Waiting on me");
 // Where each published workflow still in progress stands in the published order, by
 // its id.
-const inProgressAtom = selectPart(
-  (root) =>
+const inProgressAtom = selectEffective(
+  (effective) =>
     new Map(
-      root.effective.workflows.flatMap((workflow, at) =>
+      effective.workflows.flatMap((workflow, at) =>
         isWorkflowProgress(workflow) ? [[workflow.id, at]] : [],
       ),
     ),

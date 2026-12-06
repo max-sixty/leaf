@@ -8,10 +8,14 @@ import { createSemanticApplication } from "../../browser/runtime/state/semantic-
 import { itemEnding, itemOutcome } from "../../browser/runtime/state/queues.js";
 import { todoWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
+import { AtomRegistry } from "/vendor/effect-ui.js";
+
+// The registry every application here publishes in.
+const registry = AtomRegistry.make();
 
 const adopted = (name) => {
   const served = servedReading(name);
-  const app = createSemanticApplication();
+  const app = createSemanticApplication({ registry });
   app.identify(served.active.revision);
   // A message with markup, such as one holding a widget, draws the body the page
   // captured; this stands in its words.
@@ -27,7 +31,7 @@ const adopted = (name) => {
   assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
   return { app, served: view.queues, obligations: view.obligations };
 };
-const published = (app) => app.peek().effective.queues;
+const published = (app) => registry.get(app.effective.atom).queues;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
 // A row as the server listed it, without the workflow and obligation record this tab
 // joins to it.
@@ -144,7 +148,8 @@ test("words sent to a question leave it on the user until the log answers", () =
 // The widget's word on its obligation, as `widgetAnswered` reads it, for one widget.
 const says = (widget, answered) => (/** @type {string} */ asked) =>
   asked === widget ? answered : undefined;
-const record = (app, id) => app.peek().effective.obligations.byId.get(id);
+const record = (app, id) =>
+  registry.get(app.effective.atom).obligations.byId.get(id);
 
 test("a widget's gesture answers its question in the task that draws it", () => {
   const { app } = adopted("queues on both sides");

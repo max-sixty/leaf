@@ -30,7 +30,11 @@ import {
   savedDraftPlace,
   threadPlace,
 } from "../records/thread/placement.js";
-import {                        threadStateAtom } from "../records/thread/state.js";
+import {
+
+  draftThread,
+  threadStateAtom,
+} from "../records/thread/state.js";
 import { RESOLVED, threadAttention } from "../records/thread/workflow.js";
 import { clockTime, shortAgo } from "../state/presence.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -204,7 +208,7 @@ export function createThreadsController({
     const state = saved.length ? get(threadStateAtom) : null;
     const rows = saved.map((draft) => {
       const inThread = draft.part === "reply" || draft.part === "rewrite";
-      const thread = inThread && state ? threadByKey(draft.name, state) : null;
+      const thread = state ? draftThread(draft, state) : null;
       const about = draft.part === "comment" ? (draft.payload?.about ?? null) : null;
       const anchor = draftAnchor(draft);
       return {

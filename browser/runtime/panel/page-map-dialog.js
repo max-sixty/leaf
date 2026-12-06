@@ -798,7 +798,13 @@ export function createPageMapDialog({
     const searchTextByKey = new Map(
       entries.map((entry) => {
         const passage = blockAt(targetFor(entry));
-        return [entry.key, passage ? says(passage) : ""];
+        const drafted = entry.items.flatMap(
+          (item) => item.drafts?.map((ctx) => loadDraft(ctx)?.text ?? "") ?? [],
+        );
+        return [
+          entry.key,
+          [passage ? says(passage) : "", ...drafted].filter(Boolean).join(" "),
+        ];
       }),
     );
     // A draft's row reads its words as the map opens, as every view of drafts does

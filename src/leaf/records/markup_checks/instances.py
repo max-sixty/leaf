@@ -37,8 +37,10 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     enclosing_widgets,
+    is_parts_holder,
     layout_boxes,
     layout_names,
+    shown_children,
     shown_in,
 )
 
@@ -297,20 +299,44 @@ def attribute_slot_errors(
 
 def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part's child carrying its own Layout, so the `main` holding them
-    carries none. With one, its Layout and the parts' both arrange the page, and the
-    page renders with nothing out of reach, so the render check passes it."""
+    themselves, each part's child carrying its own Layout, so neither `main` nor a
+    part element itself carries one. With a Layout on `main`, both arrange the page;
+    with a Layout directly on a part element, Leaf's Layout rules (which match the
+    part's child) silently leave it unstyled. Both render with nothing out of reach,
+    so the render check passes them. Walks parts the same way `layout_boxes` does,
+    so any package parts widget's direct parts are covered regardless of their tag."""
     main = document.tree.select_one("body > main")
-    classes = (main.attrs.get("class") or []) if main else []
-    layouts = [token for token in classes if token.startswith("layout-")]
-    if not layouts:
+    if main is None:
         return []
-    return [
-        found_at("parts-in-layout", rec, rec["attrs"].get("id", ""), layout=layouts[0])
-        for rec in document.lf_elements
-        if rec["parent"] == "main"
-        and registry.get(rec["tag"], {}).get("views", {}).get("parts")
-    ]
+    findings: list[Finding] = []
+    layouts = layout_names(main)
+    for holder in shown_children(main):
+        if not is_parts_holder(holder.tag, registry):
+            continue
+        if layouts:
+            findings.append(
+                Finding(
+                    "parts-in-layout",
+                    element_at(holder.tag, element_attrs(holder).get("id", "")),
+                    {
+                        "line": document.line_of(holder),
+                        "layout": f"layout-{layouts[0]}",
+                    },
+                )
+            )
+        for part in shown_children(holder):
+            if part_layouts := layout_names(part):
+                findings.append(
+                    Finding(
+                        "part-carries-layout",
+                        element_at(part.tag, element_attrs(part).get("id", "")),
+                        {
+                            "line": document.line_of(part),
+                            "layout": f"layout-{part_layouts[0]}",
+                        },
+                    )
+                )
+    return findings
 
 
 def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:

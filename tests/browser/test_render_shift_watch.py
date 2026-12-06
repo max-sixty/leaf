@@ -6204,14 +6204,16 @@ def test_native_anchor_does_not_credit_stale_pre_from_scroll(browser):
 
 
 @pytest.mark.parametrize(
-    "case", ["drift", "late_limiter", "limiter_return", "zero_travel"]
+    "case",
+    ["drift", "early_limiter", "late_limiter", "limiter_return", "zero_travel"],
 )
 def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     """A floating page-plane surface cannot spend scroll travel it has already
     followed on later passive drift or a zero-travel shift, and keeps valid credit when
     a second scroll reverses while a limiter holds the surface still. A limiter that
-    answers the scroll only after the frame that drew it, as a loaded machine's solver
-    does, moves the surface within that travel, and the travel pays for it."""
+    answers the scroll before the surface follows it, in the scrolling task or only
+    after the frame that drew the scroll as a loaded machine's solver does, moves the
+    surface within that travel, and the travel pays for it."""
     source = leaf_page(
         "Native camera run",
         '<div style="height:2400px">'
@@ -6275,6 +6277,15 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
               }));
             })"""
         )
+    elif case == "early_limiter":
+        page.evaluate(
+            """() => new Promise((done) => {
+              window.cameraOffset = 8;
+              scrollBy(0, 20);
+              cameraPlace().then(() =>
+                requestAnimationFrame(() => requestAnimationFrame(done)));
+            })"""
+        )
     elif case == "late_limiter":
         page.evaluate(
             """() => new Promise((done) => {
@@ -6315,7 +6326,7 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     if case == "limiter_return":
         assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
         assert errors == [], (before, after, errors)
-    elif case == "late_limiter":
+    elif case in ("early_limiter", "late_limiter"):
         assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
         assert errors == [], (before, after, errors)
     else:

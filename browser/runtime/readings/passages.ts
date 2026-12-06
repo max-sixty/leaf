@@ -1312,9 +1312,7 @@ export const named = (get: AtomRead, el: Node) => {
 // records are not read.
 //
 // `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
-// widget's source. `lf-mark-el` and its neighbours go on and off the page's own
-// elements between anchor passes, and a walk for a class the reading never looks at
-// is the whole cost this exists to avoid. `slot` and `name` are in it for slot
+// widget's source. `slot` and `name` are in it for slot
 // assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
 // `name` of its `<details>` rows on every paint says nothing about any words. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes

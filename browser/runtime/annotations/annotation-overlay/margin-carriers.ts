@@ -172,8 +172,7 @@ function cutRun(
     (prior ? (chains.get(prior) ?? []) : []).map(({ frame }) => frame),
     makeCutFrame,
   );
-  let inner = chain[0].frame;
-  for (const pair of chain) inner = pair.frame;
+  const inner = chain.at(-1)!.frame;
   if (prior && prior !== inner) chains.delete(prior);
   held[run] = inner;
   chains.set(inner, chain);
@@ -374,7 +373,6 @@ export function readCarriersAndRegions(
           };
         })
         .reverse();
-      if (rail) for (const level of levels.slice(-1)) level.axes = { x: true, y: true };
       regions.set(read.scroller, levels);
     }
   return regions;

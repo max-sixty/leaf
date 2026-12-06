@@ -958,7 +958,7 @@ const EntryView = (
 // A section's band names the group of each command under it (`aria-labelledby`), as
 // a listbox holds only options and their groups, so it stands out of the
 // accessibility tree itself. Its box holds only the band, since every row stays under
-// one parent (`referenceItems`), and takes no layout box (chrome.css).
+// one parent (`rankCatalog`), and takes no layout box (chrome.css).
 // The band's words stand in a part of their own, which cuts them where the band
 // ends, with no space around them, so the heading reads as its title alone.
 const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>

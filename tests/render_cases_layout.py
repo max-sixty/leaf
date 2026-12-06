@@ -1039,9 +1039,9 @@ def token_colour(page, name):
 
     The mark's own reading is no reading at all: taken off the marked element's
     `outlineColor`, every measurement below is against whatever that rule happens to
-    say, so pointing `.lf-mark-el` at the accent leaves the gate green. The token is
-    the thing the rule is supposed to name, so the colour comes from there and the
-    rule is checked against it."""
+    say, so pointing the marked element's outline rule at the accent leaves the gate
+    green. The token is the thing the rule is supposed to name, so the colour comes
+    from there and the rule is checked against it."""
     return page.evaluate(
         """(name) => {
         const probe = document.createElement('span');

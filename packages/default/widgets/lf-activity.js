@@ -1,59 +1,27 @@
 /* Compiled from lf-activity.ts by build/typescript.mjs; edit that file. */ /* lf-activity: the page's history as a feed, newest first.
  *
- * The server's history reading is the only semantic input: every
- * reading of `readHistory` restates the whole feed. A row says who acted (Me for the
- * user, Page for what the page did by itself, and otherwise the name the server serves
- * the row under), what they did, the thing they did it to, and how long ago.
+ * The server's history reading is the only semantic input: every reading of `readHistory`
+ * restates the whole feed through `ActivityHistory` (`UiAtom.family`). A row says who
+ * acted (Me for the user, Page for what the page did by itself, and otherwise the name
+ * the server serves the row under), what they did, the thing they did it to, and how long
+ * ago.
  *
- * What a row's event was is the server's: the thread it belongs to,
- * whether a later undo took it back, and for a widget gesture the words its ids had in
- * the document it was made in, under that document's declaration of the widget. A
- * version that rewords or removes an option therefore leaves the row as the user made
- * it. This module words those facts and names the places on the page it links to; a
- * thread goes by its name in words (`nameOf`).
- *
- * A place is named on the page the user is reading, since that is where the row leads,
- * and as the rest of the chrome names it (`nameOf`), else by its word. A
- * quoted passage is named as Threads names its anchor (`anchorLabel`).
- *
- * The thing is the row's way there: a widget or section is an ordinary fragment link,
- * so the browser owns that travel as it does for lf-toc, and a thread is a button
- * onto `OpenThread` (threads.js), which chooses the thread's inline destination
- * or Threads the same way a mark and t/T do. Links and buttons are the keyboard route:
- * each is a Tab stop and a go-to target. A row keeps its nodes, and so its focus, as
- * rows arrive around it.
- *
- * An excerpt is the words its Markdown renders, never the source.
- *
- * History has no authored size. Its fixed disclosure stands from first paint; rows
- * appear only when the reader opens it. An Effect UI component (runtime/effect-widget.js)
- * draws it. Its Model keeps whether the feed is open and the rows last shown on screen.
- * Its props carry the current history. While the open feed is being read, its notice
- * offers new rows until the reader asks to see them or leaves the feed out of sight.
- * When closed, the notice counts arrivals since the reader closed it, or since the
- * feed's first reading.
- * Targets stay live: a held row keeps its historical words, but its fragment link
- * follows only a destination in the current document, and a departed destination
- * leaves historical text in the same node, without an active link. Paper shows the
- * complete current history, open or not. A held row keeps its words, and links only
- * where a row of the history the feed draws from names its widget, until the reader
- * shows the latest. Until the history is ready, the feed draws from the rows the tab
- * kept. Either way a row links only where its widget stands in the document as it is
- * now (`Standing`), from the first frame that draws the row.
- *
- * The tab keeps the drawn presentation (the `presentation` member) through a fresh
- * document: the feed draws it until the first ready reading, which `HoldReading` then
- * compares with it. It keeps no links, since the document they led into is gone. This
- * never folds events or records a decision. */
+ * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `kept`, `scope`), reacts
+ * to `readHistory` via `ActivityHistory`, reacts to live destination existence via
+ * `Standing`, holds back unread arrivals via `HoldReading`, and persists its tab-scoped
+ * presentation via `Kept.set` (`kept: ["presentation"]`). */
 import {
   Atom,
   Component,
+  Effect,
   Equal,
   Html,
   HtmlSubscription,
   Mount,
   Option,
+  Queue,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -62,12 +30,13 @@ import {
   elementById,
   nameOf,
   readHistory,
+  sourceById,
 
 } from "/runtime/widget-api.js";
 import {
   defineWidget,
   HoldReading,
-  Members,
+  Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -97,7 +66,6 @@ function placeName(
   anchor                                                                           ,
   about                           ,
 ) {
-  // A bare quote is cut inside its marks, so a long one still reads as a quote.
   if (anchor?.quote && !anchor.datum && about !== "design")
     return quoted(excerptWords(anchor.quote, NAME));
   if (anchor?.visual || anchor?.datum || about === "design")
@@ -214,22 +182,18 @@ const ActivityRow = Schema.Struct({
 
 const Rows = Schema.Array(ActivityRow);
 
-const ActivityProps = Schema.Struct({
-  ...widgetProps,
-  ready: Schema.Boolean,
-  // The history as the server serves it.
-  current: Rows,
-});
+const ActivityProps = Schema.Struct(widgetProps);
 
 
-// The feed's presentation as the tab keeps it (`members`): whether it stood open, the
-// rows it drew and its notice's words. The feed draws it on screen until the history
-// is ready.
+// The feed's presentation as the tab keeps it (`kept: ["presentation"]`): whether it
+// stood open, the rows it drew and its notice's words. The feed draws it on screen until
+// the history is ready.
 const Presentation = Schema.Struct({
   open: Schema.Boolean,
   shown: Rows,
   label: Schema.String,
 });
+
 const decodePresentation = Schema.decodeUnknownOption(Presentation);
 const keptPresentation = (props               ) =>
   Option.getOrUndefined(decodePresentation(props.kept?.presentation));
@@ -240,28 +204,66 @@ const ActivityModel = Schema.Struct({
   // Whether the page is being printed, which shows the history as served, open or
   // not; null until the browser has said, so no presentation is kept before then.
   printing: Schema.NullOr(Schema.Boolean),
+  markdown: Schema.Boolean,
 });
 
 
 const ActivityMessage = UiSchema.TaggedEnum({
   ChangedPrinting: { printing: Schema.Boolean },
-  ShowCurrent: {},
-  ClickedNotice: {},
+  LoadedMarkdown: {},
+  ShowCurrent: { current: Rows },
+  ClickedNotice: { ready: Schema.Boolean, current: Rows },
   ClickedThread: { id: Schema.String },
+  PersistPresentation: { presentation: Presentation },
 });
 
 const sameRows = Schema.toEquivalence(Rows);
+const samePresentation = Schema.toEquivalence(Presentation);
 
-// What the feed draws from its Model and props: its rows, the notice's words, and
-// whether the rows differ from the authoritative reading. Until the history is ready,
-// the rows it shows on screen are those the tab kept, under the words it kept.
-function reading(model               , props               ) {
-  const latest = props.ready || model.printing ? props.current : [];
+
+
+
+
+
+// Reactive history feed derived from `readHistory(get)` and keyed by whether the
+// Markdown parser has finished loading so excerpts re-render cleanly once ready.
+export const ActivityHistory = UiAtom.family(
+  Atom.family((markdown         ) =>
+    Atom.make((get)                 => {
+      const history = readHistory(get);
+      const ready = history.phase === "ready";
+      const current                = history.events.map((served) => {
+        const row = describe(get, served);
+        return {
+          ...row,
+          ...((row.widget || row.label) && {
+            label: row.label ?? nameById(get, row.widget),
+          }),
+          excerpt: served.excerpt
+            ? excerptWords(markdownWords(served.excerpt), 140)
+            : null,
+          id: served.id,
+          ts: served.ts,
+          actor: actorOf(served),
+          undone: served.undone,
+        };
+      });
+      void markdown;
+      return { ready, current };
+    }).pipe(Atom.withEquality(Equal.equals)),
+  ),
+  { name: "ActivityHistory" },
+);
+
+// What the feed draws from its Model, props, and live history: its rows, the notice's
+// words, and whether the rows differ from the authoritative reading.
+function reading(model               , props               , history                ) {
+  const latest = history.ready || model.printing ? history.current : [];
   const rows = model.printing ? latest : (model.shown ?? latest);
-  const news = props.ready && !sameRows(rows, latest);
+  const news = history.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
   const arrived = latest.filter(({ id }) => !known.has(id)).length;
-  const label = !props.ready
+  const label = !history.ready
     ? (keptPresentation(props)?.label ??
       (model.open ? "Hide activity" : "Show activity"))
     : !model.open
@@ -277,9 +279,13 @@ function reading(model               , props               ) {
 /** The feed's presentation as it is drawn, which the tab keeps for the fresh document
  *  that follows. It gives none until the history is ready and the browser has said the
  *  page is on screen, so the tab keeps the one it holds. */
-export const presentationOf = (model               , props               ) => {
-  if (!props.ready || model.printing !== false) return undefined;
-  const { rows, label } = reading(model, props);
+export const presentationOf = (
+  model               ,
+  props               ,
+  history                ,
+)                           => {
+  if (!history.ready || model.printing !== false) return undefined;
+  const { rows, label } = reading(model, props, history);
   return { open: model.open, shown: rows, label };
 };
 
@@ -292,15 +298,36 @@ const fragmentsOf = (rows                        ) =>
     ),
   ].join(" ");
 
+const fragmentExists = (get                 , fragment        )          => {
+  if (!fragment) return false;
+  if (elementById(get, fragment) !== null) return true;
+  try {
+    const id = decodeURIComponent(fragment.slice(1));
+    return Boolean(id) && sourceById(get, id) !== null;
+  } catch {
+    return false;
+  }
+};
+
 // Which of those fragments name an element standing in the document as it is now, read
-// as `elementById` reads the page, so the reading follows each revision.
+// reactively so the reading follows each revision and covers both held rows and live
+// history from the first frame.
 export const Standing = UiAtom.family(
-  Atom.family((fragments        ) =>
-    Atom.make((get) =>
-      fragments
-        .split(" ")
-        .filter((fragment) => fragment && elementById(get, fragment) !== null),
-    ).pipe(Atom.withEquality(Equal.equals)),
+  Atom.family((heldFragments        ) =>
+    Atom.make((get) => {
+      const history = readHistory(get);
+      const candidates = new Set        ();
+      if (history.phase === "ready") {
+        for (const served of history.events) {
+          if ((served.kind === "action" || served.kind === "report") && served.widget)
+            candidates.add(`#${encodeURIComponent(served.widget)}`);
+        }
+      } else {
+        for (const fragment of heldFragments.split(" "))
+          if (fragment) candidates.add(fragment);
+      }
+      return [...candidates].filter((fragment) => fragmentExists(get, fragment));
+    }).pipe(Atom.withEquality(Equal.equals)),
   ),
   { name: "ActivityStanding" },
 );
@@ -321,6 +348,60 @@ const HoldRows = HoldReading(
   },
 );
 
+// Loads Markdown excerpts lazily when needed and keeps tab-scoped `presentation` in sync
+// with the rendered screen state.
+const SyncActivity = Mount.makeStream(
+  "SyncActivity",
+  {
+    args: {
+      markdown: Schema.Boolean,
+      presentation: Schema.NullOr(Presentation),
+    },
+  },
+  (_node         , initial, changes) =>
+    Stream.callback                             ((queue) =>
+      Effect.gen(function* () {
+        let active = true;
+        let lastSaved                      = null;
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            active = false;
+          }),
+        );
+        const sync = ({
+          markdown,
+          presentation,
+        }
+
+
+         ) => {
+          if (!markdown && !markdownReady()) {
+            void loadMarkdown().then((loaded) => {
+              if (loaded && active)
+                Queue.offerUnsafe(queue, ActivityMessage.LoadedMarkdown());
+            });
+          } else if (!markdown && markdownReady()) {
+            Queue.offerUnsafe(queue, ActivityMessage.LoadedMarkdown());
+          }
+          if (
+            presentation !== null &&
+            (lastSaved === null || !samePresentation(lastSaved, presentation))
+          ) {
+            lastSaved = presentation;
+            Queue.offerUnsafe(
+              queue,
+              ActivityMessage.PersistPresentation({ presentation }),
+            );
+          }
+        };
+        sync(initial);
+        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+          Effect.sync(() => sync(next)),
+        );
+      }),
+    ),
+);
+
 // What a row's target previews: when its row happened, as the age at the row's end
 // previews it to a pointer, since the keyboard reaches the target and not the age.
 function rowTime(               route                              ) {
@@ -335,17 +416,17 @@ export const Activity = Html.component({
   model: ActivityModel,
   message: ActivityMessage,
   reads: {
-    members: {
-      owner: Members,
-      optional: true,
-      report: (model, props) => ({ presentation: presentationOf(model, props) }),
+    history: {
+      owner: ActivityHistory,
+      select: (model) => model.markdown,
     },
-    // The history the feed draws from: as served once it is ready, before then the
-    // rows the tab kept.
     standing: {
       owner: Standing,
-      select: (model, props) =>
-        fragmentsOf(props.ready ? props.current : reading(model, props).rows),
+      select: (model, props) => {
+        const kept = keptPresentation(props);
+        const rows = model.shown ?? kept?.shown ?? [];
+        return fragmentsOf(rows);
+      },
     },
   },
 }).make({
@@ -355,8 +436,9 @@ export const Activity = Html.component({
     const kept = keptPresentation(props);
     return {
       open: kept?.open ?? false,
-      shown: kept?.shown ?? (props.ready ? props.current : null),
+      shown: kept?.shown ?? null,
       printing: null,
+      markdown: markdownReady(),
     };
   },
   subscriptions: () => [
@@ -366,26 +448,36 @@ export const Activity = Html.component({
   ],
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
-    ShowCurrent: ($) => $.evolve({ shown: $.props.current }),
+    LoadedMarkdown: ($) => ($.model.markdown ? $ : $.evolve({ markdown: true })),
+    ShowCurrent: ($, { current }) => $.evolve({ shown: current }),
     // A notice announcing news opens the feed onto it; otherwise it opens or closes the
     // feed. Either way the reader asked to see what the feed holds back.
-    ClickedNotice: ($) => {
-      const { news } = reading($.model, $.props);
+    ClickedNotice: ($, { ready, current }) => {
+      const { news } = reading($.model, $.props, { ready, current });
       const open = news || !$.model.open;
       return $.evolve({
         open,
-        shown: $.props.ready ? $.props.current : $.model.shown,
+        shown: ready ? current : $.model.shown,
       });
     },
     ClickedThread: ($, { id }) =>
       $.run(OpenThread.make({ thread: id, part: "thread" })),
+    PersistPresentation: ($, { presentation }) =>
+      $.run(
+        Kept.set(
+          { id: $.props.id ?? "", name: "presentation", scope: $.props.scope },
+          presentation,
+        ),
+      ),
   },
   view: (h, model) => {
-    const { ready } = h.props;
+    const history = h.reads.history;
+    const { ready, current } = history;
     const { printing } = model;
-    const { rows, news, label } = reading(model, h.props);
+    const { rows, news, label } = reading(model, h.props, history);
     const hidden = !model.open && !printing;
     const live = new Set(h.reads.standing);
+    const presentation = presentationOf(model, h.props, history) ?? null;
     const target = (row             ) => {
       if (row.thread)
         return h.button
@@ -400,10 +492,6 @@ export const Activity = Html.component({
         return h.span.class("lf-activity-target").children(row.label ?? "");
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
-      // A departed destination leaves historical text, never a Tab offer, in the same
-      // node. The node keeps a tabindex either way, since Chromium blurs a node at once
-      // when it loses its tabindex with no href, and Effect UI removes attributes
-      // before it sets them.
       return h.a
         .class("lf-activity-target")
         .attr("data-lf-carry", `row-${row.id}`)
@@ -412,103 +500,80 @@ export const Activity = Html.component({
         .prop("lfPreview", rowTime)
         .children(row.label ?? "");
     };
-    // A view has one root: a plain block around the notice, the list and the empty line.
+    const sync = SyncActivity({ markdown: model.markdown, presentation });
     const feed =
       ready && (model.shown === null || (model.open && news))
         ? h.div.onMount(
             HoldRows({
-              current: h.props.current,
+              current,
               shown: model.shown,
             }).pipe(
               Mount.map(({ pending }) =>
-                pending ? Component.noop : ActivityMessage.ShowCurrent(),
+                pending ? Component.noop : ActivityMessage.ShowCurrent({ current }),
               ),
             ),
           )
         : h.div;
-    return feed.children(
-      h.button
-        .attrs(pressAttributes("inline", "lf-activity-news"))
-        .attr("data-lf-carry", "notice")
-        .attr("aria-expanded", model.open ? "true" : "false")
-        .attr("data-lf-news", news ? "" : undefined)
-        .on("click", ActivityMessage.ClickedNotice())
-        .children(label),
-      h.ol
-        .class("lf-activity-list")
-        .attr("data-lf-scroll", "")
-        .attr("data-lf-gen", "1")
-        .attr("hidden", hidden ? "" : undefined)
-        .children(
-          rows.map((row) =>
-            h.li
-              .key(row.id)
-              .class("lf-activity-row")
-              .attr("data-lf-undone", row.undone ? "" : undefined)
-              .children(
-                h.p
-                  .class("lf-activity-line")
+    return h.div
+      .style({ display: "contents" })
+      .onMount(sync)
+      .children(
+        feed.children(
+          h.button
+            .attrs(pressAttributes("inline", "lf-activity-news"))
+            .attr("data-lf-carry", "notice")
+            .attr("aria-expanded", model.open ? "true" : "false")
+            .attr("data-lf-news", news ? "" : undefined)
+            .on("click", ActivityMessage.ClickedNotice({ ready, current }))
+            .children(label),
+          h.ol
+            .class("lf-activity-list")
+            .attr("data-lf-scroll", "")
+            .attr("data-lf-gen", "1")
+            .attr("hidden", hidden ? "" : undefined)
+            .children(
+              rows.map((row) =>
+                h.li
+                  .key(row.id)
+                  .class("lf-activity-row")
+                  .attr("data-lf-undone", row.undone ? "" : undefined)
                   .children(
-                    h.strong.class("lf-activity-actor").children(row.actor),
-                    " ",
-                    h.span.class("lf-activity-what").children(row.what),
-                    " ",
-                    target(row),
-                    row.after ? " " : null,
-                    row.after
-                      ? h.span.class("lf-activity-what").children(row.after)
-                      : null,
-                    " ",
-                    h
-                      .el("lf-age")
-                      .attr("class", "lf-activity-time")
-                      .attr("datetime", row.ts),
-                    row.undone ? " " : null,
-                    row.undone
-                      ? h.span.class("lf-activity-undone").children("undone")
+                    h.p
+                      .class("lf-activity-line")
+                      .children(
+                        h.strong.class("lf-activity-actor").children(row.actor),
+                        " ",
+                        h.span.class("lf-activity-what").children(row.what),
+                        " ",
+                        target(row),
+                        row.after ? " " : null,
+                        row.after
+                          ? h.span.class("lf-activity-what").children(row.after)
+                          : null,
+                        " ",
+                        h
+                          .el("lf-age")
+                          .attr("class", "lf-activity-time")
+                          .attr("datetime", row.ts),
+                        row.undone ? " " : null,
+                        row.undone
+                          ? h.span.class("lf-activity-undone").children("undone")
+                          : null,
+                      ),
+                    row.excerpt
+                      ? h.p.class("lf-activity-excerpt").children(row.excerpt)
                       : null,
                   ),
-                row.excerpt
-                  ? h.p.class("lf-activity-excerpt").children(row.excerpt)
-                  : null,
               ),
-          ),
+            ),
+          h.p
+            .class("lf-activity-empty")
+            .attr("data-lf-gen", "1")
+            .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
+            .children("Nothing shown yet."),
         ),
-      h.p
-        .class("lf-activity-empty")
-        .attr("data-lf-gen", "1")
-        .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
-        .children("Nothing shown yet."),
-    );
+      );
   },
 });
 
-defineWidget("lf-activity", Activity, {
-  members: { presentation: { kept: true } },
-  inputs: (_element, { get, reread, signal }) => {
-    const history = readHistory(get);
-    const ready = history.phase === "ready";
-    // A failed parser import can retry on the next reading, including a return.
-    if (!markdownReady())
-      loadMarkdown().then((loaded) => {
-        if (loaded && !signal.aborted) reread();
-      });
-    const current                = history.events.map((served) => {
-      const row = describe(get, served);
-      return {
-        ...row,
-        ...((row.widget || row.label) && {
-          label: row.label ?? nameById(get, row.widget),
-        }),
-        excerpt: served.excerpt
-          ? excerptWords(markdownWords(served.excerpt), 140)
-          : null,
-        id: served.id,
-        ts: served.ts,
-        actor: actorOf(served),
-        undone: served.undone,
-      };
-    });
-    return { ready, current };
-  },
-});
+export default defineWidget("lf-activity", Activity, { kept: ["presentation"] });

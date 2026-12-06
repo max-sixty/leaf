@@ -3201,7 +3201,7 @@ SHARED_ROW_LOG = """() => {
 CROSSING_MS = 100
 
 
-def _held(page):
+def _hold_clock(page):
     """Hold the page's clock, so its timers run only as the test runs it on. It holds
     a second on, which the clock can't reach first however slow the host, so the
     pointer must be at rest with no dwell under way."""
@@ -3237,7 +3237,7 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
 
     # The clock is held across each crossing and run on by less than `DWELL`, so a host
     # slower than `DWELL` between a hover and the read after it can't run a dwell out.
-    _held(page)
+    _hold_clock(page)
     page.locator("#two").hover()
     page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "the next control's preview showed before its dwell"
@@ -3248,7 +3248,7 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
     expect(tip).to_have_attribute("data-lf-fade", "")
     assert _crossed(page) == ["read two"]
 
-    _held(page)
+    _hold_clock(page)
     page.locator("#one").hover()
     page.locator("#three").hover()
     page.clock.run_for(CROSSING_MS)

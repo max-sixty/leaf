@@ -162,6 +162,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
       await tick();
       const block = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
       assert.equal(block.querySelector(".lf-code-source"), null);
+      assert.equal(block.hasAttribute("data-lf-rendered"), false);
       assert.equal(
         renderingState().preparationsSettled,
         false,

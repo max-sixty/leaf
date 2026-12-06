@@ -297,6 +297,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
   let keeper: ReturnType<typeof keepAcross> | null = null;
   let readyHold: ReturnType<typeof holdRendering> | null = null;
   let committed = false;
+  let boxCommitted = false;
   let commitSeq = 0;
   let replayTick = 0;
   let lastOutputs: Readonly<Record<string, unknown>> | null = null;
@@ -364,6 +365,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       stageRenderTicket();
       return;
     }
+    if (boxCommitted && reportedError === null) setStatus("rendered");
     const ticket = activeTicket;
     activeTicket = null;
     ticket?.resolve(undefined);
@@ -542,13 +544,14 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   const onCommitted = () => {
     committed = true;
-    if (reportedError === null) setStatus("rendered");
+    boxCommitted = true;
     keeper?.commit();
     syncReadiness();
   };
 
   const onWaitingOrFailed = (error?: unknown) => {
     committed = true;
+    boxCommitted = false;
     if (error !== undefined && error !== null) {
       const reason = Cause.isCause(error) ? Cause.squash(error) : error;
       setStatus("failed");
@@ -677,7 +680,8 @@ function createSeatController(initialNode: SourceElement): SeatController {
       openHolds.clear();
       leaveData?.();
       leaveData = null;
-      const ticket = activeTicket;
+      if (boxCommitted && reportedError === null) setStatus("rendered");
+    const ticket = activeTicket;
       activeTicket = null;
       ticket?.resolve(undefined);
       renderRegion?.disconnect();

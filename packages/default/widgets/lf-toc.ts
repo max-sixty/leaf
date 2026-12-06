@@ -13,6 +13,7 @@
  *   rather than the host `<lf-toc>` element. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -531,11 +532,14 @@ function tocSearchScopeFor(tocId: string, maxLevel: number): TocSearchScope {
   return scope;
 }
 
+const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
+
 /** Per-outline derived page search state: match count per section and which section
  *  holds the active match. */
 export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
+  revision: (get) => get(tocDomRevision),
   build: (scope: TocSearchScope) => {
     const host =
       (scope.tocId
@@ -1224,6 +1228,7 @@ export const FollowReading = Mount.makeStream(
       Effect.gen(function* () {
         const host = nav.closest<HTMLElement>("lf-toc");
         if (!host) return;
+        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
         const reading = new Reading((current) => Queue.offerUnsafe(queue, current));
         yield* Effect.addFinalizer(() => Effect.sync(() => reading.close()));
         let latestMax = _args.maxLevel;
@@ -1241,6 +1246,8 @@ export const FollowReading = Mount.makeStream(
               main,
               headings: sections.map(({ heading }) => heading),
             });
+            if (Option.isSome(registry))
+              registry.value.update(tocDomRevision, (n) => n + 1);
           }),
         );
       }),

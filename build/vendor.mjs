@@ -262,8 +262,9 @@ const bundles = {
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
   // words the two share at either end, so a selection on either side stays put.
   //
-  // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
-  // notes/effect-ui-single-tree.md, Section A):
+  // TODO(2026-12-06): Upstream each validated local Effect 4.2.0 adaptation below to
+  // `Effect-TS/effect` (`dom.js`, `sharedRun.js`, `kernel.js`, `lazy.js`, and the
+  // `#11585` `Atom.batch` backport) and delete each local seam once released:
   //
   // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever

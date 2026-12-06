@@ -1,117 +1,76 @@
 # Interactive and external evidence
 
-Where the page's vocabulary has no widget for a form below, select the package that
-adds it (`leaf package list`).
+Where the page's vocabulary lacks a widget for a form below, select the package that adds
+it (`leaf package list`).
 
 ## Measured facts
 
-A number the page gives as current should be its latest measurement. For one you will
-measure again while the user reads, a widget taking the `measured-scalar` contract lets
-`page check` flag it once its source holds a later run.
+Keep current numbers aligned with their latest measurement. For values you will remeasure
+while the page is open, bind them through a widget taking the `measured-scalar` contract
+so `page check` flags stale runs automatically.
 
 ## Interactive and visual evidence
 
-For an existing interface, capture the relevant panel, card or menu with enough
-surrounding background to preserve its whole shadow. Crop or mark the capture so
-the eye lands on the point, cutting through background rather than text. Show a
-visual change between two versions as a before-and-after pair of captures, whose
-widget's instructions cover preparing the pair and the comparison controls. Capture
-both versions at the same viewport. Before writing the prose and `alt`, open both
-images and compare them where the change should be.
-For a small change, open the pair on the subject rather than making the reader search
-a whole window. Captures that vary along other axes need each axis labelled
-once, which a table does by default ("Source files and media").
+Capture an existing interface with enough surrounding background to keep its shadow,
+cropped or marked on the point without slicing text. Show a visual change between two
+versions as a before-and-after capture pair taken at the same viewport (follow the pair
+widget's instructions), inspecting both images before writing prose or `alt`. For small
+changes, open the pair cropped to the subject; when captures vary across extra axes, label
+each axis once in a table ("Source files and media").
 
-Write a diagram that automatic layout can place, such as a flowchart or a sequence
-diagram, in a widget that lays it out. Its instructions cover checking the drawing and
-reporting what you could verify.
+Use an auto-layout diagram widget for flowcharts or sequence diagrams, following its
+instructions for checking the drawing. Draw custom diagrams (layouts, wireframes, option
+thumbnails) as `svg.lf-drawing` inside `<figure id="…">` (with `data-width="wide"` when
+needed): size the `viewBox` near its display width so labels stay readable (`page check
+--render` flags shrunk labels), draw only needed detail with the accent colour reserved
+for the subject, render UI or wording under decision accurately, and put compared states
+in one figure at one scale. Inline `svg.lf-drawing` follows light/dark theme tokens
+(unlike an image via `leaf page media`); use `<figcaption>` for what the drawing omits.
 
-Draw what automatic layout can't place, such as a page layout, a wireframe or a
-thumbnail inside an option, as the `svg.lf-drawing` idiom in a `<figure>` with an `id`,
-with `data-width="wide"` when it needs the room. The figure scales the drawing to its
-width, labels included, so make the `viewBox` close to the width it is shown at: 1600
-units in a 720px column draw an 11px label at 5px. Draw only the detail the figure's
-point needs, so its subject stands out, and give the accent colour to the subject
-alone. Where the drawing shows wording or an interface that is itself being decided,
-draw it as the product shows it, so the reader judges the real thing. Draw compared
-states in one figure at one scale, alike except where they differ, side by side or one
-above the other, whichever keeps the difference large and lined up. The idiom's
-classes use theme tokens, so the drawing follows light and dark schemes; an SVG file
-added with `leaf page media` can't. Use the `<figcaption>` for what the drawing can't
-show.
+Plot quantities in a chart widget rather than a diagram language, and keep a handful of
+numbers in prose when a sentence is clearer. Show described event sequences between actors
+as a timeline widget rather than a hand-positioned SVG; show recorded browser journeys as
+Playwright traces (below).
 
-Chart quantities in a chart, not in a diagram language's charts, such as Mermaid's.
-Keep a few numbers in prose when a sentence explains them clearly.
-
-Show an order of events between actors that you describe, such as a race between two
-jobs, as a timeline rather than drawing one in `svg.lf-drawing`, whose labels you would
-place by hand. A recorded browser journey is shown as its trace instead (below).
-
-A user can comment on a whole drawing. To let them comment on one part, give the part
-an id: in an inline `<svg>`, put an `id` on each `<g>` holding a shape and its label,
-named for what the part is, since the thread reports it to you. A diagram widget's
-entry says which of its boxes can take a comment.
-
-A comment's mark stays where its part was when the mark was drawn, so a part that moves
-leaves its mark behind. Draw moving parts in a page widget that declares `visual`
+To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
+`id`. For moving parts whose marks must follow motion, use a widget declaring `visual`
 parts (`extending-leaf.md`, "Threads, visual parts, and margin contributions").
 
 ## Source files and media
 
-Show a text file or quoted passage the user can comment on as a text document,
-previewing Markdown so it reads rendered with its source a tab away. When a
-claim or decision on the page turns on an edit to code, prose or configuration, show
-its exact patch and explain the effect beside it. Choose the comparison that covers
-the work being discussed; `wt step diff`, when available, often covers a branch. The
-patch widget's and its package's author instructions own markup, source binding and
-patch preparation.
+Show commentable text files or quoted passages in a text document widget (previewing
+Markdown with its source a tab away). When a claim or decision turns on an edit, show the
+exact patch beside its explanation (`wt step diff` often covers a branch; follow the patch
+widget's instructions).
 
-Choose whether evidence should follow the current source or preserve what was
-reviewed. A bound widget always shows its source's current value, in every version
-of the page and every thread that quotes it. For a fixed review, embed the evidence
-as the widget's instructions describe, or give it a source id you never update.
-Evidence that should follow later `data set` calls shares one id.
+Choose whether bound evidence tracks live edits or stays frozen for review: a bound widget
+always displays its source's current value across revisions and threads, so use embedded
+markup or a dedicated unoverwritten source id for fixed review snapshots (such as a file
+and patch at one commit), and reuse one source id only for live working views.
 
-For example, a file and its patch reviewed at one commit each need fixed evidence:
-give the file and the patch their own source ids and never overwrite either. A live
-working-file view instead keeps its source id as the file changes. The same choice
-of evidence lifetime applies whichever widget presents it.
+Import images, video, and audio with `leaf page media <page> <file>…` (one argument per
+file, e.g. `shots/*.png`) and reference the printed `/media/…` paths rather than inlining
+bytes. Link images to their own `/media/…` URL for zoom
+(`<a href="/media/…"><img id="…" src="/media/…" alt="…"></a>`). The `reading` theme frames
+images with an outline and shadow; remove it on badges or transparent logos with
+`box-shadow: none; border-radius: 0`.
 
-Run `leaf page media <page> <file>…`, naming each file as its own argument as a glob
-such as `shots/*.png` does, and use each printed `/media/…` `path` for images, video
-and audio; never inline media bytes. To let the reader zoom into an image, link it
-to its own media URL: `<a href="/media/…"><img src="/media/…" alt="…"></a>`.
-The reading theme gives every image a thin outline and shadow, so its boundary remains visible
-when the image and page have the same background colour. To remove that treatment,
-for example from a badge or transparent logo, give the image
-`box-shadow: none; border-radius: 0` in the page's CSS.
+Keep each capture in its own image file rather than stitching captures together. For
+captures varying across axes (time, case, width, colour scheme), default to a `<table>`
+with one linked capture per cell, `<th scope="col">` and `<th scope="row">` headers, an
+`id` on each `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in
+adjacent cells so shifts show directly. Put option captures inside their option
+(`authoring-on-me.md`).
 
-Keep each capture in its own image file; never join captures into one. Where captures
-vary along named axes, such as the moment in an interaction, the case, the window width
-or the colour scheme, the reader should be able to tell each capture's value on every
-axis from where it stands rather than from prose away from the images, with each axis
-labelled once. The default is a `<table>` with one linked capture per cell, a
-`<th scope="col">` naming each column's value and a `<th scope="row">` naming each
-row's. Give each capture's `<img>` an `id`, so the user can point at one capture and
-comment on it alone (`page-authoring.md`, "Stable anchors"). Captures of an option's
-outcome go inside that option, in such a table where
-there are several (`authoring-on-me.md`). In such a table, put captures the reader
-compares in neighbouring cells, side by side or one above the other, so whatever
-moved shows as a misalignment.
-
-Use a recording for a fixed demo and a live widget where the user should operate the
-subject. Show a browser journey recorded with Playwright as its trace rather than a
-video, so the user can step through and comment on each action. Once the page selects
-the package that shows traces, its author instructions own the convention for
-comparable journeys, and the `playwright-trace` contract's producer instructions give
-the import command:
+Use a recording for a fixed demo and a live widget when the user should operate it. Import
+Playwright browser journeys as traces rather than videos so the user can step and comment
+per action; read the `playwright-trace` contract's producer instructions for the import
+command:
 
 ```bash
 leaf page instructions <page> --contract playwright-trace | jq -er '.producer'
 ```
 
-Give `<video>` and `<audio>` `controls` and a label, and give a video a `poster`.
-Recordings the reader compares at the same instant share one transport, as the
-author instructions of the package that provides it describe. Leaf accepts MP4 and
-WebM video and MP3, M4A, Ogg and WAV audio. An export embeds each recording whole, a
-third larger, so trim recordings to what the reader needs.
+Give `<video>` and `<audio>` `controls` and a label, plus `poster` on video; recordings
+compared in sync share one transport per its package instructions. Leaf accepts MP4, WebM,
+MP3, M4A, Ogg, and WAV; trim recordings since exports embed them whole (~33% larger).

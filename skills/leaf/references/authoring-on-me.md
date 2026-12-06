@@ -1,10 +1,10 @@
 # On Me
 
-On Me is the user's list of everything waiting on them. This file covers the questions
-and choices you put there for the user to answer. A widget records a structured answer;
-a thread message with `--obligation` asks for an answer in words. Recommending an answer
-doesn't make the decision; the user does. `conversation-loop.md`, "The On lists", covers
-the rest of the list, such as actions you ask the user to take, and the agent's own list.
+On Me is the user's list of everything waiting on them. This file covers questions and
+choices you put there: a widget records a structured answer, and a thread message with
+`--obligation` asks for an answer in words. Recommending an answer leaves the decision to
+the user. `conversation-loop.md`, "The On lists", covers non-widget requests and the
+agent's own list.
 
 ## What a question holds
 
@@ -12,109 +12,72 @@ Make each question self-contained, so the user can decide from it alone, without
 recalling the conversation or reading your notes. Say why the choice arises, what each
 option leads to in a case the user can picture, and what each costs, including the one
 you recommend, so they could reach your recommendation or turn it down for reasons the
-question gives. Where you can't yet say what an option does, find out before you ask.
-Beside each pull request, issue or commit the question mentions, say what that work is
-or does, in words the user already uses: title its thread “Merging #431, the retry for
-dropped uploads”, not “Merging #431”.
+question gives. Find out what an option does before asking. Beside each pull request,
+issue, or commit the question mentions, describe what it does in words the user uses:
+title its thread “Merging #431, the retry for dropped uploads”, rather than “Merging #431”.
 
 Each option is a result the user can pick, so its title says what choosing it does to
-the subject, keeping today's behavior included: “Generate shared types” and “Keep
-handwritten types”, rather than “Accept” and “Not now”. Write the titles in your own
-voice, so “I” means you and “you” the user: “Keep your wording”, not “Keep my
-wording”. Words an option quotes, such as a README sentence, stay as written.
-Where the options differ only
-in a value, such as how long captures are kept, say once above them what that value
-costs, and each title can be the whole option. A card carries its name in `label`,
-which On Me and threads show, and shows its title in its own HTML, a leading
-`<strong>`, usually in the same words. The user should be able to compare the options
-down the list without reading their prose, as through `small.lf-tag` chips for the facts
-they weigh, such as effort or risk. Keep each chip to a word or two, such as “2 days”
-rather than “about two days of work”, so a card's chips fit on one line beside its pick
-mark. Where cards stand side by side (`across`), chips that wrap push that card's title
-below its neighbours'. Add words only for a consequence that no title or chip shows.
-Order the options by the subject, such as from today's behavior to the largest
-change, and keep that one order wherever the question lists them, including a
-comparison table and lettered names, so the user matches each option to its row by
-position. The recommended option stays where that order puts it; `recommended` on it
-marks your advice, which draws a green chip in the card's corner. Prose that recommends or
-discusses an option names it by its title, as in
-“I'd keep handwritten types”, never by its position or by a letter from an earlier
-list, since the options' order can change after you write it.
+the subject, including keeping today's behavior: “Generate shared types” and “Keep
+handwritten types”, rather than “Accept” and “Not now”. Write titles in your own voice
+(“I” is you, “you” is the user: “Keep your wording”, not “Keep my wording”); keep quoted
+text verbatim. Where options differ only in a value (such as retention length), state its
+cost once above them so each title can be the whole option. A card carries its name in
+`label` (shown in On Me and threads) and its visible title in a leading `<strong>`. Make
+options scannable via short `small.lf-tag` chips (a word or two, such as “2 days”, so
+chips fit on one line beside the pick mark and keep `across` cards aligned), adding prose
+only for consequences neither title nor chips show. Order options along the subject (such
+as today's behavior to largest change) and keep that order in any comparison table or
+labels; keep the recommended option in its natural place and mark it with `recommended`.
+Refer to options in prose by title (“I'd keep handwritten types”) rather than position or
+letter.
 
 Let the user judge each option by its result rather than a description of it, on plans
-and work-item lists too: an interaction they can try, a drawing of an arrangement or
-mechanism in the same frame as the other options', a capture of today's interface
-beside the change, with a fault marked where it goes wrong, a wording as it would
-appear, or a code change's text or effect before and after. A change they would
-neither see nor picture, such as a refactor, needs only words. Each option holds its
-own pictures, so nothing pairs them with another option's; a picture of both answers
-at once, such as a before-and-after pair, stands in the question's group outside the
-options. Where the result spans several captures, such as several surfaces or states,
-line each capture up with its counterparts in the other options and name each surface
-or state once, so the reader compares one at a time down the options. The default is
-a table of captures in every option with the same columns in the same order
-(`authoring-evidence.md`, "Source files and media"), which the theme draws with no
-page CSS. Vary only what the choice changes, and show today in the option that keeps
-it, or above the options where none does.
+and work-item lists too: an operable interaction, a drawing of the arrangement or
+mechanism in the same frame as the other options, a capture of today beside the change
+with the fault marked, wording as it would appear, or a code diff before and after. Leave
+non-visual choices (such as a refactor) in words. Keep each option's own pictures inside
+that option, and put shared before-and-after comparisons in the enclosing group outside
+the options. When options span multiple captures (surfaces or states), align counterparts
+across options in a uniform table of captures (`authoring-evidence.md`, "Source files and
+media"), varying only what the choice changes and showing today in the option that keeps
+it (or above the options when none does).
 
-When the page exists to choose among approaches, its title and headings ask the
-question without answering it. Give each alternative the same depth on the same
-example, with its own open questions, and mark your recommendation as advice.
-How to build an alternative waits for the user's pick.
+When the page exists to compare approaches, ask the question in the title and headings
+without prejudging it: develop each alternative to the same depth on the same example,
+list its open questions, mark any recommendation as advice, and leave implementation
+details until after the pick.
 
 ## Asking and retiring
 
-Let the user answer in the form the answer takes: a widget wherever it is a choice or
-an edit, and a thread message with `--obligation` for a conversational answer. Any
-widget whose registry entry declares `awaits` asks, a package's as well as the
-bundled `lf-options`, which asks with no attribute until you mark it `settled`; a
-question about content that asks nothing, such as a chart or a passage, goes in a
-thread on it. Put the widget where the question arises: a question a thread raises, such as which way to do
-what the user asked there, goes in your reply (`threads.md`, "Ask for a
-pick"), and a decision the page records goes on the page.
-Each widget that asks puts one question on On Me and records its answer. A choice can hold a
-partial answer before the user presses Done, and an empty selection can be a complete
-answer.
+Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for
+choices or edits, and a thread message with `--obligation` for answers in words. Put the
+widget where the question arises — in your reply for a thread question (`threads.md`, "Ask
+for a pick"), or on the page for a recorded decision. Each asking widget puts one item on
+On Me (a multi-step choice holds partial state until Done, and an empty selection can
+still be complete).
 
-Ask each question when it costs the user least. One they can answer at a glance beside
-the one it depends on, as in “Merge the retry fix? If so, delete its branch?”, usually
-goes with it; one whose options would differ with an open answer usually waits for it.
+Ask when it costs the user least: pair a quick follow-on question with the decision it
+depends on (“Merge the retry fix? If so, delete its branch?”), and wait when later options
+depend on an open answer. Give independent proposals their own accept/reject choices
+beside their cases (a single batch choice works only for clear-cut proposals when it says
+why each is clear-cut). Use `multiple` only when picks interact, such as a cap on how
+many.
 
-When the user decides several proposals independently, give each its own options to
-accept or reject it, beside that proposal's case. One choice can accept a batch
-of clear-cut proposals if it says why each is clear-cut. Use `multiple` only when the
-picks depend on each other, such as a limit on how many.
-
-On Me lists only what still needs the user. Retire a question on the document
-once it stops mattering, by removing its widget in a new version or changing an
-attribute so its `awaits.when` no longer matches, as setting `lf-options`' `settled`
-does. Marking it
-`restated` asks it again (`authoring-revisions.md`). For a question asked in a thread message,
-resolve its thread as `conversation-loop.md`, "The On lists", describes. A request the user made stays open until you
-answer it or they withdraw it; deciding something else, however related, doesn't
-answer it. To retire one yourself, say what changed to make it unnecessary.
+Retire a document question once it stops mattering by removing its widget or updating its
+attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options` —
+also write the user's pick into markup when retiring an answered widget). Mark a widget
+`restated` to ask it again (`authoring-revisions.md`). For thread obligations, resolve the
+thread (`conversation-loop.md`, "The On lists"). Keep a user request open until answered
+or withdrawn; if you retire one yourself, state what made it unnecessary.
 
 ## On the page
 
-Make each question answerable where On Me takes the user: pressing `m` selects the
-whole question and brings its start to the top of the window, leaving earlier content
-out of view. Write each question as a named group (an entry declaring `reading-role:
-group`, such as `lf-group`) holding the question and its case, with an id and a
-`label` that asks the question on its own, without leaning on the
-prose around it. The group draws none of its label, so give it the heading the page
-needs, as for any part of the page. The label's words are the question's words on On Me and in the
-answer you receive; Leaf reads the region and its name from that markup, so
-`page check` refuses a widget that asks where no label names its question, and names
-one whose own label alone names it: `m` selects that widget alone, so a premise that
-stands outside it is left out.
-
-The group is the region `m` selects, so it holds everything the user judges: why the
-question arises, the current state and its evidence, such as a capture of today or a
-measured table. Shared evidence and its limits come before the answering control;
-optional detail follows it. Where the page shows a finding and then asks about it,
-the group holds the finding too and its label asks; a smaller group round only the heading
-and options, after the evidence, leaves the evidence outside what `m` selects. Each
-widget in the group that asks is its own question with its own answer.
+Pressing `m` jumps to the question's named group and brings its start to the top of the
+window, so wrap each question — premise, current state, shared evidence, and answering
+widget — in a group declaring `reading-role: group` (such as `lf-group`) with a stable
+`id` and a standalone `label` asking the question (put the visible heading inside the
+group, since `label` isn't drawn; `page check` flags ungrouped or unlabeled questions).
+Put shared evidence and its limits before the control, and optional detail after it:
 
 ```html
 <lf-group id="material-q" label="Which material for the housing?">
@@ -127,36 +90,26 @@ widget in the group that asks is its own question with its own answer.
 </lf-group>
 ```
 
-On a quick-answer page, open with the question and put optional detail in a disclosure after
-it; the first screen shows the goal, the current state and what the user can do next. On
-a record or system page, put each question in the part of the page it decides: a
-question about one entry goes with that entry, and one that turns on a claim contains
-the claim and its evidence. Only a question about the whole record comes last.
+On a quick-answer page, open with the question and collapse optional detail below it. On a
+record or system page, place each question beside the entry or claim it decides, keeping
+only whole-record questions at the end.
 
-Where evidence, option pictures or option cards set across need more than the prose's
-width, set `data-width` on the block that holds them, such as the `lf-options`, figure
-or playground, so the block takes the room while the question's words keep the
-column's edge (`page-layout.md`, "Bounds and widths"). Size an option's picture
-by the difference the user weighs between the options rather than by the capture: crop
-it to the region that differs, and scale it down as far as that difference still reads,
-so all the options fit the window together. A difference of size or extent, such as how
-much of a thread a panel shows, reads at a scale where the words inside it don't, and a
-picture that links its original keeps the detail a click away.
-
-The instructions of the widget that asks for the pick give its markup and
-presentation, including when to set its options side by side.
+When evidence, option captures, or `across` cards need more than column width, put
+`data-width` on that block (the `lf-options`, figure, or playground) so prose keeps the
+column edge (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region
+that differs and scale them so options fit the window together, linking each to its
+full-size `/media/…` image. Read the asking widget's own instructions for layout options
+such as `across`.
 
 ## One answer in its question and on a board
 
-When the user needs answers beside their cases and together on a board, keep one
-answer in both views. The instructions of the widget that draws the board say how to
-compose those views.
+When the user needs answers both beside their cases and together on a board, keep one
+shared answer across both views as the board widget's instructions describe.
 
 ## Permission
 
-When the user must permit an action, ask for it as a question whose options keep
-things as they are and take the action, so declining is an answer too. Put the exact
-action and the evidence the user needs in the question's heading and prose:
+Ask permission for an action as a choice between keeping things as they are and taking the
+action, stating the exact action and backing evidence in the group's heading and prose:
 
 ```html
 <lf-group
@@ -176,15 +129,10 @@ action and the evidence the user needs in the question's heading and prose:
 </lf-group>
 ```
 
-Approval of an editable proposal applies to the submitted values, while later edits
-remain a working copy. A playground records its complete values together on
-submission; a draft edit and an options pick are independent answers. Choose a
-composition that keeps the approved wording or settings distinct from subsequent edits.
-
-The pick belongs to the `lf-options` and its id, `publish-report`, not to the `lf-group`
-round it. Unrelated edits and page stamps keep it. If the action or evidence changes
-enough to invalidate the permission, explain the change and mark the option the user
-picked `restated`, which takes the pick back, before asking again
-(`authoring-revisions.md`, "Honor user state"). A new
-stamp neither requests nor renews permission, and recording it does not end the page
-or report that the permitted work has been done.
+Approval of an editable proposal applies to the submitted values while later edits stay a
+working copy (a playground submits its full state together, whereas a draft edit and an
+options pick are independent answers). Because the pick belongs to the `lf-options` id,
+unrelated edits and stamps preserve it; if the action or evidence changes enough to
+invalidate permission, explain the change and mark the picked option `restated` before
+asking again (`authoring-revisions.md`, "Honor user state"). A new stamp neither asks for
+nor renews permission, nor reports that the permitted work ran.

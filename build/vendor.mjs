@@ -255,10 +255,179 @@ const bundles = {
   // The `production` condition picks Effect UI's builds without its development
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
+  //
+  // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
+  // notes/effect-ui-single-tree.md, Section A):
+  //
+  // 1. `sharedRun.js` & `kernel.js`: Effect UI scans all shared owners in the tree
+  //    on each bind / `$.send` (`above`), and scans the flush's whole `dirty` array
+  //    for slotted ancestors (`renderAbove`). With one tree and per-Seat owners, both
+  //    grow quadratically at boot (`O(N^2)`) and `$.send` scans every Seat (`O(N)`).
+  //    Indexing owners and dirty instances by `inst.path` (scanning all `/` prefixes
+  //    including empty root paths) keeps lookups `O(depth)` and handles replacement-
+  //    before-release overlap via a per-path `Set` (preferring the newest live owner).
+  // 2. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
+  //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
+  //    virtual old and new values differ even when the live DOM already holds the target
+  //    value (triggering `tests/write_watch.js` and redundant writes on browser-owned
+  //    attributes such as `<details open>` or `style`). Add HTML5 MathML namespace
+  //    creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
+  //    and a live-DOM equality guard in `setAttr` after popover bookkeeping and URL checks.
+  // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
+  //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
+  //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
     conditions: ["production"],
+    adapt: [
+      {
+        file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
+        edit: (source) =>
+          [
+            [
+              'export const SVG = "http://www.w3.org/2000/svg";',
+              'export const SVG = "http://www.w3.org/2000/svg";\n' +
+                "/** @internal */\n" +
+                'export const MATHML = "http://www.w3.org/1998/Math/MathML";\n' +
+                'const HTML_NS = "http://www.w3.org/1999/xhtml";\n' +
+                'const MATHML_TEXT = /*#__PURE__*/new Set(["mi", "mo", "mn", "ms", "mtext"]);\n' +
+                "/** @internal */\n" +
+                "export const inMath = (parent, tag) => {\n" +
+                "  if (parent?.namespaceURI !== MATHML) return false;\n" +
+                "  const name = parent.localName;\n" +
+                '  if (name === "annotation-xml") {\n' +
+                '    if (tag === "svg") return false;\n' +
+                '    const encoding = parent.getAttribute("encoding")?.toLowerCase();\n' +
+                '    return encoding !== "text/html" && encoding !== "application/xhtml+xml";\n' +
+                "  }\n" +
+                '  if (MATHML_TEXT.has(name)) return tag === "mglyph" || tag === "malignmark";\n' +
+                "  return true;\n" +
+                "};\n" +
+                'const namespaceOf = (parent, tag) => inSvg(parent) ? SVG : inMath(parent, tag) ? MATHML : tag === "svg" ? SVG : tag === "math" ? MATHML : HTML_NS;',
+              "Effect UI MathML namespace",
+            ],
+            [
+              'export const fits = (parent, node) => node.nodeType !== 1 || (node.localName === "svg" || inSvg(parent)) === (node.namespaceURI === SVG);',
+              "export const fits = (parent, node) => node.nodeType !== 1 || node.namespaceURI === namespaceOf(parent, node.localName);",
+              "Effect UI MathML fits",
+            ],
+            [
+              "return html === name || element.namespaceURI !== SVG ? html : attributeName(name, true);",
+              "return html === name || element.namespaceURI !== SVG && element.namespaceURI !== MATHML ? html : attributeName(name, true);",
+              "Effect UI MathML attributeOf",
+            ],
+            [
+              'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);',
+              "const ns = namespaceOf(parent, tag);\n" +
+                "      if (ns !== HTML_NS) return document.createElementNS(ns, tag);",
+              "Effect UI MathML createElement",
+            ],
+            [
+              "return node.namespaceURI === SVG ? attrs : canonicalAttrs(attrs);",
+              "return node.namespaceURI === SVG || node.namespaceURI === MATHML ? attrs : canonicalAttrs(attrs);",
+              "Effect UI MathML normalizeAttrs",
+            ],
+            [
+              '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
+              "      if (element.getAttribute(normalized) === (value ?? null)) return;\n" +
+                '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
+              "Effect UI attribute writes",
+            ],
+          ].reduce(
+            (edited, [original, replacement, what]) =>
+              seam(edited, original, replacement, what),
+            source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
+        edit: (source) =>
+          [
+            ["sharedOf(inst.tree).owners.add(", "sharedOf(inst.tree).owners.add(", 1],
+            ["shared.owners.delete(", "shared.owners.delete(", 1],
+            ["      owners: new Set(),", "      byPath: new Map(),"],
+            [
+              "    sharedOf(inst.tree).owners.add(inst);",
+              "    const placed = sharedOf(inst.tree).byPath;\n" +
+                "    let same = placed.get(inst.path);\n" +
+                "    if (same === undefined) placed.set(inst.path, same = new Set());\n" +
+                "    same.add(inst);",
+            ],
+            [
+              "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  if (inst.owning !== undefined) {\n" +
+                "    const same = shared.byPath.get(inst.path);\n" +
+                "    same?.delete(inst);\n" +
+                "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
+                "  }",
+            ],
+            [
+              "  for (const owner of sharedOf(inst.tree).owners) {\n" +
+                '    const prefix = owner.path + "/";\n' +
+                "    if (!owner.closed && paths.some(path => path.startsWith(prefix)) && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                "  }",
+              "  const byPath = sharedOf(inst.tree).byPath;\n" +
+                "  for (const path of paths) {\n" +
+                '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      if (found !== undefined && end <= found.path.length) continue;\n" +
+                "      const same = byPath.get(path.slice(0, end));\n" +
+                "      if (same === undefined) continue;\n" +
+                "      for (const owner of same) {\n" +
+                "        if (!owner.closed && test(owner)) found = owner;\n" +
+                "      }\n" +
+                "    }\n" +
+                "  }",
+            ],
+          ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
+            (edited, [original, replacement, count]) =>
+              seam(edited, original, replacement, "Effect UI owner lookup", count),
+            source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/kernel\.js$/,
+        edit: (source) =>
+          [
+            ["dirty.push(", "dirty.push(", 1],
+            [
+              "  inst.tree.dirty.push(inst);",
+              "  const dirty = inst.tree.dirty;\n" +
+                "  dirty.push(inst);\n" +
+                "  const byPath = (dirty.byPath ??= new Map());\n" +
+                "  const same = byPath.get(inst.path);\n" +
+                "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
+                "  else same.push(inst);",
+            ],
+            [
+              "    for (let index = 0; index < dirty.length; index++) {\n" +
+                "      const at = dirty[index];\n" +
+                '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
+                "    }",
+              '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
+                "      if (same === undefined) continue;\n" +
+                "      for (let index = 0; index < same.length; index++) {\n" +
+                "        if (same[index].dirty) above.push(same[index]);\n" +
+                "      }\n" +
+                "    }",
+            ],
+          ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
+            (edited, [original, replacement, count]) =>
+              seam(
+                edited,
+                original,
+                replacement,
+                "Effect UI dirty ancestor lookup",
+                count,
+              ),
+            source,
+          ),
+      },
+      patches("effect-ui-atom-batch.patch"),
+    ],
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },

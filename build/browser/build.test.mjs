@@ -3,9 +3,10 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after, before, describe } from "node:test";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "esbuild";
 import { adapt, seam } from "../vendor.mjs";
 import { buildOutputs, checkOutputs, compilerPaths } from "./build.mjs";
@@ -384,4 +385,429 @@ test("notices name the packages whose code reached an output", async () => {
   } finally {
     await rm(w, { recursive: true, force: true });
   }
+});
+
+describe("effect-ui bundle adaptations", () => {
+  const MATHML = "http://www.w3.org/1998/Math/MathML";
+  const SVG = "http://www.w3.org/2000/svg";
+  const HTML_NS = "http://www.w3.org/1999/xhtml";
+  const flush = () =>
+    new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+  /** @type {any} */
+  let ui;
+
+  before(async () => {
+    GlobalRegistrator.register({ url: "https://leaf.test/" });
+    ui = await import(
+      new URL("../../browser/vendor/effect-ui.js", import.meta.url).href
+    );
+  });
+
+  after(async () => {
+    await GlobalRegistrator.unregister();
+  });
+
+  test("Atom.batch skips unobserved lazy rebuilds while running written Atom.fnSync", () => {
+    const { Atom, AtomRegistry, Option } = ui;
+    const registry = AtomRegistry.make();
+    const base = Atom.make(0).pipe(Atom.keepAlive);
+    let idleBuilds = 0;
+    const idle = Atom.make((get) => {
+      idleBuilds++;
+      return get(base) + 1;
+    }).pipe(Atom.keepAlive);
+    assert.equal(registry.get(idle), 1);
+    idleBuilds = 0;
+    Atom.batch(() => {
+      registry.set(base, 2);
+    });
+    assert.equal(idleBuilds, 0, "unobserved lazy atom rebuilt eagerly in Atom.batch");
+    assert.equal(registry.get(idle), 3);
+    assert.equal(idleBuilds, 1);
+
+    // Chained unobserved atoms stay stale through Atom.batch and read back accurately.
+    let chain = base;
+    for (let i = 0; i < 100; i++) {
+      const parent = chain;
+      chain = Atom.make((get) => get(parent) + 1).pipe(Atom.keepAlive);
+      registry.get(chain);
+    }
+    Atom.batch(() => {
+      registry.set(base, 10);
+    });
+    assert.equal(registry.getNodes().get(chain)?.currentState(), "stale");
+    assert.equal(registry.get(chain), 110);
+
+    // 4,000-deep chain invalidates iteratively during Atom.batch (batchRebuildNode
+    // rather than recursive propagate) and reads back cleanly bottom-up.
+    const deep = [];
+    let tail = base;
+    for (let i = 0; i < 4000; i++) {
+      const parent = tail;
+      tail = Atom.make((get) => get(parent) + 1).pipe(Atom.keepAlive);
+      deep.push(tail);
+      registry.get(tail);
+    }
+    Atom.batch(() => {
+      registry.set(base, 20);
+    });
+    assert.equal(registry.getNodes().get(tail)?.currentState(), "stale");
+    for (const atom of deep) registry.get(atom);
+    assert.equal(registry.get(tail), 4020);
+
+    // Unsubscribed Atom.fnSync written in a batch still runs once at commit.
+    const src = Atom.make(0);
+    let fnRuns = 0;
+    const fn = Atom.fnSync((n, get) => {
+      fnRuns++;
+      return n + get(src);
+    });
+    Atom.batch(() => {
+      registry.set(fn, 1);
+      registry.set(src, 10);
+    });
+    assert.equal(fnRuns, 1, "unsubscribed Atom.fnSync must run once at batch commit");
+    assert.deepEqual(registry.get(fn), Option.some(11));
+  });
+
+  test("sharedRun binds replacement owner at the same path and retires dirty slotted children", async () => {
+    const {
+      Atom,
+      AtomRegistry,
+      BrowserHost,
+      Effect,
+      Exit,
+      Html,
+      Schema,
+      Scope,
+      UiAtom,
+      UiSchema,
+    } = ui;
+    const reg = AtomRegistry.make();
+    const RootMsg = UiSchema.TaggedEnum({ Ping: { v: Schema.Number } });
+    const ChildMsg = UiSchema.TaggedEnum({ Fire: { v: Schema.Number } });
+    const RootOwner = Html.component({
+      name: "RootOwner",
+      model: Schema.Struct({ got: Schema.Number }),
+      message: RootMsg,
+      shares: {
+        value: ({ model }) => model.got,
+        schema: Schema.Number,
+        receives: ["Ping"],
+      },
+    }).make({
+      init: () => ({ got: 0 }),
+      update: { Ping: ($, { v }) => $.evolve({ got: v }) },
+      parts: () => ({}),
+    });
+    const SlotBox = Html.component({
+      name: "SlotBox",
+      model: Schema.Null,
+      message: Schema.Never,
+      slots: ["body"],
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.class("slot-box").children(h.slots.body),
+    });
+    const Sender = Html.component({
+      name: "Sender",
+      props: Schema.Struct({ id: Schema.String }),
+      model: Schema.Null,
+      message: ChildMsg,
+      reads: { root: { owner: RootOwner } },
+    }).make({
+      init: () => null,
+      update: { Fire: ($, { v }) => $.send(RootOwner, RootMsg.Ping({ v })) },
+      view: (h) =>
+        h.button
+          .attr("id", h.props.id)
+          .on("click", ChildMsg.Fire({ v: h.reads.root + 1 }))
+          .children(String(h.reads.root)),
+    });
+    // Replacing the enclosing element keeps the same owner key and path so create()
+    // runs before release(): the replacement Sender must bind to the new owner (0).
+    const App = Html.component({
+      name: "App",
+      props: Schema.Struct({ wrap: Schema.Boolean }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => {
+        const inner = RootOwner(h, {
+          key: "same",
+          view: () =>
+            SlotBox(h, {
+              slots: { body: Sender(h, { props: { id: "send-btn" } }) },
+            }),
+        });
+        return h.props.wrap ? h.section.children(inner) : h.div.children(inner);
+      },
+    });
+    const host = globalThis.document.createElement("div");
+    globalThis.document.body.append(host);
+    const scope = Scope.makeUnsafe();
+    const mounted = Effect.runSync(
+      BrowserHost.mountEffect(App, { wrap: false }, host, { head: false }).pipe(
+        Effect.provideService(AtomRegistry.AtomRegistry, reg),
+        Scope.provide(scope),
+      ),
+    );
+    const sendBtn = () => /** @type {HTMLElement} */ (host.querySelector("#send-btn"));
+    sendBtn().click();
+    await flush();
+    assert.equal(sendBtn().textContent, "1");
+    mounted.setProps({ wrap: true });
+    await flush();
+    assert.equal(
+      sendBtn().textContent,
+      "0",
+      "replacement child must bind to new owner at same path, not retired instance",
+    );
+    sendBtn().click();
+    await flush();
+    assert.equal(sendBtn().textContent, "1");
+    Effect.runSync(Scope.close(scope, Exit.void));
+    host.remove();
+
+    // Dirty ancestor above a slotted child renders and retires it before click runs.
+    const showAtom = Atom.make(true).pipe(Atom.keepAlive);
+    const Show = UiAtom.share(showAtom, { name: "TestShow" });
+    let innerClicks = 0;
+    const InnerMsg = UiSchema.TaggedEnum({ Click: {} });
+    const Inner = Html.component({
+      name: "Inner",
+      model: Schema.Null,
+      message: InnerMsg,
+    }).make({
+      init: () => null,
+      update: {
+        Click: ($) => {
+          innerClicks++;
+          return $.model;
+        },
+      },
+      view: (h) =>
+        h.button.attr("id", "inner-btn").on("click", InnerMsg.Click()).children("go"),
+    });
+    const Outer = Html.component({
+      name: "Outer",
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: { show: Show },
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        SlotBox(h, {
+          slots: {
+            body: h.reads.show
+              ? Inner(h, {})
+              : h.span.attr("id", "gone").children("gone"),
+          },
+        }),
+    });
+    const host2 = globalThis.document.createElement("div");
+    globalThis.document.body.append(host2);
+    const scope2 = Scope.makeUnsafe();
+    Effect.runSync(
+      BrowserHost.mountEffect(Outer, {}, host2, { head: false }).pipe(
+        Effect.provideService(AtomRegistry.AtomRegistry, reg),
+        Scope.provide(scope2),
+      ),
+    );
+    const btn = /** @type {HTMLElement} */ (host2.querySelector("#inner-btn"));
+    reg.set(showAtom, false);
+    btn.click();
+    await flush();
+    assert.equal(
+      innerClicks,
+      0,
+      "dirty slotted ancestor must render and retire closed child before click runs",
+    );
+    assert.equal(host2.querySelector("#gone").textContent, "gone");
+    Effect.runSync(Scope.close(scope2, Exit.void));
+    host2.remove();
+  });
+
+  test("dom creates MathML namespaces with HTML5 integration points and skips redundant attribute writes", async () => {
+    const { AtomRegistry, BrowserHost, Effect, Exit, Html, Schema, Scope } = ui;
+    const reg = AtomRegistry.make();
+    const MathView = Html.component({
+      name: "MathView",
+      props: Schema.Struct({
+        openAttr: Schema.Boolean,
+        styleText: Schema.String,
+      }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.children(
+          h
+            .el("math")
+            .attr("id", "m1")
+            .children(
+              h.el("mi").attr("id", "mi1").children("x"),
+              h
+                .el("mtext")
+                .attr("id", "mt1")
+                .children(h.el("span").attr("id", "sp1").children("hi")),
+              h
+                .el("mi")
+                .attr("id", "mi2")
+                .children(h.el("mglyph").attr("id", "mg1").attr("alt", "g")),
+              h
+                .el("mtext")
+                .attr("id", "mt2")
+                .children(
+                  h
+                    .el("svg")
+                    .attr("id", "sv1")
+                    .children(h.el("circle").attr("id", "ci1")),
+                ),
+              h.el("semantics").children(
+                h
+                  .el("annotation-xml")
+                  .attr("id", "ax1")
+                  .attr("encoding", "text/html")
+                  .children(h.el("p").attr("id", "p1").children("html")),
+                h
+                  .el("annotation-xml")
+                  .attr("id", "ax2")
+                  .attr("encoding", "application/mathml+xml")
+                  .children(h.el("mi").attr("id", "mi3").children("y")),
+                h
+                  .el("annotation-xml")
+                  .attr("id", "ax3")
+                  .attr("encoding", "application/xml")
+                  .children(
+                    h
+                      .el("svg")
+                      .attr("id", "sv3")
+                      .children(h.el("circle").attr("id", "ci3")),
+                  ),
+                h
+                  .el("annotation-xml")
+                  .attr("id", "ax4")
+                  .children(
+                    h
+                      .el("svg")
+                      .attr("id", "sv4")
+                      .children(h.el("circle").attr("id", "ci4")),
+                  ),
+              ),
+              h
+                .el("csymbol")
+                .attr("id", "cs1")
+                .attr("definitionURL", "https://example.com")
+                .children("f"),
+            ),
+          h
+            .el("svg")
+            .attr("id", "sv2")
+            .children(
+              h
+                .el("foreignObject")
+                .attr("id", "foreign1")
+                .children(
+                  h
+                    .el("math")
+                    .attr("id", "m2")
+                    .children(h.el("mn").attr("id", "mn1").children("2")),
+                ),
+            ),
+          h
+            .el("details")
+            .attr("id", "d1")
+            .attr("open", h.props.openAttr ? "" : undefined)
+            .children(h.el("summary").children("More")),
+          h.div.attr("id", "s1").attr("style", h.props.styleText).children("styled"),
+        ),
+    });
+    const host = globalThis.document.createElement("div");
+    globalThis.document.body.append(host);
+    const scope = Scope.makeUnsafe();
+    const mounted = Effect.runSync(
+      BrowserHost.mountEffect(
+        MathView,
+        { openAttr: false, styleText: "color: blue" },
+        host,
+        { head: false },
+      ).pipe(
+        Effect.provideService(AtomRegistry.AtomRegistry, reg),
+        Scope.provide(scope),
+      ),
+    );
+    const ns = (id) => host.querySelector("#" + id)?.namespaceURI;
+    assert.equal(ns("m1"), MATHML);
+    assert.equal(ns("mi1"), MATHML);
+    assert.equal(ns("sp1"), HTML_NS);
+    assert.equal(ns("mg1"), MATHML);
+    assert.equal(ns("sv1"), SVG);
+    assert.equal(ns("ci1"), SVG);
+    assert.equal(ns("p1"), HTML_NS);
+    assert.equal(ns("mi3"), MATHML);
+    assert.equal(ns("sv3"), SVG);
+    assert.equal(ns("ci3"), SVG);
+    assert.equal(ns("sv4"), SVG);
+    assert.equal(ns("ci4"), SVG);
+    assert.equal(ns("m2"), MATHML);
+    assert.equal(ns("mn1"), MATHML);
+    const cs = host.querySelector("#cs1");
+    assert.ok(
+      [...cs.attributes].some(
+        (a) => a.name === "definitionURL" && a.value === "https://example.com",
+      ),
+      "MathML definitionURL case must be preserved",
+    );
+
+    // Live DOM already holding target open / absent open / style skips DOM writes.
+    const d1 = host.querySelector("#d1");
+    d1.setAttribute("open", "");
+    let redundantSets = 0;
+    const origSet = d1.setAttribute.bind(d1);
+    d1.setAttribute = (name, value) => {
+      if (name === "open") redundantSets++;
+      return origSet(name, value);
+    };
+    mounted.setProps({ openAttr: true, styleText: "color: blue" });
+    await flush();
+    assert.equal(redundantSets, 0, "setAttr must skip redundant setAttribute");
+
+    d1.removeAttribute("open");
+    let redundantRemoves = 0;
+    const origRemove = d1.removeAttribute.bind(d1);
+    d1.removeAttribute = (name) => {
+      if (name === "open") redundantRemoves++;
+      return origRemove(name);
+    };
+    mounted.setProps({ openAttr: false, styleText: "color: blue" });
+    await flush();
+    assert.equal(redundantRemoves, 0, "setAttr must skip redundant removeAttribute");
+
+    const s1 = /** @type {HTMLElement} */ (host.querySelector("#s1"));
+    s1.setAttribute("style", "color: red");
+    let styleWrites = 0;
+    const origStyleSet = s1.setAttribute.bind(s1);
+    s1.setAttribute = (name, value) => {
+      if (name === "style") styleWrites++;
+      return origStyleSet(name, value);
+    };
+    const origSetProp = s1.style.setProperty.bind(s1.style);
+    s1.style.setProperty = (...args) => {
+      styleWrites++;
+      return origSetProp(...args);
+    };
+    mounted.setProps({ openAttr: false, styleText: "color: red" });
+    await flush();
+    assert.equal(styleWrites, 0, "setAttr must skip redundant style attribute writes");
+
+    Effect.runSync(Scope.close(scope, Exit.void));
+    host.remove();
+  });
 });

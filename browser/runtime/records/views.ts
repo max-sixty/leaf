@@ -210,6 +210,17 @@ const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
   return false;
 };
 
+const firstSourceId = (node: SourceElement): string | null => {
+  if (node.attrs.id) return node.attrs.id;
+  if (node.tag === "template" || node.opaque) return null;
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    const hit = firstSourceId(child);
+    if (hit) return hit;
+  }
+  return null;
+};
+
 /** Resolve initial opening member id for a `SourceElement` view holder (before DOM
  *  mounts), matching fragments pointing either at a member's own id or at any descendant
  *  inside that member's `SourceElement` tree. */
@@ -224,7 +235,7 @@ export function initialViewId(
   ];
   if (isReloadNavigation()) named.reverse();
   const idOf = (entry: string | SourceElement): string | null =>
-    typeof entry === "string" ? entry : (entry.attrs.id ?? null);
+    typeof entry === "string" ? entry : firstSourceId(entry);
   for (const ids of named) {
     for (const target of ids) {
       if (!target) continue;

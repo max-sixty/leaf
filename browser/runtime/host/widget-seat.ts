@@ -56,7 +56,7 @@ import { beginScopedCarry } from "../records/carry.js";
 import { authoredStatesAtom } from "../records/projection/authored.js";
 import { projectMarked } from "../records/projection/data.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
-import { readActiveView } from "../records/views.js";
+import { initialViewId, readActiveView } from "../records/views.js";
 import { importWidgetModule } from "../records/widget-loader.js";
 import { projectionOrigins } from "../state/projection/model.js";
 import { bindingAttributes, registry, type InputDeclaration } from "../state/registry.js";
@@ -153,6 +153,20 @@ let seatSerial = 0;
 
 const isFlowNode = (node: SourceElement): boolean =>
   node.marks?.["data-lf-flow"] !== undefined || Object.hasOwn(node.attrs, "data-lf-flow");
+
+const VIEW_IGNORED_TAGS = new Set(["script", "style", "template"]);
+const viewChildNodes = (
+  children: readonly SourceNode[],
+  members: string,
+): SourceElement[] => {
+  const trimmed = members.trim();
+  const exactTag = /^[a-z][a-z0-9-]*$/.test(trimmed) ? trimmed : null;
+  return children.filter(
+    (child): child is SourceElement =>
+      typeof child !== "string" &&
+      (exactTag ? child.tag === exactTag : !VIEW_IGNORED_TAGS.has(child.tag)),
+  );
+};
 
 /** Wait until every currently-loading rendered `Seat` (and any nested seats mounted
  *  during their render) has committed or failed and settled its rendering pass. */
@@ -426,7 +440,11 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
     const state: WidgetState | undefined =
       decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-    const activeView = decl?.views && id ? (readActiveView(get, id) ?? null) : undefined;
+    const activeView =
+      decl?.views && id
+        ? (readActiveView(get, id) ??
+          initialViewId(id, viewChildNodes(node.children, decl.views.members)))
+        : undefined;
     const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
     const inputProps: Record<string, unknown> = {};

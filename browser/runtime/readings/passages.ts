@@ -324,11 +324,33 @@ export function followWords(get: AtomRead) {
   get(documentChangesAtom);
   settlementsWith(get);
 }
-// A slot its holder's decision took off the page: a child of the holder, in its light
-// tree or its shadow root, whose tag the outcome in force retires. Only this
-// document's holders are settled; a parsed revision's elements share their ids.
+// Authored container of a decision holder: direct children when unseated or in a
+// shadow root, or the seated `[data-lf-authored]` / `[data-lf-seat]` wrapper when
+// rendered through `Seat`.
+const decisionContainer = (el: Element): Element => {
+  const seat = el.querySelector(":scope > [data-lf-seat]");
+  if (!seat) return el.querySelector(":scope > [data-lf-authored]") ?? el;
+  return (
+    seat.querySelector(
+      ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
+    ) ?? seat
+  );
+};
+const decisionHolderOf = (slot: Element): Element | null => {
+  let parent = upFrom(slot);
+  if (parent?.hasAttribute("data-lf-authored")) parent = upFrom(parent);
+  if (parent && !parent.id && parent.parentElement?.hasAttribute("data-lf-seat"))
+    parent = parent.parentElement;
+  if (parent?.hasAttribute("data-lf-seat")) parent = upFrom(parent);
+  return parent;
+};
+
+// A slot its holder's decision took off the page: a child of the holder (or of its
+// seated `[data-lf-seat]` / `[data-lf-authored]` container, or its shadow root) whose
+// tag the outcome in force retires. Only this document's holders are settled; a parsed
+// revision's elements share their ids.
 function retiredSlot(el: Element, holders?: Settlements) {
-  const holder = upFrom(el);
+  const holder = decisionHolderOf(el);
   if (!holder?.id || el.ownerDocument !== document) return false;
   // Read once by default, as `drainReading` reads it: the piece this slot stands in is
   // forgotten when its holder's settlement moves.
@@ -346,9 +368,15 @@ function retiredSlot(el: Element, holders?: Settlements) {
 export function renderRetired(el: Element, outcome: string | null) {
   const outcomes = decisionFor(el.localName)?.retires;
   if (!outcomes) return;
+  const container = decisionContainer(el);
+  const roots = [
+    ...(container !== el ? [container] : []),
+    el,
+    ...(el.shadowRoot ? [el.shadowRoot] : []),
+  ];
   for (const [candidate, tags] of Object.entries(outcomes))
     for (const tag of tags)
-      for (const root of [el, ...(el.shadowRoot ? [el.shadowRoot] : [])])
+      for (const root of roots)
         for (const slot of root.children)
           if (slot.localName === tag)
             slot.toggleAttribute(PAGE_PAINT_ATTRIBUTE.retired, candidate === outcome);
@@ -380,7 +408,7 @@ export function settledAway(get: AtomRead, el: Element | null | undefined) {
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
   if (holders.get(el.id)?.tag !== el.localName) return false;
-  const nodes = [...el.childNodes];
+  const nodes = [...decisionContainer(el).childNodes];
   return (
     nodes.some((n) => isElement(n) && retiredSlot(n, holders)) &&
     nodes.every((n) =>

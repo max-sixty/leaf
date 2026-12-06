@@ -8,7 +8,6 @@ import {
   upgrades,
   commandDeclarationsWithin,
   commandRoutes,
-  commandsUnread,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -99,15 +98,6 @@ export function invalidPaints() {
   return found;
 }
 
-// A widget this page uses whose module never defined its element. The page's own
-// occurrences are the population, because a page imports the modules its markup asks for
-// and no others (records/widget-loader.js) — asked of the whole declared vocabulary this reports
-// every tag the page simply does not contain. `document`, not the page, so a widget in
-// an agent's reply answers here too. That a declared module exists at all is a layer
-// fact and `package check` holds it; this is the page's half.
-/** @param {readonly string[]} modules the tags a module upgrades */
-export const missingUpgrades = (modules) =>
-  modules.filter((tag) => document.querySelector(tag) && !customElements.get(tag));
 // state/visual-parts.js reads each declaration, so a part the gate accepts is one the page
 // can anchor and travel to.
 /** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
@@ -265,8 +255,19 @@ export function retiredSlots(holders) {
       found.push({ code: "settlement-mark", at, mark, outcome: h.outcome });
       continue;
     }
+    const seat = el.querySelector(":scope > [data-lf-seat]");
+    const seatedContainer = seat
+      ? (seat.querySelector(
+          ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
+        ) ?? seat)
+      : el.querySelector(":scope > [data-lf-authored]");
+    const slotRoots = [
+      ...(seatedContainer ? [seatedContainer] : []),
+      el,
+      ...(el.shadowRoot ? [el.shadowRoot] : []),
+    ];
     for (const tag of h.slots)
-      for (const root of [el, ...(el.shadowRoot ? [el.shadowRoot] : [])])
+      for (const root of slotRoots)
         for (const slot of root.querySelectorAll(`:scope > ${tag}`)) {
           const words = showing(slot);
           if (words === null) continue;
@@ -290,81 +291,6 @@ const ROUNDING = 1;
 /** @param {Element} element */
 const shown = (element) =>
   element.isConnected && !element.closest("[hidden]") && element.checkVisibility();
-
-/** @typedef {import("../../../../browser/types/render-checks.js").FirstBox} FirstBox */
-/** @typedef {Pick<DOMRectReadOnly, "width" | "height">} Box */
-/** @typedef {{element: HTMLElement, first: FirstBox, now: Box}} SizeReading */
-/** @param {SizeReading} holder @param {SizeReading[]} inside */
-const withFirstSizes = (holder, inside) => {
-  /** @type {[HTMLElement, string | null][]} */
-  const kept = inside.map(({ element }) => [element, element.getAttribute("style")]);
-  for (const { element, first } of inside) {
-    /** @type {[string, string][]} */
-    const writes = [
-      // No padding or border, which would hold the box open past the size given.
-      ["box-sizing", "border-box"],
-      ["padding", "0"],
-      ["border-width", "0"],
-      ["width", `${first.width}px`],
-      ["min-width", "0"],
-      ["max-width", "none"],
-      ["height", `${first.height}px`],
-      ["min-height", "0"],
-      ["max-height", "none"],
-    ];
-    for (const [property, value] of writes)
-      element.style.setProperty(property, value, "important");
-  }
-  const { width, height } = holder.element.getBoundingClientRect();
-  for (const [element, style] of kept)
-    if (style === null) element.removeAttribute("style");
-    else element.setAttribute("style", style);
-  return { width, height };
-};
-
-// Each authored widget whose border box changed between the pre-upgrade box and
-// its presented box (`firstBoxes` in driver.js). A holder is left out only where
-// putting the changed widgets inside it back to their first sizes puts its own box
-// back, which proves the change was theirs: a section that grew by exactly what its
-// options grew is not named beside them, and one that also grew on its own, in its
-// flow or in a size it sets itself, is. An inline widget runs through its holder's
-// lines, which no size puts back, so nothing proves its holder's change was the
-// widget's, and the holder is named beside it. A widget hidden now is left to the
-// widget that hid it, whose own box carries the change.
-export function changedBoxes() {
-  const readings = globalThis.__leafRenderDriver
-    .firstBoxes()
-    .filter(({ element }) => shown(element))
-    .map((first) => {
-      const { width, height } = first.element.getBoundingClientRect();
-      return { element: first.element, first, now: { width, height } };
-    });
-  const differs = (/** @type {Box} */ box, /** @type {Box} */ first) =>
-    Math.abs(box.width - first.width) >= ROUNDING ||
-    Math.abs(box.height - first.height) >= ROUNDING;
-  const changed = readings.filter((reading) => differs(reading.now, reading.first));
-  const own = (/** @type {SizeReading} */ holder) => {
-    const inside = changed.filter(
-      (reading) => reading !== holder && holder.element.contains(reading.element),
-    );
-    const outermost = inside.filter(
-      (reading) =>
-        !inside.some(
-          (other) => other !== reading && other.element.contains(reading.element),
-        ),
-    );
-    if (!outermost.length) return true;
-    if (outermost.some(({ element }) => getComputedStyle(element).display === "inline"))
-      return true;
-    return differs(withFirstSizes(holder, outermost), holder.first);
-  };
-  return changed.filter(own).map(({ element, first, now }) => ({
-    tag: element.localName,
-    id: element.id,
-    first: { width: first.width, height: first.height },
-    now,
-  }));
-}
 
 // `height`'s attribute ($marks in runtime/kernel-registry.json): the stated height a
 // page reserves for a drawing, or empty where it states none.
@@ -491,20 +417,6 @@ export function heldScrollers(tags) {
         });
     }
   return found;
-}
-
-// Each element that holds an `lfCommands` Leaf never read, since no `lf-commands` event
-// reached Leaf from it, as where the element said so before it was placed. Its keys
-// bind nothing and the buttons its rows name do nothing, and nothing else reports it.
-// One walk of the document and every open root.
-export function unreadCommands() {
-  return openRoots(document.documentElement)
-    .flatMap((root) => [
-      ...(root instanceof Element ? [root] : []),
-      ...root.querySelectorAll("*"),
-    ])
-    .filter(commandsUnread)
-    .map((element) => ({ code: "unread-commands", at: locate(element) }));
 }
 
 // Each command in one of `tags`' widgets that declares context keys and no

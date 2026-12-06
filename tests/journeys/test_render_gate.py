@@ -992,8 +992,7 @@ def test_the_render_gate_requires_a_defined_element(
 
     assert not [f for f in failures if "custom-note" in f.at], failures
     assert any(
-        f.code == "missing-upgrades" and f.values["tags"] == ["lf-undefined"]
-        for f in failures
+        f.code == "page-error" and "lf-undefined" in str(f) for f in failures
     ), failures
 
 

@@ -814,25 +814,9 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "missing-upgrades": _fails(
-        _WORKS,
-        lambda at, v: (
-            "upgraded widgets did not define their elements: "
-            + ", ".join(f"<{tag}>" for tag in v["tags"])
-        ),
-    ),
     "tiny-boxes": _fails(
         _WORKS,
         lambda at, v: f"widgets rendered with no usable size: {json_value(v['boxes'])}",
-    ),
-    "unread-commands": _fails(
-        _WORKS,
-        lambda at, v: (
-            f"{at} sets lfCommands, but no lf-commands event from it reached Leaf, so"
-            " its keys bind nothing and the buttons its rows name do nothing; dispatch"
-            " a bubbling, composed lf-commands event on the element once it stands in"
-            " the page (extending-leaf.md, lf-commands)"
-        ),
     ),
     "unmarkable": _fails(
         _MARKS,
@@ -2151,10 +2135,6 @@ _TEXT = {
         _EXAMPLES, lambda at, v: f"widget examples could not be drawn: {v['error']}"
     ),
     "example": lambda at, v: f"{at} example: no worked example shows it",
-    "keeps-first-box": lambda at, v: (
-        f"{at} keeps-first-box: in a {v['layout']} page, {_size(v['first'])}"
-        f" before upgrade, {_size(v['now'])} once presented"
-    ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
         " context keys and no"

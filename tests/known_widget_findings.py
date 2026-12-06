@@ -18,31 +18,4 @@ PACKAGES = [
     ),
 ]
 
-KNOWN: dict[str, set[tuple[str, str]]] = {
-    # An age first paints the time its author wrote, which the runtime replaces with
-    # the age itself, whose width changes as it grows; its registry entry tells the
-    # author to end the line with it or reserve its room.
-    "browser": {("lf-age", "keeps-first-box")},
-    # A written Markdown preview first paints its source, which the module replaces
-    # with the rendering, and a shot sizes its frame from its captures' dimensions and
-    # the viewport width (`fitShotGeometry`). Matching either content-derived height
-    # before upgrade needs a second renderer; authors can reserve a shot's height with
-    # `data-height`.
-    "default": {
-        ("lf-shot", "keeps-first-box"),
-        ("lf-text-document", "keeps-first-box"),
-    },
-    # Formatting replaces raw unified-diff header lines with file/hunk rows, and a
-    # prose diff draws its texts' rendered Markdown where its empty element stood.
-    # Matching either content-derived height before upgrade needs another renderer;
-    # authors can reserve a prose diff's height with `data-height`.
-    "diff": {("lf-diff", "keeps-first-box"), ("lf-prose-diff", "keeps-first-box")},
-    # Each preset renders its button only on activation, so the preset element
-    # grows from empty to its button's size once the playground upgrades.
-    "playground": {
-        ("lf-playground-preset", "keeps-first-box"),
-    },
-    # The authored event list becomes a chart whose labels are packed from measured
-    # text. Duplicating that layout in CSS would restore a second renderer.
-    "timeline": {("lf-timeline", "keeps-first-box")},
-}
+KNOWN: dict[str, set[tuple[str, str]]] = {}

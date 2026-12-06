@@ -65,11 +65,10 @@ many.
 
 Retire a document question once it stops mattering by removing its widget or updating its
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options` —
-also write the user's pick into markup when retiring an answered widget; `page check`
-flags a retired widget missing its recorded answer). Mark a widget `restated` to ask it
-again (`authoring-revisions.md`). For thread obligations, resolve the thread
-(`conversation-loop.md`, "The On lists"). Keep a user request open until answered or
-withdrawn; if you retire one yourself, state what made it unnecessary.
+also write the user's pick into markup when retiring an answered widget). Mark a widget
+`restated` to ask it again (`authoring-revisions.md`). For thread obligations, resolve the
+thread (`conversation-loop.md`, "The On lists"). Keep a user request open until answered
+or withdrawn; if you retire one yourself, state what made it unnecessary.
 
 ## On the page
 

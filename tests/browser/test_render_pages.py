@@ -1877,6 +1877,229 @@ def test_a_scrolling_table_keeps_its_row_names_in_view(browser, serve, direction
     assert table.evaluate("t => getComputedStyle(t).maskImage") == "none"
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_sticky_bars_stay_above_lifted_content_and_below_earlier_sticky_controls(
+    request, serve, subtests, engine
+):
+    """Sticky widget bars, flowing workspace headers, and pinned table row names keep
+    their internal z-indexes beneath earlier sticky page controls while keeping lifted
+    content inside their own scrolling regions underneath them."""
+    source = leaf_page(
+        "Sticky stacking order",
+        """<h1>Sticky stacking order</h1>
+<p class="gist">Summary for the detail dial.</p>
+<details><summary>More detail</summary><p>Detail copy.</p></details>
+<button id="outer-sticky" type="button">Outer</button>
+<lf-dial id="page-dial"></lf-dial>
+
+<lf-timeline id="timeline" aria-label="Deploy order">
+  <lf-lane label="Build">
+    <lf-event id="compile" at="0" end="2000" label="Start"></lf-event>
+    <lf-event id="verify" at="5000" end="9500" label="Verify right edge"></lf-event>
+  </lf-lane>
+</lf-timeline>
+
+<lf-group id="pg-ask" label="Narrow playground">
+  <h2 id="pg-ask-h">Narrow playground</h2>
+  <lf-playground id="pg-narrow">
+    <aside>
+      <fieldset id="narrow-mode"><legend>Mode</legend>
+        <label><input type="radio" name="narrow-mode" value="a" checked> A</label>
+        <label><input type="radio" name="narrow-mode" value="b"> B</label>
+      </fieldset>
+    </aside>
+    <div id="pg-z3" class="lift-3">Authored z-index 3</div>
+    <lf-playground-output>Narrow output</lf-playground-output>
+  </lf-playground>
+</lf-group>
+
+<lf-motion id="study" duration="1000" aria-label="Motion study">
+  <div class="stage"><div id="motion-z3" class="lift-3">Motion z-index 3</div></div>
+</lf-motion>
+
+<lf-deck id="deck">
+  <div id="card-1"><div id="deck-z5" class="lift-5">Deck z-index 5</div></div>
+  <div id="card-2"><p>Second card</p></div>
+</lf-deck>
+
+<section class="layout-workspace" id="ws">
+  <header id="ws-header"><h2>Flowing workspace</h2></header>
+  <lf-pane id="ws-pane" label="Pane">
+    <div class="tall-pane">Workspace body</div>
+  </lf-pane>
+</section>
+
+<table id="row-table">
+  <thead>
+    <tr><th>Metric</th><th>Positioned column</th><th>Tail column</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row" id="tbl-row-head">Pinned row label</th>
+      <td><span id="tbl-rel">Positioned cell scrolling under the row label</span></td>
+      <td>Trailing column text keeping the table wider than the column</td>
+    </tr>
+    <tr>
+      <th scope="row">Second row</th>
+      <td>More text</td>
+      <td>More text</td>
+    </tr>
+  </tbody>
+</table>
+<div style="height: 800px"></div>
+""",
+        head="""<style>
+#outer-sticky {
+  position: sticky;
+  top: var(--lf-top);
+  z-index: 1;
+  display: block;
+  width: 80px;
+  height: 28px;
+}
+.lift-3 { position: relative; z-index: 3; height: 900px; }
+.lift-5 { position: relative; z-index: 5; height: 900px; }
+.tall-pane { height: 700px; }
+#row-table th, #row-table td { white-space: nowrap; min-width: 240px; }
+#tbl-rel { position: relative; display: inline-block; }
+</style>""",
+    )
+    browser = request.getfixturevalue(engine)
+    context = browser.new_context(viewport={"width": 600, "height": 700})
+    page = open_page(
+        browser,
+        serve(
+            source,
+            packages=("default", "detail", "playground", "motion", "deck", "timeline"),
+        ),
+        context=context,
+    )
+
+    # Scroll `scrollSel` to place `loserSel` behind `winnerSel`, then verify their boxes
+    # overlap at the sampled point and `winnerSel` owns `elementFromPoint`.
+    check_hit = """([winnerSel, loserSel, scrollSel, offset, clearLeftSel, clearRightSel]) => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      const winner = document.querySelector(winnerSel);
+      const loser = document.querySelector(loserSel);
+      const anchor = document.querySelector(scrollSel);
+      window.scrollTo({
+        top: window.scrollY + anchor.getBoundingClientRect().top + offset,
+        behavior: 'instant',
+      });
+      const w = winner.getBoundingClientRect();
+      const l = loser.getBoundingClientRect();
+      let left = Math.max(w.left, l.left);
+      let right = Math.min(w.right, l.right);
+      if (clearLeftSel) {
+        left = Math.max(left, document.querySelector(clearLeftSel).getBoundingClientRect().right + 12);
+      }
+      if (clearRightSel) {
+        right = Math.min(right, document.querySelector(clearRightSel).getBoundingClientRect().left - 12);
+      }
+      const top = Math.max(w.top, l.top);
+      const bottom = Math.min(w.bottom, l.bottom);
+      const x = (left + right) / 2;
+      const y = (top + bottom) / 2;
+      const hit = document.elementFromPoint(x, y);
+      return {
+        overlap: right - left > 4 && bottom - top > 4,
+        owned: Boolean(hit && winner.contains(hit)),
+        hit: hit?.id || hit?.className || hit?.tagName,
+      };
+    }"""
+
+    with subtests.test(case="dial-over-timeline"):
+        result = page.evaluate(
+            check_hit,
+            [
+                "#page-dial",
+                "#timeline .lf-timeline-event:last-child .lf-timeline-label",
+                "#timeline .lf-timeline-event:last-child .lf-timeline-label",
+                -14,
+                None,
+                None,
+            ],
+        )
+        assert result["overlap"] and result["owned"], result
+
+    for case, header_sel, content_sel in (
+        ("playground-pane-body", "#pg-narrow .lf-playground-controls-region", "#pg-z3"),
+        ("motion-preview", "#study [part~='controls']", "#motion-z3"),
+        ("deck-view-member", "#deck .lf-deck-bar", "#deck-z5"),
+    ):
+        with subtests.test(case=f"{case}-inward"):
+            inward = page.evaluate(
+                check_hit,
+                [
+                    header_sel,
+                    content_sel,
+                    content_sel,
+                    120,
+                    "#outer-sticky",
+                    "#page-dial",
+                ],
+            )
+            assert inward["overlap"] and inward["owned"], inward
+        with subtests.test(case=f"{case}-under-dial"):
+            outward = page.evaluate(
+                check_hit,
+                ["#page-dial", header_sel, content_sel, 120, None, None],
+            )
+            assert outward["overlap"] and outward["owned"], outward
+
+    with subtests.test(case="flowing-workspace-header-under-outer-sticky"):
+        result = page.evaluate(
+            check_hit,
+            ["#outer-sticky", "#ws-header", "#ws-header", 120, None, None],
+        )
+        assert result["overlap"] and result["owned"], result
+
+    with subtests.test(case="row-names-above-positioned-cell-and-under-outer-sticky"):
+        table_result = page.evaluate(
+            """() => {
+              window.scrollTo({ top: 0, behavior: 'instant' });
+              const table = document.querySelector('#row-table');
+              const head = document.querySelector('#tbl-row-head');
+              const cell = document.querySelector('#tbl-rel');
+              const outer = document.querySelector('#outer-sticky');
+              window.scrollTo({
+                top: window.scrollY + head.getBoundingClientRect().top - 220,
+                behavior: 'instant',
+              });
+              table.scrollLeft +=
+                cell.getBoundingClientRect().left - head.getBoundingClientRect().left - 16;
+              const h1 = head.getBoundingClientRect();
+              const c1 = cell.getBoundingClientRect();
+              const inX = Math.max(h1.left, c1.left) + 8;
+              const inY = (Math.max(h1.top, c1.top) + Math.min(h1.bottom, c1.bottom)) / 2;
+              const inHit = document.elementFromPoint(inX, inY);
+              window.scrollTo({
+                top: window.scrollY + head.getBoundingClientRect().top - 4,
+                behavior: 'instant',
+              });
+              const h2 = head.getBoundingClientRect();
+              const o2 = outer.getBoundingClientRect();
+              const outX = Math.max(o2.left, h2.left) + 8;
+              const outY = Math.max(o2.top, h2.top) + 8;
+              const outHit = document.elementFromPoint(outX, outY);
+              return {
+                inOverlap:
+                  inX >= h1.left && inX <= h1.right && inX >= c1.left && inX <= c1.right &&
+                  inY >= h1.top && inY <= h1.bottom && inY >= c1.top && inY <= c1.bottom,
+                inOwned: Boolean(inHit && head.contains(inHit)),
+                inHit: inHit?.id || inHit?.tagName,
+                outOverlap:
+                  outX >= o2.left && outX <= o2.right && outY >= o2.top && outY <= o2.bottom &&
+                  outX >= h2.left && outX <= h2.right && outY >= h2.top && outY <= h2.bottom,
+                outOwned: Boolean(outHit && outer.contains(outHit)),
+                outHit: outHit?.id || outHit?.tagName,
+              };
+            }"""
+        )
+        assert table_result["inOverlap"] and table_result["inOwned"], table_result
+        assert table_result["outOverlap"] and table_result["outOwned"], table_result
+
+
 @pytest.mark.parametrize("direction", ["ltr", "rtl"])
 def test_what_an_outer_column_draws_outside_itself_stays_whole(
     browser, serve, direction

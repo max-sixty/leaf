@@ -4669,7 +4669,7 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     missing = run("tally", "total.py")
     unknown = run("tallies", "count.py")
 
-    expected_leaf_bin = str(cleanup_model.LAUNCHER)
+    expected_leaf_bin = str(cleanup_model.launcher())
     assert counted.returncode == 0, counted.stderr
     assert json.loads(counted.stdout) == {
         "args": ["--label", "x y"],

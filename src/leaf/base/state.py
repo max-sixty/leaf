@@ -25,7 +25,11 @@ from typing import cast
 
 # Installation paths start at the plugin, independent of its instruction skills.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
-LAUNCHER = PLUGIN_ROOT / "bin" / "leaf"
+
+
+def launcher() -> Path:
+    """Path to this Leaf install's `bin/leaf` launcher, read from `PLUGIN_ROOT`."""
+    return PLUGIN_ROOT / "bin" / "leaf"
 
 
 EVENTS_FILE = "events.jsonl"

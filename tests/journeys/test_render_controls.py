@@ -78,7 +78,12 @@ from leaf.base.schema import SERVICE_FILE
 from leaf.base.server import SERVICE
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.source.render_checks import rendered, start_near_work, wait_until_ready
+from leaf.source.render_checks import (
+    SERVED_TIMEOUT_MS,
+    rendered,
+    start_near_work,
+    wait_until_ready,
+)
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import ring_faults, ring_rules, ring_script, rings_drawn
@@ -1697,7 +1702,9 @@ def test_every_control_the_layer_offers_is_a_box_the_user_can_hit(
     small, stood = [], set()
     for _ in _each_aim_surface(page, serve.page_dir):
         page_at_rest(page)
-        small += page.evaluate(AIM_BOXES, floor)
+        small += page.evaluate(
+            AIM_BOXES, {"floor": floor, "deadline": SERVED_TIMEOUT_MS}
+        )
         stood |= {s for s in AIM_SURFACES if page.locator(s).count()}
     assert not (missed := set(AIM_SURFACES) - stood), (
         f"the walk never stood {', '.join(sorted(missed))} up, so a clean answer would "

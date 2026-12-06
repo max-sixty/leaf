@@ -143,39 +143,42 @@ working configuration, and let Reset return to the record.
 
 ## Stateful previews
 
-Write preview logic in an inline `<script type="module">` (`references/page-behavior.md`).
-`playground.values` returns the immutable record of fields and declared slices (or
-`undefined` before first draw). Declare structured slices via
-`playground.slices = { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } }`
-(keep visual candidates outside `editor` so their focus stays put, keep slice names
-distinct from field names, and leave `name` off slice editor controls). Write slices
-with `playground.values = { filters: next }` and set `playground.instruction` to plain
-text when generating the instruction in script. Wrap setup in `whileInterfaceConnected`
-so first paint waits (`references/extending-leaf.md`, "Connection and Effect lifetimes")
-and slices re-declare on reconnect:
+Write stateful preview logic as a declared page widget (`page/registry.json` +
+`page/widgets/<tag>.js`, `references/page-behavior.md`) placed inside `<lf-playground>`.
+Import `PlaygroundShare` and `PlaygroundMessage` from `/widgets/lf-playground.js`:
 
-```html
-<script type="module">
-  import { whileInterfaceConnected } from "/runtime/widget-api.js";
-  import { keepsText } from "/runtime/lib/keeps.js";
+- Read `{ values, instruction }` reactively through `reads: { playground: PlaygroundShare }`.
+- Declare structured slices by reporting `{ slices: { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } } }`
+  (keep visual candidates outside `editor` so their focus stays put, keep slice names
+  distinct from field names, and leave `name` off slice editor controls).
+- Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`
+  and set the submitted instruction with
+  `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ instruction }))`.
 
-  const FIRED = { 0.5: 31, 1: 12, 2: 4 };
-  const playground = document.getElementById("alert-playground");
+```js
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
-  whileInterfaceConnected(playground, (signal) => {
-    const draw = () => {
-      const { values } = playground;
-      if (!values) return;
-      keepsText(
-        document.getElementById("alert-5xx-outcome"),
-        `Would have fired ${FIRED[values["5xx-threshold"]]} times`,
-      );
-      playground.instruction = `Set payments-5xx-rate to over ${values["5xx-threshold"]}% and show me the config diff.`;
-    };
-    playground.addEventListener("change", draw, { signal });
-    draw();
-  });
-</script>
+const FIRED = { 0.5: 31, 1: 12, 2: 4 };
+
+const AlertOutcome = Html.component({
+  name: "page/AlertOutcome",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { playground: PlaygroundShare },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const threshold = h.reads.playground?.values?.["5xx-threshold"] ?? 1;
+    const count = FIRED[threshold] ?? 0;
+    return h.p.text(`Would have fired ${count} times`);
+  },
+});
+
+export default defineWidget("lf-alert-outcome", AlertOutcome);
 ```
 
 To replace Leaf's action bar, write `<button type="submit">` and optional

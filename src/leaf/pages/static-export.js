@@ -34,12 +34,10 @@
    so the file says when instead: the time its author wrote in it, else the clock time
    the age previews, which names its zone. The age the element drew is left out.
 
-   `:defined` and `:state()` hold only for an element a script defined, and none runs in
-   the file. So each element defined when it was drawn carries `data-lf-defined`,
-   listing the custom states it held that the file's CSS names, and the file's CSS
-   reads both from there, as it reads `::highlight()` from the spans. Without it a
-   widget's stand-in for its loading time, such as the room `lf-tally` keeps
-   (tally.css), would draw beside the widget. */
+   `:state()` holds only for a custom element a script defined (such as `leaf-text`), and
+   none runs in the file. So each element matching any `:state()` named in the file's CSS
+   carries `data-lf-defined` listing those custom states, and the file's CSS reads them
+   from there, as it reads `::highlight()` from the spans. */
 (() => {
   /** @type {Map<Element, ShadowRoot>} */
   const attached = new Map();
@@ -107,7 +105,6 @@
   /** @param {string} css */
   const withoutScript = (css) =>
     css
-      .replace(/:defined\b/g, ":is(:defined, [data-lf-defined])")
       .replace(STATE, '[data-lf-defined~="$1"]')
       .replace(/::highlight\(\s*([\w-]+)\s*\)/g, ' [data-lf-highlight~="$1"]');
   /** @param {string} value */
@@ -279,13 +276,15 @@
           )
             element.removeAttribute(name);
         if (
-          (element.localName.includes("-") || element.hasAttribute("is")) &&
-          element.matches(":defined")
-        )
-          element.setAttribute(
-            "data-lf-defined",
-            [...states].filter((name) => element.matches(`:state(${name})`)).join(" "),
+          states.size > 0 &&
+          (element.localName.includes("-") || element.hasAttribute("is"))
+        ) {
+          const matched = [...states].filter((name) =>
+            element.matches(`:state(${name})`),
           );
+          if (matched.length > 0)
+            element.setAttribute("data-lf-defined", matched.join(" "));
+        }
       }
     for (const style of styles) style.textContent = withoutScript(style.textContent);
     for (const [url, css] of sheets) sheets.set(url, withoutScript(css));

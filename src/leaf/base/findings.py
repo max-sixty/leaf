@@ -855,6 +855,11 @@ _TEXT = {
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
     ),
+    "authored-dom-mutation": lambda at, v: (
+        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
+        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
+        " or an undeclared custom element (`customElements.define`)"
+    ),
     "settlement-mark": _fails(
         _STATE,
         lambda at, v: (
@@ -1255,6 +1260,11 @@ _TEXT = {
     "css-widget-shadow-scoped": lambda at, v: (
         f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
         " name an `lf-` element/class or `:host`"
+    ),
+    "css-no-defined-pseudo": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
+        " widgets render through `Seat` rather than custom-element upgrades; match"
+        " `[data-lf-rendered]` instead"
     ),
     "js-placement": lambda at, v: {
         "scroll-into-view": (

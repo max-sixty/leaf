@@ -220,7 +220,9 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                         path.read_text(encoding="utf-8", errors="replace"),
                         rel,
                         CssLintOptions(
-                            only_rules=frozenset({"css-responsive-query"}),
+                            only_rules=frozenset(
+                                {"css-responsive-query", "css-no-defined-pseudo"}
+                            ),
                         ),
                     )
                 )
@@ -232,7 +234,11 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                 block_findings = lint_css(
                     match.group(1),
                     rel,
-                    CssLintOptions(only_rules=frozenset({"css-responsive-query"})),
+                    CssLintOptions(
+                        only_rules=frozenset(
+                            {"css-responsive-query", "css-no-defined-pseudo"}
+                        )
+                    ),
                 )
                 for f in block_findings:
                     findings.append(

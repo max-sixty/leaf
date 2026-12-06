@@ -173,6 +173,17 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
 
+    assert [f.code for f in _css("lf-demo:not(:defined)::before { content: ''; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [f.code for f in _css("lf-demo:defined { display: block; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [
+        f.code for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
+    ] == ["css-no-defined-pseudo"]
+    assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
+
 
 def test_js_migrated_runtime_and_package_rules():
     # Placements and focus

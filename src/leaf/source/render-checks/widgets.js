@@ -1,7 +1,11 @@
 import {
   ADDRESSABLE,
   inChrome,
+  isPagePaint,
+  opensElsewhere,
+  readPageSource,
   textNodesUnder,
+  upgrades,
   commandDeclarationsWithin,
   commandRoutes,
   commandsUnread,
@@ -379,7 +383,7 @@ export function drawnHeights() {
   for (const [element, before] of globalThis.__leafRenderDriver.undrawnHeights()) {
     if (
       !(element instanceof HTMLElement) ||
-      !element.classList.contains("lf-rendered") ||
+      !element.hasAttribute("data-lf-rendered") ||
       !shown(element)
     )
       continue;
@@ -534,5 +538,192 @@ export function unshownContextKeys(tags) {
         found.push({ tag: owner.localName, id: owner.id, command: command.id });
       }
   }
+  return found;
+}
+
+// Attributes Leaf's own runtime or the browser may legitimately hold on an
+// `AuthoredTree`-owned plain element without violating page-script constraint P2.
+const RUNTIME_FOCUS_ATTRS = new Set([
+  "data-lf-focus",
+  "data-lf-focus-visible",
+  "data-lf-focus-within",
+  "data-lf-focus-visible-within",
+  "data-lf-control-focus",
+  "data-lf-control-focus-visible",
+  "data-lf-content-start",
+  "data-lf-line",
+  "data-lf-bar",
+  "data-lf-media-url",
+  "data-lf-said",
+  "data-render-first-box",
+]);
+
+/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value. */
+const withoutLeafStyle = (style) =>
+  style
+    .split(";")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
+    .join("; ");
+
+const isIgnoredAuthoredAttr = (el, name, value, expected) => {
+  if (name in expected) return false;
+  if (name === "class") return false;
+  if (isPagePaint(name) || RUNTIME_FOCUS_ATTRS.has(name)) return true;
+  if (name === "aria-details") return true;
+  if (name === "tabindex" && (value === "-1" || value === "0")) return true;
+  if (name === "open" && el.localName === "details") return true;
+  if (name === "hidden" && value === "until-found") return true;
+  if (
+    el.localName === "a" &&
+    expected.href &&
+    opensElsewhere(expected.href) &&
+    (name === "target" || name === "rel")
+  )
+    return true;
+  return false;
+};
+
+/** Compare settled `AuthoredTree`-owned plain elements against their immutable `Source`
+ *  nodes (`readPageSource`), skipping undeclared custom elements (`opaque`), declared
+ *  widget hosts (`upgrades(tag)`), atomic markup blocks (`holdsMarkup` / `<template>` /
+ *  `<lf-age>`), and Leaf runtime/generated chrome (`[data-lf-gen]`, `[data-lf-runtime]`).
+ *  Reports DOM mutations made by page scripts outside those boundaries (P2). */
+export function authoredDomMutations() {
+  const sourceNodes = readPageSource(readAtom);
+  if (!sourceNodes) return [];
+  const found = [];
+  const MAX_FINDINGS = 20;
+
+  const checkChildren = (parent, expectedChildren) => {
+    if (found.length >= MAX_FINDINGS) return;
+    /** @type {(Element | string)[]} */
+    const live = [];
+    for (const child of parent.childNodes) {
+      if (child.nodeType === Node.COMMENT_NODE) continue;
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.nodeValue ?? "";
+        if (typeof live[live.length - 1] === "string")
+          live[live.length - 1] += text;
+        else live.push(text);
+        continue;
+      }
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        const el = /** @type {Element} */ (child);
+        if (
+          el.hasAttribute("data-lf-runtime") ||
+          el.hasAttribute("data-lf-gen") ||
+          el.classList.contains("lf-chrome")
+        )
+          continue;
+        live.push(el);
+      }
+    }
+    /** @type {(import("../../../../browser/runtime/readings/authored-tree.js").SourceElement | string)[]} */
+    const expected = [];
+    for (const child of expectedChildren) {
+      if (typeof child === "string") {
+        if (typeof expected[expected.length - 1] === "string")
+          expected[expected.length - 1] += child;
+        else expected.push(child);
+      } else {
+        expected.push(child);
+      }
+    }
+    if (live.length !== expected.length) {
+      found.push({
+        code: "authored-dom-mutation",
+        at: locate(parent),
+        detail: `expected ${expected.length} authored child node(s), found ${live.length}`,
+      });
+      return;
+    }
+    for (let i = 0; i < expected.length && found.length < MAX_FINDINGS; i++) {
+      const want = expected[i];
+      const got = live[i];
+      if (typeof want === "string") {
+        if (typeof got !== "string") {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(parent),
+            detail: `expected text node at child ${i}, found <${got.localName}>`,
+          });
+        } else if (got !== want) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(parent),
+            detail: `text changed from ${JSON.stringify(want.slice(0, 40))} to ${JSON.stringify(got.slice(0, 40))}`,
+          });
+        }
+        continue;
+      }
+      if (typeof got === "string") {
+        found.push({
+          code: "authored-dom-mutation",
+          at: locate(parent),
+          detail: `expected <${want.tag}> at child ${i}, found text`,
+        });
+        continue;
+      }
+      if (got.localName !== want.tag) {
+        found.push({
+          code: "authored-dom-mutation",
+          at: locate(got),
+          detail: `expected <${want.tag}>, found <${got.localName}>`,
+        });
+        continue;
+      }
+      // Skip widget hosts, undeclared custom elements, and atomic markup blocks.
+      if (want.opaque || upgrades(want.tag)) continue;
+      const expectedAttrs = { ...want.attrs, ...(want.marks ?? {}) };
+      for (const { name, value } of got.attributes) {
+        if (isIgnoredAuthoredAttr(got, name, value, expectedAttrs)) continue;
+        if (!(name in expectedAttrs)) {
+          if (name === "style" && withoutLeafStyle(value) === "") continue;
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `added attribute ${name}=${JSON.stringify(value)}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+          continue;
+        }
+        const wantVal = expectedAttrs[name];
+        const actualVal = name === "style" ? withoutLeafStyle(value) : value;
+        const normalizedWant = name === "style" ? withoutLeafStyle(wantVal) : wantVal;
+        if (actualVal !== normalizedWant) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `attribute ${name} changed from ${JSON.stringify(wantVal)} to ${JSON.stringify(value)}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+        }
+      }
+      for (const [name, wantVal] of Object.entries(expectedAttrs)) {
+        if (name === "open" && got.localName === "details") continue;
+        if (name === "hidden" && wantVal === "until-found") continue;
+        if (!got.hasAttribute(name)) {
+          found.push({
+            code: "authored-dom-mutation",
+            at: locate(got),
+            detail: `removed attribute ${name}`,
+          });
+          if (found.length >= MAX_FINDINGS) return;
+        }
+      }
+      if (
+        want.tag === "template" ||
+        want.tag === "lf-age" ||
+        want.tag === "script" ||
+        want.markup !== undefined
+      )
+        continue;
+      checkChildren(got, want.children);
+    }
+  };
+
+  checkChildren(document.body, sourceNodes);
   return found;
 }

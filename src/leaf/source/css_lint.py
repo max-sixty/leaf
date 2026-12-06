@@ -59,6 +59,7 @@ _SIZE_FEATURE_RE = re.compile(
 _INLINE_WIDTH_FEATURE_RE = re.compile(r"^(?:(?:min|max)-)?(?:width|inline-size)$")
 _ALLOWED_BREAKPOINT_UNITS = frozenset({"rem", "em"})
 _HOST_CONTEXT_RE = re.compile(r":host-context\s*\(")
+_DEFINED_PSEUDO_RE = re.compile(r"(?<!:):defined\b", re.IGNORECASE)
 
 
 @cache
@@ -792,6 +793,15 @@ def lint_css(
                         selector=sel,
                     )
 
+        # --- css-no-defined-pseudo ---
+        # Single-tree Effect UI renders widgets through `Seat` rather than registering
+        # custom elements on Leaf pages, so `:defined` never matches a Leaf widget and
+        # `:not(:defined)` would stay matched forever. Use `[data-lf-rendered]` instead.
+        if want("css-no-defined-pseudo"):
+            for sel in selectors:
+                if _DEFINED_PSEUDO_RE.search(sel):
+                    add("css-no-defined-pseudo", line, selector=sel)
+
         # --- css-widget-shadow-scoped ---
         # `widget-shadow.css` is also loaded into the document layer, so every rule (or
         # an enclosing `@scope`) must name an `lf-` element/class or `:host`.
@@ -1009,6 +1019,13 @@ def lint_css(
                                     node.source_line,
                                     selector=sel,
                                 )
+                    if want("css-no-defined-pseudo"):
+                        if _DEFINED_PSEUDO_RE.search(prelude):
+                            add(
+                                "css-no-defined-pseudo",
+                                node.source_line,
+                                selector=prelude,
+                            )
                 if node.content is not None:
                     walk(
                         css_block(node.content),

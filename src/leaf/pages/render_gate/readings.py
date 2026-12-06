@@ -194,6 +194,7 @@ def _page_findings(context: _PageContext) -> list[Finding]:
         retired = evaluate_probe(page, "retiredSlots", holders)
     found = [*context.errors, *_widget_findings(context)]
     found += map(Finding.read, unmarkable)
+    found += map(Finding.read, evaluate_probe(page, "authoredDomMutations"))
     found += context.devtools.findings()
     found += map(Finding.read, retired)
     found += context.unsettled

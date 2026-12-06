@@ -371,13 +371,6 @@ const gestureAnswers = (
   return said;
 };
 
-/* The admitted inventory owns membership. Whether a widget's obligation is answered is
- * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
- * has sent answers or reopens the obligation as it is drawn, before its POST settles
- * it: the deck moves on, and On Me lets the item go, in the press's task. The served
- * record takes over once the log holds the gesture, and a refusal leaves the served
- * record as it was. Widget values come from the same local-inclusive fold used by their
- * controls, so a partial answer is visible before its POST settles the obligation. */
 // A widget's obligation record as this tab reads it, from the served record, its
 // widget's state, the verb it awaits, that widget's withdrawals and its gestures' word.
 const widgetObligation = (
@@ -430,47 +423,14 @@ const saidAnswered =                             (item   , said         )    => 
     : item;
 };
 
-/** @param folded a captured widget's fold (`foldOf`)
- *  @param said what this tab's gestures say of each widget's obligation
- *   (`gestureAnswers`) */
-function normalizedObligations(
-  obligations                                     ,
-  folded                            ,
-  descriptors                                 ,
-  said                              ,
-  reportFailure                           ,
-)                  {
-  const all = (obligations ?? []).map((item)                   => {
-    if (!hasObligationSource(item, "widget")) return item;
-    const sourceId = item.source.id;
-    const verb = descriptors.get(sourceId)?.declaration.awaits?.value;
-    const word = said.get(sourceId);
-    const served = word === undefined ? item : saidAnswered(item, word);
-    const fold = verb ? folded(sourceId) : null;
-    if (!verb || !fold?.widget) return served;
-    try {
-      return widgetObligation(
-        item,
-        fold.widget,
-        fold.projection.pendingWithdrawals,
-        verb,
-        word,
-      );
-    } catch (error) {
-      // A widget whose state holds nothing at the verb it awaits keeps the record the
-      // server served, as its gestures' word leaves it.
-      reportFailure(error);
-      return served;
-    }
-  });
-  // A widget's record keeps where the server says it stands and its next actor, which
-  // only the log decides, apart from what its widget's own gestures say of its answer.
-  return {
-    all,
-    user: all.filter((item) => item.next_actor === "user"),
-    unanswered: all.filter((item) => item.state !== "done"),
-  };
-}
+// The selections of a list of obligation records. A widget's record keeps where the
+// server says it stands and its next actor, which only the log decides, apart from what
+// its widget's own gestures say of its answer.
+const obligationLists = (all                             )                  => ({
+  all,
+  user: all.filter((item) => item.next_actor === "user"),
+  unanswered: all.filter((item) => item.state !== "done"),
+});
 
 const NO_QUEUES             = { on_user: [], on_agent: [], done: [] };
 
@@ -809,6 +769,18 @@ export function createSemanticApplication({
       Atom.keepAlive,
     ),
   );
+  // The widget's captured descriptor, and what the gestures this tab has sent on it
+  // say of its obligation (`gestureAnswers`).
+  const descriptorOf = Atom.family((_id        ) =>
+    Atom.make                              (undefined).pipe(Atom.keepAlive),
+  );
+  const answerOf = Atom.family((_id        ) =>
+    Atom.make                     (undefined).pipe(Atom.keepAlive),
+  );
+  // Each obligation record the shown view serves, by its id, written as the view moves.
+  const servedObligationOf = Atom.family((_id        ) =>
+    Atom.make                              (undefined).pipe(Atom.keepAlive),
+  );
   // A slice that contradicts the authored state, which only an internal fault serves,
   // fails this widget's fold alone: the failure is reported, and the widget keeps the
   // state it last folded, or its authored state, so it draws no state the user didn't
@@ -834,6 +806,40 @@ export function createSemanticApplication({
       }
     }).pipe(Atom.keepAlive),
   );
+  /* An obligation's record as this tab reads it. The admitted inventory owns
+   * membership. Whether a widget's obligation is answered is the widget's own word,
+   * which its gesture carries (`awaits`), so a gesture this tab has sent answers or
+   * reopens the obligation as it is drawn, before its POST settles it: the deck moves
+   * on, and On Me lets the item go, in the press's task. The served record takes over
+   * once the log holds the gesture, and a refusal leaves the served record as it was.
+   * The answer's value comes from the widget's fold, the one its controls draw, so a
+   * partial answer is visible before its POST settles the obligation. A widget whose
+   * state holds nothing at the verb it awaits keeps the record the server served, as
+   * its gestures' word leaves it, and the failure is reported. */
+  const obligationOf = Atom.family((id        ) =>
+    Atom.make((get)                               => {
+      const item = get(servedObligationOf(id));
+      if (!item || !hasObligationSource(item, "widget")) return item;
+      const source = item.source.id;
+      const verb = get(descriptorOf(source))?.declaration.awaits?.value;
+      const word = get(answerOf(source));
+      const served = word === undefined ? item : saidAnswered(item, word);
+      const fold = verb ? get(foldOf(source)) : null;
+      if (!verb || !fold?.widget) return served;
+      try {
+        return widgetObligation(
+          item,
+          fold.widget,
+          fold.projection.pendingWithdrawals,
+          verb,
+          word,
+        );
+      } catch (error) {
+        reportFailure(error);
+        return served;
+      }
+    }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
+  );
   // Write what each widget the document captures folds from, for each of those that
   // moved since the root `prior`: the document, the shown view, and the ledger. A widget
   // the document no longer captures folds from nothing, so it holds no state.
@@ -852,6 +858,25 @@ export function createSemanticApplication({
           registry.set(undoOf(id), NO_UNDO);
           registry.set(localOf(id), NO_LOCAL);
         }
+    if (documentMoved) {
+      for (const id of prior.document.descriptors.keys())
+        if (!next.document.descriptors.has(id)) registry.set(descriptorOf(id), undefined);
+      for (const [id, descriptor] of next.document.descriptors)
+        registry.set(descriptorOf(id), descriptor);
+    }
+    if (viewMoved) {
+      const served = view?.obligations ?? [];
+      const held = new Set(served.map(({ id }) => id));
+      for (const { id } of viewOf(prior)?.obligations ?? [])
+        if (!held.has(id)) registry.set(servedObligationOf(id), undefined);
+      for (const item of served) registry.set(servedObligationOf(item.id), item);
+    }
+    const [said, saidBefore] = [next, prior].map(({ unresolved }) =>
+      gestureAnswers(unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state))),
+    );
+    for (const id of saidBefore .keys())
+      if (!said .has(id)) registry.set(answerOf(id), undefined);
+    for (const [id, word] of said ) registry.set(answerOf(id), word);
     for (const [id, authored] of next.document.authored) {
       if (documentMoved) registry.set(authoredOf(id), authored);
       if (viewMoved) {
@@ -1113,12 +1138,8 @@ export function createSemanticApplication({
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const foldedWidget = (id        ) => get(foldOf(id));
     const servedItems = ready
-      ? normalizedObligations(
-          view?.obligations,
-          foldedWidget,
-          document.descriptors,
-          gestureAnswers(local),
-          reportFailure,
+      ? obligationLists(
+          (view?.obligations ?? []).map(({ id }) => get(obligationOf(id)) ),
         )
       : NO_OBLIGATIONS;
     // The thread a gesture stands in. A message stands in the thread that draws it,

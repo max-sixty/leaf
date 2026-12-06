@@ -11,7 +11,8 @@ lf-atlas-task {
   padding-inline-start: 1rem;
   border-inline-start: 1px solid var(--lf-rule);
 }
-section > lf-atlas-plan > lf-atlas-task:last-child {
+section > lf-atlas-plan > lf-atlas-task:last-child,
+section > lf-atlas-plan .atlas-plan-group > [data-lf-authored] > lf-atlas-task:last-child {
   margin-block-end: 0;
 }
 /* A task's title, where the author wrote it and where its row's view holds it. */

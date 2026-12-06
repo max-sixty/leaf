@@ -1,35 +1,52 @@
-// <lf-level>: a level on a scale, a native range input behind a `value` property.
-//
-// Nothing here is written for Leaf. Like a control whose property notifies, it says
-// `level-change` at every change of its value, a script's set included, and the range
-// keeps a value it is set within its scale, so what it says after a set can be
-// another value than the set gave it. Its declaration's `record` names `value` and
-// that event (extending-leaf.md, "Verbs, `state`, obligations, and bound data").
-customElements.define(
-  "lf-level",
-  class extends HTMLElement {
-    #range = Object.assign(document.createElement("input"), { type: "range" });
+// <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 
-    connectedCallback() {
-      if (this.#range.isConnected) return;
-      for (const name of ["min", "max", "value"])
-        if (this.hasAttribute(name)) this.#range[name] = this.getAttribute(name);
-      this.#range.setAttribute("aria-label", this.getAttribute("label") ?? "");
-      this.#range.addEventListener("input", () => this.#say());
-      this.append(this.#range);
-    }
+const Message = UiSchema.TaggedEnum({
+  Changed: { value: Schema.String },
+});
 
-    get value() {
-      return this.#range.value;
-    }
-    set value(next) {
-      const before = this.#range.value;
-      this.#range.value = next;
-      if (this.#range.value !== before) this.#say();
-    }
+const clampValue = (raw, minStr, maxStr) => {
+  const num = Number(raw);
+  if (raw === "" || Number.isNaN(num)) return raw;
+  const min = minStr !== undefined && minStr !== "" ? Number(minStr) : -Infinity;
+  const max = maxStr !== undefined && maxStr !== "" ? Number(maxStr) : Infinity;
+  return String(Math.min(max, Math.max(min, num)));
+};
 
-    #say() {
-      this.dispatchEvent(new Event("level-change"));
-    }
+const Level = Html.component({
+  name: "Level",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ localValue: Schema.NullOr(Schema.String) }),
+  message: Message,
+}).make({
+  init: () => ({ localValue: null }),
+  update: {
+    Changed: ($, { value }) => {
+      if ($.props.exhibit) return $.model;
+      if ($.props.state) {
+        if (!$.props.state.set?.available) return $.model;
+        return $.run(
+          RecordAction.make({ verb: "set", detail: { value } }).pipe(Command.asNoop),
+        );
+      }
+      return $.evolve({ localValue: value });
+    },
   },
-);
+  view: (h, model) => {
+    const attrs = h.props.attrs ?? {};
+    const raw = h.props.state
+      ? (h.props.state.set?.value ?? attrs.value ?? "")
+      : (model.localValue ?? attrs.value ?? "");
+    const value = clampValue(raw, attrs.min, attrs.max);
+    return h.input
+      .attr("type", "range")
+      .attr("min", attrs.min)
+      .attr("max", attrs.max)
+      .attr("aria-label", attrs.label ?? "")
+      .value(value)
+      .on("input", ({ value: next }) => Message.Changed({ value: next }));
+  },
+});
+
+export default defineWidget("lf-level", Level);

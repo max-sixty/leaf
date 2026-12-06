@@ -1,12 +1,19 @@
-import { keeps } from "/runtime/lib/keeps.js";
-customElements.define(
-  "lf-test-plan",
-  class extends HTMLElement {
-    connectedCallback() {
-      if (this._init) return;
-      this._init = true;
-      keeps(this, "role", "group");
-      keeps(this, "aria-label", this.getAttribute("label") ?? "");
-    }
-  },
-);
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+
+const TestPlan = Html.component({
+  name: "TestPlan",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .attr("role", "group")
+      .attr("aria-label", h.props.attrs?.label ?? "")
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget("lf-test-plan", TestPlan);

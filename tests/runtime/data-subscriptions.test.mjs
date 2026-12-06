@@ -2,14 +2,22 @@
    `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-ui.js";
+import {
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  Effect,
+  Component,
+} from "/vendor/effect-ui.js";
 import {
   defineWidget,
   WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
-import { waitForRenderedSeats } from "/runtime/host/widget-seat.js";
+import "/runtime/host/widget-seat.js";
+import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -22,7 +30,7 @@ let fixtureSequence = 0;
 let seq = 0;
 
 const settle = async () => {
-  await waitForRenderedSeats();
+  await whenApplicationPresented();
   await afterDraw(() => {});
   await new Promise((resolve) => setTimeout(resolve, 0));
   await afterDraw(() => {});
@@ -87,7 +95,10 @@ function makeFeedWidget(draw) {
   );
   const Comp = Html.component({
     name: `Feed-${seq}`,
-    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
     model: Schema.Null,
     message: Schema.Never,
   }).make({
@@ -100,7 +111,9 @@ function makeFeedWidget(draw) {
   });
   adopt({
     [tag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
     },
   });
   defineWidget(tag, Comp);
@@ -251,7 +264,11 @@ test("an unchanged source waits for its inflight drawing", async () => {
       complete = true;
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const before = { complete, calls, ready: document.body.dataset.lfDataVersion };
+    const before = {
+      complete,
+      calls,
+      ready: document.body.dataset.lfDataVersion,
+    };
     release();
     await Promise.all([first, again]);
     assert.deepEqual(before, { complete: false, calls: 2, ready: initial });
@@ -271,14 +288,21 @@ test("a delivery that leaves a source as its widget shows it still presents the 
   });
   const host = document.createElement("main");
   document.body.replaceChildren(host);
-  const tree = mountTree(host, parse(`<${tag} id="absent" source="absent"></${tag}>`));
+  const tree = mountTree(
+    host,
+    parse(`<${tag} id="absent" source="absent"></${tag}>`),
+  );
   try {
     await settle();
     const accepted = (version, sources) => acceptData({ version, sources }, 1);
     const { sources } = runtime.data;
     accepted("absent-brought", {
       ...sources,
-      absent: { contract: "rows", revision: "brought", value: [{ key: "api" }] },
+      absent: {
+        contract: "rows",
+        revision: "brought",
+        value: [{ key: "api" }],
+      },
     });
     accepted("absent-taken", sources);
     let presented = false;
@@ -328,7 +352,9 @@ function makeOutputPair(drawConsumer) {
         Effect.acquireRelease(
           Effect.sync(() => {
             setters.set(key, (rows) =>
-              queue.unsafeOffer ? queue.unsafeOffer(ProdMsg.make({ rows })) : null,
+              queue.unsafeOffer
+                ? queue.unsafeOffer(ProdMsg.make({ rows }))
+                : null,
             );
             return key;
           }),
@@ -340,7 +366,10 @@ function makeOutputPair(drawConsumer) {
   // stored on the producer host element (`el.__setRows`).
   const Producer = Html.component({
     name: `Producer-${id}`,
-    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
     model: Schema.Struct({ rows: Schema.Any }),
     message: ProdMsg,
     reads: {
@@ -360,28 +389,25 @@ function makeOutputPair(drawConsumer) {
     view: (h) =>
       h.span
         .onMount(
-          Mount.makeStream(
-            `ProdHook-${id}`,
-            { args: {} },
-            (node) =>
-              Stream.callback((queue) =>
-                Effect.acquireRelease(
+          Mount.makeStream(`ProdHook-${id}`, { args: {} }, (node) =>
+            Stream.callback((queue) =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  const host = node.closest(producerTag);
+                  if (host) {
+                    host.__setRows = (rows) => {
+                      // Queue.offerUnsafe equivalent via Queue import below
+                      offerToQueue(queue, ProdMsg.make({ rows }));
+                    };
+                  }
+                  return host;
+                }),
+                (host) =>
                   Effect.sync(() => {
-                    const host = node.closest(producerTag);
-                    if (host) {
-                      host.__setRows = (rows) => {
-                        // Queue.offerUnsafe equivalent via Queue import below
-                        offerToQueue(queue, ProdMsg.make({ rows }));
-                      };
-                    }
-                    return host;
+                    if (host) delete host.__setRows;
                   }),
-                  (host) =>
-                    Effect.sync(() => {
-                      if (host) delete host.__setRows;
-                    }),
-                ),
               ),
+            ),
           )({}),
         )
         .children("prod"),
@@ -403,23 +429,32 @@ function makeOutputPair(drawConsumer) {
   );
   const Consumer = Html.component({
     name: `Consumer-${id}`,
-    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+    props: Schema.Struct({
+      ...widgetProps,
+      value: Schema.optional(Schema.Any),
+    }),
     model: Schema.Null,
     message: Schema.Never,
   }).make({
     init: () => null,
     update: {},
     view: (h) =>
-      h.span.onMount(ConsReport({ value: h.props.value ?? null })).children("cons"),
+      h.span
+        .onMount(ConsReport({ value: h.props.value ?? null }))
+        .children("cons"),
   });
 
   adopt({
     [producerTag]: {
-      inputs: { rows: { source: "source", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { source: "source", contract: "rows", property: "value" },
+      },
       outputs: { rows: { contract: "rows" } },
     },
     [consumerTag]: {
-      inputs: { rows: { reference: "for", contract: "rows", property: "value" } },
+      inputs: {
+        rows: { reference: "for", contract: "rows", property: "value" },
+      },
     },
   });
   defineWidget(producerTag, Producer);
@@ -474,11 +509,18 @@ test("cross-widget Output atoms isolate page vs message scopes, clone values, an
     // Re-reporting an equal value does not repaint the consumer.
     pageProd.__setRows({ rows: ["page"] });
     await settle();
-    assert.equal(readings.get("page").length, prevCount, "equal value does not repaint");
+    assert.equal(
+      readings.get("page").length,
+      prevCount,
+      "equal value does not repaint",
+    );
 
     // Removing the producer clears the consumer's reading to null.
     pageTree.revise(
-      parse(`<${consumerTag} id="page" for="feed"></${consumerTag}>`, PAGE_OUTPUT_SCOPE),
+      parse(
+        `<${consumerTag} id="page" for="feed"></${consumerTag}>`,
+        PAGE_OUTPUT_SCOPE,
+      ),
     );
     await settle();
     assert.equal(readings.get("page").at(-1), null);
@@ -534,7 +576,9 @@ test("source readiness includes asynchronous output consumers", async () => {
     acceptData(
       {
         version: `outputs-${++fixtureSequence}`,
-        sources: { deployments: { contract: "rows", revision: "next", value: "next" } },
+        sources: {
+          deployments: { contract: "rows", revision: "next", value: "next" },
+        },
       },
       1,
     );
@@ -578,13 +622,24 @@ test("an uncloneable producer output fails only its consumer and recovers cleanl
     const consumer = host.querySelector("#consumer");
     producer.__setRows({ fn: () => {} });
     await settle();
-    assert.ok(consumer.querySelector(".lf-error"), "consumer shows fail-soft error");
-    assert.equal(producer.querySelector(".lf-error"), null, "producer stays clean");
+    assert.ok(
+      consumer.querySelector(".lf-error"),
+      "consumer shows fail-soft error",
+    );
+    assert.equal(
+      producer.querySelector(".lf-error"),
+      null,
+      "producer stays clean",
+    );
     assert.deepEqual(reported, [consumer]);
 
     producer.__setRows({ rows: ["recovered"] });
     await settle();
-    assert.equal(consumer.querySelector(".lf-error"), null, "consumer recovers");
+    assert.equal(
+      consumer.querySelector(".lf-error"),
+      null,
+      "consumer recovers",
+    );
     assert.deepEqual(received.at(-1), { rows: ["recovered"] });
   } finally {
     window.removeEventListener("error", onError);

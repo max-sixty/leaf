@@ -78,7 +78,10 @@ const reading = (events, restated = []) => {
   });
 };
 
-adoptRegistry({ $layer: { generation: "projection-presentation" }, $decisions: {} });
+adoptRegistry({
+  $layer: { generation: "projection-presentation" },
+  $decisions: {},
+});
 applicationState.identify(1);
 applicationState.captureDocument({
   ...applicationState.peek().document,
@@ -163,7 +166,10 @@ test("inside an outer Atom batch, the region reads as owed as soon as the public
   Atom.batch(() => {
     applicationState.adopt(reading(log, ["choice"]));
     // What a synchronous reader of the region, as a widget's report is, reads here.
-    inside = { ...presented(), presented: applicationRegionsPresented([REGION]) };
+    inside = {
+      ...presented(),
+      presented: applicationRegionsPresented([REGION]),
+    };
   });
   assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
   await whenApplicationPresented();
@@ -239,20 +245,69 @@ test("a mark that changes while the event count stands is claimed before the sea
   const stamp = document.body.getAttribute("data-lf-applied");
   assert.equal(stamp, String(log.length));
   assert.equal(choice.hasAttribute(RESTATED), false);
-  const seen = await observe(() => applicationState.adopt(reading(log, ["choice"])));
+  const seen = await observe(() =>
+    applicationState.adopt(reading(log, ["choice"])),
+  );
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
   assert.equal(choice.getAttribute(RESTATED), "1");
   assert.equal(document.body.getAttribute("data-lf-applied"), stamp);
 });
 
 test("a reading that stops restating a widget takes off its mark and its word", async () => {
-  const choice = await start(["choice"]);
-  assert.equal(choice.getAttribute(RESTATED), "1");
-  assert.match(choice.textContent, /rewritten since the decision/);
-  applicationState.adopt(reading(log, []));
-  await whenApplicationPresented();
-  assert.equal(choice.hasAttribute(RESTATED), false);
-  assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
+  const { Html, Schema } = await import("/vendor/effect-ui.js");
+  const { defineWidget, widgetProps } =
+    await import("/runtime/effect-widget.js");
+  await import("/runtime/host/widget-seat.js");
+  const { mountTree, walkSource } =
+    await import("/runtime/readings/authored-tree.js");
+  const { afterDraw } = await import("/runtime/readings/effect-root.js");
+
+  adoptRegistry({
+    $layer: { generation: "projection-presentation-seated" },
+    $decisions: {},
+    $modules: { "lf-choice": "widgets/lf-choice.js" },
+    "lf-choice": {
+      verbs: { decide: { ...spec, writer: "user" } },
+    },
+  });
+  defineWidget(
+    "lf-choice",
+    Html.component({
+      name: "TestChoice",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.span.children("Choice"),
+    }),
+  );
+
+  const template = document.createElement("template");
+  template.innerHTML = '<lf-choice id="choice"></lf-choice>';
+  const tree = mountTree(document.body, walkSource(template.content));
+  try {
+    applicationState.adopt(reading(log, ["choice"]));
+    await presentDocument();
+    await whenApplicationPresented();
+    await afterDraw(() => {});
+    const choice = document.getElementById("choice");
+    assert.ok(choice);
+    assert.equal(choice.getAttribute(RESTATED), "1");
+    assert.match(choice.textContent, /rewritten since the decision/);
+    applicationState.adopt(reading(log, []));
+    await whenApplicationPresented();
+    await afterDraw(() => {});
+    assert.equal(choice.hasAttribute(RESTATED), false);
+    assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
+  } finally {
+    tree.close();
+    adoptRegistry({
+      $layer: { generation: "projection-presentation" },
+      $decisions: {},
+    });
+  }
 });
 
 test("presenting the document claims the region with a reading that has not changed", async () => {

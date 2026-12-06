@@ -436,7 +436,9 @@ test("failed setup aborts its listeners and permanently retires the subscription
       whileConnected(owner, (value) => {
         starts++;
         signal = value;
-        document.addEventListener("failed-owner-probe", () => heard++, { signal });
+        document.addEventListener("failed-owner-probe", () => heard++, {
+          signal,
+        });
         throw failure;
       }),
     (error) => error === failure,
@@ -524,54 +526,53 @@ test("a frame refuses to paint after removal even before departure delivery", as
   stop();
 });
 
-test("a clock render reports its failure once and recovers on the next reading", async () => {
+test("a clock render reports its failure once and recovers on the next reading", async (t) => {
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
-  const { defineWidget } = await import("/runtime/effect-widget.js");
-  const { Html, Schema } = await import("/vendor/effect-ui.js");
-  const { setPresentationFailureReporter } =
-    await import("/runtime/state/semantic-state.js");
+  const {
+    regionPresenter,
+    setPresentationFailureReporter,
+    whenApplicationPresented,
+  } = await import("/runtime/state/semantic-state.js");
   setPresentationFailureReporter(reportCarried);
+  t.mock.timers.enable({ apis: ["Date"] });
   let clock = 0;
-  const Clocked = Html.component({
-    name: "Clocked",
-    props: Schema.Struct({ tick: Schema.Number }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.span.children("Ready"),
-  });
-  defineWidget("leaf-clocked", Clocked, {
-    inputs: (_element, { get }) => {
+  const owner = document.createElement("section");
+  owner.id = "clocked";
+  document.body.append(owner);
+  const region = regionPresenter({
+    region: "clocked",
+    reading: (get) => {
       get(clockAtom);
-      const tick = clock;
+      return { tick: clock };
+    },
+    paint: ({ tick }) => {
       if (tick === 1) throw new Error("clock refused");
-      return { tick };
+      owner.textContent = "Ready";
     },
   });
-  const owner = document.createElement("leaf-clocked");
-  owner.id = "clocked";
   const settle = () => new Promise((resolve) => setTimeout(resolve));
-  document.body.append(owner);
   const reports = [];
   const consoleError = console.error;
   console.error = (line) => reports.push(line.split("\n")[0]);
   try {
-    await settle();
+    await region.present();
+    await whenApplicationPresented();
+    assert.equal(owner.textContent, "Ready");
     clock = 1;
+    t.mock.timers.tick(1000);
     await tickClock(reportCarried);
     await settle();
     assert.equal(reports.length, 1, JSON.stringify(reports));
     assert.match(reports[0], /clock refused/);
-    assert.match(owner.textContent, /failed: clock refused/);
     clock = 2;
+    t.mock.timers.tick(1000);
     await tickClock(reportCarried);
-    await settle();
+    await whenApplicationPresented();
     assert.equal(owner.textContent, "Ready");
     assert.equal(reports.length, 1);
   } finally {
     console.error = consoleError;
+    region.disconnect();
     owner.remove();
   }
 });
@@ -743,11 +744,19 @@ test("a write made with the browser's own call is a script's placement as it is 
     const drawn = scrollDrawn();
     box.scrollTop = 40;
     assert.deepEqual(told, [box], "the write went untold");
-    assert.notEqual(scrollDrawn(), drawn, "nothing waits for the write to be drawn");
+    assert.notEqual(
+      scrollDrawn(),
+      drawn,
+      "nothing waits for the write to be drawn",
+    );
     // The browser's own events for the write follow it: at its `scroll` the box stands
     // where a script put it, and its `scrollend` ends the scroll the write started.
     scroll();
-    assert.equal(browserScrolls(box), false, "the write read as the browser's motion");
+    assert.equal(
+      browserScrolls(box),
+      false,
+      "the write read as the browser's motion",
+    );
     end();
     assert.deepEqual(ended, [box]);
     // A write that leaves the box where it stands is no placement, and starts no scroll.
@@ -769,13 +778,18 @@ test("a write made with the browser's own call is a script's placement as it is 
     told.length = 0;
     box.scrollTop = 70;
     assert.deepEqual(told, [box]);
-    assert.equal(browserScrolls(box), true, "the write took the box from the browser");
+    assert.equal(
+      browserScrolls(box),
+      true,
+      "the write took the box from the browser",
+    );
     end();
     // A failure in what hears a write never reaches the writer, whose call made the
     // move; it reaches the window's error channel once the call has returned.
     /** @type {string[]} */
     const reported = [];
-    const report = (/** @type {ErrorEvent} */ event) => reported.push(event.message);
+    const report = (/** @type {ErrorEvent} */ event) =>
+      reported.push(event.message);
     window.addEventListener("error", report);
     const consoleError = console.error;
     console.error = () => {};

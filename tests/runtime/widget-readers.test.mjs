@@ -1,9 +1,12 @@
-/* A widget follows what its `inputs` read through `get`, of each kind of fact a package
-   reads from Leaf: it draws again when that fact moves, and not when another does. */
+/* A widget follows what its reactive reads pull through `get`, of each kind of fact a
+   package reads from Leaf: it draws again when that fact moves, and not when another does. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   boundFile,
   nameOf,
@@ -13,9 +16,11 @@ import {
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { setMounted } from "/runtime/host/mounted.js";
-import { widgetMounted } from "/runtime/host/widget-controller.js";
 import { readThreads as readPlacedThreads } from "/runtime/records/thread/placement.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  presentDocument,
+} from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -28,29 +33,51 @@ const answer = (changes = {}, view = {}) => {
 };
 
 let tags = 0;
-// A widget showing what its inputs read, and how many times it has drawn.
+const modules = {};
+// A widget showing what its atom reads, and how many times it has drawn.
 function showing(read) {
   const tag = `lf-reads-${++tags}`;
   const counts = { draws: 0 };
+  const Read = UiAtom.share(
+    Atom.make((get) => String(read(get))),
+    { name: `Read:${tag}`, schema: Schema.String },
+  );
   const Shows = Html.component({
     name: "Shows",
-    props: Schema.Struct({ ...widgetProps, said: Schema.String }),
-    model: Schema.Struct({}),
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
     message: UiSchema.TaggedEnum({}),
+    reads: { said: Read },
   }).make({
-    init: () => ({}),
+    init: () => null,
     update: {},
     view: (h) => {
       counts.draws++;
-      return h.output.children(h.props.said);
+      return h.output.children(h.reads.said);
     },
   });
-  defineWidget(tag, Shows, {
-    inputs: (_host, { get }) => ({ said: String(read(get)) }),
+  modules[tag] = `widgets/${tag}.js`;
+  adoptRegistry({
+    $layer: { generation: `widget-readers-${tags}` },
+    $modules: { ...modules },
+    [tag]: {},
   });
-  const element = document.createElement(tag);
-  const said = () => element.querySelector("output")?.textContent;
-  return { element, counts, said };
+  defineWidget(tag, Shows);
+  const mount = (parent) => {
+    const holder = document.createElement("div");
+    parent.append(holder);
+    const template = document.createElement("template");
+    template.innerHTML = `<${tag}></${tag}>`;
+    const tree = mountTree(holder, walkSource(template.content));
+    return {
+      said: () => holder.querySelector("output")?.textContent,
+      unmount: () => {
+        tree.close();
+        holder.remove();
+      },
+    };
+  };
+  return { tag, counts, mount };
 }
 
 // Publishes an answer that moves only the agent's name, which none of these reads.
@@ -69,24 +96,31 @@ const comment = (/** @type {string} */ id) => ({
   content_version: id,
 });
 
-async function follows({ read, before, moved, start = {}, startView = {}, move }) {
+async function follows({
+  read,
+  before,
+  moved,
+  start = {},
+  startView = {},
+  move,
+}) {
   applicationState.identify(1);
   applicationState.adopt(answer(start, startView));
-  const { element, counts, said } = showing(read);
-  document.body.append(element);
+  const { counts, mount } = showing(read);
+  const mounted = mount(document.body);
   try {
     await settled();
-    assert.equal(said(), before);
+    assert.equal(mounted.said(), before);
     const drawn = counts.draws;
     unrelated(start, startView);
     await settled();
     assert.equal(counts.draws, drawn, "a fact it doesn't read moved");
     await move();
     await settled();
-    assert.equal(said(), moved);
+    assert.equal(mounted.said(), moved);
     assert.equal(counts.draws, drawn + 1);
   } finally {
-    element.remove();
+    mounted.unmount();
     applicationState.adopt(servedState());
   }
 }
@@ -110,32 +144,27 @@ test("a widget reading the page's words follows them as the page is presented", 
   }
 });
 
-// Once a widget Leaf drives has drawn, element-integration.js says so (`widgetMounted`),
-// and a name read from the words it drew follows them. The widget drawing here says it
-// as such a widget would.
+// When a seated widget mounts inside a part of the page, a name read from the words it
+// draws follows them once the document is presented.
 test("a widget naming a part of the page follows the words a widget there draws as it mounts", async () => {
   const part = document.createElement("div");
   document.body.append(part);
-  setMounted(
-    /** @type {import("/runtime/host/mounted.js").MountedApplication} */ (
-      /** @type {unknown} */ ({ invalidateDom: presentDocument })
-    ),
-  );
   const drawing = showing(() => "Drawn words");
+  let mountedChild = null;
   try {
     await follows({
       read: (get) => nameOf(get, part),
       before: "",
       moved: "Drawn words",
       move: async () => {
-        part.append(drawing.element);
+        mountedChild = drawing.mount(part);
         await settled();
-        widgetMounted();
+        await presentDocument();
       },
     });
   } finally {
+    mountedChild?.unmount();
     part.remove();
-    setMounted(/** @type {any} */ (null));
   }
 });
 
@@ -169,7 +198,9 @@ test("a widget reading the threads follows them", async () => {
   setMounted(
     /** @type {any} */ ({
       readThreads: (get, region) =>
-        region === undefined ? readPlacedThreads(get) : readPlacedThreads(get, region),
+        region === undefined
+          ? readPlacedThreads(get)
+          : readPlacedThreads(get, region),
     }),
   );
   try {
@@ -199,7 +230,8 @@ test("a widget reading the page's history follows it", async () => {
     read: (get) => readHistory(get).events.length,
     before: "0",
     moved: "1",
-    move: () => applicationState.adopt(answer({ browser: { history: [event] } })),
+    move: () =>
+      applicationState.adopt(answer({ browser: { history: [event] } })),
   });
 });
 
@@ -209,6 +241,8 @@ test("a widget reading a bound file's label follows it", async () => {
     before: "none",
     moved: "notes.md",
     move: () =>
-      applicationState.adopt(answer({ files: { notes: { label: "notes.md" } } })),
+      applicationState.adopt(
+        answer({ files: { notes: { label: "notes.md" } } }),
+      ),
   });
 });

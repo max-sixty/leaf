@@ -1773,7 +1773,7 @@ flowchart TD
                     <span class="m-no"><span class="site-sr-only">No</span></span>
                   </td>
                 </tr>
-                <tr id="harness-row-clerk">
+                <tr id="harness-row-turn-end-check">
                   <th scope="row">Turn-end check (experimental)</th>
                   <td>
                     <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -5031,7 +5031,7 @@ sequenceDiagram
               </p>
               <lf-text-document
                 id="prompt-turn-end-check"
-                label="fork_prompt, src/leaf/agents/clerk.py"
+                label="fork_prompt, src/leaf/agents/turn_end_check.py"
                 preview="markdown"
                 data-prompt="turn-end"
               ></lf-text-document>
@@ -5074,13 +5074,13 @@ sequenceDiagram
               </p>
               <lf-text-document
                 id="prompt-turn-end-writer-system"
-                label="system prompt: WRITER and WRITING, src/leaf/agents/clerk.py"
+                label="system prompt: WRITER and WRITING, src/leaf/agents/turn_end_check.py"
                 preview="markdown"
                 data-prompt="turn-end-writer-system"
               ></lf-text-document>
               <lf-text-document
                 id="prompt-turn-end-writer-request"
-                label="request: writer, src/leaf/agents/clerk.py"
+                label="request: writer, src/leaf/agents/turn_end_check.py"
                 preview="markdown"
                 data-prompt="turn-end-writer-request"
               ></lf-text-document>
@@ -5192,14 +5192,21 @@ sequenceDiagram
                   >
                   skips the subagent's tool boundary (<code>worker_tool_batch</code>).
                 </li>
-                <li id="source-clerk">
+                <li id="source-turn-end-check-module">
                   <a
-                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/clerk.py"
-                    ><code>src/leaf/agents/clerk.py</code></a
-                  >: Leaf's clerk, the turn-end check: its header holds what the check
-                  writes and why, and the user's choices behind it, the writer among
-                  them; <code>fork_prompt</code> writes the fork's prompt and
+                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
+                    ><code>src/leaf/agents/turn_end_check.py</code></a
+                  >: the turn-end check: its header holds what the check writes and why,
+                  and the user's choices behind it, the writer among them;
+                  <code>fork_prompt</code> writes the fork's prompt and
                   <code>writer</code> the writer's.
+                </li>
+                <li id="source-page-repair">
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/page_repair.py"
+                    ><code>src/leaf/agents/page_repair.py</code></a
+                  >: how Leaf changes the words of a page the check finds stale, in
+                  place or through a repair fork, and tells the agent what changed.
                 </li>
                 <li id="source-agent-queue">
                   <a

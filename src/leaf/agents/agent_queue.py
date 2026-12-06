@@ -42,8 +42,8 @@ QUEUED = Record(
         "The lines Leaf queued for a session's next step, in the state home's "
         "`sessions/<digest>.agent_queue` (`state.session_file`): one for each record "
         "the turn-end check wrote, each finding it passes on and each repair "
-        "(`clerk`), one for each summary a summary fork wrote or left to the agent "
-        "(`summary_fork`), and one for a renewal Leaf held back "
+        "(`turn_end_check`), one for each summary a summary fork wrote or left to "
+        "the agent (`summary_fork`), and one for a renewal Leaf held back "
         "(`vendoring.follow_copy`). Each says whether it wakes the session while it "
         "is idle, until a hook has printed the line (`wake`), which only the "
         "renewal's does.",

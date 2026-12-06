@@ -1,4 +1,4 @@
-"""Leaf's clerk: the question a turn-end fork is asked, the answer it must give, and
+"""Leaf's turn-end check: the question a turn-end fork is asked, the answer it must give, and
 what Leaf writes from that answer and tells the agent at its next step."""
 
 import json
@@ -9,7 +9,8 @@ from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import carrier as carrier_model
-from leaf.agents import clerk as clerk_model
+from leaf.agents import page_repair as page_repair_model
+from leaf.agents import turn_end_check as turn_end_check_model
 from leaf.base import sessions as sessions_model
 from leaf.base.files import require_revision, revision_path
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -34,11 +35,14 @@ def hook(capsys, event: str, prompt_id: str = "p1") -> str:
 
 def asked() -> dict:
     """The turn-end check's question as the hooks module gets it at a turn's end
-    (`hooks.cmd_fork`), with the turn its fork reads (`clerk.basis`)."""
+    (`hooks.cmd_fork`), with the turn its fork reads (`turn_end_check.basis`)."""
     answer = hooks_model.cmd_fork({"session_id": "s1", "turn_end": True})
     assert answer is not None
     [check] = answer["do"]
-    return {"prompt": check["request"]["prompt"], "basis": clerk_model.basis("s1")}
+    return {
+        "prompt": check["request"]["prompt"],
+        "basis": turn_end_check_model.basis("s1"),
+    }
 
 
 def reply(page, *titles: str, passage: str = "", again: str = "", choice="") -> str:
@@ -65,10 +69,10 @@ def take_answer(
     session: str, text: str, asked: dict | None, run: dict | None = None
 ) -> dict:
     """What Leaf wrote, changed and told from the fork's answer `text`, as the hooks
-    module carries it: the completion writing the asks' threads (`clerk.writer`)
-    reported to `clerk.written`, each thread the fork's title and notes for its ask,
+    module carries it: the completion writing the asks' threads (`turn_end_check.writer`)
+    reported to `turn_end_check.written`, each thread the fork's title and notes for its ask,
     which `reply` words as a message."""
-    applied = clerk_model.take_answer(session, text, asked, run)
+    applied = turn_end_check_model.take_answer(session, text, asked, run)
     for step in applied.get("do", []):
         if step["do"] != "complete":
             continue
@@ -77,7 +81,7 @@ def take_answer(
             for number, ask in enumerate(step["basis"]["answer"]["asks"], 1)
         ]
         written = json.dumps({"threads": threads})
-        applied = clerk_model.written(
+        applied = turn_end_check_model.written(
             session, {"basis": step["basis"], "text": written}
         )
     return applied
@@ -96,7 +100,7 @@ def caches(group: str = "cache") -> str:
     )
 
 
-def test_the_clerk_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, capsys):
+def test_the_check_asks_what_the_reply_left_and_the_next_step_hears_it(claimed, capsys):
     """Each ask the fork names opens a thread of its own on the page, the agent's
     message asking the whole question with nothing marking the fork, and lands On Me
     until the user answers; the next tool boundary tells the agent each one and its
@@ -597,9 +601,9 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     todo = tasks_model.cmd_create(claimed, "page", "Revise the plan")
     tasks_model.cmd_status(claimed, todo["id"], "running", "revising the plan")
     prompt = asked()["prompt"]
-    assert clerk_model.REFERENCE.read_text().strip() in prompt
+    assert turn_end_check_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
-    rule, *rest = carrier_model.guidance(clerk_model.GUIDANCE)
+    rule, *rest = carrier_model.guidance(turn_end_check_model.GUIDANCE)
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
     assert rule.endswith("is not an obligation.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
@@ -607,7 +611,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     # How a message reads is the writer's to follow, not the fork's.
     assert not any(
         paragraph in prompt
-        for paragraph in carrier_model.guidance(clerk_model.WRITING)
+        for paragraph in carrier_model.guidance(turn_end_check_model.WRITING)
         if paragraph not in rest
     )
     assert (
@@ -632,7 +636,9 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
         "quote": "LRU or TTL?",
     }
     answer = {"asks": [ask], "findings": []}
-    step = clerk_model.writer(answer, {"turn": 3, "opened": "t"}, {"elapsedMs": 9})
+    step = turn_end_check_model.writer(
+        answer, {"turn": 3, "opened": "t"}, {"elapsedMs": 9}
+    )
     assert step["do"] == "complete"
     assert step["basis"] == {
         "kind": "ask",
@@ -642,9 +648,9 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
         "run": {"elapsedMs": 9},
     }
     system, request = step["request"]["system"], step["request"]
-    assert system.startswith(clerk_model.WRITER)
+    assert system.startswith(turn_end_check_model.WRITER)
     assert "say only what the notes say" in system
-    rules = carrier_model.guidance(clerk_model.WRITING)
+    rules = carrier_model.guidance(turn_end_check_model.WRITING)
     assert all(paragraph in system for paragraph in rules)
     (choice,) = (each for each in rules if each.startswith("When a message asks"))
     assert choice.endswith("</lf-options>\nEOF\n```")
@@ -660,7 +666,7 @@ def test_the_writer_titles_the_thread(claimed, capsys):
     """The writer titles each thread as the agent's guidance has the agent title
     one, in place of the fork's working title; its reply is read fenced or not."""
     hook(capsys, "UserPromptSubmit")
-    [step] = clerk_model.take_answer(
+    [step] = turn_end_check_model.take_answer(
         "s1", reply(claimed.resolve(), "Merging #812"), asked()["basis"]
     )["do"]
     thread = {
@@ -669,9 +675,9 @@ def test_the_writer_titles_the_thread(claimed, capsys):
         "text": "Merge it?",
     }
     fenced = f"```json\n{json.dumps({'threads': [thread]})}\n```"
-    [record] = clerk_model.written("s1", {"basis": step["basis"], "text": fenced})[
-        "wrote"
-    ]
+    [record] = turn_end_check_model.written(
+        "s1", {"basis": step["basis"], "text": fenced}
+    )["wrote"]
     assert (record["title"], record["text"]) == (thread["title"], thread["text"])
 
 
@@ -683,14 +689,16 @@ def test_each_thread_lands_on_the_ask_it_names(claimed, capsys):
     hook(capsys, "UserPromptSubmit")
     answer = json.loads(reply(page, "LRU or TTL", "Merging #812", "Reloading"))
     answer["asks"][1]["passage"] = "Ship dark."
-    [step] = clerk_model.take_answer("s1", json.dumps(answer), asked()["basis"])["do"]
+    [step] = turn_end_check_model.take_answer(
+        "s1", json.dumps(answer), asked()["basis"]
+    )["do"]
     threads = [
         {"ask": 2, "title": "Merging #812, the cache", "text": "Merge #812?"},
         {"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"},
         {"ask": 3, "title": "Reloading the plugin", "text": "Reload it?"},
         {"ask": 3, "title": "Rollout day", "text": "Which day?"},
     ]
-    done = clerk_model.written(
+    done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     first, second = done["wrote"]
@@ -716,11 +724,13 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
             "edit": None,
         }
     ]
-    applied = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
+    applied = turn_end_check_model.take_answer(
+        "s1", json.dumps(answer), question["basis"]
+    )
     [step] = applied["do"]
     assert (applied["told"], agent_queue_model.queued("s1")) == ([], [])
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
-    done = clerk_model.written(
+    done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     [record] = done["wrote"]
@@ -750,9 +760,11 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
             "edit": None,
         }
     ]
-    [step] = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])["do"]
+    [step] = turn_end_check_model.take_answer(
+        "s1", json.dumps(answer), question["basis"]
+    )["do"]
     retold = {"failed": "Leaf's step failed: boom", "step_failed": True}
-    skipped = clerk_model.written("s1", {"basis": step["basis"], **retold})
+    skipped = turn_end_check_model.written("s1", {"basis": step["basis"], **retold})
     assert (skipped["wrote"], skipped["told"], agent_queue_model.queued("s1")) == (
         [],
         [],
@@ -767,7 +779,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         ({"failed": "api-error"}, "the writer gave no reply: api-error"),
         ({"text": "I can't write that."}, "no JSON object"),
     ]:
-        done = clerk_model.written("s1", {"basis": step["basis"], **report})
+        done = turn_end_check_model.written("s1", {"basis": step["basis"], **report})
         assert done["wrote"] == []
         unasked, found = done["told"]
         assert (
@@ -788,12 +800,12 @@ def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsy
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    [step] = clerk_model.take_answer(
+    [step] = turn_end_check_model.take_answer(
         "s1", reply(page, "LRU or TTL"), question["basis"]
     )["do"]
     hook(capsys, "UserPromptSubmit", prompt_id="p2")
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
-    done = clerk_model.written(
+    done = turn_end_check_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
     )
     assert (done["wrote"], done["told"]) == ([], [])
@@ -891,7 +903,7 @@ def _stale(page, words: str, replacement: str) -> str:
 def _reads(page_dir) -> str:
     """The page's words as the user reads them."""
     events = events_model.read_events(page_dir)
-    reading = clerk_model._reading(page_dir, events, require_revision(page_dir))
+    reading = page_repair_model.reading(page_dir, events, require_revision(page_dir))
     return reading.passages().text
 
 
@@ -979,7 +991,7 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    applied = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
+    applied = turn_end_check_model.take_answer("s1", _unfixed(page), question["basis"])
     assert (applied["told"], applied["changed"]) == ([], [])
     [step] = applied["do"]
     assert step["do"] == "spawn-fork"
@@ -995,7 +1007,7 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
     undone = "The link still points at backfill.py."
     answer = json.dumps({"undone": undone})
     report = {"done": step["id"], "basis": step["basis"], "answer": answer}
-    done = clerk_model.repaired("s1", report)
+    done = turn_end_check_model.repaired("s1", report)
     assert done["changed"] == [
         {"old": "jobs/backfill.py:88.", "new": "jobs/cutoff.py:12, since #881."}
     ]
@@ -1022,7 +1034,9 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     question = asked()
-    [step] = clerk_model.take_answer("s1", _unfixed(page), question["basis"])["do"]
+    [step] = turn_end_check_model.take_answer("s1", _unfixed(page), question["basis"])[
+        "do"
+    ]
     users_call = "Which cutoff the page leads with is the user's call."
     for report, why in [
         (
@@ -1038,13 +1052,13 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
             "The repair fork gave no answer: aborted.",
         ),
     ]:
-        done = clerk_model.repaired(
+        done = turn_end_check_model.repaired(
             "s1", {"done": step["id"], "basis": step["basis"], **report}
         )
         [line] = done["told"]
         assert f"{MOVED}{_rests()}\n{why}\nLeaf changed nothing" in line
     unread = {"failed": "Leaf failed", "step_failed": True}
-    done = clerk_model.repaired(
+    done = turn_end_check_model.repaired(
         "s1", {"done": step["id"], "basis": step["basis"], **unread}
     )
     [line] = done["told"]
@@ -1055,7 +1069,7 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     assert agent_queue_model.waking("s1") == []
 
     hook(capsys, "UserPromptSubmit", "p2")
-    later = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
+    later = turn_end_check_model.take_answer("s1", _unfixed(page), question["basis"])
     assert "do" not in later
     assert "a turn before the user's latest message" in later["told"][0]
 
@@ -1067,41 +1081,10 @@ def _rests() -> str:
     )
 
 
-@pytest.mark.parametrize(
-    ("before", "after", "changes"),
-    [
-        # Changes fewer than three words apart are told as one.
-        (
-            "Plan\nThe build runs on main today.",
-            "Plan\nThe build passed on main at 14:05.",
-            [{"old": "runs on main today.", "new": "passed on main at 14:05."}],
-        ),
-        # A word added is told with the word before it.
-        ("Ship it now.", "Ship it right now.", [{"old": "it", "new": "it right"}]),
-        # A block added is told with the last word of the block before it.
-        (
-            "Plan\nShip dark.",
-            "Plan\nShip dark.\nThen flip the flag.",
-            [{"old": "dark.", "new": "dark. Then flip the flag."}],
-        ),
-        # Changes far apart are told apart.
-        (
-            "One two three four five six seven.",
-            "Uno two three four five six siete.",
-            [{"old": "One", "new": "Uno"}, {"old": "seven.", "new": "siete."}],
-        ),
-    ],
-)
-def test_the_repairs_words_are_the_pages_changes(before, after, changes):
-    """The words a repair changed are those the page reads differently, each block a
-    line, with enough of its neighbours that neither side of a change is empty."""
-    assert clerk_model._changes(before, after) == changes
-
-
 def test_the_fork_reads_a_long_page_up_to_the_cap(claimed, capsys, monkeypatch):
     """A page's text past `PAGE_TEXT_CHARS` is cut at a line, and the fork is told how
     much it doesn't see, so it reports no work as unshown that the rest could show."""
-    monkeypatch.setattr(clerk_model, "PAGE_TEXT_CHARS", 10)
+    monkeypatch.setattr(turn_end_check_model, "PAGE_TEXT_CHARS", 10)
     activate_source(claimed)
     hook(capsys, "UserPromptSubmit")
     prompt = asked()["prompt"]
@@ -1353,7 +1336,7 @@ def test_a_message_naming_missing_media_is_handed_to_the_agent(claimed, capsys):
     assert "0123456789abcdef.png" in context.split("It refused the message")[1]
 
 
-def test_the_clerk_drops_an_answer_once_another_turn_opened(claimed, capsys):
+def test_the_check_drops_an_answer_once_another_turn_opened(claimed, capsys):
     """The user spoke since the fork read the turn, so what it found may be what they
     are answering now."""
     hook(capsys, "UserPromptSubmit")
@@ -1388,16 +1371,18 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
     def notes() -> list[dict]:
         return read_interactions(claimed, types=("turn_end_check",))
 
-    clerk_model.checked("s1", {**run, "answer": '{"asks": [], "findings": []}'})
+    turn_end_check_model.checked(
+        "s1", {**run, "answer": '{"asks": [], "findings": []}'}
+    )
     answer = json.loads(reply(page, "Pick one?"))
     answer["findings"] = json.loads(_stale(page, "Ship dark.", "Ship behind a flag."))[
         "findings"
     ]
-    done = clerk_model.checked("s1", {**run, "answer": json.dumps(answer)})
-    assert done["log"] == "the clerk asked the writer for the asks' threads"
+    done = turn_end_check_model.checked("s1", {**run, "answer": json.dumps(answer)})
+    assert done["log"] == "the turn-end check asked the writer for the asks' threads"
     [step] = done["do"]
     thread = {"ask": 1, "title": "Picking one", "text": "Pick one?"}
-    written = clerk_model.written(
+    written = turn_end_check_model.written(
         "s1",
         {
             "basis": step["basis"],
@@ -1405,10 +1390,14 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
             "usage": {"output_tokens": 4},
         },
     )
-    assert written["log"].startswith("the clerk wrote 1 record, changed 1 passage")
-    clerk_model.checked("s1", {**run, "failed": "the fork was aborted"})
-    refusal = clerk_model.checked("s1", {**run, "answer": "Nothing to report."})
-    assert refusal["refused"] and "the clerk wrote nothing" in refusal["log"]
+    assert written["log"].startswith(
+        "the turn-end check wrote 1 record, changed 1 passage"
+    )
+    turn_end_check_model.checked("s1", {**run, "failed": "the fork was aborted"})
+    refusal = turn_end_check_model.checked(
+        "s1", {**run, "answer": "Nothing to report."}
+    )
+    assert refusal["refused"] and "the turn-end check wrote nothing" in refusal["log"]
 
     empty, found, failed, refused = notes()
     assert all(row["run"] == run["done"] for row in (empty, found, failed, refused))
@@ -1458,7 +1447,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
 )
 def test_an_answer_outside_the_schema_writes_nothing(text):
     with pytest.raises(Refused):
-        carrier_model.read_answer(text, clerk_model.ANSWER)
+        carrier_model.read_answer(text, turn_end_check_model.ANSWER)
 
 
 def test_a_finding_needs_no_edit():
@@ -1467,7 +1456,10 @@ def test_a_finding_needs_no_edit():
         "asks": [],
         "findings": [{"kind": "settled", "page": "p", "summary": "s", "quote": ""}],
     }
-    assert carrier_model.read_answer(json.dumps(answer), clerk_model.ANSWER) == answer
+    assert (
+        carrier_model.read_answer(json.dumps(answer), turn_end_check_model.ANSWER)
+        == answer
+    )
 
 
 def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
@@ -1485,4 +1477,4 @@ def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
 def test_a_fenced_answer_is_read():
     answer = {"asks": [], "findings": []}
     fenced = f"```json\n{json.dumps(answer)}\n```"
-    assert carrier_model.read_answer(fenced, clerk_model.ANSWER) == answer
+    assert carrier_model.read_answer(fenced, turn_end_check_model.ANSWER) == answer

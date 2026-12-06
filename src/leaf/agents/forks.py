@@ -110,8 +110,8 @@ so a line fork that never answers shows; and every outcome of a line fork
 the fork failed, with its tokens and time and what it resent of the main thread's
 conversation (`resends` in `hooks/claude-code.ts`, which says where a replay cuts it;
 its `effort` is the fork's), as the turn-end check's notes (`turn_end_check`) have it,
-which is what a later replay or audit scores. `leaf-dev logs timeline` reads them beside the
-session's transcript. `leaf-dev eval run 'line-fork*' --harness claude-code --base`
+which is what a later replay or audit scores. `leaf-dev logs timeline` reads them
+beside the session's transcript. `leaf-dev eval run 'line-fork*' --harness claude-code --base`
 scores a change to the line fork's prompt on a short constructed conversation for each
 kind of message (`dev/leaf_dev/fork_eval.py`).
 """

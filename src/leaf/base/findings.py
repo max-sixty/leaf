@@ -2584,6 +2584,10 @@ _TEXT = {
         f"re-initialized {v['page']}, but index.html will not activate until"
         " `leaf page check` passes:\n" + "\n".join(f"  - {e}" for e in v["errors"])
     ),
+    # A `page init` whose selection left out packages the page selected before.
+    "dropped-packages": lambda at, v: (
+        f"page no longer selects {' or '.join(v['packages'])}"
+    ),
     "renewal-refused": lambda at, v: (
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"

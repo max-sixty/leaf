@@ -3457,6 +3457,24 @@ def test_a_page_wears_the_themes_it_lists_in_that_order(tmp_path, monkeypatch):
     assert accent in theme and paper not in theme
 
 
+def test_a_reinit_names_the_packages_its_selection_dropped(tmp_path):
+    """A re-init replaces the page's selection, so `page init` names each package
+    the page no longer selects: dropping `reading` leaves the page in the browser's
+    defaults, which no check would otherwise report."""
+    page = tmp_path / "page"
+
+    def dropped(*selection: str) -> list[Finding]:
+        args = [arg for package in selection for arg in ("--package", package)]
+        notes = command_notes("page", "init", *args, page)
+        return [n for n in notes if n.code == "dropped-packages"]
+
+    assert dropped("reading", "diagram") == []
+    [finding] = dropped("diagram")
+    assert finding.values["packages"] == ["reading"]
+    assert "reading" in str(finding)
+    assert dropped("diagram") == []
+
+
 def test_init_refuses_non_utf8_package_instructions_before_revendoring(
     tmp_path, monkeypatch
 ):

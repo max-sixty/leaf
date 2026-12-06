@@ -52,8 +52,8 @@ def test_releasing_a_drawing_and_its_preview_read_only_the_drawn_card(browser, s
     holding(page, audits, 1, "the optional user-view audit")
     assert (
         page.evaluate("""async () => {
-      const {readAtom, effectiveAtom} = await window.__lfCheckApi();
-      return readAtom(effectiveAtom).queues.on_user
+      const {readAtom, queuesAtom} = await window.__lfCheckApi();
+      return readAtom(queuesAtom).on_user
         .filter(item => item.kind === "message").length;
     }""")
         == 1

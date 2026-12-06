@@ -1279,7 +1279,7 @@ test("a queue row naming no record is left out and the reading stands", () => {
   };
   app.adopt(reading);
   assert.equal(decision(app), "accept");
-  assert.deepEqual(effectiveOf(app).queues.on_user, []);
+  assert.deepEqual(registry.get(app.queues).on_user, []);
   assert.deepEqual(reported, ["Queue item widget:nowhere names no obligation"]);
 });
 
@@ -1655,9 +1655,9 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
   app.enqueue({ kind: "undo", undoes: kept.id, attempt: "take-back" }, "now");
   const pending = effectiveOf(app);
   assert.deepEqual(pending.obligations.user, []);
-  assert.deepEqual(pending.queues.on_user, []);
+  assert.deepEqual(registry.get(app.queues).on_user, []);
   assert.deepEqual(
-    pending.queues.done.map(({ kind, id }) => [kind, id]),
+    registry.get(app.queues).done.map(({ kind, id }) => [kind, id]),
     [["message", answered.id]],
   );
 
@@ -1678,10 +1678,10 @@ test("a pending gesture leaves obligations and On Me as served until the log ans
     servedThread([item], { attention: reopened.id }),
   ];
   app.adopt(answeredUndo);
-  const { thread, queues } = effectiveOf(app);
+  const { thread } = effectiveOf(app);
   assert.deepEqual(thread.collection.threads[0].attention, reopened);
   assert.deepEqual(
-    queues.on_user.map(({ kind, id }) => [kind, id]),
+    registry.get(app.queues).on_user.map(({ kind, id }) => [kind, id]),
     [["message", answered.id]],
   );
 });
@@ -1943,7 +1943,7 @@ test("An obligation contains the local typed answer while completion waits for a
   assert.equal(pending.all[0].state, "waiting");
   assert.equal(pending.all[0], pending.user[0]);
   assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(effectiveOf(app).queues.on_user[0].kind, "widget");
+  assert.equal(registry.get(app.queues).on_user[0].kind, "widget");
   app.refuse("typed");
   assert.equal(effectiveOf(app).obligations.all[0].answer, null);
 });
@@ -1984,8 +1984,8 @@ test("empty completed answer and wrapper changes preserve obligation identity", 
   reading.browser.views[1].queues = obligationQueues([item]);
   app.adopt(reading);
   assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, []);
-  assert.equal(effectiveOf(app).queues.on_user.length, 0);
-  assert.equal(effectiveOf(app).queues.done[0].kind, "widget");
+  assert.equal(registry.get(app.queues).on_user.length, 0);
+  assert.equal(registry.get(app.queues).done[0].kind, "widget");
   const wrapped = structuredClone(reading);
   wrapped.taken = 3;
   wrapped.browser.views[1].obligations[0].prompt.target = "new-context";
@@ -2053,7 +2053,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     app.answer("undo-empty", () => false);
     assert.equal(effectiveOf(app).obligations.all[0].state, "waiting");
     assert.equal(effectiveOf(app).obligations.all[0].answer, null);
-    assert.equal(effectiveOf(app).queues.on_user[0].obligation.answer, null);
+    assert.equal(registry.get(app.queues).on_user[0].obligation.answer, null);
     app.refuse("undo-empty");
     assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, value);
   }
@@ -2120,7 +2120,7 @@ test("pending undo removes a custom obligation answer before authoritative compl
   const pending = effectiveOf(app).obligations.all[0];
   assert.equal(pending.state, "done");
   assert.equal(pending.answer, null);
-  assert.equal(effectiveOf(app).queues.done[0].obligation.answer, null);
+  assert.equal(registry.get(app.queues).done[0].obligation.answer, null);
   app.refuse("undo-answer");
   assert.deepEqual(effectiveOf(app).obligations.all[0].answer.value, {
     outcome: "accept",

@@ -487,17 +487,13 @@ const viewOf = (root
  * records a send alone publishes (`localUpdates`): the answer it is owed, which stands
  * for every update the server listed open in its thread, and the resend a refused one
  * leaves. Nothing here selects a list again. */
-// Each served item's row, with the record it carries.
-const recordRow = (item           , obligation                  ) => ({
-  ...item,
-  obligation,
-});
-// A row with the strongest workflow serving its record, the first in the published
-// order.
-const servedRow =                   (item   , workflow                 ) => ({
-  ...item,
-  workflow,
-});
+// An item's row, with this tab's record of its obligation and the strongest workflow
+// serving that record, the first in the published order.
+const queueRow = (
+  item           ,
+  obligation                  ,
+  workflow                 ,
+) => Object.freeze({ ...item, obligation, workflow });
 
 /** @param record each of `items` by its id */
 function localQueues(
@@ -533,6 +529,7 @@ function localQueues(
   );
   // Every served row names a record (`named`), and a local row its own.
   const obligationOf = (item           ) => record.get(item.id) ;
+  const idOf = (item           ) => item.id;
   // Whether an item the server listed as open still stands open in this tab: a
   // record still on the list's side, unless it is an update in a thread this tab has
   // sent to since, whose own record stands for it.
@@ -552,50 +549,47 @@ function localQueues(
     obligationOf(item).state !== "done" && obligationOf(item).next_actor === item.owner;
   // Whether an item the server listed as open has ended in this tab.
   const endedHere = (item           ) => obligationOf(item).state === "done";
-  // A row carries this tab's record of its obligation.
-  const current = (item           )                   =>
-    recordRow(item, obligationOf(item));
   const reopenedFor = (owner                  ) =>
     served.done.filter((item) => item.owner === owner && reopened(item));
-  // A record this tab published, as the row the server would list it under.
-  const localRow = (item                  )                   => {
-    const source = item.source                                              ;
-    return current({
-      kind: "update",
-      id: item.id,
-      owner: item.next_actor                    ,
-      subject: source.subject,
-      thread: item.thread,
-      also: [],
-    });
-  };
+  const localRows = local.map(localRow);
   return {
     on_user: [
-      ...served.on_user.filter(standsOpen).map(current),
-      ...reopenedFor("user").map(current),
-      ...local.filter((item) => item.next_actor === "user").map(localRow),
-    ].toSorted(
-      (a, b) =>
-        onUserRank(a) - onUserRank(b) ||
-        inventoryAt.get(a.id)  - inventoryAt.get(b.id) ,
-    ),
+      ...served.on_user.filter(standsOpen),
+      ...reopenedFor("user"),
+      ...localRows.filter((item) => item.owner === "user"),
+    ]
+      .toSorted(
+        (a, b) =>
+          onUserRank(a) - onUserRank(b) ||
+          inventoryAt.get(a.id)  - inventoryAt.get(b.id) ,
+      )
+      .map(idOf),
     on_agent: [
-      ...served.on_agent
-        .filter((item) => item.kind !== "todo" && standsOpen(item))
-        .map(current),
-      ...local.filter((item) => item.next_actor === "agent").map(localRow),
-      ...served.on_agent
-        .filter((item) => item.kind === "todo" && standsOpen(item))
-        .map(current),
-      ...reopenedFor("agent").map(current),
-    ],
+      ...served.on_agent.filter((item) => item.kind !== "todo" && standsOpen(item)),
+      ...localRows.filter((item) => item.owner === "agent"),
+      ...served.on_agent.filter((item) => item.kind === "todo" && standsOpen(item)),
+      ...reopenedFor("agent"),
+    ].map(idOf),
     // Newest first, as the server serves it: what ended in this tab has just ended.
     done: [
-      ...[...served.on_user, ...served.on_agent].filter(endedHere).map(current),
-      ...served.done.filter((item) => !reopened(item)).map(current),
-    ],
+      ...[...served.on_user, ...served.on_agent].filter(endedHere),
+      ...served.done.filter((item) => !reopened(item)),
+    ].map(idOf),
   };
 }
+
+// A record this tab published, as the row the server would list it under.
+const localRow = (item                  )            => {
+  const source = item.source                                              ;
+  return {
+    kind: "update",
+    id: item.id,
+    owner: item.next_actor                    ,
+    subject: source.subject,
+    thread: item.thread,
+    also: [],
+  };
+};
 
 /* The records this tab's sends publish before the server has read them, in the served
  * record's shape (`obligations.update_obligation`): the answer a message it is sending
@@ -1003,6 +997,43 @@ export function createSemanticApplication({
     const view = get(viewPart.atom);
     return { effective: get(effectiveAtom), view, data, phase, revision: document.revision };
   }).pipe(Atom.withEquality(sameFields));
+  /* Each queue row by its id: the item the view serves, or the row of a record this
+   * tab's sends publish, with this tab's record of its obligation and the workflow
+   * serving it, so a gesture that moves one record draws that row alone. The root's
+   * derived part names each list's rows by id, and `queues` reads them. */
+  const servedRowsPart = publisher.select(
+    (view) =>
+      new Map(
+        [
+          ...(view?.queues.on_user ?? []),
+          ...(view?.queues.on_agent ?? []),
+          ...(view?.queues.done ?? []),
+        ].map((item) => [item.id, item]),
+      ),
+    viewPart,
+  );
+  const queueIdsPart = publisher.select((derived) => derived.queues, effective);
+  const servingPart = publisher.select((derived) => derived.serving, effective);
+  const rowOf = Atom.family((id        ) =>
+    Atom.make((get) => {
+      // A row no list holds any more, which a reader of the lists left behind may read
+      // as the batch that drops it drains, is null.
+      const item = get(servedRowsPart.atom).get(id);
+      if (!item) return get(queueIdsPart.atom).local.get(id) ?? null;
+      return queueRow(item, get(obligationOf(id)) , get(servingPart.atom).get(id) ?? null);
+    }).pipe(Atom.withEquality(sameFields)),
+  );
+  const queues = Atom.make((get) => {
+    const { phase, on_user, on_agent, done } = get(queueIdsPart.atom);
+    const rows = (ids                   ) =>
+      Object.freeze(ids.map((id) => get(rowOf(id)) ));
+    return Object.freeze({
+      phase,
+      on_user: rows(on_user),
+      on_agent: rows(on_agent),
+      done: rows(done),
+    });
+  }).pipe(Atom.keepAlive);
   // The parts of the root a widget's reading reads besides its own atoms.
   const descriptorsPart = publisher.select((root) => root.document.descriptors);
   const statesPart = publisher.select((root) => root.document.registry.$states);
@@ -1329,18 +1360,16 @@ export function createSemanticApplication({
       reportFailure,
     );
     const serving = servingIndex(workflows);
-    const contextual =                                                    (
-      items     ,
-    ) =>
-      items.map((item) => {
-        const workflow = serving.get(item.id) ?? null;
-        return servedRow(item, workflow)                                     ;
-      });
     const queues = {
       phase,
-      on_user: contextual(selectedQueues.on_user),
-      on_agent: contextual(selectedQueues.on_agent),
-      done: contextual(selectedQueues.done),
+      ...selectedQueues,
+      // The rows of the records this tab's sends publish, which no served list holds.
+      local: new Map(
+        localRecords.map((item) => [
+          item.id,
+          queueRow(localRow(item), item, serving.get(item.id) ?? null),
+        ]),
+      ),
     };
     // Each list that holds records stands before the readings that hold the same records
     // again, the obligations and workflows before the threads and the queues, so
@@ -1363,9 +1392,11 @@ export function createSemanticApplication({
         // reading settled (held-news.js, `gesturedOn`).
         gestured: [...new Set([...unresolved, ...settled].flatMap(threadsOfEntry))],
       },
-      // On Me (on the user), On <agent> (on the agent), and done: the served lists
-      // with this tab's sends placed against them (`localQueues`).
+      // On Me (on the user), On <agent> (on the agent), and done, as ids: the served
+      // lists with this tab's sends placed against them (`localQueues`). Each row is
+      // its own atom (`rowOf`).
       queues,
+      serving,
       coverage,
     };
   }
@@ -1493,6 +1524,7 @@ export function createSemanticApplication({
     view: viewPart,
     sending: sendingPart,
     semantic,
+    queues,
     // Whether a publication is under way, whose end claims the regions it moved
     // (`claim`), as a subscriber hearing it before then would claim too early.
     publishing: () => activePresentation !== null,

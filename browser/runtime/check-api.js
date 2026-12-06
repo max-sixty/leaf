@@ -25,6 +25,7 @@ export {
   THREADS_IN_PANEL_KEY,
 } from "./state/restore-state.js";
 export { restoreThreadsInPanel } from "./records/thread/threads-in-panel.js";
+export { queuesAtom } from "./state/queue-api.js";
 export {
   ADDRESSABLE,
   anchorForRange,

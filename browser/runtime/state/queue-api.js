@@ -7,12 +7,12 @@
    row cannot revive an old route. An obligation is answered only through its source,
    so no list action answers one. Navigation is supplied once by the existing queue
    walk. */
-import { selectEffective, selectPart } from "./semantic-state.js";
+import { applicationState, selectEffective, selectPart } from "./semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 
 
-const queuesPart = selectEffective((effective) => effective.queues);
-export const queuesAtom = queuesPart.atom;
+// On Me, On <agent> and Done, each a list of rows.
+export const queuesAtom = applicationState.queues;
 
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
 const onUserCountPart = selectEffective(({ queues }) =>

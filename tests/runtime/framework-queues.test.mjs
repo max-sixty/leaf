@@ -31,7 +31,7 @@ const adopted = (name) => {
   assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
   return { app, served: view.queues, obligations: view.obligations };
 };
-const published = (app) => registry.get(app.effective.atom).queues;
+const published = (app) => registry.get(app.queues);
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
 // A row as the server listed it, without the workflow and obligation record this tab
 // joins to it.

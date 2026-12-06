@@ -5199,9 +5199,15 @@ sequenceDiagram
                   >: Leaf's clerk, the turn-end check: its header holds what the check
                   writes and why, and the user's choices behind it, the writer among
                   them; <code>fork_prompt</code> writes the fork's prompt and
-                  <code>writer</code> the writer's. It also queues lines for the main
-                  thread, such as the summary fork's news, and decides which queued
-                  lines wake an idle session.
+                  <code>writer</code> the writer's.
+                </li>
+                <li id="source-agent-queue">
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/agent_queue.py"
+                    ><code>src/leaf/agents/agent_queue.py</code></a
+                  >: the lines Leaf queues for the main thread's next step, such as the
+                  turn-end check's records and the summary fork's news, and which of
+                  them wake an idle session.
                 </li>
                 <li id="source-turn-end-check">
                   <a

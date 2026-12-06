@@ -365,6 +365,8 @@ type ScopedEntry = {
   readonly tag: string;
   readonly id: string;
   readonly name: string;
+  readonly value: string;
+  readonly isRadio: boolean;
   readonly tagIndex: number;
   readonly baseline: string;
 };
@@ -373,26 +375,52 @@ type ScopedEntry = {
  *  and return a `restoreInto(host, schedule)` function that carries ONLY genuinely
  *  changed controls or focus into replacement controls inside `host` (works in thread
  *  messages, handles unnamed controls, and emits at most one `input` event per changed
- *  control and zero on untouched controls). */
+ *  control and zero on untouched controls).
+ *
+ *  Radio inputs are tracked via live `change` events on `anchor` rather than read at
+ *  finalizer time: `lazy.js` mounts the replacement subtree before unmounting the
+ *  fallback, so HTML5 radio-group mutual exclusion unchecks the fallback radio as the
+ *  replacement radio enters the same form. */
 export function beginScopedCarry(anchor: Element) {
   const entries: ScopedEntry[] = [];
   const tagCounts = new Map<string, number>();
+  const pickedRadioByName = new Map<string, HTMLInputElement>();
+  const radioAbort = new AbortController();
+  anchor.addEventListener(
+    "change",
+    (event) => {
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement &&
+        target.type === "radio" &&
+        target.checked &&
+        target.name
+      ) {
+        pickedRadioByName.set(target.name, target);
+      }
+    },
+    { capture: true, signal: radioAbort.signal },
+  );
   for (const el of anchor.querySelectorAll(SCOPED_CONTROL_SELECTOR)) {
     const state = controlState(el);
     if (!state) continue;
     const tag = el.localName;
     const tagIndex = tagCounts.get(tag) ?? 0;
     tagCounts.set(tag, tagIndex + 1);
+    const isRadio = el instanceof HTMLInputElement && el.type === "radio";
     entries.push({
       element: el,
       tag,
       id: el.id,
       name: el.getAttribute("name") ?? "",
+      value: isRadio ? (el.getAttribute("value") ?? "on") : "",
+      isRadio,
       tagIndex,
       baseline: JSON.stringify(state),
     });
   }
   return (host: Element | null, schedule: (run: () => void) => void) => {
+    radioAbort.abort();
     if (!host || !host.isConnected || !entries.length) return;
     const active = focused(readAtom);
     const pending: Array<{
@@ -403,8 +431,17 @@ export function beginScopedCarry(anchor: Element) {
     }> = [];
     for (const entry of entries) {
       const wasFocused = active === entry.element;
-      const current = controlState(entry.element);
-      const changed = current !== null && JSON.stringify(current) !== entry.baseline;
+      let current: ControlState | null;
+      let changed: boolean;
+      if (entry.isRadio) {
+        const picked = entry.name ? pickedRadioByName.get(entry.name) : undefined;
+        const radioChecked = picked === entry.element;
+        current = radioChecked ? { checked: true } : null;
+        changed = radioChecked && JSON.stringify(current) !== entry.baseline;
+      } else {
+        current = controlState(entry.element);
+        changed = current !== null && JSON.stringify(current) !== entry.baseline;
+      }
       if (!changed && !wasFocused) continue;
       pending.push({
         entry,
@@ -423,6 +460,16 @@ export function beginScopedCarry(anchor: Element) {
             (el) => el.id === entry.id && el.localName === entry.tag,
           );
           if (byId) return byId;
+        }
+        if (entry.isRadio && entry.name) {
+          const byRadio = liveControls.find(
+            (el) =>
+              el instanceof HTMLInputElement &&
+              el.type === "radio" &&
+              el.getAttribute("name") === entry.name &&
+              (el.getAttribute("value") ?? "on") === entry.value,
+          );
+          if (byRadio) return byRadio;
         }
         if (entry.name) {
           const byName = liveControls.find(

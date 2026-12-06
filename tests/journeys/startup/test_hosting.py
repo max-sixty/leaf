@@ -524,7 +524,12 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         expect(copy).to_be_focused()
         focused_copy = copy.element_handle()
 
-        playground.evaluate("widget => { widget.values = { mode: 'canary' }; }")
+        playground.evaluate("""widget => {
+          const select = widget.querySelector('select[name="mode"]');
+          select.value = 'canary';
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
         expect(playground.locator("lf-playground-output")).to_have_text(
             "Apply mode canary."
         )

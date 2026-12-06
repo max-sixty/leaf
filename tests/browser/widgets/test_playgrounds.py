@@ -94,7 +94,7 @@ const QueryEditor = Html.component({
     },
   },
 }).make({
-  init: () => ({ model: { failed: null }, commands: [InitSync.make()] }),
+  init: ($) => $.set({ failed: null }).run(InitSync.make()),
   update: {
     Typed: ($, { region }) =>
       $.send(
@@ -1577,7 +1577,7 @@ const TileTool = Html.component({
     },
   },
 }).make({
-  init: () => ({ model: null, commands: [InitSync.make()] }),
+  init: ($) => $.set(null).run(InitSync.make()),
   update: {
     Grew: ($) => {
       const size = $.reads.playground?.values?.tile?.size ?? 2;

@@ -1753,10 +1753,8 @@ def test_the_os_excludes_overlapping_leaf_listeners_across_processes(
             page_dir,
             """
 import json
-from leaf.pages import hosting
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.serving.http import page_endpoint
-hosting.PORT_WAIT_SECONDS = 0
 try:
     server = LeafHTTPServer((os.environ["BIND"], int(os.environ["PORT"])),
                             page_endpoint(Path(os.environ["PAGE"]), "key"))

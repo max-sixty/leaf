@@ -55,16 +55,16 @@ Leaf writes the summary as the agent's (`thread.cmd_summarize`), and the user ne
 meets the fork. It writes nothing once the page is no longer the session's, or where
 the summary, had it been written as the fork was asked, would no longer be in force
 (`_fence`), as when a summary written in the thread since replaced it
-(`events.active_summaries`). The agent hears what Leaf wrote at its next step,
-with its id, range and words, as its own (`clerk.queue`), and replaces it as it would
-a summary it wrote. The page's diagnostics note each outcome (`summary_fork`), with
-the fork's usage, time and what it resent, as `forks` notes the line fork's.
+(`events.active_summaries`). The agent hears what Leaf wrote, with its id, range and
+words, as `agent_queue.py` says. The page's diagnostics note each outcome
+(`summary_fork`), with the fork's usage, time and what it resent, as `forks` notes the
+line fork's.
 """
 
 from pathlib import Path
 
-from leaf.agents.carrier import run_facts
-from leaf.agents.clerk import queue, read_answer, reference_paragraph
+from leaf.agents.agent_queue import queue
+from leaf.agents.carrier import read_answer, reference_paragraph, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns

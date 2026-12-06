@@ -427,6 +427,7 @@ const drawerOf = (at             ) => {
 
 
 
+
 /** A row of the keys a view draws with `Contribute`: the widget command fields (never
  *  chrome-only fields), whose press the view names as data (`message`). `control` and
  *  `bindingBadge` accept an Effect UI `Html.Ref`, a CSS selector string matched at or
@@ -489,6 +490,7 @@ const widgetRowFields = {
 const DrawnRouteSchema = Schema.Struct({
   ...widgetRowFields,
   binding: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.Any),
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,

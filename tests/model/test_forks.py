@@ -15,7 +15,7 @@ from interact_support import (
     stamp,
 )
 
-from leaf.agents import clerk as clerk_model
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import forks as forks_model
 from leaf.agents import presence as presence_model
@@ -559,7 +559,7 @@ def test_a_long_thread_is_summarized_by_a_fork_beside_its_line_fork(claimed, lan
     with PageTransaction(claimed) as page:
         [written] = [event for event in page.events if event["kind"] == "summary"]
     assert (written["id"], written["author"]) == (outcome["summary"], "agent")
-    [told] = clerk_model.queued("s1")
+    [told] = agent_queue_model.queued("s1")
     assert outcome["summary"] in told and "> The TTL went to ten, then five." in told
     [noted] = read_interactions(claimed, types=("summary_fork",))
     assert noted["outcome"] == "summarized"
@@ -596,7 +596,7 @@ def test_the_fork_may_fold_nothing(claimed):
     *_, summary = summary_beside(claimed)
     assert summarized(summary, {"fold": False}) == {"outcome": "declined"}
     assert summaries_written(claimed) == []
-    assert clerk_model.queued("s1") == []
+    assert agent_queue_model.queued("s1") == []
 
 
 @pytest.mark.parametrize("shape", ["the newest message", "backwards"])
@@ -613,7 +613,7 @@ def test_a_range_leaf_cant_take_hands_the_suggestion_to_the_agent(claimed, shape
     assert outcome["outcome"] == "failed"
     assert "its range" in outcome["why"]
     assert summaries_written(claimed) == []
-    [handed] = clerk_model.queued("s1")
+    [handed] = agent_queue_model.queued("s1")
     basis_ = summary["basis"]
     assert f"`summary_hint` of {basis_['from']} through {basis_['through']}." in handed
 
@@ -624,7 +624,7 @@ def test_a_failed_summary_fork_hands_the_range_to_the_agent(claimed):
     *_, summary = summary_beside(claimed)
     outcome = summarized(summary, {"summary": "Not the answer's form."})
     assert outcome["outcome"] == "failed"
-    [handed] = clerk_model.queued("s1")
+    [handed] = agent_queue_model.queued("s1")
     basis_ = summary["basis"]
     assert f"`summary_hint` of {basis_['from']} through {basis_['through']}." in handed
     assert summaries_written(claimed) == []
@@ -645,7 +645,7 @@ def test_a_summary_written_meanwhile_drops_the_forks_summary(claimed):
     }
     assert summarized(summary, answer) == {"outcome": "dropped"}
     assert "The fork's." not in [text for *_, text in summaries_written(claimed)]
-    assert clerk_model.queued("s1") == []
+    assert agent_queue_model.queued("s1") == []
 
 
 def test_the_follower_reads_a_thread_a_version_reopened_as_the_fold_does(

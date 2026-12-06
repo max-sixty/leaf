@@ -20,7 +20,7 @@ instructions (`llm.py`), which the page leaves out.
 import json
 from pathlib import Path
 
-from leaf.agents import clerk, forks, summary_fork, thread_titles
+from leaf.agents import carrier, clerk, forks, summary_fork, thread_titles
 from leaf.agents.delivery import DELIVERY, envelope, handled, inline_context
 from leaf.agents.inference.base import answering
 from leaf.base.state import kernel_registry
@@ -252,7 +252,7 @@ def references() -> list[Path]:
         summary_fork.GUIDANCE,
     )
     names = sorted({name for name, _ in quoted})
-    return [clerk.REFERENCE, *(clerk.REFERENCES / name for name in names)]
+    return [clerk.REFERENCE, *(carrier.REFERENCES / name for name in names)]
 
 
 # Each prompt by the name its slot on How it works gives (`data-prompt`).

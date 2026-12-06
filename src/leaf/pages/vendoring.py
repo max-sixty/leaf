@@ -36,6 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
+from leaf.agents.agent_queue import queue
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
@@ -300,7 +301,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     A page at an older page protocol, as an update can leave it, is renewed first,
     for the live session holding the page (`renew_held`) or while none does
     (`renew_layer`), and what holds the renewal back is queued for that session's
-    next step (`clerk.queue`). After an update in place, no hook runs before this
+    next step (`agent_queue.queue`). After an update in place, no hook runs before this
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
     hook's renewal of the same page (`_reinit`). It renews only while no server but
@@ -330,8 +331,6 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     if held is None or not claim_is_active(held):
         renew_layer(page_dir, None, no_other_server)
     elif unready := renew_held(page_dir, held["id"], no_other_server):
-        from leaf.agents.clerk import queue
-
         queue(held["id"], [str(unready)], wake=True)
     with flocked(page_dir / INIT_LOCK):
         check_servable(page_dir)

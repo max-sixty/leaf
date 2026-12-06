@@ -34,7 +34,7 @@ from interact_support import (
     write_record,
 )
 
-from leaf.agents import clerk as clerk_model
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import presence as presence_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
@@ -224,7 +224,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     def by_page():
         return {entry["page"]: entry for entry in presence_model.page_list()}
 
-    # 1. Claimed page restarting through block -> start_server (TIME_WAIT window).
+    # 1. Claimed page restarting through block -> start_server.
     # Uses `dead=True` + `fixture_service` so `cmd_stop` does not wait on an
     # in-process `HELD_LEASES` lock with no serving thread to release it.
     claimed = tmp_path / "claimed"
@@ -238,7 +238,7 @@ def test_page_list_tracks_restarting_across_restart_phases(
     observed = {}
 
     def fake_start(page, **_kwargs):
-        # During start_server (where TIME_WAIT bind happens), restart mark is still set.
+        # During start_server, restart mark is still set until commit replaces it.
         observed["during_start"] = by_page()[claimed_key]
         return hosting_model.PageStart(expected_url, None, page, True)
 
@@ -637,11 +637,11 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     assert follow(claimed, "fixture-server", {}).exit_code == 0
     if hooks_run == "another Leaf":
         assert renewals == []
-        assert clerk_model.waking("s1") == []
+        assert agent_queue_model.waking("s1") == []
         return
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
     assert restarted == [], "the follow restarted the renewed server again"
-    assert clerk_model.waking("s1") == [str(held_back)]
+    assert agent_queue_model.waking("s1") == [str(held_back)]
 
 
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):

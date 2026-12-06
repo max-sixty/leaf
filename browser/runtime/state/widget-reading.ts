@@ -74,8 +74,12 @@ const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
 // The `state` of widget `id` as the application's current reading holds it, which the
 // element holds once its own update follows that reading, read through `get`. It is
 // read from that widget's own atoms, so a reader follows that widget's state and no
-// other's, and a gesture on another widget doesn't read it again. A widget no page has
-// captured has no reading and no state: the document folds only widgets it captures.
+// other's, and a gesture on another widget doesn't read it again. They are those a
+// publication writes and its fold, never the reading kept from them, so a read inside
+// a batch still open after a publication, as a gesture's own word on its question is
+// read as it is sent (host/widget-state.js), reads what the publication left
+// (base/batched.js). A widget no page has captured has no reading and no state: the
+// document folds only widgets it captures.
 export const widgetStateWith = (get: AtomRead, id: string): WidgetState => {
   const descriptor = get(descriptorsAtom).get(id);
   return descriptor ? widgetState(applicationState.readingWith(get, descriptor)) : {};

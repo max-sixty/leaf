@@ -636,7 +636,6 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
               const presentation = runtime.readApplicationPresentation();
               return {
                 phase: application.phase,
-                epoch: application.semanticEpoch,
                 sealed: presentation.sealed,
                 pending: presentation.pending,
                 current: runtime.applicationPresented(),
@@ -658,14 +657,12 @@ def test_waiting_projection_settles_before_ready_state_reopens_it(browser, serve
               const presentation = readStartupPresentation();
               return {
                 phase: application.phase,
-                epoch: application.semanticEpoch,
                 sealed: presentation.sealed,
                 pending: presentation.pending,
               };
             }"""
     )
     assert ready["phase"] == "ready"
-    assert ready["epoch"] > waiting["epoch"]
     assert ready["sealed"] is True
     assert ready["pending"] == []
 

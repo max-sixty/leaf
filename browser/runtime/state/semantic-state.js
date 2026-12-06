@@ -338,4 +338,6 @@ export function setFailureReporter(
   reportFailure = report;
 }
 export const watchSemantic = (callback               ) =>
-  documentRuntime.registry.subscribe(applicationState.semantic, () => callback());
+  documentRuntime.registry.subscribe(applicationState.semantic, () => callback(), {
+    immediate: true,
+  });

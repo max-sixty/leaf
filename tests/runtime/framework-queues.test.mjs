@@ -42,12 +42,16 @@ test("the browser publishes the queues the server selected", () => {
   const { on_user: onUser, on_agent: onAgent, done } = published(app);
   assert.deepEqual(onUser.map(listed), served.on_user);
   // The server names each row's record by id, a to-do's too, and this tab joins the
-  // row to it.
-  for (const row of [...onUser, ...onAgent, ...done])
+  // row to it: the inventory's own record, which no reader can change.
+  const inventory = registry.get(app.effective.atom).obligations.byId;
+  for (const row of [...onUser, ...onAgent, ...done]) {
     assert.deepEqual(
       row.obligation,
       obligations.find(({ id }) => id === row.id),
     );
+    assert.equal(row.obligation, inventory.get(row.id));
+    assert.ok(Object.isFrozen(row.obligation));
+  }
   assert.deepEqual(onAgent.map(listed), served.on_agent);
   assert.deepEqual(done.map(listed), served.done);
   // Something of every kind on each list, so each placement below has an item to move.

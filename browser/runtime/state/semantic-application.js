@@ -733,9 +733,13 @@ export function createSemanticApplication({
   // Undo the view offers on it. Each write's own change check
   // decides which widgets fold again, so a publication about one widget folds that
   // widget alone, and every other keeps the very state it had. They are written rather
-  // than read by key from the root's parts, so a batch's drain reaches each widget's
-  // atoms ahead of the root's derived part, which reads their folds and so is derived
-  // once (`effective`). A widget's atoms stay while the page
+  // than read by key from the root's parts, so the fold stands one level below what a
+  // publication writes: a batch's drain reaches each widget's atoms ahead of the root's
+  // derived part, which reads their folds and so is derived once (`effective`), and a
+  // reader inside a batch still open after the publication, as a gesture's own word on
+  // its question is read (host/widget-state.js), reads the fold the publication leaves,
+  // since inside a batch a write marks only its atom's direct readers for rebuilding
+  // (base/batched.js). A widget's atoms stay while the page
   // stands, as the document keeps every widget it captured, and one a revision drops
   // folds from nothing.
   const authoredOf = Atom.family((_id        ) =>
@@ -1006,17 +1010,22 @@ export function createSemanticApplication({
     subscribe: (listener                               ) =>
       registry.subscribe(effectiveAtom, listener, { immediate: true }),
   });
-  // What the page's report of the user's view follows (panel/user-view.js): the root's
-  // derived part, the shown view, the data, the phase and the shown revision.
+  // What the page's report of the user's view follows (panel/user-view.js): every
+  // reading of the root but the transport's own, each by identity.
   const semantic = Atom.make((get) => {
-    const { data, phase, document } = get(publisher.atom);
-    const view = get(viewPart.atom);
+    const { data, phase, document, hostAvailable, authoritative } = get(publisher.atom);
     return {
       effective: get(effectiveAtom),
-      view,
+      view: get(viewPart.atom),
+      coverage: get(coverage),
+      sending: get(sendingPart.atom),
+      descriptors: document.descriptors,
+      revision: document.revision,
+      activity: authoritative?.activity ?? null,
+      plan: authoritative?.browser.plan ?? null,
       data,
       phase,
-      revision: document.revision,
+      hostAvailable,
     };
   }).pipe(Atom.withEquality(sameFields));
   /* Each queue row by its id: the item the view serves, or the row of a record this
@@ -1036,6 +1045,14 @@ export function createSemanticApplication({
   );
   const queueIdsPart = publisher.select((derived) => derived.queues, effective);
   const servingPart = publisher.select((derived) => derived.serving, effective);
+  // The records as the derived part holds them, so a row's record is the very object
+  // every other place holds (`share`).
+  const recordsPart = publisher.select(
+    (derived) => derived.obligations.byId,
+    effective,
+  );
+
+
   const rowOf = Atom.family((id        ) =>
     Atom.make((get) => {
       // A row no list holds any more, which a reader of the lists left behind may read
@@ -1044,20 +1061,28 @@ export function createSemanticApplication({
       if (!item) return get(queueIdsPart.atom).local.get(id) ?? null;
       return queueRow(
         item,
-        get(obligationOf(id)) ,
+        get(recordsPart.atom).get(id) ,
         get(servingPart.atom).get(id) ?? null,
       );
     }).pipe(Atom.withEquality(sameFields)),
   );
-  const queues = Atom.make((get) => {
-    const { phase, on_user, on_agent, done } = get(queueIdsPart.atom);
-    const rows = (ids                   ) =>
-      Object.freeze(ids.map((id) => get(rowOf(id)) ));
+  // Each list as rows, a list whose rows did not move keeping its identity.
+
+  const queues = Atom.make((get)         => {
+    const ids = get(queueIdsPart.atom);
+    const prior = Option.getOrUndefined(get.self        ());
+    const rows = (list           ) => {
+      const next = ids[list].map((id) => get(rowOf(id)) );
+      const held = prior?.[list];
+      return held?.length === next.length && next.every((row, at) => row === held[at])
+        ? held
+        : Object.freeze(next);
+    };
     return Object.freeze({
-      phase,
-      on_user: rows(on_user),
-      on_agent: rows(on_agent),
-      done: rows(done),
+      phase: ids.phase,
+      on_user: rows("on_user"),
+      on_agent: rows("on_agent"),
+      done: rows("done"),
     });
   }).pipe(Atom.keepAlive);
   // The parts of the root a widget's reading reads besides its own atoms.

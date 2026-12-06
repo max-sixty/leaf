@@ -4,9 +4,9 @@
 
    A widget's action, and an undo of one, carries what the widget says of its
    obligation as the gesture leaves its state (`awaits`). The ledger publishes the
-   gesture first; once the batch it is published in drains, when the widget's reading
-   holds it (base/batched.js), the widget is asked (`answered`, the composition
-   root's), and the word joins the event before transport sends it. */
+   gesture first, so the widget's reading holds it, then asks the widget
+   (`answered`, the composition root's), and the word joins the event before transport
+   sends it. */
 import { actionForWidget, isThreadEvent } from "../../state/pending/model.js";
 import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
@@ -24,7 +24,6 @@ import type {
 } from "../../state/semantic-application.js";
 import type { DeliveryHandle } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
-import { afterBatch } from "../../base/batched.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
@@ -82,10 +81,8 @@ export function createCommandDispatch() {
       raiseError(`Couldn't send — attempt ${event.attempt} is already in use`);
       return null;
     }
-    afterBatch(() => {
-      applicationState.answer(entry.event.attempt, answered);
-      afterEnqueue(entry);
-    });
+    applicationState.answer(entry.event.attempt, answered);
+    afterEnqueue(entry);
     return entry;
   };
   const post = (event: PendingCommand) =>

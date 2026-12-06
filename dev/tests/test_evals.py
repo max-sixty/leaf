@@ -396,11 +396,11 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
 
     # A saved run can contain the same Python provider on different models. The
     # report must join labels and keep the saved model, even after pins change.
-    providers = [
-        provider
-        for provider in config["providers"]
-        if provider["label"].endswith("/workflow")
-    ]
+    providers = config["providers"]
+    assert {provider["label"] for provider in providers} == {
+        "claude-code/head",
+        "claude-code/html",
+    }
     assert len({provider["id"] for provider in providers}) == 1
     records = []
     for index, provider in enumerate(providers):
@@ -418,14 +418,11 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
             }
         )
     monkeypatch.setitem(module.MODELS, "claude-code", "a-new-default")
-    authoring = next(
-        p for p in config["providers"] if p["label"] == "claude-code/head/authoring"
-    )
-    authoring_model = authoring["config"]["model"]
+    head = next(p for p in providers if p["label"] == "claude-code/head")
     records.append(
         {
             "id": "authoring",
-            "provider": {key: authoring[key] for key in ("id", "label")},
+            "provider": {key: head[key] for key in ("id", "label")},
             "testCase": next(
                 test
                 for test in config["tests"]
@@ -440,12 +437,12 @@ def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeyp
         json.dumps({"config": config, "results": {"results": records}})
     )
     reported = run_samples((run,))
-    authoring_execution = reported["audit-calls-are-proposals"][authoring["label"]][0][
+    authoring_execution = reported["audit-calls-are-proposals"][head["label"]][0][
         "execution_metadata"
     ]
     assert authoring_execution["author"] == {
         "harness": "claude-code",
-        "model": authoring_model,
+        "model": head["config"]["model"],
     }
     assert authoring_execution["kind"] == "authoring"
     assert authoring_execution["requested_viewports"] == ["desktop"]
@@ -567,7 +564,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         provider["label"]: Path(provider["config"]["payload"])
         for provider in config["providers"]
     }
-    assert set(payloads) == {f"claude-code/{arm}/workflow" for arm in ("base", "head")}
+    assert set(payloads) == {f"claude-code/{arm}" for arm in ("base", "head")}
     assert {path.parent for path in payloads.values()} == {stored / "arms"}
     for provider in config["providers"]:
         for key in ("payload", "samples", "screenshots"):
@@ -1142,8 +1139,7 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
 
 def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, reject
-    retired read-only probes, preserve `metadata.files`, and override catalog cases on
-    `--from`."""
+    cases missing a mode, and override catalog cases on `--from`."""
     read_only = tmp_path / "retired-probe.yaml"
     read_only.write_text(
         "description: retired probe\n"
@@ -1153,7 +1149,7 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
         "  - type: llm-rubric\n"
         "    value: Answers.\n"
     )
-    with pytest.raises(click.ClickException, match="read-only probes are retired"):
+    with pytest.raises(click.ClickException, match="exactly one of"):
         module.load_case(read_only)
 
     authoring_file = tmp_path / "scratch-authoring.yaml"
@@ -1209,8 +1205,7 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     borrowed = next(
         t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
     )
-    assert borrowed["metadata"]["files"] == "audit-calls-are-proposals"
-    assert borrowed["providers"] == ["claude-code/head/authoring"]
+    assert borrowed["providers"] == ["claude-code/head"]
 
     # `--from` grades saved outputs with an explicit file's assertions, overriding
     # any catalog case of the same name and tolerating skipped variants.

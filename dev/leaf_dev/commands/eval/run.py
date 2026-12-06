@@ -10,10 +10,9 @@ grade the saved page; complete tasks (`metadata.executor`) run multi-turn workfl
 Promptfoo owns the rest: repetition, concurrency, assertions, the console table, and
 the result database its viewer reads. Arguments after the cases go to `promptfoo eval`.
 
-A provider is one column of the results: a harness on one arm, suffixed `/authoring` for
-tool-capable short cases (`claude-code/head/authoring`) or `/workflow` for complete
-tasks (`claude-code/head/workflow`), and on arm `html` for the plain HTML control. A
-test is one case address under one condition.
+A provider is one column of the results: a harness on one arm (`claude-code/head`,
+`codex/base`, or `claude-code/html` for the plain HTML control). A test is one case
+address under one condition.
 
 `--from RUN` grades a retained run's saved outputs again instead of authoring:
 each test replays one saved result in that result's column, graded by its case's
@@ -108,8 +107,8 @@ def load_case(path: Path) -> dict[str, dict]:
         executor = bool(metadata.get("executor"))
         if authoring == executor:
             raise click.ClickException(
-                f"eval case {address}: declare exactly one of metadata.authoring or "
-                "metadata.executor (read-only probes are retired)"
+                f"eval case {address}: declare exactly one of metadata.authoring: true "
+                "(a short authoring case) or metadata.executor (a complete task)"
             )
         if executor_name := metadata.get("executor"):
             case["assert"] = definition(executor_name.rsplit(".", 1)[1])["cases"][
@@ -271,11 +270,7 @@ def prepare(
                     continue
                 selected_harnesses.add(harness)
                 for arm, payload in columns.items():
-                    label = (
-                        f"{harness}/{arm}/workflow"
-                        if executor
-                        else f"{harness}/{arm}/authoring"
-                    )
+                    label = f"{harness}/{arm}"
                     if label not in providers:
                         configured = workflow_provider(
                             harness,

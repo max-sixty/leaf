@@ -54,16 +54,13 @@ selection, arms, case format, and where results go. Count only runs whose native
 trace shows they opened the changed file, and read the outputs as well as the
 pass counts.
 
-Every kept case costs time and money on each later run. Leaf's evaluation pyramid puts
-`$0` deterministic checks, lints, and unit/browser tests at the base, tool-enabled
-authoring cases (`metadata.authoring: true`) in the middle, and multi-turn workflow
-executors (`metadata.executor`) at the top. Read-only text probes are retired: `evals/`
-keeps only tool-enabled authoring or workflow cases for a user-visible outcome of a
-shipped workflow that no check or test catches, with the grader controls it needs
-(`evals/README.md`, "Case format"), and drops a case once code or a check catches that
-outcome. Most instruction changes keep no case, and one that nearly fits a kept case
-extends it. Maintainer guidance keeps a case only when the decision runs through a real
-tool-enabled task and would be costly to lose without notice.
+Every kept case costs time and money on each later run. So `evals/` keeps a case
+for a user-visible outcome of a shipped workflow that no check or test catches,
+with the grader controls it needs (`evals/README.md`, "Case format"), and drops
+it once code or a check catches that outcome. Most instruction changes keep no
+case, and one that nearly fits a kept case extends it. Maintainer guidance
+keeps a case for a decision that would be costly to lose and that a later edit
+could drop without anyone noticing.
 
 Give a case's subject the task, context, tools and handoff it would receive in normal
 use, with only the fixture facts the case needs, and keep grading criteria and harness

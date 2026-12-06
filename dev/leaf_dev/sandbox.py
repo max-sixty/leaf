@@ -6,8 +6,7 @@ instructions load, under a home of its own beside that cwd, so its bypassed perm
 write to that home rather than the user's `~` (children given the user's home once
 appended to the user's `~/.claude/CLAUDE.md`). The home carries only the host's login;
 on macOS, native authoring sessions run under `authoring_sandbox` to isolate shared
-`/tmp`, host plugin payloads and other processes; Codex's sandbox cannot nest inside a
-macOS sandbox.
+`/tmp`, host plugin payloads and other processes.
 """
 
 import base64
@@ -81,8 +80,7 @@ def codex_home(path: Path, config: str = "") -> Path:
     host's settings, plugins, hooks or task history. Codex still reads the user's
     `~/.agents/skills`, which `CODEX_HOME` does not move. Keep one credential file:
     a child refreshing a copied login would leave the host's refresh token stale."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.mkdir(mode=0o700)
+    path.mkdir(mode=0o700, parents=True)
     host = host_codex_home()
     (path / "auth.json").symlink_to((host / "auth.json").resolve())
     (path / "config.toml").write_text(config)
@@ -107,7 +105,6 @@ def pi_home(path: Path) -> Path:
         raise click.ClickException(
             "The Codex login expires within the hour; run `codex` once to refresh it."
         )
-    path.parent.mkdir(parents=True, exist_ok=True)
     path.mkdir(mode=0o700)
     auth = path / "auth.json"
     auth.write_text(

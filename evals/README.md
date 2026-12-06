@@ -55,10 +55,9 @@ pnpm run eval:view
 ## Reading the results
 
 Promptfoo prints a table with a row per test and a column per provider: a harness on
-one arm suffixed `/authoring` for short authoring cases (`claude-code/head/authoring`)
-or `/workflow` for complete tasks (`codex/base/workflow`), and
-`claude-code/html/workflow` for the HTML control. Each assertion's `metric` is a named
-score, so a comparison reads per metric across columns.
+one arm (`claude-code/head`, `codex/base`, or `claude-code/html` for the HTML control).
+Each assertion's `metric` is a named score, so a comparison reads per metric across
+columns.
 
 A complete authoring task has one final live quality judge. It returns `pass`, `defect`, or `insufficient_evidence`; native execution or invalid
 judge output is `unscored`. Read
@@ -260,7 +259,7 @@ pages, captures and native author traces. Each live judge's response records its
 model under `metadata.model`, separately from the author. `eval_records.py` reads
 this identity for the report without introducing another stored representation.
 
-Executor turns, live sessions, and native Codex provider calls allow six hours;
+Executor turns and live sessions allow six hours;
 the outer workflow provider allows a day for multiple turns and artifact checks.
 Elapsed time is diagnostic, separate from correctness. Promptfoo records
 provider-call duration in `latencyMs`.
@@ -272,13 +271,12 @@ handoff or usability; HTML controls have no equivalent early revision history.
 
 ## Case format
 
-Leaf uses a three-tier evaluation pyramid: deterministic checks, lints, and unit/browser
-tests carry `$0` contracts first; **authoring cases** (`metadata.authoring: true`) test
-isolated, tool-enabled page and package creation against real `page check` / `package check`
-and rendered outcomes; and **complete tasks** (`metadata.executor`) run multi-turn
-revisions, user feedback, delivery rounds, and conversation forks. Read-only text probes
-are retired: `load_case()` requires every case to declare either `metadata.authoring: true`
-or `metadata.executor`, never both and never neither.
+A case runs in one of two modes and declares exactly one. An **authoring case**
+(`metadata.authoring: true`) gives one agent native tools to write a page or package,
+then grades the saved page, the `page check` and `package check` output, and the
+rendered result. A **complete task** (`metadata.executor`) runs multi-turn revisions,
+user feedback, delivery rounds or conversation forks. An outcome that a deterministic
+check, lint or test can catch goes there instead of into a case.
 
 Grade the outcome the user sees. Where a Python or JavaScript assertion can settle it by
 reading the saved files, the checks' output, or the rendered page, as `draw_failures.py`
@@ -341,9 +339,8 @@ Internal instruction cases exercise developing Leaf itself;
 instruction change", owns when to use one. An authoring case declaring
 `metadata.instructions` (a source path in that arm) resolves and injects its contents
 and source file location as system/developer context for every sample, retaining it as
-`instructions.txt` beside its native trace; its column keeps the `/authoring` suffix.
-Shipped-skill cases instead let the agent load its skill and references. Both kinds
-score the resulting answer against the task. Reading a named file is not a scored
+`instructions.txt` beside its native trace. Shipped-skill cases instead let the agent
+load its skill and references. Both kinds score the result against the task. Reading a named file is not a scored
 requirement; native traces retain tool calls for diagnosing instruction loading.
 
 Grader controls set `providerOutput` to a fixed answer and reuse the case's rubric,
@@ -383,9 +380,6 @@ as one phase's reply or one paragraph, in place of the whole output. A screensho
 they answer and writes them to the supplied `shots` directory, the only place its
 judge may read. `metadata.conditions` and `metadata.harnesses` restrict where it runs.
 
-`metadata.authoring` and `metadata.executor` select distinct execution modes;
-every case declares exactly one of the two.
-
 | Executor           | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `arrangement_eval` | One live author builds the page, receives the width preference and passage comment, and applies the browser user's decision; a scenario's `revision` then changes what the page is for, and `request` names another task whose request it starts from. Leaf uses its installed plugin and anchored comments; HTML uses chat and the page's copy route or a typed decision. Python retains the revisions, native traces, comparison screenshots and author accounting. One final live judge checks the outcome against its decision and revision starting points. `--from --judge pair` compares saved samples.                                                                                                                                                                                                                                               |
@@ -410,7 +404,8 @@ own using only the host's login, so runs spend the signed-in accounts'
 usage and never an API key. On macOS, native authoring sessions use
 `authoring_sandbox` in `dev/leaf_dev/sandbox.py` to isolate shared `/tmp` content and
 host plugin payloads; their own `TMPDIR` holds scratch files. Each case has its own
-directory of staged inputs. Their account connectors and web search are disabled. Eval
+directory of staged inputs. Codex authors run with web search and account connectors
+(`apps`) off. Eval
 defaults to serial provider calls and assertions for browser load. The decision round's
 user agent drives the page with the pinned Playwright CLI from development dependencies.
 `MODELS` in `dev/leaf_dev/arms.py` owns author and simulated-user

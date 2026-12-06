@@ -1,107 +1,100 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
  * and provenance. Native details owns disclosure; Leaf owns datum comments. */
-import { setChildLists } from "/runtime/widget-api.js";
-import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
+import {
+  Component,
+  Effect,
+  Equivalence,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 
-const fact = (term, value) => {
-  const dt = document.createElement("dt");
-  dt.textContent = term;
-  const dd = document.createElement("dd");
-  dd.append(value);
-  return [dt, dd];
-};
+const Worktree = Schema.Struct({
+  branch: Schema.String,
+  base: Schema.String,
+  head: Schema.String,
+  ahead: Schema.Number,
+  behind: Schema.Number,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+  commits: Schema.Number,
+  tests: Schema.String,
+  observedAt: Schema.String,
+  files: Schema.optional(Schema.String),
+  diff: Schema.optional(Schema.String),
+});
+const Snapshot = Schema.NullOr(Schema.Record(Schema.String, Worktree));
+const SnapshotIdentity = Snapshot.pipe(
+  Schema.overrideToEquivalence(Equivalence.strictEqual),
+);
 
-const heading = (title) => {
-  const h4 = document.createElement("h4");
-  h4.textContent = title;
-  return h4;
-};
-
-const block = (text) => {
-  const pre = document.createElement("pre");
-  pre.textContent = text;
-  return pre;
-};
-
-customElements.define(
-  "lf-test-tree",
-  class extends HTMLElement {
-    #value = null;
-    #details = null;
-    #summary = null;
-
-    get value() {
-      return this.#value;
-    }
-    set value(next) {
-      this.#value = next;
-      if (this.isConnected) this.#draw();
-    }
-
-    connectedCallback() {
-      if (!this._init) {
-        this._init = true;
-        this.#details = document.createElement("details");
-        this.#details.className = "atlas-tree";
-        this.#summary = document.createElement("summary");
-        this.#summary.textContent = "Worktree evidence";
-        this.#details.append(this.#summary);
-        this.append(this.#details);
-      }
-      const hosted = !this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-      );
-      if (!hosted || this.#value !== null) this.#draw();
-    }
-
-    #draw() {
-      if (!this.#details || !this.#summary) return;
-      const view = this.#value;
-      const present = Object.hasOwn(view ?? {}, this.id);
-      const record = present ? view[this.id] : null;
-      if (record) {
-        const dl = document.createElement("dl");
-        dl.className = "lf-facts";
-        const time = document.createElement("time");
-        time.setAttribute("datetime", record.observedAt);
-        time.textContent = record.observedAt;
-        dl.append(
-          ...fact("Branch", record.branch),
-          ...fact("Revision", `${record.base}…${record.head}`),
-          ...fact(
-            "Against base",
-            `↑${record.ahead} ↓${record.behind} · +${record.additions} −${record.deletions} · ${record.commits} commits`,
-          ),
-          ...fact("Tests", record.tests),
-          ...fact("Observed", time),
-        );
-        setChildLists([
-          [
-            this.#details,
-            [
-              this.#summary,
-              dl,
-              heading("Files"),
-              block(record.files ?? "No files recorded."),
-              heading("Diff"),
-              block(record.diff ?? "No diff recorded."),
-            ],
-          ],
-        ]);
-      } else {
-        const empty = document.createElement("p");
-        empty.textContent = "No worktree snapshot.";
-        setChildLists([[this.#details, [this.#summary, empty]]]);
-      }
-      keeps(this.#details, "data-lf-datum", this.id);
-      keeps(this.#details, "data-lf-identity", present ? this.id : null);
-      keeps(
-        this.#details,
-        "data-lf-origin-path",
-        present ? JSON.stringify([this.id]) : null,
-      );
-      this.dispatchEvent(new CustomEvent("drawn", { detail: { value: view } }));
-    }
+const ReportDrawn = Mount.make(
+  "ReportTestTreeDrawn",
+  { args: { value: SnapshotIdentity } },
+  (node, _args, changes) => {
+    const host = node.closest("lf-test-tree");
+    return Stream.runForEach(changes, ({ value }) =>
+      Effect.sync(() => {
+        host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+      }),
+    ).pipe(Effect.as(Component.noop));
   },
 );
+
+const TestTree = Html.component({
+  name: "TestTree",
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Snapshot),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const id = h.props.id ?? "";
+    const view = h.props.value ?? null;
+    const present = Boolean(view && id && Object.hasOwn(view, id));
+    const record = present ? view[id] : null;
+    return h.details
+      .class("atlas-tree")
+      .attr("data-lf-datum", id)
+      .attr("data-lf-identity", present ? id : undefined)
+      .attr("data-lf-origin-path", present ? JSON.stringify([id]) : undefined)
+      .onMount(ReportDrawn({ value: view }))
+      .children(
+        h.summary.children("Worktree evidence"),
+        record
+          ? [
+              h.dl
+                .class("lf-facts")
+                .children(
+                  h.dt.children("Branch"),
+                  h.dd.children(record.branch),
+                  h.dt.children("Revision"),
+                  h.dd.children(`${record.base}…${record.head}`),
+                  h.dt.children("Against base"),
+                  h.dd.children(
+                    `↑${record.ahead} ↓${record.behind} · +${record.additions} −${record.deletions} · ${record.commits} commits`,
+                  ),
+                  h.dt.children("Tests"),
+                  h.dd.children(record.tests),
+                  h.dt.children("Observed"),
+                  h.dd.children(
+                    h.time.attr("datetime", record.observedAt).children(record.observedAt),
+                  ),
+                ),
+              h.h4.children("Files"),
+              h.pre.children(record.files ?? "No files recorded."),
+              h.h4.children("Diff"),
+              h.pre.children(record.diff ?? "No diff recorded."),
+            ]
+          : h.p.children("No worktree snapshot."),
+      );
+  },
+});
+
+export default defineWidget("lf-test-tree", TestTree);

@@ -3,18 +3,17 @@
  * both from its own `state`: the agent writes the `state` verb with `leaf page report`,
  * and the report's `text` is its note. The author's element marked `slot="name"`
  * stands in the summary, or the worker's id where there is none, and the author's other
- * elements in the body (`outlet`). The browser owns the fold; `HoldReading` lets the
- * note stay still while it is read. */
+ * elements in the body (`drawAuthored`). The browser owns the fold; `HoldReading` lets
+ * the note stay still while it is read. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  authoredProps,
   defineWidget,
+  drawAuthored,
   HoldReading,
-  outlet,
   ShowHeld,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
@@ -35,21 +34,20 @@ const SyncWorker = Mount.makeStream(
   "SyncAtlasWorker",
   {
     args: {
-      stateWord: Schema.NullOr(Schema.String),
       pending: Schema.Boolean,
     },
   },
   (frame, _args, changes) => {
     const host = /** @type {HTMLElement} */ (frame.closest("lf-atlas-worker"));
     const sync = changes.pipe(
-      Stream.tap(({ stateWord, pending }) =>
-        Effect.sync(() => {
-          if (stateWord !== null) keeps(host, "state", stateWord);
-          if (host.hasAttribute("data-atlas-pending") !== pending) {
-            host.toggleAttribute("data-atlas-pending", pending);
+      Stream.changesWith((a, b) => a.pending === b.pending),
+      Stream.tap(() =>
+        Effect.andThen(
+          afterCommit,
+          Effect.sync(() => {
             host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
-          }
-        }),
+          }),
+        ),
       ),
       Stream.drain,
     );
@@ -61,34 +59,37 @@ const SyncWorker = Mount.makeStream(
 );
 
 /** The worker's state word and its report's note, or the empty string where no report
- * in force carries one. @param {unknown} state */
-const reading = (state) => {
+ * in force carries one. @param {unknown} state @param {string | undefined} fallback */
+const reading = (state, fallback) => {
   const verb = /** @type {any} */ (state)?.state;
   return {
-    stateWord: typeof verb?.value === "string" ? verb.value : null,
+    stateWord: typeof verb?.value === "string" ? verb.value : (fallback ?? null),
     note: typeof verb?.detail?.text === "string" ? verb.detail.text : "",
   };
 };
 
-/** The places among the author's children of the elements that name the worker
- * (`slot="name"`), and of its other elements, its remit.
- * @param {ReadonlyArray<string | { attrs: Readonly<Record<string, string>> }>} authored */
-const places = (authored) => {
-  /** @type {number[]} */ const name = [];
-  /** @type {number[]} */ const remit = [];
-  authored.forEach((node, at) => {
-    if (typeof node !== "string") (node.attrs.slot === "name" ? name : remit).push(at);
-  });
+/** Split authored children into elements marked `slot="name"` and the remaining remit.
+ * @param {readonly import("/runtime/effect-widget.js").SourceNode[] | undefined} children */
+const splitChildren = (children) => {
+  /** @type {import("/runtime/effect-widget.js").SourceNode[]} */ const name = [];
+  /** @type {import("/runtime/effect-widget.js").SourceNode[]} */ const remit = [];
+  for (const node of children ?? []) {
+    if (typeof node !== "string" && node.attrs.slot === "name") name.push(node);
+    else if (typeof node !== "string") remit.push(node);
+  }
   return { name, remit };
 };
 
 export const AtlasWorker = Html.component({
   name: "AtlasWorker",
-  props: Schema.Struct({ ...widgetProps, ...authoredProps, id: Schema.String }),
+  props: Schema.Struct({ ...widgetProps, id: Schema.String }),
   model: Schema.Struct({ note: Schema.String, pending: Schema.Boolean }),
   message: Message,
 }).make({
-  init: ({ props }) => ({ note: reading(props.state).note, pending: false }),
+  init: ({ props }) => ({
+    note: reading(props.state, props.attrs?.state).note,
+    pending: false,
+  }),
   update: {
     NoteRead: ($, { note, pending }) =>
       $.model.pending === pending && $.model.note === note
@@ -98,9 +99,11 @@ export const AtlasWorker = Html.component({
   },
   view: (h, { note, pending }) => {
     const { id } = h.props;
-    const { stateWord, note: current } = reading(h.props.state);
-    const { name, remit } = places(h.props.authored ?? []);
+    const { stateWord, note: current } = reading(h.props.state, h.props.attrs?.state);
+    const { name, remit } = splitChildren(h.props.children);
     const disclosure = h.details
+      .attr("data-atlas-pending", pending ? "" : undefined)
+      .attr("data-state", stateWord ?? undefined)
       .onMount(
         HoldNote({ note: current }).pipe(
           Mount.map(({ shown, pending: nextPending }) =>
@@ -110,7 +113,7 @@ export const AtlasWorker = Html.component({
       )
       .children(
         h.summary.class("atlas-worker-summary").children(
-          name.length ? outlet(h, h.span.style({ display: "contents" }), name) : id,
+          name.length ? drawAuthored(h, name, { key: "name" }) : id,
           h.span
             .class("atlas-worker-state")
             .attr("role", "status")
@@ -128,16 +131,14 @@ export const AtlasWorker = Html.component({
                   .attr("data-lf-said", "")
                   .children(note)
               : null,
-            outlet(h, h.div.style({ display: "contents" }), remit),
+            drawAuthored(h, remit, { key: "remit" }),
           ),
       );
     return h.div
       .class("atlas-worker-frame")
-      .onMount(SyncWorker({ stateWord, pending }))
+      .onMount(SyncWorker({ pending }))
       .children(disclosure);
   },
 });
 
-defineWidget("lf-atlas-worker", AtlasWorker, {
-  inputs: (host) => ({ id: host.id }),
-});
+export default defineWidget("lf-atlas-worker", AtlasWorker);

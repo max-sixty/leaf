@@ -146,7 +146,4 @@ export const AtlasTree = Html.component({
   },
 });
 
-defineWidget("lf-atlas-tree", AtlasTree, {
-  properties: ["value"],
-  inputs: (host) => ({ id: host.id }),
-});
+export default defineWidget("lf-atlas-tree", AtlasTree);

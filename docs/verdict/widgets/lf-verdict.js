@@ -19,13 +19,15 @@ const Verdict = Html.component({
   init: () => ({}),
   update: {
     Chose: ($, { value, label }) =>
-      $.run(
-        RecordAction.make({
-          verb: "decide",
-          detail: { value },
-          says: `Chose “${label}”`,
-        }).pipe(Command.asNoop),
-      ),
+      $.props.state?.decide?.available
+        ? $.run(
+            RecordAction.make({
+              verb: "decide",
+              detail: { value },
+              says: `Chose “${label}”`,
+            }).pipe(Command.asNoop),
+          )
+        : $.model,
   },
   view: (h) => {
     const decide = h.props.state?.decide;
@@ -43,4 +45,4 @@ const Verdict = Html.component({
   },
 });
 
-defineWidget("lf-verdict", Verdict);
+export default defineWidget("lf-verdict", Verdict);

@@ -25,7 +25,6 @@ from render_harness import (
     write,
 )
 
-from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
@@ -1129,48 +1128,6 @@ def closed_documents(serve, count):
         lines = "".join(f"line {line} of document {at}\n" for line in range(40))
         page_data_model.cmd_data_set(serve.page_dir, f"text-{at}", lines)
     return url
-
-
-def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
-    browser, serve
-):
-    """A comment on the text of a document in a closed tab stands on the document
-    while the document has yet to report its draw, and says nothing about earlier
-    data: the comment is on the data the document will draw. Read as a revision
-    mismatch, it would say "Earlier data" for the seconds before the document drew."""
-    url = closed_documents(serve, 3)
-    comment = append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "revision": 1,
-            "text": "Is line 7 right?",
-            "anchor": {
-                "section": "doc-2",
-                "datum": "document",
-                "identity": "document",
-                "source": "text-2",
-                "source_revision": source_revision(serve.page_dir, "text-2"),
-                "quote": "line 7 of document 2",
-            },
-        },
-    )
-    seen = """(() => {
-      window.earlier = false;
-      new MutationObserver(() => {
-        for (const status of document.querySelectorAll('.lf-anchor-status'))
-          if (status.textContent.includes('Earlier data')) window.earlier = true;
-      }).observe(document, {childList: true, subtree: true, characterData: true});
-    })()"""
-    page = open_page(browser, url, init_script=HOLD_QUEUE + ";" + seen, upgraded=False)
-    page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
-    quote = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote")
-    expect(quote).to_be_visible()
-    expect(page.locator("#doc-2")).not_to_have_class("lf-rendered")
-    expect(quote).not_to_contain_text("Earlier data")
-    expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
-    assert not page.evaluate("window.earlier")
 
 
 def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrives(

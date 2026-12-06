@@ -11,6 +11,7 @@ import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-tar
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { registry } from "/runtime/state/registry.js";
+import { obligationContexts } from "/runtime/state/obligations/source.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -26,7 +27,7 @@ const obligation = (id) => ({
 // owes.
 const readingWith = (user = []) => ({
   ...inventoryReading(readAtom),
-  obligations: { all: user, user },
+  obligations: { all: user, user, contexts: obligationContexts(user) },
 });
 
 const inventoryOf = () =>

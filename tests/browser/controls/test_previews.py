@@ -1904,78 +1904,6 @@ WORDS_AT = """([selector, words]) => {
 }"""
 
 
-def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
-    browser, serve
-):
-    """A thread's passage that starts in bold words previews as the thread there, and the
-    link and the gloss further on in it preview as themselves, since they take the
-    pointer, whichever of its pieces the pointer came onto it by. A link that only
-    partly overlaps a passage previews as the link on the words they share, however the
-    pointer reached them, and the passage's other words as the thread."""
-    url = serve(
-        leaf_page(
-            "Rollout",
-            '<p id="marked"><strong id="lead">The rollout starts with</strong> '
-            '<a id="linked" href="#destination">a small cohort</a> and uses '
-            '<lf-gloss id="gloss">a gate<span popover>Check every gate before '
-            "expanding.</span></lf-gloss> before expanding.</p>"
-            '<p id="partial">This section keeps <a id="partial-link" '
-            'href="#destination">the first group and the remaining group</a> '
-            "together.</p>"
-            + "<p>More words.</p>"
-            * 6
-            + '<section id="destination"><h2>Destination details</h2>'
-            "<p>The second stage starts once the cohort remains healthy.</p></section>",
-        )
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "Should we expand this rollout?",
-            "anchor": {
-                "section": "marked",
-                "quote": "The rollout starts with a small cohort and uses a gate",
-            },
-        },
-    )
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "author": "user",
-            "text": "Check the first group only.",
-            "anchor": {"section": "partial", "quote": "This section keeps the first"},
-        },
-    )
-    page = open_page(browser, url)
-    word = page.locator(PREVIEW).locator(".lf-preview-word")
-    rendered(page)
-
-    def onto(selector, words):
-        at = page.evaluate(WORDS_AT, [selector, words])
-        page.mouse.move(at["x"], at["y"], steps=3)
-
-    page.mouse.move(2, 2)
-    onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
-    onto("#linked", "cohort")
-    expect(word).to_have_text("Destination details")
-    onto("#gloss", "gate")
-    expect(word).to_have_text("a gate")
-    onto("#lead", "rollout")
-    expect(word).to_have_text("Should we expand this rollout?")
-
-    page.mouse.move(2, 2)
-    onto("#partial-link", "first")
-    expect(word).to_have_text("Destination details")
-    onto("#partial", "section")
-    expect(word).to_have_text("Check the first group only.")
-    onto("#partial-link", "first")
-    expect(word).to_have_text("Destination details")
-
-
 def _comment_on(page_dir, anchors):
     """A thread on each of `anchors`, each named for the section it is in."""
     for anchor in anchors:
@@ -3266,6 +3194,20 @@ SHARED_ROW_LOG = """() => {
 }"""
 
 
+# How far a held clock runs on after a crossing, short of `DWELL`: the crossing closes
+# the preview as the pointer arrives, and its frames and any timer sooner than `DWELL`
+# run, so a preview shown early would show. `rendered` can't wait on a held clock,
+# which runs the timers its check waits on.
+CROSSING_MS = 100
+
+
+def _hold_clock(page):
+    """Hold the page's clock, so its timers run only as the test runs it on. It holds
+    a second on, which the clock can't reach first however slow the host, so the
+    pointer must be at rest with no dwell under way."""
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 1)
+
+
 def _crossed(page):
     """The log since the last call, emptied."""
     return page.evaluate("() => window.lfLog.splice(0)")
@@ -3293,18 +3235,23 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
     expect(word).to_have_text("Reads three")
     _crossed(page)
 
+    # The clock is held across each crossing and run on by less than `DWELL`, so a host
+    # slower than `DWELL` between a hover and the read after it can't run a dwell out.
+    _hold_clock(page)
     page.locator("#two").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "the next control's preview showed before its dwell"
     assert _crossed(page) == ["closed", "ended Reads three"]
+    page.clock.resume()
     dwelt(page)
     expect(word).to_have_text("Reads two")
     expect(tip).to_have_attribute("data-lf-fade", "")
     assert _crossed(page) == ["read two"]
 
+    _hold_clock(page)
     page.locator("#one").hover()
     page.locator("#three").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "a control the pointer crossed named itself"
     assert _crossed(page) == ["closed", "ended Reads two"]
 

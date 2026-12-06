@@ -118,7 +118,10 @@ import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
-import { keptEach } from "../state/kept.js";
+import {
+  obligationPlaceNames,
+
+} from "../state/obligations/source.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
@@ -135,6 +138,12 @@ import { inChrome } from "../base/ui-marks.js";
 
 
 
+
+
+
+
+
+// A walk's stops, with the records its obligation stops stand for and their place names.
 
 
 
@@ -235,7 +244,7 @@ export function createQueueWalk({
     stop.kind === "obligation"
       ? stop.thread !== null
         ? resolveThreadPlace(get, threadNamed(stop.thread, get(threadStateAtom)))
-        : obligationPlace(stop.obligation, get(obligationsAtom).all).node
+        : obligationPlace(stop.obligation, get(obligationsAtom)).node
       : stop.thread !== null
         ? resolveThreadPlace(get, threadNamed(stop.thread, get(threadStateAtom)))
         : subjectPlace(stop.subject);
@@ -404,24 +413,29 @@ export function createQueueWalk({
   }
 
   // The walk's stops among `items`, in their order: an item's stop, once, where its
-  // first item stands.
-  function stopsAmong(get          , items                      ) {
+  // first item stands, with the obligation stops' records and their place names, so
+  // that asking which holds a place costs the place's depth (`placeStop`).
+  function stopsAmong(get          , items                      )        {
     const list               = [];
     const listed = new Set();
-    const all = get(obligationsAtom).all;
+    const inventory = get(obligationsAtom);
     for (const item of items) {
       const { stop, place } = seatsWith(get)(item);
       // Two items arrived at in one place, such as a question in a thread and an update
       // to send again there, are one stop: the user standing there is on the first of
       // them, and the next press goes on past the place.
       const at =
-        (stop.kind === "obligation" && obligationPlace(stop.obligation, all).node) ||
+        (stop.kind === "obligation" &&
+          obligationPlace(stop.obligation, inventory).node) ||
         stop.key;
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
     }
-    return list;
+    const records = list.flatMap((stop) =>
+      stop.kind === "obligation" ? [stop.obligation] : [],
+    );
+    return { list, records, placeNames: obligationPlaceNames(records) };
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
@@ -470,19 +484,20 @@ export function createQueueWalk({
   // only a current location can be on a stop, so a place they let go of or a reading in
   // the viewport starts a walk but selects no task to finish or count.
   function currentLocationStop(
-    list                       ,
+    stops       ,
     origin                = currentLocationOrigin(),
   ) {
     if (origin?.kind !== "current-location") return null;
     const thread = drawnThreadId(threadIn(origin.node));
     const shown = cardItem(origin);
+    const { list } = stops;
     return (
       (thread &&
         list.find(
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
       (shown && list.find((candidate) => candidate.key === queueStop(shown).key)) ||
-      placeStop(list, origin)
+      placeStop(stops, origin)
     );
   }
 
@@ -494,24 +509,21 @@ export function createQueueWalk({
     return readAtom(queuesAtom).on_user.find((item) => item.id === card) ?? null;
   }
 
-  // A list's obligation stops and their records, read once for each list (state/kept.js), so
-  // that asking which holds a place costs the place's depth for a list the walk keeps
-  // (`obligationHolding`).
-  const obligationStops = keptEach((list                       ) => {
-    const listed = list.filter((stop) => stop.kind === "obligation");
-    return { listed, records: listed.map((stop) => stop.obligation) };
-  });
   // The obligation or subject stop the user is on, if any.
-  function placeStop(list                       , { node, place: here }        ) {
-    const { listed, records } = obligationStops(list);
+  function placeStop(
+    { list, records, placeNames }       ,
+    { node, place: here }        ,
+  ) {
     const item =
       questionAsked(readAtom, node) ??
       obligationHolding(
-        records,
+        { all: records, placeNames, contexts: readObligations(readAtom).contexts },
         placeOf(readAtom, here),
-        readObligations(readAtom).all,
       );
-    if (item) return listed.find((stop) => stop.id === item.id) ?? null;
+    if (item)
+      return (
+        list.find((stop) => stop.kind === "obligation" && stop.id === item.id) ?? null
+      );
     return (
       list.findLast((stop) => {
         if (stop.kind !== "subject") return false;
@@ -527,12 +539,13 @@ export function createQueueWalk({
   // faces. `enter` starts inside a selected tab's panel; `at` starts at a visible obligation
   // without stepping off it.
   function step(
-    list                       ,
+    stops       ,
     dir      ,
     region                ,
     origin        ,
     stopKey                = null,
   ) {
+    const { list } = stops;
     if (stopKey) {
       const pinned = list.find((candidate) => candidate.key === stopKey) ?? null;
       if (pinned) return { current: pinned, next: cycledRow(list, pinned, dir) };
@@ -541,7 +554,7 @@ export function createQueueWalk({
     // press sits inside the group around an obligation.
     if (region && !under(origin.place, region))
       return { current: null, next: cycledRow(list, null, dir) };
-    const current = currentLocationStop(list, origin);
+    const current = currentLocationStop(stops, origin);
     if (current) return { current, next: cycledRow(list, current, dir) };
     const at =
       origin.kind !== "enter" && origin.thread
@@ -594,16 +607,16 @@ export function createQueueWalk({
   // The item the user stands on is in front of them and shows what it is, so the
   // position names neither it nor its kind, as an On Me card names no kind.
   function position(region                ) {
-    const list = stopsOf(region);
-    const at = listWalkPosition(list, currentLocationStop(list), {
+    const stops = stopsOf(region);
+    const at = listWalkPosition(stops.list, currentLocationStop(stops), {
       identity: (stop) => stop.key,
     });
-    return at && { ...at, qualifier: qualifier(region, list) };
+    return at && { ...at, qualifier: qualifier(region, stops.list) };
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
   const qualifier = (region                , list                      ) =>
-    region && list.length < stopsOf(null).length ? WITHIN : QUALIFIER;
+    region && list.length < stopsOf(null).list.length ? WITHIN : QUALIFIER;
 
   // Resolves whether it arrived.
   function walk(
@@ -612,7 +625,8 @@ export function createQueueWalk({
     explicitOrigin         ,
     explicitStopKey                = null,
   ) {
-    const list = stopsOf(region);
+    const stops = stopsOf(region);
+    const { list } = stops;
     if (!list.length) return Promise.resolve(false);
     return stepWalk({
       walk: "queue",
@@ -625,7 +639,7 @@ export function createQueueWalk({
       // obligation's Done, or in the panel holding the stop's place, so even the only
       // stop is arrived at again rather than stayed on.
       resolveSettled: (origin) => ({
-        ...step(list, dir, region, origin, explicitStopKey),
+        ...step(stops, dir, region, origin, explicitStopKey),
         stay: false,
       }),
       arrive: arriveAt,
@@ -731,9 +745,11 @@ export function createQueueWalk({
       return;
     }
     if (wentTo?.key && place && place === wentTo.place) return;
-    const all = readObligations(readAtom).all;
-    const held = place && obligationHolding(all, place);
-    wentTo = held ? { key: null, place: obligationPlace(held, all).source } : null;
+    const inventory = readObligations(readAtom);
+    const held = place && obligationHolding(inventory, place);
+    wentTo = held
+      ? { key: null, place: obligationPlace(held, inventory).source }
+      : null;
   });
 
   // The walk within a region that a widget's `Navigate` steps.
@@ -746,7 +762,7 @@ export function createQueueWalk({
       return walk(1, within, here);
     const last = wentTo;
     if (last) {
-      const list = stopsWithin(within);
+      const { list } = stopsWithin(within);
       const kept = last.key ? list.find((stop) => stop.key === last.key) : null;
       if (kept) {
         const at = kept.place && under(kept.place, within) ? kept.place : within;

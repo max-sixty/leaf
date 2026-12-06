@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { authoredRank, rankAt } from "/runtime/lib/rank.js";
+import { share } from "/runtime/base/snapshot.js";
 import { foldWidgetStates } from "/runtime/state/projection/model.js";
 
 // The rank cases `test_interact_document.py` holds `projection.py` to, so the append
@@ -237,8 +238,10 @@ test("a move no revision has absorbed still places its card by its rank", () => 
   ]);
 });
 
-test("a widget nothing moved keeps the very state its last folding gave it", () => {
-  const read = foldWidgetStates;
+test("a published widget nothing moved keeps the very state its last folding gave it", () => {
+  // Publication shares each folding against the last (base/snapshot.js).
+  let published = null;
+  const read = (...args) => (published = share(published, foldWidgetStates(...args)));
   const other = { state: { note: { action: "note", value: "x" } }, specs: new Map() };
   const both = new Map([...authored, ["other", other]]);
   const e = {

@@ -102,14 +102,15 @@ QUICK_KEYS_PAGE = leaf_page(
 """,
     head="""<script type="module">
 const note = document.querySelector("#shortcut-note");
+const write = document.querySelector("#shortcut-focus-note");
+write.onclick = () => note.focus();
 document.querySelector("#local-shortcuts").lfCommands = { title: "In the note sample", rows: [{
   id: "note.focus",
   contextKeys: ["1"],
-  control: document.querySelector("#shortcut-focus-note"),
+  control: write,
   bindingBadge: null,
   title: "Write note",
   description: "Focus the sample note",
-  run: () => note.focus(),
 }] };
 document.querySelector("#local-shortcuts").dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
 </script>""",

@@ -664,10 +664,12 @@ SIDE_COMMENT = """() => {
 }"""
 
 
-def test_a_side_comment_at_the_window_s_foot_rises_only_as_far_as_it_must(
+def test_a_side_comment_near_the_window_s_foot_holds_its_foot_and_grows_up(
     browser, serve
 ):
-    """A side editor at the window foot grows upward, then scrolls within its frame."""
+    """A side editor standing clear of the window foot keeps its foot where it stood
+    when lines would carry it past the foot, grows upward instead
+    (`size-grows-away`), then scrolls within its frame once it fills the room."""
     page = open_page(
         browser,
         serve(
@@ -710,7 +712,7 @@ def test_a_side_comment_at_the_window_s_foot_rises_only_as_far_as_it_must(
     write(field, "\n".join(f"Line {n}" for n in range(6)))
     rendered(page)
     risen = page.evaluate(SIDE_COMMENT)
-    assert risen["bottom"] == pytest.approx(foot, abs=1), (risen, foot)
+    assert risen["bottom"] == pytest.approx(resting["bottom"], abs=1), (resting, risen)
     assert risen["top"] < resting["top"] - 20, (resting, risen)
     assert risen["scrolled"] == 0, risen
     write(field, "\n".join(f"Line {n}" for n in range(80)))
@@ -4923,7 +4925,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
     expect(field).to_be_focused()
     expect(field).to_be_in_viewport()
     write(field, "Review the second occurrence.")
-    page.set_viewport_size({"width": 1000, "height": 800})
+    resized(page, 1000, 800)
     expect(field).to_be_in_viewport()
     expect(field).to_be_focused()
     # Recovery uses the same native Range that placed this editor, even though its
@@ -5513,7 +5515,7 @@ def test_a_side_comment_grows_down_from_the_line_it_was_opened_on(
     # A restored draft opens from the same line, its lines under it.
     write(field, "First line\nSecond line\nThird line")
     page.reload()
-    rendered(page)
+    wait_until_ready(page)
     # Startup recovery has already reopened the editor at its saved passage.
     field = open_compact_comment(page)
     expect(field).to_have_js_property("value", "First line\nSecond line\nThird line")

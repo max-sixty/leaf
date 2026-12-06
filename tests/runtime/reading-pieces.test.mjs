@@ -1309,6 +1309,20 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   assert.match(pageText().raw, /Renamed/);
 });
 
+// The document's <head> holds no words of the page: a tab's title, the page's status
+// icon and the scripts Leaf runs are written there as the page works.
+test("a write to the document's head leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = "<main><p>Words</p></main>";
+  const reading = pageText();
+  const before = pageReadingVersion();
+  document.title = "A new title";
+  document.head.append(document.createElement("meta"));
+  assert.equal(pageReadingVersion(), before);
+  assert.equal(pageText(), reading);
+  document.head.querySelector("meta:last-of-type")?.remove();
+});
+
 // Text added among a declared host's children takes the place of a slot's fallback, so the
 // page's words change though the text itself is chrome no reading reads.
 test("unread text assigned over a slot's fallback moves the page's reading", () => {

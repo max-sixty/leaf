@@ -1644,12 +1644,16 @@ export const Playground = Html.component({
         ? step.run(Pause.make())
         : step;
     },
+    // A preset's values are edits, recorded as the press ends (Ended) or, where the page
+    // can't record yet, once it can (ReadTune).
     PressedPreset: ($, { index }) => {
       const preset = $.props.presets[index];
       if (!preset) return $;
+      const names = Object.keys(preset.settings);
       return $.evolve({
         values: { ...$.model.values, ...preset.settings },
-        blank: without($.model.blank, Object.keys(preset.settings)),
+        unsent: names.reduce(adding, $.model.unsent),
+        blank: without($.model.blank, names),
       });
     },
     Reset: ($) => {

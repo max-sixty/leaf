@@ -8,7 +8,7 @@
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
 import { addressableAt } from "../thread/messages.js";
-import { perVocabulary, tagsDeclaring } from "../../state/registry.js";
+import { tagsDeclaring } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
@@ -21,11 +21,8 @@ import { followWords } from "../../readings/passages.js";
 
 
 
-const awaitingWidgets = perVocabulary(() =>
-  tagsDeclaring((entry) => entry.awaits).join(","),
-);
 export function ownedObligationControl(source         , commandSource         ) {
-  const selector = awaitingWidgets();
+  const selector = tagsDeclaring((entry) => entry.awaits).join(",");
   return !selector || closestAcross(commandSource, selector) === source;
 }
 

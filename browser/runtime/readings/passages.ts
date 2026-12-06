@@ -1390,11 +1390,14 @@ function movedHolders(before: Settlements, after: Settlements): Element[] | null
 let watcher: MutationObserver | null = null;
 // The document whose reading a node stands in: a message's body, which is a document of
 // its own (`authoredScope`), or the page's. A node in a Leaf surface outside any message
-// is in none, since no document reads its words.
+// is in none, since no document reads its words, and so is a node of the page's document
+// outside its body, as the <head> Leaf writes a tab's title into. A node since taken off
+// the page stood in the page's.
 const DOCUMENTS = `${MESSAGE_BODY}, ${LEAF_SURFACE}`;
 const readingDocument = (node: Node): Element | null => {
   const at = closestAcross(node, DOCUMENTS);
-  return !at ? pageDocument() : at.matches(MESSAGE_BODY) ? at : null;
+  if (at) return at.matches(MESSAGE_BODY) ? at : null;
+  return node.isConnected && !under(node, pageDocument()) ? null : pageDocument();
 };
 // Whether text standing directly under `element` is in the reading of the document
 // `scope`, with chrome counted from where that document's own walk frames it

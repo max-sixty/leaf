@@ -41,7 +41,10 @@ test("overlapping message reads share parsed preparation and keep identity check
   assert.equal(first.tree, null);
   islandChange([{ message, prepared: first }]).commit();
   assert.notEqual(first.tree, null);
-  assert.equal(first.container.querySelector("#prepared-widget")?.textContent, "Original words");
+  assert.equal(
+    first.container.querySelector("#prepared-widget")?.textContent,
+    "Original words",
+  );
   assert.throws(
     () => prepareAuthoredMessage(message, "another-thread"),
     /changed its document identity/,
@@ -71,7 +74,10 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
 
   // Overtaken preparation: never adopted, leaks no live tree and does not clobber A's index.
   const overtaken = await prepareAuthoredMessage(
-    { ...message, text: `Never adopted:\n\n${choice("edited-overtaken", "Overtaken")}` },
+    {
+      ...message,
+      text: `Never adopted:\n\n${choice("edited-overtaken", "Overtaken")}`,
+    },
     "edited-thread",
   );
   assert.equal(overtaken.tree, null);
@@ -109,7 +115,10 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
   assert.equal(reverted, sent);
   islandChange([{ message, prepared: reverted }]).commit();
   assert.notEqual(reverted.tree, null);
-  assert.equal(reverted.container.querySelector("#edited-first-a")?.textContent, "First");
+  assert.equal(
+    reverted.container.querySelector("#edited-first-a")?.textContent,
+    "First",
+  );
   assert.ok(sourceNodeById(readAtom, "edited-first", reverted.scope));
 
   const withdrawn = islandChange([{ message, prepared: null }]);

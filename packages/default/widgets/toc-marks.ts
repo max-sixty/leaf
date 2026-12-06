@@ -63,7 +63,10 @@ export type SourceMarkedReadings = Readonly<{
         readonly section?: string | null;
         readonly quote?: string | null;
       } | null;
-      readonly attention?: { readonly id?: string; readonly next_actor?: string | null } | null;
+      readonly attention?: {
+        readonly id?: string;
+        readonly next_actor?: string | null;
+      } | null;
     }[];
   };
   onMe: {

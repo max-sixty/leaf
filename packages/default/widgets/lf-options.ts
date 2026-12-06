@@ -119,8 +119,9 @@ const isSourceOption = (node: SourceNode): node is SourceElement =>
   node.tag === "lf-option" &&
   !Object.hasOwn(node.attrs, "data-lf-added");
 
-const authoredOptionsOf = (children: readonly SourceNode[] | undefined): SourceElement[] =>
-  (children ?? []).filter(isSourceOption);
+const authoredOptionsOf = (
+  children: readonly SourceNode[] | undefined,
+): SourceElement[] => (children ?? []).filter(isSourceOption);
 
 const optionLabel = (get: typeof readAtom, option: SourceElement): string =>
   option.attrs.label?.trim() || named(get, option);
@@ -145,8 +146,7 @@ const GroupPageFacts = UiAtom.family(
     if (!key) return EMPTY_FACTS_ATOM;
     const [id = "", settledFlag = "0", targetsKey = ""] = key.split("\0");
     return Atom.make((get): GroupFacts => {
-      const changes =
-        settledFlag === "1" && id ? comparisonChanges(get, id).length : 0;
+      const changes = settledFlag === "1" && id ? comparisonChanges(get, id).length : 0;
       if (!targetsKey) return { changes, refs: EMPTY_REFS };
       const refs: Record<string, GroupRef> = {};
       for (const target of targetsKey.split(",")) {
@@ -550,7 +550,15 @@ export const Options = Html.component({
     const props = h.props;
     const config = groupConfig(props);
     const { state } = props;
-    const { id: groupId, multiple, settled, choosable, offered, card, authored } = config;
+    const {
+      id: groupId,
+      multiple,
+      settled,
+      choosable,
+      offered,
+      card,
+      authored,
+    } = config;
     const { changes, refs } = h.reads.facts;
     const options = allOptions(props, refs);
     const picked = new Set(pickedIds(props, options));
@@ -768,7 +776,10 @@ const ShowChoice = Mount.makeStream(
 );
 
 const isSourceElement = (value: unknown): value is SourceElement =>
-  typeof value === "object" && value !== null && "attrs" in value && "children" in value;
+  typeof value === "object" &&
+  value !== null &&
+  "attrs" in value &&
+  "children" in value;
 
 export default defineWidget("lf-options", Options, {
   kept: ["settledOpen"],
@@ -787,7 +798,9 @@ export default defineWidget("lf-options", Options, {
     if (authored.length + words.length < picked.size) return "";
     return (
       [
-        ...authored.map((option) => optionLabel(readAtom, option) || (option.attrs.id ?? "")),
+        ...authored.map(
+          (option) => optionLabel(readAtom, option) || (option.attrs.id ?? ""),
+        ),
         ...words.map(({ text }) => markdownWords(text)),
       ].join(", ") || "No options selected"
     );

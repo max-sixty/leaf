@@ -34,19 +34,12 @@ test("Thread destinations without a page preview retain canonical targets and sh
   document.body.append(owner);
   const destinations = createThreadDestinations({
     threadIdsAt: () => [],
-    placedAt: (_get, id) =>
-      id === thread.dataset.lfThread ? { place: owner } : null,
+    placedAt: (_get, id) => (id === thread.dataset.lfThread ? { place: owner } : null),
   });
   control.focus();
   assert.equal(destinations.threadHere(readAtom), thread);
-  assert.equal(
-    destinations.threadAtCurrentLocation(readAtom),
-    thread.dataset.lfThread,
-  );
-  assert.equal(
-    destinations.threadTarget(readAtom, thread.dataset.lfThread),
-    owner,
-  );
+  assert.equal(destinations.threadAtCurrentLocation(readAtom), thread.dataset.lfThread);
+  assert.equal(destinations.threadTarget(readAtom, thread.dataset.lfThread), owner);
   assert.equal(destinations.threadTarget(readAtom, "detached"), null);
   assert.equal(destinations.threadFocusTarget(thread.dataset.lfThread), null);
   owner.remove();
@@ -110,14 +103,7 @@ test("a thread's unread is the server reading less what this tab is acknowledgin
     }),
   ];
   const read = (acknowledging) =>
-    readThreadRecords(
-      threads,
-      NO_DOCUMENT,
-      new Map(),
-      [],
-      [],
-      acknowledging,
-    )[0];
+    readThreadRecords(threads, NO_DOCUMENT, new Map(), [], [], acknowledging)[0];
 
   const unread = read([]);
   assert.deepEqual(
@@ -275,16 +261,16 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
   );
   assert.deepEqual(added.resolved, resolved);
   assert.equal(
-    readThreadRecords([added], reacting, new Map(), [])[0].msgs[1].reactions
-      ?.choices[1]?.inForce?.id,
+    readThreadRecords([added], reacting, new Map(), [])[0].msgs[1].reactions?.choices[1]
+      ?.inForce?.id,
     "pending:down",
   );
 
   const [taken] = foldThreads([thread], [{ kind: "undo", undoes: "liked" }]);
   assert.deepEqual(taken.resolved, resolved);
   assert.equal(
-    readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions
-      ?.choices[0]?.inForce,
+    readThreadRecords([taken], reacting, new Map(), [])[0].msgs[1].reactions?.choices[0]
+      ?.inForce,
     null,
   );
 
@@ -372,12 +358,7 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
   // this one reading, so none shows the opening's Markdown source and another its words.
   assert.ok(await loadMarkdown());
   const named = (root, changes = {}) =>
-    readThreadRecords(
-      [servedThread([root], changes)],
-      NO_DOCUMENT,
-      new Map(),
-      [],
-    )[0];
+    readThreadRecords([servedThread([root], changes)], NO_DOCUMENT, new Map(), [])[0];
   const user = (extra) =>
     agent("opening", { kind: "comment", author: "user", ...extra });
   const prose = named(user({ text: "Is **this** the\n\n`retry` path?" }));
@@ -389,9 +370,7 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
   );
   // The agent's title, once it has one, is the name.
   assert.equal(
-    threadName(
-      named(user({ text: "Is **this** it?" }), { title: "Retry path" }),
-    ),
+    threadName(named(user({ text: "Is **this** it?" }), { title: "Retry path" })),
     "Retry path",
   );
 });
@@ -400,11 +379,8 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
 // update of the user's is owed, so a record made from them carries every field the
 // server sends.
 const ASKED = servedReading("question").browser.views["1"].obligations[0];
-const OWED = servedReading("queues on both sides").browser.views[
-  "1"
-].obligations.find(
-  ({ source, next_actor }) =>
-    source.kind === "update" && next_actor === "agent",
+const OWED = servedReading("queues on both sides").browser.views["1"].obligations.find(
+  ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
 );
 
 test("attention names the outstanding question rather than the latest message", () => {
@@ -424,13 +400,7 @@ test("attention names the outstanding question rather than the latest message", 
     message: "question",
   };
   const source = servedThread([question, followup], { attention: asked.id });
-  const [thread] = readThreadRecords(
-    [source],
-    NO_DOCUMENT,
-    new Map(),
-    [],
-    [asked],
-  );
+  const [thread] = readThreadRecords([source], NO_DOCUMENT, new Map(), [], [asked]);
   const attention = threadAttention(thread, "Claude");
   assert.equal(thread.attention, asked);
   assert.equal(attention.word.text, "Your turn");
@@ -450,8 +420,7 @@ test("attention names the outstanding question rather than the latest message", 
     reason: "handed_back",
   };
   const said = (record, workflows = []) =>
-    threadAttention({ ...thread, attention: record, workflows }, "Claude").word
-      .text;
+    threadAttention({ ...thread, attention: record, workflows }, "Claude").word.text;
   for (const [id, subject, word] of [
     ["send", { kind: "thread", id: "question" }, "Send it again"],
     ["move", { kind: "widget", id: "choice" }, "Try it again"],
@@ -481,8 +450,7 @@ test("attention names the outstanding question rather than the latest message", 
 
 test("superseding a blocked primary destination completes its prior navigation", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   applicationState.identify(1);
   applicationState.captureDocument({
     ...applicationState.peek().document,
@@ -504,9 +472,7 @@ test("superseding a blocked primary destination completes its prior navigation",
         open: () => {},
         reader: {
           update: () =>
-            ++calls === 1
-              ? (reached.resolve(), blocked.promise)
-              : Promise.resolve(),
+            ++calls === 1 ? (reached.resolve(), blocked.promise) : Promise.resolve(),
           destination: () => null,
         },
       };
@@ -530,8 +496,7 @@ test("superseding a blocked primary destination completes its prior navigation",
 
 test("a thread the primary declines and nothing on the page shows is asked of it again, last", async () => {
   // The page the test before admitted, whose reading holds one thread.
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const id = readAtom(threadCollectionAtom).threads[0].id;
   const workspace = document.createElement("section");
   const view = document.createElement("div");
@@ -564,8 +529,7 @@ test("a thread the primary declines and nothing on the page shows is asked of it
 });
 
 test("a primary reader receives request.page only once the page commits to showing a thread", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
@@ -653,8 +617,7 @@ test("a primary reader receives request.page only once the page commits to showi
 });
 
 test("a declining returnToPage does not abort an in-flight primary route", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
@@ -772,8 +735,7 @@ function lastResortRouter({
 // opening a thread as the last resort, its view not yet shown, leaves the thread to go
 // back to the page once the page draws it.
 test("a thread pass during the primary's last-resort open leaves the thread to return to the page", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   const opening = Promise.withResolvers();
@@ -803,8 +765,7 @@ test("a thread pass during the primary's last-resort open leaves the thread to r
 // panel does, leaves the thread there though the page could draw it now: the user lands
 // where they asked to go, and the open's end then gives the thread back to the page.
 test("a thread pass during the primary's last-resort open waits for the user to land", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   const updating = Promise.withResolvers();
@@ -834,8 +795,7 @@ test("a thread pass during the primary's last-resort open waits for the user to 
 // A primary that throws as it is asked to open a thread it already holds as the last
 // resort leaves no open under way, so the next pass gives the thread back.
 test("a primary that throws as it opens a thread leaves it to return to the page", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.equal(thread.resolved, null);
   let throwing = false;
@@ -845,10 +805,7 @@ test("a primary that throws as it opens a thread leaves it to return to the page
     pageDraws: () => pageDraws,
   });
   try {
-    assert.equal(
-      await router.openPageThread(thread.id, { focus: false }),
-      view,
-    );
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
     throwing = true;
     await assert.rejects(router.openPageThread(thread.id, { focus: false }));
     throwing = false;
@@ -868,8 +825,7 @@ test("a primary that throws as it opens a thread leaves it to return to the page
 // primary's, so the thread stays there until it reopens.
 test("a resolved thread the primary holds as the last resort stays there", async () => {
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   applicationState.adopt(servedReading("suggestion accepted"));
   const thread = readAtom(threadCollectionAtom).threads[0];
   assert.ok(thread.resolved);
@@ -879,10 +835,7 @@ test("a resolved thread the primary holds as the last resort stays there", async
     pageDraws: () => pageDraws,
   });
   try {
-    assert.equal(
-      await router.openPageThread(thread.id, { focus: false }),
-      view,
-    );
+    assert.equal(await router.openPageThread(thread.id, { focus: false }), view);
     // A reply begun in the primary's view has the page draw the thread too.
     pageDraws = true;
     await router.returnToPage();
@@ -893,8 +846,7 @@ test("a resolved thread the primary holds as the last resort stays there", async
 });
 
 test("a primary reader returning a thenable waits for layout before update and destination", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
@@ -937,8 +889,7 @@ test("a primary reader returning a thenable waits for layout before update and d
 });
 
 test("cancelOpen aborts an in-flight primary thread navigation", async () => {
-  const { threadCollectionAtom } =
-    await import("/runtime/records/thread/state.js");
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
   const view = document.createElement("div");
@@ -998,8 +949,7 @@ test("showing a widget's held readings reaches only the ones it still owns", asy
 
 test("a held reading takes its baseline from the first answer's data, read once more as it applies", async () => {
   const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const { markStateApplied } =
-    await import("/runtime/readings/presentation.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
   const phase = readApplication().phase;
@@ -1009,8 +959,7 @@ test("a held reading takes its baseline from the first answer's data, read once 
   region.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
   let asked = 0;
   const ask = () => (asked += 1);
-  const reading = (changed = ask) =>
-    new HeldReading(region, () => [region], changed);
+  const reading = (changed = ask) => new HeldReading(region, () => [region], changed);
   // A widget whose wake throws is reported alone; the readings after it still hear.
   const failing = reading(() => {
     throw new Error("a widget's wake failed");
@@ -1049,15 +998,13 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   const { defineWidget, HoldReading, ShowHeld, widgetProps } =
     await import("/runtime/effect-widget.js");
   await import("/runtime/host/widget-seat.js");
-  const { mountTree, walkSource } =
-    await import("/runtime/readings/authored-tree.js");
+  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
   const { createHeldReading, showHeldReadings } =
     await import("/runtime/records/thread/held-news.js");
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
-  const { markStateApplied } =
-    await import("/runtime/readings/presentation.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
 
@@ -1134,9 +1081,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
           .attr("data-pending", String(model.pending))
           .onMount(
             Hold({ current: h.reads.current }).pipe(
-              Mount.map(({ shown, pending }) =>
-                Message.Held({ shown, pending }),
-              ),
+              Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
             ),
           )
           .children(
@@ -1234,8 +1179,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
 
 test("an implicit HeldReading treats null as a real accepted baseline", async () => {
   const { HeldReading } = await import("/runtime/records/thread/held-news.js");
-  const { markStateApplied } =
-    await import("/runtime/readings/presentation.js");
+  const { markStateApplied } = await import("/runtime/readings/presentation.js");
   const { applicationState, readApplication } =
     await import("/runtime/state/semantic-state.js");
   const phase = readApplication().phase;
@@ -1257,13 +1201,10 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
       pending: true,
     });
     // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
-    assert.deepEqual(
-      held.decide({ branch: "main" }, { hasShown: true, shown: null }),
-      {
-        shown: { branch: "main" },
-        pending: false,
-      },
-    );
+    assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
+      shown: { branch: "main" },
+      pending: false,
+    });
   } finally {
     held.dispose();
     region.remove();
@@ -1272,18 +1213,14 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
 });
 
 test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
-  const { Html, Mount, Schema, UiSchema } =
-    await import("/vendor/effect-ui.js");
+  const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { defineWidget, HoldReading, widgetProps } =
     await import("/runtime/effect-widget.js");
   const Msg = UiSchema.TaggedEnum({
     Read: { value: Schema.String, pending: Schema.Boolean },
     Advance: {},
   });
-  const Hold = HoldReading(
-    { value: Schema.String },
-    { current: ({ value }) => value },
-  );
+  const Hold = HoldReading({ value: Schema.String }, { current: ({ value }) => value });
   const seen = [];
   const Probe = Html.component({
     name: "OffLeafHoldProbe",
@@ -1308,9 +1245,7 @@ test("HoldReading passes current through with pending false when no Leaf app is 
         h.p
           .onMount(
             Hold({ value: model.input }).pipe(
-              Mount.map(({ shown, pending }) =>
-                Msg.Read({ value: shown, pending }),
-              ),
+              Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
             ),
           )
           .children(model.shown),
@@ -1318,9 +1253,7 @@ test("HoldReading passes current through with pending false when no Leaf app is 
       ),
   });
   const tag = "lf-off-leaf-hold-probe";
-  const interactive = document.documentElement.hasAttribute(
-    "data-lf-interactive",
-  );
+  const interactive = document.documentElement.hasAttribute("data-lf-interactive");
   document.documentElement.removeAttribute("data-lf-interactive");
   try {
     if (!customElements.get(tag)) defineWidget(tag, Probe);
@@ -1336,10 +1269,7 @@ test("HoldReading passes current through with pending false when no Leaf app is 
       el.remove();
     }
   } finally {
-    document.documentElement.toggleAttribute(
-      "data-lf-interactive",
-      interactive,
-    );
+    document.documentElement.toggleAttribute("data-lf-interactive", interactive);
   }
 });
 
@@ -1397,8 +1327,7 @@ test("prepared thread readings consume only their own held-news release", async 
         held.release();
         pending.commit();
         const replacement = held.prepare(reading("new"), options);
-        const opened =
-          replacement.reading.threads[0].source.msgs[0].text === "new";
+        const opened = replacement.reading.threads[0].source.msgs[0].text === "new";
         replacement.commit();
         const next = held.prepare(reading("later"), options);
         const holdingAgain =
@@ -1692,18 +1621,12 @@ test("news answers only a user turn that still stands", async () => {
     working: { words },
   });
   const before = reading([root, turn], "Working");
-  assert.deepEqual(
-    threadChange(before, reading([root, turn], "More work")).answers,
-    {
-      turn: "followup",
-      reply: null,
-    },
-  );
+  assert.deepEqual(threadChange(before, reading([root, turn], "More work")).answers, {
+    turn: "followup",
+    reply: null,
+  });
   // Undo removes the interjection while work on the original question continues.
-  assert.equal(
-    threadChange(before, reading([root], "More work")).answers,
-    null,
-  );
+  assert.equal(threadChange(before, reading([root], "More work")).answers, null);
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
@@ -1752,9 +1675,7 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
     [servedThread([source])],
     {
       ...NO_DOCUMENT,
-      messageBodies: new Map([
-        [source.id, new Map([[source.id, prepared.body]])],
-      ]),
+      messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
     },
     new Map(),
     [],
@@ -1782,9 +1703,7 @@ test("the widgets of every drawing's messages stand before settling resolves", a
       [servedThread([source])],
       {
         ...NO_DOCUMENT,
-        messageBodies: new Map([
-          [source.id, new Map([[source.id, prepared.body]])],
-        ]),
+        messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
       },
       new Map(),
       [],

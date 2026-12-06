@@ -180,7 +180,8 @@ def test_css_has_and_selector_cost_rules():
         "css-no-defined-pseudo"
     ]
     assert [
-        f.code for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
+        f.code
+        for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
     ] == ["css-no-defined-pseudo"]
     assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
 

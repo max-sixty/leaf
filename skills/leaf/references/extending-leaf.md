@@ -116,14 +116,14 @@ to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-
 Use Undo as the boundary: record anything Undo reverses or other tabs and agents see in
 Leaf's event log, and keep view-only UI state tab-local.
 
-| Kind of state                         | Canonical Leaf mechanism                                                                       |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`            |
-| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                       |
-| Unsent text                           | `draft(ctx)` + `wireInput`                                                                     |
+| Kind of state                         | Canonical Leaf mechanism                                                                                                |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                     |
+| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                |
+| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                              |
 | Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `SetKept`, `data-lf-open-key` on `<details>`, or `views` (`h.props.views`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> `h.props.inputs`                            |
-| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom              |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> `h.props.inputs`                                                     |
+| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                       |
 
 ### Verbs, `state`, obligations, and bound data
 

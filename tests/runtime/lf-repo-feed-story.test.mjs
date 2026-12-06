@@ -181,7 +181,8 @@ test("a feed whose source empties reports the empty draw", async () => {
   const container = document.createElement("div");
   document.body.append(container);
   const tpl = document.createElement("template");
-  tpl.innerHTML = '<lf-repo-feed id="emptied-feed" source="discoveries"></lf-repo-feed>';
+  tpl.innerHTML =
+    '<lf-repo-feed id="emptied-feed" source="discoveries"></lf-repo-feed>';
   // Each draw the feed reports, by how many items it drew, or null for none.
   /** @type {(number | null)[]} */
   const reported = [];

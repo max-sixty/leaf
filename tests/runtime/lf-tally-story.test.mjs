@@ -20,7 +20,10 @@ const reading = {
 
 test("a press on Next On Me asks Leaf to step within the tally's region", () => {
   Effect.gen(function* () {
-    const s = yield* Story.make(Tally, { id: "tally", attrs: { for: "queue", next: "" } });
+    const s = yield* Story.make(Tally, {
+      id: "tally",
+      attrs: { for: "queue", next: "" },
+    });
     s.shared(TallyReading, { ...reading, region: "queue" });
     s.send({ _tag: "ClickedNext" })
       .expectExact(Navigate.make({ to: { nextOnMeIn: "queue" } }))

@@ -524,8 +524,7 @@ export function authoredDomMutations() {
       if (child.nodeType === Node.COMMENT_NODE) continue;
       if (child.nodeType === Node.TEXT_NODE) {
         const text = child.nodeValue ?? "";
-        if (typeof live[live.length - 1] === "string")
-          live[live.length - 1] += text;
+        if (typeof live[live.length - 1] === "string") live[live.length - 1] += text;
         else live.push(text);
         continue;
       }

@@ -191,7 +191,9 @@ const memberNodesOf = (
   children: readonly SourceNode[] | undefined,
   parts: boolean,
 ): SourceElement[] =>
-  (children ?? []).filter((child): child is SourceElement => isMemberNode(child, parts));
+  (children ?? []).filter((child): child is SourceElement =>
+    isMemberNode(child, parts),
+  );
 
 const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
   if (node.attrs.id === targetId) return true;
@@ -273,10 +275,7 @@ const findInSource = (
   const visit = (list: readonly SourceNode[]): SourceElement | null => {
     for (const item of list) {
       if (typeof item === "string") continue;
-      if (
-        item.tag === tag &&
-        (id ? item.attrs.id === id : item.children === children)
-      )
+      if (item.tag === tag && (id ? item.attrs.id === id : item.children === children))
         return item;
       if (item.tag === "template" || item.opaque) continue;
       stack.push(item);
@@ -1044,7 +1043,8 @@ function createPanelSearchIndex(scope: TabSearchScope) {
     indexByPanel.set(panel, i);
     if (!host) host = panel.closest(SETS);
   }
-  if (!host || !indexByPanel.size) return makeSearchIndex(scope.panelIds.length, () => -1);
+  if (!host || !indexByPanel.size)
+    return makeSearchIndex(scope.panelIds.length, () => -1);
   const root = host.getRootNode();
   return makeSearchIndex(scope.panelIds.length, (match: StaticRange): number => {
     const inRoot = hostIn(rangeStartNode(match), root);

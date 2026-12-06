@@ -296,7 +296,9 @@ function fieldFromSource(name        , controls                          )      
   const base = { name, quoted: false, options: []            , input: null };
   if (radios.length === controls.length) {
     const values = radios.map((radio) => radio.attrs.value ?? "on");
-    const lastChecked = radios.findLast((radio) => Object.hasOwn(radio.attrs, "checked"));
+    const lastChecked = radios.findLast((radio) =>
+      Object.hasOwn(radio.attrs, "checked"),
+    );
     return {
       ...base,
       kind: "radios",
@@ -331,9 +333,7 @@ function fieldFromSource(name        , controls                          )      
         ...base,
         kind: "multiple",
         options: values,
-        initial: Object.freeze(
-          options.filter((o) => o.selected).map((o) => o.value),
-        ),
+        initial: Object.freeze(options.filter((o) => o.selected).map((o) => o.value)),
       };
     }
     return {
@@ -709,7 +709,11 @@ function typed(fields                  , name        , value         )       {
   return jsonSnapshot(value, `${field ? "field" : "slice"} ${name}`);
 }
 
-function restore(model       , fields                  , state                         )        {
+function restore(
+  model       ,
+  fields                  ,
+  state                         ,
+)        {
   const tune = tuneValues(state);
   const drawn = configurationJSON(tune);
   if (drawn === model.drawn) return model;
@@ -1055,7 +1059,8 @@ const Hear = Mount.makeStream(
                   stage.contains(pressed)
                 )
                   return;
-                if (!previewLocation(host, stage, fields, editors, focusedSample)) return;
+                if (!previewLocation(host, stage, fields, editors, focusedSample))
+                  return;
                 const selection = getSelection();
                 if (selection && !stage.contains(selection.focusNode))
                   selection.removeAllRanges();
@@ -1156,7 +1161,13 @@ function holdRangePreview(
   const pressed = target.closest(ONE_PRESS);
   if (!range || pressed?.closest("lf-playground") !== host || stage.contains(pressed))
     return;
-  const currentLocation = previewLocation(host, stage, fields, editors(), focusedSample());
+  const currentLocation = previewLocation(
+    host,
+    stage,
+    fields,
+    editors(),
+    focusedSample(),
+  );
   if (!currentLocation) return;
   const hold = new AbortController();
   const signal = AbortSignal.any([connected, hold.signal]);
@@ -1322,10 +1333,7 @@ const Show = Mount.makeStream(
                     Queue.offerUnsafe(queue, Message.Chose());
                 } else if (button === reset) {
                   event.preventDefault();
-                  if (
-                    !reset.disabled &&
-                    reset.getAttribute("aria-disabled") !== "true"
-                  )
+                  if (!reset.disabled && reset.getAttribute("aria-disabled") !== "true")
                     Queue.offerUnsafe(queue, Message.Reset());
                 }
               },
@@ -1377,7 +1385,9 @@ const Show = Mount.makeStream(
             latest = next;
             unsentOf.set(
               host,
-              host.isConnected ? next.unsent : { ...unsentOf.get(host), ...next.unsent },
+              host.isConnected
+                ? next.unsent
+                : { ...unsentOf.get(host), ...next.unsent },
             );
             syncDom(next);
             const key = configurationJSON(next.values);
@@ -1527,8 +1537,8 @@ const Details = Mount.make(
 
       const syncCards = () => {
         const current = new Set(
-          [...host.querySelectorAll             ("[data-lf-detail-card]")].filter((el) =>
-            belongsTo(host, el),
+          [...host.querySelectorAll             ("[data-lf-detail-card]")].filter(
+            (el) => belongsTo(host, el),
           ),
         );
         for (const [card, stop] of wired) {
@@ -1631,7 +1641,11 @@ const drawDetailTrigger = (h             , cardId        , title        ) =>
       "aria-expanded": "false",
     });
 
-function drawPlaygroundNode(h             , node            , ctx             )          {
+function drawPlaygroundNode(
+  h             ,
+  node            ,
+  ctx             ,
+)          {
   if (typeof node === "string") return node;
   if (isDetailStop(node)) return drawSource(h, node);
   if (node.tag === "label" || node.tag === "legend") {
@@ -1655,11 +1669,7 @@ function drawPlaygroundNode(h             , node            , ctx             ) 
         return h.div
           .key(`detail-row:${node.key}`)
           .class("lf-playground-detail-row")
-          .children(
-            drawSource(h, node, { children: rest }),
-            trigger,
-            renderedCard,
-          );
+          .children(drawSource(h, node, { children: rest }), trigger, renderedCard);
       }
       return drawSource(h, node, {
         children: [...rest, trigger, renderedCard],
@@ -2006,9 +2016,7 @@ export const Playground = Html.component({
         model.instruction,
         model.restoreSampleFocus,
         () =>
-        h.div
-          .style({ display: "contents" })
-          .children(
+          h.div.style({ display: "contents" }).children(
             h.span.ref(QuotedRef).attr("hidden", "").onMount(show),
             h.div
               .attr("data-lf-authored", "")
@@ -2198,7 +2206,8 @@ export const Playground = Html.component({
     const railHasControls =
       railAsideItems.length > 0 || (toolbar && presets.length > 0);
     const hasChoiceHead = railHasControls || !pageSubmit;
-    const lensContent = toolbar && lenses.length ? drawPlaygroundNodes(h, lenses, ctx) : null;
+    const lensContent =
+      toolbar && lenses.length ? drawPlaygroundNodes(h, lenses, ctx) : null;
     const railBase = toolbar
       ? lenses.length > 0 || hasChoiceHead
         ? h.div
@@ -2247,32 +2256,32 @@ export const Playground = Html.component({
       model.instruction,
       model.restoreSampleFocus,
       () =>
-      h.form
-        .ref(SplitRef)
-        .class("lf-playground-split")
-        .attr(
-          "style",
-          model.controlsHeight === null
-            ? undefined
-            : `--lf-playground-controls-height: ${model.controlsHeight}px`,
-        )
-        .onMount(Contribute     ({ keys: { title: "In a playground", rows } }))
-        .children(
-          h.span.attr("hidden", "").onMount(Details({ detailIds })),
-          toolbar
-            ? rail
-            : !railAsideItems.length && presets.length
-              ? controlsPane
+        h.form
+          .ref(SplitRef)
+          .class("lf-playground-split")
+          .attr(
+            "style",
+            model.controlsHeight === null
+              ? undefined
+              : `--lf-playground-controls-height: ${model.controlsHeight}px`,
+          )
+          .onMount(Contribute     ({ keys: { title: "In a playground", rows } }))
+          .children(
+            h.span.attr("hidden", "").onMount(Details({ detailIds })),
+            toolbar
+              ? rail
+              : !railAsideItems.length && presets.length
+                ? controlsPane
+                : null,
+            previewRegion,
+            toolbar ? null : rail,
+            pageSubmit
+              ? h.div
+                  .attr("data-lf-authored", "")
+                  .style({ display: "contents" })
+                  .children(drawOutput(h, output, instruction))
               : null,
-          previewRegion,
-          toolbar ? null : rail,
-          pageSubmit
-            ? h.div
-                .attr("data-lf-authored", "")
-                .style({ display: "contents" })
-                .children(drawOutput(h, output, instruction))
-            : null,
-        ),
+          ),
     );
   },
 });

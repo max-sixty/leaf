@@ -190,7 +190,12 @@ const CodeComparison = Html.component({
     SyncInstruction: ($) => {
       const shared = $.reads.playground;
       const values = shared?.values;
-      if (!shared || !values?.comparison || values.chosen == null || values.width == null)
+      if (
+        !shared ||
+        !values?.comparison ||
+        values.chosen == null ||
+        values.width == null
+      )
         return $;
       const text = instructionOf(
         values.comparison,
@@ -207,43 +212,41 @@ const CodeComparison = Html.component({
     const comparison = values?.comparison ?? DEFAULT_COMPARISON;
     const width = Number(values?.width ?? 420);
     const measureKey = `${width}:${comparison.candidateA.density}:${comparison.candidateA.wrap}:${comparison.candidateB.density}:${comparison.candidateB.wrap}`;
-    return h.div
-      .style({ display: "contents" })
-      .children(
-        h.div
-          .attrs(offerAttributes("div", "code-comparison-toolbar"))
-          .attrs({
-            id: "code-comparison-toolbar",
-            "aria-label": "Candidate-specific controls",
-          })
-          .onMount(MeasureCandidates({ key: measureKey }))
-          .children(
-            h.button
-              .attrs(pressAttributes("word", "small"))
-              .on("click", Msg.ToggleDensity({ candidate: "candidateA" }))
-              .children("Toggle A density"),
-            h.button
-              .attrs(pressAttributes("word", "small"))
-              .on("click", Msg.ToggleDensity({ candidate: "candidateB" }))
-              .children("Toggle B density"),
-            h.button
-              .attrs(pressAttributes("word", "small"))
-              .on("click", Msg.Copy({ from: "candidateA", to: "candidateB" }))
-              .children("Copy A to B"),
-            h.button
-              .attrs(pressAttributes("word", "small"))
-              .on("click", Msg.Copy({ from: "candidateB", to: "candidateA" }))
-              .children("Copy B to A"),
+    return h.div.style({ display: "contents" }).children(
+      h.div
+        .attrs(offerAttributes("div", "code-comparison-toolbar"))
+        .attrs({
+          id: "code-comparison-toolbar",
+          "aria-label": "Candidate-specific controls",
+        })
+        .onMount(MeasureCandidates({ key: measureKey }))
+        .children(
+          h.button
+            .attrs(pressAttributes("word", "small"))
+            .on("click", Msg.ToggleDensity({ candidate: "candidateA" }))
+            .children("Toggle A density"),
+          h.button
+            .attrs(pressAttributes("word", "small"))
+            .on("click", Msg.ToggleDensity({ candidate: "candidateB" }))
+            .children("Toggle B density"),
+          h.button
+            .attrs(pressAttributes("word", "small"))
+            .on("click", Msg.Copy({ from: "candidateA", to: "candidateB" }))
+            .children("Copy A to B"),
+          h.button
+            .attrs(pressAttributes("word", "small"))
+            .on("click", Msg.Copy({ from: "candidateB", to: "candidateA" }))
+            .children("Copy B to A"),
+        ),
+      h.div
+        .attr("data-lf-authored", "")
+        .style({ display: "contents" })
+        .children(
+          (h.props.children ?? []).map((child) =>
+            drawCandidateNode(h, child, comparison, width, model, null),
           ),
-        h.div
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .children(
-            (h.props.children ?? []).map((child) =>
-              drawCandidateNode(h, child, comparison, width, model, null),
-            ),
-          ),
-      );
+        ),
+    );
   },
 });
 

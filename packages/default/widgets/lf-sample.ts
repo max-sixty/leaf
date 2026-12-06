@@ -63,9 +63,7 @@ export type ThreadTarget = Readonly<{
 
 /** Parse an authored `thread-target` attribute or `--show-thread` button value into
  *  a child-page thread request. */
-export function parseThreadTarget(
-  raw: string | null | undefined,
-): ThreadTarget | null {
+export function parseThreadTarget(raw: string | null | undefined): ThreadTarget | null {
   const trimmed = raw?.trim();
   if (!trimmed) return null;
   if (trimmed === "panel" || trimmed === "page") return { surface: trimmed };
@@ -138,8 +136,7 @@ function sampleMeta(props: SampleProps) {
     props.template !== undefined ? props.template : (templateNode?.attrs.id ?? null);
   const markup =
     props.markup !== undefined ? props.markup : (templateNode?.markup ?? null);
-  const label =
-    props.label !== undefined ? props.label : attrs.label || "Leaf sample";
+  const label = props.label !== undefined ? props.label : attrs.label || "Leaf sample";
   const asWindow =
     props.window !== undefined ? props.window : Object.hasOwn(attrs, "window");
   const threadTarget = attrs["thread-target"] ?? null;
@@ -472,64 +469,64 @@ export const SampleComponent = Html.component({
       .attr("data-lf-load-state", loadState)
       .onMount(HostCommands({}))
       .children(
-      h.dialog
-        .class("lf-sample-view")
-        .attr("open", "")
-        .attr("role", expanded ? "dialog" : "presentation")
-        .attr("aria-label", expanded ? label : undefined)
-        .on("cancel", Message.CancelledView(), { preventDefault: true })
-        .onMount(Modal({ expanded }))
-        .children(
-          h.div.class("lf-sample-controls lf-ui").children(
-            h.div.children(
-              actionPress(h, "symbol", Action, "Reset", { action: "reset" })
-                .attr("aria-disabled", loading ? "true" : undefined)
-                .on("click", Message.ClickedReset()),
-              actionPress(
-                h,
-                "symbol",
-                Action,
-                expanded ? "Return to page" : "Full view",
-                {
-                  action: expanded ? "collapse" : "expand",
-                },
-              )
-                .ref(FullButton)
-                .on("click", Message.ClickedFullView()),
-              h.span
-                .class("lf-sample-status")
-                .attr("role", "status")
-                .children(
-                  failure
-                    ? h.details
-                        .class("lf-sample-failure")
-                        .children(
-                          h.summary.class("lf-disclosure-marker").children(failure),
-                        )
-                    : loading
-                      ? "Loading sample…"
-                      : "",
+        h.dialog
+          .class("lf-sample-view")
+          .attr("open", "")
+          .attr("role", expanded ? "dialog" : "presentation")
+          .attr("aria-label", expanded ? label : undefined)
+          .on("cancel", Message.CancelledView(), { preventDefault: true })
+          .onMount(Modal({ expanded }))
+          .children(
+            h.div.class("lf-sample-controls lf-ui").children(
+              h.div.children(
+                actionPress(h, "symbol", Action, "Reset", { action: "reset" })
+                  .attr("aria-disabled", loading ? "true" : undefined)
+                  .on("click", Message.ClickedReset()),
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  expanded ? "Return to page" : "Full view",
+                  {
+                    action: expanded ? "collapse" : "expand",
+                  },
+                )
+                  .ref(FullButton)
+                  .on("click", Message.ClickedFullView()),
+                h.span
+                  .class("lf-sample-status")
+                  .attr("role", "status")
+                  .children(
+                    failure
+                      ? h.details
+                          .class("lf-sample-failure")
+                          .children(
+                            h.summary.class("lf-disclosure-marker").children(failure),
+                          )
+                      : loading
+                        ? "Loading sample…"
+                        : "",
+                  ),
+              ),
+            ),
+            h.div.class("lf-sample-exhibit").children(
+              h.iframe
+                .key(`${template}:${frame}:${markup ?? ""}`)
+                .class("lf-sample-frame")
+                .attr("title", label)
+                .onMount(
+                  LivePage({
+                    template,
+                    asWindow: asWindow || expanded,
+                    threadTarget: effectiveTarget,
+                    threadTargetSeq,
+                    restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
+                  }),
                 ),
             ),
           ),
-          h.div.class("lf-sample-exhibit").children(
-            h.iframe
-              .key(`${template}:${frame}:${markup ?? ""}`)
-              .class("lf-sample-frame")
-              .attr("title", label)
-              .onMount(
-                LivePage({
-                  template,
-                  asWindow: asWindow || expanded,
-                  threadTarget: effectiveTarget,
-                  threadTargetSeq,
-                  restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
-                }),
-              ),
-          ),
-        ),
-      templateNode ? drawSource(h, templateNode) : null,
-    );
+        templateNode ? drawSource(h, templateNode) : null,
+      );
   },
 });
 

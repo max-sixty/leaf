@@ -127,7 +127,11 @@ test("a thread's row asks Leaf to open that thread", () =>
 test("paper shows the history as served, before it is ready and past held rows", () =>
   Effect.gen(function* () {
     const served = [row("b"), ...first];
-    const SyncActivity = Mount.makeStream("SyncActivity", { args: {} }, () => Stream.empty);
+    const SyncActivity = Mount.makeStream(
+      "SyncActivity",
+      { args: {} },
+      () => Stream.empty,
+    );
     const s = yield* HtmlScene.make(Activity, props);
     // The rows link nowhere: a thread's row is a button, and no row names a widget.
     s.shared(ActivityHistory, { ready: false, current: served });

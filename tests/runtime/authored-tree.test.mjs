@@ -50,7 +50,8 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
       return null;
     },
     update: {},
-    view: (h) => h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+    view: (h) =>
+      h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
   });
   adoptRegistry({
     "lf-nest": {},
@@ -99,11 +100,16 @@ test("Seat renders authored children beside Leaf's error box when a component th
   document.body.append(body);
   const tree = mountTree(
     body,
-    parseNodes('<lf-boom id="b"><p class="author-explanation">Fallback copy</p></lf-boom>'),
+    parseNodes(
+      '<lf-boom id="b"><p class="author-explanation">Fallback copy</p></lf-boom>',
+    ),
   );
   try {
     await settled();
-    assert.equal(body.querySelector(".author-explanation")?.textContent, "Fallback copy");
+    assert.equal(
+      body.querySelector(".author-explanation")?.textContent,
+      "Fallback copy",
+    );
     assert.match(body.querySelector(".lf-error")?.textContent ?? "", /widget exploded/);
   } finally {
     tree.close();
@@ -168,8 +174,14 @@ test("walker preserves declared widgets inside <pre> and keeps MathML annotation
 
   const mathDoc = document.implementation.createHTMLDocument("");
   const math = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
-  const sem = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "semantics");
-  const ann = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "annotation-xml");
+  const sem = mathDoc.createElementNS(
+    "http://www.w3.org/1998/Math/MathML",
+    "semantics",
+  );
+  const ann = mathDoc.createElementNS(
+    "http://www.w3.org/1998/Math/MathML",
+    "annotation-xml",
+  );
   const span = mathDoc.createElement("span");
   span.id = "inside-math";
   span.textContent = "hi";
@@ -216,7 +228,11 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   const img1 = parseNodes('<iframe id="fr" src="/r1/page/frame.html"></iframe>');
   const img2 = parseNodes('<iframe id="fr" src="/r2/page/frame.html"></iframe>');
   const img3 = parseNodes('<iframe id="fr" src="/r3/page/frame.html"></iframe>');
-  const rev2 = reviseSource(img1, img2, { held: "/r1", arriving: "/r2", priorRoots: ["/r1"] });
+  const rev2 = reviseSource(img1, img2, {
+    held: "/r1",
+    arriving: "/r2",
+    priorRoots: ["/r1"],
+  });
   assert.equal(rev2[0].attrs.src, "/r1/page/frame.html");
   const rev3 = reviseSource(rev2, img3, {
     held: "/r2",
@@ -226,7 +242,9 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
   assert.equal(rev3[0].attrs.src, "/r1/page/frame.html");
 
   // 5. Removing an earlier unnamed input keeps the later unnamed input's key across an unchanged anchor.
-  const fBefore = parseNodes('<input placeholder="one"><p>mid</p><input placeholder="two">');
+  const fBefore = parseNodes(
+    '<input placeholder="one"><p>mid</p><input placeholder="two">',
+  );
   const fAfter = parseNodes('<p>mid</p><input placeholder="two">');
   const fRev = reviseSource(fBefore, fAfter, { held: "/r1", arriving: "/r2" });
   assert.equal(fRev[1].key, fBefore[2].key);
@@ -242,7 +260,10 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
     false,
   );
-  assert.equal(readKeptMembers(readAtom, "lf-options", "same", ["open"], "page").open, true);
+  assert.equal(
+    readKeptMembers(readAtom, "lf-options", "same", ["open"], "page").open,
+    true,
+  );
   assert.equal(
     readKeptMembers(readAtom, "lf-options", "same", ["open"], "msg:t1:m1").open,
     false,
@@ -258,7 +279,10 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     const msgProd = mountOutputProducer(msgScope, "ed", "lf-editor");
     try {
       msgProd.publish({ text: "msg text" });
-      assert.equal(readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text, "msg text");
+      assert.equal(
+        readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text,
+        "msg text",
+      );
     } finally {
       msgProd.release();
     }

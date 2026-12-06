@@ -186,7 +186,8 @@ const evaluateRule = (
 export const holdsForAttrs = (
   attrs                                  ,
   rule         ,
-)          => evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]  : null), rule);
+)          =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]  : null), rule);
 
 // A declared fact as it holds for one occurrence. A fact declared with
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and

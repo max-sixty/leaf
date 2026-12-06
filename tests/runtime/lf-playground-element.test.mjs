@@ -4,7 +4,15 @@
    Leaf's own reflection of the values on the page root stands as a no-op here. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";

@@ -186,7 +186,8 @@ const evaluateRule = (
 export const holdsForAttrs = (
   attrs: Readonly<Record<string, string>>,
   rule: unknown,
-): unknown => evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]! : null), rule);
+): unknown =>
+  evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]! : null), rule);
 
 // A declared fact as it holds for one occurrence. A fact declared with
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and

@@ -1151,7 +1151,7 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
         '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
         '<script nomodule src="/page/old.js"></script>'
         '<script type="application/json" id="cfg">{"a":1}</script>'
-        "</head><body class=\"custom\">"
+        '</head><body class="custom">'
         '<main><p>Hello</p><script>document.title = "x"</script>'
         '<script type="module" src="/page/b.js"></script>'
         '<script type="application/json">{}</script>'
@@ -1171,9 +1171,9 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
     assert any("nomodule" in s.attrs for s in head_scripts)
     assert any(s.attrs.get("id") == "cfg" for s in head_scripts)
     # <body> holds only <template id="lf-source"> containing head scripts first, then body.
-    assert [
-        tag for child in body.children if (tag := getattr(child, "tag", None))
-    ] == ["template"]
+    assert [tag for child in body.children if (tag := getattr(child, "tag", None))] == [
+        "template"
+    ]
     tmpl = body.find("template", id="lf-source")
     assert tmpl is not None
     assert "<script>window.early = 1</script>" in served
@@ -1195,13 +1195,19 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
         "</body></html>"
     )
     resources = {
-        "/runtime/base/document-inputs.js": Resource(b"// inputs", "application/javascript"),
+        "/runtime/base/document-inputs.js": Resource(
+            b"// inputs", "application/javascript"
+        ),
         "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
         "/runtime/chrome.css": Resource(b"", "text/css"),
         "/chrome.css": Resource(b"", "text/css"),
         "/runtime/marks.css": Resource(b"", "text/css"),
-        "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(b"", "text/css"),
-        "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(b"", "text/css"),
+        "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(
+            b"", "text/css"
+        ),
+        "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(
+            b"", "text/css"
+        ),
     }
     delivered = compose_document(
         source,
@@ -1213,7 +1219,7 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
         delivery=Delivery(
             address=ADDRESS,
             import_map={"imports": {"/runtime/": ROOT + "/runtime/"}},
-            runtime='<script data-lf-runtime></script>',
+            runtime="<script data-lf-runtime></script>",
             page_root=PAGE_ROOT,
         ),
     )
@@ -1224,11 +1230,13 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
     assert 'data-lf-space="wide"' not in delivered
     body = doc.find("body")
     assert body is not None
-    assert [
-        tag for child in body.children if (tag := getattr(child, "tag", None))
-    ] == ["template"]
-    assert 'data:text/javascript;charset=utf-8,' in delivered
-    assert delivered.index('<template id="lf-source">') < delivered.index("data:text/javascript")
+    assert [tag for child in body.children if (tag := getattr(child, "tag", None))] == [
+        "template"
+    ]
+    assert "data:text/javascript;charset=utf-8," in delivered
+    assert delivered.index('<template id="lf-source">') < delivered.index(
+        "data:text/javascript"
+    )
 
 
 def test_widget_aliases_forward_default_and_named_exports(tmp_path):
@@ -1281,10 +1289,7 @@ def test_declared_marks_shared_cases_parity():
                 name: value
                 for name, value in element.attrs.items()
                 if name.startswith("data-lf-")
-                or (
-                    name in {"role", "aria-label"}
-                    and name in expected
-                )
+                or (name in {"role", "aria-label"} and name in expected)
             }
             assert actual == expected, (
                 f"{fixture['name']} #{element_id}: {actual!r} != {expected!r}"

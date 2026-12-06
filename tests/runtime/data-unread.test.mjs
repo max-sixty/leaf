@@ -3,14 +3,7 @@
    runtime test accepts data in the same process. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
@@ -70,9 +63,7 @@ test("a bound element draws its source only once the page has read it", async ()
       update: {},
       view: (h) => {
         const revision = h.props.value?.[0]?.revision ?? null;
-        return h.span
-          .onMount(Record({ revision }))
-          .children(revision ?? "no data");
+        return h.span.onMount(Record({ revision })).children(revision ?? "no data");
       },
     });
     defineWidget(tag, Widget);

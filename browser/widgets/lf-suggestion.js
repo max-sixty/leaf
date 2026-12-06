@@ -43,11 +43,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
-import {
-  currentLocationIn,
-  focused,
-  onCurrentLocation,
-} from "../runtime/dom/focus.js";
+import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { mounted } from "../runtime/host/mounted.js";

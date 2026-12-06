@@ -69,7 +69,8 @@ const optionsOf = (host: Element): HTMLElement[] => {
   );
   return box
     ? [...box.children].filter(
-        (c): c is HTMLElement => c instanceof HTMLElement && c.localName === "lf-option",
+        (c): c is HTMLElement =>
+          c instanceof HTMLElement && c.localName === "lf-option",
       )
     : [];
 };

@@ -50,33 +50,33 @@ lf-board {
   }
 }
 lf-board:has(
-    > lf-column:nth-of-type(2),
-    > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(2)
-  ) {
+  > lf-column:nth-of-type(2),
+  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(2)
+) {
   --lf-board-columns: 2;
 }
 lf-board:has(
-    > lf-column:nth-of-type(3),
-    > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(3)
-  ) {
+  > lf-column:nth-of-type(3),
+  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(3)
+) {
   --lf-board-columns: 3;
 }
 lf-board:has(
-    > lf-column:nth-of-type(4),
-    > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(4)
-  ) {
+  > lf-column:nth-of-type(4),
+  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(4)
+) {
   --lf-board-columns: 4;
 }
 lf-board:has(
-    > lf-column:nth-of-type(5),
-    > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(5)
-  ) {
+  > lf-column:nth-of-type(5),
+  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(5)
+) {
   --lf-board-columns: 5;
 }
 lf-board:has(
-    > lf-column:nth-of-type(6),
-    > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(6)
-  ) {
+  > lf-column:nth-of-type(6),
+  > [data-lf-gen] > [data-lf-authored] > lf-column:nth-of-type(6)
+) {
   --lf-board-columns: 6;
 }
 lf-board {

@@ -122,7 +122,8 @@ test("the tab keeps only the folders the reader closed, through new file lists a
     const host = document.createElement("div");
     document.body.append(host);
     const tpl = document.createElement("template");
-    tpl.innerHTML = '<lf-file-tree id="returning-files" source="tree-files"></lf-file-tree>';
+    tpl.innerHTML =
+      '<lf-file-tree id="returning-files" source="tree-files"></lf-file-tree>';
     const tree = mountTree(host, walkSource(tpl.content));
     return {
       host,
@@ -137,7 +138,9 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   let mounted = mountTreeWidget();
   const kept = () =>
     [
-      .../** @type {string[]} */ (keptMembers(mounted.element(), ["closed"]).closed ?? []),
+      .../** @type {string[]} */ (
+        keptMembers(mounted.element(), ["closed"]).closed ?? []
+      ),
     ].sort();
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */
   const rows = (root) =>

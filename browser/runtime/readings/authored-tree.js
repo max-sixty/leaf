@@ -115,9 +115,7 @@ const JAVASCRIPT_TYPES = new Set([
 
 /** Whether `<script>` with `attrs` is an executable authored script (module or classic,
  *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
-const isExecutableScriptAttrs = (
-  attrs                                  ,
-)          => {
+const isExecutableScriptAttrs = (attrs                                  )          => {
   if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
     return false;
   const kind = (attrs.type ?? "").trim().toLowerCase();
@@ -144,7 +142,9 @@ export function extractExecutableScripts(root            )                      
       if (el.localName === "script") {
         const attrs = elementAttrs(el);
         if (isExecutableScriptAttrs(attrs))
-          scripts.push(Object.freeze({ attrs: Object.freeze(attrs), text: el.textContent ?? "" }));
+          scripts.push(
+            Object.freeze({ attrs: Object.freeze(attrs), text: el.textContent ?? "" }),
+          );
         continue;
       }
       visit(el);
@@ -358,8 +358,7 @@ export function walkSource(
       ...computed,
     };
     if (node.tag === "a" && Object.hasOwn(node.attrs, "href")) {
-      if (opensElsewhere(node.attrs.href ))
-        marks[PAGE_PAINT_ATTRIBUTE.external] = "";
+      if (opensElsewhere(node.attrs.href )) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
     }
     const isPane = marks["data-lf-reading-role"] === "pane";
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
@@ -380,9 +379,7 @@ export function walkSource(
       }
       return freezeNode(child, childExhibit, markBody);
     });
-    const frozenMarks = Object.keys(marks).length
-      ? Object.freeze(marks)
-      : undefined;
+    const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
     return sealed({
       tag: node.tag,
       key: node.key,
@@ -413,8 +410,7 @@ export function indexSourceById(
   const visit = (node               ) => {
     if (node.attrs.id) map.set(node.attrs.id, node);
     if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children)
-      if (typeof child !== "string") visit(child);
+    for (const child of node.children) if (typeof child !== "string") visit(child);
   };
   for (const node of nodes) if (typeof node !== "string") visit(node);
   return map;
@@ -555,9 +551,6 @@ export const mergeSourceAttrs = (
 
 
 
-
-
-
 export function drawSource     (
   h             ,
   target                                    ,
@@ -594,7 +587,8 @@ const drawElement = (
     for (const [event, handler] of Object.entries(overrides.on))
       if (handler !== undefined) element = element.on(event         , handler         );
   }
-  if (node.shadow) element = element.onMount(DeclaredShadow(node.shadow)         )         ;
+  if (node.shadow)
+    element = element.onMount(DeclaredShadow(node.shadow)         )         ;
   if (node.opaque)
     return element.onMount(OpaqueMount({ markup: node.markup ?? "" })         );
   if (node.markup !== undefined) {

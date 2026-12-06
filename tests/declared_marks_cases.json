@@ -9,7 +9,10 @@
         "lf-label": { "inline": true },
         "lf-feed": { "bound": "end" },
         "lf-plot": { "height": 400 },
-        "lf-tabs": { "views": { "members": "lf-tab" }, "flow": { "when": { "flow": ["page"] } } },
+        "lf-tabs": {
+          "views": { "members": "lf-tab" },
+          "flow": { "when": { "flow": ["page"] } }
+        },
         "lf-tab": { "flow": true },
         "lf-sample": { "exhibit": { "when": { "interactive": [false] } } },
         "lf-source": { "content": "data", "awaits": { "value": "choose" } },
@@ -20,7 +23,11 @@
         "banner": { "data-lf-space": "wide" },
         "note": {},
         "chart-note": { "data-lf-space": "wide" },
-        "queue": { "data-lf-reading-role": "pane", "role": "region", "aria-label": "Queue" },
+        "queue": {
+          "data-lf-reading-role": "pane",
+          "role": "region",
+          "aria-label": "Queue"
+        },
         "lbl": { "data-lf-inline": "" },
         "kit": { "data-lf-reading-role": "group", "role": "group" },
         "board": { "data-lf-space": "available" },

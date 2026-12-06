@@ -17,10 +17,7 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import { setMounted } from "/runtime/host/mounted.js";
 import { readThreads as readPlacedThreads } from "/runtime/records/thread/placement.js";
-import {
-  applicationState,
-  presentDocument,
-} from "/runtime/state/semantic-state.js";
+import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -96,14 +93,7 @@ const comment = (/** @type {string} */ id) => ({
   content_version: id,
 });
 
-async function follows({
-  read,
-  before,
-  moved,
-  start = {},
-  startView = {},
-  move,
-}) {
+async function follows({ read, before, moved, start = {}, startView = {}, move }) {
   applicationState.identify(1);
   applicationState.adopt(answer(start, startView));
   const { counts, mount } = showing(read);
@@ -198,9 +188,7 @@ test("a widget reading the threads follows them", async () => {
   setMounted(
     /** @type {any} */ ({
       readThreads: (get, region) =>
-        region === undefined
-          ? readPlacedThreads(get)
-          : readPlacedThreads(get, region),
+        region === undefined ? readPlacedThreads(get) : readPlacedThreads(get, region),
     }),
   );
   try {
@@ -230,8 +218,7 @@ test("a widget reading the page's history follows it", async () => {
     read: (get) => readHistory(get).events.length,
     before: "0",
     moved: "1",
-    move: () =>
-      applicationState.adopt(answer({ browser: { history: [event] } })),
+    move: () => applicationState.adopt(answer({ browser: { history: [event] } })),
   });
 });
 
@@ -241,8 +228,6 @@ test("a widget reading a bound file's label follows it", async () => {
     before: "none",
     moved: "notes.md",
     move: () =>
-      applicationState.adopt(
-        answer({ files: { notes: { label: "notes.md" } } }),
-      ),
+      applicationState.adopt(answer({ files: { notes: { label: "notes.md" } } })),
   });
 });

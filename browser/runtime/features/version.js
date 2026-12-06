@@ -150,7 +150,9 @@ const versionedHeadNode = (node         ) =>
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
 
-const authoredMarkup =                                                  (root   )    => {
+const authoredMarkup =                                                  (
+  root   ,
+)    => {
   for (const member of root.querySelectorAll(`[${RUNTIME_PAINT_ATTRIBUTE.viewMember}]`))
     member.removeAttribute("hidden");
   for (const name of Object.values(RUNTIME_PAINT_ATTRIBUTE))
@@ -708,7 +710,9 @@ export function comparisonChanges(
       }
       const blocks = change.blocks.filter(hasNode);
       const [at] = blocks;
-      return at ? [Object.freeze({ ...change, blocks: Object.freeze(blocks), at })] : [];
+      return at
+        ? [Object.freeze({ ...change, blocks: Object.freeze(blocks), at })]
+        : [];
     });
   }
   get(documentChangesAtom);

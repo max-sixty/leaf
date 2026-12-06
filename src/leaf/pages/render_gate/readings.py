@@ -19,7 +19,6 @@ from leaf.log.projection import (
 )
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
-    MODULES,
     is_element_name,
     retirement_slots,
 )

@@ -37,7 +37,9 @@ const story = (steps, { subscribed = true, ...given } = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(Motion, { ...props, ...given });
     if (subscribed) {
-      s.send(MotionMessage.CollectedReports({ reports: [{ ready: true }] })).expectNone();
+      s.send(
+        MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+      ).expectNone();
     }
     steps(s);
     s.expectNone();

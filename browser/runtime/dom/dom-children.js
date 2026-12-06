@@ -312,11 +312,7 @@ function writeText(node               , next        ) {
  *  list of paragraphs stays still when one is inserted among them; then, in each gap
  *  between those pins, by kind alone (`pairInGap`), which pairs a paragraph with its own
  *  rewrite. `work` bounds what one sibling diff may cost (`editBudget`). */
-function matchNodes(
-  held                 ,
-  wanted                 ,
-  work        ,
-) {
+function matchNodes(held                 , wanted                 , work        ) {
   const matches = new SourcePairs();
   const matched = new Set      ();
   const byId = new Map                 ();

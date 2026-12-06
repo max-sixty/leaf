@@ -149,9 +149,7 @@ const Select = Html.component({
     const { placeholder, options } = parseDemoSelect(h.props.children);
     const value = currentValueOf(h.props, model);
     const match = options.find((option) => option.value === value);
-    const label = match
-      ? (model.labelOverrides[match.value] ?? match.label)
-      : "";
+    const label = match ? (model.labelOverrides[match.value] ?? match.label) : "";
     return h
       .el("demo-select")
       .attr("placeholder", placeholder || undefined)

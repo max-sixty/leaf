@@ -287,9 +287,7 @@ export const DeckReading = UiAtom.family(
         : undefined;
       const cardReadings = cards.map((card) => readCard(get, card, agent));
       const hostObs = selfSource ? readObligations(get, selfSource) : null;
-      const allObs = hostObs
-        ? hostObs.all
-        : cardReadings.flatMap((card) => card.held);
+      const allObs = hostObs ? hostObs.all : cardReadings.flatMap((card) => card.held);
       const userObs = hostObs
         ? hostObs.user
         : cards.flatMap((card) => readObligations(get, card).user);
@@ -1055,10 +1053,15 @@ export const Deck = Html.component({
   update: {
     ReadingChanged: ($) =>
       followReading($, cardNodesOf($.props.children).length, $.reads.reading),
-    MeasuredDirection: ($, { rtl }) =>
-      $.model.rtl === rtl ? $ : $.evolve({ rtl }),
+    MeasuredDirection: ($, { rtl }) => ($.model.rtl === rtl ? $ : $.evolve({ rtl })),
     Revealed: ($, { card }) =>
-      showCard($, card, "revealed", cardNodesOf($.props.children).length, $.reads.reading),
+      showCard(
+        $,
+        card,
+        "revealed",
+        cardNodesOf($.props.children).length,
+        $.reads.reading,
+      ),
     Aimed: ($) => $.evolve({ aim: $.model.aim + 1 }),
     CheckedAim: ($, { id, aimed }) => {
       const move = $.model.move;
@@ -1074,7 +1077,11 @@ export const Deck = Html.component({
     Forward: ($) => {
       const { open } = $.model;
       if (open === null) return $;
-      return requestMove($, nextStep(open, cardNodesOf($.props.children).length), "step");
+      return requestMove(
+        $,
+        nextStep(open, cardNodesOf($.props.children).length),
+        "step",
+      );
     },
     Review: ($) => requestMove($, firstWaiting($.reads.reading) ?? 0, "step"),
     Jump: ($, { card }) =>
@@ -1132,9 +1139,7 @@ export const Deck = Html.component({
         if (Math.abs(y - drag.y) > Math.abs(dx)) return $.evolve({ drag: null });
         if (Math.abs(dx) < 8) return $;
       }
-      const stays = drag.moving
-        ? drag.stays
-        : !!$.reads.reading?.cards[open]?.waiting;
+      const stays = drag.moving ? drag.stays : !!$.reads.reading?.cards[open]?.waiting;
       const shown = dx > 0 && stays ? 24 * Math.log1p(dx / 24) : dx;
       return $.evolve({
         drag: {

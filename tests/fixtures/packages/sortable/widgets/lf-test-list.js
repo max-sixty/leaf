@@ -143,7 +143,10 @@ const DragEntries = Mount.makeStream("DragTestListEntries", {}, (box) =>
             const next = at < 0 ? others.length : at;
             if (next !== current) {
               current = next;
-              Queue.offerUnsafe(queue, Message.Dragged({ unit: entry.id, index: next }));
+              Queue.offerUnsafe(
+                queue,
+                Message.Dragged({ unit: entry.id, index: next }),
+              );
             }
           };
           const finish = () => {
@@ -237,9 +240,7 @@ const TestList = Html.component({
           .style({ display: "contents" })
           .onMount(DragEntries())
           .children(
-            ordered.map((entry) =>
-              drawSource(h, entry, { attrs: { tabindex: "0" } }),
-            ),
+            ordered.map((entry) => drawSource(h, entry, { attrs: { tabindex: "0" } })),
           ),
       ]);
   },

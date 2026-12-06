@@ -2160,321 +2160,351 @@ $ leaf page check PAGE --render</code></pre>
             </nav>
           </details>
           <lf-dial id="css-dial">
-          <section id="styles-contract">
-            <h2>CSS contracts</h2>
-            <p id="styles-contract-lede" class="gist">
-              Widget packages style their own elements; theme packages supply
-              presentation across the page. Stylesheet roles set where rules reach, and
-              the cascade sets which rule wins.
-              <a href="#styles-overrides">Styles and overrides</a>, in the Pages tab,
-              covers selecting a theme and making local page adjustments.
-            </p>
-            <h3 id="styles-try-title">Which rule wins</h3>
-            <p id="styles-try-lede">
-              Leaf sorts CSS into tiers by who wrote it. The tiers are CSS cascade
-              layers (<code>@layer</code>), and a rule in a higher tier wins. Each
-              switch below puts the rule beside it into the tier its page or package
-              writes into, for the same card, so the card shows what the browser
-              decides.
-            </p>
-            <figure id="styles-try">
-              <div class="try">
-                <div class="try-rules" role="group" aria-labelledby="styles-try-title">
-                  <label class="page" id="try-page-rule"
-                    ><input type="checkbox" id="try-page" /><span class="try-where"
-                      >The page's <code>&lt;style&gt;</code></span
-                    >
-                    <code class="try-decl">lf-card { padding: 32px }</code></label
+            <section id="styles-contract">
+              <h2>CSS contracts</h2>
+              <p id="styles-contract-lede" class="gist">
+                Widget packages style their own elements; theme packages supply
+                presentation across the page. Stylesheet roles set where rules reach,
+                and the cascade sets which rule wins.
+                <a href="#styles-overrides">Styles and overrides</a>, in the Pages tab,
+                covers selecting a theme and making local page adjustments.
+              </p>
+              <h3 id="styles-try-title">Which rule wins</h3>
+              <p id="styles-try-lede">
+                Leaf sorts CSS into tiers by who wrote it. The tiers are CSS cascade
+                layers (<code>@layer</code>), and a rule in a higher tier wins. Each
+                switch below puts the rule beside it into the tier its page or package
+                writes into, for the same card, so the card shows what the browser
+                decides.
+              </p>
+              <figure id="styles-try">
+                <div class="try">
+                  <div
+                    class="try-rules"
+                    role="group"
+                    aria-labelledby="styles-try-title"
                   >
-                  <label class="pkg" id="try-theme-rule"
-                    ><input type="checkbox" id="try-theme" checked /><span
-                      class="try-where"
-                      >A theme package</span
+                    <label class="page" id="try-page-rule"
+                      ><input type="checkbox" id="try-page" /><span class="try-where"
+                        >The page's <code>&lt;style&gt;</code></span
+                      >
+                      <code class="try-decl">lf-card { padding: 32px }</code></label
                     >
-                    <code class="try-decl">lf-card { padding: 18px }</code></label
-                  >
-                  <label class="pkg" id="try-widget-rule"
-                    ><input type="checkbox" id="try-widget" checked /><span
-                      class="try-where"
-                      >The widget's package, with a more specific selector</span
+                    <label class="pkg" id="try-theme-rule"
+                      ><input type="checkbox" id="try-theme" checked /><span
+                        class="try-where"
+                        >A theme package</span
+                      >
+                      <code class="try-decl">lf-card { padding: 18px }</code></label
                     >
-                    <code class="try-decl"
-                      >lf-card.featured { padding: 8px }</code
-                    ></label
-                  >
-                </div>
-                <div class="try-stage">
-                  <div class="try-card card featured" id="try-card">
-                    <p class="try-says" id="try-says"></p>
+                    <label class="pkg" id="try-widget-rule"
+                      ><input type="checkbox" id="try-widget" checked /><span
+                        class="try-where"
+                        >The widget's package, with a more specific selector</span
+                      >
+                      <code class="try-decl"
+                        >lf-card.featured { padding: 8px }</code
+                      ></label
+                    >
+                  </div>
+                  <div class="try-stage">
+                    <div class="try-card card featured" id="try-card">
+                      <p class="try-says" id="try-says"></p>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <figcaption>
-                <strong>Rules in tier order, highest first.</strong> The card takes its
-                padding from the highest rule that is on, which is outlined.
-              </figcaption>
-            </figure>
-            <p id="styles-ranking">
-              A lower tier's rule loses however specific its selector is, as the widget
-              package's <code>lf-card.featured</code> shows. Within a tier, the more
-              specific selector wins, and between equally specific selectors the later
-              rule wins. <code>!important</code> reverses the order of the tiers, so a
-              page's <code>!important</code> loses to Leaf's own; an ordinary rule is
-              all an override needs.
-            </p>
-
-            <h3 id="styles-tiers">The tiers</h3>
-            <p id="styles-tiers-lede">
-              A page's own CSS goes in one of four places, and each ranks against Leaf's
-              tiers as below. Unlayered rules, and rules in a layer of any name but
-              <code>base</code> or <code>reset</code>, outrank everything Leaf draws, so
-              a page restyles a widget there.
-            </p>
-            <figure id="cascade-figure" class="gist" data-width="wide">
-              <div class="lf-scroll" id="cascade-scroll" style="overflow-x: auto">
-                <svg
-                  class="lf-drawing"
-                  style="max-width: none; min-width: 760px"
-                  viewBox="0 0 760 310"
-                  role="img"
-                  aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
-                >
-                  <defs>
-                    <marker
-                      id="cascade-tip"
-                      viewBox="0 0 10 10"
-                      refX="5"
-                      refY="5"
-                      markerWidth="7"
-                      markerHeight="7"
-                      orient="auto-start-reverse"
-                    >
-                      <path class="tip" d="M0 0 L10 5 L0 10 z" />
-                    </marker>
-                  </defs>
-                  <path class="arrow" d="M20 300 V44" marker-end="url(#cascade-tip)" />
-                  <text
-                    x="10"
-                    y="170"
-                    text-anchor="middle"
-                    transform="rotate(-90 10 170)"
-                  >
-                    wins
-                  </text>
-                  <text class="small strong" x="48" y="26">Tier</text>
-                  <text class="small strong" x="198" y="26">What goes there</text>
-                  <text class="small strong" x="528" y="26">Tailwind 4 puts here</text>
-                  <g id="cascade-unlayered">
-                    <rect class="box" x="36" y="40" width="464" height="32" rx="4" />
-                    <text class="mono strong" x="48" y="61">unlayered</text>
-                    <text x="198" y="61">your rules for this page</text>
-                  </g>
-                  <g id="cascade-other">
-                    <rect class="box" x="36" y="78" width="464" height="32" rx="4" />
-                    <text class="mono strong" x="48" y="99">any other @layer</text>
-                    <text x="198" y="99">restyle a widget here</text>
-                    <rect class="box" x="516" y="78" width="236" height="32" rx="4" />
-                    <text x="528" y="99">theme · components · utilities</text>
-                  </g>
-                  <g id="cascade-leaf">
-                    <rect
-                      class="box hot"
-                      x="36"
-                      y="116"
-                      width="464"
-                      height="32"
-                      rx="4"
-                    />
-                    <text class="mono strong" x="48" y="137">lf-base … lf-state</text>
-                    <text x="198" y="137">
-                      Leaf's widgets, controls, Layouts, drawn text
-                    </text>
-                  </g>
-                  <g id="cascade-base">
-                    <rect class="box" x="36" y="154" width="464" height="32" rx="4" />
-                    <text class="mono strong" x="48" y="175">@layer base</text>
-                    <text x="198" y="175">element defaults, such as an h1's size</text>
-                    <rect class="box" x="516" y="154" width="236" height="32" rx="4" />
-                    <text x="528" y="175">base: preflight + base rules</text>
-                  </g>
-                  <g id="cascade-theme">
-                    <rect
-                      class="box hot"
-                      x="36"
-                      y="192"
-                      width="464"
-                      height="32"
-                      rx="4"
-                    />
-                    <text class="mono strong" x="48" y="213">lf-theme</text>
-                    <text x="198" y="213">
-                      the theme you select, on your own markup
-                    </text>
-                  </g>
-                  <g id="cascade-lf-reset">
-                    <rect
-                      class="box hot"
-                      x="36"
-                      y="230"
-                      width="464"
-                      height="32"
-                      rx="4"
-                    />
-                    <text class="mono strong" x="48" y="251">lf-reset</text>
-                    <text x="198" y="251">Leaf clears form controls' faces</text>
-                  </g>
-                  <g id="cascade-reset">
-                    <rect class="box" x="36" y="268" width="464" height="32" rx="4" />
-                    <text class="mono strong" x="48" y="289">@layer reset</text>
-                    <text x="198" y="289">a reset that fills only the gaps</text>
-                    <rect
-                      class="ghost"
-                      x="516"
-                      y="268"
-                      width="236"
-                      height="32"
-                      rx="4"
-                    />
-                    <text x="528" y="289">preflight, if imported here</text>
-                  </g>
-                </svg>
-              </div>
-              <figcaption>
-                <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, after the
-                page's rules, and keep their look against a selector as light as one
-                class. <code>!important</code> reverses the order.
-              </figcaption>
-            </figure>
-            <details id="styles-tailwind">
-              <summary>
-                Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
-              </summary>
-              <p id="styles-base-slot">
-                Leaf places <code>base</code> between its theme and its own elements so
-                author rules beat the theme without stripping widget frames. Because
-                Tailwind 4’s preflight sits inside <code>base</code> and resets lists
-                and code frames, import preflight into <code>reset</code> instead to
-                keep Leaf’s theme look:
+                <figcaption>
+                  <strong>Rules in tier order, highest first.</strong> The card takes
+                  its padding from the highest rule that is on, which is outlined.
+                </figcaption>
+              </figure>
+              <p id="styles-ranking">
+                A lower tier's rule loses however specific its selector is, as the
+                widget package's <code>lf-card.featured</code> shows. Within a tier, the
+                more specific selector wins, and between equally specific selectors the
+                later rule wins. <code>!important</code> reverses the order of the
+                tiers, so a page's <code>!important</code> loses to Leaf's own; an
+                ordinary rule is all an override needs.
               </p>
-              <pre
-                id="styles-tailwind-reset"
-              ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
+
+              <h3 id="styles-tiers">The tiers</h3>
+              <p id="styles-tiers-lede">
+                A page's own CSS goes in one of four places, and each ranks against
+                Leaf's tiers as below. Unlayered rules, and rules in a layer of any name
+                but
+                <code>base</code> or <code>reset</code>, outrank everything Leaf draws,
+                so a page restyles a widget there.
+              </p>
+              <figure id="cascade-figure" class="gist" data-width="wide">
+                <div class="lf-scroll" id="cascade-scroll" style="overflow-x: auto">
+                  <svg
+                    class="lf-drawing"
+                    style="max-width: none; min-width: 760px"
+                    viewBox="0 0 760 310"
+                    role="img"
+                    aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
+                  >
+                    <defs>
+                      <marker
+                        id="cascade-tip"
+                        viewBox="0 0 10 10"
+                        refX="5"
+                        refY="5"
+                        markerWidth="7"
+                        markerHeight="7"
+                        orient="auto-start-reverse"
+                      >
+                        <path class="tip" d="M0 0 L10 5 L0 10 z" />
+                      </marker>
+                    </defs>
+                    <path
+                      class="arrow"
+                      d="M20 300 V44"
+                      marker-end="url(#cascade-tip)"
+                    />
+                    <text
+                      x="10"
+                      y="170"
+                      text-anchor="middle"
+                      transform="rotate(-90 10 170)"
+                    >
+                      wins
+                    </text>
+                    <text class="small strong" x="48" y="26">Tier</text>
+                    <text class="small strong" x="198" y="26">What goes there</text>
+                    <text class="small strong" x="528" y="26">
+                      Tailwind 4 puts here
+                    </text>
+                    <g id="cascade-unlayered">
+                      <rect class="box" x="36" y="40" width="464" height="32" rx="4" />
+                      <text class="mono strong" x="48" y="61">unlayered</text>
+                      <text x="198" y="61">your rules for this page</text>
+                    </g>
+                    <g id="cascade-other">
+                      <rect class="box" x="36" y="78" width="464" height="32" rx="4" />
+                      <text class="mono strong" x="48" y="99">any other @layer</text>
+                      <text x="198" y="99">restyle a widget here</text>
+                      <rect class="box" x="516" y="78" width="236" height="32" rx="4" />
+                      <text x="528" y="99">theme · components · utilities</text>
+                    </g>
+                    <g id="cascade-leaf">
+                      <rect
+                        class="box hot"
+                        x="36"
+                        y="116"
+                        width="464"
+                        height="32"
+                        rx="4"
+                      />
+                      <text class="mono strong" x="48" y="137">lf-base … lf-state</text>
+                      <text x="198" y="137">
+                        Leaf's widgets, controls, Layouts, drawn text
+                      </text>
+                    </g>
+                    <g id="cascade-base">
+                      <rect class="box" x="36" y="154" width="464" height="32" rx="4" />
+                      <text class="mono strong" x="48" y="175">@layer base</text>
+                      <text x="198" y="175">
+                        element defaults, such as an h1's size
+                      </text>
+                      <rect
+                        class="box"
+                        x="516"
+                        y="154"
+                        width="236"
+                        height="32"
+                        rx="4"
+                      />
+                      <text x="528" y="175">base: preflight + base rules</text>
+                    </g>
+                    <g id="cascade-theme">
+                      <rect
+                        class="box hot"
+                        x="36"
+                        y="192"
+                        width="464"
+                        height="32"
+                        rx="4"
+                      />
+                      <text class="mono strong" x="48" y="213">lf-theme</text>
+                      <text x="198" y="213">
+                        the theme you select, on your own markup
+                      </text>
+                    </g>
+                    <g id="cascade-lf-reset">
+                      <rect
+                        class="box hot"
+                        x="36"
+                        y="230"
+                        width="464"
+                        height="32"
+                        rx="4"
+                      />
+                      <text class="mono strong" x="48" y="251">lf-reset</text>
+                      <text x="198" y="251">Leaf clears form controls' faces</text>
+                    </g>
+                    <g id="cascade-reset">
+                      <rect class="box" x="36" y="268" width="464" height="32" rx="4" />
+                      <text class="mono strong" x="48" y="289">@layer reset</text>
+                      <text x="198" y="289">a reset that fills only the gaps</text>
+                      <rect
+                        class="ghost"
+                        x="516"
+                        y="268"
+                        width="236"
+                        height="32"
+                        rx="4"
+                      />
+                      <text x="528" y="289">preflight, if imported here</text>
+                    </g>
+                  </svg>
+                </div>
+                <figcaption>
+                  <strong>The page's document, highest first.</strong> Leaf's tiers are
+                  tinted. Leaf's panel and thread cards are unlayered too, after the
+                  page's rules, and keep their look against a selector as light as one
+                  class. <code>!important</code> reverses the order.
+                </figcaption>
+              </figure>
+              <details id="styles-tailwind">
+                <summary>
+                  Using Tailwind 4 with Leaf’s theme (<code>@layer reset</code>)
+                </summary>
+                <p id="styles-base-slot">
+                  Leaf places <code>base</code> between its theme and its own elements
+                  so author rules beat the theme without stripping widget frames.
+                  Because Tailwind 4’s preflight sits inside <code>base</code> and
+                  resets lists and code frames, import preflight into
+                  <code>reset</code> instead to keep Leaf’s theme look:
+                </p>
+                <pre
+                  id="styles-tailwind-reset"
+                ><code class="language-css">@import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(reset);
 @import "tailwindcss/utilities.css" layer(utilities);</code></pre>
-            </details>
-            <p id="styles-tiers-order">
-              A page selects its theme and its other packages once, with
-              <code>leaf page init --package NAME</code>, which records them in the page
-              directory. Each time Leaf serves or exports the page, it composes one
-              stylesheet from its own sheets and each selected package's, every sheet in
-              its tier, and links it at the top of the page's <code>&lt;head&gt;</code>,
-              ahead of the page's own <code>&lt;style&gt;</code> and
-              <code>&lt;link&gt;</code> elements. That sheet's first rule names Leaf's
-              tiers, <code>reset</code> and <code>base</code> among them. A layer ranks
-              where its name first appears, so a framework's own statement, such as
-              Tailwind's <code>@layer theme, base, components, utilities</code>, leaves
-              <code>base</code> where Leaf put it and ranks its other layers above
-              Leaf's.
-            </p>
-            <figure id="head-figure" class="gist" data-width="wide">
-              <div class="lf-scroll" id="head-scroll" style="overflow-x: auto">
-                <svg
-                  class="lf-drawing"
-                  style="max-width: none; min-width: 760px"
-                  viewBox="0 0 760 230"
-                  role="img"
-                  aria-label="Where a page's styles come from. The agent runs leaf page init --package reading once, which records the page's packages; on every serve Leaf composes its own sheets and each package's into theme.css and links it first in the page's head, its first rule naming reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides and lf-state. The page's own head follows as written, such as a link to a Tailwind build under page/, whose statement names theme, base, components and utilities: base keeps the rank Leaf gave it, and the other three rank above Leaf."
-                >
-                  <defs>
-                    <marker
-                      id="head-tip"
-                      viewBox="0 0 10 10"
-                      refX="5"
-                      refY="5"
-                      markerWidth="7"
-                      markerHeight="7"
-                      orient="auto-start-reverse"
-                    >
-                      <path class="tip" d="M0 0 L10 5 L0 10 z" />
-                    </marker>
-                  </defs>
-                  <text class="small strong" x="0" y="16">What the agent writes</text>
-                  <text class="small strong" x="410" y="16">
-                    What Leaf serves: the page's &lt;head&gt;, in order
-                  </text>
-                  <g id="head-init">
-                    <rect class="box" x="0" y="28" width="330" height="52" rx="4" />
-                    <text class="mono strong" x="12" y="49">
-                      leaf page init --package reading
+              </details>
+              <p id="styles-tiers-order">
+                A page selects its theme and its other packages once, with
+                <code>leaf page init --package NAME</code>, which records them in the
+                page directory. Each time Leaf serves or exports the page, it composes
+                one stylesheet from its own sheets and each selected package's, every
+                sheet in its tier, and links it at the top of the page's
+                <code>&lt;head&gt;</code>, ahead of the page's own
+                <code>&lt;style&gt;</code> and <code>&lt;link&gt;</code> elements. That
+                sheet's first rule names Leaf's tiers, <code>reset</code> and
+                <code>base</code> among them. A layer ranks where its name first
+                appears, so a framework's own statement, such as Tailwind's
+                <code>@layer theme, base, components, utilities</code>, leaves
+                <code>base</code> where Leaf put it and ranks its other layers above
+                Leaf's.
+              </p>
+              <figure id="head-figure" class="gist" data-width="wide">
+                <div class="lf-scroll" id="head-scroll" style="overflow-x: auto">
+                  <svg
+                    class="lf-drawing"
+                    style="max-width: none; min-width: 760px"
+                    viewBox="0 0 760 230"
+                    role="img"
+                    aria-label="Where a page's styles come from. The agent runs leaf page init --package reading once, which records the page's packages; on every serve Leaf composes its own sheets and each package's into theme.css and links it first in the page's head, its first rule naming reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides and lf-state. The page's own head follows as written, such as a link to a Tailwind build under page/, whose statement names theme, base, components and utilities: base keeps the rank Leaf gave it, and the other three rank above Leaf."
+                  >
+                    <defs>
+                      <marker
+                        id="head-tip"
+                        viewBox="0 0 10 10"
+                        refX="5"
+                        refY="5"
+                        markerWidth="7"
+                        markerHeight="7"
+                        orient="auto-start-reverse"
+                      >
+                        <path class="tip" d="M0 0 L10 5 L0 10 z" />
+                      </marker>
+                    </defs>
+                    <text class="small strong" x="0" y="16">What the agent writes</text>
+                    <text class="small strong" x="410" y="16">
+                      What Leaf serves: the page's &lt;head&gt;, in order
                     </text>
-                    <text x="12" y="68">records the page's packages, once</text>
-                  </g>
-                  <g id="head-authored">
-                    <rect class="box" x="0" y="116" width="330" height="96" rx="4" />
-                    <text class="mono strong" x="12" y="137">index.html</text>
-                    <text class="mono" x="12" y="156">
-                      &lt;link rel="stylesheet" href="page/app.css"&gt;
+                    <g id="head-init">
+                      <rect class="box" x="0" y="28" width="330" height="52" rx="4" />
+                      <text class="mono strong" x="12" y="49">
+                        leaf page init --package reading
+                      </text>
+                      <text x="12" y="68">records the page's packages, once</text>
+                    </g>
+                    <g id="head-authored">
+                      <rect class="box" x="0" y="116" width="330" height="96" rx="4" />
+                      <text class="mono strong" x="12" y="137">index.html</text>
+                      <text class="mono" x="12" y="156">
+                        &lt;link rel="stylesheet" href="page/app.css"&gt;
+                      </text>
+                      <text x="12" y="176">where Tailwind's build opens with</text>
+                      <text class="mono" x="12" y="195">
+                        @layer theme, base, components, utilities;
+                      </text>
+                    </g>
+                    <g id="head-leaf">
+                      <rect
+                        class="box hot"
+                        x="410"
+                        y="28"
+                        width="350"
+                        height="96"
+                        rx="4"
+                      />
+                      <text class="mono strong" x="422" y="49">
+                        1 &lt;link href="theme.css"&gt;
+                      </text>
+                      <text x="422" y="68">Leaf's own sheets, then each package's</text>
+                      <text class="mono small" x="422" y="88">
+                        @layer reset, lf-reset, lf-theme, base,
+                      </text>
+                      <text class="mono small" x="440" y="104">
+                        lf-base, lf-layouts, lf-overrides, lf-state;
+                      </text>
+                    </g>
+                    <g id="head-page">
+                      <rect
+                        class="box"
+                        x="410"
+                        y="136"
+                        width="350"
+                        height="76"
+                        rx="4"
+                      />
+                      <text class="mono strong" x="422" y="157">
+                        2 the page's &lt;head&gt;, as written
+                      </text>
+                      <text x="422" y="176">
+                        base keeps the rank Leaf's rule gave it;
+                      </text>
+                      <text x="422" y="195">
+                        theme, components, utilities rank above Leaf
+                      </text>
+                    </g>
+                    <text class="small" x="370" y="46" text-anchor="middle">
+                      each serve
                     </text>
-                    <text x="12" y="176">where Tailwind's build opens with</text>
-                    <text class="mono" x="12" y="195">
-                      @layer theme, base, components, utilities;
+                    <path class="arrow" d="M334 54 H402" marker-end="url(#head-tip)" />
+                    <text class="small" x="370" y="156" text-anchor="middle">
+                      copied
                     </text>
-                  </g>
-                  <g id="head-leaf">
-                    <rect
-                      class="box hot"
-                      x="410"
-                      y="28"
-                      width="350"
-                      height="96"
-                      rx="4"
+                    <path
+                      class="arrow"
+                      d="M334 164 C 368 164, 368 174, 402 174"
+                      marker-end="url(#head-tip)"
                     />
-                    <text class="mono strong" x="422" y="49">
-                      1 &lt;link href="theme.css"&gt;
-                    </text>
-                    <text x="422" y="68">Leaf's own sheets, then each package's</text>
-                    <text class="mono small" x="422" y="88">
-                      @layer reset, lf-reset, lf-theme, base,
-                    </text>
-                    <text class="mono small" x="440" y="104">
-                      lf-base, lf-layouts, lf-overrides, lf-state;
-                    </text>
-                  </g>
-                  <g id="head-page">
-                    <rect class="box" x="410" y="136" width="350" height="76" rx="4" />
-                    <text class="mono strong" x="422" y="157">
-                      2 the page's &lt;head&gt;, as written
-                    </text>
-                    <text x="422" y="176">
-                      base keeps the rank Leaf's rule gave it;
-                    </text>
-                    <text x="422" y="195">
-                      theme, components, utilities rank above Leaf
-                    </text>
-                  </g>
-                  <text class="small" x="370" y="46" text-anchor="middle">
-                    each serve
-                  </text>
-                  <path class="arrow" d="M334 54 H402" marker-end="url(#head-tip)" />
-                  <text class="small" x="370" y="156" text-anchor="middle">copied</text>
-                  <path
-                    class="arrow"
-                    d="M334 164 C 368 164, 368 174, 402 174"
-                    marker-end="url(#head-tip)"
-                  />
-                </svg>
-              </div>
-              <figcaption>
-                <strong>Where a page's styles come from.</strong> Leaf's tiers are
-                tinted. An export inlines the same sheet in a
-                <code>&lt;style&gt;</code> in its place.
-              </figcaption>
-            </figure>
-            <figure id="cascade-shadow-figure" class="diagram-figure">
-              <h4 id="cascade-shadow">A widget’s shadow tree</h4>
-              <lf-diagram id="cascade-shadow-order" data-height="449">
-                <pre>
+                  </svg>
+                </div>
+                <figcaption>
+                  <strong>Where a page's styles come from.</strong> Leaf's tiers are
+                  tinted. An export inlines the same sheet in a
+                  <code>&lt;style&gt;</code> in its place.
+                </figcaption>
+              </figure>
+              <figure id="cascade-shadow-figure" class="diagram-figure">
+                <h4 id="cascade-shadow">A widget’s shadow tree</h4>
+                <lf-diagram id="cascade-shadow-order" data-height="449">
+                  <pre>
 flowchart TD
   accTitle: CSS precedence inside a widget's shadow tree
   accDescr: For normal declarations, Leaf's marks have the highest precedence, then lf-state, lf-overrides, lf-shadow and lf-base. Page rules and Layouts do not enter the shadow tree.
@@ -2483,84 +2513,88 @@ flowchart TD
   Theme --> Shadow["lf-shadow · Leaf and widgets"]
   Shadow --> Base["lf-base · widget defaults"]
 </pre>
-              </lf-diagram>
-              <figcaption>
-                <strong>Normal declarations, highest precedence first.</strong>
-                Page rules stop at the shadow root; marks are the highlights Leaf draws.
-              </figcaption>
-            </figure>
-            <details id="cascade-sheets">
-              <summary>Which styles contribute to each tier?</summary>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tier</th>
-                    <th>Contributions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code>lf-state</code></td>
-                    <td>Leaf's rules that hide what a decision removed.</td>
-                  </tr>
-                  <tr>
-                    <td><code>lf-overrides</code></td>
-                    <td>
-                      Each package's <code>overrides.css</code>, in package order.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><code>lf-layouts</code></td>
-                    <td>Leaf’s Layout classes, such as <code>layout-column</code>.</td>
-                  </tr>
-                  <tr>
-                    <td><code>lf-shadow</code></td>
-                    <td>
-                      Leaf’s shared shadow rules and each package’s
-                      <code>widget-shadow.css</code>.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><code>lf-base</code></td>
-                    <td>
-                      In the document: the reading look for text Leaf draws, such as a
-                      thread's messages, then Leaf's faces for its own elements and
-                      controls, then packages'
-                      <code>widget-shadow.css</code> and <code>defaults.css</code>. In a
-                      shadow tree: defaults the widget adopts inside
-                      <code>@layer lf-base { … }</code>.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><code>lf-theme</code></td>
-                    <td>
-                      Leaf's tokens and page shell, the reading look for the page's own
-                      markup and controls, and each package's
-                      <code>theme.css</code>.
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-              <p>
-                Page rules and Layouts stop at the shadow root. Inherited inputs such as
-                <code>--lf-accent</code> cross it. A widget can also expose a part for
-                styling with <code>::part</code>.
-              </p>
-            </details>
+                </lf-diagram>
+                <figcaption>
+                  <strong>Normal declarations, highest precedence first.</strong>
+                  Page rules stop at the shadow root; marks are the highlights Leaf
+                  draws.
+                </figcaption>
+              </figure>
+              <details id="cascade-sheets">
+                <summary>Which styles contribute to each tier?</summary>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tier</th>
+                      <th>Contributions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>lf-state</code></td>
+                      <td>Leaf's rules that hide what a decision removed.</td>
+                    </tr>
+                    <tr>
+                      <td><code>lf-overrides</code></td>
+                      <td>
+                        Each package's <code>overrides.css</code>, in package order.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lf-layouts</code></td>
+                      <td>
+                        Leaf’s Layout classes, such as <code>layout-column</code>.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lf-shadow</code></td>
+                      <td>
+                        Leaf’s shared shadow rules and each package’s
+                        <code>widget-shadow.css</code>.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lf-base</code></td>
+                      <td>
+                        In the document: the reading look for text Leaf draws, such as a
+                        thread's messages, then Leaf's faces for its own elements and
+                        controls, then packages'
+                        <code>widget-shadow.css</code> and <code>defaults.css</code>. In
+                        a shadow tree: defaults the widget adopts inside
+                        <code>@layer lf-base { … }</code>.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>lf-theme</code></td>
+                      <td>
+                        Leaf's tokens and page shell, the reading look for the page's
+                        own markup and controls, and each package's
+                        <code>theme.css</code>.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p>
+                  Page rules and Layouts stop at the shadow root. Inherited inputs such
+                  as
+                  <code>--lf-accent</code> cross it. A widget can also expose a part for
+                  styling with <code>::part</code>.
+                </p>
+              </details>
 
-            <h3 id="styles-packages">A nested widget owns its interior</h3>
-            <p id="styles-widget-package">
-              Put a choice inside a release review: the review package arranges the
-              choice's box, and the default package styles its Options widget inside.
-              Leaf adds no boundary between them, so the review package keeps its rules
-              off the choice's interior by naming its own structure: a child combinator
-              such as
-              <code>lf-release-review &gt; p</code>, or its own classes. Shared theme
-              inputs, such as color and type, flow through both.
-            </p>
-            <figure id="styles-scope" class="diagram-figure">
-              <lf-diagram id="styles-nested-boundary" data-height="484">
-                <pre>
+              <h3 id="styles-packages">A nested widget owns its interior</h3>
+              <p id="styles-widget-package">
+                Put a choice inside a release review: the review package arranges the
+                choice's box, and the default package styles its Options widget inside.
+                Leaf adds no boundary between them, so the review package keeps its
+                rules off the choice's interior by naming its own structure: a child
+                combinator such as
+                <code>lf-release-review &gt; p</code>, or its own classes. Shared theme
+                inputs, such as color and type, flow through both.
+              </p>
+              <figure id="styles-scope" class="diagram-figure">
+                <lf-diagram id="styles-nested-boundary" data-height="484">
+                  <pre>
 flowchart TD
   accTitle: A nested widget keeps its own styling when the outer package names its own structure
   accDescr: Shared theme inputs inherit through the review widget and its nested Options widget. The review package styles its own heading and evidence with selectors that name them, and arranges the nested widget's host box. The default package styles the Options interior.
@@ -2574,70 +2608,75 @@ flowchart TD
   end
   Theme -.->|inherit through both| Review
 </pre>
-              </lf-diagram>
-              <figcaption>
-                <strong>Each package names what it styles.</strong>
-                The review package's rules reach the nested host and stop short of its
-                interior because they name the review's own children and classes; a bare
-                descendant rule such as
-                <code>lf-release-review p</code> would reach inside. The theme's colors
-                and type reach both widgets.
-              </figcaption>
-            </figure>
-            <p id="styles-scope-limit">
-              These are styling conventions, not a security sandbox. Page and theme
-              rules deliberately have wider reach; packages run in the same document. A
-              widget's presentation depends on its allotted box and supported theme
-              inputs, so it can move between page layouts.
-            </p>
-            <details id="styles-stylesheet-roles">
-              <summary>Choose a stylesheet by where its rules should reach</summary>
-              <p id="styles-independent-contributions">
-                A package can contribute widget, theme and control styles independently.
-                Declaring a widget does not change the reach of its other sheets.
+                </lf-diagram>
+                <figcaption>
+                  <strong>Each package names what it styles.</strong>
+                  The review package's rules reach the nested host and stop short of its
+                  interior because they name the review's own children and classes; a
+                  bare descendant rule such as
+                  <code>lf-release-review p</code> would reach inside. The theme's
+                  colors and type reach both widgets.
+                </figcaption>
+              </figure>
+              <p id="styles-scope-limit">
+                These are styling conventions, not a security sandbox. Page and theme
+                rules deliberately have wider reach; packages run in the same document.
+                A widget's presentation depends on its allotted box and supported theme
+                inputs, so it can move between page layouts.
               </p>
-              <table id="styles-reach-table">
-                <thead>
-                  <tr>
-                    <th>Stylesheet</th>
-                    <th>Reaches</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><code>defaults.css</code></td>
-                    <td>The page document, below Leaf's Layouts.</td>
-                  </tr>
-                  <tr>
-                    <td><code>widget-shadow.css</code></td>
-                    <td>
-                      The page document and every declared shadow tree;
-                      <code>:host(lf-tag)</code> keeps a rule to its widget's own tree.
-                    </td>
-                  </tr>
-                  <tr>
-                    <td><code>overrides.css</code></td>
-                    <td>The page document, above Leaf's Layouts.</td>
-                  </tr>
-                </tbody>
-              </table>
-              <p id="styles-scope-details">
-                Leaf adds no scope to a sheet, so each rule names the widget it styles:
-                <code>lf-callout .title</code> in the document, and
-                <code>:host(lf-callout) .title</code> in a widget's shadow tree. Shadow
-                trees form a browser boundary: document selectors do not enter them, but
-                inherited inputs and public <code>::part</code> selectors can.
-              </p>
-              <p id="styles-package-reference">
-                The
-                <a
-                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#themes-styling-and-leafs-chrome"
-                  >package reference</a
-                >
-                defines the stylesheet roles and supported inputs.
-              </p>
-            </details>
-          </section></lf-dial></lf-tab
+              <details id="styles-stylesheet-roles">
+                <summary>Choose a stylesheet by where its rules should reach</summary>
+                <p id="styles-independent-contributions">
+                  A package can contribute widget, theme and control styles
+                  independently. Declaring a widget does not change the reach of its
+                  other sheets.
+                </p>
+                <table id="styles-reach-table">
+                  <thead>
+                    <tr>
+                      <th>Stylesheet</th>
+                      <th>Reaches</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>defaults.css</code></td>
+                      <td>The page document, below Leaf's Layouts.</td>
+                    </tr>
+                    <tr>
+                      <td><code>widget-shadow.css</code></td>
+                      <td>
+                        The page document and every declared shadow tree;
+                        <code>:host(lf-tag)</code> keeps a rule to its widget's own
+                        tree.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><code>overrides.css</code></td>
+                      <td>The page document, above Leaf's Layouts.</td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p id="styles-scope-details">
+                  Leaf adds no scope to a sheet, so each rule names the widget it
+                  styles:
+                  <code>lf-callout .title</code> in the document, and
+                  <code>:host(lf-callout) .title</code> in a widget's shadow tree.
+                  Shadow trees form a browser boundary: document selectors do not enter
+                  them, but inherited inputs and public <code>::part</code> selectors
+                  can.
+                </p>
+                <p id="styles-package-reference">
+                  The
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md#themes-styling-and-leafs-chrome"
+                    >package reference</a
+                  >
+                  defines the stylesheet roles and supported inputs.
+                </p>
+              </details>
+            </section></lf-dial
+          ></lf-tab
         >
         <lf-tab id="packages" label="Packages"
           ><section id="bundled">

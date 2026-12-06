@@ -454,7 +454,11 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
         close_suffix = "</template>"
     else:
         head_el = tree.find("head")
-        if head_el is not None and head_el.source_location and head_el.source_location.end_tag:
+        if (
+            head_el is not None
+            and head_el.source_location
+            and head_el.source_location.end_tag
+        ):
             open_at = index(
                 head_el.source_location.end_tag.end_line,
                 head_el.source_location.end_tag.end_col,
@@ -465,12 +469,20 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
             open_at = 0
         open_prefix = '<body><template id="lf-source">' + "".join(moved_scripts)
         close_suffix = "</template></body>"
-    if body_el is not None and body_el.source_location and body_el.source_location.end_tag:
+    if (
+        body_el is not None
+        and body_el.source_location
+        and body_el.source_location.end_tag
+    ):
         close_at = index(
             body_el.source_location.end_tag.start_line,
             body_el.source_location.end_tag.start_col,
         )
-    elif html_el is not None and html_el.source_location and html_el.source_location.end_tag:
+    elif (
+        html_el is not None
+        and html_el.source_location
+        and html_el.source_location.end_tag
+    ):
         close_at = index(
             html_el.source_location.end_tag.start_line,
             html_el.source_location.end_tag.start_col,

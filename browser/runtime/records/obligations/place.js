@@ -65,10 +65,7 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
-import {
-  sourceSubtreeIds,
-
-} from "../../readings/authored-tree.js";
+import { sourceSubtreeIds,                    } from "../../readings/authored-tree.js";
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 
@@ -131,11 +128,19 @@ const readSourceObligations = (
   const userList                     = [];
   for (const item of get(queuesAtom).on_user) {
     const rec = item.obligation;
-    if (item.kind === "widget" && rec.source.kind === "widget" && ids.has(rec.source.id)) {
+    if (
+      item.kind === "widget" &&
+      rec.source.kind === "widget" &&
+      ids.has(rec.source.id)
+    ) {
       userList.push(rec);
       continue;
     }
-    if (item.kind === "update" && item.subject.kind !== "page" && item.subject.kind !== "thread") {
+    if (
+      item.kind === "update" &&
+      item.subject.kind !== "page" &&
+      item.subject.kind !== "thread"
+    ) {
       if (ids.has(item.subject.id)) {
         userList.push(rec);
         continue;

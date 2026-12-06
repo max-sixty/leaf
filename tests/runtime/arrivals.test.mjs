@@ -528,11 +528,8 @@ test("a frame refuses to paint after removal even before departure delivery", as
 
 test("a clock render reports its failure once and recovers on the next reading", async (t) => {
   const { reportCarried } = await import("/runtime/transport/layer-client.js");
-  const {
-    regionPresenter,
-    setPresentationFailureReporter,
-    whenApplicationPresented,
-  } = await import("/runtime/state/semantic-state.js");
+  const { regionPresenter, setPresentationFailureReporter, whenApplicationPresented } =
+    await import("/runtime/state/semantic-state.js");
   setPresentationFailureReporter(reportCarried);
   t.mock.timers.enable({ apis: ["Date"] });
   let clock = 0;
@@ -744,19 +741,11 @@ test("a write made with the browser's own call is a script's placement as it is 
     const drawn = scrollDrawn();
     box.scrollTop = 40;
     assert.deepEqual(told, [box], "the write went untold");
-    assert.notEqual(
-      scrollDrawn(),
-      drawn,
-      "nothing waits for the write to be drawn",
-    );
+    assert.notEqual(scrollDrawn(), drawn, "nothing waits for the write to be drawn");
     // The browser's own events for the write follow it: at its `scroll` the box stands
     // where a script put it, and its `scrollend` ends the scroll the write started.
     scroll();
-    assert.equal(
-      browserScrolls(box),
-      false,
-      "the write read as the browser's motion",
-    );
+    assert.equal(browserScrolls(box), false, "the write read as the browser's motion");
     end();
     assert.deepEqual(ended, [box]);
     // A write that leaves the box where it stands is no placement, and starts no scroll.
@@ -778,18 +767,13 @@ test("a write made with the browser's own call is a script's placement as it is 
     told.length = 0;
     box.scrollTop = 70;
     assert.deepEqual(told, [box]);
-    assert.equal(
-      browserScrolls(box),
-      true,
-      "the write took the box from the browser",
-    );
+    assert.equal(browserScrolls(box), true, "the write took the box from the browser");
     end();
     // A failure in what hears a write never reaches the writer, whose call made the
     // move; it reaches the window's error channel once the call has returned.
     /** @type {string[]} */
     const reported = [];
-    const report = (/** @type {ErrorEvent} */ event) =>
-      reported.push(event.message);
+    const report = (/** @type {ErrorEvent} */ event) => reported.push(event.message);
     window.addEventListener("error", report);
     const consoleError = console.error;
     console.error = () => {};

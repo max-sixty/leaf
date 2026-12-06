@@ -15,7 +15,11 @@ import { share } from "../base/snapshot.js";
 import { settledAway } from "../readings/passages.js";
 import { authoredElement } from "../readings/references.js";
 import { runtime } from "../state/context.js";
-import { bindingAttributes, registry,                       } from "../state/registry.js";
+import {
+  bindingAttributes,
+  registry,
+
+} from "../state/registry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import {
   applicationState,
@@ -180,7 +184,8 @@ export const suppliedSnapshot = (value        ) => supplied.get(value);
 export const bindsInputAttrs = (
   attrs                                  ,
   declaration                  ,
-)          => bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
+)          =>
+  bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
 
 const dataRead = applicationState.select(
   (root) => root.data.version !== null || root.phase === "offline",

@@ -214,8 +214,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     // Off Leaf (no mounted application): degrades to no-ops cleanly.
     setMounted(null);
     const plain = document.createElement("div");
-    plain.innerHTML =
-      '<section id="p1">1</section><section id="p2">2</section>';
+    plain.innerHTML = '<section id="p1">1</section><section id="p2">2</section>';
     document.body.append(plain);
     try {
       const [p1] = plain.children;

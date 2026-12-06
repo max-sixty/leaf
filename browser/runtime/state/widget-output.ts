@@ -29,7 +29,9 @@ export type PublishedOutput = Readonly<{
   token: symbol;
 }>;
 
-const outputAtom = Atom.family((_key: string) => Atom.make<PublishedOutput | null>(null));
+const outputAtom = Atom.family((_key: string) =>
+  Atom.make<PublishedOutput | null>(null),
+);
 
 /** Mount one producer's `Output` atom for its `Seat` lifetime. */
 export function mountOutputProducer(scope: OutputScope, id: string, tag: string) {
@@ -127,10 +129,7 @@ const scopeIndexSlot = (key: string): ScopeIndexSlot => {
 const activeMessageScopesAtom = Atom.make<readonly string[]>([]).pipe(Atom.keepAlive);
 const scopeIndexVersionAtom = Atom.make(0).pipe(Atom.keepAlive);
 
-const readScopeIndex = (
-  get: AtomRead,
-  key: string,
-): ReadonlyMap<string, unknown> => {
+const readScopeIndex = (get: AtomRead, key: string): ReadonlyMap<string, unknown> => {
   get(scopeIndexVersionAtom);
   const slot = scopeIndices.get(key);
   return slot ? get(slot.atom) : EMPTY_INDEX;

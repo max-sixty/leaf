@@ -41,10 +41,7 @@ import type {
   ContributionSource,
   ContributionSurface,
 } from "./contributions.js";
-import type {
-  CommandCapability,
-  CommandDeclaration,
-} from "../dom/keyboard/scopes.js";
+import type { CommandCapability, CommandDeclaration } from "../dom/keyboard/scopes.js";
 import type { Workflow } from "../../types/domain.js";
 import type { Read } from "../base/preview-declaration.js";
 

@@ -1204,11 +1204,7 @@ export function createVersionContinuity({
       : (restoration.record?.controls ?? null);
     const restoreCarryScroll =
       initialCarry &&
-      restoreCarry(
-        unchanged(initialCarry),
-        new Map(),
-        currentIntent.handoff,
-      );
+      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
     // The rest of what the handoff carries of the document comes back here too,
     // whatever becomes of the arrival: the pointer, which is where the user's pointer
     // stands, not where they were in the entry, and stands until it moves (base/pointer.js);

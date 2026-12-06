@@ -59,7 +59,11 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { initialViewId, readActiveView } from "../records/views.js";
 import { importWidgetModule } from "../records/widget-loader.js";
 import { projectionOrigins } from "../state/projection/model.js";
-import { bindingAttributes, registry, type InputDeclaration } from "../state/registry.js";
+import {
+  bindingAttributes,
+  registry,
+  type InputDeclaration,
+} from "../state/registry.js";
 import {
   attachApplicationPresentation,
   attachWidgetPresentation,
@@ -155,7 +159,8 @@ const seatControllers = new WeakMap<Element, SeatController>();
 let seatRegions = 0;
 
 const isFlowNode = (node: SourceElement): boolean =>
-  node.marks?.["data-lf-flow"] !== undefined || Object.hasOwn(node.attrs, "data-lf-flow");
+  node.marks?.["data-lf-flow"] !== undefined ||
+  Object.hasOwn(node.attrs, "data-lf-flow");
 
 /** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
  *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
@@ -256,9 +261,7 @@ const sameSeatHostState = (a: SeatHostState, b: SeatHostState): boolean =>
   a.status === b.status &&
   a.softFailure === b.softFailure &&
   (a.recorded === b.recorded ||
-    (a.recorded !== null &&
-      b.recorded !== null &&
-      sameFields(a.recorded, b.recorded)));
+    (a.recorded !== null && b.recorded !== null && sameFields(a.recorded, b.recorded)));
 
 type SeatController = {
   node: SourceElement;
@@ -897,10 +900,7 @@ const SeatHostMount = Mount.make(
         Effect.sync(() => {
           controller.setSource(node);
         }),
-      ).pipe(
-        Effect.ensuring(Effect.sync(dispose)),
-        Effect.as(Component.noop),
-      );
+      ).pipe(Effect.ensuring(Effect.sync(dispose)), Effect.as(Component.noop));
     }),
 );
 
@@ -1043,9 +1043,7 @@ const drawSeatHost = (
   let el = h
     .el(node.tag)
     .key(overrides?.key ?? node.key)
-    .attrs(
-      mergeSourceAttrs(node, { ...overrides?.attrs, ...recorded, ...seatMarks }),
-    )
+    .attrs(mergeSourceAttrs(node, { ...overrides?.attrs, ...recorded, ...seatMarks }))
     .prop("lfSourceNode" as never, node as never)
     .onMount(SeatHostMount({ controller, node }) as never);
   if (overrides?.props) {

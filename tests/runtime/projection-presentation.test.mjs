@@ -245,9 +245,7 @@ test("a mark that changes while the event count stands is claimed before the sea
   const stamp = document.body.getAttribute("data-lf-applied");
   assert.equal(stamp, String(log.length));
   assert.equal(choice.hasAttribute(RESTATED), false);
-  const seen = await observe(() =>
-    applicationState.adopt(reading(log, ["choice"])),
-  );
+  const seen = await observe(() => applicationState.adopt(reading(log, ["choice"])));
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
   assert.equal(choice.getAttribute(RESTATED), "1");
   assert.equal(document.body.getAttribute("data-lf-applied"), stamp);
@@ -255,11 +253,9 @@ test("a mark that changes while the event count stands is claimed before the sea
 
 test("a reading that stops restating a widget takes off its mark and its word", async () => {
   const { Html, Schema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, widgetProps } =
-    await import("/runtime/effect-widget.js");
+  const { defineWidget, widgetProps } = await import("/runtime/effect-widget.js");
   await import("/runtime/host/widget-seat.js");
-  const { mountTree, walkSource } =
-    await import("/runtime/readings/authored-tree.js");
+  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { afterDraw } = await import("/runtime/readings/effect-root.js");
 
   adoptRegistry({

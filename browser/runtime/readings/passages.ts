@@ -1383,8 +1383,7 @@ function sourceNamedText(
     } else {
       const id = child.attrs.id;
       const own = id ? settled.get(id) : undefined;
-      const nextRetired =
-        own && own.tag === child.tag ? own.retires : activeRetired;
+      const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
       for (const grand of child.children)
         visit(grand, child, nextTextBlock, nextRetired);
     }

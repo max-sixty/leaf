@@ -46,10 +46,7 @@ import { mountRepaint, repaint } from "../../browser/runtime/dom/repaint.js";
 import { nextRender } from "../../browser/runtime/lib/frame-pass.js";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import {
-  createStateAtom,
-  readAtom,
-} from "../../browser/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "../../browser/runtime/base/state-atom.js";
 
 // Ordinary control tests begin with saved input available; startup tests withhold it.
 beforeEach(() => applicationState.setPhase("ready"));
@@ -86,10 +83,7 @@ test("saved-reading commands retain their key until their input is known", async
     assert.equal(commandReady(readAtom, row), false);
     assert.deepEqual(commandEntries(readAtom, row), []);
     assert.equal(dispatchKey(press()), false);
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "1" })),
-      false,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "1" })), false);
     applicationState.setPhase("offline");
     assert.equal(commandReady(readAtom, row), true);
     assert.deepEqual(commandEntries(readAtom, row), []);
@@ -188,13 +182,9 @@ test("a document-ready scope retains commands whose own input needs saved state"
     when: savedReadingSettled,
     run: () => runs.push("saved"),
   };
-  keys(
-    owner,
-    commandScope("Local threads", [local, saved], { ready: () => true }),
-  );
+  keys(owner, commandScope("Local threads", [local, saved], { ready: () => true }));
   owner.focus();
-  const press = (key) =>
-    new window.KeyboardEvent("keydown", { key, cancelable: true });
+  const press = (key) => new window.KeyboardEvent("keydown", { key, cancelable: true });
   try {
     applicationState.setPhase("waiting");
     assert.equal(commandReady(readAtom, local), true);
@@ -245,8 +235,7 @@ test("mixed routes and their context aliases retain each Decision's readiness", 
     runKey: (binding) => runs.push(binding),
   };
   keys(owner, commandScope("Mixed readiness", [row], { ready: () => true }));
-  const press = (key) =>
-    new window.KeyboardEvent("keydown", { key, cancelable: true });
+  const press = (key) => new window.KeyboardEvent("keydown", { key, cancelable: true });
   try {
     applicationState.setPhase("waiting");
     decision.focus();
@@ -316,9 +305,7 @@ test("quick shortcuts withdraw character routes while native commands and modifi
     );
     character.focus();
     assert.equal(
-      dispatchKey(
-        new window.KeyboardEvent("keydown", { key: "a", cancelable: true }),
-      ),
+      dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true })),
       false,
     );
     modified.focus();
@@ -570,9 +557,7 @@ test("a key or pointer press on a button its view hears says its row ran with it
   ]);
   reflectFirstScopes();
   const press = () =>
-    dispatchKey(
-      new window.KeyboardEvent("keydown", { key: "v", cancelable: true }),
-    );
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "v", cancelable: true }));
   try {
     owner.focus();
     press();
@@ -666,15 +651,8 @@ test("a command run from the reference names no key", () => {
   try {
     owner.focus();
     executeCommand("probe.picked");
-    dispatchKey(
-      new window.KeyboardEvent("keydown", { key: "p", cancelable: true }),
-    );
-    assert.deepEqual(heard, [
-      "ran",
-      "probe.picked undefined",
-      "ran",
-      "probe.picked p",
-    ]);
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "p", cancelable: true }));
+    assert.deepEqual(heard, ["ran", "probe.picked undefined", "ran", "probe.picked p"]);
   } finally {
     document.removeEventListener("lf-command-invoked", hear);
     owner.remove();
@@ -809,10 +787,7 @@ test("a press costs the same after an insertion however many stages stand", () =
   };
   const small = derefsFor(8);
   const large = derefsFor(64);
-  assert.ok(
-    large <= small,
-    `${small} derefs beside 8 stages, ${large} beside 64`,
-  );
+  assert.ok(large <= small, `${small} derefs beside 8 stages, ${large} beside 64`);
 });
 test("a press runs no arrival's callback", async () => {
   const owner = document.createElement("section");
@@ -959,9 +934,7 @@ test("a contribution owns current focus across its controls' shadow roots", asyn
     }),
     activate: () => {},
   });
-  const offered = [...contributionEntries()].find(
-    (item) => item.target() === owner,
-  );
+  const offered = [...contributionEntries()].find((item) => item.target() === owner);
   trackContributionControl(offered, "map", "inspect", control);
   try {
     inner.focus();
@@ -998,9 +971,7 @@ test("a batched contribution focus uses the completed render without publishing 
     }),
     activate() {},
   });
-  const offered = [...contributionEntries()].find(
-    (item) => item.target() === owner,
-  );
+  const offered = [...contributionEntries()].find((item) => item.target() === owner);
   trackContributionControl(offered, "margin", "first", first);
   trackContributionControl(offered, "margin", "second", second);
   let renders = 0;
@@ -1120,9 +1091,7 @@ test("a key on a contribution's control it activates itself says its row ran", a
       ]),
     }),
   );
-  keys(owner, "Alias", [
-    { id: "probe.alias", title: "Apply", keys: ["a"], control },
-  ]);
+  keys(owner, "Alias", [{ id: "probe.alias", title: "Apply", keys: ["a"], control }]);
   reflectFirstScopes();
   const said = [];
   const hear = (/** @type {Event} */ event) => {
@@ -1132,9 +1101,7 @@ test("a key on a contribution's control it activates itself says its row ran", a
   document.addEventListener("lf-command-invoked", hear);
   try {
     owner.focus();
-    dispatchKey(
-      new window.KeyboardEvent("keydown", { key: "a", cancelable: true }),
-    );
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
     assert.equal(activated, 1);
     assert.deepEqual(said, ["probe.alias a"]);
   } finally {
@@ -1179,9 +1146,7 @@ test("a key on a button whose command was just withdrawn says its row ran", () =
   try {
     owner.focus();
     keys(owner, "Wired", [alias]);
-    dispatchKey(
-      new window.KeyboardEvent("keydown", { key: "a", cancelable: true }),
-    );
+    dispatchKey(new window.KeyboardEvent("keydown", { key: "a", cancelable: true }));
     assert.equal(viewed, 1);
     assert.deepEqual(said, ["probe.alias a"]);
   } finally {
@@ -1249,15 +1214,11 @@ test("a control lookup during contribution normalization waits for the complete 
 });
 
 test("source constraints and derived disabled output share one availability reading", async () => {
-  const { live } =
-    await import("../../browser/runtime/dom/keyboard/bindings.js");
+  const { live } = await import("../../browser/runtime/dom/keyboard/bindings.js");
   const { registerContribution, contributionEntries } =
     await import("../../browser/runtime/features/contributions.js");
-  const {
-    contributionEntry,
-    presentContributionHost,
-    trackContributionControl,
-  } = await import("../../browser/runtime/features/contribution-controls.js");
+  const { contributionEntry, presentContributionHost, trackContributionControl } =
+    await import("../../browser/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
   const fieldset = document.createElement("fieldset");
   const legend = document.createElement("legend");
@@ -1452,8 +1413,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
 test("context aliases project the selected source route's availability", async () => {
   const { commandEntries, commandPresentations, bindings, live } =
     await import("../../browser/runtime/dom/keyboard/bindings.js");
-  const { scopesAt } =
-    await import("../../browser/runtime/dom/keyboard/scopes.js");
+  const { scopesAt } = await import("../../browser/runtime/dom/keyboard/scopes.js");
   const owner = document.createElement("section");
   const one = document.createElement("button");
   const two = document.createElement("button");
@@ -1861,9 +1821,7 @@ test("a face two commands share goes to the row now first when the rows are decl
     presentedControl: (control) => control,
   });
   const worn = () =>
-    [firstFace, secondFace].map((face) =>
-      face.hasAttribute("data-lf-binding-badge"),
-    );
+    [firstFace, secondFace].map((face) => face.hasAttribute("data-lf-binding-badge"));
   try {
     hints.paint(paintedReaching());
     assert.deepEqual(worn(), [true, false]);
@@ -1952,8 +1910,7 @@ test("a row with target stays live when absent, maps its mounted target, and ski
 });
 
 test("checked rejects declaring both control and target or target without run", async () => {
-  const { checked } =
-    await import("../../browser/runtime/dom/keyboard/bindings.js");
+  const { checked } = await import("../../browser/runtime/dom/keyboard/bindings.js");
   const button = document.createElement("button");
   assert.throws(
     () =>
@@ -2043,8 +2000,7 @@ test("decision rows and routes reject computed titles with their command identit
   ]) {
     const id = row.routes?.[0].id ?? row.id;
     assert.throws(
-      () =>
-        decisionControls(readAtom, [{ source, row }], "the test obligation"),
+      () => decisionControls(readAtom, [{ source, row }], "the test obligation"),
       (error) => error.message.includes(id) && error.message.includes("title"),
     );
   }
@@ -2214,9 +2170,7 @@ test("a key is named beside a row only while its press would run the row", (t) =
   // announcement and beside the command alike.
   keys(
     inner,
-    commandScope("Inner", [
-      { id: "fixture.inner", keys: ["g"], title: "inner", run },
-    ]),
+    commandScope("Inner", [{ id: "fixture.inner", keys: ["g"], title: "inner", run }]),
   );
   inner.focus();
   assert.equal(saying(rows), "Escape cancel, w or q leave");
@@ -2228,10 +2182,7 @@ test("a key is named beside a row only while its press would run the row", (t) =
     new CustomEvent("lf-announce", { detail: { words: "Card grabbed", rows } }),
   );
   t.mock.timers.runAll();
-  assert.equal(
-    liveEl.textContent,
-    "Card grabbed — Escape cancel, w or q leave",
-  );
+  assert.equal(liveEl.textContent, "Card grabbed — Escape cancel, w or q leave");
 });
 
 test("an announced scope says no key on a touchscreen", (t) => {
@@ -2249,9 +2200,7 @@ test("a widget's commands stand from when it says them until it withdraws them",
   const part = inner.appendChild(document.createElement("div"));
   const declared = (/** @type {Element} */ at) =>
     commandsWithin(readAtom, at).map(({ row }) => row.id);
-  const rows = [
-    { id: "declared.run", title: "run", keys: ["Alt+1"], run: () => {} },
-  ];
+  const rows = [{ id: "declared.run", title: "run", keys: ["Alt+1"], run: () => {} }];
   document.body.append(owner);
   try {
     assert.deepEqual(declared(owner), []);
@@ -2296,12 +2245,9 @@ test("a widget's commands stand from when it says them until it withdraws them",
 });
 
 test("keys withdrawn while their element was out of the page stand no more once it returns", async () => {
-  const { scopesAt } =
-    await import("../../browser/runtime/dom/keyboard/scopes.js");
+  const { scopesAt } = await import("../../browser/runtime/dom/keyboard/scopes.js");
   const owner = document.createElement("section");
-  const rows = [
-    { id: "declared.away", title: "run", keys: ["Alt+2"], run: () => {} },
-  ];
+  const rows = [{ id: "declared.away", title: "run", keys: ["Alt+2"], run: () => {} }];
   const settle = () => new Promise((resolve) => setTimeout(resolve));
   document.body.append(owner);
   setContributedCommands(owner, { title: "Away", rows });
@@ -2322,8 +2268,7 @@ const contributedModules = {};
 const mountSeatedWidget = async (tag, Component) => {
   const { defineWidget } = await import("/runtime/effect-widget.js");
   await import("/runtime/host/widget-seat.js");
-  const { mountTree, walkSource } =
-    await import("/runtime/readings/authored-tree.js");
+  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { mounted, setMounted } = await import("/runtime/host/mounted.js");
   const previousApp = mounted();
@@ -2444,8 +2389,7 @@ test("a view draws its keys: a row sends its message to the instance that drew t
 let keyed = 0;
 /** @param {(h: any, model: any, props: any) => any} view */
 const keysWidget = async (view) => {
-  const { Html, Schema, UiAtom, UiSchema } =
-    await import("/vendor/effect-ui.js");
+  const { Html, Schema, UiAtom, UiSchema } = await import("/vendor/effect-ui.js");
   const { widgetProps } = await import("/runtime/effect-widget.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const targetAtom = createStateAtom(undefined);
@@ -2566,19 +2510,13 @@ test("a row's control and badge selectors name the nodes that stand now, after a
   try {
     const first = el.querySelector(".go");
     assert.equal(row()?.control?.(readAtom), first);
-    assert.equal(
-      row()?.bindingBadge?.(readAtom),
-      first?.querySelector(".go-key"),
-    );
+    assert.equal(row()?.bindingBadge?.(readAtom), first?.querySelector(".go-key"));
     /** @type {HTMLElement} */ (el.querySelector(".bump")).click();
     await settle();
     const second = el.querySelector(".go");
     assert.notEqual(second, first);
     assert.equal(row()?.control?.(readAtom), second);
-    assert.equal(
-      row()?.bindingBadge?.(readAtom),
-      second?.querySelector(".go-key"),
-    );
+    assert.equal(row()?.bindingBadge?.(readAtom), second?.querySelector(".go-key"));
   } finally {
     close();
   }
@@ -2685,10 +2623,7 @@ test("Contribute states each draw's keys once it commits, reports a refused one 
     await settle();
     // A row that both runs and sends a message is refused, and the scope standing stays.
     assert.equal(failures.length, 1);
-    assert.match(
-      String(failures[0]),
-      /names more than one of message, run and runKey/,
-    );
+    assert.match(String(failures[0]), /names more than one of message, run and runKey/);
     /** @type {HTMLElement} */ (el.querySelector(".act")).click();
     await settle();
     // The next draw is read: its key reads the node drawn after the Contribute node.
@@ -2773,8 +2708,7 @@ test("a declaration said while another is being stood up leaves the one said las
 });
 
 test("one stated object is one scope on each element and margin entry that holds it", async () => {
-  const { registerContribution } =
-    await import("/runtime/features/contributions.js");
+  const { registerContribution } = await import("/runtime/features/contributions.js");
   const { presentContributionEntry } =
     await import("/runtime/features/contribution-controls.js");
   const owner = document.createElement("section");
@@ -2784,9 +2718,7 @@ test("one stated object is one scope on each element and margin entry that holds
   let runs = 0;
   const stated = {
     title: "Stated",
-    rows: [
-      { id: "stated.run", title: "Run", keys: ["Alt+2"], run: () => runs++ },
-    ],
+    rows: [{ id: "stated.run", title: "Run", keys: ["Alt+2"], run: () => runs++ }],
   };
   for (const at of [owner, editor]) setContributedCommands(at, stated);
   const entry = {
@@ -3030,9 +2962,9 @@ test("nested Escape scopes advertise Escape only on the winning button", () => {
     assert.deepEqual(controlKeys(first, outerBtn), []);
     assert.equal(innerBtn.getAttribute("aria-keyshortcuts"), "Escape");
     assert.equal(outerBtn.getAttribute("aria-keyshortcuts"), null);
-    const refIds = [
-      ...availableCommandRoutes(readAtom, { commands: true }).keys(),
-    ].map((row) => row.id);
+    const refIds = [...availableCommandRoutes(readAtom, { commands: true }).keys()].map(
+      (row) => row.id,
+    );
     assert.equal(refIds.includes("probe.inner-esc"), true);
     assert.equal(refIds.includes("probe.outer-esc"), true);
     // Once the inner Escape is unavailable, the outer button wins Escape.

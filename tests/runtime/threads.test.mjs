@@ -5,14 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
@@ -204,10 +197,7 @@ test("ThreadAction gates mutations on offlineInteractive before enqueuing", asyn
       "refused",
     );
     assert.deepEqual(calls, [
-      [
-        "start",
-        { text: "On datum", anchor: { section: "box", datum: "row:1" } },
-      ],
+      ["start", { text: "On datum", anchor: { section: "box", datum: "row:1" } }],
       ["reply", ["t1", "Reply", { attempt: "a1" }]],
       ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
       ["resolve", ["t1", true]],
@@ -245,14 +235,12 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
         ).pipe(leafServices(host)),
       );
       await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) => invoke({})).pipe(
-          leafServices(host),
-        ),
+        Effect.flatMap(ComposeThread, (invoke) => invoke({})).pipe(leafServices(host)),
       );
       await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) =>
-          invoke({ datum: "row:3" }),
-        ).pipe(leafServices(host)),
+        Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:3" })).pipe(
+          leafServices(host),
+        ),
       );
     },
   );
@@ -294,9 +282,7 @@ test("ThreadCards registers, updates, and unregisters synchronously on unmount",
     },
     view: (h, model) =>
       h.div.children(
-        h.button
-          .attr("data-swap", "")
-          .on("click", Msg.Swap({ datum: "line:2" })),
+        h.button.attr("data-swap", "").on("click", Msg.Swap({ datum: "line:2" })),
         h.button.attr("data-hide", "").on("click", Msg.Hide()),
         model.show
           ? ThreadCards(h, {
@@ -322,8 +308,7 @@ test("ThreadCards registers, updates, and unregisters synchronously on unmount",
         ]);
         return {
           update: (next) => events.push(["update", next.datum, next.hold]),
-          unregister: () =>
-            events.push(["unregister", seat.outlet.isConnected]),
+          unregister: () => events.push(["unregister", seat.outlet.isConnected]),
         };
       },
       releaseThreadSeats: () => {},
@@ -447,24 +432,11 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
         const makeParts = () => ({
           signal: new AbortController().signal,
           thread: (key, outlet) =>
-            nominated.push([
-              "thread",
-              key,
-              outlet.getAttribute("data-part-key"),
-            ]),
+            nominated.push(["thread", key, outlet.getAttribute("data-part-key")]),
           message: (key, msg, outlet) =>
-            nominated.push([
-              "message",
-              key,
-              msg,
-              outlet.getAttribute("data-part-key"),
-            ]),
+            nominated.push(["message", key, msg, outlet.getAttribute("data-part-key")]),
           reply: (key, outlet) =>
-            nominated.push([
-              "reply",
-              key,
-              outlet.getAttribute("data-part-key"),
-            ]),
+            nominated.push(["reply", key, outlet.getAttribute("data-part-key")]),
         });
         await registeredSpec.render(collection, makeParts());
         assert.deepEqual(nominated, [["thread", "t1", "t1"]]);
@@ -523,9 +495,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
               ),
             )
             .children(
-              h.div
-                .key("part")
-                .onMount(ThreadPart({ kind: "thread", thread: "t1" })),
+              h.div.key("part").onMount(ThreadPart({ kind: "thread", thread: "t1" })),
             ),
         ),
     });
@@ -540,10 +510,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
         message: null,
       })
       .expectNone();
-    assert.equal(
-      Locator.textOf(scene.get(Locator.attr("data-opened", ""))),
-      "t1",
-    );
+    assert.equal(Locator.textOf(scene.get(Locator.attr("data-opened", ""))), "t1");
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("PrimaryReader waits for ready token, emits edited threads, and avoids colon-prefix part collisions", async () => {
@@ -592,12 +559,8 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
           h.button.attr("data-ack", "").on("click", Msg.Ack()),
           h.div
             .key("ab-msg")
-            .onMount(
-              ThreadPart({ kind: "message", thread: "a:b", message: "m1" }),
-            ),
-          h.div
-            .key("a-thread")
-            .onMount(ThreadPart({ kind: "thread", thread: "a" })),
+            .onMount(ThreadPart({ kind: "message", thread: "a:b", message: "m1" })),
+          h.div.key("a-thread").onMount(ThreadPart({ kind: "thread", thread: "a" })),
         ),
   });
 
@@ -665,9 +628,7 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
         ]);
 
         // Editing message text under the SAME message key emits a fresh Threads event.
-        const beforeCount = seenEvents.filter(
-          (e) => e._tag === "Threads",
-        ).length;
+        const beforeCount = seenEvents.filter((e) => e._tag === "Threads").length;
         const tAB2 = {
           key: "a:b",
           resolved: false,
@@ -679,10 +640,7 @@ test("PrimaryReader waits for ready token, emits edited threads, and avoids colo
         );
         const afterEvents = seenEvents.filter((e) => e._tag === "Threads");
         assert.equal(afterEvents.length, beforeCount + 1);
-        assert.equal(
-          afterEvents.at(-1).threads[0].turns[0].text,
-          "edited words",
-        );
+        assert.equal(afterEvents.at(-1).threads[0].turns[0].text, "edited words");
       } finally {
         close();
       }

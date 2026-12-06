@@ -281,10 +281,13 @@ export const Card = Html.component({
     DetectedRtl: ($, { rtl }) => ($.model.rtl === rtl ? $.model : $.evolve({ rtl })),
     PressedGrab: ($) => {
       const card = $.props.id ?? "";
-      return card ? $.send(BoardCardShare, BoardCardMessage.PressedGrab({ card })) : $.model;
+      return card
+        ? $.send(BoardCardShare, BoardCardMessage.PressedGrab({ card }))
+        : $.model;
     },
     PressedArrow: ($, { binding }) => $.run(ResolveArrow.make({ binding })),
-    ResolvedStep: ($, step) => $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
+    ResolvedStep: ($, step) =>
+      $.send(BoardCardShare, BoardCardMessage.PressedStep(step)),
     PressedDrop: ($) => $.send(BoardCardShare, BoardCardMessage.PressedDrop()),
     PressedCancel: ($) => $.send(BoardCardShare, BoardCardMessage.PressedCancel()),
     PressedDestination: ($, { column }) => {

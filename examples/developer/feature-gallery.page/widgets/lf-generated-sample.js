@@ -136,17 +136,15 @@ export const GeneratedSample = Html.component({
         .attr("id", "bg-generated-sample-status")
         .attr("role", "status")
         .children(model.status),
-      h.div
-        .attr("id", "bg-generated-sample-preview")
-        .children(
-          model.phase !== "idle"
-            ? h.iframe
-                .key(String(model.run))
-                .attr("title", "Generated delivery choice")
-                .style({ display: "block", width: "100%", border: "0" })
-                .onMount(GeneratedFrame({ removing: model.phase === "removing" }))
-            : null,
-        ),
+      h.div.attr("id", "bg-generated-sample-preview").children(
+        model.phase !== "idle"
+          ? h.iframe
+              .key(String(model.run))
+              .attr("title", "Generated delivery choice")
+              .style({ display: "block", width: "100%", border: "0" })
+              .onMount(GeneratedFrame({ removing: model.phase === "removing" }))
+          : null,
+      ),
     );
   },
 });

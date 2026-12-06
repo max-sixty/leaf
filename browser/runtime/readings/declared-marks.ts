@@ -74,7 +74,10 @@ const ownMarks = (
   for (const [key, rawMark] of Object.entries(KERNEL_MARKS)) {
     const mark = rawMark as MarkSpec;
     if (surface === "message" && !mark.message) continue;
-    const declared = holdsForAttrs(attrs, declaration?.[key as keyof WidgetDeclaration]);
+    const declared = holdsForAttrs(
+      attrs,
+      declaration?.[key as keyof WidgetDeclaration],
+    );
     const authored = mark.authored;
     const inert = authored
       ? authoredInert(key, mark, declaration, attrs, content)

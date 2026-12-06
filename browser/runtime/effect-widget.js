@@ -347,12 +347,7 @@ const ContributeMount = Mount.makeStream(
           watched = null;
           try {
             validateDrawnKeys(scope);
-            installed = bindDrawnScope(
-              scope,
-              node,
-              controls,
-              send,
-            )         ;
+            installed = bindDrawnScope(scope, node, controls, send)         ;
           } catch (error) {
             stopControls();
             watched = prev;
@@ -640,8 +635,7 @@ export function HoldReading                                         (
 // ---------- Unified `defineWidget` (Leaf page + portable plain-page fallback) ----------
 
 const isLeafDocument = () =>
-  mounted() !== null ||
-  document.documentElement.hasAttribute("data-lf-interactive");
+  mounted() !== null || document.documentElement.hasAttribute("data-lf-interactive");
 
 /** Define a Leaf widget component for `tag`.
  *

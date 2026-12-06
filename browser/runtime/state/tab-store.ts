@@ -51,12 +51,7 @@ const entriesOf = (value: unknown): Entries | undefined =>
     ? (value as Entries)
     : undefined;
 
-const readStored = (
-  tag: string,
-  id: string,
-  name: string,
-  scope?: string,
-): unknown => {
+const readStored = (tag: string, id: string, name: string, scope?: string): unknown => {
   const key = keyFor(tag, id, scope, "kept", name);
   const stored = key === null ? null : tabStore.get(key);
   if (stored === null) return undefined;
@@ -143,7 +138,12 @@ const registerKeptTag = (id: string, tag: string, scope = "page") => {
 };
 
 const keptAtoms = new Map<string, Atom.Writable<unknown, unknown>>();
-const keptAtom = ({ id, name, tag, scope }: KeptArg): Atom.Writable<unknown, unknown> => {
+const keptAtom = ({
+  id,
+  name,
+  tag,
+  scope,
+}: KeptArg): Atom.Writable<unknown, unknown> => {
   const resolvedScope = scope || "page";
   const resolvedTag = tag ?? tagByWidgetKey.get(`${resolvedScope}\0${id}`) ?? "";
   const mapKey = `${resolvedScope}\0${resolvedTag}\0${id}\0${name}`;

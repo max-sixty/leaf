@@ -56,7 +56,13 @@ const setCallData = async (source, data) => {
       sources:
         data === null
           ? {}
-          : { [source]: { contract: "calldiff", revision: `rev-${dataSeq}`, value: data } },
+          : {
+              [source]: {
+                contract: "calldiff",
+                revision: `rev-${dataSeq}`,
+                value: data,
+              },
+            },
     },
     dataSeq,
   );
@@ -119,7 +125,9 @@ test("Expand all and Collapse all read the roots' folds as pressed, and say the 
   const mounted = mountCallDiff("bulk-calls", "bulk-source");
   await settle();
   const control = () =>
-    /** @type {HTMLButtonElement} */ (mounted.element().querySelector(".lf-call-toggle"));
+    /** @type {HTMLButtonElement} */ (
+      mounted.element().querySelector(".lf-call-toggle")
+    );
   const roots = () =>
     /** @type {HTMLDetailsElement[]} */ ([
       ...mounted.element().querySelectorAll("details.lf-call-group"),

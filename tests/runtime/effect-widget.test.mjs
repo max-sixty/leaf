@@ -46,11 +46,7 @@ import {
   mountChrome,
   mountRoot,
 } from "/runtime/readings/effect-root.js";
-import {
-  freshKey,
-  mountTree,
-  walkSource,
-} from "/runtime/readings/authored-tree.js";
+import { freshKey, mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   applicationState,
@@ -59,10 +55,7 @@ import {
 import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  readWidgetOutput,
-} from "/runtime/state/widget-output.js";
+import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored } from "/runtime/readings/passages.js";
@@ -142,10 +135,7 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
   registrySnapshot[tag] = decl;
   if (decl.verbs) {
     registrySnapshot.$states[tag] = Object.fromEntries(
-      Object.keys(decl.verbs).map((verb) => [
-        verb,
-        { writer: "user", definition: {} },
-      ]),
+      Object.keys(decl.verbs).map((verb) => [verb, { writer: "user", definition: {} }]),
     );
   }
   adoptRegistry(snapshotRegistry());
@@ -179,8 +169,7 @@ function pushWidgetState(updates) {
   }
   const events = stateEntries.map((entry) => entry.event);
   const latestByWidget = new Map();
-  for (const entry of stateEntries)
-    latestByWidget.set(entry.widget, entry.event.id);
+  for (const entry of stateEntries) latestByWidget.set(entry.widget, entry.event.id);
   const desired = [...latestByWidget.values()];
   applicationState.adopt(
     servedState({
@@ -222,10 +211,7 @@ function pushData(sources, contract = "json/v1") {
   for (const [name, value] of Object.entries(sources)) {
     dataSources[name] = { contract, revision: `r${dataTaken}`, value };
   }
-  acceptData(
-    { version: `v${dataTaken}`, sources: { ...dataSources } },
-    dataTaken,
-  );
+  acceptData({ version: `v${dataTaken}`, sources: { ...dataSources } }, dataTaken);
   return notifyDataSubscribers();
 }
 
@@ -305,9 +291,7 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
 
 test("portable defineWidget mounts on a plain non-Leaf page, stamps data-lf-rendered, and cleans up on disconnect", async () => {
   const tag = `lf-portable-${++tags}`;
-  const hadInteractive = document.documentElement.hasAttribute(
-    "data-lf-interactive",
-  );
+  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
   const prevApp = mounted();
   const Portable = Html.component({
     name: "PortableProbe",
@@ -373,13 +357,7 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
 });
 
 test("defineWidget refuses removed legacy options", () => {
-  for (const legacy of [
-    "members",
-    "inputs",
-    "properties",
-    "arranges",
-    "statics",
-  ]) {
+  for (const legacy of ["members", "inputs", "properties", "arranges", "statics"]) {
     const tag = `lf-legacy-opt-${++tags}`;
     assert.throws(
       () => defineWidget(tag, Verdict, /** @type {any} */ ({ [legacy]: {} })),
@@ -445,9 +423,7 @@ test("a press inside a nested widget records one action from the widget that dre
     await whenApplicationPresented();
     const outer = mountedTree.host.querySelector(outerTag);
     const inner = mountedTree.host.querySelector(innerTag);
-    const innerBtn = /** @type {HTMLButtonElement} */ (
-      inner.querySelector("button")
-    );
+    const innerBtn = /** @type {HTMLButtonElement} */ (inner.querySelector("button"));
     const outerBtn = [...outer.querySelectorAll("button")].find(
       (btn) => !inner.contains(btn),
     );
@@ -544,9 +520,7 @@ test("WidgetOutput publishes outputs on mount, updates on prop or Model changes,
     await settled();
     assert.deepEqual(seen.at(-1), { decision: { value: "ship" }, count: 0 });
 
-    /** @type {HTMLButtonElement} */ (
-      mountedTree.host.querySelector(".bump")
-    ).click();
+    /** @type {HTMLButtonElement} */ (mountedTree.host.querySelector(".bump")).click();
     await settled();
     assert.deepEqual(seen.at(-1), { decision: { value: "ship" }, count: 1 });
 
@@ -667,10 +641,7 @@ test("WidgetOutput publishes updates triggered by a Mount on the first draw", as
     await settled();
     const el = mountedTree.host.querySelector(tag);
     assert.equal(shown(el), "1");
-    assert.equal(
-      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.n,
-      1,
-    );
+    assert.equal(readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.n, 1);
   } finally {
     mountedTree.close();
   }
@@ -728,10 +699,7 @@ test("a widget whose view or update fails keeps its authored children beside .lf
     assert.equal(el.hasAttribute("data-lf-failed"), true);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
     assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /cannot draw/,
-    );
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw/);
   } finally {
     mountedTree.host.removeEventListener("error", onError);
     mountedTree.close();
@@ -788,9 +756,7 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div
-        .onMount(Notify())
-        .children(h.span.class("note").children(h.reads.note)),
+      h.div.onMount(Notify()).children(h.span.class("note").children(h.reads.note)),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, Reentrant);
   const mountedTree = mountMarkup(`<${tag} id="reent-${tags}"></${tag}>`);
@@ -863,10 +829,7 @@ test("input errors fail the consumer widget without throwing in the updater, kee
     init: () => ({ val: nextProduced }),
     update: { Apply: () => ({ val: nextProduced }) },
     view: (h) =>
-      h.button
-        .class("set-prod")
-        .on("click", SetProduced.Apply())
-        .children("producer"),
+      h.button.class("set-prod").on("click", SetProduced.Apply()).children("producer"),
   });
   const producerTag = registerWidget(`lf-effect-${++tags}`, Producer, {
     decl: { outputs: { note: { contract: "note/v1" } } },
@@ -1031,19 +994,14 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
   });
   const src = `failing-${tags}`;
   await pushData({ [src]: "bad" });
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   const onError = (/** @type {Event} */ event) => event.stopPropagation();
   mountedTree.host.addEventListener("error", onError);
   try {
     await whenApplicationPresented();
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /cannot draw bad/,
-    );
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw bad/);
     await pushData({ [src]: "good" });
     await whenApplicationPresented();
     await settled();
@@ -1060,9 +1018,7 @@ test("a failure its drawing reported goes with the next draw a set starts", asyn
 
 test("authored(el) treats widget-drawn nodes inside data-lf-seat as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const mountedTree = mountMarkup(
-    `<${tag} id="auth-${tags}"><p>authored</p></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="auth-${tags}"><p>authored</p></${tag}>`);
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
@@ -1078,8 +1034,7 @@ test("authored(el) treats widget-drawn nodes inside data-lf-seat as generated an
 });
 
 /** @param {Iterable<Node>} nodes */
-const ids = (nodes) =>
-  [...nodes].map((node) => /** @type {Element} */ (node).id);
+const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
 
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
 // A view that draws words beside `drawSource` placements, which a message takes away,
@@ -1114,10 +1069,7 @@ test("drawSource keeps the author's nodes and their typed values as the view's o
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
     const first = el.querySelector(".first");
-    assert.equal(
-      el.querySelector("#b")?.parentElement,
-      el.querySelector(".rest"),
-    );
+    assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
     const typed = /** @type {HTMLInputElement} */ (el.querySelector("#typed"));
     assert.equal(typed.parentElement?.parentElement, first);
     typed.value = "kept words";
@@ -1136,14 +1088,8 @@ test("drawSource keeps the author's nodes and their typed values as the view's o
   try {
     await whenApplicationPresented();
     const el = remounted.host.querySelector(tag);
-    assert.equal(
-      el.querySelector("#a")?.parentElement,
-      el.querySelector(".first"),
-    );
-    assert.equal(
-      el.querySelector("#b")?.parentElement,
-      el.querySelector(".rest"),
-    );
+    assert.equal(el.querySelector("#a")?.parentElement, el.querySelector(".first"));
+    assert.equal(el.querySelector("#b")?.parentElement, el.querySelector(".rest"));
   } finally {
     remounted.close();
   }
@@ -1186,9 +1132,7 @@ test("drawAuthored / drawSource shows the author's children in order between dra
     const el = mountedTree.host.querySelector(tag);
     const holder = el.querySelector("[data-lf-authored]");
     assert.deepEqual(
-      [...(holder?.parentElement?.children ?? [])].map(
-        (child) => child.className,
-      ),
+      [...(holder?.parentElement?.children ?? [])].map((child) => child.className),
       ["before", "", "after"],
     );
     assert.deepEqual(ids(holder?.children ?? []), ["a", "b"]);
@@ -1202,8 +1146,7 @@ test("drawAuthored / drawSource shows the author's children in order between dra
 
 test("a revision that adds or reorders the author's children updates them in order while keeping the widget's seat", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const page = (/** @type {string} */ inner) =>
-    `<${tag} id="w">${inner}</${tag}>`;
+  const page = (/** @type {string} */ inner) => `<${tag} id="w">${inner}</${tag}>`;
   const two = '<p id="a">A</p><p id="b">B</p>';
   for (const [members, order] of [
     [`${two}<p id="c">C</p>`, ["a", "b", "c"]],
@@ -1213,9 +1156,7 @@ test("a revision that adds or reorders the author's children updates them in ord
     const mountedTree = mountMarkup(page(two));
     try {
       await whenApplicationPresented();
-      const el = /** @type {HTMLElement} */ (
-        mountedTree.host.querySelector(tag)
-      );
+      const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
       const seat = el.querySelector("[data-lf-seat]");
       mountedTree.revise(page(/** @type {string} */ (members)));
       await whenApplicationPresented();
@@ -1252,9 +1193,7 @@ const Shelves = Html.component({
   model: Schema.Struct({}),
   message: Schema.Never,
   children: ({ props }) => {
-    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (
-      props.data
-    );
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.data);
     return {
       items: Component.childMany(ShelfItem, {
         keys: state?.kept ? state.shelves.flat() : [],
@@ -1275,17 +1214,13 @@ const Shelves = Html.component({
         ? list.map((name) => h.children.items(name))
         : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
     return h.div.children(
-      lists.map((list, shelf) =>
-        h.section.key(`shelf-${shelf}`).children(items(list)),
-      ),
+      lists.map((list, shelf) => h.section.key(`shelf-${shelf}`).children(items(list))),
     );
   },
 });
 
 /** Mount a `Shelves` widget fed by a page data source. */
-async function shelves(
-  /** @type {{shelves: string[][], kept?: boolean}} */ initial,
-) {
+async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ initial) {
   const tag = registerWidget(`lf-effect-${++tags}`, Shelves, {
     decl: {
       inputs: {
@@ -1295,9 +1230,7 @@ async function shelves(
   });
   const src = `shelves-${tags}`;
   await pushData({ [src]: initial });
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   await whenApplicationPresented();
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
@@ -1386,9 +1319,7 @@ test("a row a new state moves or removes lands the user on the row, never on a c
   });
   const src = `acts-${tags}`;
   await pushData({ [src]: { shelves: [["a", "b", "c"], []] } });
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
@@ -1449,9 +1380,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     update: {},
     view: (h) =>
       h.div.children(
-        h.p.children(
-          /** @type {{label?: string}} */ (h.props.data)?.label ?? "",
-        ),
+        h.p.children(/** @type {{label?: string}} */ (h.props.data)?.label ?? ""),
         drawSource(h, h.props.children ?? []),
       ),
   });
@@ -1521,10 +1450,7 @@ test("a widget's hold finds the user's item among its own, not a nested widget's
     update: {},
     view: (h) => {
       const moved = /** @type {{moved?: boolean}} */ (h.props.data)?.moved;
-      const row = h.input
-        .key("same")
-        .class("outer")
-        .attr("data-lf-datum", "same");
+      const row = h.input.key("same").class("outer").attr("data-lf-datum", "same");
       return h.div.children(
         h.section.key("first").children(moved ? null : row),
         drawSource(h, h.props.children ?? []),
@@ -1603,9 +1529,9 @@ const Tally = Html.component({
   view: (h, model) =>
     h.div.children(
       h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      /** @type {{items: string[]}} */ (
-        h.props.data ?? { items: [] }
-      ).items.map((name) => h.input.key(name).attr("data-lf-datum", name)),
+      /** @type {{items: string[]}} */ (h.props.data ?? { items: [] }).items.map(
+        (name) => h.input.key(name).attr("data-lf-datum", name),
+      ),
     ),
 });
 
@@ -1619,9 +1545,7 @@ async function tally(/** @type {string[]} */ items) {
   });
   const src = `tally-${tags}`;
   await pushData({ [src]: { items } });
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   await whenApplicationPresented();
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
@@ -1629,9 +1553,7 @@ async function tally(/** @type {string[]} */ items) {
       el.querySelector(`[data-lf-datum="${name}"]`)
     );
   const drawn = () =>
-    [...el.querySelectorAll("input")]
-      .map((input) => input.dataset.lfDatum)
-      .join();
+    [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
   const setItems = (next) => pushData({ [src]: { items: next } });
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
@@ -1695,9 +1617,7 @@ const Stepping = Html.component({
         Contribute({
           keys: {
             title: "Here",
-            rows: [
-              { id: "step.first", title: "First step", when: model.step > 0 },
-            ],
+            rows: [{ id: "step.first", title: "First step", when: model.step > 0 }],
           },
         }),
       )
@@ -1826,9 +1746,7 @@ const Twice = Html.component({
       h.span.onMount(
         Contribute({
           margin: {
-            entries: [
-              model.shown ? entry : { ...entry, message: Shown.PressedShow() },
-            ],
+            entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
           },
         }),
       ),
@@ -1890,9 +1808,7 @@ const Both = Html.component({
         ...(model.step < 2 && {
           keys: {
             title: "On a note",
-            rows: [
-              { id: "note.step", title: "Step", message: Shown.PressedShow() },
-            ],
+            rows: [{ id: "note.step", title: "Step", message: Shown.PressedShow() }],
           },
         }),
         ...(model.step !== 1 && {
@@ -1977,9 +1893,7 @@ const Rows = Html.component({
         later: [...$.model.later, name],
       }).run(HtmlCommand.focus(Row.at(name), silent)),
     ClickedShow: ($, { name }) =>
-      $.run(
-        HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" }),
-      ),
+      $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
   },
   view: (h, model) =>
     h.div.children(
@@ -2000,9 +1914,7 @@ const Rows = Html.component({
         ),
       ),
       h.section.children(
-        model.later.map((name) =>
-          h.button.key(name).ref(Row.at(name)).children(name),
-        ),
+        model.later.map((name) => h.button.key(name).ref(Row.at(name)).children(name)),
       ),
     ),
 });
@@ -2013,9 +1925,7 @@ async function mountRows() {
   await whenApplicationPresented();
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const row = (/** @type {string} */ name) =>
-    [...el.querySelectorAll("button")].find(
-      (button) => button.textContent === name,
-    );
+    [...el.querySelectorAll("button")].find((button) => button.textContent === name);
   return { el, row, close: mountedTree.close };
 }
 
@@ -2056,9 +1966,7 @@ test("a row its own message moves to another parent keeps the user on it, where 
   try {
     const before = row("a");
     before?.focus();
-    before?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "l", bubbles: true }),
-    );
+    before?.dispatchEvent(new KeyboardEvent("keydown", { key: "l", bubbles: true }));
     await settled();
     assert.equal(row("a")?.parentElement, el.querySelectorAll("section")[1]);
     assert.equal(document.activeElement, row("a"));
@@ -2080,9 +1988,7 @@ test("a row its update brings into view moves by Leaf's reveal, never the browse
   const onError = (/** @type {Event} */ event) => failed.push(event);
   el.addEventListener("error", onError);
   try {
-    row("c")?.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "s", bubbles: true }),
-    );
+    row("c")?.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
     await settled();
     assert.deepEqual(native, []);
     assert.deepEqual(failed, []);
@@ -2113,9 +2019,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(
-        h.button.attr("type", "button").children(h.props.note ?? ""),
-      ),
+      h.div.children(h.button.attr("type", "button").children(h.props.note ?? "")),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, OutputWidget, {
     decl: {
@@ -2131,9 +2035,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
   elsewhere.type = "button";
   elsewhere.textContent = "Elsewhere";
   document.body.append(elsewhere);
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     await whenApplicationPresented();
     await settled();
@@ -2263,9 +2165,7 @@ test("HoldPresentation holds presentation per key and releases when its key disa
   });
   const src = `hold-${tags}`;
   await pushData({ [src]: ["a", "b"] });
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
     const wait = whenApplicationPresented().then(() => {
@@ -2504,9 +2404,7 @@ test("Kept writes on update (never on start), restores props.kept on next mount 
   try {
     assert.deepEqual(written, []);
     assert.deepEqual(keptMembers(el(), keptNames), {});
-    const toggle = /** @type {HTMLButtonElement} */ (
-      el().querySelector(".toggle")
-    );
+    const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
     toggle.click();
     await settled();
@@ -2535,9 +2433,7 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
       wrap: true,
       atRest: true,
     });
-    /** @type {HTMLButtonElement} */ (
-      el().querySelector(".clear-rest")
-    ).click();
+    /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
     assert.deepEqual(keptMembers(el(), ["wrap", "atRest"]), { wrap: true });
   } finally {
@@ -2547,24 +2443,17 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
 
 test("a kept record is kept an entry to a key, so an update writes only changed entries and removes closed ones", async () => {
   const { el, written, remount, restore } = await mountKeeper("drafts");
-  const typed = async (
-    /** @type {string} */ file,
-    /** @type {string} */ text,
-  ) => {
+  const typed = async (/** @type {string} */ file, /** @type {string} */ text) => {
     written.length = 0;
     keptDraftInput.set({ op: "typed", file, text });
-    /** @type {HTMLButtonElement} */ (
-      el().querySelector(".apply-draft")
-    ).click();
+    /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
     await settled();
     return [...written];
   };
   const closed = async (/** @type {string} */ file) => {
     written.length = 0;
     keptDraftInput.set({ op: "closed", file });
-    /** @type {HTMLButtonElement} */ (
-      el().querySelector(".apply-draft")
-    ).click();
+    /** @type {HTMLButtonElement} */ (el().querySelector(".apply-draft")).click();
     await settled();
     return [...written];
   };
@@ -2579,9 +2468,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
       ["kept", "drafts"],
     ]);
     // Typing in one file writes that file's entry alone.
-    assert.deepEqual(await typed("b.md", "two more"), [
-      ["kept", "drafts", "b.md"],
-    ]);
+    assert.deepEqual(await typed("b.md", "two more"), [["kept", "drafts", "b.md"]]);
     assert.deepEqual(await typed("b.md", "two more"), []);
     assert.deepEqual(await closed("a.md"), [
       ["kept", "drafts", "a.md"],
@@ -2646,9 +2533,7 @@ test("RecordAction supports draft delivery, strips draft from recordWidgetAction
 
   const runRecord = (args) =>
     Effect.runPromise(
-      Effect.flatMap(RecordAction, (record) => record(args)).pipe(
-        leafServices(el),
-      ),
+      Effect.flatMap(RecordAction, (record) => record(args)).pipe(leafServices(el)),
     );
 
   try {
@@ -2766,8 +2651,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
     update: {},
     subscriptions: ({ props }) => [
       props.flags?.holdPresented && HoldPresentation(),
-      props.flags?.holdArrived &&
-        HoldPresentation(undefined, { until: "arrived" }),
+      props.flags?.holdArrived && HoldPresentation(undefined, { until: "arrived" }),
     ],
     view: (h) => h.span.children("ok"),
   });
@@ -2791,9 +2675,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' under the
   const src = `dual-${tags}`;
   await pushData({ [src]: { holdPresented: true, holdArrived: true } });
   const before = arrivalsOutstanding();
-  const mountedTree = mountMarkup(
-    `<${tag} id="${src}" source="${src}"></${tag}>`,
-  );
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
     const waitPresented = whenApplicationPresented().then(() => {
@@ -2889,9 +2771,7 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
                   keys: ["x"],
                   control: ActionBtn,
                   bindingBadge: BadgeSeat,
-                  ...(h.reads.badField
-                    ? { /** @type {any} */ touch: false }
-                    : {}),
+                  ...(h.reads.badField ? { /** @type {any} */ touch: false } : {}),
                 },
                 {
                   id: "probe.routed",
@@ -2941,17 +2821,12 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     paintKeys();
     paintCoreControls(paintedReaching());
 
-    const refBtn = /** @type {HTMLButtonElement} */ (
-      el.querySelector("button")
-    );
+    const refBtn = /** @type {HTMLButtonElement} */ (el.querySelector("button"));
     refBtn.focus();
     // Scope starts with `when: false` — neither key runs or advertises.
     assert.equal(declarationOf(el)?.when?.(readAtom), false);
     assert.deepEqual(controlKeys(paintedReaching(), refBtn), []);
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
-      false,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), false);
 
     // Flip scope `when: true` — translates boolean without throwing and activates ref + route.
     scopeLive.set(true);
@@ -2962,10 +2837,7 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     paintCoreControls(after);
     assert.equal(declarationOf(el)?.when?.(readAtom), true);
     assert.deepEqual(controlKeys(after, refBtn), [["x"]]);
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
-      true,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(fired, ["ref"]);
 
     // Route `control` and `bindingBadge` selector strings resolve to elements, not raw strings.
@@ -2974,10 +2846,7 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     assert.equal(route.when(readAtom), true);
     const secondBtn = el.querySelectorAll(".target-btn")[0];
     assert.equal(route.control(readAtom), secondBtn);
-    assert.equal(
-      route.bindingBadge(readAtom),
-      el.querySelector(".target-badge"),
-    );
+    assert.equal(route.bindingBadge(readAtom), el.querySelector(".target-badge"));
 
     // Prepending an earlier matching sibling updates drawnControls instead of staying pinned.
     prepended.set(true);
@@ -2985,9 +2854,7 @@ test("Contribute translates scope when, route controls/badges/when, Html.Ref tar
     await settled();
     const firstBtn = el.querySelectorAll(".target-btn")[0];
     assert.notEqual(firstBtn, secondBtn);
-    const updatedRoute = /** @type {any} */ (
-      declarationOf(el)?.rows[1].routes?.[0]
-    );
+    const updatedRoute = /** @type {any} */ (declarationOf(el)?.rows[1].routes?.[0]);
     assert.equal(updatedRoute?.control(readAtom), firstBtn);
 
     // Schema rejects chrome-only excess fields (e.g. `touch: false`) and keeps prior scope.
@@ -3128,10 +2995,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     await nextPaint();
     assert.equal(btnA.getAttribute("aria-keyshortcuts"), "x");
     assert.equal(btnB.getAttribute("aria-keyshortcuts"), null);
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
-      true,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(clicked, ["a"]);
 
     // Swapping Html.Ref between two connected buttons while reusing the same `keys`
@@ -3141,10 +3005,7 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     await nextPaint();
     assert.equal(btnA.getAttribute("aria-keyshortcuts"), null);
     assert.equal(btnB.getAttribute("aria-keyshortcuts"), "x");
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })),
-      true,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "x" })), true);
     assert.deepEqual(clicked, ["a", "b"]);
 
     // Reusing the same `keys` object on DeclareKeys also moves aria-keyshortcuts on ref swap.
@@ -3216,16 +3077,10 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     await nextPaint();
 
     // Array routes normalize predicate `when` and `Html.Ref` targets.
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })),
-      false,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), false);
     routeLive.set(true);
     await settled();
-    assert.equal(
-      dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })),
-      true,
-    );
+    assert.equal(dispatchKey(new window.KeyboardEvent("keydown", { key: "y" })), true);
     assert.deepEqual(clicked, ["a", "b", "b"]);
 
     // Route schema rejects `run` handlers (dispatch reads handlers on the row).
@@ -3378,8 +3233,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) =>
-      h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+    view: (h) => h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
   });
   const tag = registerWidget(`lf-exhibit-prop-${++tags}`, Probe);
 

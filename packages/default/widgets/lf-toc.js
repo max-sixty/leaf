@@ -144,7 +144,10 @@ function collectNamed(node            )         {
   return node.children.map(collectNamed).join("");
 }
 
-const isFirstNonBlankChild = (parent               , target               )          => {
+const isFirstNonBlankChild = (
+  parent               ,
+  target               ,
+)          => {
   for (const child of parent.children) {
     if (typeof child === "string") {
       if (child.trim()) return false;
@@ -249,7 +252,8 @@ export function readSourceOutline(
   if (!scope) return { scope: null, sections: [] };
 
   let titleEntry                                                           = null;
-  const headings                                                                     = [];
+  const headings                                                                     =
+    [];
 
   const stack                  = [scope];
   const walk = (node               ) => {
@@ -361,7 +365,7 @@ function domDestinationFallback(scope         , heading         )          {
   const titled = titledElement(readAtom, heading);
   let destination = heading.closest("hgroup") ?? heading;
   if (titled.contains(destination))
-    for (let at = destination; at !== titled; ) {
+    for (let at = destination; at !== titled;) {
       at = at.parentElement           ;
       if (at === scope) break;
       if (at.id && !at.id.startsWith("lf-")) destination = at;
@@ -441,7 +445,12 @@ function resolveDomOutline(
 )                                                            {
   const pageNodes = readPageSource(readAtom);
   if (pageNodes.length) {
-    const { scope, sections } = readSourceOutline(readAtom, pageNodes, host.id, maxLevel);
+    const { scope, sections } = readSourceOutline(
+      readAtom,
+      pageNodes,
+      host.id,
+      maxLevel,
+    );
     if (!scope || !sections.length) return { main: null, sections: [] };
     const wanted = new Set               ([scope]);
     for (const s of sections) {
@@ -541,10 +550,11 @@ export const TocSearch = createSearchCountsFamily({
   ready: () => typeof document !== "undefined",
   revision: (get) => get(tocDomRevision),
   build: (scope                ) => {
-    const host =
-      (scope.tocId
+    const host = (
+      scope.tocId
         ? document.getElementById(scope.tocId)
-        : document.querySelector("lf-toc"))                      ;
+        : document.querySelector("lf-toc")
+    )                      ;
     if (!host) return makeSearchIndex(0, () => -1);
     const { main, sections } = resolveDomOutline(host, scope.maxLevel);
     if (!main || !sections.length) return makeSearchIndex(0, () => -1);
@@ -1034,7 +1044,7 @@ class Reading {
     const scroller = this.#scroller;
     return Boolean(
       scroller &&
-        scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2,
+      scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2,
     );
   }
 

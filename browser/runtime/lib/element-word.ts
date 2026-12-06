@@ -45,9 +45,7 @@ type SourceLike = Readonly<{
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
  * word for its HTML element, a `<pre>` holding a `<code>` being code, else its tag;
  * "" for no element. Accepts either a live `Element` or an immutable `SourceElement`. */
-export function addressableWord(
-  addressable: Element | SourceLike | null | undefined,
-) {
+export function addressableWord(addressable: Element | SourceLike | null | undefined) {
   if (!addressable) return "";
   if ("tag" in addressable) {
     const tag = addressable.tag;

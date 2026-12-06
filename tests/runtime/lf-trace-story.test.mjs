@@ -130,7 +130,12 @@ const kept = (s) => /** @type {any} */ (keptOf(s.model));
 /** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
   const cmd = Kept.set(
-    { id: s.current.props.id ?? "walk", name: "view", tag: "lf-trace", scope: undefined },
+    {
+      id: s.current.props.id ?? "walk",
+      name: "view",
+      tag: "lf-trace",
+      scope: undefined,
+    },
     keptOf(s.model),
   );
   s.expectExact(cmd).resolve(cmd, Component.noop);

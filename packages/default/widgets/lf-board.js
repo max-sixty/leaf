@@ -373,10 +373,7 @@ function placementOf(
     if (target && target.id in value) placed.set(card.id, target.id);
   }
   const byColumn                           = Object.fromEntries(
-    Object.entries(value).map(([id, list]) => [
-      id,
-      list.filter((c) => !placed.has(c)),
-    ]),
+    Object.entries(value).map(([id, list]) => [id, list.filter((c) => !placed.has(c))]),
   );
   for (const [card, column] of placed) byColumn[column] .push(card);
   const order = byRank(pending ? { ...ranks, [pending.unit]: pending.rank } : ranks);
@@ -423,8 +420,8 @@ const movable = (
   card.shows
     ? Boolean(
         card.choice &&
-          !card.choice.disabled &&
-          columns.some((column) => column.id !== at && takesCard(card, column)),
+        !card.choice.disabled &&
+        columns.some((column) => column.id !== at && takesCard(card, column)),
       )
     : available(props);
 
@@ -436,7 +433,11 @@ const titleOf = (cards                     , id        ) =>
   cardOf(cards, id)?.title ?? id;
 
 // Where a card stands, in the idiom every arrow step announces.
-const where = (columns                         , placement           , card        ) => {
+const where = (
+  columns                         ,
+  placement           ,
+  card        ,
+) => {
   const slot = slotOf(placement, card);
   const list = (slot && placement[slot.column]) ?? [];
   return `${labelOf(columns, slot?.column ?? "")}, position ${(slot?.index ?? 0) + 1} of ${list.length}`;
@@ -1190,12 +1191,16 @@ class BoardLight {
       }
     }
     const layout = () =>
-      host.dispatchEvent(new CustomEvent("lf-layout", { bubbles: true, composed: true }));
+      host.dispatchEvent(
+        new CustomEvent("lf-layout", { bubbles: true, composed: true }),
+      );
     layout();
     if (movements.length) void Promise.allSettled(movements).then(layout);
   }
 
-  #reveal(reveal                                                                       ) {
+  #reveal(
+    reveal                                                                       ,
+  ) {
     if (!reveal) return;
     const shown = cardsOf(this.host).find((card) => card.id === reveal.card);
     if (shown && shown.parentElement?.id === reveal.column) {

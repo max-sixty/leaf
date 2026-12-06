@@ -1,27 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-} from "/vendor/effect-ui.js";
+import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
-const { acceptData, notifyDataSubscribers } =
-  await import("/runtime/host/data.js");
+const { acceptData, notifyDataSubscribers } = await import("/runtime/host/data.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
-const { createDataProjection } =
-  await import("/runtime/records/projection/data.js");
+const { createDataProjection } = await import("/runtime/records/projection/data.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
-const { projectedDatum } =
-  await import("/runtime/readings/anchor-resolution.js");
+const { projectedDatum } = await import("/runtime/readings/anchor-resolution.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
 createDataProjection({ invalidateDom() {} });
@@ -87,11 +77,7 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
   projectMarked(outer, null);
   assert.equal(row.getAttribute("aria-description"), "API service");
   assert.deepEqual(
-    [
-      row.dataset.lfProjection,
-      row.dataset.lfSourceRevision,
-      row.dataset.lfOrigin,
-    ],
+    [row.dataset.lfProjection, row.dataset.lfSourceRevision, row.dataset.lfOrigin],
     ["outer", undefined, undefined],
   );
   // A dropped mark retires the datum, leaving the widget's other marks to it.
@@ -106,10 +92,7 @@ test("a widget's marks become its datums, and a nested widget keeps its own", ()
 
   // A mark that couldn't anchor a comment to one datum is refused.
   row.dataset.lfDatum = "";
-  assert.throws(
-    () => projectMarked(outer, snapshot),
-    /keys must be non-empty strings/,
-  );
+  assert.throws(() => projectMarked(outer, snapshot), /keys must be non-empty strings/);
   row.dataset.lfDatum = "api";
   row.dataset.lfOriginPath = "rows.0";
   assert.throws(() => projectMarked(outer, snapshot), /must be a JSON array/);
@@ -156,13 +139,10 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
           if (next === "First") release.resolve();
           const shown = release.promise.then(() => {
             const p =
-              node.querySelector("p") ??
-              node.appendChild(document.createElement("p"));
+              node.querySelector("p") ?? node.appendChild(document.createElement("p"));
             p.textContent = next;
             p.dataset.lfDatum = "text";
-            host.dispatchEvent(
-              new CustomEvent("drawn", { detail: { value: next } }),
-            );
+            host.dispatchEvent(new CustomEvent("drawn", { detail: { value: next } }));
           });
           host.dispatchEvent(new PendingTaskEvent(shown));
         }),

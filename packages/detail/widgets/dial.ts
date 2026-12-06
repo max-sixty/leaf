@@ -49,11 +49,7 @@ import {
   shownWindow,
   sourceById,
 } from "/runtime/widget-api.js";
-import {
-  actionPress,
-  offerAttributes,
-  radioGroup,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -383,9 +379,7 @@ function planSkim(
     awaitingKeys.has(node.attrs.id ?? "") || awaitingKeys.has(node.key);
 
   const isSummaryOwn = (node: SourceElement) =>
-    sourceHasClass(node, "lf-lede") ||
-    sourceHasClass(node, "gist") ||
-    isAwaiting(node);
+    sourceHasClass(node, "lf-lede") || sourceHasClass(node, "gist") || isAwaiting(node);
 
   const markAncestors = (node: SourceElement, target: Set<SourceElement>) => {
     for (let at = parentOf.get(node) ?? null; at; at = parentOf.get(at) ?? null) {
@@ -511,7 +505,7 @@ function collectClosedDetails(
     if (isSourceStands(child) || child.opaque) continue;
     if (isSourceClosedDetails(child)) {
       out.add(child);
-      for (const anc of stack) ancestors.add(anc);
+      for (const and of stack) ancestors.add(and);
     }
     stack.push(child);
     collectClosedDetails(child.children, out, ancestors, stack);
@@ -792,7 +786,9 @@ const findDial = Effect.gen(function* () {
 });
 
 const gapMarkers = (host: HTMLElement, scope: Element) => [
-  ...scope.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefixOf(host.id))}"]`),
+  ...scope.querySelectorAll(
+    `${MORE}[${FOLDED}^="${CSS.escape(gapPrefixOf(host.id))}"]`,
+  ),
 ];
 
 function previewTargets(host: HTMLElement, scope: Element, runs: readonly FoldRun[]) {
@@ -931,9 +927,9 @@ const PrepareGapOpen = Command.make(
       const { host, scope } = dial;
       const blocks = [...new Reading(host, scope).blocks(scope)];
       const before = positions(blocks);
-      const first = [...scope.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`)].find(
-        (node) => !node.matches(MORE),
-      );
+      const first = [
+        ...scope.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`),
+      ].find((node) => !node.matches(MORE));
       pendingTransitions.set(host, { blocks, before, focusFirst: first });
       return Message.GapOpened({ gap });
     }),
@@ -1225,9 +1221,9 @@ const Dial = Html.component({
         return $.evolve({
           sizes,
           settledReady: true,
-          ...( $.model.depth === "skim" && $.model.skimAwaiting === null
+          ...($.model.depth === "skim" && $.model.skimAwaiting === null
             ? { skimAwaiting: [...obs.openAwaitingKeys] }
-            : {} ),
+            : {}),
         });
       }
       return $.evolve({ sizes });

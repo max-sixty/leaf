@@ -113,7 +113,8 @@ const unrootedMarkup = (
   markup: string,
   assetRoot: string | null | readonly (string | null | undefined)[],
   pageRoot: string | null = null,
-): string => stripRoots(markup, Array.isArray(assetRoot) ? assetRoot : [assetRoot], pageRoot).out;
+): string =>
+  stripRoots(markup, Array.isArray(assetRoot) ? assetRoot : [assetRoot], pageRoot).out;
 
 const heldRoots = (roots: Roots): readonly (string | null)[] =>
   roots.priorRoots?.length ? [roots.held, ...roots.priorRoots] : [roots.held];
@@ -199,10 +200,7 @@ function sameSource(
     !sameShadowConfig(before.shadow, after.shadow)
   )
     return false;
-  if (
-    before.markup !== undefined &&
-    !sameMarkup(before.markup, after.markup!, roots)
-  )
+  if (before.markup !== undefined && !sameMarkup(before.markup, after.markup!, roots))
     return false;
   if (
     before.shadow &&
@@ -335,12 +333,7 @@ function matchSourceElements(
   }
   anchors.push([prevEls.length, nextEls.length]);
 
-  const matchSegment = (
-    pStart: number,
-    pEnd: number,
-    nStart: number,
-    nEnd: number,
-  ) => {
+  const matchSegment = (pStart: number, pEnd: number, nStart: number, nEnd: number) => {
     const segPrev: SourceElement[] = [];
     for (let i = pStart; i < pEnd; i++) {
       const el = prevEls[i]!;

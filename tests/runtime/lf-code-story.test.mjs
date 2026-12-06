@@ -47,7 +47,10 @@ test("the reading controls start from what the tab kept, hold the reader's choic
       wrapped: false,
       horizontal: 48,
     });
-    const keepWrapOn = Kept.set({ id: "snippet", name: "wrap", scope: undefined }, true);
+    const keepWrapOn = Kept.set(
+      { id: "snippet", name: "wrap", scope: undefined },
+      true,
+    );
     story.expectExact(RefreshCodeLayout.make({ horizontal: undefined }), keepWrapOn);
     story.resolve(RefreshCodeLayout, Component.noop);
     story.resolve(keepWrapOn, Component.noop);

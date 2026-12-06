@@ -8,10 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import {
-  indexSourceById,
-  walkSource,
-} from "/runtime/readings/authored-tree.js";
+import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
 import {
   PAGE_OUTPUT_SCOPE,
   registerWidgetMeta,
@@ -21,10 +18,7 @@ import {
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { holdsState } from "/runtime/state/projection/model.js";
-import {
-  applicationState,
-  readApplication,
-} from "/runtime/state/semantic-state.js";
+import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
 import { widgetAnswered } from "/runtime/host/widget-state.js";
 
 const packaged = JSON.parse(
@@ -59,10 +53,8 @@ adoptRegistry({
   "lf-test-quiet": quiet,
   "lf-test-words": asking,
 });
-const saysAnswered = (
-  /** @type {unknown} */ _state,
-  /** @type {any} */ source,
-) => Object.hasOwn(source.attrs, "ready");
+const saysAnswered = (/** @type {unknown} */ _state, /** @type {any} */ source) =>
+  Object.hasOwn(source.attrs, "ready");
 registerWidgetMeta("lf-test-says", { answered: saysAnswered });
 // A widget that words its answer from its state, as lf-options words an option the user
 // added.
@@ -72,9 +64,7 @@ registerWidgetMeta("lf-test-words", {
   },
 });
 await import("../../packages/default/widgets/lf-options.js");
-const { answered } = /** @type {{ answered: Function }} */ (
-  widgetMeta("lf-options")
-);
+const { answered } = /** @type {{ answered: Function }} */ (widgetMeta("lf-options"));
 
 const MARKUP =
   '<lf-options id="one"><lf-option id="a" selected>A</lf-option>' +
@@ -128,8 +118,7 @@ test("a pick the user made answers a single choice, and only Done a multiple one
   });
   const done = { action: "answer", value: "answer", detail: {} };
   const template = document.createElement("template");
-  template.innerHTML =
-    "<lf-options></lf-options><lf-options multiple></lf-options>";
+  template.innerHTML = "<lf-options></lf-options><lf-options multiple></lf-options>";
   const [one, several] = walkSource(template.content);
   assert.equal(answered({ choose: pick(["a"]) }, one), true);
   // A pick the user emptied answers nothing.
@@ -160,10 +149,7 @@ test("the default rule reads the user's acts in force at the verb the widget awa
     true,
   );
   assert.equal(
-    holdsState(
-      widget({ choose: { action: null, value: null, detail: {} } }),
-      "choose",
-    ),
+    holdsState(widget({ choose: { action: null, value: null, detail: {} } }), "choose"),
     false,
   );
   const moved = {
@@ -172,10 +158,7 @@ test("the default rule reads the user's acts in force at the verb the widget awa
     units: { "card-a": { action: "move" } },
   };
   assert.equal(holdsState(widget({ move: moved }), "move"), true);
-  assert.equal(
-    holdsState(widget({ move: { ...moved, units: {} } }), "move"),
-    false,
-  );
+  assert.equal(holdsState(widget({ move: { ...moved, units: {} } }), "move"), false);
   assert.equal(holdsState(widget({}), "edit"), false);
 });
 
@@ -248,8 +231,7 @@ test("an answered that throws is the widget's failure, and leaves its question o
 test("an answer's words follow the state of the widget that words them", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { answerWordsWith } =
-    await import("/runtime/records/obligations/answer.js");
+  const { answerWordsWith } = await import("/runtime/records/obligations/answer.js");
   const item = /** @type {any} */ ({
     id: "widget:w",
     source: { kind: "widget", id: "w", tag: "lf-test-words" },

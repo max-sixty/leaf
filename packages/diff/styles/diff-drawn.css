@@ -384,7 +384,11 @@
     :scope[data-lf-rendered] .lf-diff-body[data-lf-pinned] .lf-diff-file > details {
       --lf-top: calc(var(--lf-diff-top-outer) + var(--lf-diff-head-h));
     }
-    :scope[data-lf-rendered] .lf-diff-body[data-lf-pinned] .lf-diff-file > details > summary {
+    :scope[data-lf-rendered]
+      .lf-diff-body[data-lf-pinned]
+      .lf-diff-file
+      > details
+      > summary {
       position: sticky;
       --lf-head-inset: 0px;
       --lf-top: var(--lf-diff-top-outer);
@@ -470,7 +474,9 @@
     :scope[data-lf-rendered] code[data-code][data-lf-scroll-direction="rtl"] {
       --lf-diff-gutter-edge: right;
     }
-    :scope[data-lf-rendered] code[data-code][data-lf-more-before] span.lf-diff-line-number {
+    :scope[data-lf-rendered]
+      code[data-code][data-lf-more-before]
+      span.lf-diff-line-number {
       background:
         linear-gradient(
           to var(--lf-diff-gutter-edge, left),

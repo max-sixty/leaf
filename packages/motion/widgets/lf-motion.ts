@@ -534,7 +534,8 @@ export const Motion = Html.component({
     FoundVideos: ($, { any }) => $.evolve({ videos: any }),
     CollectedReports: ($, { reports }) => {
       const subscribers = reports.some((report) => report.ready !== false);
-      const reportedError = reports.find((report) => Boolean(report.error))?.error ?? null;
+      const reportedError =
+        reports.find((report) => Boolean(report.error))?.error ?? null;
       if (reportedError && reportedError !== $.model.broken) {
         const next = {
           ...$.model,

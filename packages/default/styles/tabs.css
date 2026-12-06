@@ -387,9 +387,9 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab[summary]
       ),
     lf-parts:has(
-        > lf-part[summary],
-        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part[summary]
-      ) {
+      > lf-part[summary],
+      > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part[summary]
+    ) {
       --lf-tab-context-h: calc(var(--lf-t-working-label) * var(--lf-ui-lh));
     }
     lf-tabs[list="side"]:has(
@@ -397,9 +397,9 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab [data-lf-awaits]
       ),
     lf-parts:has(
-        > lf-part [data-lf-awaits],
-        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part [data-lf-awaits]
-      ) {
+      > lf-part [data-lf-awaits],
+      > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part [data-lf-awaits]
+    ) {
       --lf-tab-outcome-h: calc(var(--lf-t-6) * var(--lf-ui-lh));
     }
     lf-tabs[list="side"][data-lf-views] {
@@ -591,7 +591,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         border-start-start-radius: var(--lf-r-in);
         border-end-start-radius: var(--lf-r-in);
       }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > .lf-tabstrip {
         background: none;
         margin-inline-end: 1px;
       }
@@ -608,7 +611,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
     @container (width >= 44rem) {
       @container not style(--lf-full-height: 1) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
+        lf-tabs[list="side"][data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabstrip {
           position: sticky;
           top: calc(var(--lf-tabs-top-outer) + var(--lf-landing-room));
           max-block-size: calc(
@@ -719,7 +725,11 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * (lf-tabs.js), ruled off from the run before it, so a row's run is the one the
      * rule above it opens. A group's label heads its run in the column (and in the
      * thin-width overlay drawer). It is no tab, so it takes no aim floor. */
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip > .lf-tab-run {
+    lf-tabs[list="side"][data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > .lf-tabstrip
+      > .lf-tab-run {
       display: flex;
       flex-direction: column;
     }
@@ -733,7 +743,11 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       padding-block-start: 2px;
       border-block-start: 1px solid var(--lf-border);
     }
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip .lf-tab-group {
+    lf-tabs[list="side"][data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > .lf-tabstrip
+      .lf-tab-group {
       padding: 4px 12px 2px;
     }
     lf-tabs[list="side"][data-lf-views] > lf-tab,
@@ -769,7 +783,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
       }
       @container not style(--lf-full-height: 1) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabbar {
+        lf-tabs[list="side"][data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabbar {
           position: sticky;
           top: var(--lf-tabs-top-outer);
         }
@@ -842,7 +859,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         --lf-holds-height: 1;
       }
       @container (width >= 44rem) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip,
+        lf-tabs[list="side"][data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab,
         lf-tabs[list="side"][data-lf-views]
           > [data-lf-gen]
@@ -1021,7 +1041,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         }
       }
       @container style(--lf-parts-column: 1) {
-        :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
+        :scope:is(lf-parts)[data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabstrip {
           --lf-tabstrip-flow: column;
           gap: 0;
           scroll-padding-inline: 0;
@@ -1038,7 +1061,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
           :scope:is(lf-parts)[data-lf-views]::before {
             content: none;
           }
-          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
+          :scope:is(lf-parts)[data-lf-views]
+            > [data-lf-gen]
+            > .lf-tabs-view
+            > .lf-tabstrip {
             /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
             padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
             border-bottom: 0;
@@ -1063,7 +1089,10 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
             > lf-part {
             --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
           }
-          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabbar {
+          :scope:is(lf-parts)[data-lf-views]
+            > [data-lf-gen]
+            > .lf-tabs-view
+            > .lf-tabbar {
             display: flex;
             position: sticky;
             top: var(--lf-top);
@@ -1114,11 +1143,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
           calc(anchor(left) - var(--lf-focus-region-room));
       }
       :scope:is(lf-tabs) > lf-tab,
-      :scope:is(lf-tabs)
-        > [data-lf-gen]
-        > .lf-tabs-view
-        > [data-lf-authored]
-        > lf-tab {
+      :scope:is(lf-tabs) > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab {
         container-type: normal;
       }
       :where(:scope:is(lf-tabs)) {

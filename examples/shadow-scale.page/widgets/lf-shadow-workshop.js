@@ -7,12 +7,7 @@ const DEFAULT_SCALE = {
   colour: "#0e0d0a",
   resting: [L(0, 0, 1, 0, 3), L(0, 1, 1, 0, 3), L(0, 3, 2, 0, 3)],
   raised: [L(0, 1, 2, 0, 5), L(0, 4, 6, 0, 5), L(0, 10, 12, 0, 4)],
-  overlay: [
-    L(0, 2, 3, 0, 8),
-    L(0, 7, 6, 0, 8),
-    L(0, 15, 8, 0, 8),
-    L(0, 26, 10, 0, 8),
-  ],
+  overlay: [L(0, 2, 3, 0, 8), L(0, 7, 6, 0, 8), L(0, 15, 8, 0, 8), L(0, 26, 10, 0, 8)],
 };
 const LEVELS = [
   ["resting", "Resting", "Stationary surfaces"],
@@ -57,12 +52,10 @@ const PRESETS = [
   ],
 ].map(([name, scale]) => ({ name, scale, canonical: canonical(scale) }));
 
-const rgb = (hex) =>
-  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ");
 const layerCss = (l, colour) =>
   `${l.x}px ${l.y}px ${l.blur}px ${l.spread}px rgb(${rgb(colour)} / ${l.opacity / 100})`;
-const shadowCss = (layers, colour) =>
-  layers.map((l) => layerCss(l, colour)).join(", ");
+const shadowCss = (layers, colour) => layers.map((l) => layerCss(l, colour)).join(", ");
 const summary = (l) => `${l.x}px x · ${l.y}px y · ${l.blur}px blur`;
 const instructionText = (scale) => {
   const tokens = LEVELS.map(
@@ -221,16 +214,18 @@ const ShadowWorkshop = Html.component({
         .class("ws-inspector")
         .attr("data-lf-said", "")
         .children(
-          h.div.class("ws-inspector-head").children(
-            h.div.children(
-              h.div.class("ws-eyebrow").children(currentRole),
-              h.h3.class("ws-title").children(currentName),
+          h.div
+            .class("ws-inspector-head")
+            .children(
+              h.div.children(
+                h.div.class("ws-eyebrow").children(currentRole),
+                h.h3.class("ws-title").children(currentName),
+              ),
+              h.div
+                .class("ws-actions")
+                .attr("data-lf-authored", "")
+                .children(drawSource(h, actionNodes)),
             ),
-            h.div
-              .class("ws-actions")
-              .attr("data-lf-authored", "")
-              .children(drawSource(h, actionNodes)),
-          ),
           h.div
             .class("ws-presets")
             .attr("role", "group")
@@ -255,10 +250,7 @@ const ShadowWorkshop = Html.component({
             h.button
               .attr("type", "button")
               .class("ws-add")
-              .attr(
-                "aria-disabled",
-                layers.length >= MAX_LAYERS ? "true" : undefined,
-              )
+              .attr("aria-disabled", layers.length >= MAX_LAYERS ? "true" : undefined)
               .on("click", Msg.AddedLayer())
               .children("Add layer"),
           ),

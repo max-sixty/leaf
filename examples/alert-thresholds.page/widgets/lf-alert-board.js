@@ -111,11 +111,7 @@ function outcome(alert, values) {
     : missed
       ? ` · misses ${plural(missed, "real incident")}`
       : ` · catches ${seen === 1 ? "the" : `all ${seen}`} real`;
-  const tone = missed
-    ? "danger"
-    : route === "page" && fired > real
-      ? "warn"
-      : "ok";
+  const tone = missed ? "danger" : route === "page" && fired > real ? "warn" : "ok";
   return { route, fired, real, missed, text: head + tail, tone };
 }
 
@@ -180,11 +176,7 @@ function drawAlertNode(h, node, values, now, activeAlert) {
       children: node.children.map((child) => {
         if (typeof child !== "string" && child.tag === "dd") {
           return drawSource(h, child, {
-            children: [
-              h.strong.children(String(now[key])),
-              " ",
-              h.span.children(note),
-            ],
+            children: [h.strong.children(String(now[key])), " ", h.span.children(note)],
           });
         }
         return drawSource(h, child);
@@ -195,7 +187,9 @@ function drawAlertNode(h, node, values, now, activeAlert) {
     ? (ALERT_BY_KEY.get(node.attrs["data-alert"]) ?? activeAlert)
     : activeAlert;
   if (nextAlert && node.tag === "tr" && Object.hasOwn(node.attrs, "data-threshold")) {
-    const chosen = (values[`${nextAlert.key}-threshold`] ?? nextAlert.today) === node.attrs["data-threshold"];
+    const chosen =
+      (values[`${nextAlert.key}-threshold`] ?? nextAlert.today) ===
+      node.attrs["data-threshold"];
     return drawSource(h, node, {
       attrs: { class: chosen ? "chosen" : null },
     });

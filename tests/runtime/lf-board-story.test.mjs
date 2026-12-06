@@ -61,7 +61,9 @@ const makeProps = (given = {}) => {
     attrs: { id: "board" },
     exhibit: given.exhibit ?? false,
     children: boardChildren(columns, cards),
-    state: given.state ?? reading({ todo: ["heater", "baffle"], doing: ["camera"], done: [] }),
+    state:
+      given.state ??
+      reading({ todo: ["heater", "baffle"], doing: ["camera"], done: [] }),
   };
 };
 

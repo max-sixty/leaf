@@ -3199,9 +3199,7 @@ const keepDiff = (
   value: unknown,
 ) => {
   const id = props.id ?? props.attrs?.id ?? "";
-  return id
-    ? Kept.set({ id, name, tag: "lf-diff", scope: props.scope }, value)
-    : null;
+  return id ? Kept.set({ id, name, tag: "lf-diff", scope: props.scope }, value) : null;
 };
 
 export const Diff = Html.component({
@@ -3479,7 +3477,9 @@ const DiffThreads = UiAtom.family(
 
 const NO_NOTES: readonly Note[] = Object.freeze([]);
 const notesCache = new WeakMap<readonly SourceNode[], readonly Note[]>();
-const authoredNotesOf = (children: readonly SourceNode[] | undefined): readonly Note[] => {
+const authoredNotesOf = (
+  children: readonly SourceNode[] | undefined,
+): readonly Note[] => {
   if (!children?.length) return NO_NOTES;
   let cached = notesCache.get(children);
   if (!cached) {

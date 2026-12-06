@@ -362,8 +362,7 @@ export const leafServices = (elementOrRef: Element | (() => Element | null)) => 
           const application = mounted();
           const el = host();
           if (!application || !el) return;
-          if ("obligation" in to)
-            void application.openObligation(to.obligation, el);
+          if ("obligation" in to) void application.openObligation(to.obligation, el);
           else if ("nextOnMeIn" in to)
             void application.nextObligation({ within: to.nextOnMeIn, from: el });
           else

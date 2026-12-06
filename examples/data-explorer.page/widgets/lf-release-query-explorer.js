@@ -49,9 +49,7 @@ function matches(release, row) {
 }
 
 function instructionText(filters, limit) {
-  const rows = filters.order.map((id) =>
-    filters.rows.find((row) => row.id === id),
-  );
+  const rows = filters.order.map((id) => filters.rows.find((row) => row.id === id));
   const conditions = rows
     .map((row) => `${row.field} ${row.operator} ${row.value}`)
     .join(" and ");
@@ -128,10 +126,7 @@ const ReleaseQueryExplorer = Html.component({
     Added: ($) => {
       const state = $.reads.playground?.values?.filters ?? DEFAULT_FILTERS;
       const next =
-        Math.max(
-          0,
-          ...state.rows.map((row) => Number(row.id.split("-").at(-1))),
-        ) + 1;
+        Math.max(0, ...state.rows.map((row) => Number(row.id.split("-").at(-1)))) + 1;
       const id = `filter-${next}`;
       const filters = {
         rows: [
@@ -239,13 +234,8 @@ const ReleaseQueryExplorer = Html.component({
             .attr("role", "group")
             .attr("aria-label", `Filter ${index + 1}`)
             .children(
-              labelledSelect(
-                h,
-                `${id}-field`,
-                "Field",
-                FIELDS,
-                row.field,
-                (value) => Msg.Updated({ id, field: "field", value }),
+              labelledSelect(h, `${id}-field`, "Field", FIELDS, row.field, (value) =>
+                Msg.Updated({ id, field: "field", value }),
               ),
               labelledSelect(
                 h,

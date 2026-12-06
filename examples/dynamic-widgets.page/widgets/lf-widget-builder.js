@@ -360,9 +360,9 @@ function generate(name, input) {
             js: "",
             limited: Boolean(
               value &&
-                typeof value === "object" &&
-                "limitation" in value &&
-                value.limitation,
+              typeof value === "object" &&
+              "limitation" in value &&
+              value.limitation,
             ),
             model,
             tokens: usage.outputTokens,
@@ -399,11 +399,36 @@ function changeLane($, name, change) {
 }
 
 const LISTING_META = {
-  "leaf-code": { lane: "leaf", part: "code", lang: "language-json", fallback: "No output yet." },
-  "leaf-compiled": { lane: "leaf", part: "compiled", lang: "language-html", fallback: "No source yet." },
-  "html-code": { lane: "html", part: "code", lang: "language-html", fallback: "No output yet." },
-  "html-css": { lane: "html", part: "css", lang: "language-css", fallback: "No output yet." },
-  "html-js": { lane: "html", part: "js", lang: "language-javascript", fallback: "No output yet." },
+  "leaf-code": {
+    lane: "leaf",
+    part: "code",
+    lang: "language-json",
+    fallback: "No output yet.",
+  },
+  "leaf-compiled": {
+    lane: "leaf",
+    part: "compiled",
+    lang: "language-html",
+    fallback: "No source yet.",
+  },
+  "html-code": {
+    lane: "html",
+    part: "code",
+    lang: "language-html",
+    fallback: "No output yet.",
+  },
+  "html-css": {
+    lane: "html",
+    part: "css",
+    lang: "language-css",
+    fallback: "No output yet.",
+  },
+  "html-js": {
+    lane: "html",
+    part: "js",
+    lang: "language-javascript",
+    fallback: "No output yet.",
+  },
 };
 
 /** Recursively decorate authored builder markup from pure display state. */

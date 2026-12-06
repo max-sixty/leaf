@@ -312,7 +312,9 @@ function materializeNodes(
           : ns === SVG_NS && node.tag === "foreignObject"
             ? null
             : ns;
-    const el = nextNs ? doc.createElementNS(nextNs, node.tag) : doc.createElement(node.tag);
+    const el = nextNs
+      ? doc.createElementNS(nextNs, node.tag)
+      : doc.createElement(node.tag);
     for (const [name, value] of Object.entries(node.attrs)) {
       try {
         el.setAttribute(name, value);
@@ -708,10 +710,7 @@ export function diffWith(
   const marked = new Set<Element>();
   const mark = (target: Element) => marked.add(target);
   const base = paintedSource(pageDocument(doc), baseWidgets);
-  const current = paintedSource(
-    currentVersion,
-    readApplication().effective.widgets,
-  );
+  const current = paintedSource(currentVersion, readApplication().effective.widgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,

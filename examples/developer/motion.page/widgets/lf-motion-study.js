@@ -134,8 +134,7 @@ function arrivalFigure(h, alternative, time, width) {
     const spread = progress < split ? 7 * eased : 7 + 3 * eased;
     ringR = 16 + spread / 2;
     ringStrokeWidth = active ? spread : 0;
-    ringOpacity =
-      progress < split ? 0.42 + (0.16 - 0.42) * eased : 0.16 * (1 - eased);
+    ringOpacity = progress < split ? 0.42 + (0.16 - 0.42) * eased : 0.16 * (1 - eased);
   }
   const label = alternative
     ? "Alternative sketch for arrival"
@@ -212,7 +211,8 @@ const MeasurePair = Mount.makeStream("MotionStudyMeasure", {}, (box) =>
         const read = () => {
           const svg = box.querySelector("figure svg");
           const measured = svg?.clientWidth ?? Math.min(560, box.clientWidth);
-          if (measured > 0) Queue.offerUnsafe(queue, Message.Measured({ width: measured }));
+          if (measured > 0)
+            Queue.offerUnsafe(queue, Message.Measured({ width: measured }));
         };
         const observer = sizeObserver(read);
         observer.observe(box);

@@ -98,11 +98,11 @@ lf-sample {
  * note doesn't draw; a live sample's Reset and Full view set it apart. A sample's
  * `label` draws nothing (lf-sample.js). */
 lf-sample:not(
-  [interactive],
-  :has(> template[data-sample]),
-  :has(> div > template[data-sample]),
-  :has(> [data-lf-gen] > .lf-sample-shell)
-)::before {
+    [interactive],
+    :has(> template[data-sample]),
+    :has(> div > template[data-sample]),
+    :has(> [data-lf-gen] > .lf-sample-shell)
+  )::before {
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);

@@ -2,19 +2,8 @@
    `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  Effect,
-  Component,
-} from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  WidgetOutput,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-ui.js";
+import { defineWidget, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "/runtime/host/widget-seat.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -288,10 +277,7 @@ test("a delivery that leaves a source as its widget shows it still presents the 
   });
   const host = document.createElement("main");
   document.body.replaceChildren(host);
-  const tree = mountTree(
-    host,
-    parse(`<${tag} id="absent" source="absent"></${tag}>`),
-  );
+  const tree = mountTree(host, parse(`<${tag} id="absent" source="absent"></${tag}>`));
   try {
     await settle();
     const accepted = (version, sources) => acceptData({ version, sources }, 1);
@@ -352,9 +338,7 @@ function makeOutputPair(drawConsumer) {
         Effect.acquireRelease(
           Effect.sync(() => {
             setters.set(key, (rows) =>
-              queue.unsafeOffer
-                ? queue.unsafeOffer(ProdMsg.make({ rows }))
-                : null,
+              queue.unsafeOffer ? queue.unsafeOffer(ProdMsg.make({ rows })) : null,
             );
             return key;
           }),
@@ -439,9 +423,7 @@ function makeOutputPair(drawConsumer) {
     init: () => null,
     update: {},
     view: (h) =>
-      h.span
-        .onMount(ConsReport({ value: h.props.value ?? null }))
-        .children("cons"),
+      h.span.onMount(ConsReport({ value: h.props.value ?? null })).children("cons"),
   });
 
   adopt({
@@ -622,24 +604,13 @@ test("an uncloneable producer output fails only its consumer and recovers cleanl
     const consumer = host.querySelector("#consumer");
     producer.__setRows({ fn: () => {} });
     await settle();
-    assert.ok(
-      consumer.querySelector(".lf-error"),
-      "consumer shows fail-soft error",
-    );
-    assert.equal(
-      producer.querySelector(".lf-error"),
-      null,
-      "producer stays clean",
-    );
+    assert.ok(consumer.querySelector(".lf-error"), "consumer shows fail-soft error");
+    assert.equal(producer.querySelector(".lf-error"), null, "producer stays clean");
     assert.deepEqual(reported, [consumer]);
 
     producer.__setRows({ rows: ["recovered"] });
     await settle();
-    assert.equal(
-      consumer.querySelector(".lf-error"),
-      null,
-      "consumer recovers",
-    );
+    assert.equal(consumer.querySelector(".lf-error"), null, "consumer recovers");
     assert.deepEqual(received.at(-1), { rows: ["recovered"] });
   } finally {
     window.removeEventListener("error", onError);

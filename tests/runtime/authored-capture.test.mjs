@@ -61,8 +61,7 @@ test("a body record whose element holds no <pre> stages an empty body", () => {
   // Once a layer change gives a tag a body, markup admitted before it can hold that
   // tag without a <pre>. The server reads that body as empty (structure.py), and so
   // does staging, so the page still starts.
-  document.body.innerHTML =
-    '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
+  document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
   adoptRegistry({
     $layer: { generation: "body-without-pre" },
     "lf-memo": {
@@ -247,19 +246,10 @@ test("worktree presentation keeps native disclosure and authored evidence while 
     // The evidence is the author's, held in the disclosure's body.
     assert.equal(host.querySelector("p"), evidence);
     assert.equal(evidence.textContent, "Kept evidence");
-    assert.equal(
-      evidence.closest(".lf-worktree-body")?.parentElement,
-      disclosure,
-    );
+    assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
     assert.ok(evidence.closest("[data-lf-authored]"));
-    assert.match(
-      host.querySelector(".lf-worktree-stats").textContent,
-      /2 files/,
-    );
-    assert.match(
-      overview.querySelector(".lf-worktree-stats").textContent,
-      /\+7/,
-    );
+    assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
     assert.ok(
       overview.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING,
     );

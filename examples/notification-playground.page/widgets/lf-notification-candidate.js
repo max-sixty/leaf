@@ -106,18 +106,16 @@ const NotificationCandidate = Html.component({
         ? `${events} cards · full detail`
         : `${events} rows · compact summary`;
     return h.div.style({ display: "contents" }).children(
-      h.div
-        .class("notification-demo-caption")
-        .children(
-          h.div
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
-          h.span
-            .class("notification-demo-metric")
-            .attrs({ "aria-live": "polite", "data-lf-said": "" })
-            .children(metric),
-        ),
+      h.div.class("notification-demo-caption").children(
+        h.div
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .children(drawSource(h, h.props.children ?? [])),
+        h.span
+          .class("notification-demo-metric")
+          .attrs({ "aria-live": "polite", "data-lf-said": "" })
+          .children(metric),
+      ),
       h.div
         .class(`notification-demo-feed notification-demo-${formatClass}`)
         .attr("data-lf-said", "")

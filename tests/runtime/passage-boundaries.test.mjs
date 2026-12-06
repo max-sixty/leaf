@@ -15,10 +15,7 @@ import "/runtime/stage-integration.js";
    and the last cases hold it to where a climb would have answered: at a shadow root, at
    a slot, and on the way back from a position in the reading to its node. */
 
-import {
-  programmaticSelection,
-  selectEnds,
-} from "/runtime/dom/native-selection.js";
+import { programmaticSelection, selectEnds } from "/runtime/dom/native-selection.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import v8 from "node:v8";
@@ -58,9 +55,7 @@ import { adoptShadowStage, shadowStage } from "/runtime/dom/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
-  ...new Set(
-    pageRuns(() => true).flatMap(({ block }) => (block ? [block] : [])),
-  ),
+  ...new Set(pageRuns(() => true).flatMap(({ block }) => (block ? [block] : []))),
 ];
 
 test("no node means no passage location, rather than a runtime error", () => {
@@ -79,11 +74,7 @@ test("a quote across a title's end reads by the phrasing rule", () => {
   const block = /** @type {Element} */ (document.getElementById("block"));
   const reading = pageText();
   for (const quote of ["Title words", "Titlewords"])
-    assert.equal(
-      quoteFrom(findQuote(reading, quote, {}, inline)),
-      "Titlewords",
-      quote,
-    );
+    assert.equal(quoteFrom(findQuote(reading, quote, {}, inline)), "Titlewords", quote);
   assert.equal(
     quoteFrom(findQuote(reading, "Heading words", {}, block)),
     "Heading words",
@@ -170,11 +161,7 @@ test("a detached link's URL host is not a shadow-tree ancestor", () => {
   const link = document.querySelector("a");
   const inside = link.querySelector("span");
   link.remove();
-  assert.equal(
-    link.host,
-    "127.0.0.1:44276",
-    "the case needs a link with a host",
-  );
+  assert.equal(link.host, "127.0.0.1:44276", "the case needs a link with a host");
   assert.equal(upFrom(link), null);
   assert.equal(closestAcross(inside, "main"), null);
 });
@@ -198,11 +185,7 @@ test("a node in a declared tree stands where its host stands", () => {
   host.attachShadow({ mode: "open" }).innerHTML = "<span>Inside</span>";
   const inside = host.shadowRoot.querySelector("span");
 
-  assert.equal(
-    inside.closest(".lf-chrome"),
-    null,
-    "closest stops at the shadow root",
-  );
+  assert.equal(inside.closest(".lf-chrome"), null, "closest stops at the shadow root");
   assert.equal(
     closestAcross(inside, ".lf-chrome"),
     document.querySelector(".lf-chrome"),
@@ -213,8 +196,7 @@ test("a node in a declared tree stands where its host stands", () => {
 });
 
 test("a root handed in reads as it would inside the walk: a slot its assignment", () => {
-  document.body.innerHTML =
-    '<main><div id="host"><p>Assigned words</p></div></main>';
+  document.body.innerHTML = '<main><div id="host"><p>Assigned words</p></div></main>';
   const host = document.querySelector("#host");
   host.attachShadow({ mode: "open" }).innerHTML =
     "<h2>Title</h2><slot>Fallback words</slot>";
@@ -227,8 +209,7 @@ test("header and footer passages belong to the page while runtime surfaces do no
     <div class="lf-chrome"><p data-lf-said>Thread words</p></div>
     <div data-lf-runtime><p>Status words</p></div>`;
   const words = pageText().raw;
-  for (const word of ["Opening", "Content", "Closing"])
-    assert.ok(words.includes(word));
+  for (const word of ["Opening", "Content", "Closing"]) assert.ok(words.includes(word));
   assert.ok(!words.includes("Thread words"));
   assert.ok(!words.includes("Status words"));
   assert.equal(says(document.body), "Opening Content Closing");
@@ -240,11 +221,7 @@ test("the page's reading is taken once while the document holds still", () => {
   assert.equal(first.raw, "Alpha beta");
   // Every anchor pass, selection change and pointer move asks for this reading. A walk
   // apiece is what makes a large page stutter, so the second ask is the same answer.
-  assert.equal(
-    pageText(),
-    first,
-    "a document that did not change has one reading",
-  );
+  assert.equal(pageText(), first, "a document that did not change has one reading");
 });
 
 test("a word the page changes is in the next reading", () => {
@@ -276,8 +253,7 @@ test("projected rows have separate passages inside one text block", () => {
 });
 
 test("projecting an inline value preserves its typography and resolved quote", () => {
-  document.body.innerHTML =
-    "<main><p>The rate is <span><b>42</b>%</span>.</p></main>";
+  document.body.innerHTML = "<main><p>The rate is <span><b>42</b>%</span>.</p></main>";
   const paragraph = document.querySelector("p");
   const value = document.querySelector("span");
   assert.equal(says(paragraph), "The rate is 42%.");
@@ -345,11 +321,7 @@ test("a mark the runtime paints is not a change to what the page says", () => {
   // page could not afford.
   document.querySelector("p").setAttribute("data-lf-marked", "");
   document.querySelector("p").classList.add("authored-highlight");
-  assert.equal(
-    pageText(),
-    first,
-    "a painted mark leaves the reading unchanged",
-  );
+  assert.equal(pageText(), first, "a painted mark leaves the reading unchanged");
 });
 
 test("the runtime's chrome repainting is not a change to what the page says", () => {
@@ -365,11 +337,7 @@ test("the runtime's chrome repainting is not a change to what the page says", ()
   panel.querySelector("p").firstChild.data = "Panel once more";
   panel.querySelector("button").setAttribute("data-lf-gen", "");
   panel.querySelector("button").classList.add("lf-ui");
-  assert.equal(
-    pageText(),
-    first,
-    "chrome-only changes leave the reading unchanged",
-  );
+  assert.equal(pageText(), first, "chrome-only changes leave the reading unchanged");
 });
 
 test("a label declared inside the chrome is the page's, arriving and leaving", () => {
@@ -397,19 +365,11 @@ test("a widget fenced after a reading was taken is in the next one", () => {
   document.body.innerHTML =
     "<main><p>Alpha</p><lf-fenced><p>Beta</p></lf-fenced></main>";
   const past = (reading) => neighbourhood(reading, "Alpha".length, 8, false);
-  assert.match(
-    past(pageText()),
-    /Beta/,
-    "unfenced, the widget's words are page prose",
-  );
+  assert.match(past(pageText()), /Beta/, "unfenced, the widget's words are page prose");
   // Marking the parts changes no node, so a reading taken before the marking would let a
   // quote from the paragraph above run straight into the widget's lines.
   fencePassageParts(document.querySelector("lf-fenced"));
-  assert.equal(
-    past(pageText()),
-    "",
-    "the fence ends the paragraph's neighbourhood",
-  );
+  assert.equal(past(pageText()), "", "the fence ends the paragraph's neighbourhood");
 });
 
 test("a declared shadow tree's words are read, and its changes are seen", () => {
@@ -475,16 +435,11 @@ test("each document's reading is forgotten alone: the page's and a reply's", () 
 test("a forgotten reading is held by no key or kept answer that outlives it", async () => {
   v8.setFlagsFromString("--expose-gc");
   const collect = vm.runInNewContext("gc");
-  document.body.innerHTML =
-    '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
+  document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
   const version = pageReadingVersion();
-  assert.equal(
-    elementReading(readAtom, document.getElementById("kept")),
-    "Alpha",
-  );
-  /** @type {HTMLElement} */ (document.getElementById("other")).textContent =
-    "Gamma";
+  assert.equal(elementReading(readAtom, document.getElementById("kept")), "Alpha");
+  /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
   assert.notEqual(pageReadingVersion(), version);
   await new Promise((done) => setTimeout(done));
   collect();
@@ -525,8 +480,7 @@ test("a reading kept from the page is made again when an id or a part's name cha
   part.classList.add("plain");
   reading();
   assert.equal(made, before);
-  /** @type {HTMLElement} */ (document.getElementById("words")).textContent =
-    "Beta";
+  /** @type {HTMLElement} */ (document.getElementById("words")).textContent = "Beta";
   assert.equal(reading(), "Beta");
   assert.notEqual(withWords(), answer);
   document.body.replaceChildren();
@@ -559,16 +513,8 @@ test("startup refuses bare text staged inside another widget's root", () => {
   }
   assert.equal(reasons.length, 1, String(reasons));
   assert.match(reasons[0], /<lf-staged id="inner"> staged bare text/);
-  assert.equal(
-    declaredRoot(outer.host),
-    outer,
-    "the outer stage holds an element",
-  );
-  assert.equal(
-    declaredRoot(inner),
-    null,
-    "the inner stage is refused for good",
-  );
+  assert.equal(declaredRoot(outer.host), outer, "the outer stage holds an element");
+  assert.equal(declaredRoot(inner), null, "the inner stage is refused for good");
 });
 
 // The sweep runs before every page upgrades, so it asks each stage once rather than
@@ -597,10 +543,7 @@ test("startup's refusal sweep asks each of many sibling stages once", () => {
   } finally {
     Node.prototype.contains = contains;
   }
-  assert.ok(
-    checks <= count,
-    `${checks} containment checks for ${count} stages`,
-  );
+  assert.ok(checks <= count, `${checks} containment checks for ${count} stages`);
 });
 
 // A page script's own custom element attaches a root no declaration vouches for. The
@@ -613,9 +556,7 @@ test("an undeclared shadow tree is opaque, and its host reads by its children", 
   document.body.innerHTML =
     '<main><p>Before</p><author-card><span slot="lead">Lead</span>Loose</author-card>' +
     "<p>After</p></main>";
-  document
-    .querySelector("author-card")
-    .attachShadow({ mode: "open" }).innerHTML =
+  document.querySelector("author-card").attachShadow({ mode: "open" }).innerHTML =
     '<h3>Shadow</h3><slot name="lead"></slot>';
   assert.equal(pageText().raw.replace(/\0+/g, " "), "Before Lead Loose After");
 });
@@ -676,18 +617,14 @@ test("words a slot draws run into the words around the slot", () => {
     },
     $layer: { generation: "passage-slotted-words" },
   });
-  document.body.innerHTML =
-    "<main><p>Before<lf-staged></lf-staged>after</p></main>";
+  document.body.innerHTML = "<main><p>Before<lf-staged></lf-staged>after</p></main>";
   const host = document.querySelector("lf-staged");
   const staged = document.createElement("template");
   staged.innerHTML = "<span>alpha<slot></slot>gamma</span>";
   shadowStage(host, [...staged.content.childNodes]);
   host.innerHTML = "<em>beta</em>";
   assert.equal(says(host.shadowRoot), "alphabetagamma");
-  assert.equal(
-    pageText().raw.replaceAll("\u0000", ""),
-    "Before alphabetagamma after",
-  );
+  assert.equal(pageText().raw.replaceAll("\u0000", ""), "Before alphabetagamma after");
 });
 
 test("a selection in nested slots keeps exactly the rendered words it covers", () => {
@@ -732,10 +669,7 @@ test("a selection in nested slots keeps exactly the rendered words it covers", (
   assert.equal(quoteFrom(segmentsIn(range)), "ected");
   range.setStart(document.querySelector("#before").firstChild, 0);
   range.setEnd(words.firstChild, words.textContent.length);
-  assert.equal(
-    quoteFrom(segmentsIn(range)),
-    "Before Outer Inner Selected words",
-  );
+  assert.equal(quoteFrom(segmentsIn(range)), "Before Outer Inner Selected words");
   range.setStart(words.firstChild, 0);
   range.setEnd(document.querySelector("#after").firstChild, 5);
   assert.equal(
@@ -785,11 +719,7 @@ test("a selection in an undeclared host that reorders its children keeps its wor
     range.selectNodeContents(text(id));
     assert.equal(quoteFrom(segmentsIn(range)), text(id).data, `text of ${id}`);
     range.selectNodeContents(document.querySelector(`#${id}`));
-    assert.equal(
-      quoteFrom(segmentsIn(range)),
-      text(id).data,
-      `contents of ${id}`,
-    );
+    assert.equal(quoteFrom(segmentsIn(range)), text(id).data, `contents of ${id}`);
   }
   range.setStart(text("body"), 0);
   range.setEnd(text("title"), 5);
@@ -829,18 +759,14 @@ test("the reading's words stand in the order a selection is compared in", () => 
   shadowStage(outer, nodes("<p>Outer</p><slot></slot><p>Outer tail</p>"));
   const inner = document.createElement("lf-staged");
   outer.append(inner);
-  shadowStage(
-    inner,
-    nodes("<p>Inner</p><div><slot></slot></div><p>Inner tail</p>"),
-  );
+  shadowStage(inner, nodes("<p>Inner</p><div><slot></slot></div><p>Inner tail</p>"));
   inner.innerHTML = "<p>Deep <b>bold</b> words</p>";
   const named = document.querySelector("#named");
   shadowStage(
     named,
     nodes('<slot name="b"></slot><p>Named middle</p><slot name="a"></slot>'),
   );
-  named.innerHTML =
-    '<p slot="a">Slot a</p><p>Unslotted</p><p slot="b">Slot b</p>';
+  named.innerHTML = '<p slot="a">Slot a</p><p>Unslotted</p><p slot="b">Slot b</p>';
   document.querySelector("u-card").attachShadow({ mode: "open" }).innerHTML =
     '<slot name="title"></slot><slot name="body"></slot>';
   const { segments } = pageText();
@@ -918,22 +844,16 @@ test("a reading rooted at a shadow tree reads in its host's block", () => {
 // stands between text nodes, which holds none of theirs, leads nowhere: an edge between
 // inline elements, or the space a block's end reads as.
 test("a reading's positions lead back to their nodes", () => {
-  document.body.innerHTML =
-    "<main><p>Al<em></em><b>pha</b></p><p>beta</p></main>";
+  document.body.innerHTML = "<main><p>Al<em></em><b>pha</b></p><p>beta</p></main>";
   document.querySelector("em").append(document.createTextNode(""));
   const reading = pageText();
   assert.equal(reading.raw, "Al\u0000\u0000pha beta");
   for (let i = 0; i < reading.raw.length; i++) {
     const at = pointAt(reading, i);
-    const edge =
-      reading.raw[i] === "\u0000" || i === "Al\u0000\u0000pha".length;
+    const edge = reading.raw[i] === "\u0000" || i === "Al\u0000\u0000pha".length;
     assert.equal(at === null, edge, `${edge ? "edge" : "character"} at ${i}`);
     if (!edge)
-      assert.equal(
-        at.node.data[at.offset],
-        reading.raw[i],
-        `character at ${i}`,
-      );
+      assert.equal(at.node.data[at.offset], reading.raw[i], `character at ${i}`);
   }
   assert.equal(pointAt(reading, -1) === null, true);
   assert.equal(pointAt(reading, reading.raw.length) === null, true);
@@ -995,9 +915,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
   const stage = shadowStage(document.querySelector("lf-staged"), [
     ...document.querySelector("lf-staged").childNodes,
   ]);
-  const [a, b, c, s] = ["#a", "#b", "#c", "#s"].map((at) =>
-    document.querySelector(at),
-  );
+  const [a, b, c, s] = ["#a", "#b", "#c", "#s"].map((at) => document.querySelector(at));
   const quotes = [
     "beta gamma",
     "epsilon zeta eta",
@@ -1072,8 +990,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     for (const [at, quote] of quotes.entries())
       if (before[at] !== after[at])
         assert.ok(changed.includes(quote), `${change}: ${quote} changed`);
-    for (const quote of changed)
-      assert.ok(near.includes(quote), `${change}: ${quote}`);
+    for (const quote of changed) assert.ok(near.includes(quote), `${change}: ${quote}`);
   }
   assert.ok(answer("beta gamma") && answer("mu nu xi"));
   trackQuotes([]);
@@ -1115,8 +1032,9 @@ test("one pass over a text finds every place each string starts", () => {
 // strings start alike: each step of the pass is a lookup or two of the automaton's
 // transitions, counted here.
 test("strings sharing a long start cost the text and their own length", () => {
-  const shared =
-    "Row of a long list that every quote here starts with alike, ".repeat(5);
+  const shared = "Row of a long list that every quote here starts with alike, ".repeat(
+    5,
+  );
   const shapes = {
     "one length": Array.from(
       { length: 400 },
@@ -1148,10 +1066,7 @@ test("strings sharing a long start cost the text and their own length", () => {
       shape,
     );
     const letters = strings.reduce((sum, string) => sum + string.length, 0);
-    assert.ok(
-      lookups <= 4 * (text.length + letters),
-      `${shape}: ${lookups} lookups`,
-    );
+    assert.ok(lookups <= 4 * (text.length + letters), `${shape}: ${lookups} lookups`);
   }
 });
 
@@ -1164,10 +1079,7 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
   const anchor = { prefix: "one", suffix: "two" };
   trackQuotes(["MARK"]);
   const { version } = quotesChanged(0);
-  assert.equal(
-    findQuote(pageText(), "MARK", anchor)[0]?.node.parentElement?.id,
-    "x",
-  );
+  assert.equal(findQuote(pageText(), "MARK", anchor)[0]?.node.parentElement?.id, "x");
   document.querySelector("#x").firstChild.data = "uno MARK two";
   assert.ok(quotesChanged(version).quotes.includes("MARK"));
   assert.deepEqual(findQuote(pageText(), "MARK", anchor), []);
@@ -1179,14 +1091,12 @@ test("a change beside a kept quote's copy, where it was told apart, changes the 
 // answer was kept, so a paragraph drawn again with the same words is heard as a change
 // to the quote, whose copy now stands in other text nodes.
 test("a quote first answered before the index kept it is heard when its words are redrawn", () => {
-  document.body.innerHTML =
-    '<main><p id="x">alpha beta gamma</p><p>delta</p></main>';
+  document.body.innerHTML = '<main><p id="x">alpha beta gamma</p><p>delta</p></main>';
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   trackQuotes(["beta"]);
   assert.equal(findQuote(pageText(), "beta", {}).length, 1);
   const { version } = quotesChanged(0);
-  /** @type {Element} */ (document.querySelector("#x")).innerHTML =
-    "alpha beta gamma";
+  /** @type {Element} */ (document.querySelector("#x")).innerHTML = "alpha beta gamma";
   assert.deepEqual(quotesChanged(version).quotes, ["beta"]);
   trackQuotes([]);
 });
@@ -1202,10 +1112,7 @@ test("a message's body reads as its own document: the markup and the text alike"
     <section id="markup"><h2>Sent heading</h2><p>Sent words.</p></section>
     </div></div></main>`;
   const markup = document.getElementById("markup");
-  assert.equal(
-    elementReading(readAtom, markup, "wrote"),
-    "Sent heading Sent words.",
-  );
+  assert.equal(elementReading(readAtom, markup, "wrote"), "Sent heading Sent words.");
   assert.equal(elementReading(readAtom, markup), "Sent heading Sent words.");
   assert.equal(
     elementReading(readAtom, document.getElementById("text"), "wrote"),
@@ -1255,20 +1162,14 @@ test("spoken context completes outer words in its local window", () => {
     "<main><p>Supercalifragilistic Primary <b>Notify me</b> for Backup release.</p></main>";
   const node = document.querySelector("b").firstChild;
   const segments = [{ node, start: 0, end: node.length }];
-  assert.deepEqual(
-    contextAround(pageText(), segments, { before: 24, after: 15 }),
-    {
-      before: "Supercalifragilistic Primary",
-      after: "for Backup release",
-    },
-  );
-  assert.deepEqual(
-    contextAround(pageText(), segments, { before: 0, after: 3 }),
-    {
-      before: "",
-      after: "for",
-    },
-  );
+  assert.deepEqual(contextAround(pageText(), segments, { before: 24, after: 15 }), {
+    before: "Supercalifragilistic Primary",
+    after: "for Backup release",
+  });
+  assert.deepEqual(contextAround(pageText(), segments, { before: 0, after: 3 }), {
+    before: "",
+    after: "for",
+  });
 });
 
 test("spoken context bounds unspaced languages and oversized tokens", () => {
@@ -1280,9 +1181,7 @@ test("spoken context bounds unspaced languages and oversized tokens", () => {
   ]) {
     document.body.innerHTML = `<main><p>${context}<b>needle</b>${context}</p></main>`;
     const node = document.querySelector("b").firstChild;
-    const around = contextAround(pageText(), [
-      { node, start: 0, end: node.length },
-    ]);
+    const around = contextAround(pageText(), [{ node, start: 0, end: node.length }]);
     assert.ok([...around.before].length <= 56);
     assert.ok([...around.after].length <= 56);
   }
@@ -1291,8 +1190,7 @@ test("spoken context bounds unspaced languages and oversized tokens", () => {
 // Endpoint equality keeps an asynchronous selectionchange on its writer, but a
 // native divergence retires that provenance even when the endpoints return.
 test("selection write provenance ends at native divergence", () => {
-  document.body.innerHTML =
-    "<main><p>The amber passage keeps its identity.</p></main>";
+  document.body.innerHTML = "<main><p>The amber passage keeps its identity.</p></main>";
   const word = document.querySelector("p").firstChild;
   const selection = getSelection();
   selectEnds([word, 4], [word, 9]);

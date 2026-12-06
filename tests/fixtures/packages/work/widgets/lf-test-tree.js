@@ -84,7 +84,9 @@ const TestTree = Html.component({
                   h.dd.children(record.tests),
                   h.dt.children("Observed"),
                   h.dd.children(
-                    h.time.attr("datetime", record.observedAt).children(record.observedAt),
+                    h.time
+                      .attr("datetime", record.observedAt)
+                      .children(record.observedAt),
                   ),
                 ),
               h.h4.children("Files"),

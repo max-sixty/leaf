@@ -29,7 +29,9 @@ const scopedOutputKey = (scope             , id        )         =>
 
 
 
-const outputAtom = Atom.family((_key        ) => Atom.make                        (null));
+const outputAtom = Atom.family((_key        ) =>
+  Atom.make                        (null),
+);
 
 /** Mount one producer's `Output` atom for its `Seat` lifetime. */
 export function mountOutputProducer(scope             , id        , tag        ) {
@@ -127,10 +129,7 @@ const scopeIndexSlot = (key        )                 => {
 const activeMessageScopesAtom = Atom.make                   ([]).pipe(Atom.keepAlive);
 const scopeIndexVersionAtom = Atom.make(0).pipe(Atom.keepAlive);
 
-const readScopeIndex = (
-  get          ,
-  key        ,
-)                               => {
+const readScopeIndex = (get          , key        )                               => {
   get(scopeIndexVersionAtom);
   const slot = scopeIndices.get(key);
   return slot ? get(slot.atom) : EMPTY_INDEX;

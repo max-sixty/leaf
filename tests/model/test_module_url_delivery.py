@@ -677,7 +677,10 @@ def test_page_module_can_import_page_widget_alias_and_skip_missing_widget_on_exp
     executed = running(artifact, {"/leaf.js": "export {};"}, {}, vocabulary)
     inliner = AssetInliner(executed.resources.__getitem__)
     embedded = _module_urls(executed, document, inliner)
-    assert embedded["/widgets/lf-container.js"] == embedded["/page/widgets/lf-container.js"]
+    assert (
+        embedded["/widgets/lf-container.js"]
+        == embedded["/page/widgets/lf-container.js"]
+    )
     assert "/widgets/lf-missing.js" not in embedded
 
 
@@ -745,5 +748,3 @@ def test_offline_export_closes_layer_widget_referenced_only_by_script(tmp_path):
     inliner = AssetInliner(executed.resources.__getitem__)
     embedded = _module_urls(executed, document, inliner)
     assert {container_url, helper_url}.issubset(embedded)
-
-

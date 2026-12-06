@@ -88,6 +88,9 @@ import { makeSearchIndex, rangeStartNode,                  } from "./search-coun
 
 
 
+
+
+
 function createSectionIndex(scope         , sections                          ) {
   const starts = sections
     .slice(1)

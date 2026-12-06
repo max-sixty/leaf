@@ -36,7 +36,11 @@ const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const sourceHeadingText = (node               )         => {
   for (const child of node.children) {
     if (typeof child === "string") continue;
-    if (HEADING_TAGS.has(child.tag) || child.tag === "legend" || child.tag === "figcaption")
+    if (
+      HEADING_TAGS.has(child.tag) ||
+      child.tag === "legend" ||
+      child.tag === "figcaption"
+    )
       return sourceText(child).trim();
     if (child.tag === "header" || child.tag === "hgroup") {
       const nested = sourceHeadingText(child);

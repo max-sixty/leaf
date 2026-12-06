@@ -1954,7 +1954,8 @@ const ConnectTrace = Mount.makeStream(
         let args = initial;
         const host = stage.closest("lf-trace");
         if (!host) return;
-        if (initial.compare) send(Message.SyncedComparison({ shared: initial.compare }));
+        if (initial.compare)
+          send(Message.SyncedComparison({ shared: initial.compare }));
         const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
         const root = stage.closest(".lf-trace-body") ?? stage;
         const stands = (key        ) =>

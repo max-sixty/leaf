@@ -339,10 +339,7 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   ]);
   assert.equal(app.peek().authoritative.events[0].id, "e1");
   assert.equal(app.peek().unresolved.length, 2);
-  assert.throws(
-    () => effectiveOf(app).obligations.byId.set("wrong", {}),
-    TypeError,
-  );
+  assert.throws(() => effectiveOf(app).obligations.byId.set("wrong", {}), TypeError);
   assert.throws(() => {
     app.peek().unresolved[1].event.action = "other";
   }, TypeError);
@@ -542,9 +539,7 @@ test("a widget event the view classifies nowhere counts toward the applied stamp
   const read = state(2);
   read.events = [terminal];
   app.adopt(read);
-  assert.deepEqual(registry.get(app.coverage), [
-    { event: terminal, coordinate: null },
-  ]);
+  assert.deepEqual(registry.get(app.coverage), [{ event: terminal, coordinate: null }]);
 });
 
 test("a publication that adds no widget event keeps the coverage records", () => {
@@ -1448,10 +1443,7 @@ test("a comment the log holds leaves the ledger once its POST accepts it", () =>
   };
   app.enqueue(comment, "now");
   assert.equal(app.peek().phase, "waiting");
-  assert.equal(
-    effectiveOf(app).thread.collection.threads[0].root.text,
-    "Keep this",
-  );
+  assert.equal(effectiveOf(app).thread.collection.threads[0].root.text, "Keep this");
   assert.equal(effectiveOf(app).thread.collection.phase, "waiting");
   assert.equal(effectiveOf(app).thread.collection.threads.length, 1);
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };

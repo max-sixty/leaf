@@ -86,14 +86,15 @@ export const selectEffective = <T>(
   documentRuntime.registry.mount(part.atom);
   return part;
 };
-// The shown revision's server view, and the attempts still waiting for their POST's
-// answer, in ledger order.
+// The shown revision's server view.
 export const viewAtom = applicationState.view.atom;
 // What the page's applied stamp counts (records/projection/presentation.js).
 export const coverageAtom = applicationState.coverage;
-export const sendingAtom = applicationState.sending.atom;
 documentRuntime.registry.mount(viewAtom);
+// The attempts still waiting for their POST's answer, in ledger order, read once.
+const sendingAtom = applicationState.sending.atom;
 documentRuntime.registry.mount(sendingAtom);
+export const readSending = () => documentRuntime.registry.get(sendingAtom);
 // What the page calls its agent: the name the server's answer gives, or "the agent"
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");

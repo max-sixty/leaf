@@ -5,8 +5,7 @@
    resolves with the admitted event or with null when it is refused, and `read`. A
    handle's `event` and `admitted` read the latest entry for its attempt. `read`
    resolves only in `present`, when the receipt is presented. */
-import { applicationState, sendingAtom } from "../../state/semantic-state.js";
-import { readAtom } from "../../base/state-atom.js";
+import { applicationState, readSending } from "../../state/semantic-state.js";
 import type { Command, Event, PendingCommand } from "../../../types/domain.js";
 
 type Entry = NonNullable<ReturnType<typeof applicationState.entry>>;
@@ -27,7 +26,6 @@ export function createPendingLedger({
   enqueue: (event: Command) => unknown;
 }) {
   const handles = new Map<string, DeliveryHandle>();
-  const sending = () => readAtom(sendingAtom);
 
   return {
     enqueue(event: PendingCommand) {
@@ -58,7 +56,7 @@ export function createPendingLedger({
       return handle;
     },
     nextSending: () => {
-      const [attempt] = sending();
+      const [attempt] = readSending();
       return attempt ? handles.get(attempt) : null;
     },
     releasable: () => applicationState.releasable(),

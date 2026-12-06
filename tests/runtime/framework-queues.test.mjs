@@ -148,8 +148,7 @@ test("words sent to a question leave it on the user until the log answers", () =
 // The widget's word on its obligation, as `widgetAnswered` reads it, for one widget.
 const says = (widget, answered) => (/** @type {string} */ asked) =>
   asked === widget ? answered : undefined;
-const record = (app, id) =>
-  registry.get(app.effective.atom).obligations.byId.get(id);
+const record = (app, id) => registry.get(app.effective.atom).obligations.byId.get(id);
 
 test("a widget's gesture answers its question in the task that draws it", () => {
   const { app } = adopted("queues on both sides");

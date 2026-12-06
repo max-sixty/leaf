@@ -225,8 +225,8 @@ function advance(
 
 /** One row of On Me, On <agent> or Done, as `served_state.queues` serves it or this
  * tab places it: `owner` names the list. A row names its record by `id`, and `also`
- * the other records the user answers at its place. `localQueues` joins the current
- * obligation record before publication (`CurrentQueueItem`), which says where the item
+ * the other records the user answers at its place. Each row joins this tab's current
+ * obligation record (`CurrentQueueItem`, `queueRow`), which says where the item
  * stands: whether the agent has it in hand, and how a done one ended. */
 
 
@@ -338,12 +338,6 @@ function logCoverage(
       : [{ event, coordinate: coordinates.get(target) ?? null }];
   });
 }
-
-const NO_OBLIGATIONS = {
-  all: []                      ,
-  user: []                      ,
-  unanswered: []                      ,
-};
 
 // The widget an action concerns, or an undo of one: the only gestures that carry the
 // widget's word on whether its obligation is answered (`awaits`).
@@ -645,7 +639,7 @@ const onUserRank = (item           ) => (item.kind === "update" ? 1 : 0);
  * it applied, or undefined for a widget the document doesn't capture. */
 
 
-// The parts of a root each widget's atoms are written from (`writeWidgets`).
+// The parts of a root each widget's atoms are written from (`writeSources`).
 
 // What a widget no gesture has reached draws from.
 const NO_LOCAL                               = Object.freeze([]);
@@ -732,17 +726,16 @@ export function createSemanticApplication({
 
   = {}) {
   // Each captured widget's state is atoms of its own. A publication writes what the
-  // widget folds from (`writeWidgets`): its authored state, which the document keeps
+  // widget folds from (`writeSources`): its authored state, which the document keeps
   // while the widget's markup stands; its slice of the served view, which a reading
   // keeps while it doesn't change (transport/layer-client.js, `completeState`, and
   // `share` in `publish` for a whole one); the gestures this tab draws on it; and the
   // Undo the view offers on it. Each write's own change check
   // decides which widgets fold again, so a publication about one widget folds that
-  // widget alone, and every other keeps the very state it had. The fold reads only
-  // what is written, so a reader inside a batch still open after the publication, as a
-  // gesture's own word on its question is read (host/widget-state.js), reads the fold
-  // the publication leaves: inside a batch, a write marks only its atom's direct readers
-  // for rebuilding (base/batched.js). A widget's atoms stay while the page
+  // widget alone, and every other keeps the very state it had. They are written rather
+  // than read by key from the root's parts, so a batch's drain reaches each widget's
+  // atoms ahead of the root's derived part, which reads their folds and so is derived
+  // once (`effective`). A widget's atoms stay while the page
   // stands, as the document keeps every widget it captured, and one a revision drops
   // folds from nothing.
   const authoredOf = Atom.family((_id        ) =>
@@ -834,10 +827,12 @@ export function createSemanticApplication({
       }
     }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
   );
-  // Write what each widget the document captures folds from, for each of those that
-  // moved since the root `prior`: the document, the shown view, and the ledger. A widget
-  // the document no longer captures folds from nothing, so it holds no state.
-  function writeWidgets(next               , prior               ) {
+  // Write what each widget the document captures folds from, and each obligation the
+  // view serves, for each of those that moved since the root `prior`: the document, the
+  // shown view, and the ledger. A widget the document no longer captures folds from
+  // nothing, so it holds no state, and an obligation the view no longer serves has no
+  // record.
+  function writeSources(next               , prior               ) {
     const documentMoved = next.document !== prior.document;
     const view = shownView(
       next.authoritative?.browser.views[String(next.document.revision)],
@@ -854,7 +849,8 @@ export function createSemanticApplication({
         }
     if (documentMoved) {
       for (const id of prior.document.descriptors.keys())
-        if (!next.document.descriptors.has(id)) registry.set(descriptorOf(id), undefined);
+        if (!next.document.descriptors.has(id))
+          registry.set(descriptorOf(id), undefined);
       for (const [id, descriptor] of next.document.descriptors)
         registry.set(descriptorOf(id), descriptor);
     }
@@ -966,7 +962,11 @@ export function createSemanticApplication({
   const coverage = Atom.make((get) => {
     const view = get(viewPart.atom);
     return get(readingPart.atom)
-      ? logCoverage(view?.document.projection, view?.thread.projection, get(eventsPart.atom))
+      ? logCoverage(
+          view?.document.projection,
+          view?.thread.projection,
+          get(eventsPart.atom),
+        )
       : null;
   }).pipe(
     Atom.withEquality((a, b) => Equal.equals(a, b)),
@@ -1011,7 +1011,13 @@ export function createSemanticApplication({
   const semantic = Atom.make((get) => {
     const { data, phase, document } = get(publisher.atom);
     const view = get(viewPart.atom);
-    return { effective: get(effectiveAtom), view, data, phase, revision: document.revision };
+    return {
+      effective: get(effectiveAtom),
+      view,
+      data,
+      phase,
+      revision: document.revision,
+    };
   }).pipe(Atom.withEquality(sameFields));
   /* Each queue row by its id: the item the view serves, or the row of a record this
    * tab's sends publish, with this tab's record of its obligation and the workflow
@@ -1036,7 +1042,11 @@ export function createSemanticApplication({
       // as the batch that drops it drains, is null.
       const item = get(servedRowsPart.atom).get(id);
       if (!item) return get(queueIdsPart.atom).local.get(id) ?? null;
-      return queueRow(item, get(obligationOf(id)) , get(servingPart.atom).get(id) ?? null);
+      return queueRow(
+        item,
+        get(obligationOf(id)) ,
+        get(servingPart.atom).get(id) ?? null,
+      );
     }).pipe(Atom.withEquality(sameFields)),
   );
   const queues = Atom.make((get) => {
@@ -1120,7 +1130,7 @@ export function createSemanticApplication({
   const readingWith = (get          , descriptor                  ) =>
     widgetReading(
       {
-        registered: get(descriptorsPart.atom).get(descriptor.id),
+        registered: get(descriptorOf(descriptor.id)),
         states: get(statesPart.atom)[descriptor.tag],
         fold: get(foldOf(descriptor.id)),
         undo: get(undoOf(descriptor.id)),
@@ -1178,11 +1188,11 @@ export function createSemanticApplication({
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const foldedWidget = (id        ) => get(foldOf(id));
-    const servedItems = ready
-      ? obligationLists(
-          (view?.obligations ?? []).map(({ id }) => get(obligationOf(id)) ),
-        )
-      : NO_OBLIGATIONS;
+    // The records of the obligations the view serves, as this tab reads them, once the
+    // log says which of them the page still holds.
+    const servedRecords = ready
+      ? (view?.obligations ?? []).map(({ id }) => get(obligationOf(id)) )
+      : [];
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
     // comment opens the thread its own id names, and a reply joins the thread holding
@@ -1318,8 +1328,10 @@ export function createSemanticApplication({
     // refused send hands a thread the server left with the agent back to the user,
     // whose Retry it is. And a thread this tab opened, which the server has yet to
     // read, stands by the record its newest send in flight publishes.
-    const servedIds = new Set(servedItems.all.map((item) => item.id));
-    const servedUsers = new Set(servedItems.user.map((item) => item.id));
+    const servedIds = new Set(servedRecords.map((item) => item.id));
+    const servedUsers = new Set(
+      servedRecords.flatMap((item) => (item.next_actor === "user" ? [item.id] : [])),
+    );
     const sendingIn = new Map(
       sends.records.flatMap((item) =>
         item.next_actor === "agent" && item.thread !== null
@@ -1341,15 +1353,8 @@ export function createSemanticApplication({
     });
     // The records this tab's sends publish join the served inventory once it is read.
     const localRecords = ready ? sends.records : [];
-    const all = [...servedItems.all, ...localRecords];
-    const items                  = {
-      all,
-      user: [
-        ...servedItems.user,
-        ...localRecords.filter((item) => item.next_actor === "user"),
-      ],
-      unanswered: [...servedItems.unanswered, ...localRecords],
-    };
+    const items = obligationLists([...servedRecords, ...localRecords]);
+    const all = items.all;
     const obligationsById = obligationIndex(all);
     const threads = readThreadRecords(
       obligated,
@@ -1427,7 +1432,7 @@ export function createSemanticApplication({
         next.authoritative !== prior.authoritative ||
         next.unresolved !== prior.unresolved
       )
-        writeWidgets(next, prior);
+        writeSources(next, prior);
       // A publication that moves nothing opens no presentation, so its subscribers
       // hear nothing of it.
       return publisher.publish(next, () => {

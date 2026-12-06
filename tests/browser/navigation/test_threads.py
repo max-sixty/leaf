@@ -983,8 +983,9 @@ def test_an_inline_thread_rings_its_card_for_keyboard_focus(browser, serve):
     face = preview.locator(".lf-margin-preview-card")
     paint = """el => {
       const s = getComputedStyle(el);
+      const ring = getComputedStyle(el, '::after');
       return {
-        outline: s.outlineStyle, offset: s.outlineOffset,
+        outline: ring.outlineStyle, offset: ring.outlineOffset,
         background: s.backgroundColor, shadow: s.boxShadow,
       };
     }"""

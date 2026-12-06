@@ -551,9 +551,9 @@ summary {
   /* The widest a news notice beside a message head's words stands, a primary
      reader's, in a message head or a part, so the head keeps its author and time. */
   --lf-news-width: 5rem;
-  /* The room a margin card's transcript keeps inside the card's edges, at its sides
-     and under the card's head line: what the card's padding and border leave inside
-     the card's own ring (annotation-chrome.css). */
+  /* The room a margin card's transcript keeps above its turns under the card's head
+     line (`--lf-transcript-top`, annotation-chrome.css): what the card's padding and
+     border leave inside a focus ring. */
   --lf-transcript-edge-room: calc(var(--lf-thread-frame) - var(--lf-focus-ring-w));
   /* How far a margin card's first message stands below the card's top: its head line
      and that room under it. Beside its passage, the card stands that message, not its
@@ -609,20 +609,17 @@ summary {
 /* In a thread's views every pixel between and beside the messages is the user's or the
    agent's. The user's messages stand on the ground the reply box takes while they type
    (response.css, `--lf-field-ground`), and the agent's messages and working step on
-   paper, in every view, so the user's read the lighter in either scheme. Each paints
-   its ground over half the gap on either side of it and out to its view's sides (so the
-   last message's half-gap meets the reply box flush, with no bare paper strip between
-   them); the first also paints over the room its view keeps above it. Each view says
-   how far its sides and top room stand from the words (`--lf-transcript-start`, `-end`,
-   `-top`). A message paints them as a
-   border image, a ring outside its box, so every box and word stands where it did, and
-   a landing, a scroll's reach and a reading of the messages' boxes measure what they
-   did. What else a transcript holds, a summary and the messages it folds, keeps its
-   own ground. The user chose this in a playground over gaps of paper between messages,
-   and the reply box's ground for their messages over a faint grey, a green wash and
-   the agent's messages on grey. Rejected: each message holding its halves as padding,
-   which also put the pointer over a message in every gap, but moved every box a
-   landing or a fit measures by half a gap. */
+   paper, in every view, so the user's read the lighter in either scheme. Each message
+   owns its half-gap above and below as `padding-block`, and pulls out horizontally into
+   its view's inset (`--lf-transcript-start`, `--lf-transcript-end`) via matching
+   negative `margin-inline` and `padding-inline`, so its ordinary `background-color`
+   fills its entire band edge-to-edge and collapses cleanly to 0px during `unfoldBlock`
+   and `foldBlock` (`overflow: clip`) with no painted outset escaping the box. The first
+   message pulls into `--lf-transcript-top` above it; the last message's bottom half-gap
+   meets the reply box or panel field flush. What else a transcript holds, a summary and
+   the messages it folds, keeps its own ground. The user chose full-band grounds over
+   gaps of paper between messages, and the reply box's ground for their messages over a
+   faint grey, a green wash and the agent's messages on grey. */
 .lf-page-thread {
   --lf-msg-user-ground: var(--lf-card);
   --lf-msg-agent-ground: var(--lf-paper);
@@ -642,24 +639,15 @@ summary {
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);
-  --lf-msg-above: calc(var(--lf-msg-gap) / 2);
-  --lf-msg-below: calc(var(--lf-msg-gap) / 2);
-  --lf-msg-left: var(--lf-transcript-start, 0px);
-  --lf-msg-right: var(--lf-transcript-end, 0px);
-  --lf-msg-ring: var(--lf-msg-above) var(--lf-msg-right) var(--lf-msg-below)
-    var(--lf-msg-left);
-  border-image-source: linear-gradient(var(--lf-msg-ground), var(--lf-msg-ground));
-  border-image-slice: 1;
-  border-image-width: var(--lf-msg-ring);
-  border-image-outset: var(--lf-msg-ring);
+  --lf-ring-at: var(--lf-focus-ring-inset);
+  margin-block: 0;
+  margin-inline: calc(-1 * var(--lf-transcript-start, 0px))
+    calc(-1 * var(--lf-transcript-end, 0px));
+  padding-block: calc(var(--lf-msg-gap) / 2);
+  padding-inline: var(--lf-transcript-start, 0px) var(--lf-transcript-end, 0px);
   &[data-lf-author="user"] {
     --lf-msg-rest-ground: var(--lf-msg-user-ground);
   }
-}
-.lf-thread-transcript
-  > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):dir(rtl) {
-  --lf-msg-left: var(--lf-transcript-end, 0px);
-  --lf-msg-right: var(--lf-transcript-start, 0px);
 }
 /* A first message stands flush on what precedes it, the view's room above it or, in a
    thread a reaction started, the working step. */
@@ -668,18 +656,12 @@ summary {
     1 of .lf-msg,
     .lf-thread-checkpoint
   ):not(:first-child) {
-  --lf-msg-above: 0px;
+  padding-block-start: 0;
 }
 .lf-thread-transcript
   > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working):first-child {
-  --lf-msg-above: var(--lf-transcript-top, 0px);
-}
-/* A forced palette keeps a border image, which would paint the ground under the
-   system's own colours, and every ground is the system's canvas there. */
-@media (forced-colors: active) {
-  .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
-    border-image: none;
-  }
+  margin-block-start: calc(-1 * var(--lf-transcript-top, 0px));
+  padding-block-start: var(--lf-transcript-top, 0px);
 }
 /* Every message header holds the same control-height row. Thread actions and
    reactions must not change its metadata-to-body gap. A head too narrow for what it
@@ -832,12 +814,24 @@ summary {
    closed fold's hidden messages are boxes of their own between the checkpoint and what
    follows. */
 .lf-thread-checkpoint {
-  margin-block-start: var(--lf-msg-gap);
+  margin-block-start: calc(var(--lf-msg-gap) / 2);
   anchor-name: var(--lf-fold-head);
 }
 .lf-thread-transcript > .lf-msg[data-lf-summary] {
   margin-block-start: 8px;
   anchor-name: var(--lf-fold-foot);
+}
+/* Summarized messages keep their inner 8px gap and carry no outer half-gap band, so a
+   regular turn or working step following a summary (open or collapsed, where hidden
+   messages sit between checkpoint and turn) supplies the upper half-gap above its own
+   padded band, and a consecutive checkpoint supplies the full gap. */
+.lf-thread-transcript
+  > .lf-msg[data-lf-summarized]
+  + :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
+  margin-block-start: calc(var(--lf-msg-gap) / 2);
+}
+.lf-thread-transcript > .lf-msg[data-lf-summarized] + .lf-thread-checkpoint {
+  margin-block-start: var(--lf-msg-gap);
 }
 /* A closed fold hides its messages until found, which keeps each one's box, empty and
    so without the gap between messages. */

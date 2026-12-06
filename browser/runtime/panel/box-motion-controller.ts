@@ -429,8 +429,8 @@ export function createBoxMotionController({
     if (capturedScroll === null) capturedScroll = readFieldScroll();
   }
 
-  // Capture pre-send height so the card smoothly resizes once the sent message draws and
-  // the field clears, on the same clock as the sent message's `@starting-style` entry.
+  // Capture pre-send height so the card smoothly resizes once a bare page comment opens
+  // its thread view and the field clears.
   function streamSend() {
     captureBoxState();
     pendingHeight = "send";

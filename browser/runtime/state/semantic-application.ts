@@ -6,16 +6,22 @@
  * Public widget values are copied at their package boundary.
  * Promises, rendering instances, and proof of presentation stay outside this owner.
  */
-import { hasObligationSource } from "./obligations/source.js";
+import {
+  hasObligationSource,
+  obligationContexts,
+  obligationPlaceNames,
+} from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-import { AtomRegistry } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { createApplicationPublisher, share, shareFold } from "../base/snapshot.js";
+import { batched } from "../base/batched.js";
+import { createApplicationPublisher, share } from "../base/snapshot.js";
 import {
   coordinateOf,
+  entriesInForce,
   foldProjection,
   foldedValue,
-  foldWidgetStates,
+  foldWidget,
   obligationValue,
   isProjectionEntry,
   stateCoordinate,
@@ -33,7 +39,6 @@ import {
   turnMessage,
 } from "./pending/model.js";
 import { PENDING } from "./thread/identity.js";
-import { kept, keptEach } from "./kept.js";
 
 import type {
   AuthoredMap,
@@ -266,21 +271,20 @@ export type WidgetDescriptor = {
   quoted: boolean;
 };
 
-// An admitted entry as the folds read it, kept by the served entry (`state/kept.js`), so a
-// widget's fold can tell the entries in force on it unchanged by identity.
-const admittedEntry = keptEach(
-  (wire: PageView["document"]["projection"]["entries"][number]) => ({
-    coordinate: stateCoordinate(...wire.coordinate),
-    e: wire.event,
-    restated: wire.restated,
-    absorbed: wire.absorbed,
-    stands: wire.stands,
-    scope: wire.scope,
-    spec: wire.spec,
-    unit: wire.coordinate[1],
-    value: wire.value,
-  }),
-);
+// An admitted entry as the folds read it.
+const admittedEntry = (
+  wire: PageView["document"]["projection"]["entries"][number],
+) => ({
+  coordinate: stateCoordinate(...wire.coordinate),
+  e: wire.event,
+  restated: wire.restated,
+  absorbed: wire.absorbed,
+  stands: wire.stands,
+  scope: wire.scope,
+  spec: wire.spec,
+  unit: wire.coordinate[1],
+  value: wire.value,
+});
 // The server classifies a view's page and thread entries alike under that revision's
 // registry, so every entry is one the view's widgets can draw.
 function normalizedProjection(
@@ -345,19 +349,18 @@ const gestureWidget = ({
       : null;
 
 // What this tab's gestures the log has yet to read say of each widget's obligation: the
-// word the newest of them carries, by widget. Kept by the gestures, so a publication
-// that moves none makes no new map.
-const gestureAnswers = kept(
-  (local: readonly LedgerEntry[]): ReadonlyMap<string, boolean> => {
-    const said: Map<string, boolean> = new Map();
-    for (const entry of local) {
-      const widget = gestureWidget(entry);
-      if (widget !== null && typeof entry.event.answered === "boolean")
-        said.set(widget, entry.event.answered);
-    }
-    return said;
-  },
-);
+// word the newest of them carries, by widget.
+const gestureAnswers = (
+  local: readonly LedgerEntry[],
+): ReadonlyMap<string, boolean> => {
+  const said: Map<string, boolean> = new Map();
+  for (const entry of local) {
+    const widget = gestureWidget(entry);
+    if (widget !== null && typeof entry.event.answered === "boolean")
+      said.set(widget, entry.event.answered);
+  }
+  return said;
+};
 
 /* The admitted inventory owns membership. Whether a widget's obligation is answered is
  * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
@@ -366,33 +369,29 @@ const gestureAnswers = kept(
  * record takes over once the log holds the gesture, and a refusal leaves the served
  * record as it was. Widget values come from the same local-inclusive fold used by their
  * controls, so a partial answer is visible before its POST settles the obligation. */
-// A widget's obligation record as this tab reads it, kept (`state/kept.js`) by the served
-// record, its widget's state, the verb it awaits, that widget's withdrawals and its
-// gestures' word, so a publication that moves one widget makes that widget's record
-// again and no other.
-const widgetObligation = keptEach(
-  (
-    served: Extract<ObligationRecord, { source: { kind: "widget" } }>,
-    widget: FoldedWidget,
-    verb: string,
-    withdrawals: readonly ClassifiedEntry[],
-    said: boolean | undefined,
-  ): ObligationRecord => {
-    // An undo of the answer carries the widget's word for the state after it, so the
-    // word, not the served record, says whether the answer still stands.
-    const item = said === undefined ? served : saidAnswered(served, said);
-    const { value, present } = obligationValue(widget, verb, item.answered);
-    const pendingValue =
-      (widget.entries as { e: Event }[]).some(
-        ({ e }) => e.action === verb && !Number.isInteger(e.seq),
-      ) ||
-      withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
-    const answer = present
-      ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
-      : null;
-    return { ...item, answer };
-  },
-);
+// A widget's obligation record as this tab reads it, from the served record, its
+// widget's state, the verb it awaits, that widget's withdrawals and its gestures' word.
+const widgetObligation = (
+  served: Extract<ObligationRecord, { source: { kind: "widget" } }>,
+  widget: FoldedWidget,
+  verb: string,
+  withdrawals: readonly ClassifiedEntry[],
+  said: boolean | undefined,
+): ObligationRecord => {
+  // An undo of the answer carries the widget's word for the state after it, so the
+  // word, not the served record, says whether the answer still stands.
+  const item = said === undefined ? served : saidAnswered(served, said);
+  const { value, present } = obligationValue(widget, verb, item.answered);
+  const pendingValue =
+    (widget.entries as { e: Event }[]).some(
+      ({ e }) => e.action === verb && !Number.isInteger(e.seq),
+    ) ||
+    withdrawals.some(({ e }) => e.action === verb || e.id === item.answer?.event?.id);
+  const answer = present
+    ? { value, event: pendingValue ? null : (item.answer?.event ?? null) }
+    : null;
+  return { ...item, answer };
+};
 
 // A served widget record as the widget's gesture leaves it: answered, or open on the
 // user again where the server had it answered. One the server withdrew stays withdrawn,
@@ -424,7 +423,7 @@ const saidAnswered = <R extends ObligationRecord>(item: R, said: boolean): R => 
  *   (`gestureAnswers`) */
 function normalizedObligations(
   obligations: PageView["obligations"] | undefined,
-  widgets: ReturnType<typeof foldWidgetStates>,
+  widgets: ReadonlyMap<string, FoldedWidget>,
   descriptors: SemanticDocument["descriptors"],
   pendingWithdrawals: ReturnType<typeof foldProjection>["pendingWithdrawals"],
   said: ReadonlyMap<string, boolean>,
@@ -455,62 +454,59 @@ function normalizedObligations(
 
 const NO_QUEUES: WireQueues = { on_user: [], on_agent: [], done: [] };
 
+// The ids of the captured widgets that declare `awaits`, of the page's markup and of
+// messages': whether a region's markup asks the user something, whatever the inventory
+// says of its obligation (records/obligations/place.js, `asks`).
+function askingWidgets(descriptors: SemanticDocument["descriptors"]) {
+  const declaring = [...descriptors.values()].filter(
+    ({ declaration }) => declaration.awaits !== undefined,
+  );
+  return {
+    onPage: declaring
+      .filter(({ document }) => document.kind === "page")
+      .map(({ id }) => id),
+    inMessages: declaring
+      .filter(({ document }) => document.kind !== "page")
+      .map(({ id }) => id),
+  };
+}
+
 // Each obligation by its id, indexed as the reading arrives, so a reader asking for one
 // does no walk of its own.
-const obligationIndex = kept(
-  (all: readonly ObligationRecord[]) => new Map(all.map((item) => [item.id, item])),
-);
+const obligationIndex = (all: readonly ObligationRecord[]) =>
+  new Map(all.map((item) => [item.id, item]));
 // The thread each name names and the threads about each element, indexed as the
 // threads arrive, so a reader asking any of them does no walk of its
 // own. The names index holds a thread's place in the list rather than the record, so
 // a record has one home and sharing the index against the last reading compares
 // numbers.
-const threadIndex = kept(
-  (threads: readonly ReturnType<typeof readThreadRecords>[number][]) => {
-    const placeOf = new Map(threads.map((thread, index) => [thread, index]));
-    return new Map(
-      [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread)!]),
-    );
-  },
-);
+const threadIndex = (
+  threads: readonly ReturnType<typeof readThreadRecords>[number][],
+) => {
+  const placeOf = new Map(threads.map((thread, index) => [thread, index]));
+  return new Map(
+    [...threadNames(threads)].map(([name, thread]) => [name, placeOf.get(thread)!]),
+  );
+};
 // The strongest workflow serving each record, the first in the published order, which
 // a record's row reads.
-const servingIndex = kept((workflows: readonly Workflow[]) => {
+const servingIndex = (workflows: readonly Workflow[]) => {
   const serving: Map<string, Workflow> = new Map();
   for (const workflow of workflows)
     if (workflow.obligation !== null && !serving.has(workflow.obligation))
       serving.set(workflow.obligation, workflow);
   return serving;
-});
+};
 
-// A pending undo with the id the log gave its target, kept by both, so the folds can
-// tell it unchanged by identity.
-const pendingUndo = keptEach(
-  (
-    projection: Extract<PendingProjection, { kind: "undo" }>,
-    targetId: string | null,
-  ) => ({ ...projection, targetId }),
-);
+// A pending undo with the id the log gave its target.
+const pendingUndo = (
+  projection: Extract<PendingProjection, { kind: "undo" }>,
+  targetId: string | null,
+) => ({ ...projection, targetId });
 
-// The steps of `derive` that read the whole page, each a function of the arguments it
-// is kept by and nothing else (`createSemanticApplication`).
+// A served view as the page reads it, less its basis.
 const shownView = (served: ServedView | undefined): PageView | null =>
   served ? (({ basis: _basis, ...rest }) => rest)(served) : null;
-const admittedProjection = (
-  pageProjection: PageView["document"]["projection"] | undefined,
-  threadProjection: PageView["thread"]["projection"] | undefined,
-) => normalizedProjection([pageProjection, threadProjection]);
-const classifiedIdsOf = (admitted: ReturnType<typeof normalizedProjection>) =>
-  new Set(admitted.entries.map(({ e }) => e.id));
-const projectionOf = (
-  admitted: ReturnType<typeof normalizedProjection>,
-  coverage: ReturnType<typeof logCoverage>,
-  ...pendingEntries: PendingProjection[]
-) => foldProjection({ ...admitted, coverage, pendingEntries });
-const threadsOf = (
-  threads: readonly Thread[] | undefined,
-  ...gestures: ThreadGesture[]
-) => foldThreads(threads ?? [], gestures);
 
 /** Attribute-set owners depend on the members their total render paints, as well
  * as on the selected ids. Capture supplies authored parentage; the complete
@@ -518,7 +514,7 @@ const threadsOf = (
  * supply additional members to their creator without becoming widget owners. */
 function currentWidgetRelations(
   descriptors: SemanticDocument["descriptors"],
-  widgets: ReturnType<typeof foldWidgetStates>,
+  widgets: ReadonlyMap<string, FoldedWidget>,
   desired: ReturnType<typeof foldProjection>["desired"],
 ) {
   const parents = new Map(
@@ -575,17 +571,17 @@ function currentWidgetRelations(
  * records a send alone publishes (`localUpdates`): the answer it is owed, which stands
  * for every update the server listed open in its thread, and the resend a refused one
  * leaves. Nothing here selects a list again. */
-// Each served item's row, kept by the item and the record it carries (`state/kept.js`).
-const recordRow = keptEach((item: QueueItem, obligation: ObligationRecord) => ({
+// Each served item's row, with the record it carries.
+const recordRow = (item: QueueItem, obligation: ObligationRecord) => ({
   ...item,
   obligation,
-}));
+});
 // A row with the strongest workflow serving its record, the first in the published
 // order.
-const servedRow = keptEach(<T extends object>(item: T, workflow: Workflow | null) => ({
+const servedRow = <T extends object>(item: T, workflow: Workflow | null) => ({
   ...item,
   workflow,
-}));
+});
 
 /** @param record each of `items` by its id */
 function localQueues(
@@ -763,6 +759,10 @@ function widgetIndex(root: SemanticRoot): WidgetIndex {
 }
 
 const NO_ENTRIES: WidgetEntries = { desired: [], undo: [] };
+// The entries in force on a widget no action has touched.
+const NO_ENTRIES_IN_FORCE: readonly ProjectionEntry[] = Object.freeze([]);
+type AuthoredWidgetOf = AuthoredMap extends ReadonlyMap<string, infer W> ? W : never;
+type FoldedProjection = Parameters<typeof entriesInForce>[0];
 
 // The parts of the root any widget's reading draws from (`widgetInputs`).
 const widgetParts = (root: SemanticRoot, index: WidgetIndex) => ({
@@ -856,22 +856,41 @@ export function createSemanticApplication({
   // regions that claim a paint by reading the root as it now stands (`regionPresenter`).
   claim?: () => void;
 } = {}) {
-  // The fold, and each step of it that reads the whole page, run again only where an
-  // argument it is given changed (`state/kept.js`). A step left alone hands back what it made
-  // last time, which the publisher has shared before and so need not compare again
-  // (base/snapshot.js, `shareFold`): a publication about one thing costs what it changed,
-  // and one that moves no argument of the fold, such as a widget's output, folds
-  // nothing. Each step sits at module scope, so it reads only what it is given.
-  const viewOf = kept(shownView);
-  const admittedOf = kept(admittedProjection);
-  const coverageOf = kept(logCoverage);
-  const classifiedOf = kept(classifiedIdsOf);
-  const projectionFrom = kept(projectionOf);
-  const threadsFrom = kept(threadsOf);
-  const widgetsOf = kept(foldWidgetStates);
-  const relationsOf = kept(currentWidgetRelations);
-  const obligationsOf = kept(normalizedObligations);
-  const derived = kept(derive);
+  // Each widget's folded state is an atom of its own, read from the widget's authored
+  // state and the entries in force on it, two atoms `derive` writes as it folds. Each
+  // input's own change check decides which widgets fold again: the authored state by
+  // identity, which the document keeps while the widget's markup stands, and the
+  // entries by their contents (`Equal.equals`), since the fold reads them anew from the
+  // served reading. So a publication about one widget folds that widget alone, and
+  // every other keeps the very state it had. The registry keeps a widget's atoms while
+  // something reads them (`heldFolds`, below), as it keeps any other.
+  const authoredOf = Atom.family((_id: string) =>
+    Atom.make<AuthoredWidgetOf | undefined>(undefined),
+  );
+  const entriesOf = Atom.family((_id: string) =>
+    Atom.make<readonly ProjectionEntry[]>(NO_ENTRIES_IN_FORCE).pipe(
+      Atom.withEquality((a, b) => Equal.equals(a, b)),
+    ),
+  );
+  const foldOf = Atom.family((id: string) =>
+    Atom.make((get) => {
+      const authored = get(authoredOf(id));
+      return authored && foldWidget(authored, get(entriesOf(id)));
+    }),
+  );
+  // Every captured widget's folded state, as one batch of writes to its inputs leaves
+  // it, so each fold that moved runs once and what reads the folds hears them once.
+  const foldedWidgets = (authored: AuthoredMap, projection: FoldedProjection) =>
+    batched(() => {
+      const inForce = entriesInForce(projection);
+      const states: Map<string, FoldedWidget> = new Map();
+      for (const [id, widget] of authored) {
+        registry.set(authoredOf(id), widget);
+        registry.set(entriesOf(id), inForce.get(id) ?? NO_ENTRIES_IN_FORCE);
+        states.set(id, registry.get(foldOf(id)) as FoldedWidget);
+      }
+      return states;
+    });
   const initial = {
     document: {
       revision: null,
@@ -925,6 +944,14 @@ export function createSemanticApplication({
   const parts = publisher.select((root) =>
     widgetParts(root, registry.get(widgets.atom)),
   );
+  // Holds the fold of every widget the document captures, which every fold reads, so
+  // the registry keeps each widget's atoms between publications. A widget the document
+  // no longer captures is read no more, and the registry releases its atoms.
+  const authoredPart = publisher.select((root) => root.document.authored);
+  const heldFolds = Atom.make((get) => {
+    for (const id of get(authoredPart.atom).keys()) get(foldOf(id));
+  });
+  registry.mount(heldFolds);
   let dataTaken = -Infinity;
   let order = 0;
   // The attempts of `settled` and of the ledger whose receipts a document pass has drawn
@@ -953,12 +980,12 @@ export function createSemanticApplication({
     // boundary has already matched to the log reading; left in, a read that only moved
     // the log's sequence would publish a new semantic epoch.
     const served = state?.browser.views[String(document.revision)];
-    const view = viewOf(served);
+    const view = shownView(served);
     const pageProjection = view?.document.projection;
     const threadProjection = view?.thread.projection;
-    const admitted = admittedOf(pageProjection, threadProjection);
-    const coverage = coverageOf(pageProjection, threadProjection, events);
-    const classifiedIds = classifiedOf(admitted);
+    const admitted = normalizedProjection([pageProjection, threadProjection]);
+    const coverage = logCoverage(pageProjection, threadProjection, events);
+    const classifiedIds = new Set(admitted.entries.map(({ e }) => e.id));
     // A revision may reuse a widget/verb with a different operation. Keep its pending
     // delivery, but stop drawing it against that new declaration. This tab wrote a
     // pending action's definition itself, so it draws while the shown declaration
@@ -986,7 +1013,11 @@ export function createSemanticApplication({
         (pending && drawsAction(target.e));
       return draws ? [pendingUndo(projection, targetId)] : [];
     });
-    const projection = projectionFrom(admitted, coverage, ...localProjections);
+    const projection = foldProjection({
+      ...admitted,
+      coverage,
+      pendingEntries: localProjections,
+    });
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The obligations need the log to say which
@@ -1002,15 +1033,15 @@ export function createSemanticApplication({
             ? [event]
             : [],
     );
-    const folded = threadsFrom(view?.thread.threads, ...gestures);
-    const widgets = widgetsOf(document.authored, projection);
-    const { memberships } = relationsOf(
+    const folded = foldThreads(view?.thread.threads ?? [], gestures);
+    const widgets = foldedWidgets(document.authored, projection);
+    const { memberships } = currentWidgetRelations(
       document.descriptors,
       widgets,
       projection.desired,
     );
     const servedItems = ready
-      ? obligationsOf(
+      ? normalizedObligations(
           view?.obligations,
           widgets,
           document.descriptors,
@@ -1217,10 +1248,23 @@ export function createSemanticApplication({
       on_agent: contextual(selectedQueues.on_agent),
       done: contextual(selectedQueues.done),
     };
+    // Each list that holds records stands before the readings that hold the same records
+    // again, the obligations and workflows before the threads and the queues, so
+    // publication shares each record once, at its list, and every other place takes that
+    // object (base/snapshot.js, `share`).
     return {
       hostAvailable,
       projection,
       widgets,
+      obligations: {
+        phase,
+        ...items,
+        byId: obligationsById,
+        placeNames: obligationPlaceNames(all),
+        contexts: obligationContexts(all),
+      },
+      workflows,
+      asking: askingWidgets(document.descriptors),
       thread: {
         named: threadsNamed,
         collection: { phase, threads },
@@ -1229,7 +1273,6 @@ export function createSemanticApplication({
         // reading settled (held-news.js, `gesturedOn`).
         gestured: [...new Set([...unresolved, ...settled].flatMap(threadsOfEntry))],
       },
-      obligations: { phase, ...items, byId: obligationsById },
       // The agent's plan in force, as the server read it (`plans.plan_reading`).
       plan: ready ? (state?.browser.plan ?? null) : null,
       // On Me (on the user), On <agent> (on the agent), and done: the served lists
@@ -1244,32 +1287,45 @@ export function createSemanticApplication({
       sending: unresolved
         .filter((entry) => SENDING.has(entry.state))
         .map((entry) => entry.event.attempt),
-      workflows,
       activity: state?.activity ?? null,
     };
   }
 
+  // The parts of the root `derive` folds into `effective`, in its order.
+  const FOLD_INPUTS = [
+    "document",
+    "authoritative",
+    "unresolved",
+    "settled",
+    "markingRead",
+    "phase",
+    "hostAvailable",
+  ] as const satisfies readonly (keyof typeof initial)[];
+
   function publish(changes: Partial<typeof initial>) {
     const prior = publisher.peek();
     const next = { ...prior, ...changes } as typeof initial;
-    // The folds read the server's reading as the root holds it, so each record the new
-    // answer left alone is the very object they read last time, and the readings kept
-    // by the records they read (`readThreadRecords`) keep it too.
+    // The server's reading as the root holds it, so each record the new answer left
+    // alone is the very object the root held.
     next.authoritative = share(prior.authoritative, next.authoritative);
-    // Shared against the current reading, so a part whose contents did not move keeps
-    // its identity: that is what an epoch and every selection compare.
-    next.effective = shareFold(
-      prior.effective,
-      derived(
-        next.document,
-        next.authoritative,
-        next.unresolved,
-        next.settled,
-        next.markingRead,
-        next.phase,
-        next.hostAvailable,
-      ),
-    );
+    // A publication that moves no input of the fold, such as a widget's data or the
+    // server's reach, folds nothing: the root already holds what those inputs fold to.
+    // Otherwise the fold is shared against the current reading, so a part whose
+    // contents did not move keeps its identity: that is what an epoch and every
+    // selection compare.
+    if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
+      next.effective = share(
+        prior.effective,
+        derive(
+          next.document,
+          next.authoritative,
+          next.unresolved,
+          next.settled,
+          next.markingRead,
+          next.phase,
+          next.hostAvailable,
+        ),
+      );
     next.data = share(prior.data, next.data);
     next.semanticEpoch =
       prior.semanticEpoch +

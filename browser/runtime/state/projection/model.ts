@@ -5,7 +5,6 @@
    state, or delivery state. Authored snapshots have the same shape captured by
    records/projection/authored.js: a map from widget id to `{state, specs}`. */
 
-import { keptEach } from "../kept.js";
 import { byRank } from "../../lib/rank.js";
 import type {
   ActionSpec,
@@ -128,7 +127,10 @@ export function foldProjection({
     recompute(entry.coordinate);
   }
 
-  return { actions, classified, desired, pendingWithdrawals };
+  // Every entry by its event first, before the readings by coordinate that hold some of
+  // the same entries again, so publication shares each entry at its own place
+  // (base/snapshot.js, `share`).
+  return { classified, actions, desired, pendingWithdrawals };
 }
 
 const authoredValue = (
@@ -190,38 +192,33 @@ export type FoldedWidget = {
 // absorbed places its unit at the rank it names, a coordinate of that unit's own
 // (lib/rank.js), so each container lists its units by rank once every placement in force is
 // in. `projection.py`'s `folded_positions` is the server's reading of the same rule.
-//
-// Each widget's folded state is kept (`state/kept.js`) by its authored state and the entries
-// in force on it, so every widget nothing touched keeps the very state it had, and a
-// reader of one, such as a thread holding a widget, can tell it unchanged by identity.
 export function foldWidgetStates(
   authoredSnapshots: AuthoredMap,
   projection: Projection,
 ) {
+  const inForce = entriesInForce(projection);
+  const states: Map<string, FoldedWidget> = new Map();
+  for (const [id, authored] of authoredSnapshots)
+    states.set(id, foldWidget(authored, inForce.get(id) ?? []));
+  return states;
+}
+
+// The entries in force on each widget, in the order the projection ranks them.
+export function entriesInForce(projection: Projection) {
   const inForce: Map<string, ProjectionEntry[]> = new Map();
   for (const entry of [...projection.desired.values()].sort(compareProjected)) {
     const entries = inForce.get(entry.e.widget);
     if (entries) entries.push(entry);
     else inForce.set(entry.e.widget, [entry]);
   }
-  const states: Map<string, FoldedWidget> = new Map();
-  for (const [id, authored] of authoredSnapshots)
-    states.set(id, foldedWidget(authored, inForce.get(id) ?? NO_ENTRIES));
-  return states;
+  return inForce;
 }
-const NO_ENTRIES: readonly ProjectionEntry[] = Object.freeze([]);
 
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
-const foldedWidget = keptEach(
-  (
-    authored: AuthoredMap extends ReadonlyMap<string, infer W> ? W : never,
-    entries: readonly ProjectionEntry[],
-  ) => foldWidget(authored, [...entries]),
-);
-function foldWidget(
+export function foldWidget(
   authored: AuthoredMap extends ReadonlyMap<string, infer W> ? W : never,
-  entries: ProjectionEntry[],
+  entries: readonly ProjectionEntry[],
 ): FoldedWidget {
   // structuredClone creates a mutable owned graph. Its library type preserves the
   // source's readonly modifiers, so remove them only at this native-copy boundary.
@@ -267,7 +264,7 @@ function foldWidget(
   for (const position of Object.values(state))
     if ("ranks" in position)
       for (const ids of Object.values(position.value)) ids.sort(byRank(position.ranks));
-  return { state, entries, specs: authored.specs };
+  return { state, entries: [...entries], specs: authored.specs };
 }
 
 /* An obligation reads its value from the same complete fold as its widget. Completion

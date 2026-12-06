@@ -4,7 +4,6 @@ import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import {
   createApplicationPublisher,
   share,
-  shareFold,
 } from "../../browser/runtime/base/snapshot.js";
 
 test("publisher replaces one immutable reading before subscribers run", () => {
@@ -161,21 +160,37 @@ test("sharing a list keeps each record equal to the prior one of its name", () =
   assert.notEqual(other, one, "two places stay two objects");
 });
 
-// A fold hands back a subtree it made before where its inputs held still, and sharing
-// the fold's result (`shareFold`) answers it from the last time without reading it
-// again. That answer holds only against the value it was shared as.
-test("a subtree shared before is answered from that sharing only against its value", () => {
-  const shared = { list: [{ id: 1 }], meta: { kept: true } };
-  const next = { list: [{ id: 1 }], meta: { kept: true } };
-  assert.equal(shareFold(shared, next), shared);
-  assert.equal(shareFold(shared, next), shared);
-  // Against another value it shares with that one, as a reader of it compares.
-  const other = { list: [{ id: 2 }], meta: { kept: true } };
-  const against = shareFold(other, next);
-  assert.deepEqual(against, next);
-  assert.equal(against.meta, other.meta);
-  assert.equal(against.list, next.list);
-  assert.equal(shareFold(shared, next), shared);
+// The fold puts one obligation record in the inventory and again in its thread and On Me,
+// and a reader may look a record up in one and find it in another by identity.
+test("a record the next reading holds in several places is one object in all of them", () => {
+  const answered = { id: "w", answer: { value: ["a"], event: null } };
+  const prior = {
+    all: [answered],
+    attention: { id: "u", answer: { value: ["a"], event: null } },
+  };
+  // A record that changed is one object wherever it stands.
+  const changed = { id: "w", answer: { value: ["a"], event: { id: "e1" } } };
+  const moved = share(prior, { all: [changed], attention: changed });
+  assert.equal(moved.attention, moved.all[0]);
+  assert.deepEqual(moved.attention, changed);
+  // An unchanged record keeps its identity in every place, one it is new to included,
+  // whether the fold made it again or handed on the published one, and wherever it
+  // moved in its list.
+  for (const same of [structuredClone(answered), answered]) {
+    const kept = share(prior, { all: [same], attention: same });
+    assert.equal(kept.all[0], answered);
+    assert.equal(kept.attention, answered);
+  }
+  const shifted = share(
+    { all: [prior.attention, answered], attention: prior.attention },
+    { all: [answered], attention: answered },
+  );
+  assert.equal(shifted.attention, answered);
+  // A constant empty list handed to several places is no record: each place keeps the
+  // empty list it held, so a reading equal to the last is the last.
+  const NONE = Object.freeze([]);
+  const emptied = { a: [], b: { list: [] } };
+  assert.equal(share(emptied, { a: NONE, b: { list: NONE } }), emptied);
 });
 
 test("sharing keeps a JSON field named __proto__ an own field", () => {

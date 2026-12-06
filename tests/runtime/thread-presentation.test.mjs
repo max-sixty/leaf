@@ -31,7 +31,10 @@ applicationState.captureDocument({
   registry: {},
   authored: new Map(),
   descriptors: new Map([
-    [SLOW, { id: SLOW, document: { kind: "thread", id: "elsewhere" } }],
+    [
+      SLOW,
+      { id: SLOW, document: { kind: "thread", id: "elsewhere" }, declaration: {} },
+    ],
   ]),
 });
 setAnchoringReady(true);

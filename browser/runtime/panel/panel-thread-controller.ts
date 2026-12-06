@@ -450,7 +450,7 @@ export function createPanelThreadController({
         ? closestAcross(node, ON_CARD)?.getAttribute("data-lf-obligation-id")
         : null;
       const record = id ? readObligations(get).byId.get(id) : null;
-      return record ? obligationPlace(record, get(obligationsAtom).all).node : null;
+      return record ? obligationPlace(record, get(obligationsAtom)).node : null;
     },
     { beside: true },
   );

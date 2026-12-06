@@ -16,7 +16,6 @@
    message like any other, and what a reply or settlement addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-import { kept, keptEach } from "../kept.js";
 
 
 
@@ -290,8 +289,8 @@ export function foldThreads(
   const withdrawn = new Set(
     gestures.flatMap((gesture) => (gesture.kind === "undo" ? [gesture.undoes] : [])),
   );
-  // Each served thread a gesture leaves alone stands as served, the very object, so
-  // the readings after this one can tell it unchanged by identity. `owned` holds the
+  // Each served thread a gesture leaves alone stands as served, the very object, and
+  // a gesture copies only the thread it stands in. `owned` holds the
   // threads this fold made, which a gesture may change in place.
   const owned              = new Set();
   // The press keeps the place of each message it takes back, a reaction included,
@@ -455,14 +454,13 @@ const versionKey = ({ message, version }                ) =>
    draws them read in the turn it sends that, and the answer confirms rather than
    decides it. A record lists them in its messages' order.
 
-   Each thread's record is kept (`state/kept.js`) by the served thread and what it holds:
-   the versions this tab is marking read of it, its workflows, obligations and to-dos,
-   the widgets in its messages with their state, and its messages' captured words
-   (`messageBodies`), which adoption keeps by thread while they read the same. Within a
-   thread made again, each message's reading is kept by the message and what it holds,
-   so a reply to a long thread reads one message and the reactions it touches. A
-   workflow stands in the thread of the message it serves, so the thread's workflows
-   hold every message's. */
+   Each thread's record is read from the served thread and what it holds: the versions
+   this tab is marking read of it, its workflows, obligations and to-dos, the widgets
+   in its messages with their state, and its messages' captured words
+   (`messageBodies`). Publication shares each record against the last reading's
+   (base/snapshot.js, `share`), so a thread whose record reads the same keeps its
+   identity. A workflow stands in the thread of the message it serves, so the thread's
+   workflows hold every message's. */
 
 // The reactions a registry declares none of.
 const NO_REACTIONS            = Object.freeze([]);
@@ -487,99 +485,84 @@ function grouped   (items              , key                                    
 // A widget whose state no action has set.
 const NO_STATE                = Object.freeze({});
 
-// Each list a thread holds, selected once for every thread while the lists stand.
-const byThread = kept(
-  (workflows                     , obligations                             ) => ({
-    workflows: grouped(workflows, (workflow) => workflow.thread),
-    obligations: grouped(obligations, (obligation) => obligation.thread),
-  }),
-);
-// What this tab is marking read, by message.
-const markingByMessage = kept((marking                           ) =>
-  grouped(marking, (item) => item.message),
-);
-// A widget in a thread's message, with its state, kept while that state stands.
-const unitOf = keptEach((descriptor                  , state               )       => ({
+// A widget in a thread's message, with its state.
+const unitOf = (descriptor                  , state               )       => ({
   id: descriptor.id,
   tag: descriptor.tag,
   message:
     descriptor.document.kind === "thread" ? descriptor.document.message : undefined,
   state,
-}));
+});
 // The widgets in each thread's messages, with their state.
-const unitsByThread = kept(
-  (
-    descriptors                                 ,
-    widgets                                     ,
-  ) => {
-    const units                                  = new Map();
-    for (const descriptor of descriptors.values()) {
-      if (descriptor.document.kind !== "thread") continue;
-      const unit = unitOf(descriptor, widgets.get(descriptor.id)?.state ?? NO_STATE);
-      const held = units.get(descriptor.document.thread);
-      if (held) held.push(unit);
-      else units.set(descriptor.document.thread, [unit]);
-    }
-    return units;
-  },
-);
+function unitsByThread(
+  descriptors                                 ,
+  widgets                                     ,
+) {
+  const units                                  = new Map();
+  for (const descriptor of descriptors.values()) {
+    if (descriptor.document.kind !== "thread") continue;
+    const unit = unitOf(descriptor, widgets.get(descriptor.id)?.state ?? NO_STATE);
+    const held = units.get(descriptor.document.thread);
+    if (held) held.push(unit);
+    else units.set(descriptor.document.thread, [unit]);
+  }
+  return units;
+}
 
 // A message's own reading: its fields less those its turn's admission alone carries,
 // its captured words with the state of the widgets in them, and the workflows serving
 // it, the message's own inputs and the actions on widgets in it, in the published order
 // `strongestWorkflow` reads.
-const messageReading = keptEach(
-  (
-    message         ,
-    thread        ,
-    unread         ,
-    workflows                     ,
-    units                 ,
-    authored                          ,
-  ) => {
-    const {
-      html,
-      plainText,
-      attention,
-      session,
-      publication,
-      responds,
-      start,
-      title,
-      ...record
-    } = message;
-    // A captured body belongs to the content_version it was rendered from, so a pending
-    // edit, undone edit, or pending withdrawal falls through to the message's current words.
-    const pendingWithdrawal = Boolean(
-      message.withdrawn && "pending" in message.withdrawn && message.withdrawn.pending,
-    );
-    const captured =
-      authored &&
-      !pendingWithdrawal &&
-      (authored.version === undefined || authored.version === message.content_version)
-        ? authored
-        : undefined;
-    if (html && !captured && !pendingWithdrawal)
-      throw new Error(`Authored message ${message.id} has no captured body`);
-    const body
+function messageReading(
+  message         ,
+  thread        ,
+  unread         ,
+  workflows                     ,
+  units                 ,
+  authored                          ,
+) {
+  const {
+    html,
+    plainText,
+    attention,
+    session,
+    publication,
+    responds,
+    start,
+    title,
+    ...record
+  } = message;
+  // A captured body belongs to the content_version it was rendered from, so a pending
+  // edit, undone edit, or pending withdrawal falls through to the message's current words.
+  const pendingWithdrawal = Boolean(
+    message.withdrawn && "pending" in message.withdrawn && message.withdrawn.pending,
+  );
+  const captured =
+    authored &&
+    !pendingWithdrawal &&
+    (authored.version === undefined || authored.version === message.content_version)
+      ? authored
+      : undefined;
+  if (html && !captured && !pendingWithdrawal)
+    throw new Error(`Authored message ${message.id} has no captured body`);
+  const body
 
-                                                                    =
-      html && captured
-        ? (() => {
-            const { version: _version, ...bodyFields } = captured;
-            return { kind: "authored", ...bodyFields, units };
-          })()
-        : {
-            kind: message.emoji
-              ? "reaction"
-              : message.suggestion
-                ? "suggestion"
-                : "prose",
-            text: captured?.text ?? plainText ?? message.text ?? message.emoji ?? "",
-          };
-    return { ...record, thread, unread, key: messageKey(message), body, workflows };
-  },
-);
+                                                                  =
+    html && captured
+      ? (() => {
+          const { version: _version, ...bodyFields } = captured;
+          return { kind: "authored", ...bodyFields, units };
+        })()
+      : {
+          kind: message.emoji
+            ? "reaction"
+            : message.suggestion
+              ? "suggestion"
+              : "prose",
+          text: captured?.text ?? plainText ?? message.text ?? message.emoji ?? "",
+        };
+  return { ...record, thread, unread, key: messageKey(message), body, workflows };
+}
 // Public readings carry presentation state, including a prior reading's absent fields
 // explicitly restored while news is held. They preserve the values an admitted message
 // can carry without claiming its admission-only correlations.
@@ -596,24 +579,20 @@ const messageReading = keptEach(
 // press takes back. The publisher supplies the vocabulary; controls and commands read
 // these same choices, including the exact reaction in force an explicit removal
 // withdraws.
-const withReactions = keptEach(
-  (
-    message                  ,
-    thread        ,
-    choosing         ,
-    latest         ,
-    emoji           ,
-    inForce                             ,
-  ) => ({
-    ...message,
-    reactions: choosing
-      ? reactionChoices(thread, message, latest, emoji, inForce)
-      : null,
-  }),
-);
+const withReactions = (
+  message                  ,
+  thread        ,
+  choosing         ,
+  latest         ,
+  emoji           ,
+  inForce                             ,
+) => ({
+  ...message,
+  reactions: choosing ? reactionChoices(thread, message, latest, emoji, inForce) : null,
+});
 
 // One thread's record.
-const threadRecord = keptEach(
+const threadRecord =
   /** @param marking what this tab is marking read of its messages */
   (
     thread        ,
@@ -682,12 +661,14 @@ const threadRecord = keptEach(
     });
     const root = published.find((message) => message.id === thread.root.id);
     if (!root) throw new Error(`Thread ${thread.id} has no root message`);
+    // The messages stand before the root and the turns that hold them again, so
+    // publication gives each place one object (base/snapshot.js, `share`).
     return {
       id: thread.id,
       key,
       title: thread.title,
-      root,
       msgs: published,
+      root,
       // What a drawing of the thread shows (`turns`), for a reader that holds only the
       // record, as a package's presentation does.
       turns: Object.freeze(turns({ msgs: published, root })),
@@ -709,11 +690,9 @@ const threadRecord = keptEach(
       seat: thread.seat,
       summaries: thread.summaries,
     };
-  },
-);
+  };
 
-/** Each thread's record, kept until the thread or something it holds moves
- * (state/kept.js).
+/** Each thread's record.
  * @param obligations the view's obligations, of which each thread holds those that
  *   stand in it */
 export function readThreadRecords(
@@ -726,8 +705,9 @@ export function readThreadRecords(
   ready          = true,
 ) {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
-  const lists = byThread(workflows, obligations);
-  const marking = markingByMessage(markingRead);
+  const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
+  const obligationsOf = grouped(obligations, (obligation) => obligation.thread);
+  const marking = grouped(markingRead, (item) => item.message);
   const units = unitsByThread(document.descriptors, widgets);
   return threads.map((thread) =>
     threadRecord(
@@ -735,8 +715,8 @@ export function readThreadRecords(
       ready,
       emoji,
       Object.keys(thread.unread).flatMap((id) => marking.get(id) ?? []),
-      lists.workflows.get(thread.id) ?? NONE,
-      lists.obligations.get(thread.id) ?? NONE,
+      workflowsOf.get(thread.id) ?? NONE,
+      obligationsOf.get(thread.id) ?? NONE,
       units.get(thread.id) ?? NONE,
       document.messageBodies?.get(thread.id),
     ),

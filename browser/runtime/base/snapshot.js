@@ -10,10 +10,8 @@
  * rendering.
  *
  * Sharing is what makes identity mean "unchanged": a subtree whose contents did not
- * move comes back as the object the last reading held. A fold hands back what it made
- * last time for a step whose inputs held still (state/kept.js), and sharing a fold's result
- * (`shareFold`) answers such a subtree from the last time it shared it, so a
- * publication costs what it changed rather than what the page holds. Each selection is
+ * move comes back as the object the last reading held, so a reader of a part that
+ * didn't move is handed what it was handed last time. Each selection is
  * a derived Effect Atom compared by identity (`Object.is`), and a reader subscribed to
  * one part of the reading hears only that part change. A selection shares its own
  * derived value against its previous one by the same rule, and one derived from another
@@ -109,8 +107,38 @@ export const defineOwn = (
  * of a list whose records are named is compared with `prior`'s record of its name
  * rather than the one at its index (`pairedByName`). Returns `prior` itself when the
  * two are equal, and `next` itself when nothing in it could be shared, so neither
- * input is copied or mutated needlessly. */
-export const share =    (prior         , next   )    => shared(prior, next, null);
+ * input is copied or mutated needlessly. A record `next` holds in several places, as
+ * the fold puts one obligation record in the inventory, its thread and On Me, comes
+ * back as one object in all of them: the result its first place gave, so a holder
+ * listed before the readings drawn from it gives the shared record to every one. An
+ * empty list, map or object is no record, and a constant one, such as a frozen empty
+ * list a fold hands to many places, is shared at each place on its own. */
+export function share   (prior         , next   )    {
+  return sharedIn(prior, next, new Map());
+}
+
+/** `share` within one call, where `met` holds what each record of `next` met so far
+ * came back as. */
+function sharedIn   (prior         , next   , met                      )    {
+  if (next === null || typeof next !== "object") return next;
+  const known = met.get(next);
+  if (known !== undefined) return known     ;
+  const result =
+    Object.is(prior, next) || prior === null || typeof prior !== "object"
+      ? next
+      : compared(prior, next, met);
+  if (!empty(next)) met.set(next, result);
+  return result;
+}
+
+// Whether a value holds nothing, asked without reading every key of one that holds many.
+function empty(value        ) {
+  if (Array.isArray(value)) return value.length === 0;
+  if (value instanceof Map || value instanceof Set) return value.size === 0;
+  if (!plain(value)) return false;
+  for (const key in value) if (Object.hasOwn(value, key)) return false;
+  return true;
+}
 
 /** Whether `a` and `b` are one value, or two objects with the same own fields that
  * hold the very same values (`Object.is`). Unlike `share`, it reads no deeper than the
@@ -125,35 +153,6 @@ export const sameFields = (a               , b               ) => {
     keys.every((key) => Object.hasOwn(y, key) && Object.is(x[key], y[key]))
   );
 };
-
-// What each subtree of a fold's result was last shared as, where that was another
-// value: a subtree shared as itself was published as itself, so meeting it again it is
-// that value.
-const foldShared                           = new WeakMap();
-
-/** `share` for a fold's result, which hands back unchanged the subtrees it made before
- * from inputs that held still (state/kept.js). A subtree met again against the value it was
- * shared as is answered at once, without its contents being read: the fold owns the
- * subtree and never changes it, and the value it was shared as is frozen once
- * published. Only the application's fold may pass a value here. */
-export const shareFold =    (prior         , next   )    =>
-  shared(prior, next, foldShared);
-
-/** @param kept what each subtree was last shared as */
-function shared   (prior         , next   , kept                                 )    {
-  if (Object.is(prior, next)) return next;
-  if (
-    prior === null ||
-    next === null ||
-    typeof prior !== "object" ||
-    typeof next !== "object"
-  )
-    return next;
-  if (kept?.get(next) === prior) return prior     ;
-  const result = compared(prior, next, kept);
-  if (kept && result !== next) kept.set(next, result);
-  return result;
-}
 
 // The names a list's records go by, by the rule the server's patch protocol names a
 // list's items by (src/leaf/serving/served_state/tail.py, `_named`): each record's `id` where
@@ -191,11 +190,11 @@ function pairedByName(
   return name && before ? (child) => before.get(name(child)) : null;
 }
 
-/** `shared` for two objects not shared before. */
+/** `share` for two distinct objects. */
 function compared                  (
   prior        ,
   next   ,
-  kept                                 ,
+  met                      ,
 )    {
   if (Array.isArray(next)) {
     if (!Array.isArray(prior)) return next;
@@ -214,16 +213,16 @@ function compared                  (
     const children = next.map((child, index) => {
       const at = prior[index];
       if (child === at || child === null || typeof child !== "object")
-        return shared(at, child, kept);
-      if (!moved && index >= prior.length) return child;
+        return sharedIn(at, child, met);
+      if (!moved && index >= prior.length) return sharedIn(undefined, child, met);
       if ((held ??= new Set(prior)).has(child)) {
         moved = true;
-        return child;
+        return sharedIn(child, child, met);
       }
-      if (sameName(child, at)) return shared(at, child, kept);
+      if (sameName(child, at)) return sharedIn(at, child, met);
       moved = true;
       if (pairs === undefined) pairs = pairedByName(prior, next);
-      return shared(pairs ? pairs(child) : at, child, kept);
+      return sharedIn(pairs ? pairs(child) : at, child, met);
     });
     if (
       prior.length === next.length &&
@@ -239,7 +238,10 @@ function compared                  (
     const priorKeys = [...prior.keys()];
     const entries = [...next].map(
       ([key, child]) =>
-        [key, prior.has(key) ? shared(prior.get(key), child, kept) : child]         ,
+        [
+          key,
+          sharedIn(prior.has(key) ? prior.get(key) : undefined, child, met),
+        ]         ,
     );
     if (
       priorKeys.length === entries.length &&
@@ -256,7 +258,7 @@ function compared                  (
     if (!(prior instanceof Set)) return next;
     const priorMembers = [...prior];
     const members = [...next].map((child, index) =>
-      shared(priorMembers[index], child, kept),
+      sharedIn(priorMembers[index], child, met),
     );
     if (
       priorMembers.length === members.length &&
@@ -281,9 +283,11 @@ function compared                  (
   );
   const nextValues = keys.map((key) => after[key]);
   const children = keys.map((key, index) =>
-    Object.hasOwn(before, key)
-      ? shared(priorValues[index], nextValues[index], kept)
-      : nextValues[index],
+    sharedIn(
+      Object.hasOwn(before, key) ? priorValues[index] : undefined,
+      nextValues[index],
+      met,
+    ),
   );
   if (
     keys.length === Object.keys(before).length &&

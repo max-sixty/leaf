@@ -255,7 +255,10 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
     lasts. A row arriving meanwhile doesn't move it, and a thread arriving leaves the
     entry held. The release presses nothing and leaves the preview standing until the
     next touch; a tap presses and shows none."""
-    lead = "<p>Text before the target, so the label has room above it.</p>" * 4
+    lead = (
+        '<p id="lead">Text before the target, so the label has room above it.</p>'
+        + ("<p>Text before the target, so the label has room above it.</p>" * 3)
+    )
     url = serve(
         leaf_page(
             "Held margin labels",
@@ -321,7 +324,8 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
             rendered(page)
             assert preview.bounding_box() == held
             # A thread arriving meanwhile, which redraws the page's threads, leaves the
-            # held entry held.
+            # held entry held. It stands at the top, so its pin leaves the room above
+            # the next held entry free for that entry's preview.
             post_event(
                 page,
                 url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -329,7 +333,7 @@ def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve
                     "kind": "comment",
                     "revision": 1,
                     "text": "Arriving thread.",
-                    "anchor": {"section": "before", "quote": "Just before."},
+                    "anchor": {"section": "lead", "quote": "Text before the target"},
                 },
             )
             page.wait_for_function(

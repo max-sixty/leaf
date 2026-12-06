@@ -86,7 +86,7 @@
    the response bar's choices, whose role keeps only its own resting ground (the
    response face, below). The margin draws a reaction as an entry (below). A reaction
    is named first at no weight, and the list after it keeps the rule's weight
-   (`leaf-css/selector-subject-key`).
+   (`css-selector-subject-key`).
    Keyboard focus fills a reaction as the pointer does. Focus a pointer press placed
    fills nothing, as on Web Awesome's dropdown items: a list opened by a press puts
    focus on its first reaction, and a fill there would read as a reaction the user

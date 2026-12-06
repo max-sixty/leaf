@@ -14,7 +14,7 @@
    named by the control (`--lf-focus-box`, base.css), and the paint marks it
    `data-lf-control-focus`, with `data-lf-control-focus-visible` while the focus is
    visible. So no rule asks with `:has()` where focus is, which made each focus move
-   restyle much of the page in Chromium (`leaf-css/no-has-focus`). The paint
+   restyle much of the page in Chromium (`css-no-has-focus`). The paint
    reads the name when focus reaches the control, when the control's ancestry changes,
    and when one of its own attributes does, as a panel view's does as it leaves; reading
    it on every paint would force a style pass after each change to the tree

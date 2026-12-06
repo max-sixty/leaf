@@ -298,7 +298,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * (32px) from the enclosing shell's start edge. Being fixed, it holds still through scroll
  * and rubber-band overscroll and adds no flow height to short or single-heading sections.
  * Hovering, focusing or arming Go-to lifts the spine from `z-index: 0` to `z-index: 5`
- * (within `leaf-css/page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
+ * (within `css-page-layer-z-index`'s `-1..5` limit and below Leaf's chrome
  * `--lf-z-page-paint`), holding that level with `step-end` while the labels fade out so
  * they never clip behind a breakout mid-fade. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {

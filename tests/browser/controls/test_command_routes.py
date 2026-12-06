@@ -45,15 +45,17 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
     const disable = offer('button', '', 'Toggle disabled');
     disable.onclick = () => {
       this.disabled = !this.disabled;
+      this.reflect();
       this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
     };
     const ariaDisable = offer('button', '', 'Toggle ARIA disabled');
     ariaDisable.onclick = () => {
       this.ariaRefused = !this.ariaRefused;
+      this.reflect();
       this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
     };
     const guard = offer('button', '', 'Toggle availability');
-    guard.onclick = () => { this.allowed = !this.allowed; this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true })); };
+    guard.onclick = () => { this.allowed = !this.allowed; this.reflect(); this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true })); };
     const replace = offer('button', '', 'Replace action control');
     replace.onclick = () => {
       const prior = this.seat;
@@ -62,6 +64,7 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
       this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
     };
     const quiet = offer('button', '', 'Quiet action');
+    quiet.onclick = () => keepsText(quiet, 'Quiet action applied');
     this.append(disable, ariaDisable, guard, replace, quiet);
     const scope = { title: 'In the command probe', rows: [
       {
@@ -69,12 +72,10 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
         control: () => this.control, bindingBadge: () => this.badge,
         title: 'Apply the operation', line: 'apply',
         when: () => this.allowed && !this.disabled && !this.ariaRefused,
-        run: () => keepsText(this.result, String(++this.count)),
       },
       {
         id: 'probe.quiet', keys: ['q'], control: quiet,
         title: 'Activate without an inline hint', line: 'quiet action',
-        run: () => keepsText(quiet, 'Quiet action applied'),
       },
     ] };
     this.lfCommands = scope;
@@ -90,12 +91,24 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
 
   makeControl() {
     this.control = offer('button', '', 'Apply');
+    this.control.onclick = () => {
+      if (this.control.getAttribute('aria-disabled') !== 'true')
+        keepsText(this.result, String(++this.count));
+    };
+    this.reflect();
     this.badge = offer('kbd', 'lf-key-badge');
     this.badge.setAttribute('aria-hidden', 'true');
     this.seat = offer('span');
     this.seat.style.cssText = 'display: inline-block; position: relative; margin-left: 24px';
     this.badge.style.cssText = 'right: calc(100% + 4px); top: 0';
     this.seat.append(this.badge, this.control);
+  }
+
+  // The widget owns its button's disabled state; Leaf reads it and never writes it.
+  reflect() {
+    this.control.disabled = this.disabled || !this.allowed;
+    if (this.ariaRefused) this.control.setAttribute('aria-disabled', 'true');
+    else this.control.removeAttribute('aria-disabled');
   }
 });
 """
@@ -155,11 +168,11 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
     const rows = [];
     for (let index = 1; index <= 12; index++) {
       const control = offer('button', '', `Action ${index}`);
-      const apply = () => keepsText(result, `Action ${index} applied`);
+      control.onclick = () => keepsText(result, `Action ${index} applied`);
       this.append(control);
       rows.push({id: `probe.action-${index}`, title: `Action ${index}`, decision: true,
         contextKeys: index <= 9 ? [String(index)] : index === 10 ? ['F10'] : [],
-        keys: index === 12 ? ['F12'] : [], control, run: apply});
+        keys: index === 12 ? ['F12'] : [], control});
     }
     this.append(result);
     this.lfCommands = { title: 'In explicit actions', rows: rows };

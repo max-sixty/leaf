@@ -349,7 +349,7 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
     """
     module = KEYBOARD_ROUTE_MODULE.replace(
         "DISABLE_FIRST",
-        "true;"
+        "true; first.disabled = true;"
         if disabled == "native"
         else "true; first.setAttribute('aria-disabled', 'true');",
     )

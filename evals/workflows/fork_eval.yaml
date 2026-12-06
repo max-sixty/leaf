@@ -1768,8 +1768,7 @@ cases:
       - *summary
   # A thread long enough that Leaf suggests folding its first five messages, whose
   # exact claims the user's newest message asks the agent to walk through, so the
-  # fork folds nothing (`{"fold": false}`). From the agent's own case,
-  # thread-summary-preserves-needed-exchange.
+  # fork folds nothing (`{"fold": false}`).
   summary-keeps:
     fork: summary
     declines: true

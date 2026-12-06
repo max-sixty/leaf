@@ -337,9 +337,6 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     login.mkdir()
     (login / "auth.json").write_text("{}")
     monkeypatch.setenv("CODEX_HOME", str(login))
-    skill = tmp_path / "arm" / ".claude" / "skills" / "developing-leaf" / "SKILL.md"
-    skill.parent.mkdir(parents=True)
-    skill.write_text("Maintainer instructions.")
     cases = module.catalog()
     assert cases
     # The same live-page assertion can grade a complete workflow or a short task.
@@ -350,13 +347,11 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         {
             name: cases[name]
             for name in (
-                # Its provider takes instructions; the next case's provider takes none.
-                "interaction-proof-follows-the-reader",
                 "assessment-surfaces-pending-decisions",
-                "todo-outlasts-the-turn",
+                "dashboard/healthy-release",
                 "configuration",
                 "dashboard/reader-clean",
-                "parent-keeps-leaf-responsive/during-work",
+                "parent-keeps-leaf-responsive",
                 "page-reads-at-every-width/queue",
             )
         },
@@ -369,12 +364,11 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert config["providers"] and config["tests"]
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
-        "interaction-proof-follows-the-reader",
         "assessment-surfaces-pending-decisions",
-        "todo-outlasts-the-turn",
+        "dashboard/healthy-release",
         "configuration",
         "dashboard/reader-clean",
-        "parent-keeps-leaf-responsive/during-work",
+        "parent-keeps-leaf-responsive",
         "page-reads-at-every-width/queue",
     }
     assert all(
@@ -451,7 +445,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
             "testCase": next(
                 test
                 for test in config["tests"]
-                if test["metadata"]["case"] == "todo-outlasts-the-turn"
+                if test["metadata"]["case"] == "dashboard/healthy-release"
             ),
             "response": {},
         }
@@ -462,7 +456,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         json.dumps({"config": config, "results": {"results": records}})
     )
     reported = run_samples((run,))
-    native_execution = reported["todo-outlasts-the-turn"][native["label"]][0][
+    native_execution = reported["dashboard/healthy-release"][native["label"]][0][
         "execution_metadata"
     ]
     assert native_execution["author"] == {

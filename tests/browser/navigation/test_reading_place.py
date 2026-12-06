@@ -3015,7 +3015,7 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
     page.locator("#patch").evaluate(
         """(diff, [first, last]) => {
           const at = (key, word, after) => {
-            const line = diff.shadowRoot.querySelector(`[data-lf-datum='${key}']`);
+            const line = diff.querySelector(`[data-lf-datum='${key}']`);
             const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
             for (let node = walk.nextNode(); node; node = walk.nextNode()) {
               const i = node.data.indexOf(word);

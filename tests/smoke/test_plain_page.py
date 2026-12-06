@@ -498,7 +498,7 @@ window.drawings = [];
 // Read synchronously: the marks must stand when the widget reports its drawing.
 diff.addEventListener("drawn", event => drawings.push({{
   value: event.detail.value,
-  marks: [...diff.shadowRoot.querySelectorAll("[data-lf-datum]")].map(node => ({{
+  marks: [...diff.querySelectorAll("[data-lf-datum]")].map(node => ({{
     key: node.dataset.lfDatum, text: node.textContent,
   }})),
 }}));

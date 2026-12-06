@@ -10,6 +10,7 @@ import { OpenThread } from "/runtime/threads.js";
 import {
   Activity,
   presentationOf,
+  Standing,
 } from "../../packages/default/widgets/lf-activity.js";
 
 /** @param {string} id */
@@ -30,13 +31,11 @@ const kept = (open) => ({
     open,
     shown: first,
     label: open ? "Hide activity" : "Show activity",
-    targets: [],
   },
 });
 const props = {
   ready: true,
   current: first,
-  targets: [],
   kept: kept(false),
 };
 
@@ -76,7 +75,7 @@ test("a notice announcing held news opens onto it rather than closing", () =>
 
 test("the tab keeps the presentation the feed draws, once the history is ready and the page is on screen", () => {
   const served = [row("b"), ...first];
-  const given = { ...props, kept: kept(true), current: served, targets: ["#b"] };
+  const given = { ...props, kept: kept(true), current: served };
   story((s) => {
     // Until the browser has said the page is on screen, the tab keeps what it holds.
     assert.equal(presentationOf(s.model, given), undefined);
@@ -87,14 +86,12 @@ test("the tab keeps the presentation the feed draws, once the history is ready a
       open: true,
       shown: first,
       label: "Show 1 new",
-      targets: ["#b"],
     });
     s.send({ _tag: "ClickedNotice" });
     assert.deepEqual(presentationOf(s.model, given), {
       open: true,
       shown: served,
       label: "Hide activity",
-      targets: ["#b"],
     });
     s.send({ _tag: "ChangedPrinting", printing: true });
     assert.equal(presentationOf(s.model, given), undefined);
@@ -116,6 +113,8 @@ test("paper shows the history as served, before it is ready and past held rows",
       ready: false,
       current: served,
     });
+    // The rows link nowhere: a thread's row is a button, and no row names a widget.
+    s.shared(Standing, []);
     const rows = Locator.className("lf-activity-row");
     // On screen, the feed stands as the tab kept it until the history is ready.
     s.expect(rows).toHaveCount(1);

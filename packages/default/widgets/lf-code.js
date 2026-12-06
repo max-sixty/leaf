@@ -6,8 +6,8 @@
  * so a string or comment that spans lines keeps its color.
  *
  * The view places an outlet between the lines a note reads between, where the
- * adapter's `Outlet` places the authored lf-note, keeping code and prose in one native
- * selection range.
+ * authored lf-note stands (`outlet`), keeping code and prose in one native selection
+ * range.
  * The authored pre stays visible while the coloring query first loads, and
  * `HoldPresentation` holds Leaf's presentation while any coloring loads.
  *
@@ -47,7 +47,8 @@ import {
   HoldPresentation,
   Contribute,
   Members,
-  Outlet,
+  authoredProps,
+  outlet,
 
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -180,6 +181,7 @@ const Props = Schema.Struct({
     (value)                        => typeof value === "function",
   ),
   kept: widgetProps.kept,
+  ...authoredProps,
 });
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
@@ -370,8 +372,8 @@ function drawRow(
   ];
 }
 
-// A note's outlet, between the lines the note reads between, where the adapter's
-// `Outlet` places the authored note, at `place` among the author's children.
+// A note's outlet, between the lines the note reads between, where the authored note
+// stands, at `place` among the author's children.
 function drawNote(
   h             ,
   index        ,
@@ -379,11 +381,11 @@ function drawNote(
   place                    ,
   inset         ,
 ) {
-  return h.span
-    .key(`note-${index}`)
-    .class(`lf-code-${kind}`)
-    .attr("style", inset)
-    .onMount(Outlet({ children: place === undefined ? [] : [place] }));
+  return outlet(
+    h,
+    h.span.key(`note-${index}`).class(`lf-code-${kind}`).attr("style", inset),
+    place === undefined ? [] : [place],
+  );
 }
 
 export const Code = Html.component({

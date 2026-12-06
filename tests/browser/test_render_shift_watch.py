@@ -1947,9 +1947,12 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     rendered(page)
     judge_watches()
     moved = consume_browser_errors(page, {"code": "moved-without-input"})
-    assert any(
-        within(error.values["node"], "lf-diff#patch.lf-rendered") for error in moved
-    ), moved
+    # The watch names a box by its steps up to the first with an id or a class, so a
+    # box the diff draws goes by its own name.
+    diff_boxes = page.locator("#patch").evaluate(
+        "(diff) => [diff, ...diff.querySelectorAll('*')].map((node) => lfPlace(node))"
+    )
+    assert any(error.values["node"] in diff_boxes for error in moved), moved
 
 
 def _far_sample(sample_id, after_id):
@@ -2123,7 +2126,7 @@ def test_a_preparation_no_input_began_lands_passive(browser, serve, input_at):
     page.evaluate(
         """async inputAt => {
       const {nextFrame} = await window.__lfLibImport('frame-pass.js');
-      const root = document.querySelector('#patch').shadowRoot;
+      const root = document.querySelector('#patch');
       const details = root.querySelector('details');
       const opens = () => {
         if (inputAt === 'same-disclosure-attr-node')
@@ -2321,7 +2324,7 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
     page.route("**/vendor/syntax/markdown.js", lambda route: grammar.append(route))
     page.evaluate(
         """cancelled => {
-      const details = document.querySelector('#patch').shadowRoot.querySelector('details');
+      const details = document.querySelector('#patch details');
       window.toggles = [];
       details.addEventListener('toggle', (event) => toggles.push(event.newState));
       details.querySelector('summary').addEventListener('click', (event) => {
@@ -2347,18 +2350,12 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
             {
                 "code": "unchanged-write",
                 "what": "open",
-                "node": [
-                    "details.lf-diff-fold",
-                    "#shadow-root",
-                    "lf-diff#patch.lf-rendered",
-                ],
+                "node": ["details.lf-diff-fold"],
             },
         )
     assert page.lf_errors == []
 
-    page.evaluate(
-        "document.querySelector('#patch').shadowRoot.querySelector('details').open = true"
-    )
+    page.evaluate("document.querySelector('#patch details').open = true")
     holding(page, grammar, 1, "the markdown grammar")
     paint(page)
     grammar[0].continue_()
@@ -3019,6 +3016,28 @@ def test_a_control_drawn_out_of_skipped_content_is_watched(browser, holder):
     page.evaluate("inside.style.top = '40px'")
     judge_watches()
     consume_browser_errors(page, moved_within("button#inside"))
+
+
+def test_words_a_fold_closes_over_in_place_paint_no_move(browser):
+    """Words that lay out in a fold's own box through `display: contents` go into
+    skipped content as the fold closes, while that box stays drawn. A layout change in
+    the same task moves them only where nothing draws them, so the watch reports no
+    move, as a widget's revision that folds an option it keeps finds."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0"><div id="fold">'
+            '<div style="display:contents"><span id="mark" '
+            'style="display:inline-block;width:60px"></span>Folded words</div></div>'
+        )
+    )
+    page.evaluate("document.body.setAttribute('data-lf-presented', '')")
+    paint(page)
+    page.evaluate("fold.hidden = 'until-found'; mark.remove()")
+    paint(page)
+    judge_watches()
+    assert take_browser_errors(page) == []
 
 
 def test_a_box_the_browser_stops_drawing_without_a_scroll_leaves_no_stale_reading(
@@ -6633,8 +6652,7 @@ def test_diff_collapse_all_files_credits_combined_reflow(browser, serve):
     for index in range(3):
         expect(folds.nth(index)).not_to_have_attribute("open", "")
     page.wait_for_function(
-        """() => [...document.querySelector('#patch').shadowRoot
-          .querySelectorAll('details.lf-diff-fold')].every(
+        """() => [...document.querySelectorAll('#patch details.lf-diff-fold')].every(
             d => getComputedStyle(d, '::details-content').contentVisibility === 'hidden'
           )"""
     )

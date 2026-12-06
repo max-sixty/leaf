@@ -265,7 +265,7 @@ def test_a_patch_that_failed_stays_failed_when_its_diff_returns(browser, serve, 
         await new Promise((resolve) => setTimeout(resolve));
         parent.insertBefore(diff, next);
         for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
-        return diff.shadowRoot.querySelector('.lf-error')?.textContent ?? null;
+        return diff.querySelector('.lf-error')?.textContent ?? null;
     }""")
     assert returned and "repeats file path" in returned, returned
     reported = wait_for(
@@ -794,7 +794,7 @@ def test_a_file_conversation_ends_the_list_past_files_the_filter_hides(browser, 
     expect(diff.locator(".lf-page-thread")).to_be_visible()
     read = """diff => {
       const box = node => node.getBoundingClientRect();
-      const files = [...diff.shadowRoot.querySelectorAll('.lf-diff-file')];
+      const files = [...diff.querySelectorAll('.lf-diff-file')];
       const head = file => file.querySelector(':scope > details');
       const outlet = box(files[0].querySelector('.lf-diff-file-thread-outlet'));
       return files.map(file => ({
@@ -892,7 +892,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 12)
     page.mouse.wheel(40, 0)
     page.wait_for_function("""() => document.getElementById('patch')
-      .shadowRoot.querySelector('code[data-code]').scrollLeft > 0""")
+      .querySelector('code[data-code]').scrollLeft > 0""")
     rendered(page)
     after = outlet.bounding_box()
     assert abs(after["width"] - before["width"]) <= 1
@@ -1026,7 +1026,7 @@ def test_file_tree_renders_nested_filenames_in_sans_without_truncation(browser, 
         for (const el of root.querySelectorAll('*')) if (el.shadowRoot) found.push(...walk(el.shadowRoot));
         return found;
       };
-      return {sans, font, items: walk(host.shadowRoot)};
+      return {sans, font, items: walk(host)};
     }""")
     assert reading["font"] == reading["sans"], reading
     by_name = {item["name"]: item["truncated"] for item in reading["items"]}

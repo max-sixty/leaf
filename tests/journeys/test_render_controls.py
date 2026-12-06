@@ -323,7 +323,7 @@ RING_CASES = (
                     "lf-gloss[data-lf-control-focus-visible]",
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
-                ("lf-diff summary", FLOOR_RING),
+                ("lf-diff summary", "[data-lf-mark]"),
                 ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
@@ -342,7 +342,7 @@ RING_CASES = (
             ),
         },
     ),
-    ("a landed diff line", ("]",), {"pr-walkthrough": ((None, FLOOR_RING),)}),
+    ("a landed diff line", ("]",), {"pr-walkthrough": ((None, "[data-lf-mark]"),)}),
     (
         "an inline response",
         (),
@@ -1898,6 +1898,8 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     revised = LIVE_SAMPLE_PAGE.replace("</main>", addition + "</main>")
     with page.expect_request("**/api/samples") as allocation:
         _publish(serve.page_dir, 2, revised, "Add another practice page.")
+    # The template is only in the arriving revision's document.
+    assert allocation.value.header_value("Leaf-View-Revision") == "2"
     sample = page.locator("#arriving-practice")
     expect(sample.frame_locator("iframe").locator("#arrival-heading")).to_have_text(
         "Practice added in the revision"
@@ -1905,8 +1907,8 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     wait_until_ready(page)
     child_url = sample.locator("iframe").get_attribute("src")
 
-    # A later revision keeps this exact node and its template. Reset must retain
-    # the source coordinate it arrived with rather than borrow the newer reading.
+    # A later revision keeps this exact node and leaves its template alone; Reset
+    # draws that template again in a new frame.
     _publish(
         serve.page_dir,
         3,
@@ -1916,11 +1918,8 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     expect(page.locator("#host-heading")).to_have_text("Practice together")
     wait_until_ready(page)
     reset = sample.get_by_role("button", name="Reset", exact=True)
-    with page.expect_request("**/api/samples") as replacement:
+    with page.expect_request("**/api/samples"):
         reset.click()
-    assert replacement.value.header_value("Leaf-View-Revision") == (
-        allocation.value.header_value("Leaf-View-Revision")
-    )
     expect(sample.locator("iframe")).not_to_have_attribute("src", child_url)
     expect(sample.frame_locator("iframe").locator("#arrival-heading")).to_have_text(
         "Practice added in the revision"
@@ -2372,13 +2371,22 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     held[0].abort()
     page.unroute(re.compile(r"/api/samples/[^/]+/$"))
 
-    # A failed presentation is retired too; Reset can then start a healthy child.
+    # A failed presentation is retired too; Reset can then start a healthy child. The
+    # child's page script declares the failure, and page scripts run as the child's
+    # startup ends (records/leaf-root.js, `runPageScripts`), so its report can land
+    # once `ready` has resolved: the owner follows `ready` through `loading`, as the
+    # widget does.
     page.route(re.compile(r"/api/samples/[^/]+/$"), fail_sample_startup)
     assert (
         page.evaluate("""async () => {
         const {mountSample} = await window.__lfWidgetApi();
         window.practiceHost = await mountSample(practiceFrame, {template: 'first-source'});
-        return practiceHost.ready.catch(error => error.message);
+        const failure = () => practiceHost.ready.then(
+          () => new Promise(resolve => {
+            const stop = practiceHost.on('loading', () => { stop(); resolve(); });
+          }).then(failure),
+          error => error.message);
+        return failure();
     }""")
         == "Practice could not start"
     )

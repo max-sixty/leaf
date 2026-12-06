@@ -1235,7 +1235,6 @@ export const Deck = Html.component({
 });
 
 defineWidget("lf-deck", Deck, {
-  statics: { lfPatch: "members" },
   inputs: (host, { get }) => {
     const views = viewsOf(host);
     const cards = views.members.map((card) => {

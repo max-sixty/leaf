@@ -34,7 +34,6 @@ import { runtimeAtoms } from "../state/context.js";
 import {
   elementById,
   findEach,
-  GENERATED,
   quoteFrom,
   readsElement,
   textNodesUnder,
@@ -99,7 +98,7 @@ import {
   openedChangeAtom,
   toggleChangeCard,
 } from "./version.js";
-import { inChrome } from "../base/ui-marks.js";
+import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { scrollToElement } from "./anchor-travel.js";
 
 

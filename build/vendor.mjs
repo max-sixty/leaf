@@ -255,10 +255,147 @@ const bundles = {
   // The `production` condition picks Effect UI's builds without its development
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
+  //
+  // Effect UI writes a text node's new words as its whole `data`, which collapses every
+  // Range in the node to its start: the user's selection in words a live revision kept
+  // goes, when the revision rewrites other words of the same text node
+  // (runtime/records/leaf-root.js). The adaptation writes only the run between the
+  // words the two share at either end, so a selection on either side stays put. Effect
+  // UI also writes an attribute whenever its last drawing of the element differs, though
+  // the element may hold the value already, as where a widget records its state in an
+  // attribute that a revision then states in the page's source: such a write changes
+  // nothing yet costs a style pass, and loads a frame's or a medium's `src` again. The
+  // adaptation writes an attribute only where the element holds another value.
+  //
+  // Effect UI finds what stands above an instance by scanning the whole tree: the
+  // owner a reader reads shared state from, among every owner in the tree, and the dirty
+  // instances to draw before an instance under a slot takes a message, among every dirty
+  // one. Leaf's page is one tree whose seats each own state their parts read and stand
+  // under a slot (runtime/effect-widget.js), so loading a page cost the square of its
+  // widgets. The adaptations ask the same question of fewer instances: one stands above
+  // another where its path and a `/` begin the other's path, or a slot path over it, so
+  // the tree keeps its owners by path, and its list of dirty instances keeps them by
+  // path too, and each lookup reads only the paths that begin the instance's own. An
+  // index misses a write made anywhere else, so the build also counts the modules'
+  // writes of the owners and of the dirty list, and fails where an upgrade adds one.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
     conditions: ["production"],
+    adapt: [
+      {
+        file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
+        edit: (source) =>
+          seam(
+            seam(
+              source,
+              "        if (value === undefined) element.removeAttribute(normalized);else element.setAttribute(normalized, value);\n" +
+                "        return;",
+              "        if (value === undefined) {\n" +
+                "          if (element.hasAttribute(normalized)) element.removeAttribute(normalized);\n" +
+                "        } else if (element.getAttribute(normalized) !== value) element.setAttribute(normalized, value);\n" +
+                "        return;",
+              "Effect UI attribute writes",
+            ),
+            "node.data = text;",
+            "const held = node.data;\n" +
+              "      if (held === text) return;\n" +
+              "      let start = 0;\n" +
+              "      const shorter = Math.min(held.length, text.length);\n" +
+              "      while (start < shorter && held[start] === text[start]) start++;\n" +
+              "      let end = 0;\n" +
+              "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
+              "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
+            "Effect UI text writes",
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
+        edit: (source) =>
+          [
+            ["owners.add(", "owners.add(", 1],
+            ["owners.delete(", "owners.delete(", 2],
+            [
+              "      owners: new Set(),",
+              "      owners: new Set(),\n      byPath: new Map(),",
+            ],
+            [
+              "    sharedOf(inst.tree).owners.add(inst);",
+              "    sharedOf(inst.tree).owners.add(inst);\n" +
+                "    const placed = sharedOf(inst.tree).byPath;\n" +
+                "    placed.set(inst.path, (placed.get(inst.path) ?? new Set()).add(inst));",
+            ],
+            [
+              "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  if (inst.owning !== undefined) {\n" +
+                "    shared.owners.delete(inst);\n" +
+                "    const same = shared.byPath.get(inst.path);\n" +
+                "    same?.delete(inst);\n" +
+                "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
+                "  }",
+            ],
+            [
+              "  for (const owner of sharedOf(inst.tree).owners) {\n" +
+                '    const prefix = owner.path + "/";\n' +
+                "    if (!owner.closed && paths.some(path => path.startsWith(prefix)) && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                "  }",
+              "  const byPath = sharedOf(inst.tree).byPath;\n" +
+                "  for (const path of paths) {\n" +
+                '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      for (const owner of byPath.get(path.slice(0, end)) ?? []) {\n" +
+                "        if (!owner.closed && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                "      }\n" +
+                "    }\n" +
+                "  }",
+            ],
+          ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
+            (edited, [original, replacement, count]) =>
+              seam(edited, original, replacement, "Effect UI owner lookup", count),
+            source,
+          ),
+      },
+      {
+        file: /effect\/dist\/ui\/internal\/kernel\.js$/,
+        edit: (source) =>
+          [
+            ["dirty.push(", "dirty.push(", 1],
+            [
+              "  inst.tree.dirty.push(inst);",
+              "  const dirty = inst.tree.dirty;\n" +
+                "  dirty.push(inst);\n" +
+                "  const byPath = (dirty.byPath ??= new Map());\n" +
+                "  const same = byPath.get(inst.path);\n" +
+                "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
+                "  else same.push(inst);",
+            ],
+            [
+              "    for (let index = 0; index < dirty.length; index++) {\n" +
+                "      const at = dirty[index];\n" +
+                '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
+                "    }",
+              '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
+                "      if (same === undefined) continue;\n" +
+                "      for (let index = 0; index < same.length; index++) {\n" +
+                "        if (same[index].dirty) above.push(same[index]);\n" +
+                "      }\n" +
+                "    }",
+            ],
+          ].reduce(
+            /** @param {string} edited @param {[string, string, number?]} entry */
+            (edited, [original, replacement, count]) =>
+              seam(
+                edited,
+                original,
+                replacement,
+                "Effect UI drawing above a message",
+                count,
+              ),
+            source,
+          ),
+      },
+    ],
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,
     },

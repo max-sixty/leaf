@@ -21,7 +21,12 @@
    script rewrites `shows` (`ownerOf`). A card whose binding finds no widget shows no
    choice and can't be moved. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { Contribute, authored, defineWidget } from "/runtime/effect-widget.js";
+import {
+  Contribute,
+  authored,
+  authoredProps,
+  defineWidget,
+} from "/runtime/effect-widget.js";
 import {
   actionPress,
   offerAttributes,
@@ -106,6 +111,7 @@ const Says = Mount.make(
 export const Card = Html.component({
   name: "Card",
   props: Schema.Struct({
+    ...authoredProps,
     face: Schema.optional(CardFace),
     choice: Schema.optional(Schema.Unknown),
   }),

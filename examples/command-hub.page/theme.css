@@ -14,7 +14,9 @@ lf-atlas-task {
 section > lf-atlas-plan > lf-atlas-task:last-child {
   margin-block-end: 0;
 }
-lf-atlas-task > strong {
+/* A task's title, where the author wrote it and where its row's view holds it. */
+lf-atlas-task > strong,
+.atlas-task-row > [data-lf-authored] > strong {
   font-size: 1.06em;
 }
 lf-atlas-task:not(:defined)::before {
@@ -24,11 +26,23 @@ lf-atlas-task:not(:defined)::before {
   margin-bottom: 0.3rem;
   font: 500 0.8rem/1.4 var(--lf-sans);
 }
+/* The status stands in small muted type above the task's own children, and the row's
+   conversations a gap under them, the box holding no room while it is empty. */
+lf-atlas-task .atlas-task-state {
+  margin: 0 0 0.3rem;
+  min-block-size: 1.4em;
+  color: var(--lf-muted);
+  font: 500 0.8rem/1.4 var(--lf-sans);
+}
+lf-atlas-task .atlas-task-threads:not(:empty) {
+  margin-block-start: var(--lf-sp-2);
+  overflow-wrap: anywhere;
+}
 lf-atlas-worker {
   margin-block: 0.75rem;
 }
-/* The shadow tree draws its native disclosure in flow. */
-lf-atlas-worker::part(frame) {
+/* The worker's view draws its native disclosure in flow. */
+lf-atlas-worker .atlas-worker-frame {
   display: contents;
 }
 /* Reserve the closed row while the interactive page upgrades. An offline
@@ -40,7 +54,7 @@ html[data-lf-interactive] lf-atlas-worker:not(:defined) > :not([slot="name"]) {
   display: none;
 }
 html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"],
-lf-atlas-worker::part(summary) {
+lf-atlas-worker .atlas-worker-summary {
   min-block-size: 44px;
   display: list-item;
   align-content: center;
@@ -48,17 +62,17 @@ lf-atlas-worker::part(summary) {
 html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"] {
   list-style: disclosure-closed inside;
 }
-lf-atlas-worker::part(state) {
+lf-atlas-worker .atlas-worker-state {
   display: inline-block;
   margin-inline-start: 0.75rem;
   min-inline-size: 8rem;
   font: 500 0.8rem/1.4 var(--lf-sans);
   color: var(--lf-muted);
 }
-lf-atlas-worker::part(body) {
+lf-atlas-worker .atlas-worker-body {
   padding: 0.6rem 1rem 1rem;
 }
-lf-atlas-worker::part(report) {
+lf-atlas-worker .atlas-worker-report {
   margin-block-start: 0;
   font-size: 0.85rem;
   color: var(--lf-muted);

@@ -1,16 +1,19 @@
 @import "./styles/palette.css";
 @import "./styles/geometry.css";
 @import "./styles/disclosure.css";
+@import "./styles/diff-drawn.css";
 @import "./styles/notes.css";
 @import "./styles/prose-diff.css";
 @import "./styles/worktrees.css";
 
 /* The diff package's presentation. Everything here was in the default package's theme
  * until Pierre's 1.7MB left every page carrying a diff renderer most of them never
- * draw with. The rules for the diff's own shadow tree are in widget-shadow.css. */
+ * draw with. The rules for what the diff's view draws are in styles/diff-drawn.css. */
 
-/* The shared source primitive owns pre-upgrade appearance. The rendered diff
- * keeps code typography while its own shadow tree scrolls the evidence. */
+/* The shared source primitive owns pre-upgrade appearance. The rendered diff keeps
+ * code typography while its drawing scrolls the evidence, and the `<pre>` the author
+ * wrote the patch in stays among its children, where Leaf reads it, unseen once the
+ * files or the box saying why they can't be drawn stand in its place. */
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
@@ -27,6 +30,10 @@ lf-diff.lf-rendered {
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
+}
+lf-diff.lf-rendered > pre,
+lf-diff[data-lf-failed] > pre {
+  display: none !important;
 }
 
 /* CallDiff is literal review evidence rather than a second diagram language. Its

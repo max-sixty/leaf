@@ -23,7 +23,6 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
     CHANGE_SHAPES_PAGE,
-    PANEL_PAGE,
     SHORT_SUGGESTION,
     live_url,
     panel_comment,
@@ -967,7 +966,8 @@ SAMPLE_FAULT = (
 
 
 def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser):
-    """A same-origin inner frame cannot lend access through its outer boundary."""
+    """A same-origin inner frame cannot lend access through its outer boundary, so its
+    issue is the page's, with no place (`DevtoolsIssues`)."""
     context = browser.new_context()
     context.route(
         "http://issue-top.local/**",
@@ -987,10 +987,9 @@ def test_a_devtools_issue_inside_nested_cross_origin_frames_is_unplaced(browser)
     page.goto("http://issue-top.local/")
     node = page.frame_locator("iframe").frame_locator("iframe").locator("img")
     expect(node).to_have_count(1)
-    assert (
-        node.evaluate(f"node => ({render_gate_readings._ISSUE_NODE}).call(node)")
-        is None
-    )
+    assert node.evaluate(
+        f"node => ({render_gate_readings._ISSUE_NODE}).call(node)"
+    ) == {"at": "", "owned": True}
 
 
 def test_a_rendering_turn_is_polled_from_the_driver(browser, serve):
@@ -1155,36 +1154,48 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
     theme = tmp_path / "transition-theme"
     theme.mkdir()
     (theme / "widget-shadow.css").write_text(
-        ":host(lf-diff) details { transition: color 60s linear; }\n"
+        ":host(lf-staged) details { transition: color 60s linear; }\n"
     )
     page = browser.new_page()
     held = []
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(
-        serve(PANEL_PAGE, packages=(*EXAMPLE_PACKAGES, "./transition-theme")),
+        serve(
+            leaf_page(
+                "Staged disclosure",
+                '<h1 id="t">Staged disclosure</h1><lf-staged id="staged"><details>'
+                "<summary>More</summary><p>Held words.</p></details></lf-staged>",
+            ),
+            packages=(*EXAMPLE_PACKAGES, "./transition-theme"),
+            layer_registry={
+                "lf-staged": {
+                    "description": "A widget that stages its children as it connects.",
+                    "attributes": {"required": ["id"]},
+                    "content": "markup",
+                    "shadow": True,
+                    "example": '<lf-staged id="example"><p>Words.</p></lf-staged>',
+                }
+            },
+            layer_widgets={
+                "lf-staged.js": "import {shadowStage} from '/runtime/widget-api.js';\n"
+                "customElements.define('lf-staged', class extends HTMLElement {\n"
+                "  connectedCallback() { shadowStage(this, [...this.childNodes]); }\n"
+                "});\n"
+            },
+        ),
         wait_until="load",
     )
     render_checks_model.wait_for_probe(page, "upgraded")
     assert held, "the state read completed before the shadow guard was observed"
     assert page.locator("body").get_attribute("data-lf-presented") is None
-    assert (
-        page.evaluate(
-            """() => getComputedStyle(document.querySelector("#how-patch")
-                  .shadowRoot.querySelector("details")).transitionProperty"""
-        )
-        == "none"
-    )
+    transition = """() => getComputedStyle(document.querySelector("#staged")
+          .shadowRoot.querySelector("details")).transitionProperty"""
+    assert page.evaluate(transition) == "none"
 
     held.pop().continue_()
     page.unroute("**/api/state*")
     wait_until_ready(page)
-    assert (
-        page.evaluate(
-            """() => getComputedStyle(document.querySelector("#how-patch")
-                  .shadowRoot.querySelector("details")).transitionProperty"""
-        )
-        == "color"
-    )
+    assert page.evaluate(transition) == "color"
 
 
 def test_page_navigation_classifies_only_its_resize_notices(browser, serve):
@@ -3444,7 +3455,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         const read = """
         + TEXT_CLEAR_OF_BAR
         + """;
-        const diff = document.querySelector('#patch').shadowRoot;
+        const diff = document.querySelector('#patch');
         return { calls: read(document.querySelector('#calls .lf-call-group-body')),
                  file: read(diff.querySelector('code[data-code]')) };
     }"""
@@ -4335,7 +4346,7 @@ def test_the_covered_words_gate_skips_bare_text_in_a_closed_shadow_disclosure(
 def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
     browser, serve
 ):
-    """The syntax probe checks native token paint on each background and in shadow roots.
+    """The syntax probe checks native token paint on each background, a diff's included.
 
     A theme may use surrounding ink for an italic comment; contrast still catches
     faint keywords, strings on tinted code lines, and numbers in dark diff lines.
@@ -4348,7 +4359,7 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
         """() => ({
           document: [...new Set([...document.querySelectorAll('[data-lf-syn]')]
             .map(span => span.style.color))].sort(),
-          shadow: [...new Set([...document.querySelector('#shadowed').shadowRoot
+          diff: [...new Set([...document.querySelector('#code-diff')
             .querySelectorAll('[data-lf-syn]')].map(span => span.style.color))].sort(),
           comment: getComputedStyle(document.querySelector('#snippet [data-lf-syn]')).fontStyle,
           names: ['#snippet', '#snippet-faint-name'].map(selector => {
@@ -4367,7 +4378,7 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
         "var(--lf-syn-keyword)",
         "var(--lf-syn-string)",
     } <= set(population["document"]), population
-    assert "var(--lf-syn-number)" in population["shadow"], population
+    assert "var(--lf-syn-number)" in population["diff"], population
     assert population["comment"] == "italic", population
     readable, faint = population["names"]
     assert readable["style"] == faint["style"], population
@@ -4392,11 +4403,10 @@ def test_the_syntax_probe_reports_code_the_user_cannot_tell_from_its_block(
     population = page.evaluate(
         """() => ({
           document: document.querySelectorAll('[data-lf-syn]').length,
-          shadow: document.querySelector('#default-shadow').shadowRoot
-            .querySelectorAll('[data-lf-syn]').length,
+          diff: document.querySelectorAll('#default-diff [data-lf-syn]').length,
         })"""
     )
-    assert population["document"] > 0 and population["shadow"] > 0, population
+    assert population["document"] > 0 and population["diff"] > 0, population
     assert unread_syntax(page) == []
 
 

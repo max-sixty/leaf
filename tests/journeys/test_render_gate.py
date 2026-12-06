@@ -776,9 +776,7 @@ def test_the_runtime_holds_a_declared_scroll_surface(browser, serve):
     distance from its row's end edge before and after the box scrolls, which a word
     laid out against the page keeps only while the row stands still — at rest that
     word sits at the row's end too, on the page's own account. And the two boxes the
-    surface must cover: a scroller the page positioned itself and a diff's lines
-    in a declared
-    shadow tree where a document rule does not go."""
+    surface must cover: a scroller the page positioned itself and a diff's lines."""
     page = open_page(browser, serve(LOOSE_SCROLLER_PAGE))
     note = plant_quiet_word(page, "#far", "wider than the box")
     measured = note.evaluate(
@@ -826,17 +824,17 @@ def test_the_runtime_holds_a_declared_scroll_surface(browser, serve):
     example = named_source("pr-walkthrough")
     page = open_page(browser, serve(example))
     # The lines a diff has drawn, which is not every diff on the page: the shipped patch
-    # stands collapsed and fetches one file when it is asked for, so its shadow tree
-    # holds nothing to mark until a user opens one. The floor below is what keeps that
-    # from reading as a clean sweep of nothing.
+    # stands collapsed and fetches one file when it is asked for, so it holds nothing to
+    # mark until a user opens one. The floor below is what keeps that from reading as a
+    # clean sweep of nothing.
     diffed = page.evaluate(
         """() => [...document.querySelectorAll('lf-diff')]
-            .map((d) => d.shadowRoot.querySelector('.lf-text-scroller'))
+            .map((d) => d.querySelector('.lf-text-scroller'))
             .filter(Boolean)
             .map((box) => ({ scrolls: getComputedStyle(box).overflowX,
                              position: getComputedStyle(box).position }))"""
     )
-    assert diffed, "no diff drew its lines here, so nothing stands in a shadow tree"
+    assert diffed, "no diff drew its lines here, so nothing was read"
     assert all(d == {"scrolls": "auto", "position": "relative"} for d in diffed), (
         f"the scroll surface did not contain the diff's lines: {diffed}"
     )

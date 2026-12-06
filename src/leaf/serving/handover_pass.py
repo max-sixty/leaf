@@ -128,11 +128,13 @@ def _finished(checked) -> tuple[list[dict], dict[str, dict]] | None:
 
 def _place(finding: dict) -> tuple[str, str]:
     """What makes two readings' findings one fault: its code and the element it names,
-    whose measurements an edit may move. One that names none is placed by the message it
-    carries (`values["text"]`), as two console errors differ only by theirs, and
+    whose measurements an edit may move. One that names none is placed by the thread it
+    concerns (`values["thread"]`), as a thread the page couldn't draw, or by the message
+    it carries (`values["text"]`), as two console errors differ only by theirs, and
     otherwise by its code alone, since its words carry measurements, such as how far
     the page scrolls sideways."""
-    named = finding.get("at") or finding.get("values", {}).get("text", "")
+    values = finding.get("values", {})
+    named = finding.get("at") or values.get("thread") or values.get("text", "")
     return finding["code"], named
 
 

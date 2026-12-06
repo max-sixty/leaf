@@ -499,6 +499,66 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
     ]
 
 
+def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw(
+    serve,
+):
+    """A reply can move a thread onto a part its visual didn't draw, where the page
+    shows it nowhere, as a revision that stops drawing a part can leave one. The render
+    check names each such open thread with the parts the visual drew. A thread on an
+    event the timeline didn't draw stands on the whole timeline, so it names none."""
+    serve(DRAWN_PARTS_PAGE)
+    page = str(serve.page_dir)
+
+    def leaf(*args: str) -> dict:
+        result = CliRunner().invoke(cli_model.cli, [*args])
+        assert result.exit_code == 0, result.output
+        return json.loads(result.output)
+
+    for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
+        thread = leaf(
+            "thread",
+            "create",
+            page,
+            "--title",
+            "Slow step",
+            "--section",
+            section,
+            "--part",
+            part,
+            "--text",
+            "Is this the slow step?",
+        )
+        if section == "flow":
+            moved = leaf(
+                "thread",
+                "reply",
+                page,
+                thread["id"],
+                "--section",
+                "flow",
+                "--part",
+                "node:nope",
+                "--text",
+                "Moved it here.",
+            )
+            assert moved["anchor"] == {"section": "flow", "visual": "node:nope"}
+
+    checked = CliRunner().invoke(cli_model.cli, ["page", "check", page, "--render"])
+    undrawn = [
+        found["text"]
+        for found in json.loads(checked.stdout)["findings"]
+        if found["code"] == "undrawn-part"
+    ]
+    assert undrawn == [
+        f"open thread {moved['parent']} stands on part 'node:nope' of § flow, which"
+        " the visual didn't draw, so the page shows no marker for it; it drew"
+        " node:build, node:test, node:ship. Move the thread with `leaf thread reply"
+        " --section flow` and --part naming one of those, or without --part for the"
+        " whole visual (fails the check so that each comment anchors to the one"
+        " passage its quote or id names)"
+    ]
+
+
 # One sentence two quoted threads discuss, which the agent's next revision rewrites.
 REVISED_QUOTES_PAGE = leaf_page(
     "revised quotes",

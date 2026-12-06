@@ -906,3 +906,51 @@ def test_thread_digest_drops_superseded_progress_and_summarized_messages(page_di
     [whole] = thread_context_model.batch_threads(events, [newest], within, whole=True)
     whole_ids = {m["id"] for m in whole["messages"]}
     assert {root["id"], superseded["id"], answered["id"]} <= whole_ids
+
+
+def test_cmd_summarize_advises_on_multiple_active_summaries_and_empty_fold_hint(
+    page_dir,
+):
+    """Adding a second disjoint summary on one thread emits a `multiple-summaries`
+    note naming the full range to unify them; unifying clears the note, and calling
+    `cmd_summarize` with `text=None` hints `--text ''`."""
+    from leaf.base import findings as findings_model
+    from leaf.base.refusals import Refused
+
+    publish(page_dir)
+    m1 = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": "Point 1"}
+    )
+
+    def say(author, text):
+        return append_carried_log_record(
+            page_dir,
+            {"kind": "reply", "author": author, "parent": m1["id"], "text": text},
+        )
+
+    m2 = say("agent", "Answer 1")
+    m3 = say("user", "Point 2")
+    m4 = say("agent", "Answer 2")
+
+    with pytest.raises(Refused, match="--text ''"):
+        thread_model.cmd_summarize(page_dir, m1["id"], m2["id"], None)
+
+    findings_model.hold()
+    thread_model.cmd_summarize(page_dir, m1["id"], m2["id"], "Summary 1.")
+    assert not [n for n in findings_model.release() if n.code == "multiple-summaries"]
+
+    findings_model.hold()
+    thread_model.cmd_summarize(page_dir, m3["id"], m4["id"], "Summary 2.")
+    [note_item] = [
+        n for n in findings_model.release() if n.code == "multiple-summaries"
+    ]
+    assert note_item.values == {
+        "thread": m1["id"],
+        "count": 2,
+        "first": m1["id"],
+        "last": m4["id"],
+    }
+
+    findings_model.hold()
+    thread_model.cmd_summarize(page_dir, m1["id"], m4["id"], "Unified summary.")
+    assert not [n for n in findings_model.release() if n.code == "multiple-summaries"]

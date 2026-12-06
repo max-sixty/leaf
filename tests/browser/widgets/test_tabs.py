@@ -2222,10 +2222,12 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page = open_page(browser, serve(source))
     rendered(page)
 
-    parts_strip = page.locator("#page-parts > [data-lf-gen] .lf-tabstrip")
+    parts_strip = page.locator("#page-parts > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip")
     expect(parts_strip).to_have_attribute("data-lf-down", "")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
-    inner_tabs = page.locator("#demo-tabs > [data-lf-gen] .lf-tabstrip .lf-tab-btn")
+    inner_tabs = page.locator(
+        "#demo-tabs > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip .lf-tab-btn"
+    )
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)
 

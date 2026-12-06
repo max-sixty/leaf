@@ -725,7 +725,20 @@ export function defineWidget                                   (
         Effect.runSync(
           mountRoot(
             PortableRoot         ,
-            { host: this, innerProps, quietWords: "" }         ,
+            {
+              host: this,
+              innerProps,
+              quietWords: "",
+              flow: this.hasAttribute("data-lf-flow"),
+              onSettled: () => {
+                this.removeAttribute("data-lf-failed");
+                this.setAttribute("data-lf-rendered", "");
+              },
+              onFailure: () => {
+                this.removeAttribute("data-lf-rendered");
+                this.setAttribute("data-lf-failed", "");
+              },
+            }         ,
             this,
             {
               key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,
@@ -737,6 +750,8 @@ export function defineWidget                                   (
       disconnectedCallback() {
         const scope = this.#scope;
         this.#scope = null;
+        this.removeAttribute("data-lf-rendered");
+        this.removeAttribute("data-lf-failed");
         if (scope) void Effect.runFork(Scope.close(scope, Exit.void));
       }
     }

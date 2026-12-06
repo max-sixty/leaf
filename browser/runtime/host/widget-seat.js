@@ -112,6 +112,7 @@ import {
 
 
 
+
 // Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
 // mount-order seam in `build/vendor.mjs` so async mounts run post-commit on connected DOM
 // nodes), with a direct WeakMap cache for widgets already registered synchronously.
@@ -123,7 +124,7 @@ const lazyWidgetFor = (tag        )                => {
   if (registered) {
     let wrapped = readyWidgets.get(registered);
     if (!wrapped) {
-      wrapped = wrapSeatedBox(tag, registered)                            ;
+      wrapped = wrapSeatedBox(tag, registered)         ;
       readyWidgets.set(registered, wrapped);
     }
     return wrapped;
@@ -138,17 +139,29 @@ const lazyWidgetFor = (tag        )                => {
           `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
         );
       }
-      return wrapSeatedBox(tag, Inner)                                      ;
-    })                            ;
+      return wrapSeatedBox(tag, Inner)         ;
+    })         ;
     lazyWidgets.set(tag, lazy);
   }
   return lazy;
 };
 
-/** Wait until every currently-loading rendered `Seat` has committed or failed
- *  (delegates to `holdRendering`'s shared readiness gate). */
+// Active initial-render promises for mounted `Seat`s whose module or first commit /
+// `HoldPresentation` tasks have not yet settled.
+const pendingSeats = new Set               ();
+let seatSerial = 0;
+
+const isFlowNode = (node               )          =>
+  node.marks?.["data-lf-flow"] !== undefined || Object.hasOwn(node.attrs, "data-lf-flow");
+
+/** Wait until every currently-loading rendered `Seat` (and any nested seats mounted
+ *  during their render) has committed or failed and settled its rendering pass. */
 export async function waitForRenderedSeats()                {
   await afterDraw(() => {});
+  while (pendingSeats.size > 0) {
+    await Promise.allSettled([...pendingSeats]);
+    await afterDraw(() => {});
+  }
   await new Promise      ((resolve) => {
     afterSettling(resolve);
   });
@@ -253,7 +266,10 @@ function createSeatController(initialNode               )                 {
   let producer                                                = null;
   let keeper                                       = null;
   let readyHold                                          = null;
+  let readyPromise                       = null;
+  let resolveReadyPromise                      = null;
   let readySettled = false;
+  let settleEpoch = 0;
   let committedAtLeastOnce = false;
   let commitSeq = 0;
   let lastOutputs                                           = null;
@@ -323,12 +339,36 @@ function createSeatController(initialNode               )                 {
     activeTicket = renderRegion.present();
   };
 
-  const settleReady = () => {
-    resolveRenderTicket();
+  const releaseSeatReady = () => {
     if (readySettled) return;
     readySettled = true;
     readyHold?.("settle");
     readyHold = null;
+    if (readyPromise) {
+      pendingSeats.delete(readyPromise);
+      readyPromise = null;
+    }
+    const done = resolveReadyPromise;
+    resolveReadyPromise = null;
+    done?.();
+  };
+
+  const settleReady = () => {
+    // Defer settlement by one microtask so `HoldPresentation()` (`PENDING_TASK`)
+    // dispatched by child widget mounts during the same Effect UI commit is registered
+    // in `pendingDraws` before we resolve `activeTicket`, `readyHold`, and `pendingSeats`.
+    const epoch = ++settleEpoch;
+    queueMicrotask(() => {
+      if (epoch !== settleEpoch) return;
+      resolveRenderTicket();
+      if (pendingDraws.size) {
+        void drainPendingDraws().then(() => {
+          if (epoch === settleEpoch) releaseSeatReady();
+        });
+      } else {
+        releaseSeatReady();
+      }
+    });
   };
 
   const recordPrimitiveSnapshots = (
@@ -523,6 +563,10 @@ function createSeatController(initialNode               )                 {
     if (!committedAtLeastOnce) {
       readySettled = false;
       readyHold = holdRendering();
+      readyPromise = new Promise      ((resolve) => {
+        resolveReadyPromise = resolve;
+      });
+      pendingSeats.add(readyPromise);
     }
     const unmountSource = documentRuntime.registry.mount(sourceAtom);
     const unmountStatus = documentRuntime.registry.mount(statusAtom);
@@ -544,10 +588,14 @@ function createSeatController(initialNode               )                 {
     keeper = nextKeeper;
     registerCommitted(activeHost, () => nextKeeper.committed());
 
-    if (id && (decl?.verbs || hasInputs)) {
-      renderRegion = attachWidgetPresentation(id, "render");
-      if (!committedAtLeastOnce) stageRenderTicket();
-    }
+    // Every mounted Seat attaches a presentation region so `whenApplicationPresented()`
+    // waits for lazy widget imports and any `HoldPresentation()` (`PENDING_TASK`) work,
+    // even on widgets without `verbs` or `inputs` (such as `lf-file-editor`).
+    renderRegion = attachWidgetPresentation(
+      id || `${currentNode.tag}:${++seatSerial}`,
+      "render",
+    );
+    if (!committedAtLeastOnce) stageRenderTicket();
     if (hasInputs && id) {
       leaveData = joinDataDelivery(`widget:${id}:render`);
     }
@@ -619,6 +667,7 @@ function createSeatController(initialNode               )                 {
     );
 
     return () => {
+      ++settleEpoch;
       unsubscribeExternal();
       drawnAbort.abort();
       nextKeeper.cancel();
@@ -634,11 +683,7 @@ function createSeatController(initialNode               )                 {
       renderRegion = null;
       producer?.release();
       producer = null;
-      if (!readySettled) {
-        readySettled = true;
-        readyHold?.("settle");
-        readyHold = null;
-      }
+      releaseSeatReady();
       unmountStatus();
       unmountSource();
     };
@@ -773,6 +818,8 @@ const drawFallbackCarry = (
   commitSeq        ,
 ) =>
   h.div
+    .attr("data-lf-authored", "")
+    .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
     .style({ display: "contents" })
     .onMount(FallbackCarry({ controller, settledWaiting, commitSeq })         )
     .children(drawNodes(h, node.children));
@@ -842,6 +889,7 @@ const SeatInner = Html.component({
           props: {
             innerProps: derived.props,
             quietWords: derived.quietWords,
+            flow: isFlowNode(node),
             authoredChildren: node.children,
             commitSeq: derived.commitSeq,
             onSettled: controller.onCommitted,

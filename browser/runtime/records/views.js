@@ -246,6 +246,10 @@ registerViewReveal((holder, member) => {
   emitViewReveal(holder, member);
 });
 
+const isPageViews = (holder         )          =>
+  holder.hasAttribute(PAGE_VIEWS) ||
+  holder.querySelector(`:scope > [data-lf-seat] > [${PAGE_VIEWS}]`) !== null;
+
 function show(
   holder         ,
   member                ,
@@ -264,8 +268,7 @@ function show(
       }),
     );
   });
-  if (member && holder.hasAttribute(PAGE_VIEWS))
-    name(member, switched && !revealed, revealed);
+  if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
   const left =
     switched && previous?.id && member.id && inPageFlow(holder) ? previous : null;
   const swap = () => {
@@ -297,8 +300,7 @@ const holds = (member         , fragment        ) => {
 
 const inPageFlow = (holder         ) =>
   holder.hasAttribute(marks.flow.attribute) ||
-  (holder.getAttribute(marks.views.attribute) === "parts" &&
-    holder.hasAttribute(PAGE_VIEWS));
+  (holder.getAttribute(marks.views.attribute) === "parts" && isPageViews(holder));
 
 const placeKey = (holder         , member         ) =>
   `${PLACE_KEY}${holder.id}:${member.id}`;
@@ -330,7 +332,8 @@ function open(holder         , member         , from        ) {
 }
 
 export function entryView(url     , mayReveal               ) {
-  const holder = document.querySelector(`[${PAGE_VIEWS}]`);
+  const marked = document.querySelector(`[${PAGE_VIEWS}]`);
+  const holder = marked?.closest("[data-lf-views]") ?? marked;
   const target = holder && elementNamed(readAtom, url.hash);
   const member =
     holder && target && viewMembers(holder).find((each) => under(target, each));

@@ -79,6 +79,7 @@ const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
   quietWords: Schema.String,
+  flow: Schema.optional(Schema.Boolean),
   authoredChildren: Schema.optional(SourceNodes),
   commitSeq: Schema.optional(Schema.Number),
   onSettled: Schema.optional(FnRef),
@@ -177,6 +178,7 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
       h.div
         .attr("data-lf-gen", "1")
         .attr("data-lf-seat", "")
+        .attr("data-lf-flow", h.props.flow ? "" : undefined)
         .style(FRAME_CLAIMS)
         .onMount(
           SettledMount({

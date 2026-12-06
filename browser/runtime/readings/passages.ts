@@ -1054,13 +1054,21 @@ const isLayoutShell = (box: Element) =>
 // `main` to find one of its children, several times for each keystroke.
 const partsOf = (main: Element) =>
   [...main.children].find((child) => child.matches('[data-lf-views="parts"]')) ?? null;
+const partNodesOf = (parts: Element | null): Element[] => {
+  if (!parts) return [];
+  const authored =
+    parts.querySelector(
+      ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
+    ) ?? parts.querySelector(":scope > [data-lf-authored]");
+  return authored ? [...authored.children] : [...parts.children];
+};
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;
   const parts = partsOf(main);
   // Only a shell holds a layout box, so a `main` of plain sections is read once, not once
   // for each section (layouts.css, `--lf-layout-shell`).
-  const boxes = [main, ...(parts?.children ?? [])]
+  const boxes = [main, ...partNodesOf(parts)]
     .filter(isLayoutShell)
     .flatMap((shell) => [...shell.children]);
   return boxes.find((box) => box.checkVisibility() && isLayoutBox(box)) ?? main;

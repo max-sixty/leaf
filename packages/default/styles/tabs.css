@@ -521,7 +521,8 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
     }
     :is(lf-tabs[list="side"], lf-parts)[data-lf-views]
       > [data-lf-gen]
-      .lf-tabstrip[popover]:popover-open {
+      > .lf-tabs-view
+      > .lf-tabstrip[popover]:popover-open {
       display: flex;
       position: fixed;
       position-anchor: --lf-tabbar;
@@ -555,10 +556,11 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
     }
     :is(lf-tabs[list="side"], lf-parts)[data-lf-views]
       > [data-lf-gen]
-      .lf-tabstrip[popover]:popover-open::backdrop {
+      > .lf-tabs-view
+      > .lf-tabstrip[popover]:popover-open::backdrop {
       background: var(--lf-shade);
     }
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
+    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
       grid-column: 1;
       grid-row: 1;
       --lf-tabstrip-flow: column;
@@ -589,7 +591,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         border-start-start-radius: var(--lf-r-in);
         border-end-start-radius: var(--lf-r-in);
       }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
+      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
         background: none;
         margin-inline-end: 1px;
       }
@@ -606,7 +608,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * wheel goes on to scroll the page, as the item beside it is the page's to scroll. */
     @container (width >= 44rem) {
       @container not style(--lf-full-height: 1) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip {
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
           position: sticky;
           top: calc(var(--lf-tabs-top-outer) + var(--lf-landing-room));
           max-block-size: calc(
@@ -717,20 +719,21 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * (lf-tabs.js), ruled off from the run before it, so a row's run is the one the
      * rule above it opens. A group's label heads its run in the column (and in the
      * thin-width overlay drawer). It is no tab, so it takes no aim floor. */
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip > .lf-tab-run {
+    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip > .lf-tab-run {
       display: flex;
       flex-direction: column;
     }
     lf-tabs[list="side"][data-lf-views]
       > [data-lf-gen]
-      .lf-tabstrip
+      > .lf-tabs-view
+      > .lf-tabstrip
       > .lf-tab-run
       + .lf-tab-run {
       margin-block-start: 2px;
       padding-block-start: 2px;
       border-block-start: 1px solid var(--lf-border);
     }
-    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip .lf-tab-group {
+    lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip .lf-tab-group {
       padding: 4px 12px 2px;
     }
     lf-tabs[list="side"][data-lf-views] > lf-tab,
@@ -759,14 +762,14 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         grid-row: 1;
         min-block-size: var(--lf-tabstrip-h);
       }
-      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
+      lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabbar {
         display: flex;
         grid-column: 1 / -1;
         grid-row: 1;
         border-radius: var(--lf-r-in) var(--lf-r-in) 0 0;
       }
       @container not style(--lf-full-height: 1) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabbar {
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabbar {
           position: sticky;
           top: var(--lf-tabs-top-outer);
         }
@@ -781,7 +784,8 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       }
       lf-tabs[list="side"][data-lf-views]
         > [data-lf-gen]
-        .lf-tabstrip[popover]:not(:popover-open) {
+        > .lf-tabs-view
+        > .lf-tabstrip[popover]:not(:popover-open) {
         display: none;
         /* A closed drawer scrolls nothing, so it is no reading region (lf-tabs.js),
          * though the rule for a full-height set's list (below) reaches it. */
@@ -821,7 +825,8 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       }
       lf-tabs[list="side"][data-lf-views]
         > [data-lf-gen]
-        .lf-tabstrip:not(:popover-open),
+        > .lf-tabs-view
+        > .lf-tabstrip:not(:popover-open),
       lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]),
       lf-tabs[list="side"][data-lf-views]
         > [data-lf-gen]
@@ -837,7 +842,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         --lf-holds-height: 1;
       }
       @container (width >= 44rem) {
-        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
+        lf-tabs[list="side"][data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip,
         lf-tabs[list="side"][data-lf-views] > lf-tab,
         lf-tabs[list="side"][data-lf-views]
           > [data-lf-gen]
@@ -873,7 +878,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
     }
-    lf-tabs:not([list="side"]) > [data-lf-gen] .lf-tabstrip {
+    lf-tabs:not([list="side"]) > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
       position: sticky;
       top: var(--lf-top);
       --lf-head-inset: 8px;
@@ -1016,7 +1021,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         }
       }
       @container style(--lf-parts-column: 1) {
-        :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
+        :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
           --lf-tabstrip-flow: column;
           gap: 0;
           scroll-padding-inline: 0;
@@ -1024,7 +1029,8 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         }
         :scope:is(lf-parts)[data-lf-views]
           > [data-lf-gen]
-          .lf-tabstrip
+          > .lf-tabs-view
+          > .lf-tabstrip
           > .lf-tabstrip-scroll {
           display: none;
         }
@@ -1032,7 +1038,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
           :scope:is(lf-parts)[data-lf-views]::before {
             content: none;
           }
-          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabstrip {
+          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
             /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
             padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
             border-bottom: 0;
@@ -1057,7 +1063,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
             > lf-part {
             --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
           }
-          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabbar {
+          :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] > .lf-tabs-view > .lf-tabbar {
             display: flex;
             position: sticky;
             top: var(--lf-top);
@@ -1066,12 +1072,14 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
           }
           :scope:is(lf-parts)[data-lf-views]
             > [data-lf-gen]
-            .lf-tabstrip[popover]:not(:popover-open) {
+            > .lf-tabs-view
+            > .lf-tabstrip[popover]:not(:popover-open) {
             display: none;
           }
           :scope:is(lf-parts)[data-lf-views]
             > [data-lf-gen]
-            .lf-tabstrip[popover]:popover-open {
+            > .lf-tabs-view
+            > .lf-tabstrip[popover]:popover-open {
             margin-inline: 6px;
           }
         }
@@ -1122,7 +1130,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         --lf-ground: inherit;
         --lf-block-frame: 0;
       }
-      :scope:is(lf-tabs) > [data-lf-gen] .lf-tabstrip {
+      :scope:is(lf-tabs) > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
         border-radius: 0;
         --lf-tabstrip-pad: 0px;
         --lf-tabstrip-bg: var(--lf-paper);
@@ -1148,7 +1156,7 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
         }
       }
       @container style(--lf-full-height: 1) {
-        :scope:is(lf-tabs) > [data-lf-gen] .lf-tabstrip {
+        :scope:is(lf-tabs) > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip {
           flex: none;
         }
       }

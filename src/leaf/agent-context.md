@@ -20,7 +20,7 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 - **Carries**: An inline delivery envelope (events, thread digests, and
   handling clauses indexed from `browser/runtime/kernel-registry.json`) or a
   pointer to `leaf delivery read`; multi-line `clerk` and `summary_fork` notices
-  queued in `.clerk`; working-status reminders at tool boundaries; and, on
+  queued in `.agent_queue`; working-status reminders at tool boundaries; and, on
   prompt hooks, continuation remedies, reconnect failures, and pointer reminders
   for already-acknowledged owed updates.
 - **Bounds and unbounded edges**: When a delivery batch is present,
@@ -30,11 +30,12 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
   `meaning.state` from delivered actions). `STATUS_RENEWAL` paces tool-boundary
   reminders. Unbounded today: single-message user text (one long message forces
   pointer fallback), non-delivery hook output (printed inline without checking
-  `hook_context_bytes`, including trailing reminders beside a pointer), `.clerk`
+  `hook_context_bytes`, including trailing reminders beside a pointer), `.agent_queue`
   queue depth, on-hold to-dos in `batch["on_hold"]`, and repeated `$events.handling`
   and `$events.answering` clauses across turns in a session.
 - **Owners**: `src/leaf/commands/hook_transport.py`,
-  `src/leaf/commands/reconnect.py`, `src/leaf/agents/delivery.py`,
+  `src/leaf/commands/reconnect.py`, `src/leaf/agents/agent_queue.py`,
+  `src/leaf/agents/delivery.py`,
   `src/leaf/agents/codex.py`, `src/leaf/log/thread_context.py`,
   `src/leaf/log/gesture_words.py`, `browser/runtime/kernel-registry.json`.
 

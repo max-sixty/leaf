@@ -26,6 +26,7 @@ from interact_support import (
     yaml_document,
 )
 
+from leaf.agents import carrier as carrier_model
 from leaf.agents import clerk as clerk_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import forks as forks_model
@@ -797,7 +798,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     }
 
     # 6. Background fork prompts (static overhead + prompt templates).
-    guidance_blocks = clerk_model.guidance()
+    guidance_blocks = carrier_model.guidance(clerk_model.GUIDANCE)
     sample_page_block = clerk_model._block(
         {
             "title": "Rollout plan",

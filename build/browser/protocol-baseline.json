@@ -37,6 +37,10 @@
       "since": 13,
       "schema": {"description":"The key every page this machine serves is read with (`host_key`), in the state home's `access.json`.","type":"object","properties":{"token":{"type":"string"}},"required":["token"]}
     },
+    "agent_queue": {
+      "since": 74,
+      "schema": {"description":"The lines Leaf queued for a session's next step, in the state home's `sessions/<digest>.agent_queue` (`state.session_file`): one for each record the turn-end check wrote, each finding it passes on and each repair (`clerk`), one for each summary a summary fork wrote or left to the agent (`summary_fork`), and one for a renewal Leaf held back (`vendoring.follow_copy`). Each says whether it wakes the session while it is idle, until a hook has printed the line (`wake`), which only the renewal's does.","type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"line":{"type":"string"},"wake":{"type":"boolean"}},"required":["line","wake"]}}},"required":["lines"]}
+    },
     "antigravity": {
       "since": 66,
       "schema": {"description":"The Antigravity language server endpoint a session's environment named (`ANTIGRAVITY_LS_ADDRESS`), in the state home's `sessions/<digest>.antigravity` (mode 0600), used to query live status and wake an idle conversation through `agentapi`.","type":"object","properties":{"address":{"description":"The language server host:port.","type":"string"},"token":{"description":"The CSRF token authenticating local calls (empty string on agy CLI).","type":"string"},"pid":{"description":"The Antigravity language server or CLI process.","type":"integer"},"exe":{"description":"The binary carrying `agentapi` (ANTIGRAVITY_AGENTAPI_EXE).","type":"string"},"app_data":{"description":"Antigravity's product data directory (ANTIGRAVITY_APP_DATA_DIR).","type":"string"}},"required":["address","token","pid"]}
@@ -56,10 +60,6 @@
     "claim": {
       "since": 68,
       "schema": {"description":"The session that receives a page's updates, in the state home's `claims/<page key>.json` (`claim_path`).","type":"object","properties":{"page":{"description":"The page directory.","type":"string"},"ts":{"description":"When the claim was published.","type":"string","format":"date-time"},"id":{"description":"The claimant session (`sessions.SESSION`).","type":"string"},"generation":{"description":"The generation of the session this claim names.","type":"string"},"acquisition":{"description":"This publication's own identity (`same_claim`).","type":"string"},"harness":{"description":"The claimant's `Harness.name`.","type":"string"},"agent":{"description":"The name the claimant shows.","type":"string"},"cwd":{"description":"The claimant's working directory.","type":"string"},"wake":{"description":"Wake delivery state for the current turn ending (`wake.wake_due`, `PageTransaction.update_wake`).","type":"object","properties":{"ending":{"description":"The turn incarnation this wake state covers (`presence.turn_ending`).","type":"string"},"state":{"description":"Whether the ending was nudged, awaits a backoff retry, or exhausted retries.","type":"string","enum":["nudged","backoff","failed"]},"attempts":{"description":"Failed wake attempts recorded for this turn ending.","type":"integer","minimum":0},"retry_at":{"description":"POSIX epoch seconds when the next retry is allowed, or null.","type":["number","null"]}},"required":["ending","state","attempts","retry_at"]}},"required":["page","ts","id","generation","acquisition","harness","agent","cwd"]}
-    },
-    "clerk": {
-      "since": 52,
-      "schema": {"description":"The lines Leaf queued for a session's next step, in the state home's `sessions/<digest>.clerk` (`state.session_file`): one for each record the clerk wrote, each finding it passes on and each repair (`clerk`), one for each summary a summary fork wrote or left to the agent (`summary_fork`), and one for a renewal Leaf held back (`vendoring.follow_copy`). Each says whether it wakes the session while it is idle, until a hook has printed the line (`wake`), which only the renewal's does.","type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"line":{"type":"string"},"wake":{"type":"boolean"}},"required":["line","wake"]}}},"required":["lines"]}
     },
     "codex-delivery": {
       "since": 14,

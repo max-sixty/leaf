@@ -24,13 +24,15 @@ lf-motion:not(:defined)::before {
   }
 }
 
-/* What sticks among the previews sticks beneath the transport. The previews are the
- * element's children before it draws, and then stand where its view holds them
- * (`authored`); the box the view draws in is none of them. */
+/* What sticks among the previews sticks beneath the transport, and each preview owns its
+ * stacking context so authored z-indexes and nested sticky headers stay below the
+ * transport. The previews are the element's children before it draws, and then stand
+ * where its view holds them (`authored`); the box the view draws in is none of them. */
 @scope (lf-motion) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
   :where(lf-motion):scope > :where(:not([data-lf-gen])),
   :scope :where([data-lf-authored]) > :where(:not([data-lf-gen])) {
     --lf-top: calc(var(--lf-motion-top) + var(--lf-motion-toolbar-height));
+    isolation: isolate;
   }
 }
 

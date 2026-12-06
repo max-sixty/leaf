@@ -6,6 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_layout import mark_edges, token_colour
 from render_harness import (
     displayed,
     expect_obligations_answered,
@@ -1510,3 +1511,41 @@ def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(
     )
     expect(page.locator("#lp-check-finance .release-check-result")).to_have_text("Pass")
     expect(log).to_contain_text("14:24:49 observer  checkout remains healthy")
+
+
+def test_focused_pane_keeps_its_inset_ring_above_lifted_body_content(browser, serve):
+    """A keyboard-focused pane paints all four sides of its inset focus ring over
+    positioned elements with higher z-index inside its scrolling body."""
+    source = leaf_page(
+        "Focused pane ring",
+        """<header><h1>Focused pane ring</h1><button id="before" type="button">Start</button></header>
+<lf-pane id="queue" label="Queue">
+  <div id="queue-body">
+    <div id="pane-z3">Elevated pane content</div>
+  </div>
+</lf-pane>""",
+        head="""<style>
+#pane-z3 {
+  position: relative;
+  z-index: 3;
+  height: 1100px;
+  margin: -24px;
+  background: #ffd6d6;
+}
+</style>""",
+        layout="workspace",
+    )
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(browser, serve(source), context=context)
+    body = page.locator("#queue-body")
+    pane_scroll_behavior(page, page.locator("#queue"), "bounded")
+    page.locator("#before").click()
+    for _ in range(4):
+        page.keyboard.press("Tab")
+        if body.evaluate("el => el === document.activeElement"):
+            break
+    expect(body).to_be_focused()
+    rendered(page)
+    ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    edges = mark_edges(page, "queue-body", ring_ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges

@@ -698,6 +698,7 @@ th[scope="row"] {
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
    `leaf-css/no-has-focus` says why). */
 table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+  isolation: isolate;
   --lf-more-fade-start: 0px;
   --lf-names-clear-to: right;
   container-name: lf-row-names;
@@ -707,9 +708,12 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   &[data-lf-focus-within] {
     --lf-names-focus: 1;
   }
+  /* Pin the row-name column above positioned scrolling cells inside the table's own
+     stacking context so its z-index stays local. */
   & > * > tr > :where(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
+    z-index: 1;
   }
   &[data-lf-more-before] > * > tr > :where(th, td):first-child {
     background: var(--lf-ground);

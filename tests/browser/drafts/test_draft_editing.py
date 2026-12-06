@@ -460,7 +460,15 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
             draft_control(page, "edit", draft_id).click()
             expect(draft.locator("leaf-text")).to_be_focused()
             rendered(page)
-            assert draft.evaluate(DRAFT_AS_DRAWN, words) == shown
+            editing = draft.evaluate(DRAFT_AS_DRAWN, words)
+            # Within a hundredth of a pixel: Firefox lays the field out a few
+            # millionths of a pixel off the prose.
+            for key, at in shown.items():
+                assert editing[key] == pytest.approx(at, abs=0.01), (
+                    key,
+                    shown,
+                    editing,
+                )
             page.keyboard.press("Escape")
 
     with subtests.test("a draft a file wrapped"):
@@ -492,6 +500,48 @@ delta span` too.
 
 > A quoted passage wrapped across two of its source lines joins as well, the quote's
 > charlie marker hidden with the break before it."""
+
+
+def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
+    """Return at the end of a nested item opens a new bullet, which stands as the row
+    the prose will draw for it, with its item's room: the words below move once, on
+    Return, and the bullet's first letter moves them no further. A field that drew an
+    empty item as a bare line moved them twice, the item's room coming only with the
+    letter."""
+    url = serve(
+        leaf_page(
+            "New bullet",
+            '<h1>New bullet</h1><lf-draft id="list"><pre>- outer item\n'
+            "  - nested item\n- next item\n\nClosing words.</pre></lf-draft>",
+        )
+    )
+    page = open_page(browser, url, init_script=MARGIN_EDITOR_ROOTS)
+    draft = page.locator("#list")
+    draft_control(page, "edit", "list").click()
+    expect(draft.locator("leaf-text")).to_be_focused()
+    page.keyboard.press("ControlOrMeta+Home")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("End")
+    rendered(page)
+
+    def below():
+        drawn = draft.evaluate(DRAFT_AS_DRAWN, ["next", "Closing"])
+        return [drawn["next"][1], drawn["Closing"][1]]
+
+    before = below()
+    page.keyboard.press("Enter")
+    rendered(page)
+    expect(draft.locator("leaf-text")).to_have_js_property(
+        "value", "- outer item\n  - nested item\n  - \n- next item\n\nClosing words."
+    )
+    opened = below()
+    assert all(o - b > 20 for o, b in zip(opened, before, strict=True)), (
+        before,
+        opened,
+    )
+    page.keyboard.type("n")
+    rendered(page)
+    assert below() == pytest.approx(opened, abs=0.01), (opened, below())
 
 
 def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):

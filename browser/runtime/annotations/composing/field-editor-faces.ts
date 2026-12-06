@@ -100,9 +100,13 @@ export function readFaces(field: HTMLElement, display: HTMLElement) {
   }
   probe.append(document.createElement("div"));
   field.after(probe);
-  // Type the field already inherits stays inherited.
+  // Type the field already inherits stays inherited. How a block wraps its rows is part
+  // of its type, as a heading balances its rows.
   const own = getComputedStyle(field);
-  const TYPE = ["font-size", "line-height", "font-weight", "letter-spacing"];
+  const TYPE = [
+    ...["font-size", "line-height", "font-weight", "letter-spacing"],
+    "text-wrap-style",
+  ];
   const readFace = (node: HTMLElement): BlockFace => {
     const style = getComputedStyle(node);
     const px = (value: string) => Number.parseFloat(value) || 0;
@@ -189,8 +193,10 @@ export function readFaces(field: HTMLElement, display: HTMLElement) {
 type Box = {
   tag: string;
   parent: Box | null;
+  line: number;
   to: number;
   kids: number;
+  held: boolean;
   trimmed: boolean;
   edge: boolean;
 };
@@ -248,12 +254,8 @@ export function standBlocks(
     out.push(line({ attributes: { style } }).range(doc.line(n).from));
   const blank = blankLines(doc, blocks);
   const root: Box = {
-    tag: "",
-    parent: null,
-    to: Infinity,
-    kids: 0,
-    trimmed: false,
-    edge: false,
+    ...{ tag: "", parent: null, line: 0, to: Infinity },
+    ...{ kids: 0, held: true, trimmed: false, edge: false },
   };
   // A box and the boxes around it, innermost first.
   const around = (box: Box | undefined) => {
@@ -332,19 +334,30 @@ export function standBlocks(
     if (next && over) styled(next.line, `--lf-room-above: ${over}`);
   };
 
+  // A row of `box`, from line `first` to line `end`.
+  const row = (box: Box, first: number, end: number) => {
+    stand({ box, line: first });
+    last = { box, line: end };
+  };
+  // An item that holds nothing draws its marker's row, as the display draws it.
+  const close = (box: Box) =>
+    box.tag === "li" && !box.held && row(box, box.line, box.line);
   let open = root;
   let leaf = 0;
   for (const { token, from, to } of blocks) {
     // A table's rows are the table's own.
     if (!token.block || from < leaf) continue;
-    while (open.to <= from) open = open.parent as Box;
+    for (; open.to <= from; open = open.parent as Box) close(open);
+    open.held = true;
     const element = !token.hidden;
     const tag = blockTag(token);
     const at = element && open.kids++ === 0;
     const frame = open.tag === "blockquote" || open.edge;
+    const first = doc.lineAt(from).number;
     const box: Box = {
       ...{ tag: element && Object.hasOwn(FACE_ELEMENTS, tag) ? tag : "", parent: open },
-      ...{ to, kids: 0, trimmed: at && (frame || open === root), edge: at && frame },
+      ...{ line: first, to, kids: 0, held: false },
+      ...{ trimmed: at && (frame || open === root), edge: at && frame },
     };
     if (token.type === "heading_open")
       eachLine(doc, from, to, (each) => named(each.number, `lf-face-${tag}`));
@@ -358,13 +371,12 @@ export function standBlocks(
       open = box;
       continue;
     }
-    const first = doc.lineAt(from).number;
     let end = doc.lineAt(Math.max(from, to - 1)).number;
     while (end > first && blank(end)) end--;
     leaf = to;
-    stand({ box, line: first });
-    last = { box, line: end };
+    row(box, first, end);
   }
+  for (; open !== root; open = open.parent as Box) close(open);
   stand();
 }
 

@@ -676,7 +676,7 @@ export function createFieldPreview(
       state,
       placed,
       out,
-      (spec) => Decoration.line(spec),
+      Decoration.line,
       (each) => jointBefore(state, each) !== null,
     );
     return {

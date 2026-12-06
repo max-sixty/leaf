@@ -5173,3 +5173,35 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
+
+
+def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
+    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
+    it leaves a comment aimed at the image or drawing inside it off target. Moving the
+    id onto the block clears the advice."""
+    wrapped = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a id="shot" href="https://example.com/a.png">'
+        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unpointable-inline")
+    assert advice.severity == "advice"
+    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
+        ("img", "shot")
+    ]
+    direct = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a href="https://example.com/a.png">'
+        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + direct)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unpointable-inline")

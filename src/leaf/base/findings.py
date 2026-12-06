@@ -1496,6 +1496,11 @@ _TEXT = {
         " parts; a page of parts needs a <main> with no Layout, since each part's"
         ' child carries its own (page-layout.md, "A page of parts")'
     ),
+    "part-carries-layout": lambda at, v: (
+        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
+        f" Layout rules do not apply; move {v['layout']} onto the single child box"
+        ' inside the part (page-layout.md, "A page of parts")'
+    ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
         " <header> or <footer>; its grid sets each one after the first beside it, in a"

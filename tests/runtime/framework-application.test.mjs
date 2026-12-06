@@ -356,8 +356,13 @@ test("a gesture on one widget folds that widget alone, however many the page hol
 
 // A revision that drops one widget and captures another folds the new one alone, and the
 // registry lets the dropped one's reading go once nothing reads it.
-test("a revision folds the widget it captures alone and lets the one it drops go", async () => {
-  const own = AtomRegistry.make();
+test("a revision folds the widget it captures alone and lets the one it drops go", () => {
+  // The registry's tasks queue here, so the test can run its sweep to the end.
+  /** @type {(() => void)[]} */
+  const tasks = [];
+  const own = AtomRegistry.make({
+    scheduleTask: (task) => (tasks.push(task), () => {}),
+  });
   const app = createSemanticApplication({ registry: own });
   app.identify(1);
   const widget = () => ({
@@ -397,8 +402,9 @@ test("a revision folds the widget it captures alone and lets the one it drops go
   assert.equal(count, 1, "only the widget the revision captures folds");
   assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
   assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
-  // The registry sweeps what nothing reads a task later.
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  // The registry sweeps what nothing reads in tasks it schedules, and a
+  // task can schedule another, so run them until none remain.
+  while (tasks.length > 0) tasks.shift()?.();
   const held = [...own.getNodes().values()].map((node) =>
     Option.getOrUndefined(node.valueOption()),
   );

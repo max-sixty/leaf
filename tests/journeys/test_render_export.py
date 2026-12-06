@@ -78,61 +78,62 @@ def requested_documents(page):
 # ---------- export: the page as one file ----------
 
 OFFLINE_WIDGET = """\
-import { keepsText } from "/runtime/lib/keeps.js";
-import { CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
 
-customElements.define("lf-offline-test", class extends HTMLElement {
-  #local = 0;
-  #state;
-
-  connectedCallback() {
-    if (!this._init) { this._init = true;
-      const root = this.attachShadow({ mode: "open" });
-      root.innerHTML =
-        '<style>#local { color: rgb(12, 34, 56); }</style>' +
-        '<button id="local">Increment locally</button>' +
-        '<output id="local-value">0</output>' +
-        '<button id="choose">Choose on host</button>' +
-        '<output id="choice"></output>' +
-        '<lf-age id="chosen-at" datetime="2026-11-20T02:10:00Z"></lf-age>';
-      root.getElementById("local").addEventListener("click", () => {
-        this.#local += 1;
-        keepsText(root.getElementById("local-value"), this.#local);
-      });
-      root.getElementById("choose").addEventListener("click", () => this.choose());
-    }
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-
-  choose() {
-    return sendGesture(this, "lf-action", { verb: "choose", detail: { value: "chosen" } });
-  }
-
-  takeBack(verb, unit) {
-    return sendGesture(this, "lf-undo", { verb, ...(unit !== undefined && { unit }) });
-  }
-
-  get state() { return this.#state; }
-  set state(state) {
-    this.#state = state;
-    const root = this.shadowRoot;
-    if (!root || !state) return;
-    const action = state.choose;
-    root.getElementById("choose").toggleAttribute("disabled", !action.available);
-    keepsText(root.getElementById("choice"), action.value);
-    let note = root.getElementById("unavailable");
-    if (action.unavailable) {
-      if (!note) {
-        note = document.createElement("p");
-        note.id = "unavailable";
-        root.append(note);
-      }
-      keepsText(note, action.unavailable);
-    } else {
-      note?.remove();
-    }
-  }
+const Message = UiSchema.TaggedEnum({
+  Incremented: {},
+  Chosen: {},
 });
+
+const OfflineTest = Html.component({
+  name: "lf-offline-test",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ local: Schema.Number }),
+  message: Message,
+}).make({
+  init: () => ({ local: 0 }),
+  update: {
+    Incremented: ($) => $.evolve({ local: $.model.local + 1 }),
+    Chosen: ($) =>
+      $.props.state?.choose?.available
+        ? $.run(
+            RecordAction.make({
+              verb: "choose",
+              detail: { value: "chosen" },
+            }).pipe(Command.asNoop),
+          )
+        : $.model,
+  },
+  view: (h, model) => {
+    const action = h.props.state?.choose;
+    const available = Boolean(action?.available);
+    const choice = action?.value ?? h.props.attrs?.choice ?? "";
+    const unavailable = action?.unavailable;
+    return h.div.style({ display: "contents" }).children(
+      h.button
+        .attr("id", "local")
+        .attr("type", "button")
+        .style({ color: "rgb(12, 34, 56)" })
+        .on("click", Message.Incremented())
+        .children("Increment locally"),
+      h.output.attr("id", "local-value").children(String(model.local)),
+      h.button
+        .attr("id", "choose")
+        .attr("type", "button")
+        .attr("disabled", available ? undefined : "")
+        .on("click", Message.Chosen())
+        .children("Choose on host"),
+      h.output.attr("id", "choice").children(String(choice)),
+      h.el("lf-age")
+        .attr("id", "chosen-at")
+        .attr("datetime", "2026-11-20T02:10:00Z"),
+      unavailable ? h.p.attr("id", "unavailable").children(String(unavailable)) : null,
+    );
+  },
+});
+
+export default defineWidget("lf-offline-test", OfflineTest);
 """
 
 OFFLINE_REGISTRY = {

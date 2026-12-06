@@ -113,52 +113,96 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     with (package / "defaults.css").open("a") as theme:
         theme.write(
             f"\n{tag} {{ --top-outer: var(--lf-top); }}\n"
-            f"{tag} > nav {{\n"
+            f"{tag} nav {{\n"
             "  position: sticky;\n"
             "  top: var(--lf-top);\n"
             "  block-size: 2.5rem;\n"
             "  background: var(--lf-paper);\n"
             "}\n"
-            f"{tag} > section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
+            f"{tag} section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { Effect, Stream } from "/vendor/effect-ui.js";\n'
-        'import { viewsOf } from "/runtime/effect-widget.js";\n'
-        f'customElements.define("{tag}", class extends HTMLElement {{\n'
-        "  connectedCallback() {\n"
-        "    if (this._init) return; this._init = true;\n"
-        '    this.toggleAttribute("data-lf-page-views", true);\n'
-        "    const views = viewsOf(this);\n"
-        "    window.__revealedChapters = [];\n"
-        '    const nav = document.createElement("nav");\n'
-        '    nav.setAttribute("data-lf-gen", "1");\n'
-        "    const buttons = new Map();\n"
-        "    const markActive = (active) => {\n"
-        "      for (const [m, button] of buttons)\n"
-        '        button.setAttribute("aria-pressed", String(m === active));\n'
-        "    };\n"
-        "    for (const member of views.members) {\n"
-        '      const press = document.createElement("button");\n'
-        '      press.type = "button";\n'
-        '      press.textContent = member.getAttribute("aria-label");\n'
-        '      press.addEventListener("click", () => { views.show(member); markActive(member); });\n'
-        "      buttons.set(member, press);\n"
-        "      nav.append(press);\n"
-        "    }\n"
-        "    this.prepend(nav);\n"
-        "    Effect.runFork(\n"
-        "      Stream.runForEach(views.reveals, (member) =>\n"
+        'import { Command, Component, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawSource, viewsOf, widgetProps } from "/runtime/effect-widget.js";\n'
+        "const Message = UiSchema.TaggedEnum({\n"
+        "  Selected: { id: Schema.String },\n"
+        "  Revealed: { id: Schema.String },\n"
+        "});\n"
+        'const ShowChapter = Command.make("ShowChapter", { args: { id: Schema.String } }, ({ id }) =>\n'
+        "  Effect.sync(() => {\n"
+        f'    const host = document.querySelector("{tag}");\n'
+        "    const views = host && viewsOf(host);\n"
+        "    const member = views?.members.find((m) => m.id === id) ?? null;\n"
+        "    if (member) views.show(member);\n"
+        "    return Component.noop;\n"
+        "  }),\n"
+        ");\n"
+        'const TrackChapters = Mount.makeStream("TrackChapters", { args: {} }, (node) =>\n'
+        "  Stream.callback((queue) =>\n"
+        "    Effect.gen(function* () {\n"
+        f'      const host = node.closest("{tag}");\n'
+        "      if (!host) return;\n"
+        "      const views = viewsOf(host);\n"
+        "      window.__revealedChapters = [];\n"
+        "      const opening = views.opening();\n"
+        "      if (opening) views.show(opening);\n"
+        "      yield* Stream.runForEach(views.reveals, (member) =>\n"
         "        Effect.sync(() => {\n"
         "          window.__revealedChapters.push(member.id);\n"
-        "          markActive(member);\n"
+        "          Queue.offerUnsafe(queue, Message.Revealed({ id: member.id }));\n"
         "        }),\n"
-        "      ),\n"
-        "    );\n"
-        "    const opening = views.opening();\n"
-        "    views.show(opening);\n"
-        "    markActive(opening);\n"
-        "  }\n"
+        "      );\n"
+        "    }),\n"
+        "  ),\n"
+        ");\n"
+        "const Chapters = Html.component({\n"
+        f'  name: "{tag}",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Struct({ open: Schema.NullOr(Schema.String) }),\n"
+        "  message: Message,\n"
+        "}).make({\n"
+        "  init: () => ({ open: null }),\n"
+        "  update: {\n"
+        "    Selected: ($, { id }) => $.evolve({ open: id }).run(ShowChapter.make({ id })),\n"
+        "    Revealed: ($, { id }) => $.evolve({ open: id }),\n"
+        "  },\n"
+        "  view: (h, model) => {\n"
+        "    const children = h.props.children ?? [];\n"
+        '    const sections = children.filter((child) => typeof child !== "string" && child.tag === "section");\n'
+        "    const activeId = model.open ?? h.props.activeView ?? sections[0]?.attrs.id ?? null;\n"
+        "    return h.div\n"
+        '      .attr("data-lf-page-views", "")\n'
+        '      .style({ display: "contents" })\n'
+        "      .onMount(TrackChapters({}))\n"
+        "      .children(\n"
+        '        h.nav.attr("data-lf-gen", "1").children(\n'
+        "          sections.map((section) => {\n"
+        '            const id = section.attrs.id ?? "";\n'
+        "            return h.button\n"
+        "              .key(id)\n"
+        '              .attr("type", "button")\n'
+        '              .attr("aria-pressed", String(id === activeId))\n'
+        '              .on("click", Message.Selected({ id }))\n'
+        '              .children(section.attrs["aria-label"] ?? id);\n'
+        "          }),\n"
+        "        ),\n"
+        "        h.div\n"
+        '          .attr("data-lf-authored", "")\n'
+        '          .style({ display: "contents" })\n'
+        "          .children(\n"
+        "            children.map((child) => {\n"
+        '              if (typeof child === "string" || child.tag !== "section")\n'
+        "                return drawSource(h, child);\n"
+        '              const isOpen = (child.attrs.id ?? "") === activeId;\n'
+        "              return drawSource(h, child, {\n"
+        '                attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },\n'
+        "              });\n"
+        "            }),\n"
+        "          ),\n"
+        "      );\n"
+        "  },\n"
         "});\n"
+        f'export default defineWidget("{tag}", Chapters);\n'
     )
     chapters = "".join(
         f'<section id="{name.lower()}" aria-label="{name}">'
@@ -218,7 +262,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     edges = page.evaluate(
         """() => ({
           member: document.querySelector('#two').getBoundingClientRect().top,
-          header: document.querySelector('#chapters > nav').getBoundingClientRect().bottom,
+          header: document.querySelector('#chapters nav').getBoundingClientRect().bottom,
         })"""
     )
     assert edges["member"] == pytest.approx(edges["header"], abs=1), edges

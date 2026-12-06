@@ -121,7 +121,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     resized(page, 1200, 900)
     boxes = """() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue > lf-tab:not([hidden])');
+      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue lf-tab:not([hidden])');
       return {stripRight: strip.right, stripTop: strip.top, stripBottom: strip.bottom,
               panelLeft: panel.left, panelTop: panel.top};
     }"""
@@ -237,7 +237,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     narrow = page.evaluate("""() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       const bar = r('#queue > [data-lf-gen] .lf-tabbar');
-      const panel = r('#queue > lf-tab:not([hidden])');
+      const panel = r('#queue lf-tab:not([hidden])');
       return {barBottom: bar.bottom, barWidth: bar.width,
               panelTop: panel.top, panelWidth: panel.width};
     }""")
@@ -266,7 +266,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     # panel's top, so a switch that scrolled to the panel or the page's top would show.
     page.get_by_role("tab", name="Ticket b sev b · suggested fix", exact=True).focus()
     page.evaluate("""() => {
-      const top = document.querySelector('#queue > lf-tab:not([hidden])')
+      const top = document.querySelector('#queue lf-tab:not([hidden])')
         .getBoundingClientRect().top;
       document.scrollingElement.scrollTop = Math.floor(top) - 12;
     }""")

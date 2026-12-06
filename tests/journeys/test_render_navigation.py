@@ -104,15 +104,18 @@ QUICK_KEYS_PAGE = leaf_page(
 const note = document.querySelector("#shortcut-note");
 const write = document.querySelector("#shortcut-focus-note");
 write.onclick = () => note.focus();
-document.querySelector("#local-shortcuts").lfCommands = { title: "In the note sample", rows: [{
-  id: "note.focus",
-  contextKeys: ["1"],
-  control: write,
-  bindingBadge: null,
-  title: "Write note",
-  description: "Focus the sample note",
-}] };
-document.querySelector("#local-shortcuts").dispatchEvent(new CustomEvent("lf-commands", { bubbles: true, composed: true }));
+const { setContributedCommands } = await window.__lfCheckApi();
+setContributedCommands(document.querySelector("#local-shortcuts"), {
+  title: "In the note sample",
+  rows: [{
+    id: "note.focus",
+    contextKeys: ["1"],
+    control: write,
+    bindingBadge: null,
+    title: "Write note",
+    description: "Focus the sample note",
+  }],
+});
 </script>""",
 )
 
@@ -685,7 +688,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     holders = page.evaluate(
         """ids => Object.fromEntries(ids.map(id => {
           const target = document.getElementById(id);
-          const panel = target?.closest('#bg-gallery-tabs > lf-tab');
+          const panel = target?.closest('#bg-gallery-tabs lf-tab');
           const tab = panel && document.querySelector(
             `#bg-gallery-tabs [role="tab"][aria-controls="${panel.id}"]`);
           return [id, {tag: target?.localName || null,

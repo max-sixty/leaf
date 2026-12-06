@@ -725,7 +725,7 @@ diff --git a/README.md b/README.md
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, url)
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
     old_key = '["app.py","old",2]'
@@ -1224,7 +1224,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     rendered(page)
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
-          rendered: host.classList.contains('lf-rendered'),
+          rendered: host.hasAttribute('data-lf-rendered'),
           errors: [...host.querySelectorAll('.lf-error')]
             .map(box => box.firstChild?.textContent ?? null),
           source: host.querySelector('.lf-error pre')?.textContent ?? null,
@@ -1287,7 +1287,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
       const bomRename = renames[2];
       const { readAtom, says, named } = await window.__lfWidgetApi();
       return {
-        rendered: host.classList.contains('lf-rendered'),
+        rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
         details: drawing?.querySelectorAll('details').length ?? 0,
         diffs: drawing?.querySelectorAll('pre').length ?? 0,
@@ -1331,7 +1331,7 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     result = page.evaluate("""() => {
       const host = document.querySelector('#final-empty-context-diff');
       return {
-        rendered: host.classList.contains('lf-rendered'),
+        rendered: host.hasAttribute('data-lf-rendered'),
         error: host.querySelector('.lf-error')?.firstChild?.textContent ?? null,
         lines: [...host.querySelectorAll('[data-line]')]
           .map(line => line.textContent),

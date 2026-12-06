@@ -481,13 +481,17 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
             "film.js": "export const paint = (el, step) =>\n"
             "  (el.textContent = (step.cmp ?? []).map(String).join());\n",
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            "customElements.define('lf-film', class extends HTMLElement {\n"
-            "  connectedCallback() { paint(this, { cmp: 3 }); }\n"
-            "});\n",
-            "widgets/lf-loader.js": "customElements.define('lf-loader', class extends HTMLElement {\n"
-            "  connectedCallback() { this.load(); }\n"
-            "  async load() { await null; throw new Error('the trace never loaded'); }\n"
-            "});\n",
+            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node, { cmp: 3 }); return Component.noop; }));\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-loader.js": 'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "async function load() { await null; throw new Error('the trace never loaded'); }\n"
+            "const Load = Mount.make('Load', {}, () => Effect.sync(() => { void load(); return Component.noop; }));\n"
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Load()) });\n"
+            "export default defineWidget('lf-loader', Loader);\n",
         },
     )
     d = serve.page_dir
@@ -509,9 +513,7 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     (d / "index.html").write_text(FILM_PAGE)
     broken = check(1, LEAF_BROWSER_EXECUTABLE=headless_shell)
     errors = [f["text"] for f in broken["findings"] if f["severity"] == "error"]
-    # A widget module that defines a plain custom element upgrades the body as served,
-    # and the element the root then draws in its place connects again, so a throw on
-    # connecting is reported from each connection, under its own stack: two failures.
+    # Both failing widgets report their own error: one synchronous in `paint`, one async.
     assert len({error.splitlines()[0] for error in errors}) == 2, broken
     errors = "\n".join(errors)
     assert "map is not a function" in errors
@@ -534,9 +536,10 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
         "  (el.textContent = [step.cmp].flat().map(String).join());\n"
     )
     (d / "page" / "widgets" / "lf-loader.js").write_text(
-        "customElements.define('lf-loader', class extends HTMLElement {\n"
-        "  connectedCallback() { this.textContent = 'loaded'; }\n"
-        "});\n"
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+        "export default defineWidget('lf-loader', Loader);\n"
     )
     clean = check(0, LEAF_BROWSER_EXECUTABLE=headless_shell)
     assert clean["browser"]["ran"] == ["page code"]
@@ -1069,12 +1072,15 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
             "export const paint = el => (el.textContent = label);\n",
             "helper.js": 'export const label = "loaded";\n',
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            "customElements.define('lf-film', class extends HTMLElement {\n"
-            "  connectedCallback() { paint(this); }\n"
-            "});\n",
-            "widgets/lf-loader.js": "customElements.define('lf-loader', class extends HTMLElement {\n"
-            "  connectedCallback() { this.textContent = 'loaded'; }\n"
-            "});\n",
+            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node); return Component.noop; }));\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-loader.js": 'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+            "export default defineWidget('lf-loader', Loader);\n",
         },
         media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},
     )
@@ -1105,12 +1111,9 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     for report in failed:
         by_code.setdefault(report.code, []).append(report.values)
     assert any(
-        report["text"].startswith("page failed to start:")
-        and "TypeError" in report["text"]
+        "<lf-film" in report["text"] and "TypeError" in report["text"]
         for report in by_code["page-report"]
     ), failed
-    assert by_code["not-ready"][0]["stage"] == "refused", failed
-    assert by_code["not-ready"][0]["error"].startswith("the runtime could not start:")
     assert any(
         report["kind"] == "script"
         and report["error"] == "net::ERR_FAILED"

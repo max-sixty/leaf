@@ -664,30 +664,52 @@ def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(
         """\
+import { Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
-customElements.define("lf-trial", class extends HTMLElement {
-  #presented;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }));
-  }
-  set state(value) {
-    if (!value) return;
+
+const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
+  Effect.gen(function* () {
+    const host = node.closest("lf-trial");
+    if (!host) return;
+    const mark = () => {
+      if (host.isConnected) keeps(host, "data-lf-state", "shelve");
+    };
     if (document.body.dataset.lfPresented === "1") {
-      keeps(this, "data-lf-state", "shelve");
+      mark();
       return;
     }
-    this.#presented ??= new MutationObserver(() => {
+    const observer = new MutationObserver(() => {
       if (document.body.dataset.lfPresented !== "1") return;
-      this.#presented.disconnect();
-      this.#presented = undefined;
-      if (this.isConnected) keeps(this, "data-lf-state", "shelve");
+      observer.disconnect();
+      mark();
     });
-    this.#presented.observe(document.body, {
-      attributes: true, attributeFilter: ["data-lf-presented"],
+    observer.observe(document.body, {
+      attributes: true,
+      attributeFilter: ["data-lf-presented"],
     });
-  }
+    yield* Effect.never.pipe(
+      Effect.ensuring(Effect.sync(() => observer.disconnect())),
+    );
+  }),
+);
+
+const Trial = Html.component({
+  name: "lf-trial",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: "contents" })
+      .onMount(MarkSettled())
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget("lf-trial", Trial);
 """
     )
     stamp_page(
@@ -1156,7 +1178,7 @@ def test_activity_held_targets_follow_the_current_document(browser, serve, fresh
         # Generated history is drawn by the runtime, after the authored destination
         # has parsed. Holding that runtime must not wait for its own drawing.
         page.wait_for_function("""() => document.readyState === 'interactive' &&
-          document.getElementById('route') !== null""")
+          document.querySelector('template#lf-source')?.content.getElementById('route') !== null""")
         assert blocked, "startup module must remain pending after parsing"
         assert page.locator("body").get_attribute("data-lf-presented") is None
         page.unroute("**/leaf.js")

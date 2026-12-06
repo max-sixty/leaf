@@ -5,27 +5,11 @@
  * foot. Shiki colors the whole source before tokenLines cuts the tokens at newlines,
  * so a string or comment that spans lines keeps its color.
  *
- * The view places an outlet between the lines a note reads between, where the
- * authored lf-note stands (`outlet`), keeping code and prose in one native selection
- * range.
- * The authored pre stays visible while the coloring query first loads, and
- * `HoldPresentation` holds Leaf's presentation while any coloring loads.
- *
- * The reader's wrap (w) and notes (n, or the toolbar mark) choices last for the tab,
- * across revisions. Wrapping preserves the sideways reading position for when the
- * reader unwraps. Print always wraps and shows notes. When notes are hidden, a
- * numbered line with a docked note keeps its number in the accent, so the reader
- * sees where the notes were. The maintainer's choice is a toolbar mark, which shows
- * while the pointer or focus is on the block, including when a tap focuses it.
- * A word above the block would reserve a strip of room over every block with notes.
- * Leaf contributes Copy to the toolbar and reads the original source from lfCopy.
- *
- * playhead marks a range supplied by the widget named by for, or by a plain host.
- * Its first value only marks. Later values keep the first marked row between 15%
- * and 70% of its own scrolling pane. A gesture in that pane suspends following
- * until the reader acts on the followed widget. Following never scrolls the page.
- * Resuming when a marked line comes into view would take the pane from a reader
- * who has scrolled up to read the lede. */
+ * Single-tree Effect UI: `Code` reads `widgetProps` (`id`, `attrs`, `children`, `kept`,
+ * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
+ * Authored `<lf-note>` children are drawn inline between lines via `drawSource` inside
+ * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
+ * `Kept.set`, and `Seat` owns `data-lf-rendered` on `<lf-code>`. */
 import {
   AsyncResult,
   Command,
@@ -35,28 +19,29 @@ import {
   Mount,
   Option,
   Query,
+  Queue,
   Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  authoredChildren,
   declare,
   defineWidget,
+  drawSource,
   HoldPresentation,
   Contribute,
-  Members,
-  authoredProps,
-  outlet,
+  Kept,
   type DrawnRow,
+  type SourceElement,
+  type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { onUserInput, scrollersOf } from "/runtime/portable-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { bodyText } from "/runtime/lib/data-body.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { codeLanguage, syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
+import { syntaxLanguageNames } from "/runtime/lib/syntax-languages.js";
+import { syntax, tokenLines } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 // An input event from the followed widget may come from script. Only the document's
@@ -69,6 +54,55 @@ onUserInput((event: Event) => {
   gestures += 1;
   for (const node of event.composedPath()) hands.set(node, gestures);
 });
+
+const LANGUAGE_CLASS = /(?:^|\s)language-(\S+)/;
+const classLanguage = (cls: string | undefined): string | null | undefined => {
+  const name = cls?.match(LANGUAGE_CLASS)?.[1];
+  if (!name) return undefined;
+  return Object.hasOwn(syntaxLanguageNames, name) ? syntaxLanguageNames[name] : null;
+};
+
+const preLanguageCache = new WeakMap<SourceElement, string | null | undefined>();
+function preCodeLanguage(pre: SourceElement): string | null | undefined {
+  if (preLanguageCache.has(pre)) return preLanguageCache.get(pre);
+  let found: string | null | undefined;
+  if (pre.markup !== undefined) {
+    const scratch = document.createElement("pre");
+    scratch.innerHTML = pre.markup;
+    found = classLanguage(
+      scratch.querySelector(":scope > code")?.getAttribute("class") ?? undefined,
+    );
+  } else {
+    const code = pre.children.find(
+      (node): node is SourceElement => typeof node !== "string" && node.tag === "code",
+    );
+    found = classLanguage(code?.attrs.class);
+  }
+  preLanguageCache.set(pre, found);
+  return found;
+}
+
+function sourceCodeLanguage(
+  attrs: Readonly<Record<string, string>> | undefined,
+  children: readonly SourceNode[] | undefined,
+): string | null {
+  const pre = children?.find(
+    (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
+  );
+  const fromPre = pre ? preCodeLanguage(pre) : undefined;
+  const resolved = fromPre === undefined ? classLanguage(attrs?.class) : fromPre;
+  return resolved ?? null;
+}
+
+const notesOf = (children: readonly SourceNode[] | undefined) =>
+  (children ?? []).flatMap((node) =>
+    typeof node !== "string" && node.tag === "lf-note"
+      ? [{ at: Number(node.attrs.at), node }]
+      : [],
+  );
+
+const sourceOf = (value: string | null | undefined) =>
+  (value ?? "").replace(/^\n+/, "").trimEnd();
 
 const spans = (spec: string | null) =>
   (spec ? spec.split(",") : []).map((part) => {
@@ -168,35 +202,37 @@ export function rowsOf(
 
 const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
-  // Each authored note's line, and its place among the author's children
-  // (`authoredChildren`), where its outlet finds it.
-  notes: Schema.Array(Schema.Struct({ at: Schema.Number, place: Schema.Number })),
+  ...widgetProps,
+  value: Schema.optional(Schema.NullOr(Schema.String)),
   playhead: Playhead,
-  source: Schema.String,
-  language: Schema.NullOr(Schema.String),
-  lines: Schema.NullOr(Schema.String),
-  hi: Schema.NullOr(Schema.String),
-  interactive: Schema.Boolean,
-  initialWrapTitle: Schema.declare(
-    (value): value is () => string => typeof value === "function",
-  ),
-  kept: widgetProps.kept,
-  ...authoredProps,
 });
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
+  interactive: Schema.Boolean,
 });
 const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
+  SetInteractive: { interactive: Schema.Boolean },
 });
 type Msg = typeof Message.Type;
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
+
+const mountedPreByKey = new Map<string, HTMLPreElement>();
+const initialWrapTitleCallbacks = new Map<string, () => string>();
+const initialWrapTitleFor = (key: string): (() => string) => {
+  let fn = initialWrapTitleCallbacks.get(key);
+  if (!fn) {
+    fn = () => (wraps(mountedPreByKey.get(key)) ? "unwrap lines" : "wrap lines");
+    initialWrapTitleCallbacks.set(key, fn);
+  }
+  return fn;
+};
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service<ColorCode>()("lf-code/ColorCode", {
@@ -233,44 +269,52 @@ function rowsAt(pre: HTMLElement, key: string | null) {
   );
 }
 
-const ConnectCode = Mount.make(
+const ConnectCode = Mount.makeStream(
   "ConnectCode",
-  { args: { playhead: Playhead } },
-  (pre: HTMLPreElement, { playhead }, changes) =>
-    Effect.gen(function* () {
-      // The block, whatever tag defines it: the element defineWidget's box stands in
-      // (`sourceSelector`).
-      const host = pre.closest("[data-lf-gen]")!.parentElement as HTMLElement;
-      yield* Effect.acquireRelease(
-        Effect.sync(() => {
-          const bar = pre.parentElement?.querySelector<HTMLElement>(
-            ":scope > .lf-code-bar",
-          );
-          if (bar) pre.lfBar = bar;
-          const undeclare = declare(pre, { lfElementsFor: (key) => rowsAt(pre, key) });
-          host.classList.toggle("lf-rendered", true);
-          return () => {
-            undeclare();
-            host.classList.toggle("lf-rendered", false);
-          };
-        }),
-        (release) => Effect.sync(release),
-      );
-      const refs = yield* Renderer.Refs;
-      let arrived = playhead != null;
-      let previous = playhead;
-      yield* Stream.runForEach(changes, ({ playhead: next }) => {
-        const follows = arrived && next != null && next !== previous;
-        previous = next;
-        arrived ||= next != null;
-        return follows
-          ? Effect.map(refs.lookup(PlayheadRow), (row) => {
-              if (Option.isSome(row)) follow(row.value, host);
-            })
-          : Effect.void;
-      });
-      return Component.noop;
-    }),
+  { args: { playhead: Playhead, instanceKey: Schema.String } },
+  (pre: HTMLPreElement, { playhead, instanceKey }, changes) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+      Effect.gen(function* () {
+        const host = (pre.closest("[data-lf-seat]")?.parentElement ??
+          pre.closest("lf-code")) as HTMLElement;
+        const interactive =
+          pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
+        if (!interactive) {
+          Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
+        }
+        yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            mountedPreByKey.set(instanceKey, pre);
+            const bar = pre.parentElement?.querySelector<HTMLElement>(
+              ":scope > .lf-code-bar",
+            );
+            if (bar) pre.lfBar = bar;
+            const undeclare = declare(pre, {
+              lfElementsFor: (key) => rowsAt(pre, key),
+            });
+            return () => {
+              if (mountedPreByKey.get(instanceKey) === pre)
+                mountedPreByKey.delete(instanceKey);
+              undeclare();
+            };
+          }),
+          (release) => Effect.sync(release),
+        );
+        const refs = yield* Renderer.Refs;
+        let arrived = playhead != null;
+        let previous = playhead;
+        yield* Stream.runForEach(changes, ({ playhead: next }) => {
+          const follows = arrived && next != null && next !== previous;
+          previous = next;
+          arrived ||= next != null;
+          return follows
+            ? Effect.map(refs.lookup(PlayheadRow), (row) => {
+                if (Option.isSome(row)) follow(row.value, host);
+              })
+            : Effect.void;
+        }).pipe(Effect.forkScoped);
+      }),
+    ),
 );
 
 const wraps = (pre: Element | null | undefined) => {
@@ -330,9 +374,9 @@ function drawRow(
   index: number,
   hi: boolean,
   mark: "first" | "marked" | null,
-  places: readonly number[],
+  notes: readonly { at: number; node: SourceElement }[],
 ) {
-  const { from, notes } = row;
+  const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
   const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
   const span = h.span;
@@ -353,7 +397,9 @@ function drawRow(
           "data-lf-to": String(row.to),
           "data-lf-elided": `${count} line${count === 1 ? "" : "s"}`,
         })
-        .children(notes.map((index) => drawNote(h, index, "caption", places[index]))),
+        .children(
+          noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
+        ),
     ];
   }
   return [
@@ -368,24 +414,24 @@ function drawRow(
         ),
         "\n",
       ),
-    ...notes.map((index) => drawNote(h, index, "note", places[index], inset)),
+    ...noteIndices.map((idx) => drawNote(h, idx, "note", notes[idx]?.node, inset)),
   ];
 }
 
-// A note's outlet, between the lines the note reads between, where the authored note
-// stands, at `place` among the author's children.
+// An authored `<lf-note>` drawn directly inside its docked container via `drawSource`.
 function drawNote(
   h: Html.H<Msg>,
   index: number,
   kind: "note" | "caption",
-  place: number | undefined,
+  note: SourceElement | undefined,
   inset?: string,
 ) {
-  return outlet(
-    h,
-    h.span.key(`note-${index}`).class(`lf-code-${kind}`).attr("style", inset),
-    place === undefined ? [] : [place],
-  );
+  return h.span
+    .key(`note-${index}`)
+    .class(`lf-code-${kind}`)
+    .attr("data-lf-authored", "")
+    .attr("style", inset)
+    .children(note ? drawSource(h, note) : null);
 }
 
 export const Code = Html.component({
@@ -396,16 +442,10 @@ export const Code = Html.component({
   queries: {
     colored: {
       query: ColorCode,
-      args: ({ props: { source, language } }) =>
-        language ? { source, language } : undefined,
-    },
-  },
-  reads: {
-    members: {
-      owner: Members,
-      optional: true,
-      // How the reader set the block to read, which the tab keeps.
-      report: ({ wrap, notesShown }) => ({ wrap: wrap ?? undefined, notesShown }),
+      args: ({ props }) => {
+        const language = sourceCodeLanguage(props.attrs, props.children);
+        return language ? { source: sourceOf(props.value), language } : undefined;
+      },
     },
   },
 }).make({
@@ -413,34 +453,50 @@ export const Code = Html.component({
     wrap: typeof props.kept?.wrap === "boolean" ? props.kept.wrap : null,
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
+    interactive: true,
   }),
   update: {
+    SetInteractive: ($, { interactive }) =>
+      interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
+      const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;
-      return $.evolve({ wrap: !wrapped, horizontal: offset }).run(
+      return $.evolve({ wrap: nextWrap, horizontal: offset }).run(
         RefreshCodeLayout.make({ horizontal: wrapped ? offset : undefined }),
+        Kept.set(
+          { id: $.props.id ?? "", name: "wrap", scope: $.props.scope },
+          nextWrap,
+        ),
       );
     },
     PressedNotes: ($) => {
       const notesShown = !$.model.notesShown;
-      return $.evolve({ notesShown }).run(RefreshCodeLayout.make({}));
+      return $.evolve({ notesShown }).run(
+        RefreshCodeLayout.make({}),
+        Kept.set(
+          { id: $.props.id ?? "", name: "notesShown", scope: $.props.scope },
+          notesShown,
+        ),
+      );
     },
   },
   subscriptions: ({ queries }) => [queries.colored.waiting && HoldPresentation()],
-  view: (h, { wrap, notesShown }) => {
-    const {
-      source,
-      language,
-      lines,
-      notes,
-      hi,
-      playhead,
-      interactive,
-      initialWrapTitle,
-    } = h.props;
+  view: (h, { wrap, notesShown, interactive }) => {
+    const props = h.props;
+    const source = sourceOf(props.value);
+    const language = sourceCodeLanguage(props.attrs, props.children);
+    const lines = props.attrs?.lines ?? null;
+    const hi = props.attrs?.hi ?? null;
+    const notes = notesOf(props.children);
+    const playhead = props.playhead;
     const colored = h.queries.colored;
-    if (language && AsyncResult.isInitial(colored)) return h.text("");
+    if (language && AsyncResult.isInitial(colored)) {
+      const pre = props.children?.find(
+        (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
+      );
+      return pre ? drawSource(h, pre) : h.text("");
+    }
 
     // A source colored before draws plain, in the same nodes, while its new
     // coloring loads.
@@ -458,6 +514,7 @@ export const Code = Html.component({
     const notesLabel = notesShown
       ? "Hide notes"
       : `Show ${notes.length} note${notes.length === 1 ? "" : "s"}`;
+    const instanceKey = `${props.scope ?? "page"}:${props.id ?? ""}`;
 
     return h.div
       .class("lf-code-frame")
@@ -475,23 +532,16 @@ export const Code = Html.component({
             style: `--lf-code-digits: ${String(last).length}`,
           })
           .prop("lfCopy", () => source)
-          .onMount(ConnectCode({ playhead }))
+          .onMount(ConnectCode({ playhead, instanceKey }))
           .children(
             rows.flatMap((row, index) => {
               const to = row.kind === "elided" ? row.to : row.from;
               const at = marked(row.from, to);
               const mark = at ? (markedAny ? "marked" : "first") : null;
               markedAny ||= at;
-              return drawRow(
-                h,
-                row,
-                index,
-                highlighted(row.from, to),
-                mark,
-                notes.map(({ place }) => place),
-              );
+              return drawRow(h, row, index, highlighted(row.from, to), mark, notes);
             }),
-            foot.map((index) => drawNote(h, index, "note", notes[index]?.place)),
+            foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
           ),
         interactive
           ? h.div
@@ -516,7 +566,7 @@ export const Code = Html.component({
                 keys: ["w"],
                 title:
                   wrap === null
-                    ? initialWrapTitle
+                    ? initialWrapTitleFor(instanceKey)
                     : wrap
                       ? "unwrap lines"
                       : "wrap lines",
@@ -539,28 +589,6 @@ export const Code = Html.component({
   },
 });
 
-const sourceSelector = ":scope > [data-lf-gen] > .lf-code-frame > .lf-code-source";
-
-// The authored notes, in authored order, wherever the outlets hold them: each one's
-// line, and its place among the author's children.
-const notesOf = (host: HTMLElement) =>
-  authoredChildren(host).flatMap((node, place) =>
-    node instanceof HTMLElement && node.localName === "lf-note"
-      ? [{ at: Number(node.getAttribute("at")), place }]
-      : [],
-  );
-
-defineWidget("lf-code", Component.provide(Code, colorCode), {
-  properties: ["playhead"],
-  members: { wrap: { kept: true }, notesShown: { kept: true } },
-  inputs: (host) => ({
-    source: bodyText(host),
-    language: codeLanguage(host) ?? null,
-    lines: host.getAttribute("lines"),
-    hi: host.getAttribute("hi"),
-    notes: notesOf(host),
-    interactive: document.documentElement.hasAttribute("data-lf-interactive"),
-    initialWrapTitle: () =>
-      wraps(host.querySelector(sourceSelector)) ? "unwrap lines" : "wrap lines",
-  }),
+export default defineWidget("lf-code", Component.provide(Code, colorCode), {
+  kept: ["wrap", "notesShown"],
 });

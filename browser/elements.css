@@ -210,10 +210,72 @@ lf-suggestion:has(
       video,
       wbr,
       :where([data-lf-inline])
+    ),
+  div
+    > :is(lf-old, lf-new)
+    > :not(
+      a,
+      abbr,
+      area,
+      audio,
+      b,
+      bdi,
+      bdo,
+      br,
+      button,
+      canvas,
+      cite,
+      code,
+      data,
+      datalist,
+      del,
+      dfn,
+      em,
+      embed,
+      i,
+      iframe,
+      img,
+      input,
+      ins,
+      kbd,
+      label,
+      link,
+      map,
+      mark,
+      math,
+      meta,
+      meter,
+      noscript,
+      object,
+      output,
+      picture,
+      progress,
+      q,
+      ruby,
+      s,
+      samp,
+      script,
+      select,
+      slot,
+      small,
+      span,
+      strong,
+      sub,
+      sup,
+      svg,
+      template,
+      textarea,
+      time,
+      u,
+      var,
+      video,
+      wbr,
+      :where([data-lf-inline])
     )
 ) {
   display: block;
-  & > :is(lf-old, lf-new) {
+  & > :is(lf-old, lf-new),
+  & div > :is(lf-old, lf-new) {
     display: block;
     /* A framed box that starts or ends the slot, such as an options group, stands
        clear of the tint's edge (`--lf-clear`) rather than nearly meeting it. */
@@ -245,14 +307,16 @@ lf-suggestion:has(
  * about: the tokens themselves move when the user's system flips to dark, so every
  * slot on the page would animate from one palette to the other for a change nobody
  * made. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new),
+lf-suggestion[data-lf-state] div > :is(lf-old, lf-new) {
   background: none;
   color: inherit;
   text-decoration: none;
 }
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */
-lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
+lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]),
+lf-suggestion[data-lf-state] div > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: 0;
 }
 

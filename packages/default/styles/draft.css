@@ -82,12 +82,16 @@ lf-draft > pre {
   /* The reading and its editor share a place while the field connects. Stacking
      them in flow lets native scroll anchoring follow the editor upward when the
      ready field replaces the reading, taking the reader away from the clicked word. */
-  lf-draft > :is(.lf-draft-body, .lf-markdown-body),
+  lf-draft .lf-draft-body,
+  lf-draft > .lf-markdown-body,
   lf-draft .lf-draft-edit {
     grid-area: 1 / 1;
   }
   lf-draft:has(.lf-draft-edit) {
     border-color: var(--lf-muted);
+  }
+  lf-draft:has(.lf-draft-face[aria-busy="true"]) {
+    cursor: progress;
   }
   lf-draft .lf-draft-edit {
     --lf-focus-box: lf-draft;
@@ -96,7 +100,7 @@ lf-draft > pre {
     outline: var(--lf-focus-ring);
     --lf-wears-ring: 1;
   }
-  lf-draft:has(.lf-draft-edit:state(ready)) > .lf-draft-body {
+  lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat a

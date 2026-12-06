@@ -46,6 +46,7 @@ from leaf.base.refusals import Refused
 from leaf.base.schema import (
     HTML_NAME,
     INIT_LOCK,
+    LAYER_FILE,
     PACKAGES_DIR,
     PAGE_OWNED_DIRS,
     PAGE_OWNED_FILES,
@@ -60,7 +61,7 @@ from leaf.base.service import (
     refuse_held,
 )
 from leaf.base.sessions import hooks_run_here
-from leaf.base.state import flocked
+from leaf.base.state import flocked, stored_record
 from leaf.log.event_log import initialized, start_log
 from leaf.pages.hosting import (
     check_reuse_flags,
@@ -128,13 +129,16 @@ def cmd_init(
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
             return {"page": str(page_dir), "changed": plan.changed}
-        before = layer_packages(page_dir) or []
+        # The record a re-init replaces. `_reinit` refuses one a newer Leaf wrote,
+        # whose shape may have moved its packages, so they are read only after it.
+        replaced = stored_record(page_dir / LAYER_FILE) or {}
         errors, advice = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
         after = layer_packages(page_dir) or []
         # A selection replaces the page's, theme included, and a page that drops its
         # theme draws in the browser's defaults with no check reporting it.
+        before = replaced.get("packages", [])
         if lost := [package for package in before if package not in after]:
             note(Finding("dropped-packages", values={"packages": lost}))
     else:

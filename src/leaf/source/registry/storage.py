@@ -6,7 +6,6 @@ layer itself: every Leaf that serves, checks or exports the page composes its ow
 (`layer.selected_layer`), as it supplies its own runtime (`runtime_selection`)."""
 
 from pathlib import Path
-from typing import NoReturn
 
 from leaf.base.findings import Finding
 from leaf.base.schema import LAYER_FILE
@@ -59,35 +58,30 @@ def layer_record(page_dir: Path) -> dict | None:
     if stored is None or (recorded := _protocol(stored)) is None:
         return None
     if recorded != LAYER.since:
-        _refuse(page_dir, recorded)
+        values = {
+            "page": str(page_dir),
+            "leaf": str(PLUGIN_ROOT),
+            "protocol": LAYER.since,
+        }
+        refusal = (
+            Finding("newer-layer", values=values)
+            if recorded > LAYER.since
+            else Finding("foreign-layer", values={**values, "recorded": recorded})
+        )
+        raise IncompatibleLayer([refusal])
     del stored["format"]
     return stored
 
 
 def layer_packages(page_dir: Path) -> list[str] | None:
-    """The packages the page's layer record selects, at this Leaf's protocol or an
-    older one, or None where the page holds no layer record. A renewal carries them
+    """The packages the page's layer record selects, at whichever protocol a Leaf
+    wrote it, or None where the page holds no layer record. A renewal carries them
     to this Leaf's protocol (`vendoring.renew_layer`), since it replaces the record
-    rather than leaving it beside a new one (`write_layer`). A record a newer Leaf
-    wrote may have moved them, so it is refused as `layer_record` refuses it."""
+    rather than leaving it beside a new one (`write_layer`)."""
     stored = stored_record(page_dir / LAYER_FILE)
-    if stored is None or (recorded := _protocol(stored)) is None:
+    if stored is None or _protocol(stored) is None:
         return None
-    if recorded > LAYER.since:
-        _refuse(page_dir, recorded)
     return list(stored["packages"])
-
-
-def _refuse(page_dir: Path, recorded: int) -> NoReturn:
-    """Refuse a page whose layer record is at page protocol `recorded`, not this
-    Leaf's (`layer_record`)."""
-    values = {"page": str(page_dir), "leaf": str(PLUGIN_ROOT), "protocol": LAYER.since}
-    refusal = (
-        Finding("newer-layer", values=values)
-        if recorded > LAYER.since
-        else Finding("foreign-layer", values={**values, "recorded": recorded})
-    )
-    raise IncompatibleLayer([refusal])
 
 
 def write_layer(page_dir: Path, record: dict) -> None:

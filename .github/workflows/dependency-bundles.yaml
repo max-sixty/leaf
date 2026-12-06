@@ -23,6 +23,7 @@ jobs:
           node-version: "22"
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node --test dev/tests/node/test_codex_grader.cjs
       - run: pnpm run build:browser
       - run: node .github/scripts/dependency-bundles.mjs capture /tmp/bundles.json
       - uses: actions/upload-artifact@v7

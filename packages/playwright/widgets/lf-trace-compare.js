@@ -161,7 +161,6 @@ export const TraceComparison = Html.component({
     ...widgetProps,
     members: Schema.Array(Member),
     initialSelected: Schema.Number,
-    exhibit: Schema.Boolean,
   }),
   model: Schema.Struct({ selected: Schema.Number }),
   message: Message,
@@ -200,7 +199,7 @@ export const TraceComparison = Html.component({
           optionClass: "lf-trace-source",
           value: ({ id }) => id,
           checked: (_member, index) => index === selected,
-          disabled: exhibit,
+          disabled: Boolean(exhibit),
           onPick: (_member, index) => Message.ChoseSource({ index }),
           render: (button, { label }) => button.children(label),
         }),
@@ -226,7 +225,6 @@ defineWidget("lf-trace-compare", TraceComparison, {
     return {
       members,
       initialSelected: opening ? views.members.indexOf(opening) : -1,
-      exhibit: host.matches("[data-lf-exhibit] *"),
     };
   },
 });

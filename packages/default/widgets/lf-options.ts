@@ -267,7 +267,6 @@ const OptionsProps = Schema.Struct({
   id: Schema.String,
   multiple: Schema.Boolean,
   settled: Schema.Boolean,
-  choosable: Schema.Boolean,
   offered: Schema.Boolean,
   card: Schema.Boolean,
   options: Schema.Array(Authored),
@@ -352,7 +351,7 @@ type ChoiceOutput = ReturnType<typeof choiceOutput>;
 // (`numbered`), and one not yet numbered takes the next digit after them until the
 // slot's mount numbers it.
 const identitiesOf = (props: OptionsProps, options: readonly string[]) =>
-  props.choosable
+  !props.exhibit
     ? [
         ...options.map((id) => `choose:${id}`),
         ...(props.offered ? ["write"] : []),
@@ -396,7 +395,7 @@ const groupKeys = (
   };
   const choosing = available(state, "choose");
   // An exhibited group takes no pick, so it answers no key.
-  if (!props.choosable) return { title: SECTION, rows: [] };
+  if (props.exhibit) return { title: SECTION, rows: [] };
   return {
     title: SECTION,
     rows: [
@@ -519,7 +518,7 @@ export const Options = Html.component({
     // from is empty, which is what makes a pick replace rather than join.
     Picked: ($, { id }) => {
       const props = $.props;
-      if (!props.choosable || !available(props.state, "choose")) return $.model;
+      if (props.exhibit || !available(props.state, "choose")) return $.model;
       const option = allOptions(props).find((o) => o.id === id);
       if (!option) return $.model;
       const was = pickedIds(props);
@@ -537,7 +536,7 @@ export const Options = Html.component({
     // the empty value, recorded under the words the sending button says.
     Asked: ($, { value, words }) => {
       const props = $.props;
-      if (!props.choosable || !available(props.state, "choose")) return $.model;
+      if (props.exhibit || !available(props.state, "choose")) return $.model;
       const ids = allOptions(props)
         .filter((option) => option.value === value)
         .map((option) => option.id);
@@ -561,7 +560,9 @@ export const Options = Html.component({
   },
   view: (h, model) => {
     const props = h.props;
-    const { state, multiple, settled, choosable, offered, card } = props;
+    const { state, multiple, settled, card } = props;
+    const choosable = !props.exhibit;
+    const offered = choosable && props.offered;
     const options = allOptions(props);
     const picked = new Set(pickedIds(props));
     const { open } = model;
@@ -850,9 +851,6 @@ defineWidget("lf-options", Options, {
   },
   members: { choice: {}, settledOpen: { kept: true } },
   inputs: (host, { get }) => {
-    // Quoted material is exhibited, not offered: a sample shows what a decision looks
-    // like without taking one. Every other group takes the user's pick.
-    const choosable = !host.matches("[data-lf-exhibit] *");
     const authored = optionsOf(host).filter(
       (option) => !option.hasAttribute("data-lf-added"),
     );
@@ -862,10 +860,8 @@ defineWidget("lf-options", Options, {
       id: host.id,
       multiple: host.hasAttribute("multiple"),
       settled,
-      choosable,
       // `closed` answers only from the listed options.
-      offered:
-        choosable && !closestAcross(host, ".lf-chrome") && !host.hasAttribute("closed"),
+      offered: !closestAcross(host, ".lf-chrome") && !host.hasAttribute("closed"),
       card: authored.some((option) => option.hasAttribute("label")),
       options: authored.map((option) => ({
         id: option.id,

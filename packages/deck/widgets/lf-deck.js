@@ -778,7 +778,6 @@ const DeckProps = Schema.Struct({
   opening: Schema.Number,
   reading: Reading,
   arrows: Schema.Tuple([Schema.String, Schema.String]),
-  exhibit: Schema.Boolean,
 });
 const DeckModel = Schema.Struct({
   open: Index,
@@ -1061,8 +1060,8 @@ export const Deck = Html.component({
       cards,
       reading,
       arrows: [back, ahead],
-      exhibit,
     } = h.props;
+    const exhibit = Boolean(h.props.exhibit);
     if (!cards) return h.div.ref(Drawing).attr("hidden", "");
     const { open, move, aim, drag, returning } = model;
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
@@ -1257,7 +1256,6 @@ defineWidget("lf-deck", Deck, {
           }
         : null,
       arrows: rowArrows(host),
-      exhibit: host.matches("[data-lf-exhibit] *"),
     };
   },
 });

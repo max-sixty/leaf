@@ -565,7 +565,9 @@ def test_a_thread_card_takes_the_room_its_window_gives_it(browser, serve, subtes
         positions = """() => {
             const card = document.querySelector('.lf-margin-preview').getBoundingClientRect();
             const panel = document.querySelector('.lf-fp-card').getBoundingClientRect();
-            const first = document.querySelector('.lf-margin-preview .lf-msg')
+            // The first message's head line, not its box, which reaches up by its band's
+            // half-gap padding.
+            const first = document.querySelector('.lf-margin-preview .lf-msg-head')
               .getBoundingClientRect().top;
             return {
               card: card.top, first, cardBottom: card.bottom, foot: innerHeight,
@@ -587,8 +589,8 @@ def test_a_thread_card_takes_the_room_its_window_gives_it(browser, serve, subtes
             rendered(page)
             moved[name] = page.evaluate(positions)
         # The card's top stands its head line over `controls`, the words' line less a
-        # gap, so its first message stands the card's border and padding (7px) under
-        # `controls`.
+        # gap, so its first message's head line stands the card's border and padding (7px)
+        # under `controls`.
         assert moved["high"]["first"] - moved["high"]["controls"] == pytest.approx(
             7, abs=1
         ), moved

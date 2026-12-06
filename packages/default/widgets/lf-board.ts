@@ -196,7 +196,6 @@ type CardInput = typeof CardInput.Type;
 
 const BoardProps = Schema.Struct({
   ...widgetProps,
-  exhibit: Schema.Boolean,
   columns: Schema.Array(Column),
   cards: Schema.Array(CardInput),
 });
@@ -746,7 +745,7 @@ export const Board = Html.component({
     const pressing = press ?? pointer;
     const pressed = pressing && cardOf(props, pressing.card);
     const show: Show = {
-      exhibit: props.exhibit,
+      exhibit: Boolean(props.exhibit),
       placement,
       faces,
       lifted: drag && !drag.pointer ? drag.card : null,
@@ -1349,9 +1348,6 @@ defineWidget("lf-board", Board, {
     // The board reads its cards again as one says its choice moved (lf-card.js).
     board.addEventListener("change", reread, { capture: true, signal });
     return {
-      // A quoted board is an exhibit: no grips, no drag, no grip keys in the command
-      // reference dialog — it stays the static board the theme renders anyway.
-      exhibit: board.matches("[data-lf-exhibit] *"),
       columns: columnsOf(board).map((column) => ({
         id: column.id,
         label: column.getAttribute("label") ?? "",

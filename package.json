@@ -59,7 +59,7 @@
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",
     "@observablehq/plot": "0.6.19",
-    "@openai/codex-sdk": "0.172.0",
+    "@openai/codex-sdk": "0.169.1",
     "@pierre/diffs": "1.7.2",
     "@pierre/trees": "1.0.0",
     "@shikijs/core": "4.6.0",

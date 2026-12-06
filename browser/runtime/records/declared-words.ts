@@ -250,8 +250,8 @@ export function paintDeclaredWords(root: Scope) {
 // sits inside an exhibit. So the mark goes on the exhibit and the rules exclude what
 // stands under it, strictly within, as a widget's descriptor does: the exhibit itself
 // is no mention. No rule names a widget's tag, so a project's own exhibit stands down
-// the same rules a bundled one does. A module asks the same of the mark
-// (`[data-lf-exhibit] *`), as a stylesheet does, since neither reads a registry.
+// the same rules a bundled one does. A stylesheet reads `[data-lf-exhibit] *`, and
+// `defineWidget` hands widgets the reading as `widgetProps.exhibit`.
 //
 // Two more complete the set: `bound`, a block that holds its own height and scrolls
 // inside it (`readings/bounds.js` holds each bounded block that arrives as a reading region, and

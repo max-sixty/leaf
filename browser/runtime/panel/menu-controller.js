@@ -74,9 +74,6 @@ import {
 
 
 
-
-
-
 // Each row of Versions is named by the version it is (`rowKey`), so the row the user
 // stood on comes back as they left it (records/history.js), whichever versions the list
 // has gained since.
@@ -90,8 +87,6 @@ const groupOf = (entry                  )         =>
 export function createMenuController({
   getQuery,
   getOpening,
-  getMenuLines,
-  holdMenuLines,
   copyRefused,
   refuseCopy,
   getStatus,
@@ -294,6 +289,12 @@ export function createMenuController({
       ...(keyboard ? [menuControlRow(keyboard)] : []),
       ...(fold ? [menuControlRow(fold)] : []),
     ];
+    // The menu grows upward from the row, so a row news adds or takes away, such as the
+    // newer version a revision offers, would carry every row above it up or down under
+    // the reader. So while one opening of the menu stands, its rows keep the seats they
+    // first took (`menuSeats`): a row news takes off offer stands disabled, and one news
+    // offers joins at the next opening. Its head holds its own lines while it is drawn
+    // (`MenuStatus`, panel/menu-view.ts).
     const now = new Map(offered.map((row) => [row.key, row]));
     const held = getOpening().menuSeats;
     const seats = held ?? offered;
@@ -302,7 +303,6 @@ export function createMenuController({
         status: {
           summary: summaryParts,
           explain: adds ? addsParts : [],
-          heldLines: getMenuLines(),
           ready: Boolean(get(statusEntryAtom)?.model),
         },
         rows: seats.map((seat) => now.get(seat.key) ?? disableMenuRow(seat)),
@@ -377,21 +377,6 @@ export function createMenuController({
       case "PressedFindCommands":
         putAwayThen(() => findCommands(event.query, getLeaf()));
         return;
-      // The menu grows upward from the row, so news that adds a row to it, or takes one
-      // away, would carry every row above up or down the window under the reader: a row a
-      // revision offers, such as the newer version, or a status re-wrapping the head. So
-      // while one opening of it stands it holds what it showed with the first status it
-      // said (Connecting… is not yet one). Its rows keep their seats (`menuSeats`): a row
-      // news takes off offer stands disabled, and one news offers joins at the next
-      // opening. Each part of its head keeps its lines (`menuLines`), measured by
-      // `HoldMenuLines` (`panel/menu-view.ts`): a later status re-wraps inside them,
-      // ending in an ellipsis where it runs past them. Turning back to the menu shows
-      // everything as it is. Rejected: holding the head's height and scrolling what runs
-      // past it, which still moves the words a re-wrap carries across its edge.
-      case "HeldLines": {
-        holdMenuLines(event.summary, event.explain);
-        return;
-      }
     }
   }
 

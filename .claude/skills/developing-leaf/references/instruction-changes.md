@@ -11,10 +11,9 @@ that has to be especially well made, such as one that will be published.
 
 When pages or packages keep failing the same way, fix Leaf's runtime, widget,
 Layout, default, or checker (`page check`, `package check`) where code can prevent
-or diagnose the mistake (`checks-and-guidance.md`). Where the choice belongs to
-the author, improve the guidance they read while writing and measure it against a
-real authoring run. A reference that outgrows one read is cut by moving what code
-can catch into checks or defaults, not by compressing its prose. That guidance is
+or diagnose the mistake (`checks-and-guidance.md`), and delete the guidance the
+change makes unnecessary. Where the choice belongs to the author, improve the
+guidance they read while writing and score it ("Score an instruction change"). That guidance is
 usually the workflow's reference rather than a registry entry
 (`skills/leaf/references/extending-leaf.md`, "Declaring a widget"), and a passage that
 has grown into a list is rewritten around its goals. The fix states the
@@ -48,21 +47,20 @@ eval by what the instruction is for:
   page or an installed arm.
 
 For Leaf's shipped workflows, run the merge base beside the working tree with
-`--base`, using existing cases whose `metadata.tags` cover the passage and
-scratch cases under `.tmp/evals/` for any new scenario (`evals/README.md`,
-"Choosing what runs"), and record what the runs showed in the commit message.
-`evals/README.md` owns the commands, selection, arms, case format, and where
-results go. Count only runs whose native trace shows they opened the changed
-file, and read the outputs as well as the pass counts.
+`--base`, using existing cases whose `metadata.tags` cover the passage or a
+temporary YAML case file (`evals/README.md`, "Choosing what runs"), and record
+what the runs showed in the commit message. `evals/README.md` owns the commands,
+selection, arms, case format, and where results go. Count only runs whose native
+trace shows they opened the changed file, and read the outputs as well as the
+pass counts.
 
-Which cases to keep depends on whom the instruction serves. Leaf's suite keeps a
-case only for a user-visible outcome of a shipped workflow that no check or test
-can catch, and the grader controls those cases need, run in the mode
-`evals/README.md`, "Case format", gives that workflow. Most instruction changes keep none, and one that nearly fits a kept case extends
-it. Leaf's development guidance serves its maintainer rather than many
-contributors, so it keeps a case only for a call whose loss would cost a lot and
-that a later edit could lose unnoticed. A change that moves a rule into Leaf's
-code or checks deletes the cases that scored the old text.
+Every kept case costs time and money on each later run. So `evals/` keeps a case
+for a user-visible outcome of a shipped workflow that no check or test catches,
+with the grader controls it needs (`evals/README.md`, "Case format"), and drops
+it once code or a check catches that outcome. Most instruction changes keep no
+case, and one that nearly fits a kept case extends it. Maintainer guidance
+keeps a case for a decision that would be costly to lose and that a later edit
+could drop without anyone noticing.
 
 Give a case's subject the task, context, tools and handoff it would receive in normal
 use, with only the fixture facts the case needs, and keep grading criteria and harness

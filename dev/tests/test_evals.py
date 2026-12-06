@@ -25,12 +25,6 @@ from leaf_dev.sandbox import private_program
 from leaf_dev.sessions import LiveSession
 
 
-@pytest.fixture(autouse=True)
-def _isolate_scratch_cases(tmp_path, monkeypatch):
-    """Keep a developer's `.tmp/evals/` out of tests that read `catalog()`."""
-    monkeypatch.setattr(module, "SCRATCH_CASES", tmp_path / "no-scratch-evals")
-
-
 def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypatch):
     # A provider keeps producing notifications while canonical page state is read.
     # Blocking its reader there can fill the transport buffer and starve PONGs.
@@ -352,18 +346,20 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     cases["page-reads-at-every-width/queue"]["assert"].append(
         cases["configuration"]["assert"][0]
     )
-    monkeypatch.setattr(module, "catalog", lambda: cases)
     config = module.prepare(
-        [
-            # Its provider takes instructions; the next case's provider takes none.
-            "interaction-proof-follows-the-reader",
-            "assessment-surfaces-pending-decisions",
-            "todo-outlasts-the-turn",
-            "configuration",
-            "dashboard/reader-clean",
-            "parent-keeps-leaf-responsive/during-work",
-            "page-reads-at-every-width/queue",
-        ],
+        {
+            name: cases[name]
+            for name in (
+                # Its provider takes instructions; the next case's provider takes none.
+                "interaction-proof-follows-the-reader",
+                "assessment-surfaces-pending-decisions",
+                "todo-outlasts-the-turn",
+                "configuration",
+                "dashboard/reader-clean",
+                "parent-keeps-leaf-responsive/during-work",
+                "page-reads-at-every-width/queue",
+            )
+        },
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("claude-code",),
@@ -509,7 +505,7 @@ def test_children_keep_a_login_the_environment_holds(monkeypatch):
 
 def test_model_option_sets_the_author_of_every_condition(tmp_path):
     config = module.prepare(
-        ["configuration"],
+        module.select_cases(("configuration",)),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -1141,7 +1137,7 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
     from leaf_dev import regrade
 
     config = module.prepare(
-        ["prompts/patch-review", "prompts/motion-design"],
+        module.select_cases(("prompts/patch-review", "prompts/motion-design")),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -1166,15 +1162,11 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
     }
 
 
-def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch):
-    """Scratch cases under `.tmp/evals/` run when named, stay out of bare
-    all-catalog runs, honor `metadata.files` in read-only probes, and fail on
-    name collisions with the catalog."""
-    import click
-
-    scratch_dir = tmp_path / "evals"
-    scratch_dir.mkdir()
-    (scratch_dir / "scratch-probe.yaml").write_text(
+def test_explicit_case_file_paths_run_and_regrade(tmp_path):
+    """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, honor
+    `metadata.files` in read-only probes, and override catalog cases on `--from`."""
+    probe_file = tmp_path / "scratch-probe.yaml"
+    probe_file.write_text(
         "description: scratch probe\n"
         "metadata:\n"
         "  authoring: true\n"
@@ -1189,7 +1181,10 @@ def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch
         "    vars:\n"
         "      prompt: Build a second review page.\n"
     )
-    (scratch_dir / "borrowed-fixtures.yaml").write_text(
+    nested = tmp_path / "borrowed-fixtures"
+    nested.mkdir()
+    borrowed_file = nested / "case.yml"
+    borrowed_file.write_text(
         "description: borrowed fixtures\n"
         "metadata:\n"
         "  files: assessment-surfaces-pending-decisions\n"
@@ -1199,15 +1194,15 @@ def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch
         "  - type: llm-rubric\n"
         "    value: Answers.\n"
     )
-    monkeypatch.setattr(module, "SCRATCH_CASES", scratch_dir)
 
-    assert "scratch-probe" not in module.select_cases(())
-    assert module.select_cases(("scratch-probe*",)) == [
+    selected = module.select_cases((str(probe_file), str(borrowed_file)))
+    assert list(selected) == [
+        "borrowed-fixtures",
         "scratch-probe",
         "scratch-probe/sibling",
     ]
     config = module.prepare(
-        ["scratch-probe", "scratch-probe/sibling", "borrowed-fixtures"],
+        selected,
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("claude-code",),
@@ -1215,9 +1210,9 @@ def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch
         tmp_path / "samples",
     )
     assert [t["metadata"]["case"] for t in config["tests"]] == [
+        "borrowed-fixtures",
         "scratch-probe",
         "scratch-probe/sibling",
-        "borrowed-fixtures",
     ]
     borrowed = next(
         t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
@@ -1232,11 +1227,27 @@ def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch
     )
     assert (fixture_dir / "media").is_dir()
 
-    (scratch_dir / "document.yaml").write_text("vars:\n  prompt: Shadow.\n")
-    with pytest.raises(click.ClickException, match="collides with an existing case"):
-        module.catalog()
-    (scratch_dir / "document.yaml").unlink()
-
-    (scratch_dir / "empty.yaml").write_text("")
-    with pytest.raises(click.ClickException, match=r"empty\.yaml.*YAML mapping"):
-        module.catalog()
+    # `--from` grades saved outputs with an explicit file's assertions, overriding
+    # any catalog case of the same name and tolerating skipped variants.
+    run_dir = saved_run(tmp_path / "saved-run")
+    override = tmp_path / "configuration.yaml"
+    override.write_text(
+        "description: configuration override\n"
+        "vars:\n"
+        "  prompt: configuration\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Updated rubric.\n"
+        "variants:\n"
+        "  skipped:\n"
+        "    metadata:\n"
+        "      harnesses: [claude-code]\n"
+    )
+    regraded = module.saved_config(
+        (run_dir,),
+        (str(override),),
+        None,
+        tmp_path / "out",
+        tmp_path / "re-scratch",
+    )
+    assert [a["value"] for a in regraded["tests"][0]["assert"]] == ["Updated rubric."]

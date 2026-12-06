@@ -76,19 +76,19 @@
  * identities.
  *
  * Thread outlets. Each line or file with a non-outdated thread or active exact comment
- * composer renders an empty outlet section mounting `ThreadSeat({ datum })` from
+ * composer renders a section holding `ThreadCards(h, { key, props: { datum } })` from
  * `/runtime/threads.js`. Unmounting a seat rescues any active composer or live reply
  * editor synchronously before DOM removal so focus, caret, and unsent words survive
  * patch refreshes without blur. Unresolved threads in collapsed gaps auto-expand their
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
- * Notes. The view places each authored lf-diff-note in an outlet of its own under its
- * line (`noteOutlet`), and the props hold each note's address and its place among the
- * author's children (`authoredChildren`), where its outlet finds it. A closed file keeps
- * its notes in its disclosure until its source rows exist. A note whose coordinate is
- * missing stays readable at the file's foot, or the diff's foot when the file itself is
- * absent, under the address that could not be placed, which its outlet states. Author
- * notes use the same coordinate resolver as cross-widget navigation.
+ * Notes. The view places each authored `<lf-diff-note>` in a `.lf-diff-note-outlet`
+ * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
+ * directly from `props.children`. A closed file keeps its notes in its disclosure until
+ * its source rows exist. A note whose coordinate is missing stays readable at the file's
+ * foot, or the diff's foot when the file itself is absent, under the address that could
+ * not be placed, which its outlet states. Author notes use the same coordinate resolver
+ * as cross-widget navigation.
  *
  * Keys and walks. `]` and `[` step through hunks, `}` and `{` through files, `/` goes
  * to the filter and Escape clears it, then leaves it. A step starts in the file the user
@@ -98,6 +98,7 @@
  * whether it still stands once the destination is drawn, and only then does the step
  * land (`Land`). A press on a separator waits on the same hold. Each landing says where it stopped for Leaf's panel (`lf-walk`). */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -111,6 +112,7 @@ import {
   Schema,
   Stream,
   Subscription,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -120,20 +122,23 @@ import {
   retainUserIntent,
   scrollIntoView,
 } from "/runtime/portable-api.js";
-import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
+import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
-  authoredChildren,
-  authoredProps,
+  Announce,
+  Contribute,
   declare,
   defineWidget,
+  drawSource,
   HoldPresentation,
-  Contribute,
-  Members,
-  outlet,
+  Kept,
+  SourceElementRef,
+  SourceNodes,
+  WidgetOutput,
   widgetProps,
-  Announce,
-} from "/runtime/effect-widget.js";
 
+
+
+} from "/runtime/effect-widget.js";
 import {
   actionPress,
   offerAttributes,
@@ -141,13 +146,12 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { afterCommit, noop, SameNode, strictRef } from "/runtime/lib/effect-helpers.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { afterCommit, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   applyPatch,
@@ -307,12 +311,15 @@ function comparedFiles({ before, after }            )               {
   return [keyed(name, { ...file, record })];
 }
 
-// The records of the source each diff last read, so every draw and update of it reads
-// one parse, and its files keep their identity for `h.lazy` and their highlighting
-// (`prepared`) while the source stands, across new props, a new Model and a root the
-// element starts again, as a thread view's reopening does. A comparison is keyed by its
-// current text and the earlier text it was made against.
-const parses = new WeakMap                                                           ();
+// The records of the source each diff last read, keyed by `(scope, id)`, so every draw
+// and update of it reads one parse, and its files keep their identity for `h.lazy` and
+// their highlighting (`prepared`) while the source stands, across new props, a new Model
+// and a root that mounts again, as a thread view's reopening does. A comparison is keyed
+// by its current text and the earlier text it was made against.
+const MAX_PARSES = 64;
+const parses = new Map                                                             ();
+
+
 
 
 
@@ -332,10 +339,11 @@ function sourceOf({ value, beforeText, afterText }             ) {
 }
 
 /** The files of the source the props hold, or null while there is none. */
-function recordsOf(props           )                 {
+function recordsOf(props             )                 {
   const held = sourceOf(props);
   if (!held) return null;
-  const hit = parses.get(props.host);
+  const cacheKey = `${props.scope ?? "page"}\0${props.id ?? ""}`;
+  const hit = parses.get(cacheKey);
   if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
   let records         ;
   try {
@@ -346,7 +354,12 @@ function recordsOf(props           )                 {
       text: typeof held.source === "string" ? held.source : null,
     };
   }
-  parses.set(props.host, { key: held.key, before: held.before, records });
+  if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
+    const oldest = parses.keys().next().value;
+    if (oldest !== undefined) parses.delete(oldest);
+  }
+  parses.delete(cacheKey);
+  parses.set(cacheKey, { key: held.key, before: held.before, records });
   return records;
 }
 
@@ -1100,10 +1113,10 @@ const TextDocument = Schema.declare(
   (value)                            => typeof value === "string" || isObject(value),
 );
 const RenderingSchema = strictRef((value)                     => isObject(value));
-// An authored note's address, and its place among the author's children
-// (`authoredChildren`), where its outlet finds it.
+// An authored note's address, its `SourceElement`, and its index in `props.children`.
 const Note = Schema.Struct({
   place: Schema.Number,
+  node: SourceElementRef,
   file: Schema.NullOr(Schema.String),
   side: Schema.NullOr(Schema.String),
   at: Schema.String,
@@ -1112,14 +1125,12 @@ const Note = Schema.Struct({
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
-  ...authoredProps,
   // Why the markup can't be drawn, which the root shows in place of the files.
   refusal: Schema.NullOr(Schema.String),
   singleFile: Schema.Boolean,
   collapsed: Schema.Boolean,
   overflow: Schema.NullOr(Schema.Literals(["wrap", "scroll"])),
   pinned: Schema.Boolean,
-  host: SameNode,
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
@@ -1460,8 +1471,9 @@ const walked = (props           , derived         ) =>
   props.singleFile ? derived.entries : derived.shown;
 
 // Where a note stands: after its line, at its file's foot, or at the diff's foot, and
-// the address it lost where its line or file is absent. `place` is its place among the
-// author's children.
+// the address it lost where its line or file is absent. `place` is its index in
+// `props.children`, and `node` is its authored `SourceElement`.
+
 
 
 
@@ -1470,7 +1482,7 @@ const walked = (props           , derived         ) =>
 
 function placeNotes(notes                 , entries                  )              {
   return notes.map((note) => {
-    const { place, file, side, at } = note;
+    const { place, node, file, side, at } = note;
     const coordinate = noteCoordinate(note);
     const entry = findDiffFile(entries, coordinate);
     // Rows drawn, current or not, are the file's lines until its next parse is drawn.
@@ -1491,6 +1503,7 @@ function placeNotes(notes                 , entries                  )          
     const unmatched = !entry || (loaded && !line);
     return {
       place,
+      node,
       path: entry?.textual ? entry.path : null,
       after: line?.key ?? null,
       unmatched: unmatched ? `${file} · ${side} ${at} — line unavailable` : null,
@@ -1928,7 +1941,7 @@ const Connect = Mount.makeStream(
             }),
           );
         };
-        declare(body, {
+        const undeclare = declare(body, {
           lfDataDatum: dataDatum,
           lfElementsFor: (key        ) => {
             const found = fileOf(key);
@@ -1961,6 +1974,7 @@ const Connect = Mount.makeStream(
         body.addEventListener("beforematch", matched);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            undeclare();
             body.removeEventListener("toggle", toggled, true);
             body.removeEventListener("beforematch", matched);
             for (const { done } of revealing.splice(0)) done();
@@ -2112,15 +2126,11 @@ const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 /** A value compared as itself: a source by its identity, a text by its words. */
 const Itself = strictRef((_value)                    => true);
 // What Leaf hears of a drawing it can't read itself, once the draw has committed:
-// whether the files stand drawn, as `lf-rendered`, which hides the author's patch;
-// each new failure as the element's `error`; whether a refusal of the whole diff
-// stands in the root, as `data-lf-failed`, since page layout looks for a failure box
-// only among the element's own children and keeps a failed widget to the prose's
-// measure; and the value the datums were drawn from (`drawn`, extending-leaf.md,
-// "Verbs, `state`, obligations, and bound data"), said only once every wanted file is
-// drawn from its current parse (`marked`), so Leaf stamps the marks with the value
-// they show. It says the files stand drawn as it starts, which keeps the author's
-// patch from showing again.
+// each new failure as the element's `error`, and the value the datums were drawn from
+// (`drawn`, extending-leaf.md, "Verbs, `state`, obligations, and bound data"), said only
+// once every wanted file is drawn from its current parse (`marked`), so Leaf stamps the
+// marks with the value they show. `Seat` owns `data-lf-rendered` and `data-lf-failed`
+// on `<lf-diff>`.
 const Present = Mount.makeStream(
   "PresentDiff",
   {
@@ -2129,8 +2139,6 @@ const Present = Mount.makeStream(
       marked: Schema.NullOr(Schema.String),
       value: Itself,
       compared: Schema.Boolean,
-      rendered: Schema.Boolean,
-      refused: Schema.Boolean,
     },
   },
   (foot                , args, changes) =>
@@ -2139,8 +2147,6 @@ const Present = Mount.makeStream(
         const host = foot.closest("lf-diff") ;
         let previous                     = null;
         const show = (next             ) => {
-          host.classList.toggle("lf-rendered", next.rendered);
-          keeps(host, "data-lf-failed", next.refused ? "" : null);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
@@ -2157,12 +2163,6 @@ const Present = Mount.makeStream(
             );
           previous = next;
         };
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            host.classList.toggle("lf-rendered", false);
-            keeps(host, "data-lf-failed", null);
-          }),
-        );
         show(args);
         Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
@@ -2295,10 +2295,9 @@ function lineRow(
     );
 }
 
-// An outlet Leaf seats a datum's threads in: an element the view gives no children,
-// since Effect UI empties a node whose drawn children all go, which would take Leaf's
-// cards and the user's comment box with them. `ThreadSeat` registers this datum's seat
-// while mounted and rescues any active composer or live reply synchronously on unmount.
+// An outlet seating a datum's inline threads and comment box via `ThreadCards`
+// (`/runtime/threads.js`), rescuing any active composer or live reply synchronously
+// before DOM removal.
 function threadOutlet(h   , key        ) {
   const file = readDiffCoordinate(key)?.file === true;
   return h.section
@@ -2313,26 +2312,31 @@ function threadOutlet(h   , key        ) {
       "aria-label",
       `Thread on ${datumLabel(key) ?? (file ? "the file" : "this diff line")}`,
     )
-    .onMount(ThreadSeat({ datum: key }));
+    .children(ThreadCards(h, { key: `cards:${key}`, props: { datum: key } }));
 }
 
-// The outlet of the authored note at `place` among the author's children (`outlet`),
-// under its line or at a foot. Where the note's line or file is absent, the outlet
-// states the address it lost, which heads the note's card (notes.css), and hands it to
-// the card's `content` as a CSS string.
-const noteOutlet = (h   , place        , unmatched                = null) =>
-  outlet(
-    h,
-    h.div
-      .key(`note:${place}`)
-      .class("lf-diff-note-outlet")
-      .attr("data-lf-unmatched", unmatched ?? undefined)
-      .attr(
-        "style",
-        unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
-      ),
-    [place],
-  );
+// The wrapper of an authored `<lf-diff-note>` under its line or at a foot. Marking it
+// `data-lf-authored` stops `diff-drawn.css`'s `@scope` at the note boundary so author
+// prose keeps its own face. Where the note's line or file is absent, the wrapper states
+// the address it lost, which heads the note's card (notes.css).
+const noteOutlet = (h   , node               , unmatched                = null) =>
+  h.div
+    .key(`note:${node.key}`)
+    .class("lf-diff-note-outlet")
+    .attr("data-lf-authored", "")
+    .attr("data-lf-unmatched", unmatched ?? undefined)
+    .attr(
+      "style",
+      unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
+    )
+    .children(drawSource(h, node));
+const noteNodeAt = (
+  children                                   ,
+  place        ,
+)                       => {
+  const node = children?.[place];
+  return node && typeof node !== "string" ? node : null;
+};
 const cssString = (text        ) =>
   `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
 
@@ -2405,8 +2409,8 @@ function separatorRow(h   , row              , path        ) {
     );
 }
 
-// A file's rows: each line, the notes under it (`notes`, each a note's place among the
-// author's children and the line it follows) and its threads' outlet (`ThreadSeat`).
+// A file's rows: each line, the notes under it (`notes`, each a note's index in
+// `children` and the line it follows) and its threads' outlet (`ThreadCards`).
 function fileRows(
   h   ,
   rendering           ,
@@ -2415,6 +2419,7 @@ function fileRows(
   origin               ,
   seats        ,
   notes        ,
+  children                                   ,
 ) {
   const seated = new Set(listed(seats));
   const under = Map.groupBy(
@@ -2431,7 +2436,10 @@ function fileRows(
     const seat = seated.has(row.key);
     return [
       h.lazy(lineRow, row, path, opener, origin),
-      ...(under.get(row.key) ?? []).map(([place = ""]) => noteOutlet(h, Number(place))),
+      ...(under.get(row.key) ?? []).map(([place = ""]) => {
+        const node = noteNodeAt(children, Number(place));
+        return node ? noteOutlet(h, node) : null;
+      }),
       seat ? threadOutlet(h, row.key) : null,
     ];
   });
@@ -2499,6 +2507,7 @@ function fileEntry(h   , props           ) {
     seats,
     lineNotes,
     footNotes,
+    children,
   } = props;
   const { path } = source;
   const summary              = "file" in source ? source.file.record : { path };
@@ -2555,11 +2564,13 @@ function fileEntry(h   , props           ) {
                   manifest ? JSON.stringify(["files", index, "patch"]) : null,
                   lineSeats,
                   lineNotes,
+                  children,
                 )
               : null,
           listed(footNotes).map((note) => {
             const [place, unmatched] = JSON.parse(note)                           ;
-            return noteOutlet(h, place, unmatched);
+            const node = noteNodeAt(children, place);
+            return node ? noteOutlet(h, node, unmatched) : null;
           }),
         )
     : h.div
@@ -2753,8 +2764,9 @@ function files(
             after === null ? [JSON.stringify([place, unmatched])] : [],
           ),
         ),
-        // The author's children, which a file with notes draws them from (`outlet`).
-        ...(notes.length > 0 && { authored: props.authored, placing: props.placing }),
+        // The authored `SourceNode[]`, passed only to files with notes so unchanged files
+        // keep identical props across draws.
+        ...(notes.length > 0 && props.children && { children: props.children }),
       },
       onEmit: (message) => message,
     });
@@ -2778,7 +2790,7 @@ const FileProps = Schema.Struct({
   seats: Schema.String,
   lineNotes: Schema.String,
   footNotes: Schema.String,
-  ...authoredProps,
+  children: Schema.optional(SourceNodes),
 });
 
 
@@ -2947,11 +2959,14 @@ const filesOf = (model           , props           ) => {
     : null;
 };
 
-/** The diff's `folds` member, the folds the tab keeps: each fold the Model holds that
- *  differs from how the source has its files, which is closed in a `collapsed` diff
- *  that lists them all and open in any other. A file drawn open says so as it arrives
- *  (`toggle`), which is no fold of the user's and keeps nothing. */
-export const foldsOf = ({ folds }           , { singleFile, collapsed }           ) =>
+/** The diff's kept folds: each fold the Model holds that differs from how the source has
+ *  its files, which is closed in a `collapsed` diff that lists them all and open in any
+ *  other. A file drawn open says so as it arrives (`toggle`), which is no fold of the
+ *  user's and keeps nothing. */
+export const foldsOf = (
+  { folds }                          ,
+  { singleFile, collapsed }                                             ,
+) =>
   Object.fromEntries(
     Object.entries(folds).filter(([, open]) => open !== (singleFile || !collapsed)),
   );
@@ -3041,14 +3056,12 @@ function view(h   , props           , model           ) {
                   : null,
                 value: compared ? props.afterText : (props.value ?? null),
                 compared,
-                rendered: records !== null && !failed,
-                refused: failed !== null,
               }),
             )
             .children(
               places
                 .filter((place) => place.path === null)
-                .map(({ place, unmatched }) => noteOutlet(h, place, unmatched)),
+                .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
             )
         : null,
     );
@@ -3180,22 +3193,29 @@ function retainThreadExpansions(props           , model           , derived     
   return subs;
 }
 
+const keepDiff = (
+  props           ,
+  name                                 ,
+  value         ,
+) => {
+  const id = props.id ?? props.attrs?.id ?? "";
+  return id
+    ? Kept.set({ id, name, tag: "lf-diff", scope: props.scope }, value)
+    : null;
+};
+
 export const Diff = Html.component({
   name: "Diff",
   props: DiffProps,
   model: DiffModel,
   message: DiffMessage,
   reads: {
-    members: {
-      owner: Members,
+    output: {
+      owner: WidgetOutput,
       optional: true,
-      // The file inventory, which a navigator beside the diff lists, and how the user
-      // looks at the diff, which the tab keeps.
+      // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
         files: filesOf(model, props),
-        filter: model.query,
-        folds: foldsOf(model, props),
-        expanded: model.expanded,
       }),
     },
   },
@@ -3237,13 +3257,22 @@ export const Diff = Html.component({
     ];
   },
   update: {
-    Searched: ($, { query, hold }) => $.evolve({ query, hold }),
+    Searched: ($, { query, hold }) => {
+      const next = $.evolve({ query, hold });
+      const write = keepDiff($.props, "filter", query);
+      return write ? next.run(write) : next;
+    },
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
       ),
-    PressedClearFilter: ($) =>
-      $.evolve({ query: "", hold: "" }).run(ReturnFocus.make({ toSearch: true })),
+    PressedClearFilter: ($) => {
+      const next = $.evolve({ query: "", hold: "" }).run(
+        ReturnFocus.make({ toSearch: true }),
+      );
+      const write = keepDiff($.props, "filter", "");
+      return write ? next.run(write) : next;
+    },
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
     PressedFoldAll: ($) =>
       $.run(
@@ -3253,27 +3282,36 @@ export const Diff = Html.component({
             .map((entry) => entry.path),
         }),
       ),
-    FoldedAll: ($, { paths, open }) =>
-      $.evolve({
-        folds: {
-          ...$.model.folds,
-          ...Object.fromEntries(paths.map((path) => [path, open])),
-        },
+    FoldedAll: ($, { paths, open }) => {
+      const folds = {
+        ...$.model.folds,
+        ...Object.fromEntries(paths.map((path) => [path, open])),
+      };
+      const next = $.evolve({
+        folds,
         rendered: open ? inView($.props, $.model, paths) : $.model.rendered,
-      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` })),
-    ToggledFile: ($, { path, open }) =>
-      $.model.folds[path] === open
-        ? $.model
-        : $.evolve({
-            folds: { ...$.model.folds, [path]: open },
-            rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-          }),
-    RevealedFile: ($, { path }) =>
-      $.props.singleFile
-        ? $.evolve({ active: path, rendered: inView($.props, $.model, [path]) })
-        : $.model.query
-          ? $.evolve({ query: "", hold: "" })
-          : $.model,
+      }).run(Announce.make({ words: `${open ? "Expanded" : "Collapsed"} all files` }));
+      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
+      return write ? next.run(write) : next;
+    },
+    ToggledFile: ($, { path, open }) => {
+      if ($.model.folds[path] === open) return $.model;
+      const folds = { ...$.model.folds, [path]: open };
+      const next = $.evolve({
+        folds,
+        rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
+      });
+      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
+      return write ? next.run(write) : next;
+    },
+    RevealedFile: ($, { path }) => {
+      if ($.props.singleFile)
+        return $.evolve({ active: path, rendered: inView($.props, $.model, [path]) });
+      if (!$.model.query) return $.model;
+      const next = $.evolve({ query: "", hold: "" });
+      const write = keepDiff($.props, "filter", "");
+      return write ? next.run(write) : next;
+    },
     PressedExpand: ($, { path, gapKey, direction, start, end }) => {
       const expanded = {
         ...$.model.expanded,
@@ -3281,17 +3319,22 @@ export const Diff = Html.component({
       };
       const id = $.model.steps + 1;
       const fileKey = $.model.rendered[path]?.fileKey ?? null;
-      return $.evolve({
+      const next = $.evolve({
         expanded,
         steps: id,
         pressed: { id, path, fileKey, gapKey, direction, start, end },
       });
+      const write = keepDiff($.props, "expanded", expanded);
+      return write ? next.run(write) : next;
     },
     ExpandedForLine: ($, { path, start, end }) => {
       const current = $.model.expanded[path];
       const ranges = mergeRanges(current, [{ start, end }]);
       if (sameRanges(current, ranges)) return $.model;
-      return $.evolve({ expanded: { ...$.model.expanded, [path]: ranges } });
+      const expanded = { ...$.model.expanded, [path]: ranges };
+      const next = $.evolve({ expanded });
+      const write = keepDiff($.props, "expanded", expanded);
+      return write ? next.run(write) : next;
     },
     RetainedThreadExpansions: ($, { path, ranges }) => {
       const current = $.model.threadExpanded[path];
@@ -3334,14 +3377,18 @@ export const Diff = Html.component({
         }),
       );
     },
-    FoundStep: ($, { unit, path, key }) =>
-      $.evolve({
+    FoundStep: ($, { unit, path, key }) => {
+      const folds = { ...$.model.folds, [path]: true };
+      const next = $.evolve({
         step: { id: $.model.steps + 1, unit, path, key },
         steps: (steps) => steps + 1,
-        folds: { ...$.model.folds, [path]: true },
+        folds,
         active: (active) => ($.props.singleFile ? path : active),
         rendered: inView($.props, $.model, [path]),
-      }),
+      });
+      const write = keepDiff($.props, "folds", foldsOf({ folds }, $.props));
+      return write ? next.run(write) : next;
+    },
     CheckedStep: ($, { id, stands }) => {
       const { step, pressed } = $.model;
       // A press's rows stand: where its gesture still does, they leave the user on what
@@ -3374,98 +3421,142 @@ export const Diff = Html.component({
 });
 
 
-const sectionThreadsCache = new WeakMap
 
 
- ();
-function threadsForSection(
-  threads                       ,
-  section        ,
-)                        {
-  let bySection = sectionThreadsCache.get(threads);
-  if (!bySection) {
-    bySection = new Map();
-    for (const thread of threads) {
-      const id = thread.anchor?.section;
-      if (!id) continue;
-      const list = bySection.get(id);
-      if (list) list.push(thread);
-      else bySection.set(id, [thread]);
-    }
-    sectionThreadsCache.set(threads, bySection);
-  }
-  return bySection.get(section) ?? [];
-}
 
-defineWidget("lf-diff", Diff, {
-  // The patch text or file manifest, set by whoever hosts the widget: Leaf from the
-  // bound source (the registry's `inputs.document.property`), or from the written
-  // `<pre>`; null while a bound source has none. In its place, a file's two texts,
-  // `beforeText` and `afterText`, each set from its own input, which the widget
-  // compares while it holds both. Neither is named `before` or `after`, which every
-  // element already answers as a method.
-  properties: ["value", "beforeText", "afterText"],
-  members: {
-    files: {},
-    filter: { kept: true },
-    folds: { kept: true },
-    expanded: { kept: true },
-  },
-  inputs: (host, { get }) => {
-    // A diff comparing two texts draws no patch, and `page check` can't tell its
-    // `<pre>` from one that an input beside it leaves in place, so the diff refuses to
-    // draw rather than show a patch it was never meant to.
-    const authored = host.getAttribute("overflow");
-    const overflow = authored === "wrap" || authored === "scroll" ? authored : null;
-    const sectionThreads = host.id
-      ? threadsForSection(readThreads(get).threads, host.id)
-      : [];
-    const scopedThreads = host.id ? readThreads(get, host) : null;
-    const outdated = scopedThreads?.outdated ?? null;
-    const composing = scopedThreads?.composing ?? null;
-    const seatSet = new Set        ();
-    const unresolvedSet = new Set        ();
-    for (const thread of sectionThreads) {
-      const anchor = thread.anchor;
-      if (!anchor?.datum || outdated?.has(thread.id)) continue;
-      seatSet.add(anchor.datum);
-      if (!thread.resolved) unresolvedSet.add(anchor.datum);
-    }
-    if (composing && composing.exact && composing.anchor.datum)
-      seatSet.add(composing.anchor.datum);
-    return {
-      refusal:
-        host.hasAttribute("before") && host.querySelector(":scope > pre")
-          ? "a diff comparing two texts holds no patch <pre>"
-          : authored !== overflow
-            ? `Unsupported diff overflow: ${authored}`
-            : null,
-      singleFile: host.getAttribute("view") === "file",
-      collapsed: host.hasAttribute("collapsed"),
-      overflow,
-      // A page diff's file header pins at `--lf-top`, the top of the page's box that
-      // scrolls it; one an agent sent in a reply scrolls inside the panel's own list,
-      // which declares no such edge. The view answers it from the chrome's own mark,
-      // across any shadow root the diff stands in.
-      pinned: !closestAcross(host, ".lf-chrome"),
-      // The element, which keys its parse (`recordsOf`).
-      host,
-      commentable: Boolean(scopedThreads?.commentable),
-      seatDatums: [...seatSet].sort(),
-      unresolvedDatums: [...unresolvedSet].sort(),
-      // The authored notes, in authored order, wherever their outlets hold them.
-      notes: authoredChildren(host).flatMap((node, place) =>
-        node instanceof HTMLElement && node.localName === "lf-diff-note"
-          ? [
-              {
-                place,
-                file: node.getAttribute("file"),
-                side: node.getAttribute("side"),
-                at: node.getAttribute("at") ?? "",
-              },
-            ]
-          : [],
+
+const EMPTY_STRING_LIST                    = Object.freeze([]);
+const EMPTY_THREAD_INFO                 = Object.freeze({
+  commentable: false,
+  seatDatums: EMPTY_STRING_LIST,
+  unresolvedDatums: EMPTY_STRING_LIST,
+});
+const EMPTY_THREAD_INFO_ATOM = Atom.make                (EMPTY_THREAD_INFO);
+const sameStringList = (a                   , b                   ) =>
+  a.length === b.length && a.every((value, index) => value === b[index]);
+
+const DiffThreads = UiAtom.family(
+  Atom.family((regionId        )                            => {
+    if (!regionId) return EMPTY_THREAD_INFO_ATOM;
+    return Atom.make((get)                 => {
+      const scoped = readThreads(get, regionId);
+      const commentable = Boolean(scoped.commentable);
+      const outdated = scoped.outdated;
+      const composing = scoped.composing;
+      const seatSet = new Set        ();
+      const unresolvedSet = new Set        ();
+      for (const thread of scoped.threads) {
+        const anchor = thread.anchor;
+        if (anchor?.section !== regionId || !anchor.datum || outdated.has(thread.id))
+          continue;
+        seatSet.add(anchor.datum);
+        if (!thread.resolved) unresolvedSet.add(anchor.datum);
+      }
+      if (
+        composing &&
+        composing.exact &&
+        composing.anchor.section === regionId &&
+        composing.anchor.datum
+      ) {
+        seatSet.add(composing.anchor.datum);
+      }
+      return Object.freeze({
+        commentable,
+        seatDatums: Object.freeze([...seatSet].sort()),
+        unresolvedDatums: Object.freeze([...unresolvedSet].sort()),
+      });
+    }).pipe(
+      Atom.withEquality(
+        (a                , b                ) =>
+          a.commentable === b.commentable &&
+          sameStringList(a.seatDatums, b.seatDatums) &&
+          sameStringList(a.unresolvedDatums, b.unresolvedDatums),
       ),
-    };
+    );
+  }),
+  { name: "Diff.threads" },
+);
+
+const NO_NOTES                  = Object.freeze([]);
+const notesCache = new WeakMap                                        ();
+const authoredNotesOf = (children                                   )                  => {
+  if (!children?.length) return NO_NOTES;
+  let cached = notesCache.get(children);
+  if (!cached) {
+    const notes         = [];
+    for (const [place, child] of children.entries()) {
+      if (typeof child === "string" || child.tag !== "lf-diff-note") continue;
+      notes.push({
+        place,
+        node: child,
+        file: child.attrs.file ?? null,
+        side: child.attrs.side ?? null,
+        at: child.attrs.at ?? "",
+      });
+    }
+    cached = Object.freeze(notes);
+    notesCache.set(children, cached);
+  }
+  return cached;
+};
+
+const DiffHostProps = Schema.Struct({
+  ...widgetProps,
+  value: Schema.optional(Schema.NullOr(UnifiedDiff)),
+  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
+  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+});
+
+const DiffHost = Html.component({
+  name: "DiffHost",
+  props: DiffHostProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    threads: {
+      owner: DiffThreads,
+      select: (_model, props) => props.id ?? props.attrs?.id ?? "",
+    },
   },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const props = h.props;
+    const attrs = props.attrs ?? {};
+    const authored = Object.hasOwn(attrs, "overflow") ? (attrs.overflow ?? null) : null;
+    const overflow = authored === "wrap" || authored === "scroll" ? authored : null;
+    const hasPre = (props.children ?? []).some(
+      (child) => typeof child !== "string" && child.tag === "pre",
+    );
+    const refusal =
+      Object.hasOwn(attrs, "before") && hasPre
+        ? "a diff comparing two texts holds no patch <pre>"
+        : authored !== overflow
+          ? `Unsupported diff overflow: ${authored}`
+          : null;
+    const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
+    return Diff(h, {
+      key: "diff",
+      props: {
+        ...props,
+        refusal,
+        singleFile: attrs.view === "file",
+        collapsed: Object.hasOwn(attrs, "collapsed"),
+        overflow,
+        // A page diff's file header pins at `--lf-top`, the top of the page's box that
+        // scrolls it; one an agent sent in a reply scrolls inside the panel's own list,
+        // which declares no such edge.
+        pinned: (props.surface ?? "page") !== "message",
+        commentable,
+        seatDatums,
+        unresolvedDatums,
+        notes: authoredNotesOf(props.children),
+      },
+    });
+  },
+});
+
+export default defineWidget("lf-diff", DiffHost, {
+  kept: ["filter", "folds", "expanded"],
 });

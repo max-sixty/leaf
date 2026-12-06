@@ -1034,14 +1034,33 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
     expect(page.locator("#tp-notes")).to_be_visible()
 
 
-DRAWN_DATA = """customElements.define('lf-drawn-data', class extends HTMLElement {
- connectedCallback() {
-  if (this.querySelector('output')) return;
-  const drawn = document.createElement('output');
-  drawn.textContent = this.querySelector('pre').textContent;
-  this.append(drawn);
- }
-});"""
+DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, sourceText, widgetProps } from '/runtime/effect-widget.js';
+
+const preText = (children) => {
+  for (const child of children ?? []) {
+    if (typeof child !== 'string' && child.tag === 'pre') {
+      return sourceText(child);
+    }
+  }
+  return '';
+};
+
+const DrawnData = Html.component({
+  name: 'DrawnData',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => [
+    drawSource(h, h.props.children ?? []),
+    h.output.children(preText(h.props.children)),
+  ],
+});
+
+export default defineWidget('lf-drawn-data', DrawnData);"""
 
 
 def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serve):
@@ -1081,19 +1100,41 @@ def test_a_revision_of_the_data_a_widget_draws_replaces_the_widget(browser, serv
     expect(page.locator("#dd output")).to_have_text("two")
 
 
-GRIPPED = """import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-gripped', class extends HTMLElement {
- connectedCallback() {
-  if (!this._init) { this._init = true;
-   const root = this.attachShadow({mode: 'open'});
-   const button = document.createElement('button');
-   button.dataset.lfCarry = 'grip';
-   button.textContent = 'Move';
-   root.append(button, document.createElement('slot'));
-  }
-  this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
- }
-});"""
+GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+
+const AttachGrip = Mount.make(
+  'test/GrippedShadow',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-gripped');
+      if (!host || host.shadowRoot) return Component.noop;
+      const root = host.attachShadow({ mode: 'open' });
+      const button = document.createElement('button');
+      button.dataset.lfCarry = 'grip';
+      button.textContent = 'Move';
+      root.append(button, document.createElement('slot'));
+      return Component.noop;
+    }),
+);
+
+const Gripped = Html.component({
+  name: 'Gripped',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachGrip({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-gripped', Gripped);"""
 
 
 def test_a_replaced_widget_gives_focus_back_to_the_grip_its_module_drew(browser, serve):

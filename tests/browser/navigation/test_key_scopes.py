@@ -551,6 +551,7 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(browser, se
     """
     page = open_page(browser, serve(LONG_PAGE))
     page.evaluate("""async () => {
+      const { setContributedCommands } = await window.__lfCheckApi();
       const region = document.createElement('section');
       region.inert = true;
       const dialog = document.createElement('dialog');
@@ -558,13 +559,12 @@ def test_a_native_modal_escapes_inherited_inertness_for_its_commands(browser, se
       const button = document.createElement('button');
       button.id = 'escaped-modal-control';
       button.textContent = 'Run the modal command';
-      button.lfCommands = { title: 'Inside the native modal', rows: [{id:'test.inert-modal', keys:['v'],
-        title:'Run the modal command',
-        run:() => { button.dataset.runs = String(Number(button.dataset.runs || 0) + 1); }}] };
       dialog.append(button);
       region.append(dialog);
       document.querySelector('main').append(region);
-      button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+      setContributedCommands(button, { title: 'Inside the native modal', rows: [{id:'test.inert-modal', keys:['v'],
+        title:'Run the modal command',
+        run:() => { button.dataset.runs = String(Number(button.dataset.runs || 0) + 1); }}] });
       dialog.showModal();
       button.focus();
     }""")
@@ -837,16 +837,16 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
     # A command declared on an element, as a Leaf widget's are, and a page-wide
     # listener for the same key that prevents it.
     page.evaluate("""async () => {
+      const { setContributedCommands } = await window.__lfCheckApi();
       const stepper = document.createElement('section');
       stepper.id = 'stepper';
       stepper.tabIndex = 0;
       stepper.textContent = 'A stepper';
-      stepper.lfCommands = { title: 'A stepper', rows: [
+      document.querySelector('main').append(stepper);
+      setContributedCommands(stepper, { title: 'A stepper', rows: [
         {id: 'test.step', keys: ['ArrowRight'], title: 'Step',
          run: () => stepper.dataset.steps = String(Number(stepper.dataset.steps ?? 0) + 1)},
-      ] };
-      document.querySelector('main').append(stepper);
-      stepper.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+      ] });
       window.arrows = 0;
       document.addEventListener('keydown', (event) => {
         if (!event.key.startsWith('Arrow')) return;
@@ -968,18 +968,18 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     with subtests.test(control="text box"):
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const host = document.createElement('section');
               host.id = 'key-owning-widget';
               const box = document.createElement('textarea');
               host.append(box);
               document.querySelector('main').append(host);
-              host.lfCommands = { title: 'Around a text box', rows: [
+              setContributedCommands(host, { title: 'Around a text box', rows: [
                 {id: 'test.widget',
                  keys: ['a', 'Enter', 'Shift+ArrowLeft', 'Mod+z', 'Escape'],
                  title: 'Work the widget', line: 'work widget',
                  runKey: (binding) => host.dataset.fired = binding},
-              ] };
-              host.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+              ] });
               box.focus();
             }"""
         )
@@ -1002,17 +1002,17 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
     with subtests.test(control="radio and slider"):
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const dialog = document.createElement('dialog');
               dialog.id = 'control-key-owner';
               dialog.innerHTML = '<label>First<input type="radio" name="choice" value="one" checked></label>' +
                 '<label>Second<input type="radio" name="choice" value="two"></label>' +
                 '<label>Amount<input type="range" min="0" max="100" value="50"></label>';
               document.querySelector('main').append(dialog);
-              dialog.lfCommands = { title: 'Around native controls', rows: [{id: 'test.ancestor',
+              setContributedCommands(dialog, { title: 'Around native controls', rows: [{id: 'test.ancestor',
                 keys: ['ArrowDown', 'Shift+ArrowRight', 'Home'],
                 title: 'Work the widget', line: 'work widget',
-                runKey: (binding) => dialog.dataset.fired = binding}] };
-              dialog.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+                runKey: (binding) => dialog.dataset.fired = binding}] });
               dialog.showModal();
             }"""
         )
@@ -1030,11 +1030,11 @@ def test_a_native_control_keeps_its_keys_from_the_widget_around_it(
         expect(host).not_to_have_attribute("data-fired")
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const slider = document.querySelector('#control-key-owner input[type="range"]');
-              slider.lfCommands = { title: 'Exact control', rows: [{id: 'test.control', keys: ['ArrowDown'],
+              setContributedCommands(slider, { title: 'Exact control', rows: [{id: 'test.control', keys: ['ArrowDown'],
                 title: 'Work this control', line: 'work control',
-                run: () => slider.value = 75}] };
-              slider.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+                run: () => slider.value = 75}] });
             }"""
         )
         page.keyboard.press("ArrowDown")
@@ -1195,11 +1195,11 @@ def test_native_top_layers_bound_the_keyboard_stack(browser, serve):
           dialog.append(shadowHost);
           host.append(dialog);
           document.querySelector('main').append(host);
-          host.lfCommands = { title: 'Around a native layer', rows: [
+          const { setContributedCommands } = await window.__lfCheckApi();
+          setContributedCommands(host, { title: 'Around a native layer', rows: [
             {id: 'test.outer-escape', keys: ['Escape'], title: 'Work the outer widget',
              line: 'work outer', run: () => { host.dataset.fired = 'Escape'; }},
-          ] };
-          host.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+          ] });
           const opener = document.createElement('button');
           opener.id = 'open-native-layer';
           opener.textContent = 'Open the modal';
@@ -1352,7 +1352,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     page = open_page(browser, serve(NOTED_PAGE))
     answers = page.evaluate(
         """async () => {
-          const {commandDeclarationsWithin, renderingState} = await window.__lfCheckApi();
+          const {commandDeclarationsWithin, paintKeys, renderingState, setContributedCommands} = await window.__lfCheckApi();
           const registeredOn = element => commandDeclarationsWithin(element)
             .some(({source}) => source === element);
           const settled = () => new Promise((resolve, reject) => {
@@ -1370,7 +1370,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
           // Read after all repaint work has settled; the second paint finds the
           // refused scope gone rather than refusing it again.
           const painted = async (button) => {
-            document.body.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            paintKeys();
             await settled();
             return button.getAttribute('aria-keyshortcuts');
           };
@@ -1381,8 +1381,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
             let declaration = 'declared';
             const refused = (event) => { declaration = event.error.message; };
             button.addEventListener('error', refused);
-            button.lfCommands = { title: id, rows: rows, when: when };
-            button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            setContributedCommands(button, { title: id, rows: rows, when: when });
             button.removeEventListener('error', refused);
             const declared = button.getAttribute('aria-keyshortcuts');
             const first = await painted(button);
@@ -1395,8 +1394,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
             const button = document.createElement('button');
             button.id = id;
             document.querySelector('main').append(button);
-            button.lfCommands = { title: id, rows: rows };
-            button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            setContributedCommands(button, { title: id, rows: rows });
             const declared = button.getAttribute('aria-keyshortcuts');
             await settled();
             const framed = button.getAttribute('aria-keyshortcuts');
@@ -1410,10 +1408,8 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
             const button = document.createElement('button');
             button.id = id;
             document.querySelector('main').append(button);
-            button.lfCommands = { title: id, rows: first };
-            button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-            button.lfCommands = { title: id, rows: second };
-            button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            setContributedCommands(button, { title: id, rows: first });
+            setContributedCommands(button, { title: id, rows: second });
             await settled();
             const framed = button.getAttribute('aria-keyshortcuts');
             const registered = registeredOn(button);
@@ -1486,13 +1482,14 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
     # belong to separate focus locations, so they are not a conflict in either scope.
     page.evaluate(
         """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
           let first;
           for (const label of ['First', 'Second']) {
             const button = document.createElement('button');
             button.textContent = label;
             document.querySelector('main').append(button);
             if (!first) first = button;
-            button.lfCommands = { title: 'Repeated controls', rows: [
+            setContributedCommands(button, { title: 'Repeated controls', rows: [
               {id: 'test.repeated', keys: ['F3'], title: () => `Work ${label}`,
                line: 'work', run: () => button.dataset.fired = '1'},
               ...(label === 'Second' ? [{
@@ -1500,8 +1497,7 @@ def test_a_scope_cannot_give_one_live_key_two_meanings(browser, serve):
                 line: 'second only', reach: 'on the second control',
                 run: () => button.dataset.secondFired = '1',
               }] : []),
-            ] };
-            button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            ] });
           }
           first.focus();
         }"""
@@ -1545,15 +1541,15 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     with subtests.test(case="a partly shadowed row keeps its other binding"):
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const target = document.createElement('button');
               target.id = 'local-down';
               target.textContent = 'Local down';
               document.querySelector('main').prepend(target);
-              target.lfCommands = { title: 'On local down', rows: [{
+              setContributedCommands(target, { title: 'On local down', rows: [{
                 id: 'test.local-down', keys: ['d'], title: 'Local down', line: 'local down',
                 run: () => { target.dataset.pressed = '1'; },
-              }] };
-              target.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+              }] });
               target.focus();
             }"""
         )
@@ -1571,23 +1567,22 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     with subtests.test(case="a dead inner Escape leaves the outer unwind"):
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const outer = document.createElement('div');
               outer.id = 'outer-escape-scope';
               const inner = document.createElement('button');
               inner.textContent = 'Inner escape scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              outer.lfCommands = { title: 'Outer scope', rows: [
+              setContributedCommands(outer, { title: 'Outer scope', rows: [
                 { id: 'test.outer-escape', keys: ['Escape'], title: 'Leave outer scope',
                   line: 'leave outer scope', run: () => { outer.dataset.escaped = '1'; } },
-              ] };
-              outer.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-              inner.lfCommands = { title: 'Inner scope', rows: [
+              ] });
+              setContributedCommands(inner, { title: 'Inner scope', rows: [
                 { id: 'test.inner-escape', keys: ['Escape'], title: 'Leave inner scope',
                   line: 'leave inner scope', when: () => false,
                   run: () => { inner.dataset.escaped = '1'; } },
-              ] };
-              inner.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+              ] });
               inner.focus();
             }"""
         )
@@ -1603,25 +1598,24 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
     with subtests.test(case="a dead inner key suppresses the outer command"):
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const outer = document.createElement('div');
               outer.id = 'outer-scope';
               const inner = document.createElement('button');
               inner.textContent = 'Inner scope';
               outer.append(inner);
               document.querySelector('main').prepend(outer);
-              outer.lfCommands = { title: 'Outer scope', rows: [
+              setContributedCommands(outer, { title: 'Outer scope', rows: [
                 { id: 'test.outer-f2', keys: ['F2'], title: 'Run outer F2',
                   line: 'outer F2', run: () => { outer.dataset.f2 = '1'; } },
                 { id: 'test.outer-f3', keys: ['F3'], title: 'Run outer F3',
                   line: 'outer F3', run: () => { outer.dataset.f3 = '1'; } },
-              ] };
-              outer.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-              inner.lfCommands = { title: 'Inner scope', rows: [
+              ] });
+              setContributedCommands(inner, { title: 'Inner scope', rows: [
                 { id: 'test.inner-f2', keys: ['F2'], title: 'Run inner F2',
                   line: 'inner F2', when: () => false,
                   run: () => { inner.dataset.f2 = '1'; } },
-              ] };
-              inner.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+              ] });
               inner.focus();
             }"""
         )
@@ -1994,16 +1988,16 @@ def test_a_close_request_takes_one_step_at_a_time(browser, serve, subtests):
         open_threads(page)
         page.evaluate(
             """async () => {
+              const { setContributedCommands } = await window.__lfCheckApi();
               const dialog = document.createElement('dialog');
               dialog.id = 'inner-step';
               const button = document.createElement('button');
               button.textContent = 'Inside';
               dialog.append(button);
               document.querySelector('main').append(dialog);
-              button.lfCommands = { title: 'Inside the dialog', rows: [{id: 'test.inner', keys: ['Escape'],
+              setContributedCommands(button, { title: 'Inside the dialog', rows: [{id: 'test.inner', keys: ['Escape'],
                 title: 'Take the inner step', when: () => !button.dataset.fired,
-                run: () => (button.dataset.fired = 'Escape')}] };
-              button.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+                run: () => (button.dataset.fired = 'Escape')}] });
               dialog.showModal();
               button.focus();
             }"""
@@ -2515,6 +2509,7 @@ def test_a_command_control_button_follows_click_key_and_fieldset_availability(
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate(
         """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
           const form = document.createElement('form');
           const button = document.createElement('button');
           button.type = 'button';
@@ -2522,13 +2517,18 @@ def test_a_command_control_button_follows_click_key_and_fieldset_availability(
           button.textContent = 'Apply command';
           form.append(button);
           document.querySelector('main').prepend(form);
+          let currentScope = { title: 'In the command form', rows: [{
+            id: 'test.apply-form', keys: ['x'], title: 'Apply command', control: button,
+          }] };
+          const refresh = () => setContributedCommands(form, currentScope);
           window.commandForm = {runs: 0, submits: 0,
+            setScope: scope => { currentScope = scope; refresh(); },
             setAvailable: available => {
               if (available) button.removeAttribute('aria-disabled');
               else button.setAttribute('aria-disabled', 'true');
-              form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+              refresh();
             },
-            invalidate: () => form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }))};
+            invalidate: refresh};
           form.addEventListener('submit', event => {
             event.preventDefault();
             window.commandForm.submits++;
@@ -2537,10 +2537,7 @@ def test_a_command_control_button_follows_click_key_and_fieldset_availability(
             if (button.getAttribute('aria-disabled') === 'true') return;
             window.commandForm.runs++;
           });
-          form.lfCommands = { title: 'In the command form', rows: [{
-            id: 'test.apply-form', keys: ['x'], title: 'Apply command', control: button,
-          }] };
-          form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+          refresh();
         }"""
     )
     button = page.locator("#command-form-button")
@@ -2599,13 +2596,11 @@ def test_a_command_control_button_follows_click_key_and_fieldset_availability(
           commandForm.routes = [];
           one.setAttribute('aria-disabled', 'true');
           two.addEventListener('click', () => commandForm.routes.push('2'));
-          one.form.lfCommands = { title: 'Routed form', rows: [{
+          commandForm.setScope({ title: 'Routed form', rows: [{
             id: 'test.form-routes', keys: ['1', '2'], title: 'Apply route', control: one,
             routes: [{id: 'test.form-one', title: 'First', binding: '1'},
               {id: 'test.form-two', title: 'Second', binding: '2', control: two}],
-          }] };
-          one.form.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-          commandForm.invalidate();
+          }] });
         }"""
     )
     second = page.locator("#command-form-second")
@@ -2696,22 +2691,21 @@ def test_real_pointer_click_on_view_handled_button_deduplicates_with_invoke(
     )
     page = open_page(browser, url)
     page.evaluate("""async () => {
-      const { executeCommand } = await window.__lfCheckApi();
+      const { executeCommand, setContributedCommands } = await window.__lfCheckApi();
       const probe = document.querySelector('#probe');
       const toggle = document.querySelector('#toggle');
       const inner = document.querySelector('#inner');
       let open = false;
       toggle.addEventListener('click', () => { open = !open; });
       inner.addEventListener('click', () => { executeCommand('probe.inner-run'); });
-      probe.lfCommands = {
+      setContributedCommands(probe, {
         title: 'Viewed pointer probe',
         rows: [
           { id: 'probe.toggle', title: () => (open ? 'close' : 'open'), control: toggle },
           { id: 'probe.inner', title: 'Inner', control: inner },
           { id: 'probe.inner-run', title: 'Inner run', run: () => {} },
         ],
-      };
-      probe.dispatchEvent(new Event('lf-commands', { bubbles: true, composed: true }));
+      });
       window.heard = [];
       document.addEventListener('lf-command-invoked', ({ detail }) =>
         window.heard.push([detail.id, detail.title, detail.binding ?? null]));

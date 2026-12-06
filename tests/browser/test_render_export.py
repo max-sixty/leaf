@@ -129,7 +129,7 @@ def test_exported_workspace_tabs_open_new_evidence_below_the_pinned_strip(
     <lf-tab id="second" label="Second"><h2>Second evidence</h2>{paragraphs}</lf-tab>
   </lf-tabs></lf-tab>
 </lf-tabs>""",
-        head="<style>#views > lf-tab {padding-block-start:0}</style>",
+        head="<style>#views lf-tab {padding-block-start:0}</style>",
         layout="workspace",
     )
     serve(source)
@@ -308,7 +308,7 @@ def test_an_export_draws_the_page_as_it_stands_with_scripts_off(
 <p>Last passed <lf-age id="passed" datetime="2026-11-20T02:10:00Z"></lf-age></p>
 """,
             head=(
-                "<style>lf-offline-test:not(:defined)::before {content: 'Loading'}</style>"
+                "<style>lf-offline-test:not([data-lf-rendered])::before {content: 'Loading'}</style>"
                 '<script type="module" src="/page/draw.js"></script>'
             ),
         ),

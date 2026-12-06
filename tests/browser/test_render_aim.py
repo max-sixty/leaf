@@ -3866,7 +3866,7 @@ journey
             )
         ),
     )
-    expect(page.locator("lf-diagram.lf-rendered")).to_have_count(5)
+    expect(page.locator("lf-diagram[data-lf-rendered]")).to_have_count(5)
     # Each part's marks stand on these shapes, named here by the box that draws each.
     parts = page.evaluate(
         """async () => {

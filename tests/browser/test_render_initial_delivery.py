@@ -44,15 +44,17 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     page.locator("#feed .lf-activity-news").click()
     expect(page.locator("#feed .lf-activity-row")).to_have_count(1)
     boot = []
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/widgets/lf-*.js", lambda route: boot.append(route))
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/widgets/lf-*.js"):
             page.reload(wait_until="commit")
         expect(page.locator("main")).to_be_visible()
         expect(page.locator("#early-link")).to_be_visible()
-        assert boot, "the runtime must remain held while authored text is readable"
-        boot.pop().continue_()
-        page.unroute("**/leaf.js")
+        assert boot, "widget modules must remain held while authored text is readable"
+        for route in boot:
+            route.continue_()
+        boot.clear()
+        page.unroute("**/widgets/lf-*.js")
         wait_until_ready(page)
 
         expect(page.locator("main")).to_be_visible()
@@ -176,26 +178,46 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
         page.unroute_all(behavior="wait")
 
 
-PROGRESSIVE_WIDGET = """import { keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-progressive-proof', class extends HTMLElement {
- static observedAttributes = ['label'];
- #button = null;
- connectedCallback() {
-  if (!this._init) { this._init = true;
-   const root = this.attachShadow({mode: 'open'});
-   const button = document.createElement('button');
-   button.className = 'proof-control';
-   this.#button = button;
-   root.append(button, document.createElement('slot'));
-  }
-  keepsText(this.#button, this.getAttribute('label'));
-  this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
- }
- attributeChangedCallback() {
-  keepsText(this.#button, this.getAttribute('label'));
- }
-});"""
+PROGRESSIVE_WIDGET = """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+
+const AttachProof = Mount.make(
+  'test/ProgressiveProof',
+  { args: { label: Schema.String } },
+  (node, initial, changes) =>
+    Effect.suspend(() => {
+      const host = node.closest('lf-progressive-proof');
+      let button = host?.shadowRoot?.querySelector('.proof-control') ?? null;
+      if (host && !host.shadowRoot) {
+        const root = host.attachShadow({ mode: 'open' });
+        button = document.createElement('button');
+        button.className = 'proof-control';
+        root.append(button, document.createElement('slot'));
+      }
+      keepsText(button, initial.label);
+      return Stream.runForEach(Stream.drop(changes, 1), ({ label }) =>
+        Effect.sync(() => keepsText(button, label)),
+      ).pipe(Effect.as(Component.noop));
+    }),
+);
+
+const ProgressiveProof = Html.component({
+  name: 'ProgressiveProof',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachProof({ label: h.props.attrs?.label ?? '' }))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-progressive-proof', ProgressiveProof);"""
 PROGRESSIVE_REGISTRY = {
     "lf-progressive-proof": {
         "description": "A progressive widget retaining native authored children.",
@@ -239,7 +261,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
     )
     page = browser.new_page()
     held = []
-    page.route("**/leaf.js", lambda route: held.append(route))
+    page.route("**/widgets/lf-progressive-proof.js", lambda route: held.append(route))
     try:
         page.goto(url, wait_until="commit")
         expect(page.locator("h1")).to_be_visible()
@@ -256,7 +278,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         for route in held:
             route.continue_()
         held.clear()
-        page.unroute("**/leaf.js")
+        page.unroute("**/widgets/lf-progressive-proof.js")
         wait_until_ready(page)
 
         expect(page.locator("#proof .proof-control")).to_have_text("first")

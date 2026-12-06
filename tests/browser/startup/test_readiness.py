@@ -475,7 +475,7 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(serve(CHART_PAGE), wait_until="load")
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-chart.lf-rendered').length === 5"
+        "() => document.querySelectorAll('lf-chart[data-lf-rendered]').length === 5"
     )
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")

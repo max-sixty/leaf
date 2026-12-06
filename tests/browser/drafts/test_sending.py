@@ -103,7 +103,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     draft.locator(".lf-draft-body").dblclick()
     write(draft.locator("leaf-text"), sent)
     press_draft_control(page, "save", "draft-ops")
-    expect(draft).to_have_attribute("aria-busy", "true")
+    expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
     assert stored_draft_text(page, "edit:draft-ops") == sent
     expect(draft.locator(".lf-draft-body")).to_have_text(sent)
     expect(draft).to_have_css("opacity", "1")
@@ -117,7 +117,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     expect(draft.locator("leaf-text")).to_have_count(0)
 
     page.evaluate("window.releaseDraftSend()")
-    expect(draft).not_to_have_attribute("aria-busy", "true")
+    expect(draft.locator(".lf-draft-face")).not_to_have_attribute("aria-busy", "true")
     until_draft_settled(page, "edit:draft-ops")
     events = [
         event

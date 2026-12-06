@@ -1,8 +1,30 @@
 /* A seated obligation whose press paints optimistically before dispatching settlement. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
+import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import {
+  RecordAction,
+  defineWidget,
+  drawAuthored,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+
+const SeatedThreads = UiAtom.family(
+  Atom.family((id) =>
+    Atom.make((get) => {
+      const threads = id ? readThreads(get, id) : null;
+      return {
+        commentable: Boolean(threads?.commentable),
+        writing: Boolean(threads?.composing?.seated),
+      };
+    }).pipe(
+      Atom.withEquality(
+        (a, b) => a.commentable === b.commentable && a.writing === b.writing,
+      ),
+    ),
+  ),
+  { name: "SeatedVerdict.threads" },
+);
 
 const Message = UiSchema.TaggedEnum({
   PressedSettle: {},
@@ -12,15 +34,17 @@ const Message = UiSchema.TaggedEnum({
 
 const SeatedVerdict = Html.component({
   name: "SeatedVerdict",
-  props: Schema.Struct({
-    ...widgetProps,
-    commentable: Schema.Boolean,
-    writing: Schema.Boolean,
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({
     optimistic: Schema.Boolean,
   }),
   message: Message,
+  reads: {
+    threads: {
+      owner: SeatedThreads,
+      select: (_model, props) => props.id ?? "",
+    },
+  },
 }).make({
   init: () => ({ optimistic: false }),
   update: {
@@ -34,10 +58,11 @@ const SeatedVerdict = Html.component({
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h, model) => {
-    const { commentable, writing } = h.props;
+    const { commentable, writing } = h.reads.threads;
     const settled =
       model.optimistic || Boolean(/** @type {any} */ (h.props.state)?.settle?.value);
     return h.div.style({ display: "contents" }).children(
+      drawAuthored(h, h.props.children ?? []),
       h.button
         .key("press")
         .attrs(offerAttributes("button", "lf-settle"))
@@ -47,7 +72,7 @@ const SeatedVerdict = Html.component({
       h.div
         .key("threads")
         .attrs(offerAttributes("div", "lf-test-threads"))
-        .onMount(ThreadSeat({})),
+        .children(ThreadCards(h, { key: "cards", props: {} })),
       actionPress(h, "symbol", "lf-test-comment", undefined, {
         action: "comment",
       })
@@ -59,13 +84,5 @@ const SeatedVerdict = Html.component({
 });
 
 export function defineSeatedObligation() {
-  defineWidget("lf-verdict", SeatedVerdict, {
-    inputs(host, { get }) {
-      const threads = readThreads(get, host);
-      return {
-        commentable: threads.commentable,
-        writing: Boolean(threads.composing?.seated),
-      };
-    },
-  });
+  return defineWidget("lf-verdict", SeatedVerdict);
 }

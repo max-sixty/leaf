@@ -485,7 +485,7 @@ def test_a_page_with_a_diff_loads_the_renderer_when_it_draws_lines(browser, serv
         "a collapsed manifest draws no lines, so nothing has needed the renderer yet"
     )
     diff = page.locator("lf-diff#patch")
-    expect(diff).to_have_class(re.compile(r"\blf-rendered\b"))
+    expect(diff).to_have_attribute("data-lf-rendered", "")
     files = diff.locator("details > summary")
     expect(files.first).to_be_visible()
     expect(diff.locator(".lf-diff-metadata")).to_contain_text("old.py → new.py")

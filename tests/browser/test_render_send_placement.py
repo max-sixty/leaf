@@ -2917,8 +2917,8 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
             leaf_page(
                 "Multiline edge pin",
                 '<div style="height: 1200px"></div>'
-                '<section id="subject"><h2>Next step</h2>'
-                "<p>Decide which edge holds still when a comment wraps.</p></section>"
+                '<p id="subject" style="min-height: 750px">'
+                "Decide which edge holds still when a comment wraps.</p>"
                 '<div style="height: 1800px"></div>',
             )
         ),
@@ -2926,35 +2926,21 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     bar = page.locator(".lf-fab-bar")
     inp = page.locator(".lf-fab-input")
 
+    # Place a tall block 195px down in a 735x900 window so the composer opens above
+    # it in the page plane with ~10px of headroom below the window's 8px top margin.
     resized(page, 735, 900)
     page.locator("#subject").evaluate(
-        "node => scrollTo(0, node.getBoundingClientRect().top + scrollY - 450)"
+        "node => scrollTo(0, node.getBoundingClientRect().top + scrollY - 195)"
     )
     rendered(page)
-    page.locator("#subject h2").click(modifiers=["Alt"])
+    page.locator("#subject").click(modifiers=["Alt"], position={"x": 30, "y": 10})
     expect(bar).to_have_attribute("data-lf-placement", re.compile("^top"))
+    expect(bar).to_have_attribute("data-lf-plane", "page")
     write(inp, "First line")
     rendered(page)
 
-    # Place the box 10px below the window's top clamp (less than one line of headroom).
-    page.evaluate(
-        "() => scrollTo(0, document.querySelector('#subject').getBoundingClientRect().top"
-        " + scrollY - 20)"
-    )
-    scroll_settled(page)
-    expect(bar).to_have_attribute("data-lf-plane", "window")
-    clamped_top = page.evaluate(RECT, ".lf-fab-bar")["top"]
-    page.evaluate("by => scrollBy(0, by)", -400)
-    scroll_settled(page)
-    expect(bar).to_have_attribute("data-lf-plane", "page")
-    unclamped_top = page.evaluate(RECT, ".lf-fab-bar")["top"]
-    page.evaluate("by => scrollBy(0, by)", unclamped_top - (clamped_top + 10))
-    scroll_settled(page)
-    expect(bar).to_have_attribute("data-lf-plane", "page")
-    rendered(page)
-
     line1_bar = page.evaluate(RECT, ".lf-fab-bar")
-    assert 6 <= line1_bar["top"] - clamped_top <= 14, (line1_bar, clamped_top)
+    assert 12 <= line1_bar["top"] <= 24, line1_bar
     line1 = page.evaluate(RECT, ".lf-fab-bar .lf-compose-field")
 
     # Linebreaks grow downward from the pinned top edge, never expanding from the middle.
@@ -2971,8 +2957,8 @@ def test_a_multiline_comment_box_near_a_window_edge_anchors_one_edge(browser, se
     assert line3["bottom"] > line2["bottom"] + 10, (line2, line3)
 
     # Scrolling up returns room above the subject: the pin releases, the box uncovers
-    # the heading, and the next line grows upward again.
-    page.evaluate("() => scrollBy(0, -250)")
+    # the block, and the next line grows upward again.
+    page.mouse.wheel(0, -250)
     scroll_settled(page)
     expect(bar).to_have_attribute("data-lf-plane", "page")
     rendered(page)

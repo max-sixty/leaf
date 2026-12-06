@@ -50,11 +50,11 @@ or just resumed, makes its first fork write the whole context, as the resumed co
 first fork did; the forks after it read that fork's entry. The fork keeps the main
 thread's model, system prompt and tools. Since Claude Code 2.1.318 `$.model.fork`
 takes an effort too, and a fork at low in a session at xhigh read the whole
-conversation from the cache where per-message effort reaches the model (2026-11-04,
-`src/leaf/agents/clerk.py`), but rewrote it elsewhere, as on Vertex (#5891, #5904). Both
-forks now run at the session's effort and ask for a quick answer in their prompts,
-each module recording its own measurement (`src/leaf/agents/clerk.py`,
-`src/leaf/agents/forks.py`).
+conversation from the cache where per-message effort reaches the model
+(2026-11-04), but rewrote it elsewhere, as on Vertex (#5891, #5904). Every light
+fork now runs at the session's effort, and the turn-end check and the line fork ask
+for a quick answer in their prompts; `carrier.light_fork` holds the rule and both
+measurements (`src/leaf/agents/carrier.py`).
 
 `$.agent.spawn({ prompt, subagentType: "fork" })` starts a background subagent with
 the main thread's current transcript and all its tools. It started within 40 ms of the

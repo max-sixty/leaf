@@ -53,8 +53,8 @@ Four principles, the user's, bound what the fork may do:
   keep its calls from asking the user (`UNASKED_MODES` in `hooks/claude-code.ts`);
   in any other, Leaf passes the agent each stale passage the fork would have
   repaired, as the check found it.
-- The agent stays sovereign: it hears each record and each repair as its own
-  (`agent_queue.py`). Leaf shows the fork the questions On Me no longer holds,
+- The agent stays sovereign, hearing each record and each repair as
+  `agent_queue.py` says. Leaf shows the fork the questions On Me no longer holds,
   answered or closed, each with its id, so the fork doesn't word one anew and asks
   one again under its id. It writes no record and starts no repair once a turn has
   opened since the fork read the conversation (`basis`), since that turn's agent, or
@@ -244,10 +244,10 @@ whatever turns open meanwhile. A turn opened while it runs may edit the same pag
 rare overlap Leaf accepts: the line telling the agent of the repair then gives the
 agent's own edits made meanwhile as the repair's.
 
-Leaf queues one line for each record, finding and repair for the agent's next step
-(`agent_queue.py`). A finding's line carries the fork's summary, the words from
-the conversation it rests on and the session they are in, so the agent can find
-the original message after a compaction.
+Leaf queues one line for each record, finding and repair (`agent_queue.py`). A
+finding's line carries the fork's summary, the words from the conversation it rests on
+and the session they are in, so the agent can find the original message after a
+compaction.
 
 Each page the session holds records its part of the turn-end check in a
 `turn_end_check` observation. The instruction id (`run`), fork usage, and time
@@ -281,15 +281,7 @@ from html import escape
 from itertools import chain, islice
 from pathlib import Path
 
-from leaf.agents.agent_queue import queue, queue_locked
-from leaf.agents.carrier import (
-    complete,
-    guidance,
-    light_fork,
-    read_answer,
-    run_facts,
-    spawn_fork,
-)
+from leaf.agents import agent_queue, carrier
 from leaf.base.sessions import session_lock_path, session_record
 from leaf.base.state import flocked
 from leaf.source.registry.kernel import title_limit
@@ -633,7 +625,7 @@ def fork_prompt(pages: list[dict]) -> str:
     guidance for asking (`guidance`), each page's facts (`page_facts`) and the
     answer's form (`answer_form`, `ANSWER`)."""
     blocks = "\n\n".join(_block(facts) for facts in pages)
-    rules = "\n\n".join(guidance(GUIDANCE))
+    rules = "\n\n".join(carrier.guidance(GUIDANCE))
     return (
         f"{OPENING}\n{REFERENCE.read_text().strip()}\n\n## Leaf's guidance for "
         f"asking\n\n{rules}\n\n## Page state\n\n{blocks}\n\n{answer_form()}\n"
@@ -662,11 +654,11 @@ def writer(answer: dict, asked: dict | None, run: dict) -> dict:
         'characters: {"threads": [{"ask": <its number>, "title": "<title>", '
         '"text": "<the message, Markdown and HTML as `leaf thread` takes it>"}]}'
     )
-    return complete(
+    return carrier.complete(
         f"ask:{uuid.uuid4().hex}",
         {
             "model": WRITER_MODEL,
-            "system": "\n\n".join([WRITER, *guidance(WRITING)]),
+            "system": "\n\n".join([WRITER, *carrier.guidance(WRITING)]),
             "prompt": prompt,
             "maxTokens": 16_000,
         },
@@ -691,7 +683,11 @@ def turn_ended(session_id: str, pages: list[dict]) -> dict | None:
     if not pages:
         return None
     turn = {"kind": "check", **(basis(session_id) or {})}
-    return {"do": [light_fork(f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn)]}
+    return {
+        "do": [
+            carrier.light_fork(f"check:{uuid.uuid4().hex}", fork_prompt(pages), turn)
+        ]
+    }
 
 
 def checked(session_id: str, payload: dict) -> dict:
@@ -711,7 +707,7 @@ def checked(session_id: str, payload: dict) -> dict:
         {"turn": basis["turn"], "opened": basis["opened"]} if "turn" in basis else None
     )
     failed = payload.get("failed")
-    run = {"run": payload["done"], **run_facts(payload)}
+    run = {"run": payload["done"], **carrier.run_facts(payload)}
     if failed is not None:
         run["failed"] = failed
     text = payload.get("answer")
@@ -780,7 +776,7 @@ def take_answer(
         note(run)
         return {"wrote": [], "changed": [], "told": []}
     try:
-        answer = read_answer(text, ANSWER)
+        answer = carrier.read_answer(text, ANSWER)
     except Refused as error:
         note({**run, "refused": str(error), "answer": text})
         raise
@@ -942,7 +938,7 @@ def apply_answer(
                     here["error"] = str(error)
                     raise
                 finally:
-                    queue_locked(session_id, lines)
+                    agent_queue.queue_locked(session_id, lines)
                     told.extend(lines)
                     here["told"] = len(lines)
                     _note(page_dir, session_id, asked, {**mine, **here, **(run or {})})
@@ -975,7 +971,7 @@ def written(session_id: str, payload: dict) -> dict:
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     answer, run = held["answer"], held["run"]
-    wrote = run_facts(payload)
+    wrote = carrier.run_facts(payload)
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
         for page_dir in owned_pages(session_id):
@@ -991,7 +987,7 @@ def written(session_id: str, payload: dict) -> dict:
         threads, unwritten = {}, f"the writer gave no reply: {payload.get('failed')}"
     else:
         try:
-            replied = read_answer(payload["text"], WRITTEN)["threads"]
+            replied = carrier.read_answer(payload["text"], WRITTEN)["threads"]
             named = Counter(thread["ask"] for thread in replied)
             threads = {t["ask"]: t for t in replied if named[t["ask"]] == 1}
             unwritten = "the writer wrote no thread for it, or more than one"
@@ -1081,7 +1077,7 @@ def repair(page_dir: Path, items: list[dict], asked: dict | None) -> dict:
 
     from leaf.base.files import require_revision
 
-    return spawn_fork(
+    return carrier.spawn_fork(
         f"repair:{uuid.uuid4().hex}",
         _repair_prompt(page_dir, items),
         {
@@ -1115,7 +1111,7 @@ def repaired(session_id: str, payload: dict) -> dict:
     held = payload["basis"]
     asked = {"turn": held["turn"], "opened": held["opened"]} if "turn" in held else None
     page_dir, items, path = Path(held["page"]), held["findings"], held["page"]
-    run = {"run": payload["done"], **run_facts(payload)}
+    run = {"run": payload["done"], **carrier.run_facts(payload)}
     if payload.get("step_failed"):
         failed = f"Leaf applied nothing from this report: {payload['failed']}"
         noted = {**run, "outcome": "failed", "failed": failed}
@@ -1127,14 +1123,14 @@ def repaired(session_id: str, payload: dict) -> dict:
             f"index.html with {revision_path(page_dir, held['revision'])} before you "
             "build on it."
         )
-        queue(session_id, [line])
+        agent_queue.queue(session_id, [line])
         return {"changed": [], "told": [line], "log": f"the page repair: {failed}"}
     if (answer := payload.get("answer")) is None:
         stopped = f"The repair fork gave no answer: {payload['failed']}."
         why, left = stopped, f"\n{stopped} Check what it left undone."
     else:
         try:
-            undone = read_answer(answer, REPAIRED)["undone"]
+            undone = carrier.read_answer(answer, REPAIRED)["undone"]
         except Refused:
             undone = answer
         account = undone or "it said nothing was left undone"
@@ -1167,7 +1163,7 @@ def repaired(session_id: str, payload: dict) -> dict:
                 lines = [
                     _found(path, item, session_id, current, why=why) for item in items
                 ]
-            queue_locked(session_id, lines)
+            agent_queue.queue_locked(session_id, lines)
     except FileNotFoundError:
         pass
     ended = "changed" if changes else "unchanged" if answer is not None else "stopped"

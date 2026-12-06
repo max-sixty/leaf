@@ -16,10 +16,12 @@ passages. A line another part of Leaf queues may still wake an idle session (`qu
 `wake`, `waking`), as a renewal Leaf held back does (`vendoring.follow_copy`), since it
 tells the agent of work it now owes.
 
-A caller queues its lines under the same locks as its page's write (`queue_locked`),
-so a later page's failure loses no earlier page's lines. The next prompt or
-tool-boundary hook adds the lines to the agent's context (`hook_transport.carry_turn`),
-so the agent knows what Leaf wrote and found without spending a turn on them. A line
+The turn-end check queues each page's lines under the same locks as that page's
+write (`queue_locked`), so a later page's failure loses no earlier page's lines; the
+summary fork and vendoring queue theirs outside any page's write (`queue`). The next
+prompt or tool-boundary hook adds the lines to the agent's context
+(`hook_transport.carry_turn`), so the agent knows what Leaf wrote and found without
+spending a turn on them. A line
 leaves the queue once a hook has printed it (`heard`), so a prompt that Escape drops
 loses its lines: what Leaf wrote stays on the page, as a question stays On Me and
 `leaf page state` lists it, but the agent isn't told. Confirming the lines from the

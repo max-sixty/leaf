@@ -73,12 +73,13 @@ def light_fork(instruction: str, prompt: str, basis: dict) -> dict:
     """The instruction `instruction` to fork the conversation lightly with `prompt`,
     whose report comes back with `basis`.
 
-    Every light fork thinks at the session's effort, and each of Leaf's prompts asks
-    it to answer straight away without thinking it over, as Claude Code's
-    `$.model.fork` documentation suggests for a quick side job. Each answer is worth
-    more the sooner it comes: the line fork's line goes in nowhere once the session's
-    own words reach its thread, and a turn opened before the turn-end check answers
-    drops its asks. A fork at xhigh asked to answer straight away does as well as one
+    Every light fork thinks at the session's effort. The turn-end check's and the
+    line fork's prompts ask it to answer straight away without thinking it over, as
+    Claude Code's `$.model.fork` documentation suggests for a quick side job, since
+    each answer is worth more the sooner it comes: the line fork's line goes in
+    nowhere once the session's own words reach its thread, and a turn opened before
+    the turn-end check answers drops its asks. The summary fork's prompt doesn't,
+    since its summary comes second to the line. A fork at xhigh asked to answer straight away does as well as one
     at `low` on the turn-end and line-fork eval cases, and one at `low` writes lines
     as good as xhigh's while skipping the occasional line xhigh spends seconds
     thinking over (`notes/fork-replies.md`, "How well the fork judges").

@@ -1000,8 +1000,9 @@ export const Board = Html.component({
 
     return h.div
       .ref(BoardRef)
+      .class("lf-board-scroll")
       .attr("data-lf-authored", "")
-      .style({ display: "contents" })
+      .attr("data-lf-scroll", "")
       .onMount(ShowBoard({ show }))
       .children(
         columnViews,
@@ -1060,6 +1061,7 @@ const cardMotion = new WeakMap                        ();
 
 class BoardLight {
            host             ;
+           scroller             ;
            send      ;
   #shown = false;
   #placement                   = null;
@@ -1076,8 +1078,9 @@ class BoardLight {
   // revisions and undo off the cards under the hand.
   #release                      = null;
 
-  constructor(host             , send      ) {
+  constructor(host             , scroller             , send      ) {
     this.host = host;
+    this.scroller = scroller;
     this.send = send;
   }
 
@@ -1099,13 +1102,13 @@ class BoardLight {
   #boardRelative(boardRect         , card             ) {
     const rect = card.getBoundingClientRect();
     return {
-      left: rect.left - boardRect.left + this.host.scrollLeft,
-      top: rect.top - boardRect.top + this.host.scrollTop,
+      left: rect.left - boardRect.left + this.scroller.scrollLeft,
+      top: rect.top - boardRect.top + this.scroller.scrollTop,
     };
   }
 
   #captureRects() {
-    const boardRect = this.host.getBoundingClientRect();
+    const boardRect = this.scroller.getBoundingClientRect();
     const alive = new Set        ();
     for (const card of cardsOf(this.host)) {
       alive.add(card.id);
@@ -1120,7 +1123,7 @@ class BoardLight {
     next           ,
     reveal                                                                       ,
   ) {
-    const { host } = this;
+    const { host, scroller } = this;
     const changed = new Set        ();
     for (const col of new Set([...Object.keys(prev), ...Object.keys(next)])) {
       const a = prev[col] ?? [];
@@ -1133,7 +1136,7 @@ class BoardLight {
       this.#reveal(reveal);
       return;
     }
-    const boardRect = host.getBoundingClientRect();
+    const boardRect = scroller.getBoundingClientRect();
     const pending
 
 
@@ -1163,7 +1166,7 @@ class BoardLight {
     }
     this.#reveal(reveal);
     const movements                     = [];
-    const postBoardRect = host.getBoundingClientRect();
+    const postBoardRect = scroller.getBoundingClientRect();
     for (const { card, painted } of pending) {
       const last = this.#boardRelative(postBoardRect, card);
       this.#rects.set(card.id, last);
@@ -1208,15 +1211,11 @@ class BoardLight {
     const first = !this.#shown;
     this.#shown = true;
     this.#holds(show.hold);
-    const { host } = this;
-    if (first) {
-      host.toggleAttribute("data-lf-scroll", true);
-      if (!show.exhibit) {
-        this.#hear();
-        const observer = sizeObserver(() => this.#captureRects());
-        observer.observe(host);
-        this.#stops.push(() => observer.disconnect());
-      }
+    if (first && !show.exhibit) {
+      this.#hear();
+      const observer = sizeObserver(() => this.#captureRects());
+      observer.observe(this.scroller);
+      this.#stops.push(() => observer.disconnect());
     }
     if (show.exhibit) return;
 
@@ -1290,21 +1289,21 @@ class BoardLight {
   // further.
   #scrolled = (time        ) => {
     this.#frame = 0;
-    const { host } = this;
+    const { host, scroller: boardScroller } = this;
     const at = this.#at;
     if (!at || !this.#follow?.dragging) return;
-    const board = host.getBoundingClientRect();
+    const board = boardScroller.getBoundingClientRect();
     const scroller = scrollerFor(host);
     const { top, bottom } =
       scroller === document.scrollingElement
         ? { top: 0, bottom: innerHeight }
         : scroller.getBoundingClientRect();
-    const left = host.scrollLeft + edgeScroll(at.x, board.left, board.right);
+    const left = boardScroller.scrollLeft + edgeScroll(at.x, board.left, board.right);
     const down = scroller.scrollTop + edgeScroll(at.y, top, bottom);
-    const sideways = scrollMoves(host, { left });
+    const sideways = scrollMoves(boardScroller, { left });
     const downwards = scrollMoves(scroller, { top: down });
     if (!sideways && !downwards) return;
-    if (sideways) host.scrollTo({ left, behavior: "instant" });
+    if (sideways) boardScroller.scrollTo({ left, behavior: "instant" });
     if (downwards) scroller.scrollTo({ top: down, behavior: "instant" });
     this.#moved(time);
     this.#frame = nextFrame(this.#scrolled);
@@ -1382,7 +1381,7 @@ const ShowBoard = Mount.makeStream(
   (node             , _args, changes) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
-        const light = new BoardLight(hostOf(node), (message) =>
+        const light = new BoardLight(hostOf(node), node, (message) =>
           Queue.offerUnsafe(queue, message),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));

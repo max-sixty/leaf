@@ -6,15 +6,15 @@ lf-deck {
   margin-block: var(--lf-sp-3);
 }
 /* An arriving card slides in from the side, and the deck grows to fit it. Clip
-   both to the deck, with room for the stack's edges, and only
+   both to the deck's drawing wrapper, with room for the stack's edges, and only
    while they move, so the open card's focus ring stands whole. */
-lf-deck[data-lf-deck-flying] {
-  overflow: clip;
-  overflow-clip-margin: var(--lf-deck-edge);
-}
-
 .lf-deck-drawing {
-  display: contents;
+  display: block;
+  position: relative;
+}
+.lf-deck-drawing[data-lf-deck-flying] {
+  overflow: clip;
+  overflow-clip-margin: calc(2 * var(--lf-deck-edge));
 }
 
 .lf-deck-bar {
@@ -176,12 +176,21 @@ lf-deck[data-lf-deck-flying] {
     }
 
     /* The authored opening card already has its face; only the bar arrives later. */
-    :scope:is(lf-deck):not(.lf-rendered) {
+    :scope:is(lf-deck):not([data-lf-rendered]) {
       padding-block-start: var(--lf-deck-bar-h);
     }
 
     :scope:is(lf-deck) > [data-lf-view]:not([hidden]),
-    :scope:is(lf-deck).lf-rendered > [data-lf-deck-leaving] {
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-view]:not([hidden]),
+    :scope:is(lf-deck)[data-lf-rendered]
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-deck-leaving] {
       display: block;
       box-sizing: border-box;
       margin: 0;
@@ -218,32 +227,60 @@ lf-deck[data-lf-deck-flying] {
        card and the end frame keep their content height so the card's frame and focus
        ring wrap its content rather than empty space (the user rejected stretching the
        card to fill the deck's height). */
-    :scope:is(lf-deck).lf-rendered[data-lf-deck-floor] {
+    :scope:is(lf-deck)[data-lf-rendered]
+      > [data-lf-gen]
+      > .lf-deck-drawing[data-lf-deck-floor] {
       min-block-size: attr(data-lf-deck-floor px);
     }
 
-    :scope:is(lf-deck) > [data-lf-view] > :first-child {
+    :scope:is(lf-deck) > [data-lf-view] > :first-child,
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-view]
+      > :first-child {
       margin-block-start: 0;
     }
-    :scope:is(lf-deck) > [data-lf-view] > :last-child {
+    :scope:is(lf-deck) > [data-lf-view] > :last-child,
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-view]
+      > :last-child {
       margin-block-end: 0;
     }
-    :scope:is(lf-deck)[data-lf-deck-behind="1"]
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing[data-lf-deck-behind="1"]
+      > [data-lf-authored]
       > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge);
     }
-    :scope:is(lf-deck)[data-lf-deck-behind="2"]
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing[data-lf-deck-behind="2"]
+      > [data-lf-authored]
       > [data-lf-view]:not([hidden], [data-lf-deck-leaving]) {
       box-shadow: var(--lf-deck-first-edge), var(--lf-deck-second-edge);
     }
     /* A card that just came up takes no press until it settles, so a quick second
        click meant for the card that left doesn't answer it. */
-    :scope:is(lf-deck) > [data-lf-deck-settling] {
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-deck-settling] {
       pointer-events: none;
     }
     /* The incoming card or recap slides over the outgoing one. The exit animation
        supplies its opacity until it finishes; a skipped exit is invisible at once. */
-    :scope:is(lf-deck) > [data-lf-deck-leaving],
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing
+      > [data-lf-authored]
+      > [data-lf-deck-leaving],
     .lf-deck-end[data-lf-deck-leaving] {
       position: absolute;
       inset-inline: 0;
@@ -251,11 +288,14 @@ lf-deck[data-lf-deck-flying] {
       opacity: 0;
       pointer-events: none;
     }
-    :scope:is(lf-deck)[data-lf-deck-flying]
-      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]),
-    :scope:is(lf-deck)[data-lf-deck-flying]
+    :scope:is(lf-deck)
       > [data-lf-gen]
-      > .lf-deck-drawing
+      > .lf-deck-drawing[data-lf-deck-flying]
+      > [data-lf-authored]
+      > [data-lf-view]:not([hidden], [data-lf-deck-leaving]),
+    :scope:is(lf-deck)
+      > [data-lf-gen]
+      > .lf-deck-drawing[data-lf-deck-flying]
       > .lf-deck-end:not([data-lf-deck-leaving]) {
       position: relative;
       z-index: 1;
@@ -280,6 +320,12 @@ lf-deck[data-lf-deck-flying] {
     background: var(--lf-paper);
   }
   html[data-lf-interactive] lf-deck > [data-lf-view],
+  html[data-lf-interactive]
+    lf-deck
+    > [data-lf-gen]
+    > .lf-deck-drawing
+    > [data-lf-authored]
+    > [data-lf-view],
   html[data-lf-interactive] lf-deck > [data-lf-gen] > .lf-deck-drawing > .lf-deck-end {
     --lf-top: calc(var(--lf-deck-top) + var(--lf-deck-bar-h));
   }

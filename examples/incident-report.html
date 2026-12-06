@@ -18,7 +18,7 @@
         matched and every checkout read the cart from Postgres. Rolling the key back
         restored latency; the lasting fix needs your pick below.
       </p>
-      <lf-dial id="incident-dial"></lf-dial>
+      <lf-dial id="incident-dial">
 
       <section id="incident-impact">
         <h2>Impact</h2>
@@ -225,6 +225,7 @@ cart:{user_id}            →  cart:{user_id}:{currency}
       16:34 sam: rolling back</pre>
         </details>
       </section>
+      </lf-dial>
     </main>
   </body>
 </html>

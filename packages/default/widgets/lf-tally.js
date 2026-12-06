@@ -23,23 +23,70 @@
  * the same nodes each time. Its room holds the widest words, both sides two digits
  * wide and the agent called "the agent", so the words change without moving the control
  * beside them or what follows. A longer count or agent name widens the room once. */
-import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, elementById, readObligations } from "/runtime/widget-api.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  Navigate,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+
+
+
+
+
+
+
+
+
+
+
+export const TallyReading = UiAtom.family(
+  (key        ) => {
+    const [address = "", scope = ""] = key.split("\0");
+    return Atom.make((get)                    => {
+      // Read page obligations even before a named region exists so the reading that
+      // brings the region redraws the tally.
+      const page = readObligations(get);
+      const target = address
+        ? (sourceById(get, address, scope || undefined)                             )
+        : undefined;
+      const ready = page.phase === "ready" && (!address || Boolean(target));
+      const regional = ready ? (address ? readObligations(get, target) : page) : null;
+      const held = regional?.all ?? [];
+      const user = regional?.user ?? [];
+      const count = tally(held, user);
+      // The drawing's two rooms hold the widest words, one calling the agent "the
+      // agent" and one by its name; a longer count widens them once.
+      const digits = "0".repeat(
+        Math.max(2, String(Math.max(held.length, user.length)).length),
+      );
+      const widest = {
+        onUser: digits,
+        onAgent: digits,
+        open: digits,
+        total: digits,
+      };
+      const agent = agentName(get);
+      return {
+        region: target ? address : null,
+        ready,
+        generic: tallyWords(widest, "the agent"),
+        named: tallyWords(widest, agent),
+        words: ready ? tallyWords(count, agent) : "",
+        onUser: count.onUser,
+        onAgent: count.onAgent,
+      };
+    });
+  },
+  { name: "Tally.reading" },
+);
 
 const TallyProps = Schema.Struct({
   ...widgetProps,
-  // The address `for` gives the region, once it names an element.
-  region: Schema.NullOr(Schema.String),
-  next: Schema.Boolean,
-  ready: Schema.Boolean,
-  generic: Schema.String,
-  named: Schema.String,
-  words: Schema.String,
-  onUser: Schema.Number,
-  onAgent: Schema.Number,
 });
 const TallyMessage = UiSchema.TaggedEnum({ ClickedNext: {} });
 
@@ -48,14 +95,23 @@ export const Tally = Html.component({
   props: TallyProps,
   model: Schema.Struct({}),
   message: TallyMessage,
+  reads: {
+    reading: {
+      owner: TallyReading,
+      select: (_model, props) => `${props.attrs?.for ?? ""}\0${props.scope ?? ""}`,
+    },
+  },
 }).make({
   init: () => ({}),
   update: {
-    ClickedNext: ($) =>
-      $.props.region ? $.run(Navigate.make({ to: { nextOnMeIn: $.props.region } })) : $,
+    ClickedNext: ($) => {
+      const region = $.reads.reading.region;
+      return region ? $.run(Navigate.make({ to: { nextOnMeIn: region } })) : $;
+    },
   },
   view: (h) => {
-    const { ready, generic, named, words, next, onUser, onAgent } = h.props;
+    const next = Object.hasOwn(h.props.attrs ?? {}, "next");
+    const { ready, generic, named, words, onUser, onAgent } = h.reads.reading;
     const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
     return h.span
       .class("lf-tally-face")
@@ -82,37 +138,4 @@ export const Tally = Html.component({
   },
 });
 
-defineWidget("lf-tally", Tally, {
-  inputs: (element, { get }) => {
-    const address = element.getAttribute("for");
-    const region = elementById(get, address, element);
-    // The page's reading is read with no region yet too, so the reading that brings
-    // the region draws the tally again.
-    const ready = readObligations(get).phase === "ready" && Boolean(region);
-    const regional = ready && region ? readObligations(get, region) : null;
-    const held = regional?.all ?? [];
-    const user = regional?.user ?? [];
-    const count = tally(held, user);
-    // The drawing's two rooms hold the widest words, one calling the agent "the
-    // agent" and one by its name; a longer count widens them once.
-    const digits = "0".repeat(
-      Math.max(2, String(Math.max(held.length, user.length)).length),
-    );
-    const widest = {
-      onUser: digits,
-      onAgent: digits,
-      open: digits,
-      total: digits,
-    };
-    return {
-      region: region ? address : null,
-      next: element.hasAttribute("next"),
-      ready,
-      generic: tallyWords(widest, "the agent"),
-      named: tallyWords(widest, agentName(get)),
-      words: ready ? tallyWords(count, agentName(get)) : "",
-      onUser: count.onUser,
-      onAgent: count.onAgent,
-    };
-  },
-});
+export default defineWidget("lf-tally", Tally);

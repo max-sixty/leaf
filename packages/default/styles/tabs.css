@@ -47,7 +47,8 @@ lf-part::before {
   text-transform: uppercase;
   color: var(--lf-muted);
 }
-lf-tabs[data-lf-views] > lf-tab {
+lf-tabs[data-lf-views] > lf-tab,
+lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab {
   margin-top: 14px;
 }
 /* Laid out by the live-page block below; hidden until then, because a row of
@@ -251,7 +252,8 @@ lf-tabs[data-lf-views] > lf-tab {
      * the set: the one its module draws in passes it on itself (effect-widget.js), and
      * the view's own (lf-tabs.js) passes it on here. */
     @container style(--lf-full-height: 1) {
-      :is(lf-tabs, lf-parts) > [data-lf-gen] > * {
+      :is(lf-tabs, lf-parts) > [data-lf-gen] > .lf-tabs-view,
+      :is(lf-tabs, lf-parts) > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] {
         --lf-full-height: inherit;
       }
     }
@@ -270,7 +272,7 @@ lf-tabs[data-lf-views] > lf-tab {
      * into view. */
     /* Native layout keeps the strip's room while its controls load. The same
      * stated row height sizes both; side columns reserve no additional row. */
-    :is(lf-tabs, lf-parts)[data-lf-views]:not(:has(> [data-lf-gen]))::before {
+    :is(lf-tabs, lf-parts)[data-lf-views]:not([data-lf-rendered])::before {
       content: "";
       display: block;
       min-block-size: var(--lf-tabstrip-h);
@@ -294,10 +296,20 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       --lf-more-fade-to: #000;
     }
-    lf-tabs[data-lf-views] > lf-tab::before {
+    lf-tabs[data-lf-views] > lf-tab::before,
+    lf-tabs[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab::before {
       content: none;
     } /* the strip carries the label */
-    lf-tabs[data-lf-views] > lf-tab {
+    lf-tabs[data-lf-views] > lf-tab,
+    lf-tabs[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab {
       margin: 0;
       padding: var(--lf-sp-4) var(--lf-sp-4) var(--lf-tab-end);
       /* A panel made scrollable starts nested headers at the scrollport's edge,
@@ -305,22 +317,30 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-top-start: calc(-1 * var(--lf-sp-4));
       --lf-block-frame: 1;
     }
-    /* The set is its panel's ring frame (surfaces.css, `.lf-ring-frame`), and its
-     ring stands on the panel's border box, by anchor. An outline on the panel paints
-     below positioned reading content; an absolute overlay inside it scrolls with that
-     content. Keeping the frame outside the reader handles both without reserving
-     space or clipping wide page exhibits. Each set scopes its anchor so nested sets
-     keep independent frames. A page's parts are the same set (lf-parts.js), so the
-     open part's ring is this one too. */
+    /* The inner `.lf-ring-frame` wrapper is its panel's ring frame (surfaces.css,
+     `.lf-ring-frame`), and its ring stands on the panel's border box, by anchor. An
+     outline on the panel paints below positioned reading content; an absolute overlay
+     inside it scrolls with that content. Keeping the frame outside the reader handles
+     both without reserving space or clipping wide page exhibits. Each set scopes its
+     anchor so nested sets keep independent frames. A page's parts are the same set
+     (lf-parts.js), so the open part's ring is this one too. */
     :is(lf-tabs, lf-parts)[data-lf-views] {
       position: relative;
       anchor-scope: --lf-tab-panel, --lf-tabbar;
     }
-    :is(lf-tabs, lf-parts)[data-lf-views] > :is(lf-tab, lf-part):not([hidden]) {
+    :is(lf-tabs, lf-parts)[data-lf-views] > :is(lf-tab, lf-part):not([hidden]),
+    :is(lf-tabs, lf-parts)[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > :is(lf-tab, lf-part):not([hidden]) {
       position: relative;
       anchor-name: --lf-tab-panel;
     }
-    :is(lf-tabs, lf-parts)[data-lf-views]::after {
+    :is(lf-tabs, lf-parts)[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > .lf-ring-frame::after {
       position-anchor: --lf-tab-panel;
       inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
       z-index: 1;
@@ -328,7 +348,12 @@ lf-tabs[data-lf-views] > lf-tab {
 
     /* A boxed set's panel is a bounded box, so it is the container what it holds
      * measures itself against (theme.css in the kernel says why a framed box is one). */
-    lf-tabs[data-lf-views] > lf-tab {
+    lf-tabs[data-lf-views] > lf-tab,
+    lf-tabs[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab {
       container-type: inline-size;
     }
 
@@ -357,12 +382,24 @@ lf-tabs[data-lf-views] > lf-tab {
         var(--lf-tabstrip-h) + var(--lf-tab-context-h) + var(--lf-tab-outcome-h)
       );
     }
-    lf-tabs[list="side"]:has(> lf-tab[summary]),
-    lf-parts:has(> lf-part[summary]) {
+    lf-tabs[list="side"]:has(
+        > lf-tab[summary],
+        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab[summary]
+      ),
+    lf-parts:has(
+        > lf-part[summary],
+        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part[summary]
+      ) {
       --lf-tab-context-h: calc(var(--lf-t-working-label) * var(--lf-ui-lh));
     }
-    lf-tabs[list="side"]:has(> lf-tab [data-lf-awaits]),
-    lf-parts:has(> lf-part [data-lf-awaits]) {
+    lf-tabs[list="side"]:has(
+        > lf-tab [data-lf-awaits],
+        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab [data-lf-awaits]
+      ),
+    lf-parts:has(
+        > lf-part [data-lf-awaits],
+        > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-part [data-lf-awaits]
+      ) {
       --lf-tab-outcome-h: calc(var(--lf-t-6) * var(--lf-ui-lh));
     }
     lf-tabs[list="side"][data-lf-views] {
@@ -696,14 +733,24 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip .lf-tab-group {
       padding: 4px 12px 2px;
     }
-    lf-tabs[list="side"][data-lf-views] > lf-tab {
+    lf-tabs[list="side"][data-lf-views] > lf-tab,
+    lf-tabs[list="side"][data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab {
       grid-column: 2;
       grid-row: 1;
     }
     /* The open panel fills its cell, so the ring the set draws round it (above) meets
        the frame on every side, as the list beside it does, where a list taller than
        the panel would leave an empty band under the ring. */
-    lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
+    lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]),
+    lf-tabs[list="side"][data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab:not([hidden]) {
       align-self: stretch;
     }
     @container (width < 44rem) {
@@ -723,7 +770,12 @@ lf-tabs[data-lf-views] > lf-tab {
           position: sticky;
           top: var(--lf-tabs-top-outer);
         }
-        lf-tabs[list="side"][data-lf-views] > lf-tab {
+        lf-tabs[list="side"][data-lf-views] > lf-tab,
+        lf-tabs[list="side"][data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
+          > lf-tab {
           --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
         }
       }
@@ -735,7 +787,12 @@ lf-tabs[data-lf-views] > lf-tab {
          * though the rule for a full-height set's list (below) reaches it. */
         --lf-holds-height: 0;
       }
-      lf-tabs[list="side"][data-lf-views] > lf-tab {
+      lf-tabs[list="side"][data-lf-views] > lf-tab,
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > [data-lf-authored]
+        > lf-tab {
         grid-column: 1 / -1;
         grid-row: 2;
       }
@@ -754,13 +811,23 @@ lf-tabs[data-lf-views] > lf-tab {
         grid-template-rows: auto minmax(0, 1fr);
         --lf-full-height: inherit;
       }
-      lf-tabs[list="side"][data-lf-views] > lf-tab {
+      lf-tabs[list="side"][data-lf-views] > lf-tab,
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > [data-lf-authored]
+        > lf-tab {
         grid-row: 2;
       }
       lf-tabs[list="side"][data-lf-views]
         > [data-lf-gen]
         .lf-tabstrip:not(:popover-open),
-      lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]) {
+      lf-tabs[list="side"][data-lf-views] > lf-tab:not([hidden]),
+      lf-tabs[list="side"][data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > [data-lf-authored]
+        > lf-tab:not([hidden]) {
         align-self: stretch;
         min-block-size: 0;
         overflow: auto;
@@ -771,7 +838,12 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       @container (width >= 44rem) {
         lf-tabs[list="side"][data-lf-views] > [data-lf-gen] .lf-tabstrip,
-        lf-tabs[list="side"][data-lf-views] > lf-tab {
+        lf-tabs[list="side"][data-lf-views] > lf-tab,
+        lf-tabs[list="side"][data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
+          > lf-tab {
           grid-row: 1 / -1;
         }
       }
@@ -793,7 +865,12 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
     }
-    lf-tabs:not([list="side"]) > lf-tab {
+    lf-tabs:not([list="side"]) > lf-tab,
+    lf-tabs:not([list="side"])
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
     }
     lf-tabs:not([list="side"]) > [data-lf-gen] .lf-tabstrip {
@@ -902,14 +979,29 @@ lf-tabs[data-lf-views] > lf-tab {
      * A part is a section of the page, not a box on it: like `main`, it trims its edges
      * and draws nothing, and its Layout sets its padding. Its focus ring is a tab
      * panel's (above). */
-    lf-parts[data-lf-views] > lf-part {
+    lf-parts[data-lf-views] > lf-part,
+    lf-parts[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-part {
       margin: 0;
       padding: 0;
     }
-    lf-parts[data-lf-views] > lf-part::before {
+    lf-parts[data-lf-views] > lf-part::before,
+    lf-parts[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-part::before {
       content: none;
     }
-    lf-parts[data-lf-views] > lf-part:not([hidden]) {
+    lf-parts[data-lf-views] > lf-part:not([hidden]),
+    lf-parts[data-lf-views]
+      > [data-lf-gen]
+      > .lf-tabs-view
+      > [data-lf-authored]
+      > lf-part:not([hidden]) {
       --lf-block-frame: trim;
     }
     @scope (body > main > lf-parts) {
@@ -947,12 +1039,22 @@ lf-tabs[data-lf-views] > lf-tab {
             border-radius: 0;
             --lf-tabstrip-bg: var(--lf-paper);
           }
-          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]) {
+          :scope:is(lf-parts)[data-lf-views] > lf-part:not([hidden]),
+          :scope:is(lf-parts)[data-lf-views]
+            > [data-lf-gen]
+            > .lf-tabs-view
+            > [data-lf-authored]
+            > lf-part:not([hidden]) {
             border-inline-start: 1px solid var(--lf-rule);
           }
         }
         @container lf-shell (width < 44rem) {
-          :scope:is(lf-parts) > lf-part {
+          :scope:is(lf-parts) > lf-part,
+          :scope:is(lf-parts)
+            > [data-lf-gen]
+            > .lf-tabs-view
+            > [data-lf-authored]
+            > lf-part {
             --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
           }
           :scope:is(lf-parts)[data-lf-views] > [data-lf-gen] .lf-tabbar {
@@ -980,7 +1082,12 @@ lf-tabs[data-lf-views] > lf-tab {
 @media print {
   /* Stacked on paper, a queue's panel carries its group before its name, since no list
    * stands over the panels to say it. */
-  lf-tabs[list="side"] > lf-tab[group]::before {
+  lf-tabs[list="side"] > lf-tab[group]::before,
+  lf-tabs[list="side"]
+    > [data-lf-gen]
+    > .lf-tabs-view
+    > [data-lf-authored]
+    > lf-tab[group]::before {
     content: attr(group) " · " attr(label);
   }
 }
@@ -990,12 +1097,20 @@ lf-tabs[data-lf-views] > lf-tab {
     @scope (lf-tabs[flow="page"]) {
       /* Page tabs have no panel padding. Keep the ring outside the three text edges,
      * with its top on the strip's rule; boxed sets and parts keep their inset ring. */
-      :scope:is(lf-tabs)[data-lf-views]::after {
+      :scope:is(lf-tabs)[data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > .lf-ring-frame::after {
         inset: anchor(top) calc(anchor(right) - var(--lf-focus-region-room))
           calc(anchor(bottom) - var(--lf-focus-region-room))
           calc(anchor(left) - var(--lf-focus-region-room));
       }
-      :scope:is(lf-tabs) > lf-tab {
+      :scope:is(lf-tabs) > lf-tab,
+      :scope:is(lf-tabs)
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > [data-lf-authored]
+        > lf-tab {
         container-type: normal;
       }
       :where(:scope:is(lf-tabs)) {
@@ -1012,7 +1127,12 @@ lf-tabs[data-lf-views] > lf-tab {
         --lf-tabstrip-pad: 0px;
         --lf-tabstrip-bg: var(--lf-paper);
       }
-      :scope:is(lf-tabs) > lf-tab:not([hidden]) {
+      :scope:is(lf-tabs) > lf-tab:not([hidden]),
+      :scope:is(lf-tabs)
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > [data-lf-authored]
+        > lf-tab:not([hidden]) {
         padding: var(--lf-sp-4) 0 var(--lf-tab-end);
         --lf-block-frame: trim;
       }
@@ -1033,12 +1153,26 @@ lf-tabs[data-lf-views] > lf-tab {
         }
       }
       @container style(--lf-full-height: 1) {
-        :scope:is(lf-tabs) > lf-tab:not([hidden]) {
+        :scope:is(lf-tabs) > lf-tab:not([hidden]),
+        :scope:is(lf-tabs)
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
+          > lf-tab:not([hidden]) {
           flex: 1 0 auto;
         }
       }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
+          > lf-tab:not([hidden]):has(
+            > :nth-child(1 of :not(script, style, template)):nth-last-child(
+              1 of :not(script, style, template)
+            )
+          ),
+        :scope:is(lf-tabs)
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
           > lf-tab:not([hidden]):has(
             > :nth-child(1 of :not(script, style, template)):nth-last-child(
               1 of :not(script, style, template)
@@ -1052,6 +1186,14 @@ lf-tabs[data-lf-views] > lf-tab {
       }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
+          > lf-tab:not([hidden])
+          > :nth-child(1 of :not(script, style, template)):nth-last-child(
+            1 of :not(script, style, template)
+          ),
+        :scope:is(lf-tabs)
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
           > lf-tab:not([hidden])
           > :nth-child(1 of :not(script, style, template)):nth-last-child(
             1 of :not(script, style, template)

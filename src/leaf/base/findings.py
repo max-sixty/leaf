@@ -2611,6 +2611,10 @@ _TEXT = {
         ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
         " new page"
     ),
+    "sidecar-handoff": lambda at, v: (
+        f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
+        " beside the page URL so the user can open it inside the app"
+    ),
     # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
         f"the system has no native file watch left ({v['limit']} is reached), so"
@@ -2820,6 +2824,11 @@ _TEXT = {
         f"message {v['message']!r} is folded under summary {v['summary']!r}, which"
         " stands as you wrote it; if this edit changes what it reports, summarize"
         f" {v['from']!r} through {v['through']!r} again with `leaf thread summarize`"
+    ),
+    "multiple-summaries": lambda at, v: (
+        f"thread {v['thread']!r} now has {v['count']} active summaries; pass"
+        f" `--from {v['first']} --through {v['last']}` to fold the earlier summaries"
+        " into one account"
     ),
     "stays-closed": lambda at, v: (
         f"the user resolved thread {v['thread']!r}, so this message went into it"

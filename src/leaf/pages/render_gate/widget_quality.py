@@ -175,7 +175,7 @@ def _readings(
     answer_reports(page)
     try:
         observe_output_documents(page)
-        page.goto(asked_again(url), wait_until="commit")
+        page.goto(asked_again(url))
         wait_until_ready(
             page, served(page, url, "/api/state").json(), fixed_server=True
         )
@@ -237,8 +237,8 @@ def _page_findings(
     pages: list[tuple[str, SourceDocument]],
     tags: list[str],
 ) -> list[Finding]:
-    """`shows-context-keys` and `grows-with-content` over each page
-    of examples (`served_examples`)."""
+    """`shows-context-keys` and `grows-with-content` over each page of examples
+    (`served_examples`)."""
     findings = []
     for layout, url, artifact in served_examples(package, pages):
         unshown, held, outputs = _readings(browser, url, tags)

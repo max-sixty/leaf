@@ -283,11 +283,11 @@ export function retiredSlots(holders) {
   return found;
 }
 
-// A box change smaller than this is layout rounding rather than a widget changing size.
+// A pixel difference smaller than this is layout rounding.
 const ROUNDING = 1;
 
-// Whether the page shows an element: a node it hides once presented, as a tab strip
-// hides its inactive panels, has no box of its own to keep.
+// Whether the page shows an element: a node hidden once presented, as a tab strip
+// hides its inactive panels, is left out.
 /** @param {Element} element */
 const shown = (element) =>
   element.isConnected && !element.closest("[hidden]") && element.checkVisibility();

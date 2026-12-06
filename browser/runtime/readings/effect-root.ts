@@ -225,8 +225,32 @@ export function keepAcross(
   let pending:
     | { restore: ReturnType<typeof holdFocus>; drawn: Promise<void> }
     | undefined;
+  let captured:
+    | { restore: ReturnType<typeof holdFocus>; stays: Element | null }
+    | undefined;
+  let commitWaiters: Array<() => void> = [];
   const latestDrawn = () => pending?.drawn;
   return {
+    /** Synchronously capture focus by `keep.key` BEFORE Effect UI mutates DOM;
+     *  paired with `commit()` once the DOM update has actually committed. */
+    capture() {
+      const restore = holdFocus(scope, keep) ?? captured?.restore ?? null;
+      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
+      captured = { restore, stays };
+    },
+    /** Restore captured focus and invoke `latest` strictly AFTER DOM commit. */
+    commit() {
+      const held = captured;
+      captured = undefined;
+      if (held && (!held.stays || deepFocus() !== held.stays))
+        held.restore?.(...standIns);
+      latest?.();
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
+    },
     drawn(): Promise<void> {
       const restore = holdFocus(scope, keep) ?? pending?.restore ?? null;
       // A user on `scope` itself, as on a text field whose placeholder a view draws
@@ -248,9 +272,22 @@ export function keepAcross(
       pending = { restore, drawn };
       return drawn;
     },
-    committed: () => latestDrawn() ?? Promise.resolve(),
+    committed: (): Promise<void> => {
+      if (pending) return pending.drawn;
+      if (captured)
+        return new Promise<void>((resolve) => {
+          commitWaiters.push(resolve);
+        });
+      return Promise.resolve();
+    },
     cancel() {
       pending = undefined;
+      captured = undefined;
+      if (commitWaiters.length) {
+        const waiters = commitWaiters;
+        commitWaiters = [];
+        for (const resolve of waiters) resolve();
+      }
     },
   };
 }

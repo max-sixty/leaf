@@ -183,10 +183,18 @@ def rebase_css(
     )
 
 
-def rebase_module(data: bytes, base: str, address: Address) -> bytes:
+def rebase_module(
+    data: bytes,
+    base: str,
+    address: Address,
+    *,
+    layer_modules: frozenset[str] = frozenset(),
+) -> bytes:
     """Re-address every literal import of an authored module at `base`."""
     return bind_imports(
-        data, authored_imports(data, base), lambda path: address(quote(path, safe="/"))
+        data,
+        authored_imports(data, base, layer_modules=layer_modules),
+        lambda path: address(quote(path, safe="/")),
     )
 
 
@@ -195,6 +203,7 @@ def rebase_document(
     address: Address,
     *,
     inline_stylesheet: Callable[[str], str] | None = None,
+    layer_modules: frozenset[str] = frozenset(),
 ) -> str:
     """Re-address every reference an HTML document makes, and nothing else in it.
 
@@ -296,7 +305,10 @@ def rebase_document(
                 delivered = rebase_css(body, "/index.html", address)
             elif script_kind(attrs) in {"module", "classic"} and not attrs.get("src"):
                 delivered = rebase_module(
-                    body.encode("utf-8"), "/index.html", address
+                    body.encode("utf-8"),
+                    "/index.html",
+                    address,
+                    layer_modules=layer_modules,
                 ).decode("utf-8")
                 if authored and script_kind(attrs) == "classic":
                     # An inline classic script runs from a deferred `data:` file,
@@ -407,39 +419,80 @@ def mark_declared(
     return splice(source, [(offset, offset, text) for offset, text in edits])
 
 
-# The type a body script is served under, so the browser doesn't run it as the page
-# parses (`inert_page_scripts`).
-INERT_SCRIPT = "text/x-leaf-inert"
+def wrap_source_template(source: str, document: SourceDocument | None = None) -> str:
+    """Wrap authored body markup and executable head scripts inside `<template id="lf-source">`.
 
-
-def inert_page_scripts(source: str) -> str:
-    """Each page script served inert: Leaf's root draws the body from the document as
-    served and then runs each script once, in document order, over what it drew
-    (`runtime/records/leaf-root.js`, `runPageScripts`), so what a script does to the page
-    stands on the nodes the page keeps. A script in the head is one too, since delivery
-    defers every classic one (`_deferred`), so it would run over the body as served,
-    which the root then draws anew. A `nomodule` script, which no browser that runs
-    Leaf runs, is left as written. The inserted `type` comes first in the
-    start tag, so the parser drops an authored one, whose value `data-lf-type` keeps. A
-    data block, such as `application/json`, is left as written. It marks the scripts as
-    delivery wrote them (`rebase_document`), an inline classic one moved to a `data:`
-    file, so each runs as the browser would have run it, with `document.write`
-    ignored."""
+    The runtime mounts one Effect UI tree from `<template id="lf-source">.content` and
+    then runs authored scripts into `<head>` in document order once the first draw commits.
+    Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
+    and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched.
+    """
     tree = turbohtml.parse(source, scripting=True, source_locations=True)
     index = source_index(source)
-    edits = []
+    wrapper_tags = (document or SourceDocument(source)).authoring.wrapper_tags
+    moved_scripts: list[str] = []
+    edits: list[tuple[int, int, str]] = []
     for element in tree.find_all("script"):
-        if element.source_location is None or element.closest("template") is not None:
+        location = element.source_location
+        if (
+            location is None
+            or element.closest("head") is None
+            or element.closest("template") is not None
+        ):
             continue
         attrs = element_attrs(element)
-        kind = script_kind(attrs)
-        if "data-lf-runtime" in attrs or "nomodule" in attrs:
+        if (
+            "data-lf-runtime" in attrs
+            or "nomodule" in attrs
+            or script_kind(attrs) not in {"module", "classic"}
+        ):
             continue
-        if kind not in {"module", "classic"}:
-            continue
-        marks = {"type": INERT_SCRIPT, "data-lf-type": attrs.get("type") or None}
-        edits.append((attribute_insertion(element, index), _attributes(marks)))
-    return splice(source, [(offset, offset, text) for offset, text in edits])
+        start = index(location.start_tag.start_line, location.start_tag.start_col)
+        end = (
+            index(location.end_tag.end_line, location.end_tag.end_col)
+            if location.end_tag is not None
+            else index(location.start_tag.end_line, location.start_tag.end_col)
+        )
+        moved_scripts.append(source[start:end])
+        edits.append((start, end, ""))
+    body_el = tree.find("body")
+    html_el = tree.find("html")
+    has_body = "body" in wrapper_tags
+    if has_body:
+        open_at = wrapper_tags["body"][1]
+        open_prefix = '<template id="lf-source">' + "".join(moved_scripts)
+        close_suffix = "</template>"
+    else:
+        head_el = tree.find("head")
+        if head_el is not None and head_el.source_location and head_el.source_location.end_tag:
+            open_at = index(
+                head_el.source_location.end_tag.end_line,
+                head_el.source_location.end_tag.end_col,
+            )
+        elif "head" in wrapper_tags:
+            open_at = wrapper_tags["head"][1]
+        else:
+            open_at = 0
+        open_prefix = '<body><template id="lf-source">' + "".join(moved_scripts)
+        close_suffix = "</template></body>"
+    if body_el is not None and body_el.source_location and body_el.source_location.end_tag:
+        close_at = index(
+            body_el.source_location.end_tag.start_line,
+            body_el.source_location.end_tag.start_col,
+        )
+    elif html_el is not None and html_el.source_location and html_el.source_location.end_tag:
+        close_at = index(
+            html_el.source_location.end_tag.start_line,
+            html_el.source_location.end_tag.start_col,
+        )
+    else:
+        close_at = len(source)
+    if open_at == close_at:
+        edits.append((open_at, open_at, open_prefix + close_suffix))
+    else:
+        edits.append((open_at, open_at, open_prefix))
+        edits.append((close_at, close_at, close_suffix))
+    return splice(source, edits)
 
 
 def _declared_marks(element, declaration: Mapping) -> dict:
@@ -571,7 +624,11 @@ def layer_import_map(asset_root: str) -> dict:
 
 
 def deliver_resource(
-    resource: Resource, logical_path: str, address: Address
+    resource: Resource,
+    logical_path: str,
+    address: Address,
+    *,
+    layer_modules: frozenset[str] = frozenset(),
 ) -> Resource:
     """Address one captured resource, including a page widget served under an alias.
 
@@ -582,7 +639,10 @@ def deliver_resource(
     """
     if resource.mime == "application/javascript" and logical_path.startswith("/page/"):
         return Resource(
-            rebase_module(resource.data, logical_path, address), resource.mime
+            rebase_module(
+                resource.data, logical_path, address, layer_modules=layer_modules
+            ),
+            resource.mime,
         )
     if resource.mime == "text/css":
         return Resource(
@@ -606,14 +666,17 @@ def delivered_resource(
     """
     source = artifact.widget_aliases.get(logical_path, logical_path)
     if source != logical_path:
+        target = json.dumps(address(source))
         return Resource(
-            f"export * from {json.dumps(address(source))};\n".encode(),
+            f"export * from {target};\nexport {{ default }} from {target};\n".encode(),
             "application/javascript",
         )
     resource = artifact.resources.get(source)
     if resource is None:
         return None
-    return deliver_resource(resource, source, address)
+    return deliver_resource(
+        resource, source, address, layer_modules=artifact.layer_widget_modules
+    )
 
 
 def delivery_identity(revision: int, version: int | None, executable: str) -> str:
@@ -757,35 +820,35 @@ def compose_document(
 ) -> str:
     """Deliver one authored document under a host's `delivery`.
 
-    The source is marked with what its `registry` declares (`mark_declared`),
-    re-addressed (`rebase_document`), its body's scripts served inert where a runtime
-    draws the body (`inert_page_scripts`), and then receives delivery's head
-    right after the head's start tag, ahead of any authored executable content: the
-    prelude, the import map, the canonical address, the prepaint, the runtime script,
-    the theme, the adopted sheets, the host's metadata, and the runtime entry, each
-    where the host has one. A document with a runtime, served or exported, carries the
-    prepaint (`runtime/prepaint.js`), which says before the first paint what the
-    runtime will draw and whether it could not start. It reads the canonical address,
-    so that comes first; it names a startup fault before the host's runtime script
-    hears of it, so it comes before that. These scripts stand before the theme,
-    since a script after a stylesheet still loading waits for it.
-    The root carries the host's attributes and the
-    page's Layout (`data-lf-layout`), whose body rules must hold before `main` is parsed. The
-    import map precedes every script, since a browser reads no map once a module has
-    begun to load.
+    Offline non-runtime fallbacks (`delivery.runtime is None`) are painted with what
+    `registry` declares (`mark_declared`) so authored body HTML stays readable without
+    JavaScript. Runtime-backed deliveries re-address the document (`rebase_document`),
+    wrap authored body markup and executable head scripts inside `<template id="lf-source">`
+    (`wrap_source_template`), and let the single-tree runtime paint declared marks and
+    draw the body on boot. Delivery's head arrives right after `<head>`, ahead of any
+    authored head elements: the prelude, import map, canonical address, prelude script,
+    runtime script, theme, adopted sheets, host metadata, and runtime entry. The root
+    carries host attributes and the page's Layout (`data-lf-layout`).
     """
     import_map = delivery.import_map
-    source = mark_declared(source, registry)
+    if delivery.runtime is None:
+        source = mark_declared(source, registry)
+    layer_modules = frozenset(
+        "/" + source.lstrip("/")
+        for source in registry.get("$modules", {}).values()
+        if isinstance(source, str) and source.startswith("widgets/")
+    )
     source = rebase_document(
         source,
         delivery.address,
         inline_stylesheet=delivery.inline_stylesheet,
+        layer_modules=layer_modules,
     )
-    if delivery.runtime is not None:
-        source = inert_page_scripts(source)
     document = SourceDocument(source)
     if "head" not in document.authoring.wrapper_tags:
         raise ValueError("document has no explicit <head>")
+    if delivery.runtime is not None:
+        source = wrap_source_template(source, document)
     theme_css = (
         delivery.inline_stylesheet("/theme.css") if delivery.inline_stylesheet else None
     )

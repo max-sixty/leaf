@@ -16,10 +16,11 @@ from leaf.serving.revision_delivery import (
     DeliveryAddress,
     compose_document,
     deliver_resource,
-    inert_page_scripts,
+    delivered_resource,
     json_script,
     mark_declared,
     rebase_document,
+    wrap_source_template,
 )
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.revision_artifact import (
@@ -1139,31 +1140,152 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(reply["revision"]) == reply["seq"]
 
 
-def test_page_scripts_are_served_inert_for_leaf_to_run_after_its_draw():
-    """Leaf's root draws the body anew from the served document, so every page script,
-    which would otherwise run over the served body, arrives inert and Leaf runs it after
-    its draw; data blocks, templates, `nomodule` scripts and Leaf's own are left as
-    written."""
+def test_source_template_wraps_body_and_moves_executable_head_scripts():
+    """Runtime-backed delivery wraps authored body markup and executable head scripts in
+    `<template id="lf-source">` so no page script runs before the body mounts; data
+    blocks, templates, `nomodule` scripts, and Leaf's own stay in `<head>` as written."""
     source = (
         "<!doctype html><html><head>"
         "<script>window.early = 1</script>"
         '<script type="module">import "/page/a.js"</script>'
         '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
         '<script nomodule src="/page/old.js"></script>'
-        "</head><body>"
-        '<script>document.title = "x"</script>'
+        '<script type="application/json" id="cfg">{"a":1}</script>'
+        "</head><body class=\"custom\">"
+        '<main><p>Hello</p><script>document.title = "x"</script>'
         '<script type="module" src="/page/b.js"></script>'
         '<script type="application/json">{}</script>'
-        "<template><script>inside()</script></template>"
+        "<template><script>inside()</script></template></main>"
         "</body></html>"
     )
-    served = inert_page_scripts(source)
-    inert = 'type="text/x-leaf-inert"'
-    assert served.count(inert) == 4
-    assert f"<script {inert}>window.early = 1</script>" in served
-    assert '<script nomodule src="/page/old.js">' in served
-    assert f'<script {inert} data-lf-type="module" type="module">import' in served
-    assert '<script data-lf-runtime type="module" src="/runtime/leaf.js">' in served
-    assert f"<script {inert}>document.title" in served
-    assert '<script type="application/json">' in served
+    served = wrap_source_template(source)
+    doc = SourceDocument(served).tree
+    head = doc.find("head")
+    body = doc.find("body")
+    assert head is not None and body is not None
+    assert body.attrs.get("class") == ["custom"]
+    # Only runtime, nomodule, and JSON data scripts remain in <head>.
+    head_scripts = head.find_all("script")
+    assert len(head_scripts) == 3
+    assert any("data-lf-runtime" in s.attrs for s in head_scripts)
+    assert any("nomodule" in s.attrs for s in head_scripts)
+    assert any(s.attrs.get("id") == "cfg" for s in head_scripts)
+    # <body> holds only <template id="lf-source"> containing head scripts first, then body.
+    assert [child.tag for child in body.children if getattr(child, "tag", None)] == [
+        "template"
+    ]
+    tmpl = body.find("template", id="lf-source")
+    assert tmpl is not None
+    assert "<script>window.early = 1</script>" in served
+    assert '<script type="module">import "/page/a.js"</script>' in served
+    assert served.index("window.early = 1") < served.index("<main><p>Hello</p>")
     assert "<template><script>inside()</script></template>" in served
+
+
+def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
+    """Runtime-backed `compose_document` skips server-side `mark_declared`, keeps
+    `data-lf-layout` on `<html>`, injects runtime head nodes ahead of authored head
+    elements, and wraps executable head scripts + body in `<template id="lf-source">`."""
+    source = (
+        "<!doctype html><html><head>"
+        "<script>window.early = 1</script>"
+        "<title>Demo</title>"
+        "</head><body>"
+        '<main class="layout-column"><lf-board id="b"></lf-board></main>'
+        "</body></html>"
+    )
+    resources = {
+        "/runtime/base/document-inputs.js": Resource(b"// inputs", "application/javascript"),
+        "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
+        "/runtime/chrome.css": Resource(b"", "text/css"),
+        "/chrome.css": Resource(b"", "text/css"),
+        "/runtime/marks.css": Resource(b"", "text/css"),
+        "/runtime/annotations/annotation-overlay/annotation-chrome.css": Resource(b"", "text/css"),
+        "/runtime/annotations/annotation-overlay/annotation-theme.css": Resource(b"", "text/css"),
+    }
+    delivered = compose_document(
+        source,
+        1,
+        None,
+        executable="sha256:fixture",
+        resources=resources,
+        registry={"lf-board": {"space": "wide"}},
+        delivery=Delivery(
+            address=ADDRESS,
+            import_map={"imports": {"/runtime/": ROOT + "/runtime/"}},
+            runtime='<script data-lf-runtime></script>',
+            page_root=PAGE_ROOT,
+        ),
+    )
+    doc = SourceDocument(delivered.removeprefix("\ufeff")).tree
+    html_el = doc.find("html")
+    assert html_el is not None
+    assert html_el.attrs.get("data-lf-layout") == "column"
+    assert 'data-lf-space="wide"' not in delivered
+    body = doc.find("body")
+    assert body is not None
+    assert [child.tag for child in body.children if getattr(child, "tag", None)] == [
+        "template"
+    ]
+    assert 'data:text/javascript;charset=utf-8,' in delivered
+    assert delivered.index('<template id="lf-source">') < delivered.index("data:text/javascript")
+
+
+def test_widget_aliases_forward_default_and_named_exports(tmp_path):
+    """Widget aliases re-export both named and default exports from the captured module."""
+    from leaf.source.revision_artifact import RevisionArtifact
+
+    artifact = RevisionArtifact(
+        html=b"<!doctype html><html><head></head><body></body></html>",
+        manifest=json.dumps(
+            {
+                "entries": [],
+                "implementations": {"lf-local": {"path": "/page/widgets/lf-local.js"}},
+                "declarations": {},
+                "executable": "sha256:test",
+            }
+        ).encode(),
+        resources={
+            "/page/widgets/lf-local.js": Resource(
+                b"export default function Widget() {}\n", "application/javascript"
+            )
+        },
+        page_dir=tmp_path,
+    )
+    res = delivered_resource(artifact, "/widgets/lf-local.js", ADDRESS)
+    assert res is not None
+    text = res.data.decode()
+    assert f'export * from "{ROOT}/page/widgets/lf-local.js";' in text
+    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-local.js";' in text
+
+
+def test_declared_marks_shared_cases_parity():
+    """Python `mark_declared` matches every case in `tests/declared_marks_cases.json`,
+    shared with the browser's `readings/declared-marks.ts` painter."""
+    from pathlib import Path
+
+    cases = json.loads(
+        (Path(__file__).parents[1] / "declared_marks_cases.json").read_text("utf-8")
+    )["cases"]
+    for fixture in cases:
+        marked = mark_declared(
+            f"<!doctype html><html><head></head><body>{fixture['html']}</body></html>",
+            fixture["registry"],
+        )
+        body = SourceDocument(marked).tree.find("body")
+        assert body is not None
+        for element_id, expected in fixture["expected"].items():
+            element = body.find(id=element_id)
+            assert element is not None, f"missing #{element_id} in {fixture['name']}"
+            actual = {
+                name: value
+                for name, value in element.attrs.items()
+                if name.startswith("data-lf-")
+                or (
+                    name in {"role", "aria-label"}
+                    and name in expected
+                )
+            }
+            assert actual == expected, (
+                f"{fixture['name']} #{element_id}: {actual!r} != {expected!r}"
+            )

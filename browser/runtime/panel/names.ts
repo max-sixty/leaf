@@ -24,16 +24,69 @@ import { queueTitleWith } from "./queue-title.js";
 import { authoredTitle } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
+import { sourceNodeById } from "../state/widget-output.js";
+import { sourceText, type SourceElement } from "../readings/authored-tree.js";
+import { labelWords } from "../lib/words.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { ObligationRecord } from "../state/semantic-application.js";
 
-/** The name Leaf gives `thing` in words, or "" where it gives none. */
+const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
+
+const sourceHeadingText = (node: SourceElement): string => {
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    if (HEADING_TAGS.has(child.tag) || child.tag === "legend" || child.tag === "figcaption")
+      return sourceText(child).trim();
+    if (child.tag === "header" || child.tag === "hgroup") {
+      const nested = sourceHeadingText(child);
+      if (nested) return nested;
+    }
+  }
+  return "";
+};
+
+const sourceName = (get: AtomRead, node: SourceElement): string => {
+  const labelledBy = node.attrs["aria-labelledby"]?.trim();
+  if (labelledBy) {
+    const parts = labelledBy
+      .split(/\s+/)
+      .map((ref) => sourceNodeById(get, ref, node.scope) as SourceElement | undefined)
+      .filter((found): found is SourceElement => Boolean(found))
+      .map((found) => sourceText(found).trim())
+      .filter(Boolean);
+    if (parts.length) return labelWords(parts.join(" "));
+  }
+  const direct =
+    node.attrs["aria-label"]?.trim() ||
+    node.attrs.label?.trim() ||
+    node.attrs.title?.trim() ||
+    (HEADING_TAGS.has(node.tag) ? sourceText(node).trim() : "") ||
+    sourceHeadingText(node);
+  return direct ? labelWords(direct) : "";
+};
+
+/** The name Leaf gives `thing` in words, or "" where it gives none. Accepts a `SourceElement`,
+ *  an element id string, a live `Element`, `Document`, `ThreadRecord`, or `ObligationRecord`. */
 export function nameOf(
   get: AtomRead,
-  thing: Element | Document | ThreadRecord | ObligationRecord | null | undefined,
+  thing:
+    | Element
+    | Document
+    | SourceElement
+    | string
+    | ThreadRecord
+    | ObligationRecord
+    | null
+    | undefined,
 ) {
   if (!thing) return "";
+  if (typeof thing === "string") {
+    const src = sourceNodeById(get, thing) as SourceElement | undefined;
+    return src ? sourceName(get, src) : "";
+  }
+  if ("tag" in thing && "attrs" in thing && !("nodeType" in thing))
+    return sourceName(get, thing);
   if (!("nodeType" in thing))
     return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
   if (thing.nodeType !== Node.DOCUMENT_NODE)

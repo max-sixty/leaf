@@ -40,6 +40,7 @@ import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./keyboard/layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./focus-targets.js";
+import { committedFor, revealView } from "../base/view-reveals.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
@@ -104,9 +105,12 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         const shown = [...(a.parentNode?.children ?? [])].filter(
           (s) => !("hidden" in s && s.hidden),
         );
-        if (closing === "view" && a.parentElement)
-          window.lfViews.reveal?.(a.parentElement, a);
-        else {
+        if (closing === "view" && a.parentElement) {
+          const holder =
+            a.parentElement.closest("[data-lf-views], [data-lf-view-members]") ??
+            a.parentElement;
+          revealView(holder, a);
+        } else {
           a.dispatchEvent(new Event("beforematch", { bubbles: true }));
           a.removeAttribute("hidden");
         }
@@ -114,8 +118,10 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           replacedView = true;
           swapped.set(a, inputCount());
         }
-        for (const owner of chain.slice(0, at + 1))
-          if (owner.updateComplete?.then) settling.add(owner.updateComplete);
+        for (const owner of chain.slice(0, at + 1)) {
+          const wait = owner.updateComplete ?? committedFor(owner)?.();
+          if (wait?.then) settling.add(wait);
+        }
       }
     }
   }

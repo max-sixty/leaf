@@ -667,7 +667,7 @@ function forgetScopedElement(el         ) {
 // from it once (`localContext`), so a new reading is a new scope.
 function attachScope(where         , declaration       , stated         ) {
   const scope = { ...declaration, el: where, validated: false, stated };
-  if (stated !== undefined && where.lfCommands !== stated)
+  if (stated !== undefined && declarationOf(where) !== stated)
     return elementScopes.get(where) ?? scope;
   unpainted.delete(where);
   elementScopes.set(where, scope);
@@ -925,17 +925,47 @@ export const DeclareKeys = DeclareKeysMount
 // the element says it, and the render check walks once for one never heard
 // (`commandsUnread`).
 const heard = new WeakSet         ();
+const contributedCommands = new WeakMap
+
+
+ ();
+
+export const declarationOf = (
+  element         ,
+)                                            =>
+  contributedCommands.get(element) ?? element.lfCommands ?? null;
+
+/** Register, replace, or withdraw a `Contribute`-owned command scope directly without
+ *  writing DOM properties or dispatching `lf-commands` events. */
+export function setContributedCommands(
+  element         ,
+  declaration                                           ,
+) {
+  if (declaration) contributedCommands.set(element, declaration);
+  else contributedCommands.delete(element);
+  hearCommands(element);
+}
+
+/** Re-read an element's contributed command scope after its drawn controls move. */
+export function refreshContributedCommands(element         ) {
+  hearCommands(element);
+}
+
 /** Whether `element` holds an `lfCommands` this module never read. */
 export const commandsUnread = (element         ) =>
   element.lfCommands != null && !heard.has(element);
 addEventListener(COMMANDS, (event) => {
-  const [element] = event.composedPath();
+  const [origin] = event.composedPath();
+  const element =
+    origin instanceof Element
+      ? origin
+      : (event                                      ).detail?.element;
   if (element instanceof Element) hearCommands(element);
 });
-// Read the keys `element` states (`lfCommands`), as its `lf-commands` says to, or as it
+// Read the keys `element` states (from `Contribute` or legacy `lfCommands`), or as it
 // returns to the page (`stand`).
 function hearCommands(element         ) {
-  const declaration = element.lfCommands ?? null;
+  const declaration = declarationOf(element);
   if (declaration !== null) heard.add(element);
   const standing = elementScopes.get(element);
   const stated = standing?.stated ? standing : undefined;

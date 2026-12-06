@@ -25,6 +25,10 @@ import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { widgetAnswered } from "./host/widget-state.js";
+import {
+  recordWidgetAction,
+  takeBackWidgetAction,
+} from "./host/widget-controller.js";
 import { setMounted } from "./host/mounted.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { viewsHost } from "./records/views.js";
@@ -78,6 +82,10 @@ import {
   registerContribution,
   watchContributions,
 } from "./features/contributions.js";
+import {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "./dom/keyboard/scopes.js";
 import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
@@ -1113,6 +1121,8 @@ function createApplication({
     registerThreadSeat,
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
+    recordWidgetAction,
+    takeBackWidgetAction,
     invalidateDom,
     flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
@@ -1127,6 +1137,9 @@ function createApplication({
     deferredArrival,
     views: viewsHost,
     registerContribution,
+    setContributedCommands,
+    refreshContributedCommands,
+    reportPageError,
   });
 
   return {

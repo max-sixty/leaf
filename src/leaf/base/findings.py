@@ -1888,8 +1888,8 @@ _TEXT = {
     "module-outside-page": _captured(
         lambda v: (
             "a module the page imports is a public entry point such as"
-            " /runtime/widget-api.js, an http(s) URL, or the page's own file under"
-            f" page/; {_MOVE_UNDER_PAGE}"
+            " /runtime/widget-api.js, a declared layer widget module under /widgets/,"
+            f" an http(s) URL, or the page's own file under page/; {_MOVE_UNDER_PAGE}"
         )
     ),
     "script-not-utf8": _captured(lambda v: "JavaScript is not UTF-8"),

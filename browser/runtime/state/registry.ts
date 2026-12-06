@@ -180,16 +180,33 @@ export const bodyIsData = (entry: WidgetDeclaration | undefined) =>
 // flag is present; other values compare with the attribute's text. The lint holds each
 // value to the attribute's schema.
 const matchesWhen = (
-  el: Element,
+  readAttr: (name: string) => string | null,
   when: Record<string, readonly (string | boolean)[]> | null | undefined,
 ) =>
-  Object.entries(when ?? {}).every(([attr, values]) =>
-    values.some((value) =>
-      typeof value === "boolean"
-        ? el.hasAttribute(attr) === value
-        : el.getAttribute(attr) === value,
-    ),
-  );
+  Object.entries(when ?? {}).every(([attr, values]) => {
+    const actual = readAttr(attr);
+    return values.some((value) =>
+      typeof value === "boolean" ? (actual !== null) === value : actual === value,
+    );
+  });
+
+const evaluateRule = (
+  readAttr: (name: string) => string | null,
+  rule: unknown,
+): unknown =>
+  typeof rule === "object" &&
+  rule !== null &&
+  "when" in rule &&
+  Object.keys(rule).length === 1
+    ? matchesWhen(readAttr, rule.when as Parameters<typeof matchesWhen>[1])
+    : rule;
+
+// A declared fact as it holds for one occurrence over plain authored attributes
+// (`readings/declared-marks.js`, `readings/authored-tree.js`).
+export const holdsForAttrs = (
+  attrs: Readonly<Record<string, string>>,
+  rule: unknown,
+): unknown => evaluateRule((name) => (Object.hasOwn(attrs, name) ? attrs[name]! : null), rule);
 
 // A declared fact as it holds for one occurrence. A fact declared with
 // `{when: {attribute: [values]}}` is `true` while the element's attributes match and
@@ -198,12 +215,7 @@ const matchesWhen = (
 // declaration schema says which facts may take that form; Python's is
 // `registry.contract.holds_for`.
 export const holdsFor = (el: Element, rule: unknown): unknown =>
-  typeof rule === "object" &&
-  rule !== null &&
-  "when" in rule &&
-  Object.keys(rule).length === 1
-    ? matchesWhen(el, rule.when as Parameters<typeof matchesWhen>[1])
-    : rule;
+  evaluateRule((name) => el.getAttribute(name), rule);
 
 // An occurrence quotes its descendants only while its declared condition holds.
 export const exhibits = (el: Element, entry: WidgetDeclaration | null | undefined) =>

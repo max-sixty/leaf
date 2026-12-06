@@ -19,7 +19,7 @@ import {
 import { decisionFor } from "../../state/registry.js";
 import { addressableAt } from "../thread/messages.js";
 import { authored, elementById, renderRetired } from "../../readings/passages.js";
-import { isPagePaint, sayQuietFacts } from "../declared-words.js";
+import { isPagePaint } from "../../readings/declared-marks.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { keeps, keepsOnEach } from "../../lib/keeps.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -109,9 +109,7 @@ export function createProjectionPresentation() {
     reading,
     paint: (painting) => {
       paintSettlements(painting.widgets);
-      // Every element this paint marks, or takes a mark off, says its marks again
-      // quietly.
-      sayQuietFacts(new Set(paintStateOrigins(painting, originPaint)));
+      paintStateOrigins(painting, originPaint);
     },
   });
 

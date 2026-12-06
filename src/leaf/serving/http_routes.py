@@ -280,10 +280,17 @@ def _serve_page_path(endpoint: RouteEndpoint) -> Response | None:
     # boundary for a page directory edited or symlinked after `page init`.
     if file.is_file() and path_is_within(file, endpoint.page_dir):
         ctype = CONTENT_TYPES.get(Path(path).suffix, "application/octet-stream")
+        active = endpoint.source.active_revision()
+        layer_modules = (
+            endpoint.source.artifact(active).layer_widget_modules
+            if active is not None
+            else frozenset()
+        )
         resource = deliver_resource(
             Resource(file, ctype),
             path,
             DeliveryAddress(endpoint.page_root, endpoint.page_root),
+            layer_modules=layer_modules,
         )
         endpoint.housekeeping = True
         response = resource_response(resource)

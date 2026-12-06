@@ -254,6 +254,7 @@ import { reloadDocument } from "../transport/layer-client.js";
 
 
 
+
 // The user's working place, read once as they step into the floating panel, whose
 // place-keeping commands hand it back. `focus` is the node they had focused, when the
 // reading comes after focus has left it. `thread` is the thread view that node stood
@@ -367,6 +368,37 @@ function readRecord()              {
     selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
+  };
+}
+
+/** Capture the current non-collapsed page selection before an in-place revision and
+ *  return a restorer that re-applies it if the revision collapsed or detached the
+ *  native selection while its words survive. */
+export function keepSelectionAcross()             {
+  if (!anchoringIsReady()) return () => {};
+  const native = getSelection();
+  if (!native || native.isCollapsed || !native.rangeCount) return () => {};
+  const open = threadParts?.open() ?? null;
+  const saved = readSelection();
+  if (!saved) return () => {};
+  const range = native.getRangeAt(0);
+  const startNode = range.startContainer;
+  const endNode = range.endContainer;
+  return () => {
+    const after = getSelection();
+    if (
+      after &&
+      !after.isCollapsed &&
+      after.rangeCount > 0 &&
+      startNode.isConnected &&
+      endNode.isConnected
+    )
+      return;
+    const ends =
+      "message" in saved
+        ? messageEnds(saved, saved.thread ?? open?.id ?? null)
+        : passageEnds(saved);
+    if (ends) returnSelection(ends);
   };
 }
 
@@ -764,6 +796,7 @@ let draftReturn
 
 
          = null;
+let readControls                                               = null;
 
 
 
@@ -904,7 +937,9 @@ export function mountHistory({
   thread,
   list,
   draft,
+  controls,
 }
+
 
 
 
@@ -934,14 +969,21 @@ export function mountHistory({
   threadClaim = thread.claim;
   listShown = list;
   draftReturn = draft;
+  readControls = controls ?? null;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
   if (!window.navigation.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header).
+  // Capture edited authored controls only on departure (never during ordinary same-
+  // document navigation, where live controls stay mounted).
   const keep = () => {
-    if (anchoringIsReady())
-      window.navigation.updateCurrentEntry({ state: readRecord() });
+    if (!anchoringIsReady()) return;
+    const record = readRecord();
+    const controls = readControls?.();
+    window.navigation.updateCurrentEntry({
+      state: controls?.length ? { ...record, controls } : record,
+    });
   };
   addEventListener("beforeunload", keep);
   document.addEventListener("visibilitychange", () => {

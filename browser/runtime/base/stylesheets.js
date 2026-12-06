@@ -3,13 +3,29 @@
    chrome; the document and every shadow stage adopt the marks.
 
    Every delivery carries their text in the document (`delivery_sheets` in
-   revision_delivery.py), and the prepaint builds them from it once, for whoever asks
-   first (prepaint.js, `lfSheets`): a served page's bootstrap adopts the chrome's
-   before the first paint, and this module takes the same instances as it evaluates,
-   with no request and no await. A CSS module import read the same way and WebKit has
-   none; a fetch awaited here would work everywhere and make every page module that
-   imports the widget API evaluate after DOMContentLoaded instead. */
-const sheets = window.lfSheets();
+   revision_delivery.py), and this module constructs them once as it evaluates, with no
+   request and no await. */
+const loadSheets = () => {
+  const delivery = document.querySelector(
+    'script[type="application/json"][data-lf-runtime][data-lf-sheets]',
+  );
+  if (!delivery) throw new Error("The document has no runtime stylesheets");
+  const text                                                          = JSON.parse(
+    delivery.textContent,
+  );
+  const constructed = (rules        ) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rules);
+    return sheet;
+  };
+  return {
+    chrome: constructed(text.chrome),
+    marks: constructed(text.marks),
+    annotations: text.annotations ? [constructed(text.annotations)] : [],
+  };
+};
+
+const sheets = loadSheets();
 
 export const chromeSheet = sheets.chrome;
 

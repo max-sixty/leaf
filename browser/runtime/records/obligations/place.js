@@ -63,12 +63,15 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
+
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 
 
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
+import { registry } from "../../state/registry.js";
+import { sourceNodeById } from "../../state/widget-output.js";
 import { descriptorsAtom } from "../../state/widget-reading.js";
 import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
@@ -89,19 +92,100 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
+const sourceSubtreeIds = (root               )              => {
+  const ids = new Set        ();
+  const visit = (node               ) => {
+    if (node.attrs.id) ids.add(node.attrs.id);
+    if (node.tag === "template" || node.opaque) return;
+    for (const child of node.children)
+      if (typeof child !== "string") visit(child);
+  };
+  visit(root);
+  return ids;
+};
+
+const sourceSubtreeAsks = (root               )          => {
+  if (registry[root.tag]?.awaits) return true;
+  if (root.tag === "template" || root.opaque) return false;
+  for (const child of root.children)
+    if (typeof child !== "string" && sourceSubtreeAsks(child)) return true;
+  return false;
+};
+
+const readSourceObligations = (
+  get          ,
+  page                 ,
+  region                        ,
+)                    => {
+  const root =
+    typeof region === "string"
+      ? (sourceNodeById(get, region)                             )
+      : region;
+  if (!root) {
+    return {
+      phase: page.phase,
+      all: NONE,
+      user: NONE,
+      unanswered: NONE,
+      places: NO_PLACES,
+      asks: false,
+    };
+  }
+  const ids = sourceSubtreeIds(root);
+  const all = Object.freeze(
+    page.all.filter(
+      (item) => item.source.kind === "widget" && live(item) && ids.has(item.source.id),
+    ),
+  );
+  const threads = get(threadStateAtom);
+  const userList                     = [];
+  for (const item of get(queuesAtom).on_user) {
+    const rec = item.obligation;
+    if (item.kind === "widget" && rec.source.kind === "widget" && ids.has(rec.source.id)) {
+      userList.push(rec);
+      continue;
+    }
+    if (item.kind === "update" && item.subject.kind !== "page" && item.subject.kind !== "thread") {
+      if (ids.has(item.subject.id)) {
+        userList.push(rec);
+        continue;
+      }
+    }
+    if (item.thread !== null) {
+      const thread = threadNamed(item.thread, threads);
+      const section = thread?.anchor?.section;
+      if (section && ids.has(section)) userList.push(rec);
+    }
+  }
+  const user = Object.freeze(userList);
+  return {
+    phase: page.phase,
+    all,
+    user,
+    unanswered: Object.freeze(all.filter((item) => item.state !== "done")),
+    places: NO_PLACES,
+    get asks() {
+      return sourceSubtreeAsks(root);
+    },
+  };
+};
 
 
-/** The page's obligations, or those `region` holds, read through `get`. A region's are
- * read from the page as well, so the reader follows the page as it is presented
- * (`presentDocument`), and the queue, the threads and their placement it files them by.
- * Its lazy `places` and `asks` read through the same `get`, so a widget's `inputs`
- * follows only what it reads of them there. */
+
+
+
+
+/** The page's obligations, or those `region` holds, read through `get`. Accepts a
+ *  region id string or `SourceElement` (pure `Source` read, zero DOM access) as well as
+ *  a live DOM `Node` for chrome/legacy callers. */
 export function readObligations(
   get          ,
-  region       ,
+  region                                ,
 )                                      {
   const page = get(obligationsAtom);
   if (region === undefined) return page;
+  if (typeof region === "string" || "tag" in region)
+    return readSourceObligations(get, page, region);
   get(documentChangesAtom);
   const all = heldBy(region, page);
   const { items: user, pagePlaces, livePlaces } = userBy(get, region);

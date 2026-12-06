@@ -357,3 +357,97 @@ export function restoreCarry(
     restoreFocus(true);
   };
 }
+
+const SCOPED_CONTROL_SELECTOR = "input, textarea, select, details";
+
+
+
+
+
+
+
+
+
+
+/** Snapshot native form controls inside `anchor` (e.g. a `Seat`'s initial fallback)
+ *  and return a `restoreInto(host, schedule)` function that carries ONLY genuinely
+ *  changed controls or focus into replacement controls inside `host` (works in thread
+ *  messages, handles unnamed controls, and emits at most one `input` event per changed
+ *  control and zero on untouched controls). */
+export function beginScopedCarry(anchor         ) {
+  const entries                = [];
+  const tagCounts = new Map                ();
+  for (const el of anchor.querySelectorAll(SCOPED_CONTROL_SELECTOR)) {
+    const state = controlState(el);
+    if (!state) continue;
+    const tag = el.localName;
+    const tagIndex = tagCounts.get(tag) ?? 0;
+    tagCounts.set(tag, tagIndex + 1);
+    entries.push({
+      element: el,
+      tag,
+      id: el.id,
+      name: el.getAttribute("name") ?? "",
+      tagIndex,
+      baseline: JSON.stringify(state),
+    });
+  }
+  return (host                , schedule                           ) => {
+    if (!host || !host.isConnected || !entries.length) return;
+    const active = focused(readAtom);
+    const pending
+
+
+
+
+       = [];
+    for (const entry of entries) {
+      const wasFocused = active === entry.element;
+      const current = controlState(entry.element);
+      const changed = current !== null && JSON.stringify(current) !== entry.baseline;
+      if (!changed && !wasFocused) continue;
+      pending.push({
+        entry,
+        state: changed ? current : null,
+        focused: wasFocused,
+        caret: wasFocused ? readCaret(entry.element) : null,
+      });
+    }
+    if (!pending.length) return;
+    schedule(() => {
+      if (!host.isConnected) return;
+      const liveControls = [...host.querySelectorAll(SCOPED_CONTROL_SELECTOR)];
+      const findReplacement = (entry             )                 => {
+        if (entry.id) {
+          const byId = liveControls.find(
+            (el) => el.id === entry.id && el.localName === entry.tag,
+          );
+          if (byId) return byId;
+        }
+        if (entry.name) {
+          const byName = liveControls.find(
+            (el) =>
+              el.localName === entry.tag && el.getAttribute("name") === entry.name,
+          );
+          if (byName) return byName;
+        }
+        const sameTag = liveControls.filter((el) => el.localName === entry.tag);
+        return sameTag[entry.tagIndex] ?? null;
+      };
+      for (const item of pending) {
+        const target = findReplacement(item.entry);
+        if (!target || target === item.entry.element) continue;
+        if (item.state) {
+          const before = JSON.stringify(controlState(target));
+          putControlState(target, item.state);
+          if (JSON.stringify(controlState(target)) !== before) {
+            target.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+          }
+        }
+        if (item.focused) {
+          focusDestination(target, "return", item.caret ? { caret: item.caret } : {});
+        }
+      }
+    });
+  };
+}

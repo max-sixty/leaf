@@ -11,6 +11,7 @@ strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
 problem (`capture_refusals`), whoever reads it."""
 
 import posixpath
+from collections.abc import Collection
 from functools import cache, lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -113,14 +114,25 @@ def dependency_reference(
         raise artifact_error(error.code, importer, specifier, **error.values) from error
 
 
-def resolve_dependency(specifier: str, importer: str, *, module=False) -> str | None:
-    """Admit an authored resource to the files or public entry points a revision holds."""
+def resolve_dependency(
+    specifier: str,
+    importer: str,
+    *,
+    module=False,
+    layer_modules: Collection[str] = (),
+) -> str | None:
+    """Admit an authored resource to the files, public entry points, or declared layer
+    widget modules a revision holds."""
     reference = dependency_reference(specifier, importer, module=module)
     if reference is None:
         return None
     resolved, _suffix = reference
     if module:
-        if not resolved.startswith("/page/") and resolved not in PUBLIC_MODULES:
+        if (
+            not resolved.startswith("/page/")
+            and resolved not in PUBLIC_MODULES
+            and resolved not in layer_modules
+        ):
             raise artifact_error("module-outside-page", importer, specifier)
     elif not resolved.startswith(("/page/", "/media/")):
         raise artifact_error("dependency-outside-page", importer, specifier)
@@ -128,18 +140,25 @@ def resolve_dependency(specifier: str, importer: str, *, module=False) -> str | 
 
 
 def authored_imports(
-    data: bytes, path: str, refused: list[Finding] | None = None
+    data: bytes,
+    path: str,
+    refused: list[Finding] | None = None,
+    *,
+    layer_modules: Collection[str] = (),
 ) -> tuple[tuple[int, int, str], ...]:
     """Each literal import of the authored module at `path`, as its span and the page
-    file or public entry point it resolves to (`resolve_dependency`), less those that
-    load from another server. Each import it refuses, as `javascript_imports` reads it
-    or as the gate admits it, is added to `refused`, and the rest are returned;
-    without a list to collect them, every refused import is raised together."""
+    file, public entry point, or declared layer widget module it resolves to
+    (`resolve_dependency`), less those that load from another server. Each import it
+    refuses, as `javascript_imports` reads it or as the gate admits it, is added to
+    `refused`, and the rest are returned; without a list to collect them, every
+    refused import is raised together."""
     problems: list[Finding] = []
     imports = []
     for start, end, specifier in javascript_imports(data, path, problems):
         try:
-            target = resolve_dependency(specifier, path, module=True)
+            target = resolve_dependency(
+                specifier, path, module=True, layer_modules=layer_modules
+            )
         except ArtifactError as error:
             problems.extend(error.findings)
             continue

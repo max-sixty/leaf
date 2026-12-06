@@ -1,0 +1,64 @@
+{
+  "cases": [
+    {
+      "name": "page declared marks, authored overrides, roles, and inert templates",
+      "registry": {
+        "lf-zone": { "reading-role": "pane" },
+        "lf-set": { "reading-role": "group" },
+        "lf-board": { "space": "wide" },
+        "lf-label": { "inline": true },
+        "lf-feed": { "bound": "end" },
+        "lf-plot": { "height": 400 },
+        "lf-tabs": { "views": { "members": "lf-tab" }, "flow": { "when": { "flow": ["page"] } } },
+        "lf-tab": { "flow": true },
+        "lf-sample": { "exhibit": { "when": { "interactive": [false] } } },
+        "lf-source": { "content": "data", "awaits": { "value": "choose" } },
+        "lf-literal": { "content": "data", "verbatim": true }
+      },
+      "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-bound=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-height=\"80\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-plot id=\"plot\"></lf-plot><lf-plot id=\"tall\" data-height=\"240\"></lf-plot><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
+      "expected": {
+        "banner": { "data-lf-space": "wide" },
+        "note": {},
+        "chart-note": { "data-lf-space": "wide" },
+        "queue": { "data-lf-reading-role": "pane", "role": "region", "aria-label": "Queue" },
+        "lbl": { "data-lf-inline": "" },
+        "kit": { "data-lf-reading-role": "group", "role": "group" },
+        "board": { "data-lf-space": "available" },
+        "feed": { "data-lf-bound": "end" },
+        "wide": { "data-lf-space": "wide" },
+        "table": { "data-lf-space": "wide" },
+        "plot": { "data-lf-height": "400" },
+        "tall": { "data-lf-height": "240" },
+        "quote": { "data-lf-exhibit": "" },
+        "working": {},
+        "src": { "data-lf-content": "data", "data-lf-awaits": "" },
+        "lit": { "data-lf-content": "data", "data-lf-verbatim": "" },
+        "tabs": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
+        "t1": { "data-lf-flow": "", "data-lf-reach": "wide" }
+      }
+    },
+    {
+      "name": "native flows, reach propagation, and pane grouping",
+      "registry": {
+        "lf-pane": { "reading-role": "pane" },
+        "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
+        "lf-tab": { "flow": true }
+      },
+      "html": "<main class=\"layout-column\"><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div class=\"layout-sidebar\"></div></section><section id=\"laid\" class=\"layout-tiles\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
+      "expected": {
+        "own": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "outer": { "data-lf-flow": "", "data-lf-reach": "available" },
+        "inner": { "data-lf-flow": "", "data-lf-reach": "available" },
+        "both": { "data-lf-flow": "", "data-lf-reach": "available" },
+        "laid": {},
+        "wrapped": { "data-lf-flow": "" },
+        "kept": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "boxed": { "data-lf-flow": "" },
+        "tab": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "grid": { "data-lf-panes": "only" },
+        "mixed": { "data-lf-panes": "some" },
+        "row": { "data-lf-panes": "only" }
+      }
+    }
+  ]
+}

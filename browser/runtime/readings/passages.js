@@ -173,7 +173,14 @@ import {
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
-import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
+import {
+  CLOSING,
+  CONTEXT,
+  OPENING,
+  PHRASING,
+  TEXT_BLOCK,
+  marks,
+} from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
@@ -186,6 +193,7 @@ import {
   spanOf,
 } from "./segment-text.js";
 import { createQuoteIndex, eachPlace } from "./quote-search.js";
+
 
 
 
@@ -1287,12 +1295,98 @@ export function drawsWithin(element         , visibility          = true) {
   }
   return false;
 }
+const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
+const TEXT_BLOCK_TAGS = new Set(
+  TEXT_BLOCK.split(",")
+    .map((part) => part.trim())
+    .filter(Boolean),
+);
+
+function sourceNamedText(
+  node               ,
+  settled             ,
+  retired                           = null,
+)         {
+  const parts           = [];
+  let lastOwner                       = null;
+  let lastChar = "";
+  let forceBreak = false;
+  const pushText = (raw        , owner               ) => {
+    if (!raw) return;
+    const trimmedStart = raw.replace(/^\s+/, "");
+    const hadLeadingSpace = trimmedStart.length !== raw.length;
+    if (parts.length && trimmedStart) {
+      const firstChar = trimmedStart[0] ;
+      const apart =
+        forceBreak ||
+        (lastOwner !== null &&
+          owner !== lastOwner &&
+          !CLOSING.has(firstChar) &&
+          !OPENING.has(lastChar));
+      if ((apart || hadLeadingSpace) && !/\s$/.test(parts[parts.length - 1] ))
+        parts.push(" ");
+    }
+    parts.push(raw);
+    const trimmedEnd = raw.replace(/\s+$/, "");
+    if (trimmedEnd) {
+      lastOwner = owner;
+      lastChar = trimmedEnd[trimmedEnd.length - 1] ;
+      forceBreak = false;
+    }
+  };
+  const visit = (
+    child            ,
+    parent               ,
+    textBlock                      ,
+    activeRetired                          ,
+  ) => {
+    if (typeof child === "string") {
+      pushText(child, textBlock ?? parent);
+      return;
+    }
+    if (
+      SKIP_NAMED_TAGS.has(child.tag) ||
+      Object.hasOwn(child.attrs, "popover") ||
+      activeRetired?.includes(child.tag)
+    )
+      return;
+    if (child.tag === "br") {
+      forceBreak = true;
+      return;
+    }
+    const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
+    if (block) forceBreak = true;
+    const nextTextBlock = TEXT_BLOCK_TAGS.has(child.tag) ? child : textBlock;
+    if (child.markup !== undefined) {
+      const scratch = document.createElement(child.tag);
+      scratch.innerHTML = child.markup;
+      for (const tmpl of scratch.querySelectorAll("template")) tmpl.remove();
+      pushText(scratch.textContent ?? "", nextTextBlock ?? child);
+    } else {
+      const id = child.attrs.id;
+      const own = id ? settled.get(id) : undefined;
+      const nextRetired =
+        own && own.tag === child.tag ? own.retires : activeRetired;
+      for (const grand of child.children)
+        visit(grand, child, nextTextBlock, nextRetired);
+    }
+    if (block) forceBreak = true;
+  };
+  const id = node.attrs.id;
+  const own = id ? settled.get(id) : undefined;
+  const startRetired = own && own.tag === node.tag ? own.retires : retired;
+  const startBlock = TEXT_BLOCK_TAGS.has(node.tag) ? node : null;
+  for (const child of node.children) visit(child, node, startBlock, startRetired);
+  return parts.join("").replace(/\s+/g, " ").trim();
+}
+
 // The words that name an element: what the author wrote there, less a popover's, such
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
 // the row's name. They are read through `get`, which follows what `saysWith` follows.
-export const named = (get          , el      ) => {
+export const named = (get          , el                      ) => {
+  if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
   followWords(get);
   return quoteFrom(textNodesUnder(el, "named"));
 };
@@ -1312,9 +1406,7 @@ export const named = (get          , el      ) => {
 // records are not read.
 //
 // `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
-// widget's source. `lf-mark-el` and its neighbours go on and off the page's own
-// elements between anchor passes, and a walk for a class the reading never looks at
-// is the whole cost this exists to avoid. `slot` and `name` are in it for slot
+// widget's source. `slot` and `name` are in it for slot
 // assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
 // `name` of its `<details>` rows on every paint says nothing about any words. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes

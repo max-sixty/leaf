@@ -160,7 +160,7 @@ type DrawnRouteInput = {
 
 type DrawnRowInput<Msg> = {
   id: string;
-  message?: Msg | undefined;
+  message?: Msg | ((binding: string) => Msg) | undefined;
   run?: (() => unknown) | undefined;
   runKey?: ((binding: string) => unknown) | undefined;
   control?: DrawnControlTarget;
@@ -367,7 +367,13 @@ export function bindDrawnScope<Msg>(
       const boundRoutes = routes?.map((route) => bindRoute(route, node, controls));
       const bound: Record<string, unknown> = {
         ...row,
-        ...(message !== undefined && { run: () => send(message) }),
+        ...(message !== undefined &&
+          (typeof message === "function"
+            ? {
+                runKey: (binding: string) =>
+                  send((message as (key: string) => Msg)(binding)),
+              }
+            : { run: () => send(message) })),
         ...(boundRowWhen !== undefined && { when: boundRowWhen }),
         ...(control !== undefined && {
           control: bindControlTarget(control, node, controls),

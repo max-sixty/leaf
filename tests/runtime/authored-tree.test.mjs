@@ -1,316 +1,269 @@
-/* The page drawn as one Effect UI tree (readings/authored-tree.js), and the seats it
-   draws for widgets (effect-widget.js). */
+/* Single-tree `AuthoredTree`, `Seat`, `walkSource`, `reviseSource`, `FallbackCarry`,
+   and scoped `Kept`/`Output` invariants (Phase 2 regression coverage). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  authored,
-  authoredChildren,
-  authoredProps,
   defineWidget,
-  outlet,
+  drawAuthored,
+  drawSource,
+  Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { mountTree, sourceChildren } from "/runtime/readings/authored-tree.js";
-import { mountRoot } from "/runtime/readings/effect-root.js";
+import "/runtime/host/widget-seat.js";
+import {
+  indexSourceById,
+  mountTree,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
+import { reviseSource } from "/runtime/records/leaf-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import { readKeptMembers } from "/runtime/state/tab-store.js";
+import {
+  mountOutputProducer,
+  PAGE_OUTPUT_SCOPE,
+  readWidgetOutput,
+  setSourceIndex,
+  dropSourceIndex,
+} from "/runtime/state/widget-output.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-// The source of `html`, each element keyed by its id where it has one, so a second
-// source names the same elements.
-const sourceOf = (html) => {
+const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");
   doc.body.innerHTML = html;
-  let fresh = 0;
-  return sourceChildren(doc.body.childNodes, (el) => el.id || `n${++fresh}`);
+  return walkSource(doc.body, options);
 };
 
-const component = (name, props, view) =>
-  Html.component({
-    name,
-    props: Schema.Struct({ ...widgetProps, ...props }),
-    model: Schema.Struct({}),
-    message: UiSchema.TaggedEnum({}),
-  }).make({ init: () => ({}), update: {}, view });
-
-defineWidget(
-  "x-tree-shout",
-  component("Shout", { words: Schema.String }, (h) =>
-    h.b.class("shout").children(h.props.words.toUpperCase()),
-  ),
-  { inputs: (element) => ({ words: element.getAttribute("words") ?? "" }) },
-);
-
-test("a tree seats a widget, draws its author's children after the seat, and keeps both across a revision", async () => {
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(
-    body,
-    sourceOf(
-      '<p id="p">hi <x-tree-shout id="s" words="hello"><i id="i">a</i></x-tree-shout></p>',
-    ),
-  );
-  try {
-    await settled();
-    const shout = /** @type {Element} */ (body.querySelector("x-tree-shout"));
-    const kept = shout.querySelector("i");
-    assert.ok(shout.firstElementChild?.hasAttribute("data-lf-seat"));
-    assert.equal(shout.querySelector(".shout")?.textContent, "HELLO");
-    assert.equal(kept?.textContent, "a");
-    tree.revise(
-      sourceOf(
-        '<p id="p">hi <x-tree-shout id="s" words="bye"><i id="i">a</i></x-tree-shout></p>',
-      ),
-    );
-    await settled();
-    assert.equal(body.querySelector("x-tree-shout"), shout);
-    assert.equal(shout.querySelector("i"), kept);
-    assert.equal(shout.querySelector(".shout")?.textContent, "BYE");
-  } finally {
-    tree.close();
-    body.remove();
-  }
-});
-
-// A node the runtime puts among the tree's nodes, as a composer seated in an outlet, is
-// no part of the source, so a revision that leaves its parent's source alone keeps it.
-test("a node the runtime put among the tree's nodes stays through a revision beside it", async () => {
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(body, sourceOf('<div id="outlet"></div><p id="p">Before</p>'));
-  try {
-    await settled();
-    const editors = [body.querySelector("#outlet"), body].map((parent) => {
-      const editor = document.createElement("textarea");
-      editor.value = "Unsent";
-      parent?.append(editor);
-      return editor;
-    });
-    tree.revise(sourceOf('<div id="outlet"></div><p id="p">After</p>'));
-    await settled();
-    assert.equal(body.querySelector("#p")?.textContent, "After");
-    for (const editor of editors) {
-      assert.equal(editor.isConnected, true);
-      assert.equal(editor.value, "Unsent");
-    }
-  } finally {
-    tree.close();
-    body.remove();
-  }
-});
-
-// A widget that places its author's children reads them again once they stand placed,
-// so a child its outlet never takes would move its reading on every draw, without end.
-let placings = 0;
-defineWidget(
-  "x-tree-places",
-  component("Places", { ...authoredProps, count: Schema.Number }, (h) => {
-    placings++;
-    return h.section.children(
-      h.p.class("count").children(String(h.props.count)),
-      outlet(h, h.div.class("stage"), [0, 1, 2]),
-    );
-  }),
-  { inputs: (element) => ({ count: authoredChildren(element).length }) },
-);
-
-test("a widget's outlet places the author's loose words, and the widget settles", async () => {
-  placings = 0;
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(
-    body,
-    sourceOf("<x-tree-places>loose <b>bold</b> tail</x-tree-places>"),
-  );
-  try {
-    for (let turn = 0; turn < 5; turn++) await settled();
-    const stage = /** @type {Element} */ (body.querySelector(".stage"));
-    assert.equal(stage.textContent, "loose bold tail");
-    assert.equal(body.querySelector(".count")?.textContent, "3");
-    assert.ok(placings < 5, `drew ${placings} times`);
-  } finally {
-    tree.close();
-    body.remove();
-  }
-});
-
-// A widget another widget's view draws by its tag stands in that view's tree, which
-// owns its children: the widget draws beside them in a seat of its own.
-test("a widget another view draws keeps the children that view draws", async () => {
-  const Outer = Html.component({
-    name: "Outer",
-    props: Schema.Struct({ words: Schema.String }),
-    model: Schema.Struct({}),
+test("nested Seats construct each widget host once (linear in nesting depth)", async () => {
+  let inits = 0;
+  const Nest = Html.component({
+    name: "TreeNest",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
     message: UiSchema.TaggedEnum({}),
   }).make({
-    init: () => ({}),
+    init: () => {
+      inits++;
+      return null;
+    },
+    update: {},
+    view: (h) => h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+  });
+  adoptRegistry({
+    "lf-nest": {},
+    $modules: { "lf-nest": "widgets/lf-nest.js" },
+  });
+  defineWidget("lf-nest", Nest);
+
+  const counts = [];
+  for (let depth = 1; depth <= 6; depth++) {
+    inits = 0;
+    const html =
+      Array.from({ length: depth }, (_, i) => `<lf-nest id="n${i}">`).join("") +
+      "leaf" +
+      "</lf-nest>".repeat(depth);
+    const body = document.createElement("div");
+    document.body.append(body);
+    const tree = mountTree(body, parseNodes(html));
+    await settled();
+    counts.push(inits);
+    tree.close();
+    body.remove();
+  }
+  assert.deepEqual(counts, [1, 2, 3, 4, 5, 6]);
+});
+
+test("Seat renders authored children beside Leaf's error box when a component throws", async () => {
+  const Boom = Html.component({
+    name: "TreeBoom",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => {
+      throw new Error("widget exploded");
+    },
+    update: {},
+    view: (h) => h.div,
+  });
+  adoptRegistry({
+    "lf-boom": {},
+    $modules: { "lf-boom": "widgets/lf-boom.js" },
+  });
+  defineWidget("lf-boom", Boom);
+
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    parseNodes('<lf-boom id="b"><p class="author-explanation">Fallback copy</p></lf-boom>'),
+  );
+  try {
+    await settled();
+    assert.equal(body.querySelector(".author-explanation")?.textContent, "Fallback copy");
+    assert.match(body.querySelector(".lf-error")?.textContent ?? "", /widget exploded/);
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+test("drawAuthored marks authored content and distinguishes it from widget-drawn blocks", async () => {
+  const { authorWrote } = await import("/runtime/base/ui-marks.js");
+  const Listing = Html.component({
+    name: "TreeListing",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => null,
     update: {},
     view: (h) =>
       h.div.children(
-        h
-          .el("x-tree-shout")
-          .key("inner")
-          .attr("words", "inner")
-          .children(h.span.class("kid").children(h.props.words)),
+        h.pre.class("drawn").children(h.code.children("drawn")),
+        drawAuthored(h, h.props.children ?? []),
       ),
   });
-  const container = document.createElement("div");
-  document.body.append(container);
-  const scope = Scope.makeUnsafe();
-  const root = Effect.runSync(
-    mountRoot(Outer, { words: "one" }, container, { key: "outer" }).pipe(
-      Scope.provide(scope),
-    ),
-  );
-  try {
-    await settled();
-    const inner = container.querySelector("x-tree-shout");
-    assert.equal(inner?.querySelector(".shout")?.textContent, "INNER");
-    root.setProps({ words: "two" });
-    await settled();
-    assert.equal(container.querySelector("x-tree-shout"), inner);
-    assert.deepEqual(
-      [...container.querySelectorAll(".kid")].map((kid) => kid.textContent),
-      ["two"],
-    );
-  } finally {
-    container.remove();
-  }
-});
+  adoptRegistry({
+    "lf-listing": {},
+    $modules: { "lf-listing": "widgets/lf-listing.js" },
+  });
+  defineWidget("lf-listing", Listing);
 
-test("a widget no tree draws draws in a tree of its own and keeps the author's children", async () => {
-  const shout = document.createElement("x-tree-shout");
-  shout.setAttribute("words", "own");
-  shout.innerHTML = "<i>kept</i>";
-  const kept = shout.firstElementChild;
-  document.body.append(shout);
-  try {
-    assert.equal(shout.querySelector(".shout")?.textContent, "OWN");
-    assert.equal(shout.querySelector("i"), kept);
-  } finally {
-    shout.remove();
-  }
-});
-
-// Every widget draws in the page's document, so a reader that takes the author's blocks
-// from it, such as Copy on a code block or a heading's link, asks whose each one is.
-defineWidget(
-  "x-tree-listing",
-  component("Listing", { ...authoredProps }, (h) =>
-    h.div.children(
-      h.pre.class("drawn").children(h.code.children("drawn")),
-      authored(h),
-    ),
-  ),
-  {},
-);
-
-test("a block a widget draws is not the author's, and one its outlet places is", async () => {
-  const { authorWrote } = await import("/runtime/base/ui-marks.js");
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(
     body,
-    sourceOf(
-      '<pre id="page"><code>page</code></pre><x-tree-listing><pre id="placed"><code>placed</code></pre></x-tree-listing>',
+    parseNodes(
+      '<pre id="page"><code>page</code></pre><lf-listing id="l"><pre id="placed"><code>placed</code></pre></lf-listing>',
     ),
   );
   try {
     await settled();
-    const block = (selector) => /** @type {Element} */ (body.querySelector(selector));
-    assert.equal(authorWrote(block("#page")), true);
-    assert.equal(authorWrote(block("#placed")), true);
-    assert.equal(authorWrote(block("pre.drawn")), false);
-    assert.equal(authorWrote(block("pre.drawn code").firstChild), false);
+    assert.equal(authorWrote(body.querySelector("#page")), true);
+    assert.equal(authorWrote(body.querySelector("#placed")), true);
+    assert.equal(authorWrote(body.querySelector("pre.drawn")), false);
   } finally {
     tree.close();
     body.remove();
   }
 });
 
-// A page's script runs after the tree's first draw, so a widget it defines arrives
-// after the tree drew its elements, here inside another widget's outlet too.
-test("a widget defined after the tree drew it is seated in that tree", async () => {
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(
-    body,
-    sourceOf(
-      '<x-tree-late id="loose"><i>kept</i></x-tree-late><x-tree-places><x-tree-late id="placed"><label><input type="radio" name="f"> F</label></x-tree-late></x-tree-places>',
-    ),
+test("walker preserves declared widgets inside <pre> and keeps MathML annotation-xml structured", () => {
+  const declarations = {
+    "lf-options": {},
+    "lf-option": {},
+  };
+  const preNodes = parseNodes(
+    '<pre><lf-options id="q"><lf-option id="a">Yes</lf-option></lf-options></pre>',
+    { declarations },
   );
+  const pre = preNodes[0];
+  assert.equal(typeof pre, "object");
+  assert.equal(pre.markup, undefined);
+  assert.equal(indexSourceById(preNodes).has("q"), true);
+
+  const mathDoc = document.implementation.createHTMLDocument("");
+  const math = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "math");
+  const sem = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "semantics");
+  const ann = mathDoc.createElementNS("http://www.w3.org/1998/Math/MathML", "annotation-xml");
+  const span = mathDoc.createElement("span");
+  span.id = "inside-math";
+  span.textContent = "hi";
+  ann.append(span);
+  sem.append(ann);
+  math.append(sem);
+  mathDoc.body.append(math);
+  const mathNodes = walkSource(mathDoc.body, { declarations });
+  assert.equal(indexSourceById(mathNodes).has("inside-math"), true);
+});
+
+test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs", () => {
+  const declarations = {
+    "lf-sample": { exhibit: true },
+    "lf-options": {},
+  };
+  // 1. Inherited `inExhibit` change must not reuse the old child.
+  const exBefore = parseNodes(
+    '<lf-sample id="s" interactive><lf-options id="q"></lf-options></lf-sample>',
+    { declarations },
+  );
+  const exAfter = parseNodes(
+    '<lf-sample id="s"><lf-options id="q"></lf-options></lf-sample>',
+    { declarations },
+  );
+  const exRev = reviseSource(exBefore, exAfter, { held: "/r1", arriving: "/r2" });
+  assert.equal(exRev[0].children[0].inExhibit, true);
+
+  // 2. Removing a declarative shadow root allocates a fresh key so the old shadow host is replaced.
+  const shBefore = parseNodes(
+    '<section id="box"><template shadowrootmode="open"><p>S</p></template><p>Light</p></section>',
+  );
+  const shAfter = parseNodes('<section id="box"><p>Light</p></section>');
+  const shRev = reviseSource(shBefore, shAfter, { held: "/r1", arriving: "/r2" });
+  assert.notEqual(shRev[0].key, shBefore[0].key);
+
+  // 3. Literal percent-encoded attribute values (`a%20b` -> `a b`) are NOT collapsed as URLs.
+  const pctBefore = parseNodes('<input id="f" value="a%20b">');
+  const pctAfter = parseNodes('<input id="f" value="a b">');
+  const pctRev = reviseSource(pctBefore, pctAfter, { held: "/r1", arriving: "/r2" });
+  assert.equal(pctRev[0].attrs.value, "a b");
+
+  // 4. Delivery-addressed URL stays pinned across r1 -> r2 -> r3 without flip-flopping.
+  const img1 = parseNodes('<iframe id="fr" src="/r1/page/frame.html"></iframe>');
+  const img2 = parseNodes('<iframe id="fr" src="/r2/page/frame.html"></iframe>');
+  const img3 = parseNodes('<iframe id="fr" src="/r3/page/frame.html"></iframe>');
+  const rev2 = reviseSource(img1, img2, { held: "/r1", arriving: "/r2", priorRoots: ["/r1"] });
+  assert.equal(rev2[0].attrs.src, "/r1/page/frame.html");
+  const rev3 = reviseSource(rev2, img3, {
+    held: "/r2",
+    arriving: "/r3",
+    priorRoots: ["/r1", "/r2"],
+  });
+  assert.equal(rev3[0].attrs.src, "/r1/page/frame.html");
+
+  // 5. Removing an earlier unnamed input keeps the later unnamed input's key across an unchanged anchor.
+  const fBefore = parseNodes('<input placeholder="one"><p>mid</p><input placeholder="two">');
+  const fAfter = parseNodes('<p>mid</p><input placeholder="two">');
+  const fRev = reviseSource(fBefore, fAfter, { held: "/r1", arriving: "/r2" });
+  assert.equal(fRev[1].key, fBefore[2].key);
+});
+
+test("Kept isolates page vs message scopes and Output waits for a message-authored producer", () => {
+  const msgScope = { kind: "message", thread: "t1", message: "m1" };
+  documentRuntime.registry.set(
+    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "page" }),
+    true,
+  );
+  documentRuntime.registry.set(
+    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
+    false,
+  );
+  assert.equal(readKeptMembers(readAtom, "lf-options", "same", ["open"], "page").open, true);
+  assert.equal(
+    readKeptMembers(readAtom, "lf-options", "same", ["open"], "msg:t1:m1").open,
+    false,
+  );
+
+  // Page producer published under #ed; message also authors #ed which has not published yet.
+  const pageProd = mountOutputProducer(PAGE_OUTPUT_SCOPE, "ed", "lf-editor");
+  pageProd.publish({ text: "page text" });
+  const msgNodes = parseNodes('<lf-editor id="ed"></lf-editor>', { scope: msgScope });
+  const token = setSourceIndex(msgScope, indexSourceById(msgNodes));
   try {
-    await settled();
-    assert.equal(body.querySelectorAll("[data-lf-seat]").length, 1);
-    placings = 0;
-    defineWidget(
-      "x-tree-late",
-      component("Late", { ...authoredProps }, (h) =>
-        h.figure.children(h.figcaption.class("late").children(authored(h))),
-      ),
-      {},
-    );
-    for (let turn = 0; turn < 5; turn++) await settled();
-    for (const id of ["loose", "placed"]) {
-      const late = /** @type {Element} */ (body.querySelector(`#${id}`));
-      const seats = [...late.children].filter((child) =>
-        child.hasAttribute("data-lf-seat"),
-      );
-      assert.equal(seats.length, 1, `#${id} stands in one seat`);
-      assert.ok(late.querySelector(".late"));
+    assert.equal(readWidgetOutput(readAtom, msgScope, "ed"), null);
+    const msgProd = mountOutputProducer(msgScope, "ed", "lf-editor");
+    try {
+      msgProd.publish({ text: "msg text" });
+      assert.equal(readWidgetOutput(readAtom, msgScope, "ed")?.outputs.text, "msg text");
+    } finally {
+      msgProd.release();
     }
-    assert.equal(body.querySelector("#loose .late i")?.textContent, "kept");
-    assert.equal(body.querySelectorAll("#placed input[type=radio]").length, 1);
-    assert.ok(body.querySelector("#placed .late input[type=radio]"));
-    assert.ok(placings < 5, `the outer widget drew ${placings} times`);
   } finally {
-    tree.close();
-    body.remove();
-  }
-});
-
-// A widget's view may act on the author's nodes it reads, as a playground wires the
-// page's buttons, so it reads them again where a widget inside it draws them anew.
-test("a widget reads the author's nodes again as a widget inside it places them", async () => {
-  /** @type {Element | null} */
-  let read = null;
-  defineWidget(
-    "x-tree-reader",
-    component("Reader", { ...authoredProps, found: Schema.Boolean }, (h) =>
-      h.div.children(authored(h)),
-    ),
-    {
-      inputs: (element) => {
-        read = element.querySelector("button.save");
-        return { found: read !== null };
-      },
-    },
-  );
-  const body = document.createElement("div");
-  document.body.append(body);
-  const tree = mountTree(
-    body,
-    sourceOf(
-      '<x-tree-reader><x-tree-caption><button class="save">Save</button></x-tree-caption></x-tree-reader>',
-    ),
-  );
-  try {
-    await settled();
-    assert.equal(read, body.querySelector("button.save"));
-    // Defined once the reader has read, as a page's script defines its widget.
-    defineWidget(
-      "x-tree-caption",
-      component("Caption", { ...authoredProps }, (h) =>
-        h.figure.children(h.figcaption.class("caption").children(authored(h))),
-      ),
-      {},
-    );
-    for (let turn = 0; turn < 5; turn++) await settled();
-    const button = body.querySelector(".caption button.save");
-    assert.ok(button);
-    assert.equal(read, button);
-  } finally {
-    tree.close();
-    body.remove();
+    dropSourceIndex(msgScope, token);
+    pageProd.release();
   }
 });

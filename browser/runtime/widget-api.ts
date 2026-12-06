@@ -25,7 +25,6 @@
    the page, the page as it is presented, so the widget follows what the reading read.
    Code that reads once, outside `inputs`, as a press handler or a preview does, passes
    `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's own. */
-import "./host/element-integration.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";
@@ -34,9 +33,11 @@ import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 export * from "./portable-api.js";
 
-// `elementById(get, address, from)`: the element an id, a widget's `id:key` or a
-// fragment names, in the message `from` was written in first, then on the page.
+// `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use
+// `sourceById(get, id, scope)` and `readPageSource(get)` instead.
 export { elementNamed as elementById } from "./readings/anchor-resolution.js";
+export { sourceNodeById as sourceById } from "./state/widget-output.js";
+export { readPageSource } from "./records/leaf-root.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";

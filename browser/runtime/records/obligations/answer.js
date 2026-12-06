@@ -14,8 +14,10 @@ import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { widgetStateWith } from "../../state/widget-reading.js";
+import { sourceNodeById, widgetMeta } from "../../state/widget-output.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { followWords } from "../../readings/passages.js";
+
 
 
 
@@ -54,23 +56,30 @@ export function widgetStatic                                      (
 
 
 
+
          {
-  const call = customElements.get(tag)?.[name];
-  return typeof call === "function"
+  const registered = widgetMeta(tag)?.[name];
+  if (typeof registered === "function") {
+    const source =
+      (sourceNodeById(get, id)                             ) ?? addressableAt(id);
+    return {
+      call: registered                                                              ,
+      source,
+      element: addressableAt(id),
+      state: widgetStateWith(get, id),
+    };
+  }
+  const legacy = customElements.get(tag)?.[name];
+  return typeof legacy === "function"
     ? {
-        call: call                                            ,
+        call: legacy                                                              ,
+        source: addressableAt(id),
         element: addressableAt(id),
         state: widgetStateWith(get, id),
       }
     : null;
 }
 
-/** Answer text where the source supplies words or a widget formatter; other sources
- * have none. It is read through `get` (widget-api.js, `answerWords`). A widget's class
- * words the answer from the widget's element and state (`widgetStatic`), and reads the
- * element's words without `get`, so the reader follows here what those words are read
- * from besides the element's nodes: the page as it is presented and the settlements
- * (readings/passages.js, `followWords`). */
 export function answerWordsWith(get          , item                  ) {
   if (item.answer === null) return "";
   if (answeredInWords(item))
@@ -79,8 +88,8 @@ export function answerWordsWith(get          , item                  ) {
   followWords(get);
   const formatter = widgetStatic(get, item.source.tag, item.source.id, "answerWords");
   return labelWords(
-    formatter?.element
-      ? formatter.call(item.answer.value, formatter.element, formatter.state)
+    formatter?.source
+      ? formatter.call(item.answer.value, formatter.source, formatter.state)
       : "",
   );
 }

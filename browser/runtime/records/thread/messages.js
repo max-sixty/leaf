@@ -15,7 +15,7 @@
    the cue. The fragment is captured inertly before its first upgrade; presentation
    waits for preparation before capturing typed authored state. */
 
-import { setChildren, setRenderedChildren } from "../../dom/dom-children.js";
+import { leadChildren, setRenderedChildren } from "../../dom/dom-children.js";
 import {
   loadMarkdown,
   markdownReady,
@@ -63,8 +63,21 @@ import {
   workflowWord,
 } from "./workflow.js";
 import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
-import { markDeclared, renderQuiet } from "../declared-words.js";
+import {
+  indexSourceById,
+  mountTree,
+  walkSource,
+
+} from "../../readings/authored-tree.js";
 import { dressCode } from "../../readings/code-dressing.js";
+import { markdownBody } from "../leaf-root.js";
+import {
+  dropSourceIndex,
+  scopeKeyOf,
+  setSourceIndex,
+
+} from "../../state/widget-output.js";
+import { disposeKeptScope } from "../../state/tab-store.js";
 import { agoAt, clockNow } from "../../state/presence.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
@@ -75,7 +88,7 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { importWidgets, rememberPassageParts } from "../widget-loader.js";
+import { preloadWidgets, rememberPassageParts } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
@@ -113,17 +126,6 @@ export function drawWords(element         , markup        ) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
   setRenderedChildren(element, parsed.content.childNodes, { bounded: true });
-  void dressCode(element);
-}
-
-// A message's widgets, the island this drawing holds (`authoredHolders`), placed in
-// `element`, the box the view draws its words in, and dressed with what the page's
-// readings mark on them (records/declared-words.js) where they are new to it.
-export function placeIsland(element         , nodes                 ) {
-  const arriving = nodes.some((node) => node.parentNode !== element);
-  if (arriving) setChildren(element, nodes);
-  markDeclared(element);
-  renderQuiet(element);
   void dressCode(element);
 }
 
@@ -440,6 +442,10 @@ export function draftPreview(
 
 
 
+
+
+
+
 /** Each message → its islands by the Markdown each was prepared from. */
 const authoredMessages = new Map                                              ();
 /** Each message → the island the adopted reading draws its widgets from. */
@@ -459,9 +465,9 @@ function groupRound(element         )                 {
     if (declarationFor(at)?.["reading-role"] === "group") return at;
   return null;
 }
-function heldElsewhere(message                  ) {
+function heldElsewhere(message            ) {
   const copy = document.createElement("template");
-  copy.content.append(message.cloneNode(true));
+  for (const child of message.childNodes) copy.content.append(child.cloneNode(true));
   for (const element of copy.content.querySelectorAll("*")) {
     const declaration = declarationFor(element);
     if (declaration?.awaits && !declaration.inline) groupRound(element)?.remove();
@@ -477,11 +483,7 @@ function heldElsewhere(message                  ) {
 }
 
 function* islandElements(island                         )                    {
-  for (const node of island.nodes)
-    if (node instanceof Element) {
-      if (node.id) yield node;
-      yield* node.querySelectorAll("[id]");
-    }
+  yield* island.container.querySelectorAll("[id]");
 }
 
 /** What adopting a reading changes about the islands its messages draw their widgets
@@ -516,11 +518,37 @@ export function islandChange(
       for (const [key, prior, prepared] of changed) {
         for (const element of prior ? islandElements(prior) : [])
           dropMessageElement(element);
+        if (prior) {
+          if (prior.indexToken) {
+            dropSourceIndex(prior.scope, prior.indexToken);
+            prior.indexToken = null;
+          }
+          prior.tree?.close();
+          prior.tree = null;
+          prior.container.replaceChildren();
+          if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
+        }
         if (!prepared) {
           adoptedIslands.delete(key);
           continue;
         }
         adoptedIslands.set(key, prepared);
+        // Adoption owns the live AuthoredTree and its scope's Source index, so edits
+        // (`A -> B -> A`) and overtaken preparations never clobber or leak a live tree.
+        if (!prepared.tree) {
+          prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
+          prepared.tree = mountTree(prepared.container, prepared.sourceNodes);
+          const liveBindings
+
+
+              = [];
+          for (const [id, descriptor] of prepared.descriptors.descriptors) {
+            const el = prepared.container.querySelector(`[id="${CSS.escape(id)}"]`);
+            if (el) liveBindings.push({ element: el, descriptor });
+          }
+          bindWidgetDescriptors(liveBindings);
+          void dressCode(prepared.container);
+        }
         for (const element of islandElements(prepared))
           keepMessageElement(element, prepared.body.document);
       }
@@ -540,39 +568,37 @@ export function prepareAuthoredMessage(
   if (!islands) authoredMessages.set(key, (islands = new Map()));
   let prepared = islands.get(source);
   if (!prepared) {
-    // Captured once for each wording, so never from the escaped source the renderer
-    // stands in with until it loads.
     if (!markdownReady())
       throw new Error("leaf: an authored message needs its loaded Markdown renderer");
     const markup = renderAuthoredMarkdown(source, pageLinks);
-    const template = document.createElement("template");
-    template.innerHTML = markup;
-    // A page's media at the address the page answers at, as the message's Markdown
-    // images take it (records/page-markdown.js, `pageLinks`): any attribute naming it.
-    for (const element of template.content.querySelectorAll("*"))
+    // Parse via detached `setHTMLUnsafe` so `<noscript>` stays text and declarative
+    // shadow roots attach.
+    const sourceBox = document.createElement("div");
+    sourceBox.setHTMLUnsafe(markup);
+    for (const element of sourceBox.querySelectorAll("*"))
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    const elsewhere = heldElsewhere(template.content);
-    markDeclared(template.content);
-    rememberAuthoredParents(template.content);
-    const descriptors = stageWidgetDescriptors(template.content, {
+    const elsewhere = heldElsewhere(sourceBox);
+    rememberAuthoredParents(sourceBox);
+    const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",
       thread,
       message: message.id,
     });
-    bindWidgetDescriptors(descriptors.bindings);
-    const authored = stageAuthoredStates(template.content);
-    rememberPassageParts(template.content);
-    // The message's words as the page reading says them (`says`). `says` refuses text
-    // with no element over it, and a message may open with bare text, so it reads a
-    // copy inside a <div> of the template's inert document, where nothing upgrades.
-    const body = template.content.ownerDocument.createElement("div");
-    body.append(template.content.cloneNode(true));
-    const text = says(body);
-    const nodes = Object.freeze([...template.content.childNodes]);
+    const authored = stageAuthoredStates(sourceBox);
+    rememberPassageParts(sourceBox);
+    const text = says(sourceBox);
+    const container = document.createElement("div");
+    container.className = "lf-msg-text";
+    const scope              = { kind: "message", thread, message: message.id };
+    const sourceNodes = walkSource(sourceBox, {
+      scope,
+      transformElement: markdownBody,
+    });
     prepared = {
       message: message.id,
+      scope,
       body: {
         text,
         heldElsewhere: elsewhere,
@@ -580,9 +606,12 @@ export function prepareAuthoredMessage(
       },
       authored,
       descriptors,
-      nodes,
-      root: template.content,
-      preparation: null,
+      sourceNodes,
+      sourceIndex: indexSourceById(sourceNodes),
+      container,
+      tree: null,
+      indexToken: null,
+      sourceBox,
     };
     islands.set(source, prepared);
   }
@@ -593,17 +622,10 @@ export function prepareAuthoredMessage(
       descriptor.document.message !== message.id
     )
       throw new TypeError("an authored message changed its document identity");
-  // The captured document owns preparation for its entire lifetime. Concurrent
-  // state reads join it, including after its nodes leave the inert fragment for a
-  // drawing. A failed import remains a failed state read; the next read may retry.
-  const captured = prepared;
-  return (captured.preparation ??= importWidgets(captured.root).then(
-    () => captured,
-    (error) => {
-      captured.preparation = null;
-      throw error;
-    },
-  ));
+  // Warm declared widget modules best-effort without letting one failing widget reject
+  // the message; each `Seat` handles its own load and failure box beside authored markup.
+  void preloadWidgets(prepared.sourceBox).catch(() => {});
+  return Promise.resolve(prepared);
 }
 // The island of the wording a drawing shows, its Markdown (`messageReading`).
 const authoredMessage = (message
@@ -698,7 +720,18 @@ export const authoredSettled = () => settling;
 function releaseAuthored(key        , view                  ) {
   if (authoredHolders.get(key) !== view) return;
   authoredHolders.delete(key);
-  settleAuthored(key);
+  const nextDraws = settleAuthored(key);
+  // Hand off the live message container atomically (`moveBefore` via `leadChildren`)
+  // BEFORE the retiring projection tears down and detaches it, so live iframes and
+  // focus survive closing the winning projection when another projection stands open.
+  const winner = authoredHolders.get(key);
+  const island = adoptedIslands.get(key);
+  if (nextDraws.length && winner && winner !== view && island?.container.isConnected) {
+    const body = winner.node?.querySelector(":scope > .lf-msg-body");
+    if (body?.isConnected && island.container.parentNode !== body) {
+      leadChildren(body, [island.container]);
+    }
+  }
 }
 // Lets go of the widgets the drawings under `root` hold, as a card closing does.
 export function releaseAuthoredUnder(root         ) {
@@ -959,24 +992,20 @@ export class MessageHandle                             {
           this.#commands.edit.paint(this.node);
       });
     const holds = this.#hold(model);
-    const island = holds ? authoredMessage(model).nodes : null;
-    // Where another drawing took the widgets since this one drew them, a new take puts
-    // them back here.
-    const text = this.node?.querySelector(":scope > .lf-msg-body > .lf-msg-text");
-    if (island && island.some((node) => !text?.contains(node))) this.#authoredTake++;
+    const container = holds ? authoredMessage(model).container : null;
+    const body = this.node?.querySelector(":scope > .lf-msg-body");
+    if (container && container.parentNode !== body) this.#authoredTake++;
     if (editor && model.body.drawing && !this.#drawing) {
       this.#drawing = document.createElement("span");
       this.#drawing.className = "lf-drawing-reference";
       this.#drawing.textContent = "Drawing comment";
     }
-    // Whether this message can be rewritten may have moved, which its thread's reply
-    // box's ↑ reads (`threadRewrites`).
     this.#commands.edit.drawn();
     return Object.freeze({
       ...model,
       kept,
       holds,
-      island: island && { nodes: island, take: this.#authoredTake },
+      island: container && { container, take: this.#authoredTake },
       editor: editor && {
         node: editor.node,
         actions: editor.actions,

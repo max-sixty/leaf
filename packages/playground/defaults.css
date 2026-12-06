@@ -227,8 +227,7 @@ lf-playground:not([controls="toolbar"]) > * > .lf-playground-split {
 /* Toolbar layout (`controls="toolbar"`): direct page-local `<form method="dialog">`
  * controls float in a detached borderless Preview lens above one unified accent-bordered
  * Choice frame that fuses `<aside>` Options + pinned Actions directly onto the candidate
- * stage below. Pre-upgrade `:not(:defined)` rules match the lens, Choice header, and
- * framed stage geometry so first paint stays stable on load. */
+ * stage below. */
 lf-playground[controls="toolbar"] {
   --lf-playground-choice-border: color-mix(
     in srgb,
@@ -236,83 +235,6 @@ lf-playground[controls="toolbar"] {
     var(--lf-rule)
   );
   gap: 0;
-}
-
-@media screen {
-  lf-playground > lf-playground-output,
-  lf-playground[controls="toolbar"] > lf-playground-preset {
-    display: none;
-  }
-}
-
-/* Pre-upgrade toolbar preview reserves the Choice frame's stage inset around the author's
- * nodes without clobbering their own padding or border (such as a `<fieldset>`'s UA box). */
-lf-playground[controls="toolbar"]:not(:defined)
-  > :not(
-    aside,
-    form[method="dialog" i],
-    lf-playground-preset,
-    lf-playground-output,
-    .lf-ui,
-    [data-lf-gen],
-    script,
-    style,
-    template
-  ) {
-  margin-block: var(--lf-sp-3) calc(var(--lf-sp-3) + 1px);
-  --lf-block-frame: trim;
-}
-
-lf-playground[controls="toolbar"]:not(:defined) > form[method="dialog" i] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--lf-sp-2) var(--lf-sp-4);
-  margin: 0 0 var(--lf-sp-2);
-  padding: 2px 2px var(--lf-sp-2);
-  border: 0;
-  border-block-end: 1px solid var(--lf-rule);
-  border-radius: 0;
-  min-inline-size: 0;
-}
-
-lf-playground[controls="toolbar"]:not(:defined) > form[method="dialog" i]::before {
-  content: "Preview";
-  display: flex;
-  align-items: flex-start;
-  align-self: stretch;
-  padding: 2px 10px 2px 0;
-  border-inline-end: 1px solid var(--lf-rule);
-  color: var(--lf-muted);
-  font: var(--lf-font-heading);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  user-select: none;
-}
-
-lf-playground[controls="toolbar"]:not(:defined) > aside {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 6px 14px;
-  padding: 9px 12px;
-  --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 36%, var(--lf-card));
-  border: 1px solid var(--lf-playground-choice-border);
-  border-block-end: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r) var(--lf-r) 0 0;
-  background: var(--lf-ground);
-  --lf-holds-edge: 1;
-}
-
-lf-playground[controls="toolbar"]:not(:defined) > aside::before {
-  content: "Choice";
-  flex: 1 0 100%;
-  color: var(--lf-accent);
-  font: var(--lf-font-heading);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  user-select: none;
 }
 
 lf-playground[controls="toolbar"] > * > .lf-playground-split {

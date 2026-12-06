@@ -1,19 +1,19 @@
 /* An agent's message holding HTML prepares once for each wording, from its rendered
-   Markdown, before joining any thread surface, and keeps that preparation when its
-   original nodes move out of the inert fragment. */
+   Markdown, before joining any thread surface, and adoption owns the live AuthoredTree
+   and its scope's Source index (`records/thread/messages.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
 import { loadMarkdown } from "/runtime/lib/markdown.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { sourceNodeById } from "/runtime/state/widget-output.js";
 import {
   islandChange,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
 import { messageHolding } from "/runtime/records/thread/selectors.js";
 
-// Keep the browser loader's real import boundary without putting fixture modules in
-// the shipped widget tree. Every test removes its resolver after the import settles.
 function widgetModule(t, tag, url) {
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -24,58 +24,33 @@ function widgetModule(t, tag, url) {
   t.after(() => hooks.deregister());
 }
 
-test("overlapping message reads share preparation and retain it through surface moves", async (t) => {
-  const started = Promise.withResolvers();
-  const released = Promise.withResolvers();
-  globalThis.messagePreparation = { started, released };
-  // A real widget module, held at its evaluation boundary.
-  const initializer = `data:text/javascript,${encodeURIComponent(`
-    globalThis.messagePreparation.started.resolve();
-    await globalThis.messagePreparation.released.promise;
-  `)}`;
+test("overlapping message reads share parsed preparation and keep identity checks", async () => {
   adoptRegistry({
     $layer: { generation: "message-preparation" },
     "lf-message-preparation": {},
-    $modules: { "lf-message-preparation": "widgets/lf-message-preparation.js" },
   });
-  widgetModule(t, "lf-message-preparation", initializer);
   assert.equal(await loadMarkdown(), true);
   const message = {
     id: "prepared-message",
     text: '<lf-message-preparation id="prepared-widget">Original words</lf-message-preparation>',
   };
-  const first = prepareAuthoredMessage(message, "prepared-thread");
-  const overlap = prepareAuthoredMessage(message, "prepared-thread");
+  const first = await prepareAuthoredMessage(message, "prepared-thread");
+  const overlap = await prepareAuthoredMessage(message, "prepared-thread");
   assert.equal(overlap, first);
-  await started.promise;
-  let complete = false;
-  first.then(() => {
-    complete = true;
-  });
-  assert.equal(complete, false);
-  released.resolve();
-  const prepared = await first;
-  assert.equal(prepared.body.text.trim(), "Original words");
-  const original = prepared.nodes[0];
-  document.body.append(original);
-  original.textContent = "Drawn words";
-  assert.equal(prepared.root.contains(original), false);
-  assert.equal(prepareAuthoredMessage(message, "prepared-thread"), first);
-  assert.equal((await overlap).nodes[0], original);
-  assert.equal(prepared.body.text.trim(), "Original words");
+  assert.equal(first.body.text.trim(), "Original words");
+  assert.equal(first.tree, null);
+  islandChange([{ message, prepared: first }]).commit();
+  assert.notEqual(first.tree, null);
+  assert.equal(first.container.querySelector("#prepared-widget")?.textContent, "Original words");
   assert.throws(
     () => prepareAuthoredMessage(message, "another-thread"),
     /changed its document identity/,
   );
-  original.remove();
-  delete globalThis.messagePreparation;
+  islandChange([{ message, prepared: null }]).commit();
+  assert.equal(first.tree, null);
 });
 
-// An agent's edit gives the message new words, each wording an island of its own. The
-// reading the page adopts decides which island its widgets answer for: the ids the
-// adopted island held and the new one doesn't leave, and an edit leaving no HTML
-// takes them all.
-test("adopting an edit's island retires the widgets the wording before it held", async () => {
+test("adopting an edit's island retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", async () => {
   adoptRegistry({
     $layer: { generation: "edited-message" },
     "lf-options": {},
@@ -92,6 +67,16 @@ test("adopting an edit's island retires the widgets the wording before it held",
   );
   islandChange([{ message, prepared: sent }]).commit();
   assert.equal(messageHolding("edited-first-a")?.message, "edited-message");
+  assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
+
+  // Overtaken preparation: never adopted, leaks no live tree and does not clobber A's index.
+  const overtaken = await prepareAuthoredMessage(
+    { ...message, text: `Never adopted:\n\n${choice("edited-overtaken", "Overtaken")}` },
+    "edited-thread",
+  );
+  assert.equal(overtaken.tree, null);
+  assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
+  assert.equal(sourceNodeById(readAtom, "edited-overtaken", sent.scope), undefined);
 
   const rewritten = await prepareAuthoredMessage(
     { ...message, text: `Pick again:\n\n${choice("edited-second", "Second")}` },
@@ -99,7 +84,8 @@ test("adopting an edit's island retires the widgets the wording before it held",
   );
   assert.notEqual(rewritten, sent);
   assert.equal(rewritten.body.text, "Pick again: Second");
-  // The wording a held drawing still shows keeps its own island.
+  // Preparation of B does not clobber A before commit.
+  assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
   assert.equal(
     await prepareAuthoredMessage({ ...message, text: sentText }, "edited-thread"),
     sent,
@@ -110,17 +96,29 @@ test("adopting an edit's island retires the widgets the wording before it held",
   edit.commit();
   assert.equal(messageHolding("edited-first-a"), null);
   assert.equal(messageHolding("edited-second-a")?.message, "edited-message");
+  // B's source index survives A's retirement under the same message scope.
+  assert.ok(sourceNodeById(readAtom, "edited-second", rewritten.scope));
+  assert.equal(sourceNodeById(readAtom, "edited-first", rewritten.scope), undefined);
   assert.deepEqual(islandChange([{ message, prepared: rewritten }]).retired, []);
 
+  // Reverting B -> A remounts A's AuthoredTree fresh (never blank).
+  const reverted = await prepareAuthoredMessage(
+    { ...message, text: sentText },
+    "edited-thread",
+  );
+  assert.equal(reverted, sent);
+  islandChange([{ message, prepared: reverted }]).commit();
+  assert.notEqual(reverted.tree, null);
+  assert.equal(reverted.container.querySelector("#edited-first-a")?.textContent, "First");
+  assert.ok(sourceNodeById(readAtom, "edited-first", reverted.scope));
+
   const withdrawn = islandChange([{ message, prepared: null }]);
-  assert.deepEqual(withdrawn.retired, ["edited-second", "edited-second-a"]);
+  assert.deepEqual(withdrawn.retired, ["edited-first", "edited-first-a"]);
   withdrawn.commit();
-  assert.equal(messageHolding("edited-second-a"), null);
+  assert.equal(messageHolding("edited-first-a"), null);
+  assert.equal(sourceNodeById(readAtom, "edited-first", reverted.scope), undefined);
 });
 
-// A thread named by its opening message, and On Me's row for a reply, read these words
-// on one line: a choice's options read apart, as its accessible name and page search
-// read them, not run together as "Open it nowHold it".
 test("a message's words part its blocks, as the page reading does", async () => {
   adoptRegistry({
     $layer: { generation: "message-words" },
@@ -142,10 +140,6 @@ test("a message's words part its blocks, as the page reading does", async () => 
   assert.equal(prepared.body.text, "Pick one: Open it now Hold it");
 });
 
-// A drawing that doesn't hold the message's widgets, such as a margin card while the
-// panel holds them, draws the message less its widgets. The named group round a widget
-// that asks is that widget's question and goes with it; an element round a widget that
-// asks nothing, as a figure round a chart, keeps its caption.
 test("a drawing that doesn't hold a message's widgets drops only a question's group", async () => {
   adoptRegistry({
     $layer: { generation: "message-held-elsewhere" },
@@ -176,8 +170,6 @@ test("a drawing that doesn't hold a message's widgets drops only a question's gr
   assert.equal(drawn.textContent.includes("Roll back now?"), false);
 });
 
-// A group holding no question is a part of the message, so a drawing that holds none of
-// its widgets keeps what the group holds, its heading and its prose.
 test("a drawing that doesn't hold a message's widgets keeps a group that asks nothing", async () => {
   adoptRegistry({
     $layer: { generation: "message-group-kept" },
@@ -202,7 +194,7 @@ test("a drawing that doesn't hold a message's widgets keeps a group that asks no
   assert.equal(prepared.body.text, "Intro. Evidence Two runs agree.");
 });
 
-test("failed message preparation reaches every waiting state read and later reads", async (t) => {
+test("one failing widget module does not reject message preparation; Seat isolates the failure", async (t) => {
   const initializer = `data:text/javascript,${encodeURIComponent(
     'throw new Error("message initializer failed");',
   )}`;
@@ -215,15 +207,8 @@ test("failed message preparation reaches every waiting state read and later read
   assert.equal(await loadMarkdown(), true);
   const message = {
     id: "failed-prepared-message",
-    text: '<lf-message-failure id="failed-prepared-widget"></lf-message-failure>',
+    text: '<lf-message-failure id="failed-prepared-widget"><p>Authored fallback</p></lf-message-failure>',
   };
-  const first = prepareAuthoredMessage(message, "failed-prepared-thread");
-  const overlap = prepareAuthoredMessage(message, "failed-prepared-thread");
-  await Promise.all(
-    [first, overlap].map((read) => assert.rejects(read, /message initializer failed/)),
-  );
-  await assert.rejects(
-    prepareAuthoredMessage(message, "failed-prepared-thread"),
-    /message initializer failed/,
-  );
+  const prepared = await prepareAuthoredMessage(message, "failed-prepared-thread");
+  assert.equal(prepared.body.text.trim(), "Authored fallback");
 });

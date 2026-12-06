@@ -135,7 +135,6 @@ import {
   arrivalTint,
   drawWords,
   editedWords,
-  placeIsland,
   settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
@@ -423,6 +422,7 @@ const MessageBody = Mount.make(
         failure: Schema.NullOr(Schema.String),
       }),
       holds: Schema.NullOr(NodesSchema),
+      take: Schema.Number,
     },
   },
   (body: HTMLElement, _args, changes) => {
@@ -437,24 +437,17 @@ const MessageBody = Mount.make(
   },
 );
 
-// A message's words, which the view draws no children in: its Markdown, reconciled as
-// a revision is (messages.js, `drawWords`), or the widgets of an authored message this
-// drawing holds (`placeIsland`), placed again where another drawing took them since
-// (`take`).
-const Words = Mount.make(
-  "ThreadMessages.words",
+// Plain Markdown message words reconciled in place so edits preserve scroll anchoring.
+const MarkdownWords = Mount.make(
+  "ThreadMessages.markdown",
   {
     args: {
-      markup: Schema.NullOr(Schema.String),
-      island: Schema.NullOr(Schema.Struct({ nodes: NodesSchema, take: Schema.Number })),
+      markup: Schema.String,
     },
   },
   (text: HTMLElement, _args, changes) =>
-    Stream.runForEach(changes, ({ markup, island }) =>
-      Effect.sync(() => {
-        if (island) placeIsland(text, island.nodes);
-        else if (markup !== null) drawWords(text, markup);
-      }),
+    Stream.runForEach(changes, ({ markup }) =>
+      Effect.sync(() => drawWords(text, markup)),
     ).pipe(Effect.as(Component.noop)),
 );
 
@@ -640,13 +633,6 @@ function controlsView(h: H, row: MessageRow) {
 
 function wordsView(h: H, row: MessageRow) {
   const { body, edited } = row;
-  if (row.island)
-    return [
-      h.div
-        .key("island")
-        .class("lf-msg-text")
-        .onMount(Words({ markup: null, island: row.island })),
-    ];
   if (body.kind === "deleted")
     return [
       h.div
@@ -668,7 +654,7 @@ function wordsView(h: H, row: MessageRow) {
     h.div
       .key("words")
       .class("lf-msg-text")
-      .onMount(Words({ markup: body.html, island: null })),
+      .onMount(MarkdownWords({ markup: body.html })),
     body.mediaHtml
       ? h.div.key("media").class("lf-msg-media").prop("innerHTML", body.mediaHtml)
       : null,
@@ -744,7 +730,7 @@ function messageView(
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div
-    .key(row.editor ? "editing" : "body")
+    .key(row.editor ? "editing" : row.island ? "island" : "body")
     .class("lf-msg-body", row.body.kind === "suggestion" && "lf-suggest-body")
     .onMount(
       MessageBody({
@@ -757,11 +743,14 @@ function messageView(
         },
         holds: row.editor
           ? [row.editor.node, ...(row.editor.drawing ? [row.editor.drawing] : [])]
-          : null,
+          : row.island
+            ? [row.island.container]
+            : null,
+        take: row.island?.take ?? 0,
       }),
     )
     .children(
-      row.editor
+      row.editor || row.island
         ? []
         : [
             ...wordsView(h, row),

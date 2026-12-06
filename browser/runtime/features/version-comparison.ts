@@ -33,8 +33,8 @@
  */
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { inChrome } from "../base/ui-marks.js";
-import { SourcePairs } from "../dom/dom-children.js";
 import { queryAllUnder } from "../dom/shadow.js";
+import type { SourceElement, SourceNode } from "../readings/authored-tree.js";
 import { addressableWord } from "../lib/element-word.js";
 import { inlineMarkdownFragment, paintMarkdown } from "../lib/markdown.js";
 import { byRenderedOrder, under } from "../lib/shadow-tree.js";
@@ -69,7 +69,6 @@ import {
 import type { Decision, InputDeclaration } from "../state/registry.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { LayerRefused, admitReading } from "../transport/layer-client.js";
-import { authoredDocument, pairSources } from "./version-patch.js";
 import type { ComparisonBase } from "./version-picker.js";
 import type { ServedViewAnswer } from "../../types/contract.js";
 import type { ProjectionEntry } from "../../types/domain.js";
@@ -96,7 +95,7 @@ export type Change = Readonly<{
 }>;
 
 export type ComparisonWords = { was: string | null; is: string | null };
-export type VersionSource = { source: Element; pairs: SourcePairs };
+export type VersionSource = readonly SourceNode[];
 type RedlineBlock = { kind: "heading" | "code" | "text"; runs: TextRun[] };
 
 // Where each block a change took out stood among the base version's blocks, so its card
@@ -290,34 +289,85 @@ function placeCreated(
 // created child's words read as their source until the renderer loads, which the page
 // asks for once it has presented (text-field.js); both sources a comparison reads are
 // painted in one task, so they agree either way.
+const SVG_NS = "http://www.w3.org/2000/svg";
+const MATH_NS = "http://www.w3.org/1998/Math/MathML";
+
+function materializeNodes(
+  doc: Document,
+  nodes: readonly SourceNode[],
+  parent: Element,
+  sourceOf: WeakMap<Element, SourceElement>,
+  ns: string | null = null,
+) {
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      parent.append(doc.createTextNode(node));
+      continue;
+    }
+    const nextNs =
+      node.tag === "svg"
+        ? SVG_NS
+        : node.tag === "math"
+          ? MATH_NS
+          : ns === SVG_NS && node.tag === "foreignObject"
+            ? null
+            : ns;
+    const el = nextNs ? doc.createElementNS(nextNs, node.tag) : doc.createElement(node.tag);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      try {
+        el.setAttribute(name, value);
+      } catch {
+        // Ignore invalid attribute names in authored source.
+      }
+    }
+    sourceOf.set(el, node);
+    if (node.markup !== undefined) el.innerHTML = node.markup;
+    else materializeNodes(doc, node.children, el, sourceOf, nextNs);
+    parent.append(el);
+  }
+}
+
+/** Build an on-demand map from `SourceElement` to live DOM `Element` via `.lfSourceNode`. */
+export function liveElementsBySource(
+  root: Element = pageDocument(),
+): Map<SourceElement, Element> {
+  const map = new Map<SourceElement, Element>();
+  for (const el of root.querySelectorAll("*")) {
+    const src = el.lfSourceNode as SourceElement | undefined;
+    if (src) map.set(src, el);
+  }
+  return map;
+}
+
 export function paintedSource(
-  source: Element,
+  source: Element | readonly SourceNode[],
   widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
 ) {
   const doc = document.implementation.createHTMLDocument("");
-  const root = doc.importNode(source, true);
-  const sourceOf = pairSources(root, source, new SourcePairs());
-  doc.body.replaceWith(root);
+  const sourceOf = new WeakMap<Element, SourceElement>();
+  let root: HTMLElement;
+  if (Array.isArray(source)) {
+    root = doc.body;
+    materializeNodes(doc, source, root, sourceOf);
+  } else {
+    root = doc.importNode(source as Element, true) as HTMLElement;
+    doc.body.replaceWith(root);
+  }
   formatDeclaredMarkdown(root);
   paintBodies(doc, widgets);
   placeCreated(doc, widgets);
   return { doc, root, sourceOf };
 }
 
-// The live node a block of this version's painted source stands for: the one its source
-// element is paired with, or else the page's element of its id, as for a child the
-// painting created or an element a script replaced with a copy. Where a module took
-// that node off the page, as a widget that redraws its words does, the nearest ancestor
-// still on it stands for the block.
 function standingFor(
   block: Element,
   current: ReturnType<typeof paintedSource>,
-  pairs: SourcePairs,
+  liveBySource: ReadonlyMap<SourceElement, Element>,
 ) {
   let at: Element | null = block;
   for (; at && at !== current.root; at = at.parentElement) {
     const original = current.sourceOf.get(at);
-    const paired = original && pairs.get(original);
+    const paired = original && liveBySource.get(original);
     if (paired?.isConnected) return paired;
     const named = at.id ? elementById(at.id, pageDocument()) : null;
     if (named?.isConnected) return named;
@@ -375,7 +425,7 @@ type Gap = { gone: [Element, string][]; at: Element };
 export function changedSince(
   base: ReturnType<typeof paintedSource>,
   current: ReturnType<typeof paintedSource>,
-  pairs: SourcePairs,
+  liveBySource: ReadonlyMap<SourceElement, Element> = liveElementsBySource(),
 ) {
   const baseBlocks = diffBlocks(base.root);
   const before = baseBlocks.map(([, key]) => key);
@@ -406,7 +456,7 @@ export function changedSince(
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
       const same = at.id ? current.doc.getElementById(at.id) : null;
-      const live = same && standingFor(same, current, pairs);
+      const live = same && standingFor(same, current, liveBySource);
       if (live && !beside.some((each) => live.contains(each.live))) return live;
     }
     return null;
@@ -467,7 +517,7 @@ export function changedSince(
         stand(
           gaps,
           by.live,
-          (child && standingFor(child, current, pairs)) ?? by.live,
+          (child && standingFor(child, current, liveBySource)) ?? by.live,
           gone,
         );
       }
@@ -486,7 +536,7 @@ export function changedSince(
     const sources = after.slice(next, (next += part.value.length));
     for (const [i, key] of part.value.entries()) {
       const source = sources[i]?.[0];
-      const block = source && standingFor(source, current, pairs);
+      const block = source && standingFor(source, current, liveBySource);
       if (!source || !block) continue;
       const was = part.added ? null : (baseBlocks[from + i]?.[0] ?? null);
       if (was) kept.add(block);
@@ -659,13 +709,12 @@ export function diffWith(
   const mark = (target: Element) => marked.add(target);
   const base = paintedSource(pageDocument(doc), baseWidgets);
   const current = paintedSource(
-    currentVersion.source,
+    currentVersion,
     readApplication().effective.widgets,
   );
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,
-    currentVersion.pairs,
   );
   for (const block of changed) mark(block);
   // The state half: block keys catch words, and a pure state change — a card
@@ -771,8 +820,12 @@ export function diffWith(
 
 // A base's document and the server's projection of it at the log this tab has applied,
 // which `diffWith` reads. Null once `wanted` says a later press made it moot.
-export async function loadBase(base: ComparisonBase, wanted: () => boolean) {
-  const documentRequest = authoredDocument(base.url);
+export async function loadBase(
+  base: ComparisonBase,
+  wanted: () => boolean,
+  fetchDocument: (url: string) => Promise<Document>,
+) {
+  const documentRequest = fetchDocument(base.url);
   while (true) {
     const throughSeq = runtime.lastEventSeq;
     if (throughSeq === null)

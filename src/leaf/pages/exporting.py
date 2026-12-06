@@ -244,13 +244,20 @@ class AssetInliner(_Assets):
         self.embedded: dict[str, Resource] = {}
         self.prefix = f"urn:leaf-resource:{uuid.uuid4().hex}:"
 
-    def embed(self, resource: Resource) -> str:
-        """One document-lifetime address for exact bytes and their MIME type."""
+    def embed(self, resource: Resource, *, identity: str | None = None) -> str:
+        """One document-lifetime address for exact bytes and their MIME type.
+
+        JavaScript modules pass their canonical logical path as `identity` so two
+        distinct byte-identical files (each exporting a fresh object) keep distinct
+        module identities offline while widget aliases still share one URL."""
         data = resource.data
-        token = (
-            self.prefix
-            + hashlib.sha256(resource.mime.encode() + b"\0" + data).hexdigest()
+        key = (
+            (identity.encode("utf-8") + b"\0" if identity is not None else b"")
+            + resource.mime.encode()
+            + b"\0"
+            + data
         )
+        token = self.prefix + hashlib.sha256(key).hexdigest()
         self.embedded[token] = Resource(data, resource.mime)
         return token
 
@@ -282,6 +289,9 @@ def _module_urls(
     modules of the widgets its markup names close the graph: a page that draws no diff
     carries no diff renderer.
     """
+    from leaf.source.resource_urls import authored_imports, resolve_dependency
+    from leaf.source.structure import script_kind
+
     tags = {record["tag"] for record in document.lf_elements}
     required = {f"/widgets/{tag}.js" for tag in tags}
     widgets = {
@@ -289,6 +299,28 @@ def _module_urls(
         for alias, source in artifact.widget_aliases.items()
         if alias in required
     }
+    script_layer_entries: list[str] = []
+    for script in document.authoring.external_scripts:
+        if script_kind(script["attrs"]) not in {"module", "classic"}:
+            continue
+        target = resolve_dependency(
+            script["attrs"]["src"],
+            "/index.html",
+            module=True,
+            layer_modules=artifact.layer_widget_modules,
+        )
+        if target in artifact.layer_widget_modules and target in artifact.resources:
+            script_layer_entries.append(target)
+    for script in document.authoring.inline_scripts:
+        if script_kind(script["attrs"]) not in {"module", "classic"}:
+            continue
+        for _, _, target in authored_imports(
+            script["body"].encode("utf-8"),
+            "/index.html",
+            layer_modules=artifact.layer_widget_modules,
+        ):
+            if target in artifact.layer_widget_modules and target in artifact.resources:
+                script_layer_entries.append(target)
     pending = [
         "/leaf.js",
         *(
@@ -296,6 +328,7 @@ def _module_urls(
             for path in artifact.entries
             if artifact.resources[path].mime == "application/javascript"
         ),
+        *script_layer_entries,
         *widgets.values(),
     ]
     urls = {}
@@ -304,10 +337,17 @@ def _module_urls(
         if path in urls:
             continue
         resource = artifact.resources[path]
-        imports = list(captured_imports(resource.data, path, artifact.resources))
+        imports = list(
+            captured_imports(
+                resource.data,
+                path,
+                artifact.resources,
+                layer_modules=artifact.layer_widget_modules,
+            )
+        )
         pending.extend(target for _, _, target in imports)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")
-        urls[path] = inliner.embed(Resource(source, resource.mime))
+        urls[path] = inliner.embed(Resource(source, resource.mime), identity=path)
     return urls | {alias: urls[path] for alias, path in widgets.items()}
 
 

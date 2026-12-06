@@ -102,24 +102,8 @@ interface LeafSampleBridge {
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
-  lfViews: {
-    members(holder: Element, selector?: string): Element[];
-    opening(
-      holder: Element,
-      fallback?: Element | null,
-      selector?: string,
-    ): Element | null | undefined;
-    keep(holder: Element, member: Element | null, leaving?: Element | null): void;
-    /** The runtime's showing of a member something reveals, once it loads (records/views.js). */
-    reveal?: (holder: Element, member: Element) => void;
-  };
-  lfLinks: {
-    opensElsewhere(href: string | null): boolean;
-    markExternalLink(link: Element): void;
-  };
   /** Native working state shared by prepaint and the runtime. */
   lfStorage: {
-    initialDisclosureOpen(node: Element): boolean | undefined;
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
     userStore: LeafStore;
@@ -136,21 +120,6 @@ interface Window {
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
-    noteDisclosure(node: HTMLDetailsElement): void;
-    finishEarlyContent(): void;
-  };
-  lfKeyboard: { readonly quick: boolean; setQuick(on: boolean): void };
-  /** The layer's constructed stylesheets, built once by whoever asks first (prepaint.js). */
-  lfSheets(): {
-    chrome: CSSStyleSheet;
-    marks: CSSStyleSheet;
-    annotations: CSSStyleSheet[];
-  };
-  /** The floating panel's resting size. */
-  lfChrome: {
-    /** `row` or `mark`. */
-    readonly rest: string;
-    setRest(value: string): void;
   };
   lfRootState: LeafRootState;
 }
@@ -163,6 +132,8 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
+  /** Canonical SourceElement this live element was drawn from (`readings/authored-tree.js`). */
+  lfSourceNode?: unknown;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
@@ -235,6 +206,10 @@ interface WindowEventMap {
     | {
         words: string;
         rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
+      }
+    | {
+        words: string;
+        element: Element | null;
       }
   >;
   /** Where a step of a widget's own walk landed, which Leaf's panel says, or null

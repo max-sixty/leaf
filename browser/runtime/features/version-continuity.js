@@ -1197,10 +1197,15 @@ export function createVersionContinuity({
         const node = elementById(id, pageDocument());
         return !node || !inputs.edited(node);
       });
+    const initialCarry = handoff
+      ? placed
+        ? handoff.carry
+        : documentState(handoff.carry)
+      : (restoration.record?.controls ?? null);
     const restoreCarryScroll =
-      handoff &&
+      initialCarry &&
       restoreCarry(
-        unchanged(placed ? handoff.carry : documentState(handoff.carry)),
+        unchanged(initialCarry),
         new Map(),
         currentIntent.handoff,
       );

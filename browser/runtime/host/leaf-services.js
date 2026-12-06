@@ -15,7 +15,7 @@
    that asked. */
 import { Command, Effect, Layer, Schema, Scope } from "/vendor/effect-ui.js";
 import { mounted,                         } from "./mounted.js";
-import { ANNOUNCE, sendGesture } from "../lib/widget-events.js";
+import { ANNOUNCE } from "../lib/widget-events.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -252,28 +252,31 @@ const staticServices = Effect.runSync(
   ),
 );
 
-/** Provide Leaf's services for the widget `element` to an effect, as
- *  `effect.pipe(leafServices(element))`. The element-independent services share one
+/** Provide Leaf's services for the widget `element` (or lazy host getter) to an effect,
+ *  as `effect.pipe(leafServices(element))`. The element-independent services share one
  *  module-level context, and only the element-bound services are provided per mount. */
-export const leafServices =
-  (element         ) =>
-        (effect                                   )                      =>
+export const leafServices = (elementOrRef                                  ) => {
+  const host = ()                 =>
+    typeof elementOrRef === "function" ? elementOrRef() : elementOrRef;
+  return       (effect                                   )                      =>
     effect.pipe(
       Effect.provide(staticServices),
       Effect.provideService(ComposeThread, ({ datum }) =>
         Effect.sync(() => {
-          mounted()?.composeThread(element, datum);
+          const el = host();
+          if (el) mounted()?.composeThread(el, datum);
         }),
       ),
       Effect.provideService(ThreadAction, ({ action }) =>
         delivered(() => {
           const application = mounted();
-          if (!application || application.offlineInteractive) return null;
+          const el = host();
+          if (!application || !el || application.offlineInteractive) return null;
           switch (action.kind) {
             case "start": {
               let anchor = action.anchor                      ;
               if (!anchor && action.datum !== undefined) {
-                const resolved = application.datumAnchorFor(element, action.datum);
+                const resolved = application.datumAnchorFor(el, action.datum);
                 if (!resolved) return null;
                 anchor = resolved;
               }
@@ -318,35 +321,53 @@ export const leafServices =
           return Effect.die(
             new TypeError("RecordAction: pass either draft or attempt, not both"),
           );
-        if (draft === undefined)
-          return delivered(() =>
-            sendGesture(element, "lf-action", stripUndefined(action)),
-          );
+        const dispatch = (extra                       ) => {
+          const el = host();
+          return el
+            ? mounted()?.recordWidgetAction(
+                el,
+                stripUndefined({ ...action, ...extra })
+
+                    ,
+              )
+            : null;
+        };
+        if (draft === undefined) return delivered(dispatch);
         return Effect.promise(async () => {
           const words = mounted()?.draft(draft);
           if (!words) return "unrecorded"         ;
           const sent = await words.send(
             () => true,
-            (attempt) =>
-              sendGesture(element, "lf-action", stripUndefined({ ...action, attempt })),
+            (attempt) => dispatch({ attempt }),
           );
           if (sent) return "admitted"         ;
           return words.read() ? ("refused"         ) : ("unrecorded"         );
         });
       }),
       Effect.provideService(TakeBack, (args) =>
-        delivered(() => sendGesture(element, "lf-undo", stripUndefined(args))),
+        delivered(() => {
+          const el = host();
+          return el
+            ? mounted()?.takeBackWidgetAction(
+                el,
+                stripUndefined(args)
+
+                    ,
+              )
+            : null;
+        }),
       ),
       Effect.provideService(Navigate, ({ to }) =>
         Effect.sync(() => {
           const application = mounted();
-          if (!application) return;
+          const el = host();
+          if (!application || !el) return;
           if ("obligation" in to)
-            void application.openObligation(to.obligation, element);
+            void application.openObligation(to.obligation, el);
           else if ("nextOnMeIn" in to)
-            void application.nextObligation({ within: to.nextOnMeIn, from: element });
+            void application.nextObligation({ within: to.nextOnMeIn, from: el });
           else
-            application.navigateToDatum(element, to.reference, to.datum, {
+            application.navigateToDatum(el, to.reference, to.datum, {
               focus: to.focus ?? false,
               success: to.success,
               missing: to.missing,
@@ -355,10 +376,12 @@ export const leafServices =
       ),
       Effect.provideService(ShowHeld, () =>
         Effect.sync(() => {
-          mounted()?.showHeldReadings(element);
+          const el = host();
+          if (el) mounted()?.showHeldReadings(el);
         }),
       ),
     );
+};
 
 const stripUndefined = (args        ) =>
   Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));

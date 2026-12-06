@@ -10,6 +10,10 @@
 import type { AtomRead } from "../base/state-atom.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { registerContribution } from "../features/contributions.js";
+import type {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "../dom/keyboard/scopes.js";
 import type { WireInput } from "../records/composition-input.js";
 import type { draft } from "../records/draft-delivery.js";
 import type { deferredArrival } from "../readings/presentation.js";
@@ -26,6 +30,7 @@ import type {
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { ThreadCollection } from "../records/thread/state.js";
 import type { ViewsHost } from "../records/views.js";
+import type { reportPageError } from "../transport/layer-client.js";
 import type { Anchor } from "../../types/domain.js";
 import type { readFile, saveFile } from "./file-api.js";
 import type { fetchConnection } from "./http-api.js";
@@ -79,6 +84,19 @@ export type MountedApplication = {
   postComment: ThreadActions["create"];
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
+  recordWidgetAction: (
+    owner: Element,
+    action: {
+      verb: string;
+      detail?: Record<string, unknown>;
+      says?: string;
+      attempt?: string;
+    },
+  ) => Promise<unknown> | null;
+  takeBackWidgetAction: (
+    owner: Element,
+    args: { verb: string; unit?: string },
+  ) => Promise<unknown> | null;
   invalidateDom: () => Promise<void>;
   flushMarginLayout: (() => void) | undefined;
   registerThreadPresentation: (
@@ -96,6 +114,9 @@ export type MountedApplication = {
   deferredArrival: typeof deferredArrival;
   views: ViewsHost;
   registerContribution: typeof registerContribution;
+  setContributedCommands: typeof setContributedCommands;
+  refreshContributedCommands: typeof refreshContributedCommands;
+  reportPageError: typeof reportPageError;
 };
 
 let current: MountedApplication | null = null;

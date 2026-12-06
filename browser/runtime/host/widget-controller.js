@@ -297,6 +297,53 @@ function ownRegion(origin         ) {
 // `delivery` on an event it sends, which resolves to the event the server admitted, or
 // null once it refuses; an event Leaf sends nothing for, as while the action is
 // unavailable or no action in force can be taken back, has none.
+export function recordWidgetAction(
+  owner         ,
+  action
+
+
+
+
+   ,
+) {
+  if (!owner.isConnected) return null;
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor?.declaration.verbs) return null;
+  return (
+    controllerOf(owner).dispatch({
+      kind: "action",
+      verb: action.verb,
+      ...(action.detail && { detail: action.detail }),
+      ...(action.says && { says: action.says }),
+      ...(action.attempt && { attempt: action.attempt }),
+    })?.delivery ?? null
+  );
+}
+
+export function takeBackWidgetAction(
+  owner         ,
+  args                                 ,
+) {
+  if (!owner.isConnected) return null;
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor?.declaration.verbs) return null;
+  const controller = controllerOf(owner);
+  const { state, actions } = controller.readWith(readAtom);
+  const units = undoCandidates(actions[args.verb]);
+  const verbState = state[args.verb];
+  const candidate =
+    verbState && "units" in verbState
+      ? units.get(args.unit ?? "")
+      : units.values().next().value;
+  if (!candidate) return null;
+  return (
+    controller.dispatch({
+      kind: "undo",
+      target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
+    })?.delivery ?? null
+  );
+}
+
 /** @param owner A widget whose tag declares `verbs`. */
 export function hearRecords(owner         ) {
   const controller = controllerOf(owner);

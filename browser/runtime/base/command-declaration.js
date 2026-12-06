@@ -367,7 +367,13 @@ export function bindDrawnScope     (
       const boundRoutes = routes?.map((route) => bindRoute(route, node, controls));
       const bound                          = {
         ...row,
-        ...(message !== undefined && { run: () => send(message) }),
+        ...(message !== undefined &&
+          (typeof message === "function"
+            ? {
+                runKey: (binding        ) =>
+                  send((message                        )(binding)),
+              }
+            : { run: () => send(message) })),
         ...(boundRowWhen !== undefined && { when: boundRowWhen }),
         ...(control !== undefined && {
           control: bindControlTarget(control, node, controls),

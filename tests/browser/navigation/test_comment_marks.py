@@ -1153,10 +1153,11 @@ def test_a_revision_keeps_a_block_naming_its_comment_note(browser, serve):
 
 
 def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
-    """Nothing Leaf draws moves the page's content (assets/AGENTS.md, "Space and
-    scrolling"), and the page's own rules read a block's structure: here the last item
-    of a list takes a wide bottom margin. A comment on the list adds no child to it, so
-    the rule keeps matching and the paragraph after the list stays where it stood."""
+    """Nothing Leaf draws moves the page's content (browser/AGENTS.md, "Nothing Leaf
+    draws moves the page's content"), and the page's own rules read a block's
+    structure: here the last item of a list takes a wide bottom margin. A comment on the
+    list adds no child to it, so the rule keeps matching and the paragraph after the
+    list stays where it stood."""
     url = serve(COMMENTED_LIST_PAGE)
     page = open_page(browser, url)
     read = """() => ({

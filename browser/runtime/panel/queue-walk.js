@@ -11,9 +11,11 @@
    through the groups' items in the list's one order (`groupsOf`), so successive
    presses reach successive rows. The user chose these groupings over Leaf
    ordering by what the plan waits on, an agent's note with picks, and a priority on
-   every obligation, each needing a new contract or a guess. A step from where the user
-   reads goes to the first item in that order after their place (`stepFrom`), which
-   under By kind or By <agent> may not be the nearest one below.
+   every obligation, each needing a new contract or a guess. By place, a group is a run of
+   items under one heading in page order, so a part the page returns to after another
+   heads a second group and successive presses go down the page. A step from where the
+   user reads goes to the first item in that order after their place (`stepFrom`),
+   which under By kind or By <agent> may not be the nearest one below.
 
    What waits on the user is the application's one reading, `queues.on_user`
    (the server's `served_state.queues`, with this tab's sends placed against it): each open
@@ -118,6 +120,7 @@ import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { userChoice } from "../state/storage.js";
+import { objectIds } from "../base/ids.js";
 import {
   obligationPlaceNames,
 
@@ -270,6 +273,8 @@ export function createQueueWalk({
     Atom.make((get) => seatFor(get, item)),
   );
   const seatsWith = (get          ) => (item           ) => get(seatAtom(item));
+  // A string for each heading that names a group, for the group's key.
+  const headingId = objectIds();
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
@@ -337,10 +342,10 @@ export function createQueueWalk({
 
 
 
-    const groups = new Map                                ();
+    const groups = new Map               ();
     function group(
-      identity                         ,
-      key                  ,
+      identity        ,
+      key        ,
       title        ,
       named                  = null,
     ) {
@@ -366,12 +371,34 @@ export function createQueueWalk({
         return group(noun, `kind:${noun}`, noun);
       }
       const { heading } = seatOf(item);
+      const run = placeRuns.get(item.id) ?? "place";
       return group(
-        heading,
-        heading ?? "place",
+        run,
+        run,
         heading ? addressableLabelWith(get, heading) : "The whole page",
       );
     };
+    // By place, a group is a run of items standing under one heading in page order, so
+    // a part the page returns to after another heads a second group, and the groups
+    // never take a row back up the page. A run's key names its heading and how many
+    // runs under that heading come before it, so a group arriving above another keeps
+    // the other's key.
+    const placeRuns = new Map                ();
+    if (by === "place") {
+      const runsUnder = new Map                        ();
+      let previous                            ;
+      let run = "";
+      for (const item of basis) {
+        const { heading } = seatOf(item);
+        if (heading !== previous) {
+          const before = runsUnder.get(heading) ?? 0;
+          runsUnder.set(heading, before + 1);
+          run = `place:${heading ? headingId(heading) : "page"}:${before}`;
+          previous = heading;
+        }
+        placeRuns.set(item.id, run);
+      }
+    }
     // The basis establishes group order before the visible items select their seats.
     for (const item of basis) groupOf(item);
     const stops = new Map                                            ();

@@ -655,6 +655,55 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
         expect(cards.nth((first + step) % 3)).to_have_attribute("data-lf-walked", "")
 
 
+def _ask(name, heading):
+    return (
+        f'<lf-group id="{name}" label="Question {name}?"><{heading}>Question {name}?'
+        f'</{heading}><lf-options id="{name}-q"><lf-option id="{name}-yes">Yes'
+        f'</lf-option><lf-option id="{name}-no">No</lf-option></lf-options></lf-group>'
+    )
+
+
+RETURNING_PAGE = leaf_page(
+    "a part the page returns to",
+    '<h1 id="title">Returning</h1>'
+    + _ask("one", "h2")
+    + '<section id="umbrella"><h2>Umbrella</h2>'
+    + _ask("two", "h3")
+    + _ask("three", "h3")
+    + "</section>"
+    + _ask("four", "h2"),
+)
+
+
+def test_by_place_on_me_and_the_m_walk_go_down_the_page(browser, serve):
+    """By place, a part the page comes back to after another heads a second group, so
+    the list and `m` go down the page: questions standing under the page's title on
+    either side of a headed section stand in two groups, one above the section's and
+    one below, rather than together above it."""
+    page = open_page(browser, serve(RETURNING_PAGE))
+    resized(page, 1440, 1400)
+    view = open_on_me(page)
+    heads = view.locator(".lf-fp-on-list > .lf-rows-group > .lf-rows-head .lf-row-main")
+    expect(heads).to_have_text(["Returning", "Umbrella", "Returning"])
+    cards = view.locator(".lf-fp-on-item")
+    keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"]
+    for at, key in enumerate(keys):
+        expect(cards.nth(at)).to_have_attribute("data-lf-key", key)
+    page.keyboard.press("m")
+    rendered(page)
+    first = keys.index(
+        cards.evaluate_all(
+            "cards => cards.find((card) => card.hasAttribute('data-lf-walked'))"
+            "?.dataset.lfKey"
+        )
+    )
+    for step in (1, 2, 3):
+        page.keyboard.press("m")
+        expect(on_card(page, keys[(first + step) % 4])).to_have_attribute(
+            "data-lf-walked", ""
+        )
+
+
 TABBED_PAGE = leaf_page(
     "tabbed asks",
     '<h1 id="title">Every plan</h1><lf-tabs id="plans">'

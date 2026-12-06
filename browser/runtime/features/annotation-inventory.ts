@@ -42,8 +42,8 @@ import { keptEach } from "../state/kept.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import {
+  draftThread,
   threadCollectionAtom,
-  threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
@@ -678,10 +678,9 @@ export function createAnnotationInventory({
       const coordinate = receipt.coordinate;
       receiptByCoordinate.set(JSON.stringify(coordinate), receipt);
     }
-    // Each draft the user wrote and hasn't sent (records/drafts.js, the drafts list) stands as
-    // an entry where it is about: a reply or a rewrite in its thread's row, and a
-    // comment at its passage or element. A press takes the user back to writing it
-    // (`resumeDraft`), and its preview reads its words as they now stand.
+    // Each standalone draft (a new comment, or an unsent reply or rewrite on a resolved
+    // thread that has left the margin) stands as its own entry where it is about. A
+    // press resumes it (`resumeDraft`), and its preview reads its words as they stand.
     const draftItem = (draft: ListedDraft): LiveItem => ({
       kind: "draft",
       id: `draft:${draft.context}`,
@@ -695,27 +694,24 @@ export function createAnnotationInventory({
         return resumeDraft(draft.context, route);
       },
     });
-    const threadDrafts = new Map<string, LiveItem[]>();
-    const placedDrafts = [];
+    const threadDrafts = new Map<string, ListedDraft[]>();
+    const placedDrafts: ListedDraft[] = [];
     for (const draft of reading.drafts) {
-      if (draft.part === "reply" || draft.part === "rewrite") {
-        const thread = threadNamed(draft.name, reading.threads);
-        if (thread)
-          threadDrafts.set(thread.id, [
-            ...(threadDrafts.get(thread.id) ?? []),
-            draftItem(draft),
-          ]);
-      } else placedDrafts.push(draft);
+      const thread = draftThread(draft, reading.threads);
+      if (thread)
+        threadDrafts.set(thread.id, [...(threadDrafts.get(thread.id) ?? []), draft]);
+      else placedDrafts.push(draft);
     }
-    // What stands on the page, each where anchor placement placed it: a thread with the
-    // drafts written in it, a thread's drafts alone where the thread shows no entry of
-    // its own, as a resolved one doesn't, and a comment's draft (`savedAt`). Each takes
-    // the row its passage, pointed row or part gives it, so a draft about the passage a
-    // thread quotes joins that thread's row, and drafts about two passages of one
-    // paragraph, or two points of one chart, stand apart.
+    // What stands on the page, each where anchor placement placed it: a shown thread,
+    // whose entry carries its reply and rewrite drafts (`drafts`), a resolved thread's
+    // drafts alone once the thread has left the margin, and a new comment's draft
+    // (`savedAt`). Each takes the row its passage, pointed row or part gives it, so a
+    // comment draft about the passage a thread quotes joins that thread's row, and
+    // drafts about two passages of one paragraph, or two points of one chart, stand
+    // apart.
     const standing: {
       thread: ThreadRecord | null;
-      drafts: LiveItem[];
+      drafts: readonly ListedDraft[];
       placement: Placement;
       target: Element;
       point: Element | null;
@@ -725,7 +721,7 @@ export function createAnnotationInventory({
     const quotedIn = new Map<Element, (readonly [Segment, ...Segment[]])[]>();
     const stand = (
       thread: ThreadRecord | null,
-      drafts: LiveItem[],
+      drafts: readonly ListedDraft[],
       placement: Placement | null | undefined,
       anchor: Anchor,
     ) => {
@@ -753,8 +749,7 @@ export function createAnnotationInventory({
     }
     for (const draft of placedDrafts) {
       const anchor = draftAnchor(draft);
-      if (anchor)
-        stand(null, [draftItem(draft)], savedAt(readAtom, draft.context), anchor);
+      if (anchor) stand(null, [draft], savedAt(readAtom, draft.context), anchor);
     }
     const rows: Map<Element, string[]> = new Map(
       [...quotedIn].map(([target, quoted]) => [target, passageRows(target, quoted)]),
@@ -797,18 +792,22 @@ export function createAnnotationInventory({
             id: marginThreadItem(thread),
             text: threadName(thread),
             thread,
+            ...(drafts.length
+              ? { drafts: Object.freeze(drafts.map((draft) => draft.context)) }
+              : {}),
             // The Thread record already combines server attention with the local
             // workflow overlay. Margin and Page Map carry that reading rather than
             // deriving another answer from raw turn or workflow fields. Work decorates
             // the thread control; it never replaces the control's comment face or its
             // disclosure action.
-            ...threadMarks(thread, reading.agent),
+            ...threadMarks(thread, reading.agent, drafts.length > 0),
             activate: () => openThread(id),
           },
           pointed,
         );
+      } else {
+        for (const draft of drafts) add(groups, target, draftItem(draft), pointed);
       }
-      for (const item of drafts) add(groups, target, item, pointed);
     }
     // A widget's obligation has a place on the page (records/obligations/place.js); the rest
     // have no node.

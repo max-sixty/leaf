@@ -244,6 +244,14 @@ li {
   margin: 6px 0;
 }
 
+/* A list item's bullet takes no height in its line. It can come from another font than
+   the words, whose box at the line's height stands off theirs, and Firefox then grows
+   the line by a fraction of a pixel, which a field editing the words in place, typing
+   the item's `-` as a word, doesn't: each item below would move as the field opened. */
+li::marker {
+  line-height: 0;
+}
+
 hr {
   border: none;
   block-size: 1lh;

@@ -1003,8 +1003,8 @@ def test_the_position_fold_matches_the_browser_cases(case):
         report_settlements={},
         classified={},
         in_force={},
-        # A move is absorbed where the markup authors its container unlike the
-        # revision it was made on.
+        # A move is absorbed where the markup has written its unit into its
+        # container (`move_absorbed`).
         absorbed=frozenset(
             f"move-{seq}"
             for seq, move in enumerate(case["moves"], start=1)
@@ -1134,6 +1134,36 @@ def _drop_x_between_a_and_b(page_dir):
     move = _move(page_dir, "x", "c-todo", "1i")
     assert _todo_order(page_dir) == ["a", "x", "b", "c"]
     return move
+
+
+def test_a_version_that_adds_cards_beside_a_move_leaves_it_in_force(page_dir):
+    """A version that adds a card to the column the user moved a card into, without
+    writing the moved card there, hasn't written the move: the card stays where the
+    user put it, and the user can still take the move back."""
+    _write_board(page_dir, "abc")
+    publish(page_dir)
+    move = _move(page_dir, "a", "c-done", "i")
+    _write_board(page_dir, "abc", "n")
+    assert check(page_dir).exit_code == 0, check(page_dir).output
+    publish(page_dir)
+    order = folded(page_dir)
+    assert "a" in order["c-done"] and order["c-todo"] == ["b", "c"]
+    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
+    assert folded(page_dir) == {"c-todo": ["a", "b", "c"], "c-done": ["n"]}
+
+
+def test_a_version_that_adds_cards_beside_a_reorder_leaves_it_in_force(page_dir):
+    """A card moved up its own column stays there while a version only adds or
+    removes other cards, keeping the order of those the move's revision listed."""
+    _write_board(page_dir, "abc")
+    publish(page_dir)
+    _move(page_dir, "c", "c-todo", "0i")
+    _write_board(page_dir, "abcn")
+    publish(page_dir)
+    assert _todo_order(page_dir) == ["c", "a", "b", "n"]
+    _write_board(page_dir, "bcn")
+    publish(page_dir)
+    assert _todo_order(page_dir) == ["c", "b", "n"]
 
 
 @pytest.mark.parametrize(
@@ -5173,3 +5203,35 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
+
+
+def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
+    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
+    it leaves a comment aimed at the image or drawing inside it off target. Moving the
+    id onto the block clears the advice."""
+    wrapped = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a id="shot" href="https://example.com/a.png">'
+        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unpointable-inline")
+    assert advice.severity == "advice"
+    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
+        ("img", "shot")
+    ]
+    direct = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a href="https://example.com/a.png">'
+        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + direct)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unpointable-inline")

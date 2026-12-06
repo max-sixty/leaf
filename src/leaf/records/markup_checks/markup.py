@@ -5,7 +5,7 @@ from collections import Counter
 
 from leaf.base.findings import Finding, element_at
 from leaf.base.schema import ASSETS
-from leaf.source.passages import markdown_dialect
+from leaf.source.passages import JOINS_WORDS_TAGS, markdown_dialect
 from leaf.source.structure import (
     AUTHORED_ALLOCATIONS,
     SECTION_TAGS,
@@ -176,9 +176,10 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
 
     Prose and headings are named only when no enclosing id can receive the aim.
     A section or article is named outright; other whole-block targets below one
-    where their aim lands wide. It does on a sectioning element, and on any element
-    that takes the aim of two or more of them, so a comment there can't say which
-    it is about, as one id on a table of screenshots leaves each screenshot. A
+    where their aim lands on an inline wrapper (whose box is only a line of text,
+    not the block) or lands wide. It lands wide on a sectioning element, and on any
+    element that takes the aim of two or more of them, so a comment there can't say
+    which it is about, as one id on a table of screenshots leaves each screenshot. A
     whole block that holds another, or anything with an id, is left to what it
     holds: a table that only arranges its screenshots is named by them, and a
     figure whose picture has an id needs none. An element that takes one block's
@@ -189,8 +190,8 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
     its authority.
 
     Each reason is one finding listing its blocks in `values.elements` (tag and line,
-    and for a wide aim the enclosing id), so a page with no ids reads one line of
-    advice with one fix, not a line per block."""
+    and for a wide or inline aim the enclosing id), so a page with no ids reads one
+    line of advice with one fix, not a line per block."""
     blocks = [block for block in parser.authoring.bare_blocks if not block["holds"]]
     aims = Counter(
         block["under"] for block in blocks if block["tag"] in WHOLE_BLOCK_TAGS
@@ -202,6 +203,8 @@ def unpointable_blocks(parser: SourceDocument) -> list[Finding]:
             code, extra = "unpointable-section", {}
         elif under is None:
             code, extra = "unpointable", {}
+        elif block["tag"] in WHOLE_BLOCK_TAGS and under[0] in JOINS_WORDS_TAGS:
+            code, extra = "unpointable-inline", {"enclosing": under[1]}
         elif block["tag"] in WHOLE_BLOCK_TAGS and (
             under[0] in SECTIONING_TAGS or aims[under] > 1
         ):

@@ -534,7 +534,7 @@ fork_prompts:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 667
     answer_form: 576
-    writer_system: 9310
+    writer_system: 8135
     total_static_chars: 7653
   clerk_found_kinds:
     stale: the page holding what no longer fits the work

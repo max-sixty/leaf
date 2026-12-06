@@ -539,6 +539,20 @@ def test_console_errors_are_told_apart_by_their_words(claimed, told):
     assert len(told([first, second])) == 2
 
 
+def test_findings_on_threads_are_told_apart_by_their_thread(claimed, told):
+    """A thread on a part its visual didn't draw names no element, so the thread it
+    names is what makes it another fault."""
+    first = {
+        "code": "undrawn-part",
+        "severity": "error",
+        "text": "open thread a1 stands on part 'node:C'",
+        "values": {"thread": "a1", "section": "flow", "part": "node:C", "drew": []},
+    }
+    second = {**first, "values": {**first["values"], "thread": "b2"}}
+    assert len(told([first])) == 1
+    assert len(told([first, second])) == 2
+
+
 def test_a_save_before_the_check_froze_the_source_is_the_version_told(claimed):
     """The check reads the source as it stands when it starts, a save the activation
     before it missed included, and that save is the version the agent hears about."""

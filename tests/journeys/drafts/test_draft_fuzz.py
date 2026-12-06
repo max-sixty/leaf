@@ -117,13 +117,6 @@ def generated(rng):
             return source
 
 
-# Item contents `standBlocks` (field-editor-faces.js) stands no gaps around.
-SPACED_IN_ITEMS = {
-    *["bullet_list_open", "ordered_list_open", "blockquote_open", "heading_open"],
-    *["fence", "code_block", "table_open", "hr", "html_block"],
-}
-
-
 def unchecked(saved, engine):
     """The construct in `saved`, as the draft's prose reads it, that the field draws
     elsewhere than the prose, so opening the draft may move its words; None where it
@@ -133,6 +126,10 @@ def unchecked(saved, engine):
     if env.get("references"):
         # A link's definition is source the field draws as typed.
         return "a link definition"
+    # A blank line before the first block is a line in the field, so a Return there
+    # shows one, and nothing in the prose.
+    if tokens and tokens[0].map[0] > 0:
+        return "a blank line opening the draft"
     # Firefox counts a heading's glyphs that reach below its line as overflow, and
     # scrolls the field about 2px to show the caret where it opens, at the end of a
     # heading on the last line: an engine's difference, left as it is (browser/AGENTS.md,
@@ -144,50 +141,19 @@ def unchecked(saved, engine):
         and tokens[-3].map[1] == saved.count("\n") + 1
     ):
         return "a heading on the last line, in Firefox"
-    quote_end = None
-    items = 0
     for at, token in enumerate(tokens):
-        if token.type == "blockquote_open" and token.level == 0:
-            quote_end = token.map[1]
-        # The prose draws an empty quote as no line, and the field draws its `>` as a
-        # line, as it does every line of source. A rare construct, which would need a
-        # line face of its own.
-        if (
-            token.type == "blockquote_open"
-            and tokens[at + 1].type == "blockquote_close"
+        # A quote's line holding only its `>`, as an empty quote's or one opening a
+        # quote whose words start below, is a line in the field, as every line of
+        # source is, and nothing in the prose. Rare, and it would need a face of its own.
+        after = tokens[at + 1] if at + 1 < len(tokens) else None
+        if token.type == "blockquote_open" and (
+            after is None or after.map is None or after.map[0] > token.map[0]
         ):
-            return "an empty quote"
+            return "a quote line holding only `>`"
         # A heading's `===` or `---` underline is a line the prose doesn't draw. Rare
-        # beside a `#` heading, and it would need a line face of its own.
+        # beside a `#` heading, and it would need a face of its own.
         if token.type == "heading_open" and token.markup in ("=", "-"):
             return "a heading underlined"
-        # The prose drops one space at each end of a code span padded with spaces, and
-        # the field still draws both, until the preview takes a code span's words from
-        # the reading's `shownSpan` rather than from inside its backticks.
-        if token.type == "inline" and any(
-            f"{code.markup} {code.content} {code.markup}" in token.content
-            for code in token.children or []
-            if code.type == "code_inline"
-        ):
-            return "a code span padded with spaces"
-        # A quote's padding below stands on its last line, which a file's reading joins
-        # to the line before where a paragraph runs on across lines, and the joined line
-        # loses it, until `standBlocks` reads which lines the preview's joints keep.
-        if (
-            token.type == "paragraph_open"
-            and token.map[1] == quote_end
-            and token.map[1] - token.map[0] > 1
-        ):
-            return "a quote ending on a paragraph of several lines"
-        # `standBlocks` stands gaps between a list's items but none inside one, so a
-        # nested list, a loose list's paragraphs, or code in an item stand closer than
-        # the prose's, until it stands an item's blocks as it does the draft's.
-        items += {"list_item_open": 1, "list_item_close": -1}.get(token.type, 0)
-        if items and (
-            token.type in SPACED_IN_ITEMS
-            or (token.type == "paragraph_open" and not token.hidden)
-        ):
-            return "blocks inside a list item"
     return None
 
 

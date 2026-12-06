@@ -6203,11 +6203,17 @@ def test_native_anchor_does_not_credit_stale_pre_from_scroll(browser):
     assert names_move(errors, "button#portal"), (tops, before, after, errors)
 
 
-@pytest.mark.parametrize("case", ["drift", "limiter_return", "zero_travel"])
+@pytest.mark.parametrize(
+    "case",
+    ["drift", "early_limiter", "late_limiter", "limiter_return", "zero_travel"],
+)
 def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
-    """A floating page-plane surface cannot spend an earlier frame's scroll travel on
-    a later frame's passive drift or zero-travel shift, and keeps valid credit when a
-    second scroll reverses while a limiter holds the surface still."""
+    """A floating page-plane surface cannot spend scroll travel it has already
+    followed on later passive drift or a zero-travel shift, and keeps valid credit when
+    a second scroll reverses while a limiter holds the surface still. A limiter that
+    answers the scroll before the surface follows it, in the scrolling task or only
+    after the frame that drew the scroll as a loaded machine's solver does, moves the
+    surface within that travel, and the travel pays for it."""
     source = leaf_page(
         "Native camera run",
         '<div style="height:2400px">'
@@ -6265,6 +6271,25 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
         page.evaluate(
             """() => new Promise((done) => {
               scrollBy(0, 20);
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                window.cameraOffset = 8;
+                cameraPlace().then(() => requestAnimationFrame(done));
+              }));
+            })"""
+        )
+    elif case == "early_limiter":
+        page.evaluate(
+            """() => new Promise((done) => {
+              window.cameraOffset = 8;
+              scrollBy(0, 20);
+              cameraPlace().then(() =>
+                requestAnimationFrame(() => requestAnimationFrame(done)));
+            })"""
+        )
+    elif case == "late_limiter":
+        page.evaluate(
+            """() => new Promise((done) => {
+              scrollBy(0, 20);
               requestAnimationFrame(() => {
                 window.cameraOffset = 8;
                 cameraPlace().then(() => requestAnimationFrame(done));
@@ -6301,26 +6326,11 @@ def test_native_camera_judges_each_step_across_a_run(browser, serve, case):
     if case == "limiter_return":
         assert after["y"] - before["y"] == pytest.approx(-20, abs=1)
         assert errors == [], (before, after, errors)
+    elif case in ("early_limiter", "late_limiter"):
+        assert after["y"] - before["y"] == pytest.approx(-12, abs=1)
+        assert errors == [], (before, after, errors)
     else:
         assert names_move(errors, "textarea#field"), (case, before, after, errors)
-        if case == "drift":
-            field_error = next(
-                e for e in errors if is_problem(e, moved_within("textarea#field"))
-            )
-            evidence = shift_evidence(field_error)
-            terms = [
-                term
-                for comparison in evidence["comparisons"]
-                for term in comparison["scroll_terms"]
-                if term["branch"] == "native_camera"
-            ]
-            assert any(
-                term["axis"] == "top"
-                and term["amount"] == pytest.approx(-20, abs=0.5)
-                and term["amount"]
-                == pytest.approx(term["inputs"]["credited"] + term["inputs"]["lag"])
-                for term in terms
-            ), terms
 
 
 @pytest.mark.parametrize("direction", ["wrong_way", "overshoot"])

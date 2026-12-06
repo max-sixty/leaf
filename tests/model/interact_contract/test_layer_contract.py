@@ -161,7 +161,7 @@ def test_init_inherits_contract_members_a_layer_does_not_state(
         [
             "page",
             "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
+            *package_selection_args(("reading", *page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -194,7 +194,7 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
         [
             "page",
             "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
+            *package_selection_args(("reading", *page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -207,24 +207,24 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
 
 
 def init_refusal(page_dir) -> Finding:
-    """What `page init` of the page's packages and the project layer `.leaf` over
-    them stops at."""
+    """What `page init` of the page's selection (`reading` and its packages) and
+    the project layer `.leaf` over them stops at."""
     [refused] = command_findings(
         "page",
         "init",
-        *package_selection_args((*page_packages(), "./.leaf")),
+        *package_selection_args(("reading", *page_packages(), "./.leaf")),
         str(page_dir),
     )
     return refused
 
 
 def init_notes(page_dir) -> list[Finding]:
-    """What `page init` of the page's packages and the project layer `.leaf` over
-    them notes beside the page it initializes."""
+    """What `page init` of the page's selection (`reading` and its packages) and
+    the project layer `.leaf` over them notes beside the page it initializes."""
     return command_notes(
         "page",
         "init",
-        *package_selection_args((*page_packages(), "./.leaf")),
+        *package_selection_args(("reading", *page_packages(), "./.leaf")),
         str(page_dir),
     )
 
@@ -504,6 +504,16 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
 
     untitled = {"thread": {"title": None}}
     titled = {"thread": {"title": "Tuesday backfill"}}
+    unsent = [
+        {
+            "id": "u1",
+            "seq": 3,
+            "author": "user",
+            "widget": "card",
+            "action": "tune",
+            "detail": {"radius": 16},
+        }
+    ]
     cases = {
         "comment": {"kind": "comment", **untitled, **owes("reply")},
         "comment on the page, written while slides showed": {
@@ -536,6 +546,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "comment a newer message answers through": {"kind": "comment"},
         "suggestion": {"kind": "comment", "suggestion": True, **owes("reply")},
         "design comment": {"kind": "comment", "about": "design", **owes("reply")},
+        "comment with unsent widget work": {
+            "kind": "comment",
+            "unsent": unsent,
+            **untitled,
+            **owes("reply"),
+        },
         "reaction on the page": {
             "kind": "comment",
             "emoji": "👍",
@@ -573,6 +589,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "settled": [{"id": "message:m1", "text": "Can you try the build?"}],
             **owes("reply"),
         },
+        "reply with unsent widget work": {
+            "kind": "reply",
+            "unsent": unsent,
+            **titled,
+            **owes("reply"),
+        },
         "reaction on a message": {
             "kind": "reply",
             "emoji": "👍",
@@ -590,6 +612,13 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "edit",
             "text": "Tuesdays, after the report run",
             "thread": {"title": "Tuesday backfill", "summaries": [{"covers": ["m1"]}]},
+            **owes("reply"),
+        },
+        "rewritten message with unsent widget work": {
+            "kind": "edit",
+            "text": "Still too sharp.",
+            "unsent": unsent,
+            **titled,
             **owes("reply"),
         },
         "rewritten suggestion": {
@@ -1038,7 +1067,7 @@ def test_a_project_layer_restates_a_key_doc(page_dir, tmp_path):
         [
             "page",
             "init",
-            *package_selection_args((*page_packages(), "./.leaf")),
+            *package_selection_args(("reading", *page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )

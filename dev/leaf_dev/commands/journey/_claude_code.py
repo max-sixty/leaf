@@ -29,8 +29,7 @@ the session makes itself, and the step tests the session's own delivery from the
 on; `withdrawn`'s comment needs none, since the user takes it back at once. The fork
 steps run right after `release`. Whether a message is worth a fork is the session's
 call, and it does a one-step lookup itself, so both fork steps send their message
-while the session runs the user's own turn, and the first asks for the work beside
-it; `evals/beside-work-goes-to-a-fork` scores the instruction itself.
+while the session runs the user's own turn, and the first asks for the work beside it.
 
 The steps, in order; `setup`, `release`, `answered-twice`, `mid-turn`, `escape` and
 `quit` are those more than one harness takes, as `_journey.Terminal` has them:

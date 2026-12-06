@@ -932,6 +932,7 @@ summary {
 }
 .lf-thread-working[data-lf-live] .lf-thread-working-words,
 .lf-thread-name-pending {
+  --lf-sheen-ink: var(--lf-ink);
   animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
 }
 /* A thread's name while its title is on its way (records/thread/messages.js, `threadHeadingNodes`):
@@ -949,17 +950,28 @@ summary {
 /* The one continuous animation, which marks work under way (browser/AGENTS.md,
    "Motion is brief and keeps the user oriented"): a highlight passing across words, which are painted in ink and dimmed by
    a mask to their rest face, ink at `--lf-sheen-rest`, but where the highlight
-   passes. A box runs it by naming it, and sets `--lf-sheen-rest` where its own colour
-   is not the default's; everything it paints lives in the keyframes, so where it stops
+   passes. A box runs it by naming it and setting `--lf-sheen-ink` to its ink, and sets
+   `--lf-sheen-rest` where its own colour is not the default's; everything it paints
+   lives in the keyframes, so where it stops
    — the state ending, or the shared reduced-motion guard's single near-instant pass —
    the words are left in their own face with nothing to undo. The words keep their
    fill, so a line cut short keeps its ellipsis: Firefox drew no ellipsis under the
    glyph-clipped background. Forced colours
    drop the mask but keep the animation, so there the words stay whole. */
+/* The ink is a registered colour so the keyframes follow a change of colour scheme.
+   Chromium resolves a keyframe's `light-dark()` when the animation starts and again only
+   when a custom property the keyframe reads computes to a new value. A registered
+   `<color>` computes `light-dark()` to the scheme's colour, so its value changes with
+   the scheme, while `--lf-ink`'s stays the same `light-dark()` text. */
+@property --lf-sheen-ink {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: CanvasText;
+}
 @keyframes lf-sheen {
   from,
   to {
-    color: var(--lf-ink);
+    color: var(--lf-sheen-ink);
     mask-image: linear-gradient(
       110deg,
       rgb(0 0 0 / var(--lf-sheen-rest, 0.5)) 42%,

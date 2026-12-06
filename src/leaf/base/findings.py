@@ -1141,6 +1141,12 @@ _TEXT = {
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
     ),
+    "unlayered-reset": lambda at, v: (
+        f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
+        " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
+        " `@layer reset { … }` (or `@layer base { … }`)"
+        ' (page-layout.md, "Page CSS and Leaf\'s controls")'
+    ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
@@ -1490,6 +1496,11 @@ _TEXT = {
         " parts; a page of parts needs a <main> with no Layout, since each part's"
         ' child carries its own (page-layout.md, "A page of parts")'
     ),
+    "part-carries-layout": lambda at, v: (
+        f"{_line(at, v)}: carries {v['layout']} directly on the part, where Leaf's"
+        f" Layout rules do not apply; move {v['layout']} onto the single child box"
+        ' inside the part (page-layout.md, "A page of parts")'
+    ),
     "pane-ends": lambda at, v: (
         f"{_line(at, v)}: `reading-role` {v['role']} holds more than one direct"
         " <header> or <footer>; its grid sets each one after the first beside it, in a"
@@ -1525,6 +1536,17 @@ _TEXT = {
         " material beside the regions' work, make the body a tab set with"
         ' `flow="page"` whose first tab holds the regions, and give the material a tab'
         ' of its own (page-layout.md, "A workspace")'
+    ),
+    "sidebar-without-aside": lambda at, v: (
+        f"{_line(at, v)}: carries `layout-sidebar` with no direct `<aside>` child;"
+        " `.layout-sidebar` sizes the sidebar column from a direct `<aside>` (holding"
+        ' `<div class="layout-track">`) beside the body (page-layout.md, "A sidebar'
+        ' page")'
+    ),
+    "misplaced-layout-track": lambda at, v: (
+        f"{_line(at, v)}: `.layout-track` sticks and scrolls only as a direct child"
+        " of `<aside>` inside `.layout-sidebar`, not on `<aside>` itself or outside"
+        ' a sidebar (page-layout.md, "A sidebar page")'
     ),
     "needs-id": _refuses(
         _DECIDES,
@@ -1652,6 +1674,11 @@ _TEXT = {
         "unpointable — these blocks have no id, nor does anything enclosing them, so"
         f" element selection has no target: {_blocks(v)}; give the page's sections ids,"
         " or each block a reader may point at alone"
+    ),
+    "unpointable-inline": lambda at, v: (
+        "unpointable — an inline wrapper has only the box of a line of text, so a"
+        f" comment aimed at {_blocks(v)} misses the block; move the id onto the block"
+        " itself"
     ),
     "unpointable-wide": lambda at, v: (
         "unpointable — a comment aimed at a block with no id lands on the whole of"
@@ -2547,6 +2574,10 @@ _TEXT = {
         f"re-initialized {v['page']}, but index.html will not activate until"
         " `leaf page check` passes:\n" + "\n".join(f"  - {e}" for e in v["errors"])
     ),
+    # A `page init` whose selection left out packages the page selected before.
+    "dropped-packages": lambda at, v: (
+        f"page no longer selects {' or '.join(v['packages'])}"
+    ),
     "renewal-refused": lambda at, v: (
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
@@ -2590,6 +2621,10 @@ _TEXT = {
         "the URL reaches only this machine; re-serve with --host NAME for a user"
         ' elsewhere, or set `host = "NAME"` in ~/.config/leaf/config.toml for every'
         " new page"
+    ),
+    "sidecar-handoff": lambda at, v: (
+        f"this session's harness shows Leaf in its own panel; include [Leaf]({v['url']})"
+        " beside the page URL so the user can open it inside the app"
     ),
     # A native file watch the system refused (`file_changes`), which polls instead.
     "watch-limit": lambda at, v: (
@@ -2701,6 +2736,25 @@ _TEXT = {
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
+    # What the render check says of an open thread on a part the page shows it
+    # nowhere on (`anchor_capture.undrawn_threads`), as a reply's move or a revision
+    # can leave one.
+    "undrawn-part": _fails(
+        _PASSAGE,
+        lambda at, v: (
+            f"open thread {v['thread']} stands on part {v['part']!r} of"
+            f" § {v['section']}, which the visual didn't draw, so the page shows no"
+            " marker for it; "
+            + (
+                f"it drew {', '.join(v['drew'])}. Move the thread with `leaf thread"
+                f" reply --section {v['section']}` and --part naming one of those, or"
+                " without --part for the whole visual"
+                if v["drew"]
+                else "it drew no part at all. Move the thread with `leaf thread reply"
+                f" --section {v['section']}` without --part for the whole visual"
+            )
+        ),
+    ),
     "unchecked-part": lambda at, v: (
         f"Leaf couldn't read what § {v['section']} draws, so it didn't check part"
         f" {v['part']!r}"
@@ -2800,6 +2854,11 @@ _TEXT = {
         f"message {v['message']!r} is folded under summary {v['summary']!r}, which"
         " stands as you wrote it; if this edit changes what it reports, summarize"
         f" {v['from']!r} through {v['through']!r} again with `leaf thread summarize`"
+    ),
+    "multiple-summaries": lambda at, v: (
+        f"thread {v['thread']!r} now has {v['count']} active summaries; pass"
+        f" `--from {v['first']} --through {v['last']}` to fold the earlier summaries"
+        " into one account"
     ),
     "stays-closed": lambda at, v: (
         f"the user resolved thread {v['thread']!r}, so this message went into it"

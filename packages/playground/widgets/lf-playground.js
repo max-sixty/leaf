@@ -296,6 +296,12 @@ function fieldFromSource(name        , controls                          )      
   const base = { name, quoted: false, options: []            , input: null };
   if (radios.length === controls.length) {
     const values = radios.map((radio) => radio.attrs.value ?? "on");
+    const seen = new Set        ();
+    for (const value of values) {
+      if (seen.has(value))
+        throw new Error(`field ${name} repeats radio value ${value}`);
+      seen.add(value);
+    }
     const lastChecked = radios.findLast((radio) =>
       Object.hasOwn(radio.attrs, "checked"),
     );

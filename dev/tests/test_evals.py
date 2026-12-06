@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -331,15 +332,12 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     assert any(judged in text for text in metadata["texts"].values())
 
 
-def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatch):
-    # Configuration shares the external login; no native provider is invoked.
+def test_catalog_builds_authoring_and_workflow_promptfoo_tests(tmp_path, monkeypatch):
+    # Configuration shares the external login; no live provider is invoked.
     login = tmp_path / "login"
     login.mkdir()
     (login / "auth.json").write_text("{}")
     monkeypatch.setenv("CODEX_HOME", str(login))
-    skill = tmp_path / "arm" / ".claude" / "skills" / "developing-leaf" / "SKILL.md"
-    skill.parent.mkdir(parents=True)
-    skill.write_text("Maintainer instructions.")
     cases = module.catalog()
     assert cases
     # The same live-page assertion can grade a complete workflow or a short task.
@@ -350,13 +348,10 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         {
             name: cases[name]
             for name in (
-                # Its provider takes instructions; the next case's provider takes none.
-                "interaction-proof-follows-the-reader",
-                "assessment-surfaces-pending-decisions",
-                "todo-outlasts-the-turn",
+                "audit-calls-are-proposals",
                 "configuration",
                 "dashboard/reader-clean",
-                "parent-keeps-leaf-responsive/during-work",
+                "parent-keeps-leaf-responsive",
                 "page-reads-at-every-width/queue",
             )
         },
@@ -369,33 +364,16 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert config["providers"] and config["tests"]
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
-        "interaction-proof-follows-the-reader",
-        "assessment-surfaces-pending-decisions",
-        "todo-outlasts-the-turn",
+        "audit-calls-are-proposals",
         "configuration",
         "dashboard/reader-clean",
-        "parent-keeps-leaf-responsive/during-work",
+        "parent-keeps-leaf-responsive",
         "page-reads-at-every-width/queue",
     }
     assert all(
         provider["config"]["viewports"] == ["desktop"]
         for provider in config["providers"]
-        if provider["label"].endswith("/workflow")
     )
-    # Two cases on the same provider each see their own staged inputs.
-    (column,) = (p for p in config["providers"] if p["label"] == "claude-code/head")
-    for test in config["tests"]:
-        if column["label"] in test["providers"]:
-            directory = Path(
-                column["config"]["working_dir"].replace(
-                    "{{leaf_fixture}}", test["vars"]["leaf_fixture"]
-                )
-            )
-            for shared in (directory.parent, directory.parent.parent):
-                assert shared.stat().st_mode & 0o444 == 0
-            assert (directory / "media").is_dir() == (
-                test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
-            )
     # A prompt may reuse another task's request by naming its file.
     queue = next(
         test
@@ -418,11 +396,11 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
 
     # A saved run can contain the same Python provider on different models. The
     # report must join labels and keep the saved model, even after pins change.
-    providers = [
-        provider
-        for provider in config["providers"]
-        if provider["label"].endswith("/workflow")
-    ]
+    providers = config["providers"]
+    assert {provider["label"] for provider in providers} == {
+        "claude-code/head",
+        "claude-code/html",
+    }
     assert len({provider["id"] for provider in providers}) == 1
     records = []
     for index, provider in enumerate(providers):
@@ -440,18 +418,15 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
             }
         )
     monkeypatch.setitem(module.MODELS, "claude-code", "a-new-default")
-    native = next(
-        p for p in config["providers"] if p["id"] == "anthropic:claude-agent-sdk"
-    )
-    native_model = native["config"]["model"]
+    head = next(p for p in providers if p["label"] == "claude-code/head")
     records.append(
         {
-            "id": "native",
-            "provider": {key: native[key] for key in ("id", "label")},
+            "id": "authoring",
+            "provider": {key: head[key] for key in ("id", "label")},
             "testCase": next(
                 test
                 for test in config["tests"]
-                if test["metadata"]["case"] == "todo-outlasts-the-turn"
+                if test["metadata"]["case"] == "audit-calls-are-proposals"
             ),
             "response": {},
         }
@@ -462,15 +437,15 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
         json.dumps({"config": config, "results": {"results": records}})
     )
     reported = run_samples((run,))
-    native_execution = reported["todo-outlasts-the-turn"][native["label"]][0][
+    authoring_execution = reported["audit-calls-are-proposals"][head["label"]][0][
         "execution_metadata"
     ]
-    assert native_execution["author"] == {
+    assert authoring_execution["author"] == {
         "harness": "claude-code",
-        "model": native_model,
+        "model": head["config"]["model"],
     }
-    assert native_execution["kind"] == "probe"
-    assert native_execution["requested_viewports"] == []
+    assert authoring_execution["kind"] == "authoring"
+    assert authoring_execution["requested_viewports"] == ["desktop"]
     columns = reported["configuration"]
     for index, provider in enumerate(providers):
         execution = columns[provider["label"]][0]["execution_metadata"]
@@ -589,7 +564,7 @@ def test_eval_command_delegates_configuration_and_status_to_promptfoo(
         provider["label"]: Path(provider["config"]["payload"])
         for provider in config["providers"]
     }
-    assert set(payloads) == {f"claude-code/{arm}/workflow" for arm in ("base", "head")}
+    assert set(payloads) == {f"claude-code/{arm}" for arm in ("base", "head")}
     assert {path.parent for path in payloads.values()} == {stored / "arms"}
     for provider in config["providers"]:
         for key in ("payload", "samples", "screenshots"):
@@ -1163,11 +1138,23 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
 
 
 def test_explicit_case_file_paths_run_and_regrade(tmp_path):
-    """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, honor
-    `metadata.files` in read-only probes, and override catalog cases on `--from`."""
-    probe_file = tmp_path / "scratch-probe.yaml"
-    probe_file.write_text(
-        "description: scratch probe\n"
+    """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, reject
+    cases missing a mode, and override catalog cases on `--from`."""
+    read_only = tmp_path / "retired-probe.yaml"
+    read_only.write_text(
+        "description: retired probe\n"
+        "vars:\n"
+        "  prompt: Answer from memory.\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Answers.\n"
+    )
+    with pytest.raises(click.ClickException, match="exactly one of"):
+        module.load_case(read_only)
+
+    authoring_file = tmp_path / "scratch-authoring.yaml"
+    authoring_file.write_text(
+        "description: scratch authoring\n"
         "metadata:\n"
         "  authoring: true\n"
         "vars:\n"
@@ -1187,19 +1174,20 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     borrowed_file.write_text(
         "description: borrowed fixtures\n"
         "metadata:\n"
-        "  files: assessment-surfaces-pending-decisions\n"
+        "  authoring: true\n"
+        "  files: audit-calls-are-proposals\n"
         "vars:\n"
-        "  prompt: Check the media.\n"
+        "  prompt: Build a page using the staged captures.\n"
         "assert:\n"
         "  - type: llm-rubric\n"
         "    value: Answers.\n"
     )
 
-    selected = module.select_cases((str(probe_file), str(borrowed_file)))
+    selected = module.select_cases((str(authoring_file), str(borrowed_file)))
     assert list(selected) == [
         "borrowed-fixtures",
-        "scratch-probe",
-        "scratch-probe/sibling",
+        "scratch-authoring",
+        "scratch-authoring/sibling",
     ]
     config = module.prepare(
         selected,
@@ -1211,21 +1199,13 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     )
     assert [t["metadata"]["case"] for t in config["tests"]] == [
         "borrowed-fixtures",
-        "scratch-probe",
-        "scratch-probe/sibling",
+        "scratch-authoring",
+        "scratch-authoring/sibling",
     ]
     borrowed = next(
         t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
     )
-    (probe_column,) = (
-        p for p in config["providers"] if p["label"] == "claude-code/head"
-    )
-    fixture_dir = Path(
-        probe_column["config"]["working_dir"].replace(
-            "{{leaf_fixture}}", borrowed["vars"]["leaf_fixture"]
-        )
-    )
-    assert (fixture_dir / "media").is_dir()
+    assert borrowed["providers"] == ["claude-code/head"]
 
     # `--from` grades saved outputs with an explicit file's assertions, overriding
     # any catalog case of the same name and tolerating skipped variants.
@@ -1233,6 +1213,8 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
     override = tmp_path / "configuration.yaml"
     override.write_text(
         "description: configuration override\n"
+        "metadata:\n"
+        "  authoring: true\n"
         "vars:\n"
         "  prompt: configuration\n"
         "assert:\n"
@@ -1250,4 +1232,6 @@ def test_explicit_case_file_paths_run_and_regrade(tmp_path):
         tmp_path / "out",
         tmp_path / "re-scratch",
     )
-    assert [a["value"] for a in regraded["tests"][0]["assert"]] == ["Updated rubric."]
+    assert [
+        a["value"] for a in regraded["tests"][0]["assert"] if a["type"] == "llm-rubric"
+    ] == ["Updated rubric."]

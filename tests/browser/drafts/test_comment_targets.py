@@ -5,6 +5,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
+from render_cases_layout import token_colour
 from render_cases_navigation import compose, go_to_address, pending_text
 from render_harness import (
     LONG_PAGE,
@@ -18,6 +19,7 @@ from render_harness import (
     selection_field,
     sending,
     stored_drafts,
+    told,
     write,
 )
 
@@ -443,9 +445,9 @@ def test_a_put_away_draft_dots_the_leaf_grey(browser, serve):
 
 
 def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
-    """A comment draft stands as a margin entry at its passage, and a reply draft
-    beside its thread's entry, each in an ink apart from a thread's; a press on one
-    resumes it in its own box."""
+    """A new comment draft stands as its own margin entry in draft ink, while a reply
+    or rewrite draft on an open thread dots the thread's entry grey and keeps one
+    Page Map row searchable by the draft's words."""
     page = open_page(browser, serve(LONG_PAGE, anchored=[("p41", "Paragraph 41.")]))
     field = page.locator(".lf-fab-input")
     drafts = page.locator('.lf-margin-face[data-lf-kinds="draft"]')
@@ -455,21 +457,120 @@ def test_a_draft_stands_in_the_margin_where_it_is_about(browser, serve):
     page.keyboard.press("Escape")
     expect(drafts).to_have_count(1)
     expect(drafts).to_have_accessible_name(re.compile("^Draft.*Paragraph 9"))
-    page.locator('[data-lf-margin-for="p41"] .lf-margin-marker').click()
+
+    p41 = page.locator('[data-lf-margin-for="p41"]')
+    thread = p41.locator(".lf-margin-marker")
+    thread.click()
     reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text")
     expect(reply).to_be_focused()
-    write(reply, "A reply to the anchored thread.")
+    reply_words = "A reply with zirconium details."
+    write(reply, reply_words)
+    # Typing a reply draft marks the thread's entry with a grey draft dot.
+    expect(drafts).to_have_count(1)
+    expect(p41.locator(".lf-margin-face:visible")).to_have_count(1)
+    expect(thread).to_have_attribute("data-lf-kinds", "comment")
+    dot = thread.locator(".lf-unread-dot")
+    expect(dot).to_have_attribute("data-lf-drafts", "")
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    expect(thread).to_have_accessible_name(re.compile(r"\bDraft\b"))
+
+    # A rewrite draft alongside the reply draft keeps one face on the target.
+    page.locator(".lf-margin-preview .lf-msg-text").first.dblclick()
+    rewrite = page.locator(".lf-margin-preview .lf-msg-editor leaf-text")
+    expect(rewrite).to_be_focused()
+    write(rewrite, "Rewritten opening comment.")
+    expect(drafts).to_have_count(1)
+    expect(p41.locator(".lf-margin-face:visible")).to_have_count(1)
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
-    expect(drafts).to_have_count(2)
-    thread = page.locator('.lf-margin-face[data-lf-kinds~="comment"]')
-    expect(thread).to_have_attribute("data-lf-kinds", "comment draft")
+    expect(page.locator(".lf-margin-preview")).not_to_be_visible()
+
     ink = "n => getComputedStyle(n.querySelector('.lf-margin-entry-icon')).color"
     assert thread.evaluate(ink) not in drafts.evaluate_all(f"ns => ns.map({ink})")
+
+    # Page Map keeps one row for the thread and finds it by its reply draft's words.
+    page.evaluate("() => document.activeElement?.blur()")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    search = page.locator(".lf-page-map-search input")
+    expect(search).to_be_focused()
+    search.fill("zirconium")
+    rows = page.locator(".lf-page-map-list .lf-page-map-action:visible")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_have_accessible_name(re.compile("^Open thread:"))
+    expect(rows.first).to_contain_text("Draft")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-page-map-dialog")).not_to_be_visible()
+
+    # Pressing the thread marker resumes the reply draft; clearing it drops the dot.
+    thread.click()
+    expect(reply).to_be_focused()
+    expect(reply).to_have_js_property("value", reply_words)
+    reply.press("ControlOrMeta+a")
+    reply.press("Backspace")
+    expect(dot).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
 
     drafts.first.click()
     expect(field).to_be_focused()
     expect(field).to_have_js_property("value", ninth)
+
+
+def test_unread_news_outranks_a_thread_draft_on_its_margin_entry(browser, serve):
+    """While an agent's reply stands unread, its thread's margin dot wears the news
+    colour rather than the draft's grey; once read, an unsent draft takes the dot, and
+    both the marker and Page Map keep Draft alongside Your turn."""
+    url = serve(LONG_PAGE, anchored=[("p9", "Paragraph 9.")])
+    root = next(
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    )
+    page = open_page(browser, url)
+    marker = page.locator('[data-lf-margin-for="p9"] .lf-margin-marker')
+    marker.click()
+    reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text")
+    expect(reply).to_be_focused()
+    write(reply, "Holding an unsent reply.")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    dot = marker.locator(".lf-unread-dot")
+    expect(dot).to_have_attribute("data-lf-drafts", "")
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+
+    events_model.append_event(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": root,
+            "responds": root,
+            "obligation": True,
+            "revision": 1,
+            "text": "Fresh question from the agent.",
+        },
+    )
+    told(page)
+    expect(dot).not_to_have_attribute("data-lf-drafts", "")
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-ok"))
+    expect(marker).to_have_accessible_name(re.compile(r"Your turn · Draft"))
+
+    marker.click()
+    expect(page.locator(".lf-margin-preview")).to_contain_text(
+        "Fresh question from the agent."
+    )
+    expect(dot).to_have_attribute("data-lf-drafts", "")
+    expect(dot).to_have_css("background-color", token_colour(page, "--lf-draft"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.evaluate("() => document.activeElement?.blur()")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    row = page.locator(".lf-page-map-list .lf-page-map-action").first
+    expect(row).to_contain_text("Your turn · Draft")
 
 
 def test_page_map_reads_a_listed_draft_as_it_now_stands(browser, serve):

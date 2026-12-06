@@ -5,12 +5,11 @@
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, thread head
    nomination) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
-   counts its changes), `searching`, `queueTab`,
-   `threadExpanded`, `fieldExpanded`, `unfolded`, and the opening-scoped fields
-   `threadHead`, `menuLines`, and `openItem` (reset automatically whenever `openingId`
-   advances); and the panel-lived `rowPress`, whether a row's press is running its
-   command (`floating-panel.ts`, `putAwayThen`), and `copyRefused`, whether the
-   clipboard refused a copy (`menu-controller.ts`).
+   counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
+   `unfolded`, and the opening-scoped fields `threadHead` and `openItem` (reset
+   automatically whenever `openingId` advances); and the panel-lived `rowPress`, whether
+   a row's press is running its command (`floating-panel.ts`, `putAwayThen`), and
+   `copyRefused`, whether the clipboard refused a copy (`menu-controller.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for `places.get(parent)` and On Me
@@ -33,8 +32,6 @@ import {
   type QueueTab,
 } from "./panel-routes.js";
 
-export type HeldMenuLines = Readonly<{ summary: number; explain: number }>;
-
 export interface PanelUiState {
   readonly trail: readonly PanelRoute[];
   readonly openingId: number;
@@ -46,7 +43,6 @@ export interface PanelUiState {
   readonly fieldExpanded: boolean;
   readonly unfolded: ReadonlySet<string>;
   readonly threadHead: DrawnThreadHead | null;
-  readonly menuLines: HeldMenuLines | null;
   readonly openItem: string | null;
   readonly rowPress: boolean;
   readonly copyRefused: boolean;
@@ -72,11 +68,6 @@ export type PanelAction =
       readonly openingId: number;
       readonly head: DrawnThreadHead | null;
     }
-  | {
-      readonly _tag: "HoldMenuLines";
-      readonly summary: number;
-      readonly explain: number;
-    }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
   | { readonly _tag: "SetOpenItem"; readonly key: string | null }
   | { readonly _tag: "PressRow"; readonly pressing: boolean }
@@ -96,7 +87,6 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
   threadHead: null,
-  menuLines: null,
   openItem: null,
   rowPress: false,
   copyRefused: false,
@@ -141,7 +131,6 @@ function withTrail(
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
   const threadHead = keyChanged ? null : state.threadHead;
-  const menuLines = keyChanged ? null : state.menuLines;
   const openItem = keyChanged ? null : state.openItem;
 
   if (
@@ -152,7 +141,6 @@ function withTrail(
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
     threadHead === state.threadHead &&
-    menuLines === state.menuLines &&
     openItem === state.openItem
   ) {
     return state;
@@ -166,7 +154,6 @@ function withTrail(
     fieldExpanded,
     unfolded,
     threadHead,
-    menuLines,
     openItem,
   };
 }
@@ -257,13 +244,6 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       if (action.openingId !== state.openingId) return state;
       const reading = share(state.threadHead, action.head);
       return reading === state.threadHead ? state : { ...state, threadHead: reading };
-    }
-    case "HoldMenuLines": {
-      if (state.menuLines !== null || state.trail.at(-1)?.view !== "menu") return state;
-      return {
-        ...state,
-        menuLines: Object.freeze({ summary: action.summary, explain: action.explain }),
-      };
     }
     case "ToggleOpenItem":
       if (state.trail.at(-1)?.view !== "queue") return state;

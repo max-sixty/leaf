@@ -81,8 +81,11 @@ refused send's words. It never changes where a workflow stands, even as time pas
 apart from that `awaits` until the server's reading arrives, and on a refusal the
 browser returns to the server's state.
 
-Each value of Leaf's own that a presenter or a view depends on is read through a
-selector of the state or, where none covers it, held in a state atom
+A value only one component reads and writes lives in that component's `model`, drawn
+under a key that changes when the value should reset, as the menu's head keeps the line
+counts it first measured (`MenuStatus`, `panel/menu-view.ts`). A value of Leaf's own
+that several components read, or a presenter or another caller outside them, is read
+through a selector of the state or, where none covers it, held in a state atom
 (`base/state-atom.js`), and a value derived from those is computed where it is read. A
 reader of such a value takes `get`, and a reading made once passes it `readAtom`, so a
 reader has one name for both. Code that

@@ -238,7 +238,7 @@ test("queryEdit advances on each change to the query, including a change back to
   assert.equal(reducePanel(menuQuery, { _tag: "OpenThreadsSearch" }).queryEdit, 2);
 });
 
-test("opening-scoped threadHead, menuLines, and openItem stay guarded and reset on opening or queue-tab transitions", () => {
+test("opening-scoped threadHead and openItem stay guarded and reset on opening or queue-tab transitions", () => {
   // SetThreadHead ignores stale openingId, shares structurally equal readings, and resets on route change.
   const t1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
@@ -271,21 +271,10 @@ test("opening-scoped threadHead, menuLines, and openItem stay guarded and reset 
   });
   assert.equal(tNext.threadHead, null);
 
-  // HoldMenuLines only latches once while menu is on top, and resets when leaving menu.
-  assert.equal(reducePanel(t1, { _tag: "HoldMenuLines", summary: 2, explain: 1 }), t1);
-  const m1 = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "menu" },
-  });
-  const m2 = reducePanel(m1, { _tag: "HoldMenuLines", summary: 2, explain: 1 });
-  assert.deepEqual(m2.menuLines, { summary: 2, explain: 1 });
-  assert.equal(reducePanel(m2, { _tag: "HoldMenuLines", summary: 4, explain: 3 }), m2);
-  assert.equal(reducePanel(m2, { _tag: "Close" }).menuLines, null);
-
   // openItem only writes while queue is on top, toggles/sets idempotently, clears on
   // queue tab switch, and resets when openingId advances.
-  assert.equal(reducePanel(m1, { _tag: "ToggleOpenItem", key: "item-1" }), m1);
-  assert.equal(reducePanel(m1, { _tag: "SetOpenItem", key: "item-1" }), m1);
+  assert.equal(reducePanel(t1, { _tag: "ToggleOpenItem", key: "item-1" }), t1);
+  assert.equal(reducePanel(t1, { _tag: "SetOpenItem", key: "item-1" }), t1);
   const q1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
     route: { view: "queue" },

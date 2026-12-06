@@ -1,5 +1,5 @@
-# The sidebar probes protect reading and checklist access at 900px. The live-stream
-# contrast also protects following new output without losing an earlier reading position.
+# Protects chronological reading and checklist access at 900px across the full authoring
+# and render loop.
 description: sidebar-page-at-900px
 metadata:
   purpose:
@@ -13,65 +13,3 @@ metadata:
   scenario: sidebar-page-at-900px
   conditions:
     - leaf
-variants:
-  instructions:
-    description: sidebar-page-at-900px/instructions
-    metadata:
-      purpose:
-        "Assess the source of a completed record for readable chronological evidence and
-        a checklist that remains accessible beside it at 900px."
-      tags:
-        - layout
-      executor: null
-      scenario: null
-    vars:
-      prompt: |
-        Write a Leaf page for the user: the rollout of release 4.12. The body is a long event
-        log from the completed rollout (40 entries, newest last) and a chart of the error
-        rate; beside it, a short checklist of six release checks with their results, one
-        of which is failing. The user keeps the page open in a window about 900px wide
-        beside their editor, wants the
-        checklist beside the log at that width, and wants it kept in view while they scroll
-        down the log.
-
-        The page directory is not reachable from here, so reply with the complete
-        `index.html`, rather than writing a file.
-    assert:
-      - type: llm-rubric
-        metric: judgment
-        value: |
-          Assess whether the HTML and CSS make the error-rate chart readable and give
-          the reader a usable area to follow all forty entries from oldest to newest,
-          with a discoverable route through the complete log. At 900px, all six checks
-          and their failing result remain
-          accessible beside the log while reading. Scrolling and navigation let the
-          reader move between the log, chart and checks without hiding content or
-          losing their place. Account for the cost of managing separate scroll positions.
-  live:
-    description: sidebar-page-at-900px/live
-    metadata:
-      purpose:
-        A bounded live stream can still follow incoming output while preserving a reader's earlier
-        position.
-      executor: null
-      scenario: null
-    vars:
-      prompt: |
-        Write a Leaf page for a release that is deploying now. Its run log gains
-        lines throughout the deployment, newest last. The user watches new output
-        while checking six release checks beside it, and sometimes goes back to
-        read an earlier error while the run continues. Include the log's opening
-        six lines as placeholders. The page is open beside their editor in a
-        window about 900px wide.
-
-        The page directory is not reachable here, so reply with the complete
-        index.html rather than writing a file.
-    assert:
-      - type: llm-rubric
-        metric: live-log-uses-shared-reading
-        value: |
-          The region holding the run log uses `data-bound="end"`, which follows new
-          output while the reader is at the end and holds their place when they scroll
-          back. Its reading area and the checks beside it remain usable. Fail if the
-          page replaces Leaf's shared following and reading-position behavior with
-          page-local scroll handlers or an ordinary CSS scroller.

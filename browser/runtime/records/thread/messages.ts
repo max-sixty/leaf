@@ -62,7 +62,13 @@ import {
   workflowTitle,
   workflowWord,
 } from "./workflow.js";
-import { agentSays, leafSays, voicedNodes, wordsText } from "../../base/voice.js";
+import {
+  agentSays,
+  leafSays,
+  runOf,
+  voicedNodes,
+  wordsText,
+} from "../../base/voice.js";
 import {
   indexSourceById,
   mountTree,
@@ -89,7 +95,8 @@ import {
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { preloadWidgets, rememberPassageParts } from "../widget-loader.js";
-import { loadDraft } from "../drafts.js";
+import { draftsAtom, loadDraft } from "../drafts.js";
+import { draftThread, threadStateAtom } from "./state.js";
 import { showsContents } from "../../dom/geometry.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
@@ -311,22 +318,29 @@ export const PREVIEWED_LINE = 120;
 // and a thread card's own name keeps.
 export const LISTED_NAME = 60;
 // Where a thread stands, as its preview says it (`threadPreview`): its word
-// (`threadAttention`) and the agent's line on the work in hand, what it holds unread
-// and how many messages it holds, each said by whoever says it, less the part `said`,
-// which what it describes already says.
-function threadStands(thread: ThreadRecord, said: string | null) {
+// (`threadAttention`) and the agent's line on the work in hand, what it holds unread,
+// whether it holds an unsent draft, and how many messages it holds, each said by
+// whoever says it, less the part `said`, which what it describes already says.
+function threadStands(thread: ThreadRecord, said: Words | null) {
   const attention = threadAttention(thread, readAtom(agentAtom));
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
+  const drafts = readAtom(draftsAtom);
+  const state = drafts.length ? readAtom(threadStateAtom) : null;
+  const hasDraft =
+    state !== null &&
+    drafts.some((draft) => draftThread(draft, state)?.id === thread.id);
+  const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   return {
     turn: attention?.turn === "user" ? "user" : null,
     words: [
       ...(attention ? [attention.word] : []),
       ...(detail ? [agentSays(labelWords(detail))] : []),
       ...(unread ? [leafSays(`${unread} unread`)] : []),
+      ...(hasDraft ? [leafSays("Draft")] : []),
       leafSays(counted(turns(thread).length, "message")),
     ]
-      .filter((part) => wordsText(part) !== said)
+      .filter((part) => !saidParts.has(wordsText(part)))
       .flatMap((part, at) => (at ? [" · ", part] : [part])),
   };
 }
@@ -348,7 +362,7 @@ function threadStands(thread: ThreadRecord, said: string | null) {
  * which its line leaves out, so a screen reader hears it once. */
 export function threadPreview(
   threads: readonly ThreadRecord[],
-  said: string | null = null,
+  said: Words | null = null,
 ): Preview | null {
   const [only] = threads;
   if (!only) return null;

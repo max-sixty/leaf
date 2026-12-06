@@ -416,3 +416,26 @@ test("toolbar lens mounts direct <form method=dialog> in the authored lens slot"
     pg.close();
   }
 });
+
+test("a playground reports an error when two radios repeat the same name and value", async () => {
+  const errors = [];
+  const onError = (event) => {
+    errors.push(event.error ?? event.message);
+  };
+  document.body.addEventListener("error", onError);
+  const host = await playground(
+    "duplicate-radio-value",
+    `<aside><label><input type="radio" name="pick" value="a" checked> A</label></aside>
+     <div><label><input type="radio" name="pick" value="a"> A again</label></div>
+     <lf-playground-output>Pick <output for="pick"></output>.</lf-playground-output>`,
+  );
+  try {
+    assert.ok(
+      errors.some((err) => /repeats radio value a/.test(String(err))),
+      `expected duplicate radio value error, got ${JSON.stringify(errors.map(String))}`,
+    );
+  } finally {
+    document.body.removeEventListener("error", onError);
+    host.remove();
+  }
+});

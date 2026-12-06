@@ -255,12 +255,12 @@ superseding one unit's move never moves another. The key lies among the containe
 authored units on the move's revision, which admission records on a page move as
 `meaning.among`.
 
-A revision that authors the container differently absorbs the move
-(`projection.move_absorbed`), and `page check` holds that revision and every later one
-to it: the unit stays in the move's container, after the nearest unit both revisions
-list before it, unless the revision marks it `restated`. An absorbed move still stands,
-as a written-back pick does, but the markup now decides the order an undo would have
-restored, so it can no longer be undone. The door refuses a move made on an older
+A revision absorbs the move once it writes the unit into the move's container
+(`projection.move_absorbed`): it authors the unit there, and the units the move's
+revision listed in that container stand in another order beside it. A revision that
+only adds or removes other units leaves the move placing its unit by its rank. An
+absorbed move still stands, as a written-back pick does, but the markup now decides
+the order an undo would have restored, so it can no longer be undone. The door refuses a move made on an older
 revision whose container the newest one authors differently.
 
 ### Widget answers

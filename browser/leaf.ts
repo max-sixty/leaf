@@ -47,6 +47,7 @@ import {
 import { pagePresented } from "./runtime/base/page-paint.js";
 import { renderingState, observePreparations } from "./runtime/base/rendering.js";
 import { nextFrame } from "./runtime/lib/frame-pass.js";
+import { paintsAsked } from "./runtime/dom/arrivals.js";
 import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { mountApplication } from "./runtime/application.js";
 import { beginRead } from "./runtime/host/state-feed.js";
@@ -124,7 +125,8 @@ async function boot() {
   // scene readings answer different questions: which readiness fact the page has yet to state
   // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
   // whether its counted queue or complete finite preparation has
-  // settled (`renderingState`), and which native layers expose reading and controls.
+  // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
+  // and which native layers expose reading and controls.
   // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
   // widget preparation tracing at each declaration and its settlement.
   const validationEntry = [...document.scripts].find((script) =>
@@ -134,6 +136,7 @@ async function boot() {
     validationEntry.lfReadiness = pageReadiness;
     validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
     validationEntry.lfRenderingState = renderingState;
+    validationEntry.lfPaintsAsked = paintsAsked;
     validationEntry.lfObserveQueuedWork = observeQueuedWork;
     validationEntry.lfObserveWidgetPreparations = observePreparations;
     validationEntry.lfNativeLayers = nativeLayers;

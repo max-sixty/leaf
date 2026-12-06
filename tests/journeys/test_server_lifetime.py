@@ -16,7 +16,6 @@ from conftest import LEAF_COMMAND
 from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
-    available_loopback_port,
     declared,
     fetch,
     install_payload,
@@ -35,10 +34,6 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
-from leaf.base.harnesses.antigravity import (
-    ANTIGRAVITY_APP_ENDPOINT,
-    AntigravityHarness,
-)
 from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -716,22 +711,14 @@ def test_server_stop_reports_a_server_that_exits_as_soon_as_it_is_disabled(
 def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
     page_dir, tmp_path
 ):
-    """Replacing a plugin directory in place (as `agy plugin install` does)
-    restarts a `--host` (`bind="::"`) Antigravity server onto the new copy at its
+    """Replacing a plugin directory in place (as Codex and Antigravity updates
+    do) restarts a `--host` (`bind="::"`) server onto the new copy at its
     recorded URL, even when the server was started from that deleted directory and
     a client holds a keep-alive connection open across the restart."""
     publish(page_dir)
-    owner_pid = AntigravityHarness.process_pid() or os.getpid()
-    ANTIGRAVITY_APP_ENDPOINT.write(
-        cleanup_model.state_home() / "antigravity-app.json",
-        {
-            "address": f"127.0.0.1:{available_loopback_port()}",
-            "token": "",
-            "pid": owner_pid,
-        },
-    )
-    agy_env = harness_model.scrubbed_environment() | {
-        "ANTIGRAVITY_CONVERSATION_ID": "agy-conv-swap"
+    session_env = harness_model.scrubbed_environment() | {
+        "CLAUDE_CODE_SESSION_ID": "in-place-swap",
+        "CLAUDE_PID": str(os.getpid()),
     }
     plugin_dir = tmp_path / "plugins" / "leaf"
     install_payload(plugin_dir)
@@ -745,7 +732,7 @@ def test_in_place_plugin_update_restarts_host_server_after_old_dir_is_deleted(
             str(page_dir),
         ],
         cwd=plugin_dir,
-        env=agy_env,
+        env=session_env,
         capture_output=True,
         text=True,
         timeout=STATED_TIMEOUT,

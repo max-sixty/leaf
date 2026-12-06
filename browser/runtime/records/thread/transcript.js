@@ -111,6 +111,7 @@ import { renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import {
+
   growthAfterIsSeen,
   growthIsSeen,
   seenRect,
@@ -1213,6 +1214,11 @@ export class Transcript {
   // a fold that comes or goes over what is in sight, a step's face that goes among
   // them, but for one at the transcript's foot (`footFold`), which changes only that
   // end. A step's face changes its words only where the next step takes its place.
+  // Each message and working face owns its lower half-gap as `padding-block-end`
+  // (surfaces.css), so in a panel view whose foot touches that padding, `node.bottom`
+  // equals the view's bottom while its last content child still stands inside the band.
+  // Checking both keeps scroll-anchoring's ceiling at `node.bottom` and the view's
+  // floor below the message's words.
   newsMoves(
     {
       news,
@@ -1222,17 +1228,25 @@ export class Transcript {
     }                                                               ,
     { followed = null }                                = {},
   ) {
+    const clips            = new Map();
+    const afterIsSeen = (node         ) => {
+      if (growthAfterIsSeen(node, clips)) return true;
+      const content = [...node.children].findLast(
+        (child) => child.getBoundingClientRect().height > 0,
+      );
+      return Boolean(content && growthAfterIsSeen(content, clips));
+    };
     return (
       [
         ...[...changed].flatMap((key) => [this.#faceNode(key), this.messageNode(key)]),
         (news.appended || news.settled || news.working) && this.foot,
-      ].some((node) => node && node !== followed && growthAfterIsSeen(node)) ||
+      ].some((node) => node && node !== followed && afterIsSeen(node)) ||
       [
         ...(footFold ? [] : folds.messages).map(
           (key) => this.#faceNode(key) ?? this.messageNode(key),
         ),
         ...folds.summaries.map((id) => this.summaryNode(id)),
-      ].some((node) => node && growthIsSeen(node))
+      ].some((node) => node && growthIsSeen(node, clips))
     );
   }
 

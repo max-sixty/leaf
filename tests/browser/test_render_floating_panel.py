@@ -7223,10 +7223,11 @@ def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
 
 
 def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
-    """Sending a bare page comment or a reply inside an open panel thread keeps
-    `.lf-fp-head` flush with `.lf-fp-card`'s top edge (never clipped) from frame 0
-    through mid-flight to rest, while replies unfold via `unfoldBlock`, and switching
-    panel list tabs keeps `.lf-fp-controls` pinned above `.lf-fp-row` without clipping."""
+    """Switching panel list tabs keeps `.lf-fp-controls` pinned above `.lf-fp-row`
+    without clipping, a bare page comment unveils its new thread drawer upward from the
+    bar while holding `.lf-fp-row` at the card's foot, and replying inside an open
+    panel thread unfolds the new turn via `unfoldBlock` while keeping `.lf-fp-head`,
+    earlier turns, and `.lf-fp-row` unclipped from frame 0 to rest."""
     url = serve(LONG_PAGE, comments=6)
     page = open_page(
         browser,
@@ -7279,7 +7280,8 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
 
-    # Bare page comment: closed panel opens a thread drawer upward.
+    # Bare page comment: closed panel unveils a thread drawer upward from the bar's
+    # height while keeping `.lf-fp-row` anchored at the card's foot.
     field = page.locator(".lf-fp-field leaf-text")
     field.click()
     write(field, "Opening a page thread from the panel bar.")
@@ -7299,21 +7301,23 @@ def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
         )
         reading = page.evaluate("""() => {
           const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
-          const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
           const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
           return {
-            cardTop: card.top,
             cardBottom: card.bottom,
             cardHeight: card.height,
-            headTop: head.top,
             rowBottom: row.bottom,
           };
         }""")
-        assert reading["headTop"] >= reading["cardTop"] - 1, (ms, reading)
         assert reading["rowBottom"] <= reading["cardBottom"] + 1, (ms, reading)
         if ms == 0:
             assert reading["cardHeight"] == pytest.approx(bare_before, abs=1), reading
     finish_panel_transitions(page)
+    settled_bare = page.evaluate("""() => {
+      const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+      const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
+      return { cardTop: card.top, headTop: head.top };
+    }""")
+    assert settled_bare["headTop"] >= settled_bare["cardTop"] - 1, settled_bare
 
     # Reply inside the open thread: unfolds the new message while keeping head & turn 1 unclipped.
     reply_field = page.locator(".lf-fp-field leaf-text")

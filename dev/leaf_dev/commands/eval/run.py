@@ -3,8 +3,8 @@
 This command does only what Promptfoo cannot: it builds each Leaf arm (`head` from the
 working tree, and with `--base` a `base` at the merge base or a ref, as
 `choose_arms(payload=True)` copies them), gives each provider a home of its own seeded
-with the harness's login, and expands the catalog's task/context addresses into
-Promptfoo tests.
+with the harness's login, and expands the catalog's and named case files' task/context
+addresses into Promptfoo tests.
 Native probes install the complete arm as a plugin and read it in fresh sessions,
 with a directory containing only their own fixtures and an initialized page where
 the case declares `metadata.page`;
@@ -16,12 +16,12 @@ the result database its viewer reads. Arguments after the cases go to `promptfoo
 
 A provider is one column of the results: a harness on one arm (`claude-code/head`),
 suffixed `/authoring` for tool-capable short cases or `/workflow` for complete
-tasks, and on arm `html` for the plain HTML control. A test is one catalog address
+tasks, and on arm `html` for the plain HTML control. A test is one case address
 under one condition.
 
 `--from RUN` grades a retained run's saved outputs again instead of authoring:
 each test replays one saved result in that result's column, graded by its case's
-assertions as this checkout states them, and `--judge` names a judgment to make of
+assertions as its case now states them, and `--judge` names a judgment to make of
 the saved samples instead (`regrade.py` owns the replay and the judgments). Its
 results join Promptfoo's store and viewer like any other run's.
 
@@ -83,12 +83,10 @@ from leaf_dev.sessions import TURN_LIMIT, WORKFLOW_LIMIT, claude_child
 PROMPTFOO = ROOT / "node_modules/.bin/promptfoo"
 # Where people find this checkout's runs: each a link to the run in the state home.
 RUNS = ROOT / ".tmp/eval"
-# One-off scratch cases outside git (`*.yaml` or `*/case.yaml`); run by name, skipped
-# when `eval run` selects the whole catalog with no CASE arguments.
-SCRATCH_CASES = ROOT / ".tmp/evals"
 SKILL_PREFIX = definition("eval")["skill_prefix"]
 PAGE_PROMPT = definition("eval")["page_prompt"]
 NOW = definition("eval")["now"]
+CASE_FILE = (".yaml", ".yml")
 
 
 def context_case(source: dict, address: str) -> dict:
@@ -108,9 +106,7 @@ def context_case(source: dict, address: str) -> dict:
 def load_case(path: Path) -> dict[str, dict]:
     """Expand one case YAML (primary plus named variants) under its task name."""
     source = yaml.safe_load(path.read_text())
-    if not isinstance(source, dict):
-        raise click.ClickException(f"{path}: expected a YAML mapping")
-    task = path.parent.name if path.name == "case.yaml" else path.stem
+    task = path.parent.name if path.stem == "case" else path.stem
     cases = {}
     for address in [
         task,
@@ -131,39 +127,44 @@ def load_case(path: Path) -> dict[str, dict]:
     return cases
 
 
-def catalog(*, include_scratch: bool = True) -> dict[str, dict]:
-    """Expand named contexts, preserving each task's native Promptfoo test.
-
-    With `include_scratch`, also loads temporary cases under `SCRATCH_CASES`
-    (`*.yaml` or `*/case.yaml`) so one-off A/B probes stay out of git.
-    """
+def catalog() -> dict[str, dict]:
+    """Expand named contexts, preserving each task's native Promptfoo test."""
     cases = {}
     for path in sorted((ROOT / "evals").glob("*/case.yaml")):
         cases.update(load_case(path))
-    if include_scratch and SCRATCH_CASES.is_dir():
-        for path in sorted(
-            (*SCRATCH_CASES.glob("*.yaml"), *SCRATCH_CASES.glob("*/case.yaml"))
-        ):
-            for address, case in load_case(path).items():
-                if address in cases:
-                    raise click.ClickException(
-                        f"{path}: case {address!r} collides with an existing case"
-                    )
-                cases[address] = case
     return cases
 
 
-def select_cases(globs: tuple[str, ...]) -> list[str]:
-    """Bare tasks select primary workflows; task/context selects a diagnostic."""
-    if not globs:
-        return [
-            case for case in sorted(catalog(include_scratch=False)) if "/" not in case
-        ]
-    cases = sorted(catalog())
-    for pattern in globs:
-        if not fnmatch.filter(cases, pattern):
+def case_patterns(args: tuple[str, ...]) -> tuple[dict[str, dict], tuple[str, ...]]:
+    """The catalog plus each named case file's cases, and `args` with each file
+    replaced by the addresses it defines."""
+    definitions, patterns = catalog(), []
+    for arg in args:
+        if arg.endswith(CASE_FILE):
+            cases = load_case(Path(arg))
+            definitions |= cases
+            patterns += cases
+        else:
+            patterns.append(arg)
+    return definitions, tuple(patterns)
+
+
+def select_cases(globs: tuple[str, ...]) -> dict[str, dict]:
+    """Bare tasks select primary workflows; task/context selects a diagnostic;
+    a `.yaml`/`.yml` path loads that file."""
+    definitions, patterns = case_patterns(globs)
+    if not patterns:
+        return {
+            case: definitions[case] for case in sorted(definitions) if "/" not in case
+        }
+    for pattern in patterns:
+        if not fnmatch.filter(definitions, pattern):
             raise click.BadParameter(f"no case matches {pattern!r}", param_hint="CASE")
-    return [case for case in cases if any(fnmatch.fnmatch(case, g) for g in globs)]
+    return {
+        case: definitions[case]
+        for case in sorted(definitions)
+        if any(fnmatch.fnmatch(case, p) for p in patterns)
+    }
 
 
 def native_provider(
@@ -362,7 +363,7 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
 
 
 def prepare(
-    cases: list[str],
+    cases: dict[str, dict],
     arms: dict[str, Path],
     scratch: Path,
     harnesses: tuple[str, ...],
@@ -372,7 +373,6 @@ def prepare(
     model: str | None = None,
 ) -> dict:
     """One test per selected address and condition, run on each column it applies to."""
-    definitions = catalog()
     selected_harnesses = set()
     providers: dict[str, dict] = {}
     probe_roots: dict[str, tuple[Path, Path]] = {}
@@ -381,8 +381,7 @@ def prepare(
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
     judge = cache(lambda: screenshot_judge(screenshots, scratch / "judge-login"))
-    for address in cases:
-        test = definitions[address]
+    for address, test in cases.items():
         metadata = test.get("metadata", {})
         executor = metadata.get("executor")
         authoring = metadata.get("authoring", False)
@@ -572,6 +571,7 @@ def saved_config(
 ) -> dict:
     """Tests that grade RUNS' saved outputs again, each replaying the saved results it
     names: by its case's current assertions, or by the named judgment."""
+    definitions, patterns = case_patterns(globs)
     selected: dict[str, dict[str, list[dict]]] = {}
     unjudged = 0
     selected_harnesses = set()
@@ -580,10 +580,10 @@ def saved_config(
         for column, members in columns.items():
             for sample in members:
                 case = sample["result"]["testCase"]["metadata"]["case"]
-                patterns = {g for g in globs if fnmatch.fnmatch(case, g)}
-                if globs and not patterns:
+                hits = {p for p in patterns if fnmatch.fnmatch(case, p)}
+                if patterns and not hits:
                     continue
-                matched |= patterns
+                matched |= hits
                 if judge and "comparison" not in sample["diagnostics"]:
                     unjudged += 1
                 else:
@@ -593,10 +593,10 @@ def saved_config(
                     selected.setdefault(subject, {}).setdefault(column, []).append(
                         sample
                     )
-    for pattern in globs:
-        if pattern not in matched:
+    for arg in globs:
+        if arg not in matched and not arg.endswith(CASE_FILE):
             raise click.BadParameter(
-                f"no saved output matches {pattern!r}", param_hint="CASE"
+                f"no saved output matches {arg!r}", param_hint="CASE"
             )
     if unjudged:
         click.echo(f"{unjudged} results saved no task for a judge")
@@ -622,7 +622,6 @@ def saved_config(
                     }
                 )
     else:
-        definitions = catalog()
         # An agent rubric's judge may read only the screenshots of the sample's run.
         judges = cache(
             lambda shots: screenshot_judge(
@@ -637,8 +636,9 @@ def saved_config(
                         case = test["metadata"]["case"]
                         if case not in definitions:
                             raise click.ClickException(
-                                f"{case} is no longer in the catalog; select other "
-                                "cases to grade by their current assertions"
+                                f"{case} isn't in the catalog; pass its case file or "
+                                "select other cases to grade by their current "
+                                "assertions"
                             )
                         metadata = test["metadata"]
                         graded = grading(
@@ -778,9 +778,8 @@ def eval(
     condition: str,
     viewports: tuple[str, ...],
 ):
-    """Score CASE globs or task/context addresses on the working tree (including
-    scratch cases under `.tmp/evals/`), or grade a saved run's outputs again
-    with --from.
+    """Score CASE globs, task/context addresses, or case YAML file paths on the
+    working tree, or grade a saved run's outputs again with --from.
 
     Options Promptfoo takes follow the cases, such as `--repeat 3` or `-j 4`.
     `pnpm run eval:view` opens the results.

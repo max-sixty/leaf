@@ -22,15 +22,13 @@ pnpm run eval:view
 
 ## Choosing what runs
 
-- **Cases.** Each argument is a case name or glob. A bare task (`document`) runs
-  its complete workflow; `task/context` (`document/resume`) runs one of its
-  diagnostic contexts, declared under `variants`. One-off scratch cases go under
-  `.tmp/evals/` (as `.tmp/evals/<name>.yaml` or `.tmp/evals/<name>/case.yaml`):
-  they run by name (for example `uv run leaf-dev eval run my-probe --harness
-  claude-code --base`) and re-grade with `--from` while they exist, stay out of
-  git and bare all-catalog runs, resolve `file://` references under `evals/`,
-  and borrow another task's pinned fixtures via `metadata.files`. No argument
-  runs every task under `evals/`.
+- **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
+  path. A bare task (`document`) runs its complete workflow; `task/context`
+  (`document/resume`) runs one of its diagnostic contexts, declared under
+  `variants`. A case file outside `evals/` runs its case and variants under the
+  file's name (its directory's name for a `case.yaml`), and `--from` takes the
+  same path to grade them again; its `file://` references still resolve under
+  `evals/`. No argument runs every task under `evals/`.
 - **Arms.** `head`, the working tree, always runs. `--base` adds the merge base
   with `main` as a second arm, `base`, and `--base REF` adds that ref; put cases
   before it. An arm holds only the plugin payload, with no git history, so an agent
@@ -276,28 +274,15 @@ handoff or usability; HTML controls have no equivalent early revision history.
 
 ## Case format
 
-Match a case's execution mode and assertions to the real workflow:
-
-- **Artifact-building tasks (`metadata.authoring: true` or a complete-task
-  `metadata.executor`)** cover any task that writes a page—including pages that
-  author and use a local package, as `widget-written-as-a-component` does—checked
-  with `leaf page check --render` or a browser; complete tasks (`metadata.executor`)
-  cover multi-turn revisions, user feedback, and delivery rounds. A read-only
-  probe cannot write files, so it cannot show a fix in Leaf's runtime, defaults,
-  or checks; it can only reward prose.
-- **Grade produced artifacts deterministically first.** Prefer a Python or
-  JavaScript assertion that reads the saved files, the checks' output, or the
-  live page, as `widget_form.py`, `draw_failures.py`, and `widget_rating.py` do,
-  to an `llm-rubric` that reads the source. Reserve `llm-rubric` for open-ended
-  prose or editorial judgment that no deterministic check can settle, and `regex`
-  / `not-regex` for exact literal strings such as a command name or URL. Grade
-  the user-visible outcome rather than compliance with a specific rule or
-  phrasing in the docs.
-- **Read-only probes** (neither `metadata.authoring` nor `metadata.executor`)
-  fit only workflow and communication decisions whose real output is a short
-  reply or choice without building or checking files, such as whether to answer
-  in chat or on a page, or how to reply in a thread. Do not add read-only probes
-  that ask an agent to recite HTML, CSS, or widget code in chat.
+A case's mode sets what the run can observe. A **read-only probe**, the default,
+can't write files or run checks. It judges a reply or a workflow choice from the
+facts the case supplies, and can't show a fix in Leaf's runtime, defaults, or
+checks. An **authoring case** (`metadata.authoring: true`) writes and checks a
+real page, and a **complete task** (`metadata.executor`) runs multi-turn
+revisions, user feedback, and delivery rounds. Grade the outcome the user sees.
+Where a Python or JavaScript assertion can settle it by reading the saved files,
+the checks' output, or the rendered page, as `draw_failures.py` does, use one;
+keep `llm-rubric` for open-ended judgment.
 
 A short read-only probe is one prompt with native assertions: `vars.prompt`
 carries the request, and `assert` judges the reply. The runner invokes the
@@ -317,17 +302,19 @@ JSON input. The leading comment says what situation the case reproduces and the
 failure it invites, `metadata.purpose` the behavior it pins, and `metadata.tags`
 its area; where the case came from and what its runs measured go in the commit
 that adds or changes it. `description` is the short task name shown in reports
-(for example, "CSS cascade survey"); the directory address remains the case ID
-used for selection and grouping.
+(for example, "CSS cascade survey"); the case's address remains its ID for
+selection and grouping.
+
+Read-only probes and authoring cases both get the files the asset pin holds
+under `evals/<case>/` (`.config/leaf-assets.json`), such as captures, at their
+paths below that directory; a file in this tree there is not copied.
+`metadata.files` names another task whose pinned files a case takes instead.
 
 A short case that needs real authoring declares `metadata.authoring: true`.
 Its agent has native file and command tools, the path of a page to create, the
 arm's launcher first on `PATH`, and a fresh workspace, home, temporary directory and
 Leaf state for every sample. The agent initializes the page itself, so the packages it
-selects, its theme among them, are part of what the case scores. The files the asset pin
-holds under `evals/<case>/` (`.config/leaf-assets.json`), such as captures, are copied
-into that workspace at their paths below that directory; a file in this tree there is
-not. Cite those paths in the prompt; the agent can open, register, crop or mark the
+selects, its theme among them, are part of what the case scores. Cite the staged files' paths in the prompt; the agent can open, register, crop or mark the
 captures. Give a text fixture, such as a page's source, in the prompt itself. Ask it to
 write the page.
 `metadata.installed` lists package directories, relative to the repository, that

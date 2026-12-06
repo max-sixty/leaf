@@ -8,7 +8,6 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { SourceElement } from "../readings/authored-tree.js";
 import type { WidgetState } from "../../types/domain.js";
 
 export type OutputScope =
@@ -182,39 +181,28 @@ export const dropSourceIndex = (scope: OutputScope, token?: symbol): void => {
 };
 
 /** Read a canonical `SourceElement` by id through `get`, message-local first when
- *  `scope` is a message, then page-level. When `scope` is omitted (e.g. a page-wide
- *  obligation reader resolving a widget from a thread message), checks page first and
- *  active message scopes second. */
+ *  `scope` is a message (`OutputScope` or its `scopeKeyOf` string), then page-level.
+ *  When `scope` is omitted (e.g. a page-wide obligation reader resolving a widget from a
+ *  thread message), checks page first and active message scopes second. */
 export const sourceNodeById = (
   get: AtomRead,
   id: string,
-  scope?: OutputScope,
+  scope?: OutputScope | string,
 ): unknown | undefined => {
   if (!id) return undefined;
-  if (scope?.kind === "message") {
-    const local = readScopeIndex(get, scopeKeyOf(scope)).get(id);
+  const scopeKey =
+    typeof scope === "string" ? scope : scope ? scopeKeyOf(scope) : undefined;
+  if (scopeKey && scopeKey !== "page") {
+    const local = readScopeIndex(get, scopeKey).get(id);
     if (local !== undefined) return local;
   }
   const pageNode = readScopeIndex(get, "page").get(id);
   if (pageNode !== undefined) return pageNode;
-  if (!scope) {
+  if (!scopeKey) {
     for (const key of get(activeMessageScopesAtom)) {
       const found = readScopeIndex(get, key).get(id);
       if (found !== undefined) return found;
     }
   }
   return undefined;
-};
-
-/** All authored element ids inside `root`'s `Source` subtree (skipping inert
- *  `<template>` and opaque custom-element subtrees). */
-export const sourceSubtreeIds = (root: SourceElement): Set<string> => {
-  const ids = new Set<string>();
-  const visit = (node: SourceElement) => {
-    if (node.attrs.id) ids.add(node.attrs.id);
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) if (typeof child !== "string") visit(child);
-  };
-  visit(root);
-  return ids;
 };

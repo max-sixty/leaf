@@ -29,8 +29,8 @@ import {
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
-import { sourceNodeById, sourceSubtreeIds } from "../../state/widget-output.js";
-import type { SourceElement } from "../../readings/authored-tree.js";
+import { sourceNodeById } from "../../state/widget-output.js";
+import { sourceSubtreeIds, type SourceElement } from "../../readings/authored-tree.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";

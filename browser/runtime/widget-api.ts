@@ -91,11 +91,7 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // components can hold arrival declaratively via `HoldPresentation(key, { until: "arrived" })`
 // in `effect-widget.js`). `afterPresentation`'s callback may return work the widget has
 // already started, which it counts from its call.
-export {
-  afterPresentation,
-  whenNear,
-  whileInterfaceConnected,
-} from "./readings/presentation.js";
+export { afterPresentation, whenNear } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value.
 export function PresentCopy({
   value,

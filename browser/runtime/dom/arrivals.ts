@@ -102,14 +102,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { scrollMoves } from "../lib/scroll-range.js";
-import {
-  COMMANDS,
-  CONNECT,
-  HOLD,
-  LAYOUT,
-  PREVIEW,
-  WALK,
-} from "../lib/widget-events.js";
+import { HOLD, LAYOUT, PREVIEW, WALK } from "../lib/widget-events.js";
 import { reportFailure } from "../lib/failure.js";
 
 /** The elements a watch holds: whether `is` one, every one `within` a tree, whether one
@@ -454,7 +447,7 @@ export function watchArrivalsIn(stage: ShadowRoot) {
 // Only these trees are heard. An event that stays inside any other shadow root, one a
 // page's script attached or an element opened without saying `lf-connect`, reaches
 // neither Leaf nor this report.
-const BUBBLED = [COMMANDS, CONNECT, HOLD, LAYOUT, WALK];
+const BUBBLED = [HOLD, LAYOUT, WALK];
 function reportUnheardIn(root: Document | ShadowRoot) {
   const staged = root !== document;
   const report = (event: Event) => {

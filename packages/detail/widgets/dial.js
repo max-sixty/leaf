@@ -254,13 +254,12 @@ export const DialObligations = UiAtom.family(
       if (phase === "ready") {
         const unanswered = regional ? regional.unanswered : [];
         const openAwaitingIds = unanswered
-          .map((item) =>
-            item.kind === "widget"
-              ? item.source.id
-              : item.kind === "update"
-                ? item.subject.id
-                : (item.thread?.anchor?.section ?? ""),
-          )
+          .map((item) => {
+            const src = item.source;
+            if (src.kind === "widget") return src.id;
+            if ("subject" in src && "id" in src.subject) return src.subject.id;
+            return "";
+          })
           .filter(Boolean);
         return {
           phase,
@@ -1015,7 +1014,7 @@ const DialPage = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
-            bar.lfPreview = undefined;
+            delete bar.lfPreview;
             writeGhosts(new Map());
             pendingTransitions.delete(host);
           }),
@@ -1344,8 +1343,9 @@ const Dial = Html.component({
       collectClosedDetails(children, openDetailsNodes, dirtyAncestors, []);
     }
 
-    const drawGoverned = (nodes                       )            => {
-      const out            = [];
+
+    const drawGoverned = (nodes                       )                  => {
+      const out                  = [];
       for (const child of nodes) {
         if (typeof child === "string") {
           out.push(child);
@@ -1428,7 +1428,7 @@ const Dial = Html.component({
       .attr("data-lf-authored", "")
       .attr("data-lf-flow", "")
       .style({ display: "contents" })
-      .children(drawGoverned(children)         );
+      .children(drawGoverned(children));
 
     return h.div
       .ref(RootRef)

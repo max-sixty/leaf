@@ -1035,9 +1035,7 @@ export const Deck = Html.component({
     const id = $.props.id ?? $.props.attrs?.id ?? "";
     const opening = resolveDeckOpening(id, cards, $.props.activeView);
     const open = opening >= 0 ? opening : cards.length ? 0 : null;
-    const rtl =
-      $.props.attrs?.dir === "rtl" ||
-      (typeof document !== "undefined" && document.documentElement?.dir === "rtl");
+    const rtl = $.props.attrs?.dir === "rtl";
     return $.set({
       open,
       defaulted: opening < 0,

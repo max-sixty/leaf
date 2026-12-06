@@ -1095,9 +1095,7 @@ export function createTabSet(defaultParts: boolean) {
       const id = props.id ?? props.attrs?.id ?? "";
       const initialOpen = resolveInitialPanel(id, members, props.activeView);
       const stripId = id ? `lf-tabstrip-${id}` : `lf-tabstrip-${++nextStripId}`;
-      const rtl =
-        props.attrs?.dir === "rtl" ||
-        (typeof document !== "undefined" && document.documentElement?.dir === "rtl");
+      const rtl = props.attrs?.dir === "rtl";
       return $.set({
         open: initialOpen,
         focused: null,

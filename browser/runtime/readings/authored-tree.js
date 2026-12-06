@@ -682,3 +682,16 @@ export function mountTree(
     close: () => void Effect.runFork(Scope.close(scope, Exit.void)),
   };
 }
+
+/** All authored element ids inside `root`'s `Source` subtree (skipping inert
+ *  `<template>` and opaque custom-element subtrees). */
+export const sourceSubtreeIds = (root               )              => {
+  const ids = new Set        ();
+  const visit = (node               ) => {
+    if (node.attrs.id) ids.add(node.attrs.id);
+    if (node.tag === "template" || node.opaque) return;
+    for (const child of node.children) if (typeof child !== "string") visit(child);
+  };
+  visit(root);
+  return ids;
+};

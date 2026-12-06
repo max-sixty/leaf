@@ -21,11 +21,7 @@ import {
   applicationState,
   whenApplicationRegionsPresented,
 } from "../state/semantic-state.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  readWidgetOutput,
-  type OutputScope,
-} from "../state/widget-output.js";
+import { readWidgetOutput, type OutputScope } from "../state/widget-output.js";
 import { reportPageError } from "../transport/layer-client.js";
 import type { DataOrigin } from "../records/projection/data.js";
 import type { SourceReading } from "../../types/domain.js";
@@ -186,10 +182,6 @@ export const bindsInputAttrs = (
   declaration: InputDeclaration,
 ): boolean => bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
 
-/** Whether `element` binds a declared input (legacy helper). */
-export const bindsInput = (element: Element, declaration: InputDeclaration) =>
-  bindingAttributes(declaration).some((attribute) => element.getAttribute(attribute));
-
 const dataRead = applicationState.select(
   (root) => root.data.version !== null || root.phase === "offline",
 );
@@ -204,14 +196,6 @@ export function awaitsDataAttrs(
   return (
     Object.values<InputDeclaration>(registry[tag]?.inputs ?? {}).some(
       (declaration) => declaration.source && Boolean(attrs[declaration.source]),
-    ) && !get(dataRead.atom)
-  );
-}
-
-export function awaitsData(element: Element, get: AtomRead): boolean {
-  return (
-    Object.values<InputDeclaration>(registry[element.localName]?.inputs ?? {}).some(
-      (declaration) => declaration.source && element.getAttribute(declaration.source),
     ) && !get(dataRead.atom)
   );
 }
@@ -263,22 +247,4 @@ export function seatInputReader(
     }
     return copied.reading;
   };
-}
-
-/** Convenience wrapper reading from an `Element`'s attributes on the page scope. */
-export function dataReader(
-  element: Element,
-  input: string,
-  accepted: () => void,
-): (get: AtomRead) => InputReading {
-  const attrs: Record<string, string> = {};
-  for (const { name, value } of element.attributes) attrs[name] = value;
-  return seatInputReader(
-    element.localName,
-    PAGE_OUTPUT_SCOPE,
-    attrs,
-    input,
-    accepted,
-    () => element,
-  );
 }

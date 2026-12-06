@@ -56,25 +56,15 @@ export function widgetStatic                                      (
 
          {
   const registered = widgetMeta(tag)?.[name];
-  if (typeof registered === "function") {
-    const source =
-      (sourceNodeById(get, id)                             ) ?? addressableAt(id);
-    return {
-      call: registered                                                              ,
-      source,
-      element: addressableAt(id),
-      state: widgetStateWith(get, id),
-    };
-  }
-  const legacy = customElements.get(tag)?.[name];
-  return typeof legacy === "function"
-    ? {
-        call: legacy                                                              ,
-        source: addressableAt(id),
-        element: addressableAt(id),
-        state: widgetStateWith(get, id),
-      }
-    : null;
+  if (typeof registered !== "function") return null;
+  const source =
+    (sourceNodeById(get, id)                             ) ?? addressableAt(id);
+  return {
+    call: registered                                                              ,
+    source,
+    element: addressableAt(id),
+    state: widgetStateWith(get, id),
+  };
 }
 
 export function answerWordsWith(get          , item                  ) {

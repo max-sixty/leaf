@@ -10,7 +10,7 @@ import { generatedElement } from "../dom/widget-elements.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom } from "../base/state-atom.js";
-import { authoredHolder, drawingWidget, putBox } from "../base/widget-roots.js";
+import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { tabStore, widgetKey } from "../state/tab-store.js";
@@ -32,7 +32,6 @@ function quietWord(el         , word               ) {
     textContent: word,
   });
   generatedElement(span);
-  putBox(span);
   move(holder, span, holder.firstChild);
   quietWords.set(el, span);
 }

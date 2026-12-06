@@ -2062,7 +2062,7 @@ export const TextDocument = Html.component({
                       Contribute({ keys: previewTabKeys(activeTab, focusedTab) }),
                     )
                     .children(
-                      ...(
+                      (
                         [
                           ["preview", previewId, previewTabId, "Preview"],
                           ["source", sourceId, sourceTabId, "Source"],

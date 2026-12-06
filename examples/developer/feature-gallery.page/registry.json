@@ -6,7 +6,7 @@
     "example": "<lf-conversation-workspace id=\"reader-example\"></lf-conversation-workspace>"
   },
   "lf-thread-inbox": {
-    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadSeat.",
+    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadCards.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"

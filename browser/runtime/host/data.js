@@ -21,11 +21,7 @@ import {
   applicationState,
   whenApplicationRegionsPresented,
 } from "../state/semantic-state.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  readWidgetOutput,
-
-} from "../state/widget-output.js";
+import { readWidgetOutput,                  } from "../state/widget-output.js";
 import { reportPageError } from "../transport/layer-client.js";
 
 
@@ -186,10 +182,6 @@ export const bindsInputAttrs = (
   declaration                  ,
 )          => bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
 
-/** Whether `element` binds a declared input (legacy helper). */
-export const bindsInput = (element         , declaration                  ) =>
-  bindingAttributes(declaration).some((attribute) => element.getAttribute(attribute));
-
 const dataRead = applicationState.select(
   (root) => root.data.version !== null || root.phase === "offline",
 );
@@ -204,14 +196,6 @@ export function awaitsDataAttrs(
   return (
     Object.values                  (registry[tag]?.inputs ?? {}).some(
       (declaration) => declaration.source && Boolean(attrs[declaration.source]),
-    ) && !get(dataRead.atom)
-  );
-}
-
-export function awaitsData(element         , get          )          {
-  return (
-    Object.values                  (registry[element.localName]?.inputs ?? {}).some(
-      (declaration) => declaration.source && element.getAttribute(declaration.source),
     ) && !get(dataRead.atom)
   );
 }
@@ -263,22 +247,4 @@ export function seatInputReader(
     }
     return copied.reading;
   };
-}
-
-/** Convenience wrapper reading from an `Element`'s attributes on the page scope. */
-export function dataReader(
-  element         ,
-  input        ,
-  accepted            ,
-)                                  {
-  const attrs                         = {};
-  for (const { name, value } of element.attributes) attrs[name] = value;
-  return seatInputReader(
-    element.localName,
-    PAGE_OUTPUT_SCOPE,
-    attrs,
-    input,
-    accepted,
-    () => element,
-  );
 }

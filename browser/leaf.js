@@ -12,7 +12,7 @@
 import "./runtime/dom/move-focus.js";
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import "./runtime/stage-integration.js";
-import { waitForRenderedSeats } from "./runtime/host/widget-seat.js";
+import "./runtime/host/widget-seat.js";
 import "./runtime/transport/interaction-log.js";
 import {
   offlineInteractive,
@@ -446,7 +446,6 @@ async function boot() {
     const [upgraded] = await Promise.all([
       upgradeWidgets({
         initialDocument: captured,
-        waitForSeats: waitForRenderedSeats,
         buildReactionBar: () =>
           offlineInteractive
             ? undefined

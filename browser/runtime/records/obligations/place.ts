@@ -65,7 +65,10 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { elementById, leafSurface } from "../../readings/passages.js";
-import type { SourceElement } from "../../readings/authored-tree.js";
+import {
+  sourceSubtreeIds,
+  type SourceElement,
+} from "../../readings/authored-tree.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
 import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -73,7 +76,7 @@ import type { Atom } from "/vendor/effect-ui.js";
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
 import { registry } from "../../state/registry.js";
-import { sourceNodeById, sourceSubtreeIds } from "../../state/widget-output.js";
+import { sourceNodeById } from "../../state/widget-output.js";
 import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 import type { ObligationRecord } from "../../state/semantic-application.js";

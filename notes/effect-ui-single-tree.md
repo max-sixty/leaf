@@ -232,7 +232,7 @@ Outside the modules Section C defers, only the code below may contain machinery 
 Tracked for Phase 4 and excluded from Phases 0–3 scope:
 
 - Consolidating the chrome `mountChrome` roots and chrome custom elements (`LeafText`, `MarginClusterView`, `FloatingPanel`) into one chrome root.
-- Retiring `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, and `dom/keyboard/`.
+- Retiring `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`, and `records/thread/anchor-placement.ts`'s settle-on-read.
 
 ## Early-warning tripwires
 
@@ -284,5 +284,5 @@ No temporary dual-mode production loader is built between Phase 2 (`module.defau
 ### Phase 4: Deferred follow-ups (separate decisions)
 
 - Upstream each validated Section A Effect UI patch to `Effect-TS/effect` and delete the corresponding local `build/vendor.mjs` seam once released.
-- Consolidate the `mountChrome` roots and chrome custom elements into one chrome root, and retire `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, and `dom/keyboard/`.
+- Consolidate the `mountChrome` roots and chrome custom elements into one chrome root, and retire `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`, and `records/thread/anchor-placement.ts`'s settle-on-read.
 - Decide whether `dev/leaf_dev/commands/site/_build.py` should emit build-time static HTML / SSR for `leaf.page` and `docs/` to restore non-JS readability on published URLs.

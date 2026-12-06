@@ -319,7 +319,10 @@ const ContributeMount = Mount.makeStream(
           node.parentElement.parentElement
             ? node.parentElement.parentElement
             : node;
-        let installed: Element["lfCommands"] = null;
+        type ContributedCommand = Parameters<
+          NonNullable<ReturnType<typeof mounted>>["setContributedCommands"]
+        >[1];
+        let installed: ContributedCommand = null;
         const say = () => {
           mounted()?.refreshContributedCommands(at);
         };
@@ -346,7 +349,7 @@ const ContributeMount = Mount.makeStream(
               node,
               controls,
               send,
-            ) as unknown as Element["lfCommands"];
+            ) as never;
           } catch (error) {
             stopControls();
             watched = prev;

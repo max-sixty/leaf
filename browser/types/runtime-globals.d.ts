@@ -140,16 +140,6 @@ interface Element {
   lfDatumLabel?(key: string): string | null;
   lfElementsFor?(key: string): Iterable<Element> | null;
   lfRevealDatum?(key: string): void | null | Promise<unknown>;
-  /** The keys a widget binds while the user is in this element, as data Leaf reads when
-   * the element says they changed (`lf-commands`; dom/keyboard/scopes.js): a scope's
-   * title, rows and options. */
-  lfCommands?:
-    | (import("../runtime/base/command-declaration.js").ScopeOptions & {
-        title: string | null;
-        rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
-      })
-    | null
-    | undefined;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
@@ -250,21 +240,6 @@ interface DocumentEventMap {
   "lf-hold": Event & { complete?: PromiseLike<unknown> };
 }
 
-interface ElementEventMap {
-  /** An action a widget asks Leaf to record, and one it asks Leaf to take back, each
-   * heard on the widget's own element; Leaf sets `delivery` on each it sends
-   * (`host/widget-controller.js`, `hearRecords`). */
-  "lf-action": CustomEvent<{
-    verb: string;
-    detail?: Record<string, unknown>;
-    says?: string;
-    attempt?: string;
-  }> & { delivery?: PromiseLike<unknown> };
-  "lf-undo": CustomEvent<{ verb: string; unit?: string }> & {
-    delivery?: PromiseLike<unknown>;
-  };
-}
-
 // TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
 // and close watchers"), which `dom/keyboard/close-requests.js` holds; only what it uses.
 interface CloseWatcher extends EventTarget {
@@ -275,16 +250,6 @@ declare var CloseWatcher: { prototype: CloseWatcher; new (): CloseWatcher };
 interface Window {
   SpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
   webkitSpeechRecognition?: new () => import("../runtime/annotations/composing/dictation.js").Recognition;
-}
-
-interface CustomElementConstructor {
-  answerWords?: (
-    value: unknown,
-    element: Element,
-    state: import("./domain.js").WidgetState,
-  ) => unknown;
-  /** Whether the widget's question is answered as `state` stands (`awaits`). */
-  answered?: (state: import("./domain.js").WidgetState, element: Element) => unknown;
 }
 
 interface ShadowRootEventMap {
@@ -377,12 +342,6 @@ interface DocumentEventMap {
   "lf-page-interface": CustomEvent<{
     present<T extends PromiseLike<unknown>>(promise: T): T;
   }>;
-}
-
-interface WindowEventMap {
-  /** An element's `lfCommands`, or what its rows read, changed (`dom/keyboard/scopes.js`);
-   * `within` says every scope at or under it reads again. */
-  "lf-commands": CustomEvent<{ within?: boolean } | null>;
 }
 
 interface Document {

@@ -131,8 +131,8 @@ import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { composedParentNode, under } from "./lib/shadow-tree.js";
-import { sourceNodeById, sourceSubtreeIds } from "./state/widget-output.js";
-
+import { sourceNodeById } from "./state/widget-output.js";
+import { sourceSubtreeIds,                    } from "./readings/authored-tree.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";

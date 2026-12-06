@@ -1191,7 +1191,12 @@ export const FitMap = Mount.makeStream(
         let latestMax = _args.maxLevel;
         yield* Stream.runForEach(readings(changes), (next) =>
           Effect.sync(() => {
-            if (next && typeof next === "object" && "maxLevel" in next)
+            if (
+              next &&
+              typeof next === "object" &&
+              "maxLevel" in next &&
+              typeof next.maxLevel === "number"
+            )
               latestMax = next.maxLevel;
             const { main, sections } = resolveDomOutline(host, latestMax);
             map.follow({
@@ -1224,7 +1229,12 @@ export const FollowReading = Mount.makeStream(
         let latestMax = _args.maxLevel;
         yield* Stream.runForEach(readings(changes), (next) =>
           Effect.sync(() => {
-            if (next && typeof next === "object" && "maxLevel" in next)
+            if (
+              next &&
+              typeof next === "object" &&
+              "maxLevel" in next &&
+              typeof next.maxLevel === "number"
+            )
               latestMax = next.maxLevel;
             const { main, sections } = resolveDomOutline(host, latestMax);
             reading.follow({

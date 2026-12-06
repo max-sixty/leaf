@@ -15,9 +15,9 @@
      widget or its unique projected `datum`.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
-   - `ThreadSeat`: declarative Mount seating Leaf's inline thread cards and comment box
-     inside an empty element for this widget or its `datum`, rescuing active editors
-     synchronously on unmount.
+   - `ThreadCards`: declarative child component seating Leaf's inline thread cards and
+     comment box inside a widget's view for this widget or its `datum`, rescuing active
+     editors synchronously on unmount.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: declarative Mount seating a `"thread"`, `"message"`, or `"reply"` part
@@ -94,10 +94,8 @@ export function readThreads(
     : application.readThreads(get, region);
 }
 
-/** Seat Leaf's inline threads and comment box inside an empty element drawn by a widget:
- *  `h.div.onMount(ThreadSeat({ datum?, hold? }))`. Legacy Mount kept until Phase 3
- *  finishes moving widgets onto `ThreadCards`. */
-export const ThreadSeat = Mount.make(
+// Internal Mount backing `ThreadCards`.
+const ThreadSeat = Mount.make(
   "ThreadSeat",
   {
     args: {

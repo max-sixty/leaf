@@ -43,7 +43,11 @@ import {
 } from "/runtime/effect-widget.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
-import { currentLocationIn, focused } from "../runtime/dom/focus.js";
+import {
+  currentLocationIn,
+  focused,
+  onCurrentLocation,
+} from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { mounted } from "../runtime/host/mounted.js";
@@ -439,20 +443,16 @@ const SuggestionMount = Mount.makeStream(
           }
         };
 
-        const onFocusIn = (event            ) => {
-          const target = event.target;
-          if (!(target instanceof Element)) return;
-          if (target.closest("lf-old") === oldSlot() && oldSlot())
+        const stopFocus = onCurrentLocation((target) => {
+          if (!target || !wrapper.contains(target)) {
+            lastFocusedSlot = null;
+            return;
+          }
+          if (oldSlot() && target.closest("lf-old") === oldSlot())
             lastFocusedSlot = "lf-old";
-          else if (target.closest("lf-new") === newSlot() && newSlot())
+          else if (newSlot() && target.closest("lf-new") === newSlot())
             lastFocusedSlot = "lf-new";
-        };
-        const onFocusOut = (event            ) => {
-          const next = event.relatedTarget;
-          if (next instanceof Node && !wrapper.contains(next)) lastFocusedSlot = null;
-        };
-        wrapper.addEventListener("focusin", onFocusIn);
-        wrapper.addEventListener("focusout", onFocusOut);
+        });
 
         const undeclare = declare(wrapper, {
           lfWord,
@@ -470,8 +470,7 @@ const SuggestionMount = Mount.makeStream(
           Effect.sync(() => {
             folding?.cancel();
             folding = null;
-            wrapper.removeEventListener("focusin", onFocusIn);
-            wrapper.removeEventListener("focusout", onFocusOut);
+            stopFocus();
             withdrawOffer();
             clearEmphasis(host);
             undeclare();

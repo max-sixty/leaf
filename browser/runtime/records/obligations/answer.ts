@@ -56,25 +56,15 @@ export function widgetStatic<N extends "answerWords" | "answered">(
   state: WidgetState;
 } | null {
   const registered = widgetMeta(tag)?.[name];
-  if (typeof registered === "function") {
-    const source =
-      (sourceNodeById(get, id) as SourceElement | undefined) ?? addressableAt(id);
-    return {
-      call: registered as NonNullable<NonNullable<ReturnType<typeof widgetMeta>>[N]>,
-      source,
-      element: addressableAt(id),
-      state: widgetStateWith(get, id),
-    };
-  }
-  const legacy = customElements.get(tag)?.[name];
-  return typeof legacy === "function"
-    ? {
-        call: legacy as NonNullable<NonNullable<ReturnType<typeof widgetMeta>>[N]>,
-        source: addressableAt(id),
-        element: addressableAt(id),
-        state: widgetStateWith(get, id),
-      }
-    : null;
+  if (typeof registered !== "function") return null;
+  const source =
+    (sourceNodeById(get, id) as SourceElement | undefined) ?? addressableAt(id);
+  return {
+    call: registered as NonNullable<NonNullable<ReturnType<typeof widgetMeta>>[N]>,
+    source,
+    element: addressableAt(id),
+    state: widgetStateWith(get, id),
+  };
 }
 
 export function answerWordsWith(get: AtomRead, item: ObligationRecord) {

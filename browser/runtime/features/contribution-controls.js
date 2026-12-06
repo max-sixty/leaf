@@ -45,6 +45,9 @@ import {
 
 
 
+
+
+
 /** An entry as a contributor offers it, its command scope by the keyboard's own contract
  * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
 

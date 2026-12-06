@@ -150,6 +150,7 @@ import {
   inUi,
   uiInside,
 } from "../base/ui-marks.js";
+import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { liveStages } from "../dom/arrivals.js";
@@ -324,24 +325,11 @@ export function followWords(get: AtomRead) {
   get(documentChangesAtom);
   settlementsWith(get);
 }
-// Authored container of a decision holder: direct children when unseated or in a
-// shadow root, or the seated `[data-lf-authored]` / `[data-lf-seat]` wrapper when
-// rendered through `Seat`.
-const decisionContainer = (el: Element): Element => {
-  const seat = el.querySelector(":scope > [data-lf-seat]");
-  if (!seat) return el.querySelector(":scope > [data-lf-authored]") ?? el;
-  return (
-    seat.querySelector(
-      ":scope > [data-lf-authored], :scope > * > [data-lf-authored]",
-    ) ?? seat
-  );
-};
 const decisionHolderOf = (slot: Element): Element | null => {
-  let parent = upFrom(slot);
-  if (parent?.hasAttribute("data-lf-authored")) parent = upFrom(parent);
-  if (parent && !parent.id && parent.parentElement?.hasAttribute("data-lf-seat"))
-    parent = parent.parentElement;
-  if (parent?.hasAttribute("data-lf-seat")) parent = upFrom(parent);
+  const parent = upFrom(slot);
+  if (parent?.hasAttribute("data-lf-authored"))
+    return drawingWidget(parent) ?? upFrom(parent);
+  if (parent?.hasAttribute("data-lf-seat")) return upFrom(parent);
   return parent;
 };
 
@@ -368,7 +356,7 @@ function retiredSlot(el: Element, holders?: Settlements) {
 export function renderRetired(el: Element, outcome: string | null) {
   const outcomes = decisionFor(el.localName)?.retires;
   if (!outcomes) return;
-  const container = decisionContainer(el);
+  const container = authoredHolder(el);
   const roots = [
     ...(container !== el ? [container] : []),
     el,
@@ -408,7 +396,7 @@ export function settledAway(get: AtomRead, el: Element | null | undefined) {
   // Only an element a settlement names holds retired slots (`retiredSlot`), so asked of
   // any other, as of a page's column, no child is read.
   if (holders.get(el.id)?.tag !== el.localName) return false;
-  const nodes = [...decisionContainer(el).childNodes];
+  const nodes = [...authoredHolder(el).childNodes];
   return (
     nodes.some((n) => isElement(n) && retiredSlot(n, holders)) &&
     nodes.every((n) =>
@@ -1082,14 +1070,8 @@ const isLayoutShell = (box: Element) =>
 // `main` to find one of its children, several times for each keystroke.
 const partsOf = (main: Element) =>
   [...main.children].find((child) => child.matches('[data-lf-views="parts"]')) ?? null;
-const partNodesOf = (parts: Element | null): Element[] => {
-  if (!parts) return [];
-  const authored =
-    parts.querySelector(
-      ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
-    ) ?? parts.querySelector(":scope > [data-lf-authored]");
-  return authored ? [...authored.children] : [...parts.children];
-};
+const partNodesOf = (parts: Element | null): Element[] =>
+  parts ? [...authoredHolder(parts).children] : [];
 export const layoutBox = () => {
   const main = document.querySelector("body > main");
   if (!main || isLayoutBox(main)) return main;

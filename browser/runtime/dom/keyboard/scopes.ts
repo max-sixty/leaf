@@ -76,14 +76,18 @@ import {
 import { repaint, repaintPass } from "../repaint.js";
 import { keeps } from "../../lib/keeps.js";
 import { stageOf, watchOwner } from "../arrivals.js";
-import { COMMANDS } from "../../lib/widget-events.js";
 import { reportFailure } from "../../lib/failure.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 
 import type { ScopeOptions, Cell } from "../../base/command-declaration.js";
 import type { Command, CommandRoute, Scope } from "./bindings.js";
 
-// `stated` is the `lfCommands` object the scope was read from, where it was.
+export type CommandDeclaration = ScopeOptions & {
+  title: string | null;
+  rows: readonly Command[];
+};
+
+// `stated` is the `CommandDeclaration` object the scope was read from, where it was.
 type AttachedScope = Scope & {
   el: Element;
   validated: boolean;
@@ -897,49 +901,20 @@ export const DeclareKeys = DeclareKeysMount as unknown as <Msg = never>(
     | { readonly keys: DrawnScope<Msg>; readonly declared?: never },
 ) => Mount.Issued<Msg, never, HTMLElement>;
 
-// A package widget's keys are data on the element they apply in, `lfCommands`: the
-// scope's title, rows and options as `keys` takes them, in one object (`statedScope`).
-// The element says when it sets or changes them, or anything its rows read, with an
-// `lf-commands` event it dispatches on itself (`COMMANDS`, lib/widget-events.js), so a
-// page without Leaf, which hears nothing, binds no key. The element is the one the event
-// began at, read off its path, since the window sees a shadow host as the target of an
-// event from inside its root; a closed root hides the element, and its host is read in
-// its place. The scope standing on an element records the object it was read from
-// (`stated`), in the one record of what stands there, which `attachScope` writes before
-// it runs anything that can say another declaration on the element meanwhile. A
-// declaration other than the one standing stands in its
-// place, and none withdraws it; the same one standing means a row's reading moved, so
-// the element reads its rows again (`mark`), and so does every reader of the register's
-// availability. A malformed declaration is refused as `keys`
-// refuses one, and since a listener's exception never reaches the element that
-// dispatched, the refusal is reported as that element's failure.
-//
-// Nothing hears an element that says its keys before it is placed, and they bind
-// nothing. Reading the property where it is needed instead would find it for a key,
-// along the key's path, but a declaration also acts before any key arrives, wherever
-// the user is: it writes the element's `aria-keyshortcuts`, feeds key hints and badges,
-// and lists every scope in the command reference. Those need each declaration as it is
-// made, and a property is
-// found only by a walk. Reading it as each element arrives would be such a walk on
-// every page at every mutation, and would still leave a later change to be said. So
-// the element says it, and the render check walks once for one never heard
-// (`commandsUnread`).
-const heard = new WeakSet<Element>();
-const contributedCommands = new WeakMap<
-  Element,
-  NonNullable<Element["lfCommands"]>
->();
+// A package widget's keys are declared through `Contribute` (`effect-widget.js`), which
+// registers a `CommandDeclaration` directly via `setContributedCommands`. The scope
+// standing on an element records the object it was read from (`stated`), so a new
+// declaration replaces it, `null` withdraws it, and refreshing the same object marks
+// the element's rows dirty.
+const contributedCommands = new WeakMap<Element, CommandDeclaration>();
 
-export const declarationOf = (
-  element: Element,
-): NonNullable<Element["lfCommands"]> | null =>
-  contributedCommands.get(element) ?? element.lfCommands ?? null;
+export const declarationOf = (element: Element): CommandDeclaration | null =>
+  contributedCommands.get(element) ?? null;
 
-/** Register, replace, or withdraw a `Contribute`-owned command scope directly without
- *  writing DOM properties or dispatching `lf-commands` events. */
+/** Register, replace, or withdraw a `Contribute`-owned command scope directly. */
 export function setContributedCommands(
   element: Element,
-  declaration: NonNullable<Element["lfCommands"]> | null,
+  declaration: CommandDeclaration | null,
 ) {
   if (declaration) contributedCommands.set(element, declaration);
   else contributedCommands.delete(element);
@@ -951,22 +926,9 @@ export function refreshContributedCommands(element: Element) {
   hearCommands(element);
 }
 
-/** Whether `element` holds an `lfCommands` this module never read. */
-export const commandsUnread = (element: Element) =>
-  element.lfCommands != null && !heard.has(element);
-addEventListener(COMMANDS, (event) => {
-  const [origin] = event.composedPath();
-  const element =
-    origin instanceof Element
-      ? origin
-      : (event as CustomEvent<{ element?: Element }>).detail?.element;
-  if (element instanceof Element) hearCommands(element);
-});
-// Read the keys `element` states (from `Contribute` or legacy `lfCommands`), or as it
-// returns to the page (`stand`).
+// Read the keys `element` states through `Contribute`, or as it returns to the page (`stand`).
 function hearCommands(element: Element) {
   const declaration = declarationOf(element);
-  if (declaration !== null) heard.add(element);
   const standing = elementScopes.get(element);
   const stated = standing?.stated ? standing : undefined;
   if (declaration === (stated?.stated ?? null)) {
@@ -1024,7 +986,7 @@ export function commandScope(
 // keys as it upgrades, which can be before the state its rows read is set.
 const stated = new WeakMap<object, CommandCapability>();
 export function statedScope(
-  declaration: NonNullable<Element["lfCommands"]> | CommandCapability,
+  declaration: CommandDeclaration | CommandCapability,
 ): CommandCapability {
   if (isCommandScope(declaration)) return declaration;
   let capability = stated.get(declaration);

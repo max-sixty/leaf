@@ -77,12 +77,14 @@ lf-gloss[data-lf-control-focus-visible] {
   lf-gloss [data-lf-authored] > [popover] {
     all: unset;
     color: var(--lf-muted);
-    &::before {
-      content: " (";
-    }
-    &::after {
-      content: ")";
-    }
+  }
+  lf-gloss > [popover]::before,
+  lf-gloss [data-lf-authored] > [popover]::before {
+    content: " (";
+  }
+  lf-gloss > [popover]::after,
+  lf-gloss [data-lf-authored] > [popover]::after {
+    content: ")";
   }
 }
 html:not([data-lf-interactive]) lf-gloss > [popover] {

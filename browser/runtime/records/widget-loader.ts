@@ -131,18 +131,16 @@ export async function mountInitialDocument(captured: InitialSource) {
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
-  waitForSeats,
 }: {
   initialDocument: InitialSource;
   buildReactionBar: () => void;
-  waitForSeats: () => Promise<void>;
 }) {
   revealLayer();
   buildReactionBar();
+  await whenApplicationPresented();
+  await runHeadScripts(initialDocument.scripts);
   const presentation = attachApplicationPresentation("document:installation");
   try {
-    await waitForSeats();
-    await runHeadScripts(initialDocument.scripts);
     const scope = document.body;
     watchNativeContent();
     watchQuietWords();

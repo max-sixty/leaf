@@ -1,7 +1,7 @@
 /* A headless conversation inbox: renders threads and turns itself using only
  * `/runtime/threads.js` (`readThreads`, `OpenThread`, and all five `ThreadAction`
  * verbs: `start`, `reply`, `edit`, `resolve`, `react`), without registering a
- * `PrimaryReader` or `ThreadSeat`.
+ * `PrimaryReader` or `ThreadCards`.
  *
  * Start, reply, and inline edit live in child components so typing never rebuilds
  * the thread list or sibling turns. Reply drafts and edit counters are keyed by

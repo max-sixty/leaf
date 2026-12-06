@@ -138,13 +138,21 @@ export function arrangedBoxes(open, { shown = false } = {}) {
   const opens = new Set(open);
   /** @type {[Element, string][]} */
   const boxes = [];
-  const authoredIn = (el) =>
+  const authoredIn = (/** @type {Element} */ el) =>
     el.querySelector(
       ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
     ) ?? el.querySelector(":scope > [data-lf-authored]");
-  const pathBetween = (ancestor, descendant, basePath) => {
+  const pathBetween = (
+    /** @type {Element} */ ancestor,
+    /** @type {Element} */ descendant,
+    /** @type {string} */ basePath,
+  ) => {
     const steps = [];
-    for (let at = descendant; at && at !== ancestor; at = at.parentElement) {
+    for (
+      let at = /** @type {Element | null} */ (descendant);
+      at && at !== ancestor;
+      at = at.parentElement
+    ) {
       const parent = at.parentElement;
       if (!parent) return basePath;
       const idx = [...parent.children].indexOf(at);

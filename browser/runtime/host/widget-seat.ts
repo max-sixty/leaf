@@ -34,12 +34,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { afterSettling, holdRendering } from "../base/rendering.js";
+import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { failSoft, reportFailure } from "../lib/failure.js";
-import { PENDING_TASK, PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawNodes,
@@ -60,7 +59,10 @@ import { initialViewId, readActiveView } from "../records/views.js";
 import { importWidgetModule } from "../records/widget-loader.js";
 import { projectionOrigins } from "../state/projection/model.js";
 import { bindingAttributes, registry, type InputDeclaration } from "../state/registry.js";
-import { attachWidgetPresentation } from "../state/semantic-state.js";
+import {
+  attachApplicationPresentation,
+  attachWidgetPresentation,
+} from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
   mountOutputProducer,
@@ -146,40 +148,18 @@ const lazyWidgetFor = (tag: string): SeatedBoxCall => {
   return lazy;
 };
 
-// Active initial-render promises for mounted `Seat`s whose module or first commit /
-// `HoldPresentation` tasks have not yet settled.
-const pendingSeats = new Set<Promise<void>>();
-let seatSerial = 0;
+// Live Seat controllers keyed by their rendered `<tag>` host element (for render-gate
+// replay idempotence checks).
+const seatControllers = new WeakMap<Element, SeatController>();
+let seatRegions = 0;
 
 const isFlowNode = (node: SourceElement): boolean =>
   node.marks?.["data-lf-flow"] !== undefined || Object.hasOwn(node.attrs, "data-lf-flow");
 
-const VIEW_IGNORED_TAGS = new Set(["script", "style", "template"]);
-const viewChildNodes = (
-  children: readonly SourceNode[],
-  members: string,
-): SourceElement[] => {
-  const trimmed = members.trim();
-  const exactTag = /^[a-z][a-z0-9-]*$/.test(trimmed) ? trimmed : null;
-  return children.filter(
-    (child): child is SourceElement =>
-      typeof child !== "string" &&
-      (exactTag ? child.tag === exactTag : !VIEW_IGNORED_TAGS.has(child.tag)),
-  );
-};
-
-/** Wait until every currently-loading rendered `Seat` (and any nested seats mounted
- *  during their render) has committed or failed and settled its rendering pass. */
-export async function waitForRenderedSeats(): Promise<void> {
-  await afterDraw(() => {});
-  while (pendingSeats.size > 0) {
-    await Promise.allSettled([...pendingSeats]);
-    await afterDraw(() => {});
-  }
-  await new Promise<void>((resolve) => {
-    afterSettling(resolve);
-  });
-  await afterDraw(() => {});
+/** Force a connected `Seat` to re-render with a fresh shallow copy of `state` so
+ *  render-gate idempotence checks verify widgets do not mutate or accumulate across draws. */
+export function replaySeat(host: Element): Promise<void> | null {
+  return seatControllers.get(host)?.replay() ?? null;
 }
 
 type DerivedExternal = Readonly<{
@@ -253,7 +233,9 @@ const recordedAttrsFor = (
   tag: string,
   state: WidgetState | undefined,
 ): Readonly<Record<string, string | undefined>> | null => {
-  const verbs = registry[tag]?.verbs;
+  const verbs = registry[tag]?.verbs as
+    | Record<string, { record?: { kind?: string; attr?: string } }>
+    | undefined;
   if (!verbs || !state) return null;
   let attrs: Record<string, string | undefined> | null = null;
   for (const [verb, spec] of Object.entries(verbs)) {
@@ -282,10 +264,12 @@ type SeatController = {
   readonly hostStateAtom: Atom.Atom<SeatHostState>;
   readonly setSource: (next: SourceElement) => void;
   readonly mountHost: (host: Element) => () => void;
+  readonly holdPresentation: (complete: PromiseLike<unknown>) => void;
   readonly publishOutputs: (reports: readonly unknown[]) => void;
   readonly onCommitted: () => void;
   readonly onWaitingOrFailed: (error?: unknown) => void;
   readonly reportLazyFailure: (cause: unknown) => void;
+  readonly replay: () => Promise<void>;
 };
 
 type CachedReader = {
@@ -298,6 +282,7 @@ type CachedReader = {
 function createSeatController(initialNode: SourceElement): SeatController {
   const sourceAtom = Atom.make<SourceElement>(initialNode);
   const statusAtom = Atom.make<SeatStatus>("loading");
+  const replayAtom = Atom.make(0);
   const scope: OutputScope = initialNode.scope ?? PAGE_OUTPUT_SCOPE;
   const scopeKey = scopeKeyOf(scope);
 
@@ -311,15 +296,12 @@ function createSeatController(initialNode: SourceElement): SeatController {
   let producer: ReturnType<typeof mountOutputProducer> | null = null;
   let keeper: ReturnType<typeof keepAcross> | null = null;
   let readyHold: ReturnType<typeof holdRendering> | null = null;
-  let readyPromise: Promise<void> | null = null;
-  let resolveReadyPromise: (() => void) | null = null;
-  let readySettled = false;
-  let settleEpoch = 0;
-  let committedAtLeastOnce = false;
+  let committed = false;
   let commitSeq = 0;
+  let replayTick = 0;
   let lastOutputs: Readonly<Record<string, unknown>> | null = null;
   let reportedError: unknown = null;
-  const pendingDraws = new Set<PromiseLike<unknown>>();
+  const openHolds = new Set<PromiseLike<unknown>>();
 
   // Per-property primitive FIFO map for `drawn` provenance, updated on commit / external
   // notification rather than during pure atom reads.
@@ -367,53 +349,37 @@ function createSeatController(initialNode: SourceElement): SeatController {
     return next;
   };
 
-  const drainPendingDraws = async () => {
-    while (pendingDraws.size) await Promise.allSettled([...pendingDraws]);
-  };
-
-  const resolveRenderTicket = () => {
-    const ticket = activeTicket;
-    if (!ticket) return;
-    activeTicket = null;
-    if (pendingDraws.size) ticket.resolve(drainPendingDraws());
-    else ticket.resolve(undefined);
-  };
-
   const stageRenderTicket = () => {
     if (!renderRegion || activeTicket) return;
     activeTicket = renderRegion.present();
   };
 
-  const releaseSeatReady = () => {
-    if (readySettled) return;
-    readySettled = true;
-    readyHold?.("settle");
-    readyHold = null;
-    if (readyPromise) {
-      pendingSeats.delete(readyPromise);
-      readyPromise = null;
+  // Single state-driven readiness gate: a mounted Seat holds `holdRendering()` and its
+  // presentation region ticket whenever it has not yet committed its latest external
+  // state or a child `HoldPresentation()` subscription is still open.
+  const syncReadiness = () => {
+    if (!host) return;
+    if (!committed || openHolds.size > 0) {
+      readyHold ??= holdRendering();
+      stageRenderTicket();
+      return;
     }
-    const done = resolveReadyPromise;
-    resolveReadyPromise = null;
-    done?.();
+    const ticket = activeTicket;
+    activeTicket = null;
+    ticket?.resolve(undefined);
+    const release = readyHold;
+    readyHold = null;
+    release?.("settle");
   };
 
-  const settleReady = () => {
-    // Defer settlement by one microtask so `HoldPresentation()` (`PENDING_TASK`)
-    // dispatched by child widget mounts during the same Effect UI commit is registered
-    // in `pendingDraws` before we resolve `activeTicket`, `readyHold`, and `pendingSeats`.
-    const epoch = ++settleEpoch;
-    queueMicrotask(() => {
-      if (epoch !== settleEpoch) return;
-      resolveRenderTicket();
-      if (pendingDraws.size) {
-        void drainPendingDraws().then(() => {
-          if (epoch === settleEpoch) releaseSeatReady();
-        });
-      } else {
-        releaseSeatReady();
-      }
-    });
+  const holdPresentation = (complete: PromiseLike<unknown>) => {
+    openHolds.add(complete);
+    syncReadiness();
+    const release = () => {
+      if (!openHolds.delete(complete)) return;
+      syncReadiness();
+    };
+    Promise.resolve(complete).then(release, release);
   };
 
   const recordPrimitiveSnapshots = (
@@ -469,12 +435,14 @@ function createSeatController(initialNode: SourceElement): SeatController {
     const decl = registry[tag];
     get(metaVersion(tag));
 
+    const replay = get(replayAtom);
+    const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
     const state: WidgetState | undefined =
-      decl?.verbs && id ? widgetStateWith(get, id) : undefined;
+      rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
     const activeView =
       decl?.views && id
         ? (readActiveView(get, id) ??
-          initialViewId(id, viewChildNodes(node.children, decl.views.members)))
+          initialViewId(id, node.children, decl.views.members))
         : undefined;
     const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -573,14 +541,14 @@ function createSeatController(initialNode: SourceElement): SeatController {
   };
 
   const onCommitted = () => {
-    committedAtLeastOnce = true;
+    committed = true;
     if (reportedError === null) setStatus("rendered");
     keeper?.commit();
-    settleReady();
+    syncReadiness();
   };
 
   const onWaitingOrFailed = (error?: unknown) => {
-    committedAtLeastOnce = true;
+    committed = true;
     if (error !== undefined && error !== null) {
       const reason = Cause.isCause(error) ? Cause.squash(error) : error;
       setStatus("failed");
@@ -595,7 +563,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       reportedError = null;
       setStatus("loading");
     }
-    settleReady();
+    syncReadiness();
   };
 
   const reportLazyFailure = (cause: unknown) => {
@@ -618,16 +586,10 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   const mountHost = (activeHost: Element): (() => void) => {
     host = activeHost;
-    if (!committedAtLeastOnce) {
-      readySettled = false;
-      readyHold = holdRendering();
-      readyPromise = new Promise<void>((resolve) => {
-        resolveReadyPromise = resolve;
-      });
-      pendingSeats.add(readyPromise);
-    }
+    seatControllers.set(activeHost, controller);
     const unmountSource = documentRuntime.registry.mount(sourceAtom);
     const unmountStatus = documentRuntime.registry.mount(statusAtom);
+    const unmountReplay = documentRuntime.registry.mount(replayAtom);
 
     const id = currentNode.attrs.id ?? "";
     const decl = registry[currentNode.tag];
@@ -647,13 +609,13 @@ function createSeatController(initialNode: SourceElement): SeatController {
     registerCommitted(activeHost, () => nextKeeper.committed());
 
     // Every mounted Seat attaches a presentation region so `whenApplicationPresented()`
-    // waits for lazy widget imports and any `HoldPresentation()` (`PENDING_TASK`) work,
-    // even on widgets without `verbs` or `inputs` (such as `lf-file-editor`).
-    renderRegion = attachWidgetPresentation(
-      id || `${currentNode.tag}:${++seatSerial}`,
-      "render",
-    );
-    if (!committedAtLeastOnce) stageRenderTicket();
+    // waits for lazy widget imports and any `HoldPresentation()` holds, using the widget's
+    // canonical `widget:${id}:render` region for page-level id'd widgets.
+    renderRegion =
+      scope.kind === "page" && id
+        ? attachWidgetPresentation(id, "render")
+        : attachApplicationPresentation(`seat:${currentNode.tag}:${++seatRegions}`);
+    syncReadiness();
     if (hasInputs && id) {
       leaveData = joinDataDelivery(`widget:${id}:render`);
     }
@@ -662,27 +624,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
     }
 
     const drawnAbort = new AbortController();
-    activeHost.addEventListener(
-      PENDING_TASK,
-      (event) => {
-        const complete = (event as PendingTaskEvent).complete;
-        if (!complete || typeof complete.then !== "function") return;
-        if (
-          event.target !== activeHost &&
-          drawingWidget(event.target as Node) !== activeHost
-        )
-          return;
-        pendingDraws.add(complete);
-        const done = () => pendingDraws.delete(complete);
-        complete.then(done, done);
-        if (renderRegion) {
-          const hadTicket = activeTicket !== null;
-          stageRenderTicket();
-          if (!hadTicket) resolveRenderTicket();
-        }
-      },
-      { signal: drawnAbort.signal },
-    );
     if (hasInputs) {
       activeHost.addEventListener(
         "drawn",
@@ -711,8 +652,9 @@ function createSeatController(initialNode: SourceElement): SeatController {
           seenFirst = true;
           return;
         }
+        committed = false;
         reportedError = null;
-        stageRenderTicket();
+        syncReadiness();
         if (
           activeHost.isConnected &&
           documentRuntime.registry.get(statusAtom) === "rendered" &&
@@ -725,13 +667,14 @@ function createSeatController(initialNode: SourceElement): SeatController {
     );
 
     return () => {
-      ++settleEpoch;
+      seatControllers.delete(activeHost);
       unsubscribeExternal();
       drawnAbort.abort();
       nextKeeper.cancel();
       if (keeper === nextKeeper) keeper = null;
       unregisterCommitted(activeHost);
       if (host === activeHost) host = null;
+      openHolds.clear();
       leaveData?.();
       leaveData = null;
       const ticket = activeTicket;
@@ -741,7 +684,9 @@ function createSeatController(initialNode: SourceElement): SeatController {
       renderRegion = null;
       producer?.release();
       producer = null;
-      releaseSeatReady();
+      readyHold?.("cancel");
+      readyHold = null;
+      unmountReplay();
       unmountStatus();
       unmountSource();
     };
@@ -768,10 +713,15 @@ function createSeatController(initialNode: SourceElement): SeatController {
       documentRuntime.registry.set(sourceAtom, next);
     },
     mountHost,
+    holdPresentation,
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
     reportLazyFailure,
+    replay() {
+      documentRuntime.registry.set(replayAtom, ++replayTick);
+      return afterDraw(() => {});
+    },
   };
   return Equal.byReferenceUnsafe(controller);
 }
@@ -981,9 +931,7 @@ const SeatProvided: SeatProvidedCall = Component.provide(
       ),
       Layer.succeed(PresentationHost, ({ complete }: { complete: unknown }) =>
         Effect.sync(() => {
-          props.controller.host?.dispatchEvent(
-            new PendingTaskEvent(complete as Promise<void>),
-          );
+          props.controller.holdPresentation(complete as PromiseLike<unknown>);
         }),
       ),
     )) as never,

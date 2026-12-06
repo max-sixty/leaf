@@ -27,7 +27,8 @@ import { preserveReadingRegions } from "../readings/reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabStore } from "../state/tab-store.js";
-import type { SourceElement } from "../readings/authored-tree.js";
+import { authoredHolder } from "../base/widget-roots.js";
+import type { SourceElement, SourceNode } from "../readings/authored-tree.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
@@ -62,14 +63,7 @@ const memberSelector = (holder: Element) =>
 
 const viewMembers = (holder: Element, selector = memberSelector(holder)): Element[] => {
   if (!selector) return [];
-  const direct = [...holder.children].filter(
-    (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
-  );
-  if (direct.length) return direct;
-  // Single-tree widgets draw authored members inside `[data-lf-authored]`.
-  const authored = holder.querySelector(":scope > [data-lf-seat] [data-lf-authored]");
-  if (!authored) return [];
-  return [...authored.children].filter(
+  return [...authoredHolder(holder).children].filter(
     (child) => !child.hasAttribute("data-lf-gen") && child.matches(selector),
   );
 };
@@ -221,35 +215,41 @@ const firstSourceId = (node: SourceElement): string | null => {
   return null;
 };
 
+const matchesSourceSelector = (child: SourceElement, selector: string): boolean => {
+  const probe = document.createElement(child.tag);
+  for (const [name, value] of Object.entries(child.attrs))
+    probe.setAttribute(name, value);
+  return probe.matches(selector);
+};
+
 /** Resolve initial opening member id for a `SourceElement` view holder (before DOM
- *  mounts), matching fragments pointing either at a member's own id or at any descendant
- *  inside that member's `SourceElement` tree. */
+ *  mounts), matching each direct child against the declared `views.members` CSS selector
+ *  and checking fragments against a member's own id or any descendant inside its subtree. */
 export function initialViewId(
   holderId: string,
-  members: readonly (string | SourceElement)[],
+  children: readonly SourceNode[],
+  selector: string,
   fallback?: string | null,
 ): string | null {
+  const members = children.filter(
+    (child): child is SourceElement =>
+      typeof child !== "string" && matchesSourceSelector(child, selector),
+  );
   const named: (string | null)[][] = [
     fragmentIds(),
     [holderId ? tabStore.get("lf-open:" + holderId) : null],
   ];
   if (isReloadNavigation()) named.reverse();
-  const idOf = (entry: string | SourceElement): string | null =>
-    typeof entry === "string" ? entry : firstSourceId(entry);
   for (const ids of named) {
     for (const target of ids) {
       if (!target) continue;
       for (const entry of members) {
-        const hit =
-          typeof entry === "string"
-            ? entry === target
-            : sourceContainsId(entry, target);
-        if (hit) return idOf(entry);
+        if (sourceContainsId(entry, target)) return firstSourceId(entry);
       }
     }
   }
   const first = members[0];
-  return fallback !== undefined ? fallback : (first ? idOf(first) : null);
+  return fallback !== undefined ? fallback : first ? firstSourceId(first) : null;
 }
 
 registerViewReveal((holder, member) => {

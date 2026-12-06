@@ -84,6 +84,10 @@ import { makeSearchIndex, rangeStartNode,                  } from "./search-coun
 
 
 
+
+
+
+
 function createSectionIndex(scope         , sections                          ) {
   const starts = sections
     .slice(1)
@@ -177,13 +181,21 @@ export function sourceSectionMarks(
     if (idx !== undefined) counts[idx] .threads += 1;
   }
 
+  const threadsById = new Map(
+    threads.threads
+      .filter((thread) => Boolean(thread.id))
+      .map((thread) => [thread.id , thread]         ),
+  );
   for (const item of onMe.user) {
+    const src = item.source;
     const targetId =
-      item.kind === "widget"
-        ? item.source?.id
-        : item.kind === "update"
-          ? item.subject?.id
-          : item.thread?.anchor?.section;
+      src?.kind === "widget"
+        ? src.id
+        : src && "subject" in src && src.subject?.id
+          ? src.subject.id
+          : item.thread
+            ? (threadsById.get(item.thread)?.anchor?.section ?? undefined)
+            : undefined;
     const idx = targetId ? idSection.get(targetId) : undefined;
     if (idx !== undefined) counts[idx] .onMe += 1;
   }

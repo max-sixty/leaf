@@ -319,7 +319,10 @@ const ContributeMount = Mount.makeStream(
           node.parentElement.parentElement
             ? node.parentElement.parentElement
             : node;
-        let installed                        = null;
+
+
+
+        let installed                     = null;
         const say = () => {
           mounted()?.refreshContributedCommands(at);
         };
@@ -346,7 +349,7 @@ const ContributeMount = Mount.makeStream(
               node,
               controls,
               send,
-            )                                    ;
+            )         ;
           } catch (error) {
             stopControls();
             watched = prev;

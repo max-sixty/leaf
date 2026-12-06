@@ -87,8 +87,8 @@ export {
 export { shallowSigs } from "./records/projection/presentation.js";
 export {
   commandDeclarationsWithin,
-  commandsUnread,
   paintKeys,
+  setContributedCommands,
 } from "./dom/keyboard/scopes.js";
 export {
   commandRoutes,
@@ -168,6 +168,7 @@ export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
 export { controllerOf } from "./host/widget-controller.js";
+export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { TEXT_BOX, WORKS } from "./dom/control-selectors.js";

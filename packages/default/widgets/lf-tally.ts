@@ -55,7 +55,7 @@ export const TallyReading = UiAtom.family(
         ? (sourceById(get, address, scope || undefined) as SourceElement | undefined)
         : undefined;
       const ready = page.phase === "ready" && (!address || Boolean(target));
-      const regional = ready ? (address ? readObligations(get, target) : page) : null;
+      const regional = ready ? (target ? readObligations(get, target) : page) : null;
       const held = regional?.all ?? [];
       const user = regional?.user ?? [];
       const count = tally(held, user);

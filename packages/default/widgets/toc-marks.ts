@@ -69,12 +69,16 @@ export type SourceMarkedReadings = Readonly<{
   onMe: {
     readonly user: readonly {
       readonly id?: string;
-      readonly kind?: string;
-      readonly source?: { readonly id?: string } | null;
-      readonly subject?: { readonly id?: string } | null;
-      readonly thread?: {
-        readonly anchor?: { readonly section?: string | null } | null;
-      } | null;
+      readonly source?:
+        | { readonly kind: "widget"; readonly id: string }
+        | {
+            readonly kind: "update" | "todo";
+            readonly id: string;
+            readonly subject?: { readonly kind: string; readonly id?: string } | null;
+          }
+        | { readonly kind: string; readonly id?: string }
+        | null;
+      readonly thread?: string | null;
     }[];
   };
   changes: readonly {
@@ -177,13 +181,21 @@ export function sourceSectionMarks(
     if (idx !== undefined) counts[idx]!.threads += 1;
   }
 
+  const threadsById = new Map(
+    threads.threads
+      .filter((thread) => Boolean(thread.id))
+      .map((thread) => [thread.id!, thread] as const),
+  );
   for (const item of onMe.user) {
+    const src = item.source;
     const targetId =
-      item.kind === "widget"
-        ? item.source?.id
-        : item.kind === "update"
-          ? item.subject?.id
-          : item.thread?.anchor?.section;
+      src?.kind === "widget"
+        ? src.id
+        : src && "subject" in src && src.subject?.id
+          ? src.subject.id
+          : item.thread
+            ? (threadsById.get(item.thread)?.anchor?.section ?? undefined)
+            : undefined;
     const idx = targetId ? idSection.get(targetId) : undefined;
     if (idx !== undefined) counts[idx]!.onMe += 1;
   }

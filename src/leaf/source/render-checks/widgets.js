@@ -470,7 +470,8 @@ const RUNTIME_FOCUS_ATTRS = new Set([
   "data-render-first-box",
 ]);
 
-/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value. */
+/** Strip Leaf-owned `--lf-*` anchor-name declarations from an inline `style` value.
+ *  @param {string} style */
 const withoutLeafStyle = (style) =>
   style
     .split(";")
@@ -479,6 +480,10 @@ const withoutLeafStyle = (style) =>
     .filter((part) => !/^anchor-name\s*:\s*--lf-[\w-]+$/i.test(part))
     .join("; ");
 
+/** @param {Element} el
+ *  @param {string} name
+ *  @param {string} value
+ *  @param {Record<string, string | undefined>} expected */
 const isIgnoredAuthoredAttr = (el, name, value, expected) => {
   if (name in expected) return false;
   if (name === "class") return false;
@@ -505,9 +510,12 @@ const isIgnoredAuthoredAttr = (el, name, value, expected) => {
 export function authoredDomMutations() {
   const sourceNodes = readPageSource(readAtom);
   if (!sourceNodes) return [];
+  /** @type {{ code: string, at: string, detail: string }[]} */
   const found = [];
   const MAX_FINDINGS = 20;
 
+  /** @param {Element} parent
+   *  @param {readonly import("../../../../browser/runtime/readings/authored-tree.js").SourceNode[]} expectedChildren */
   const checkChildren = (parent, expectedChildren) => {
     if (found.length >= MAX_FINDINGS) return;
     /** @type {(Element | string)[]} */
@@ -554,6 +562,7 @@ export function authoredDomMutations() {
     for (let i = 0; i < expected.length && found.length < MAX_FINDINGS; i++) {
       const want = expected[i];
       const got = live[i];
+      if (want === undefined || got === undefined) continue;
       if (typeof want === "string") {
         if (typeof got !== "string") {
           found.push({
@@ -601,7 +610,7 @@ export function authoredDomMutations() {
           if (found.length >= MAX_FINDINGS) return;
           continue;
         }
-        const wantVal = expectedAttrs[name];
+        const wantVal = expectedAttrs[name] ?? "";
         const actualVal = name === "style" ? withoutLeafStyle(value) : value;
         const normalizedWant = name === "style" ? withoutLeafStyle(wantVal) : wantVal;
         if (actualVal !== normalizedWant) {

@@ -704,7 +704,10 @@ def record_presses(page, chart):
     page.evaluate(
         """async id => {
           const { onCurrentLocation } = await import('/runtime/widget-api.js');
+          const { commandDeclarationsWithin } = await window.__lfCheckApi();
           const chart = document.getElementById(id);
+          const rowCount = () =>
+            commandDeclarationsWithin(chart).reduce((n, d) => n + d.scope.rows.length, 0);
           const tip = document.getElementById('lf-preview');
           const log = (window.__lfPresses = []);
           const name = (t) => (t?.id ? '#' + t.id : (t?.nodeName ?? String(t)));
@@ -713,7 +716,7 @@ def record_presses(page, chart):
               ` open=${tip.matches(':popover-open')}`);
           addEventListener('keydown', (e) => note(
             `keydown ${e.key} on ${name(e.target)}` +
-            ` rows=${chart.lfCommands?.rows?.length ?? 'none'}`), true);
+            ` rows=${rowCount()}`), true);
           addEventListener('keydown', (e) =>
             note(`keydown ${e.key} bubbled handled=${e.defaultPrevented}`));
           addEventListener('focusin', (e) => note(`focusin ${name(e.target)}` +
@@ -749,11 +752,15 @@ def record_presses(page, chart):
 def presses(page, chart):
     """What `record_presses` recorded, and where the chart stands as it is read."""
     return page.evaluate(
-        """id => {
+        """async id => {
+          const { commandDeclarationsWithin } = await window.__lfCheckApi();
           const chart = document.getElementById(id);
+          const rows = commandDeclarationsWithin(chart).reduce(
+            (n, d) => n + d.scope.rows.length, 0,
+          );
           const now = `${performance.now().toFixed(1)} read: point=` +
             `${chart.lfPreview?.()?.name ?? null}` +
-            ` rows=${chart.lfCommands?.rows?.length ?? 'none'}` +
+            ` rows=${rows}` +
             ` focus=${document.activeElement?.id || document.activeElement?.nodeName}`;
           return ['', ...(window.__lfPresses ?? ['nothing recorded']), now].join('\\n');
         }""",

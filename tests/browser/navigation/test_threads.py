@@ -362,15 +362,39 @@ def test_the_thread_walk_starts_at_a_fresh_fragment_reading(browser, serve, shad
         layer_registry = {"lf-shadow-reading": declaration}
         layer_widgets = {
             "lf-shadow-reading.js": """
+import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
-customElements.define("lf-shadow-reading", class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const paragraph = document.createElement("p");
-    paragraph.textContent = this.textContent.trim();
-    shadowStage(this, [paragraph]);
-  }
+
+const StageReading = Mount.make(
+  "test/NavShadowReading",
+  { args: { words: Schema.String } },
+  (node, initial) =>
+    Effect.sync(() => {
+      const host = node.closest("lf-shadow-reading");
+      if (!host) return Component.noop;
+      const paragraph = document.createElement("p");
+      paragraph.textContent = initial.words;
+      shadowStage(host, [paragraph]);
+      return Component.noop;
+    }),
+);
+
+const ShadowReading = Html.component({
+  name: "NavShadowReading",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.onMount(
+      StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
+    ),
 });
+
+export default defineWidget("lf-shadow-reading", ShadowReading);
 """
         }
     url = serve(

@@ -32,6 +32,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 # answers `'declared'`, or the words of the failure Leaf reports there for a declaration
 # it refuses, which the listener keeps from the page's own error report.
 DECLARED = """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
           const declared = (scope) => {
             let said = 'declared';
             const refused = (event) => {
@@ -39,9 +40,7 @@ DECLARED = """async () => {
               event.stopPropagation();
             };
             document.body.addEventListener('error', refused);
-            document.body.lfCommands = scope;
-            document.body.dispatchEvent(
-              new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+            setContributedCommands(document.body, scope);
             document.body.removeEventListener('error', refused);
             return said;
           };"""
@@ -210,6 +209,7 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
     # uses this for the Tab that closes it before the browser moves focus past its door.
     native = page.evaluate(
         """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
           const owner = document.createElement('div');
           owner.tabIndex = -1;
           // In view, where a key acts at the control it is pressed on.
@@ -217,16 +217,16 @@ def test_a_key_the_runtime_binds_is_a_key_some_surface_names(browser, serve):
           document.body.append(owner);
           owner.focus();
           let ran = 0;
-          owner.lfCommands = { title: 'A native companion', rows: [
+          setContributedCommands(owner, { title: 'A native companion', rows: [
             { id: 'test.native-companion', keys: ['F2'],
               title: 'Run before the browser', line: 'run first',
               native: true, run: () => ran++ },
-          ] };
-          owner.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+          ] });
           const event = new KeyboardEvent(
             'keydown', {key: 'F2', bubbles: true, cancelable: true}
           );
           owner.dispatchEvent(event);
+          setContributedCommands(owner, null);
           owner.remove();
           return {ran, prevented: event.defaultPrevented};
         }"""

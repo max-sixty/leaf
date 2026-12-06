@@ -294,25 +294,44 @@ def _button_pairs(serve):
         },
         layer_widgets={
             "lf-button-pairs.js": """
-import {offerAction} from '/runtime/lib/controls.js';
-customElements.define('lf-button-pairs', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    for (const [id, role, icon] of [
-      ['quiet-back', 'symbol', 'previous'],
-      ['quiet-next', 'symbol', 'next'],
-      ['plain-back', 'word'],
-      ['plain-next', 'word'],
-      ['mode-on', 'word'],
-      ['mode-off', 'word'],
-    ]) {
-      const button = offerAction(role, '', id, {action: icon});
-      button.id = id;
-      if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
-      this.append(button);
-    }
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAction } from '/runtime/lib/controls.js';
+
+const MountPairs = Mount.make(
+  'test/ButtonPairsMount',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      for (const [id, role, icon] of [
+        ['quiet-back', 'symbol', 'previous'],
+        ['quiet-next', 'symbol', 'next'],
+        ['plain-back', 'word'],
+        ['plain-next', 'word'],
+        ['mode-on', 'word'],
+        ['mode-off', 'word'],
+      ]) {
+        const button = offerAction(role, '', id, { action: icon });
+        button.id = id;
+        if (id.startsWith('mode-')) button.setAttribute('aria-pressed', String(id === 'mode-on'));
+        node.append(button);
+      }
+      return Component.noop;
+    }),
+);
+
+const ButtonPairs = Html.component({
+  name: 'ButtonPairs',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.style({ display: 'contents' }).onMount(MountPairs({})),
 });
+
+export default defineWidget('lf-button-pairs', ButtonPairs);
 """
         },
     )

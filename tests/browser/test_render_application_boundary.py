@@ -51,33 +51,53 @@ from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 THREAD_READER = r"""
-import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import { Atom, Component, Effect, Html, Mount, Schema, Stream, UiAtom } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { readThreads } from '/runtime/threads.js';
 import { nameOf } from '/runtime/widget-api.js';
-const ThreadReader = Html.component({
-  name: 'ThreadReader',
-  props: Schema.Struct({ text: Schema.String }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => h.pre.children(h.props.text),
-});
-defineWidget('lf-thread-reader', ThreadReader, {
-  inputs: (host, { get }) => {
+const ThreadsReading = UiAtom.share(
+  Atom.make((get) => {
     const collection = readThreads(get);
-    host.collection = collection;
-    host.sameReading = collection === readThreads(get);
-    host.topic = collection.threads[0] && nameOf(get, collection.threads[0]);
     return {
+      collection,
+      sameReading: collection === readThreads(get),
+      topic: collection.threads[0] && nameOf(get, collection.threads[0]),
       text: collection.threads.map(thread =>
         thread.turns.map(message => message.body.text).join('\n')
       ).join('\n'),
     };
-  },
+  }),
+  { name: 'ThreadReader.reading' },
+);
+const MirrorReader = Mount.make(
+  'test/MirrorThreadReader',
+  { args: { reading: Schema.Any } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ reading }) =>
+      Effect.sync(() => {
+        const host = node.closest('lf-thread-reader');
+        if (!host) return;
+        host.collection = reading.collection;
+        host.sameReading = reading.sameReading;
+        host.topic = reading.topic;
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+const ThreadReader = Html.component({
+  name: 'ThreadReader',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { reading: ThreadsReading },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.pre
+      .onMount(MirrorReader({ reading: h.reads.reading }))
+      .children(h.reads.reading.text),
 });
+export default defineWidget('lf-thread-reader', ThreadReader);
 """
 
 THREAD_READER_DECLARATION = {
@@ -91,26 +111,47 @@ THREAD_READER_DECLARATION = {
 }
 
 THREAD_FILTER = r"""
-import { Command, Component, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import { Atom, Command, Component, Effect, Html, Mount, Schema, Stream, UiAtom, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { OpenThread, readThreads } from '/runtime/threads.js';
 import { nameOf } from '/runtime/widget-api.js';
 const Message = UiSchema.TaggedEnum({
   Filtered: { query: Schema.String },
   Opened: { thread: Schema.String },
 });
-const ThreadItem = Schema.Struct({ key: Schema.String, name: Schema.String });
+const FilterReading = UiAtom.share(
+  Atom.make((get) => {
+    const collection = readThreads(get);
+    return {
+      collection,
+      sameReading: collection === readThreads(get),
+      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(get, thread) })),
+    };
+  }),
+  { name: 'ThreadFilter.reading' },
+);
+const MirrorFilter = Mount.make(
+  'test/MirrorThreadFilter',
+  { args: { reading: Schema.Any } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ reading }) =>
+      Effect.sync(() => {
+        const host = node.closest('lf-thread-filter');
+        if (!host || !host.isConnected) return;
+        host.collection = reading.collection;
+        host.sameReading = reading.sameReading;
+        host.updates = (host.updates ?? 0) + 1;
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
 const ThreadFilter = Html.component({
   name: 'ThreadFilter',
-  props: Schema.Struct({
-    id: Schema.String,
-    initialFilter: Schema.String,
-    threads: Schema.Array(ThreadItem),
-  }),
+  props: Schema.Struct(widgetProps),
   model: Schema.Struct({ query: Schema.String }),
   message: Message,
+  reads: { reading: FilterReading },
 }).make({
-  init: ($) => ({ query: $.props.initialFilter }),
+  init: ($) => ({ query: $.props.attrs?.filter ?? '' }),
   update: {
     Filtered: ($, { query }) => $.evolve({ query }),
     Opened: ($, { thread }) => $.run(
@@ -118,36 +159,26 @@ const ThreadFilter = Html.component({
     ),
   },
   view: (h, model) => {
-    const shown = h.props.threads.filter(thread =>
+    const shown = h.reads.reading.threads.filter(thread =>
       thread.name.toLowerCase().includes(model.query.toLowerCase()));
-    return h.div.children(
-      h.input
-        .attr('aria-label', `Filter ${h.props.id}`)
-        .value(model.query)
-        .on('input', ({ value }) => Message.Filtered({ query: value })),
-      h.ul.children(
-        shown.map(thread =>
-          h.li.key(thread.key).children(
-            h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
+    return h.div
+      .onMount(MirrorFilter({ reading: h.reads.reading }))
+      .children(
+        h.input
+          .attr('aria-label', `Filter ${h.props.id ?? ''}`)
+          .value(model.query)
+          .on('input', ({ value }) => Message.Filtered({ query: value })),
+        h.ul.children(
+          shown.map(thread =>
+            h.li.key(thread.key).children(
+              h.button.on('click', Message.Opened({ thread: thread.key })).children(thread.name),
+            ),
           ),
         ),
-      ),
-    );
+      );
   },
 });
-defineWidget('lf-thread-filter', ThreadFilter, {
-  inputs: (host, { get }) => {
-    const collection = readThreads(get);
-    host.collection = collection;
-    host.sameReading = collection === readThreads(get);
-    host.updates = (host.updates ?? 0) + 1;
-    return {
-      id: host.id,
-      initialFilter: host.getAttribute('filter') ?? '',
-      threads: collection.threads.map(thread => ({ key: thread.key, name: nameOf(get, thread) })),
-    };
-  },
-});
+export default defineWidget('lf-thread-filter', ThreadFilter);
 """
 
 THREAD_FILTER_DECLARATION = {
@@ -311,7 +342,7 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
       const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
       const held = Promise.withResolvers();
       window.releaseTimingPreparation = held.resolve;
-      document.querySelector('#timing-local').shadowRoot
+      document.querySelector('#timing-local button')
         .dispatchEvent(new PendingTaskEvent(held.promise));
     }""")
     with page.expect_response(lambda response: trace_has(response, "reply_visible")):
@@ -546,13 +577,13 @@ def activation_page(source):
 
 
 STARTUP_PROJECTION_WIDGET = PAGE_WIDGET.replace(
-    "    const held = globalThis.__heldLocalPresentations?.get(this.id);",
+    "      const held = globalThis.__heldLocalPresentations?.get(host.id);",
     """\
-    if (!this.dataset.startupInvalidated) {
-      this.dataset.startupInvalidated = "1";
-      this.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
-    }
-    const held = globalThis.__heldLocalPresentations?.get(this.id);""",
+      if (!host.dataset.startupInvalidated) {
+        host.dataset.startupInvalidated = "1";
+        node.dispatchEvent(new PendingTaskEvent(Promise.resolve()));
+      }
+      const held = globalThis.__heldLocalPresentations?.get(host.id);""",
 )
 
 
@@ -579,16 +610,16 @@ def test_current_readiness_releases_a_connected_page_widget(browser, serve):
     installed = page.evaluate(
         """() => {
           const owner = document.querySelector('#page-local');
-          const control = owner.shadowRoot.querySelector('button');
+          const control = owner.querySelector('button');
           control.click();
           return {
-            defined: customElements.get('lf-local') === owner.constructor,
+            rendered: owner.hasAttribute('data-lf-rendered'),
             connected: owner.dataset.pageWidget,
             gestures: owner.dataset.gestures,
           };
         }"""
     )
-    assert installed == {"defined": True, "connected": "ready", "gestures": "1"}
+    assert installed == {"rendered": True, "connected": "ready", "gestures": "1"}
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     expect(page.locator("#page-local")).to_have_attribute(
         "data-rendered-choice", "chosen"
@@ -889,10 +920,31 @@ def test_widget_controller_owns_presentation_across_values_and_lifetimes(
             },
         }
         modules["widgets/lf-controller-stage.js"] = """\
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
-customElements.define('lf-controller-stage', class extends HTMLElement {
-  connectedCallback() { if (!this._init) { this._init = true; shadowStage(this, [...this.children]); } }
+const StageMount = Mount.make('test/ControllerStage', { args: {} }, (node) =>
+  Effect.sync(() => {
+    const host = node.closest('lf-controller-stage');
+    if (host && !host.shadowRoot) shadowStage(host, [...node.childNodes]);
+    return Component.noop;
+  }),
+);
+const ControllerStage = Html.component({
+  name: 'ControllerStage',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(StageMount({}))
+      .children(drawSource(h, h.props.children ?? [])),
 });
+export default defineWidget('lf-controller-stage', ControllerStage);
 """
     source = LIVE_V1.replace(
         "</main>",
@@ -934,7 +986,7 @@ customElements.define('lf-controller-stage', class extends HTMLElement {
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
           // Said from inside the widget, the work is its preparation.
           window.prepareLocal = promise =>
-            pageLocal.shadowRoot.dispatchEvent(new PendingTaskEvent(promise));
+            pageLocal.querySelector('button').dispatchEvent(new PendingTaskEvent(promise));
           window.firstPreparation = heldPreparation();
           window.secondPreparation = heldPreparation();
           prepareLocal(firstPreparation.promise);
@@ -1089,7 +1141,7 @@ def test_preparation_waits_for_all_capable_work(browser, serve, mode):
       const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
       // Said from inside the widget, the work is its preparation.
       window.prepare = promise =>
-        owner.shadowRoot.dispatchEvent(new PendingTaskEvent(promise));
+        owner.querySelector('button').dispatchEvent(new PendingTaskEvent(promise));
       window.preparationOwner = owner;
       window.preparationParent = owner.parentNode;
     }""")
@@ -1193,97 +1245,96 @@ def arrived(page, thread_id):
 
 
 THREAD_ACTIONS = r"""
-import { Command, Component, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget } from '/runtime/effect-widget.js';
+import { Atom, Command, Component, Effect, Html, Mount, Schema, Stream, UiAtom, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { ThreadAction, readThreads } from '/runtime/threads.js';
 import { keeps } from '/runtime/lib/keeps.js';
-import { strictRef } from '/runtime/lib/effect-helpers.js';
-const HostNode = strictRef((value) => value instanceof HTMLElement);
 const Message = UiSchema.TaggedEnum({
   Typed: { text: Schema.String },
   Clicked: { action: Schema.Literals(['Reply', 'Resolve', 'Reopen', 'React']) },
   Delivered: { delivery: Schema.String },
 });
-const RecordDelivery = Command.make(
-  'RecordDelivery',
-  { args: { host: HostNode, delivery: Schema.String } },
-  ({ host, delivery }) => Effect.sync(() => { keeps(host, 'data-delivery', delivery); }),
+const ActionsReading = UiAtom.share(
+  Atom.make((get) => {
+    const thread = readThreads(get).threads[0];
+    const agent = thread?.msgs.find(msg => msg.author === 'agent');
+    const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
+    return {
+      thread,
+      threadKey: thread?.key ?? '',
+      agentKey: agent?.key ?? '',
+      resolved: Boolean(thread?.resolved),
+      reacted,
+    };
+  }),
+  { name: 'ThreadActions.reading' },
 );
-const ClearDelivery = Command.make(
-  'ClearDelivery',
-  { args: { host: HostNode } },
-  ({ host }) => Effect.sync(() => { keeps(host, 'data-delivery', null); }),
+const MirrorActions = Mount.make(
+  'test/MirrorThreadActions',
+  { args: { reading: Schema.Any, delivery: Schema.NullOr(Schema.String) } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ reading, delivery }) =>
+      Effect.sync(() => {
+        const host = node.closest('lf-thread-actions');
+        if (!host) return;
+        host.thread = reading.thread;
+        keeps(host, 'data-lf-resolved', reading.resolved);
+        keeps(host, 'data-reacted', reading.reacted);
+        keeps(host, 'data-delivery', delivery);
+      }),
+    ).pipe(Effect.as(Component.noop)),
 );
 const ThreadActions = Html.component({
   name: 'ThreadActions',
-  props: Schema.Struct({
-    host: HostNode,
-    threadKey: Schema.String,
-    agentKey: Schema.String,
-    reacted: Schema.Boolean,
-  }),
-  model: Schema.Struct({ text: Schema.String }),
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ text: Schema.String, delivery: Schema.NullOr(Schema.String) }),
   message: Message,
+  reads: { reading: ActionsReading },
 }).make({
-  init: () => ({ text: '' }),
+  init: () => ({ text: '', delivery: null }),
   update: {
     Typed: ($, { text }) => $.evolve({ text }),
     Clicked: ($, { action }) => {
+      const reading = $.reads.reading;
       const command = action === 'Reply'
-        ? ThreadAction.make({ action: { kind: 'reply', thread: $.props.threadKey, text: $.model.text } })
+        ? ThreadAction.make({ action: { kind: 'reply', thread: reading.threadKey, text: $.model.text } })
         : action === 'React'
           ? ThreadAction.make({
               action: {
                 kind: 'react',
-                thread: $.props.threadKey,
-                message: $.props.agentKey,
+                thread: reading.threadKey,
+                message: reading.agentKey,
                 emoji: '👍',
-                on: !$.props.reacted,
+                on: !reading.reacted,
               },
             })
           : ThreadAction.make({
               action: {
                 kind: 'resolve',
-                thread: $.props.threadKey,
+                thread: reading.threadKey,
                 resolved: action === 'Resolve',
               },
             });
-      return $.run(
-        ClearDelivery.make({ host: $.props.host }).pipe(Command.map(() => Component.noop)),
+      return $.evolve({ delivery: null }).run(
         command.pipe(Command.map(delivery => Message.Delivered({ delivery }))),
       );
     },
-    Delivered: ($, { delivery }) => $.run(
-      RecordDelivery.make({ host: $.props.host, delivery }).pipe(Command.map(() => Component.noop)),
+    Delivered: ($, { delivery }) => $.evolve({ delivery }),
+  },
+  view: (h, model) => h.div
+    .onMount(MirrorActions({ reading: h.reads.reading, delivery: model.delivery }))
+    .children(
+      h.input
+        .attr('aria-label', 'Package reply')
+        .value(model.text)
+        .on('input', ({ value }) => Message.Typed({ text: value })),
+      h.button.on('click', Message.Clicked({ action: 'Reply' })).children('Reply'),
+      h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
+      h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
+      h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
     ),
-  },
-  view: (h, model) => h.div.children(
-    h.input
-      .attr('aria-label', 'Package reply')
-      .value(model.text)
-      .on('input', ({ value }) => Message.Typed({ text: value })),
-    h.button.on('click', Message.Clicked({ action: 'Reply' })).children('Reply'),
-    h.button.on('click', Message.Clicked({ action: 'Resolve' })).children('Resolve'),
-    h.button.on('click', Message.Clicked({ action: 'Reopen' })).children('Reopen'),
-    h.button.on('click', Message.Clicked({ action: 'React' })).children('React'),
-  ),
 });
-defineWidget('lf-thread-actions', ThreadActions, {
-  inputs: (host, { get }) => {
-    const thread = readThreads(get).threads[0];
-    const agent = thread?.msgs.find(msg => msg.author === 'agent');
-    const reacted = Boolean(agent?.reactions?.choices.find(choice => choice.emoji === '👍')?.inForce);
-    host.thread = thread;
-    keeps(host, 'data-lf-resolved', Boolean(thread?.resolved));
-    keeps(host, 'data-reacted', reacted);
-    return {
-      host,
-      threadKey: thread?.key ?? '',
-      agentKey: agent?.key ?? '',
-      reacted,
-    };
-  },
-});
+export default defineWidget('lf-thread-actions', ThreadActions);
 """
 
 THREAD_ACTIONS_DECLARATION = {
@@ -1347,7 +1398,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     """A message-only primary materializes the widget's turn, though it draws another."""
     module = """
     import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-    import { defineWidget, Members, widgetProps } from '/runtime/effect-widget.js';
+    import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
     import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
     const Message = UiSchema.TaggedEnum({
       Threads: { token: Schema.Number, threads: Schema.Unknown },
@@ -1355,16 +1406,13 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     });
     const MessageReader = Html.component({
       name: 'MessageReader',
-      props: Schema.Struct({ ...widgetProps }),
+      props: Schema.Struct(widgetProps),
       model: Schema.Struct({
         token: Schema.Number,
         threads: Schema.Unknown,
         message: Schema.NullOr(Schema.String),
       }),
       message: Message,
-      reads: {
-        members: { owner: Members, optional: true, report: ({ message }) => ({ message }) },
-      },
     }).make({
       init: () => ({ token: 0, threads: [], message: null }),
       update: {
@@ -1375,6 +1423,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
         const thread = model.threads[0];
         const chosen = thread?.turns.find(turn => turn.key === (model.message ?? thread.root.key));
         return h.div
+          .attr('data-message', model.message ?? '')
           .onMount(
             PrimaryReader({ ready: model.token }).pipe(
               Mount.map((event) =>
@@ -1393,9 +1442,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
           );
       },
     });
-    defineWidget('lf-message-reader', MessageReader, {
-      members: { message: {} },
-    });
+    export default defineWidget('lf-message-reader', MessageReader);
     """
     url = serve(
         leaf_page(
@@ -1433,7 +1480,7 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
     expect(reader.locator("#channel")).to_have_count(0)
     issue(page, "Navigate", {"to": {"obligation": "widget:channel"}})
     page.wait_for_function(
-        "() => document.querySelector('#reader').message === 'key-middle'"
+        "() => document.querySelector('#reader [data-message]')?.dataset.message === 'key-middle'"
     )
     expect(reader.locator('.lf-msg[data-lf-event="middle"]')).to_be_visible()
     email = reader.locator("#email")
@@ -1657,37 +1704,53 @@ def test_keyed_shadow_row_restores_replaced_slotted_editor_and_caret(browser, se
         },
         layer_widgets={
             "lf-keyed-slot-list.js": """
-            import {shadowStage} from '/runtime/widget-api.js';
-            customElements.define('lf-keyed-slot-list', class extends HTMLElement {
-              connectedCallback() {
-                this.scope = document.createElement('section');
-                this.row = document.createElement('div');
-                this.row.dataset.row = 'draft';
+            import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+            import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+            import { shadowStage } from '/runtime/widget-api.js';
+            const SlotListMount = Mount.make('test/KeyedSlotList', { args: {} }, (node) =>
+              Effect.sync(() => {
+                const host = node.closest('lf-keyed-slot-list');
+                if (!host) return Component.noop;
+                const scope = document.createElement('section');
+                let row = document.createElement('div');
+                row.dataset.row = 'draft';
                 const slot = document.createElement('slot');
                 slot.name = 'editor';
-                this.row.append(slot);
-                this.scope.append(this.row);
-                this.editor = document.createElement('input');
-                this.editor.slot = 'editor';
-                this.editor.setAttribute('aria-label', 'Draft');
-                shadowStage(this, [this.scope]);
-                this.append(this.editor);
-              }
-              async replaceEditor() {
-                const {holdFocus} = await window.__lfCheckApi();
-                const restore = holdFocus(this.scope, {key: 'data-row'});
-                const row = this.row.cloneNode(true);
-                const editor = this.editor.cloneNode(true);
-                row.dataset.revision = '2';
-                editor.placeholder = 'Updated draft';
-                editor.value = this.editor.value;
-                this.row.replaceWith(row);
-                this.editor.replaceWith(editor);
-                this.row = row;
-                this.editor = editor;
-                return restore();
-              }
+                row.append(slot);
+                scope.append(row);
+                let editor = document.createElement('input');
+                editor.slot = 'editor';
+                editor.setAttribute('aria-label', 'Draft');
+                shadowStage(host, [scope]);
+                host.append(editor);
+                host.replaceEditor = async () => {
+                  const {holdFocus} = await window.__lfCheckApi();
+                  const restore = holdFocus(scope, {key: 'data-row'});
+                  const nextRow = row.cloneNode(true);
+                  const nextEditor = editor.cloneNode(true);
+                  nextRow.dataset.revision = '2';
+                  nextEditor.placeholder = 'Updated draft';
+                  nextEditor.value = editor.value;
+                  row.replaceWith(nextRow);
+                  editor.replaceWith(nextEditor);
+                  row = nextRow;
+                  editor = nextEditor;
+                  return restore();
+                };
+                return Component.noop;
+              }),
+            );
+            const KeyedSlotList = Html.component({
+              name: 'KeyedSlotList',
+              props: Schema.Struct(widgetProps),
+              model: Schema.Null,
+              message: Schema.Never,
+            }).make({
+              init: () => null,
+              update: {},
+              view: (h) => h.div.style({ display: 'contents' }).onMount(SlotListMount({})),
             });
+            export default defineWidget('lf-keyed-slot-list', KeyedSlotList);
             """
         },
     )
@@ -2281,7 +2344,14 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
         layer_registry=registry,
         layer_widgets={
             "lf-conversation-workspace.js": module,
-            "lf-nested-reader.js": "customElements.define('lf-nested-reader', class extends HTMLElement {});",
+            "lf-nested-reader.js": (
+                "import { Html, Schema } from '/vendor/effect-ui.js';\n"
+                "import { defineWidget, widgetProps } from '/runtime/effect-widget.js';\n"
+                "export default defineWidget('lf-nested-reader', Html.component({\n"
+                "  name: 'NestedReader', props: Schema.Struct(widgetProps),\n"
+                "  model: Schema.Null, message: Schema.Never,\n"
+                "}).make({ init: () => null, update: {}, view: () => null }));\n"
+            ),
         },
         page_files={"theme.css": (companion / "theme.css").read_text()},
     )

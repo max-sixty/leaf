@@ -303,7 +303,7 @@ def _stacked_headers(browser, serve, flow):
     )
     resized(page, 1280, 720)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff.lf-rendered').length === 3"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 3"
     )
     # A set in the page's flow draws no frame; a boxed one does.
     expect(page.locator("#tabs")).to_have_css(
@@ -587,7 +587,7 @@ def test_page_tabs_take_the_page_width_and_its_one_left_edge(browser, serve):
             },
             title: box(document.querySelector('main > header h1')),
             strip: box(document.querySelector('#root-tabs > [data-lf-gen] .lf-tabstrip')),
-            panel: box(document.querySelector('#root-tabs > lf-tab:not([hidden])')),
+            panel: box(document.querySelector('#root-tabs > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])')),
           };
         }"""
     )
@@ -1187,7 +1187,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     geometry = thin.evaluate("""() => {
       const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
       const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect();
-      const panel = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
+      const panel = document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect();
       return {bar, strip, panel};
     }""")
     assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
@@ -1256,7 +1256,7 @@ def test_a_queue_stands_its_items_under_their_groups(browser, serve):
     )
     narrow_desktop = thin.evaluate("""() => ({
       strip: document.querySelector('#queue > [data-lf-gen] .lf-tabstrip').getBoundingClientRect().width,
-      panel: document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect().width,
+      panel: document.querySelector('#queue > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])').getBoundingClientRect().width,
     })""")
     assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
     assert narrow_desktop["panel"] > 480, narrow_desktop
@@ -2032,14 +2032,14 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
             resized(page, width, 900)
             expect(flow).to_have_css("border-left-width", "0px")
             expect(boxed).to_have_css("border-left-width", "1px")
-            active = flow.locator(":scope > lf-tab:not([hidden])")
+            active = flow.locator(":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])")
             expect(active).to_have_css("container-type", "normal")
             prose = active.locator("p").bounding_box()
             reading = page.locator("#reading").bounding_box()
             assert (prose["x"], prose["width"]) == pytest.approx(
                 (reading["x"], reading["width"]), abs=0.5
             )
-            expect(boxed.locator(":scope > lf-tab:not([hidden])")).to_have_css(
+            expect(boxed.locator(":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])")).to_have_css(
                 "container-type", "inline-size"
             )
             flow.get_by_role("tab", name="First", exact=True).click()

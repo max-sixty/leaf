@@ -8,7 +8,7 @@ import pytest
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import SHORT_SUGGESTION, live_url
-from render_cases_navigation import DATA_PROJECTION_MODULE, data_projection_page
+from render_cases_navigation import data_projection_page
 from render_harness import (
     PANEL,
     holding,
@@ -176,22 +176,74 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     # The page's own module for the family, which takes the package's place.
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
     module.parent.mkdir(parents=True, exist_ok=True)
-    module.write_text(
-        DATA_PROJECTION_MODULE.replace("{ keeps }", "{ keeps, keepsText }").replace(
-            "const row = document.createElement('p');\n"
-            "      row.append(words, offer('button', 'inspect', 'Inspect'));",
-            """const prior = [...this.children].find(row => row.dataset.lfDatum === key);
-      const row = prior ?? document.createElement('p');
-      const link = row.querySelector('a') ?? document.createElement('a');
-      keeps(link, 'href', words === 'Ready' ? 'https://example.com/status' : '#title');
-      keepsText(link, words);
-      if (!prior) {
-        link.target = '_self';
-        link.rel = 'author';
-        row.append(link, offer('button', 'inspect', 'Inspect'));
-      }""",
-        )
-    )
+    module.write_text("""
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const ReportDrawn = Mount.make(
+  'test/FeedLinkDrawn',
+  { args: { value: Schema.String } },
+  (node, initial, changes) =>
+    Effect.sync(() => {
+      node.closest('lf-feed')?.dispatchEvent(
+        new CustomEvent('drawn', { detail: { value: initial.value } }),
+      );
+    }).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
+          Effect.sync(() => {
+            node.closest('lf-feed')?.dispatchEvent(
+              new CustomEvent('drawn', { detail: { value } }),
+            );
+          }),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const FeedLinks = Html.component({
+  name: 'FeedLinks',
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.Any),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const list = Array.isArray(h.props.value) ? h.props.value : [];
+    const seen = list.map(({ key, value }) => `${key}:${value}`).join('|');
+    return h.div
+      .style({ display: 'contents' })
+      .onMount(ReportDrawn({ value: seen }))
+      .children(
+        list.map(({ key, value }) =>
+          h.p
+            .key(key)
+            .attr('data-lf-datum', key)
+            .attr('data-lf-datum-label', key)
+            .children(
+              h.a
+                .attr('href', value === 'Ready' ? 'https://example.com/status' : '#title')
+                .attr('target', '_self')
+                .attr('rel', 'author')
+                .children(value),
+              h.button
+                .attr('type', 'button')
+                .attr('data-lf-offer', '')
+                .attr('data-lf-part', 'inspect')
+                .children('Inspect'),
+            ),
+        ),
+      );
+  },
+});
+
+export default defineWidget('lf-feed', FeedLinks);
+""")
     stamp_page(
         serve.page_dir,
         (serve.page_dir / "index.html").read_text(),
@@ -275,25 +327,46 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen {
     modules = {}
     for tag, declaration in registry.items():
         stage = (
-            "shadowStage(this, nodes)"
+            "shadowStage(host, nodes)"
             if declaration.get("shadow")
-            else "this.replaceChildren(...nodes)"
+            else "node.replaceChildren(...nodes)"
         )
         modules[f"{tag}.js"] = f"""
+import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
+import {{ defineWidget, widgetProps }} from '/runtime/effect-widget.js';
 import {{ shadowStage }} from '/runtime/widget-api.js';
-customElements.define('{tag}', class extends HTMLElement {{
-  connectedCallback() {{
-    if (this._init) return; this._init = true;
-    const pulse = document.createElement('span'); pulse.className = 'pulse';
-    pulse.textContent = 'Working';
-    pulse.ends = [];
-    pulse.addEventListener('animationend', event => pulse.ends.push(event.pseudoElement));
-    const button = document.createElement('button'); button.textContent = 'Choose';
-    button.onclick = () => button.classList.toggle('chosen');
-    const nodes = [pulse, button];
-    {stage};
-  }}
+
+const MountMotion = Mount.make(
+  'test/MotionMount:{tag}',
+  {{ args: {{}} }},
+  (node) =>
+    Effect.sync(() => {{
+      const host = node.closest('{tag}');
+      if (!host) return Component.noop;
+      const pulse = document.createElement('span'); pulse.className = 'pulse';
+      pulse.textContent = 'Working';
+      pulse.ends = [];
+      pulse.addEventListener('animationend', event => pulse.ends.push(event.pseudoElement));
+      const button = document.createElement('button'); button.textContent = 'Choose';
+      button.onclick = () => button.classList.toggle('chosen');
+      const nodes = [pulse, button];
+      {stage};
+      return Component.noop;
+    }}),
+);
+
+const MotionWidget = Html.component({{
+  name: 'MotionWidget',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}}).make({{
+  init: () => null,
+  update: {{}},
+  view: (h) => h.div.style({{ display: 'contents' }}).onMount(MountMotion({{}})),
 }});
+
+export default defineWidget('{tag}', MotionWidget);
 """
     url = serve(
         leaf_page(
@@ -386,38 +459,80 @@ def test_settled_and_shadow_links_wear_the_pages_external_mark(browser, serve):
             layer_registry={"lf-settled-link": settled, "lf-shadow-link": shadow},
             layer_widgets={
                 "lf-settled-link.js": """
-import {PendingTaskEvent} from '/runtime/lib/pending-task.js';
-customElements.define('lf-settled-link', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    this.dispatchEvent(new PendingTaskEvent(new Promise(resolve => setTimeout(() => {
-      const link = document.createElement('a');
-      link.id = 'settled-link';
-      link.href = 'https://example.com/settled';
-      link.textContent = 'settled destination';
-      this.replaceChildren(link);
-      resolve();
-    }, 25))));
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
+
+const MountSettled = Mount.make(
+  'test/SettledLink',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-settled-link');
+      if (!host) return Component.noop;
+      host.dispatchEvent(new PendingTaskEvent(new Promise(resolve => setTimeout(() => {
+        const link = document.createElement('a');
+        link.id = 'settled-link';
+        link.href = 'https://example.com/settled';
+        link.textContent = 'settled destination';
+        node.replaceChildren(link);
+        resolve();
+      }, 25))));
+      return Component.noop;
+    }),
+);
+
+const SettledLink = Html.component({
+  name: 'SettledLink',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.style({ display: 'contents' }).onMount(MountSettled({})),
 });
+
+export default defineWidget('lf-settled-link', SettledLink);
 """,
                 "lf-shadow-link.js": """
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-shadow-link', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const button = document.createElement('button');
-    button.textContent = 'Show shadow link';
-    button.onclick = () => {
-      const link = document.createElement('a');
-      link.id = 'shadow-link';
-      link.href = 'https://example.com/shadow';
-      link.textContent = 'shadow destination';
-      this.shadowRoot.append(link);
-    };
-    shadowStage(this, [button]);
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const MountShadowLink = Mount.make(
+  'test/ShadowLink',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-shadow-link');
+      if (!host) return Component.noop;
+      const button = document.createElement('button');
+      button.textContent = 'Show shadow link';
+      button.onclick = () => {
+        const link = document.createElement('a');
+        link.id = 'shadow-link';
+        link.href = 'https://example.com/shadow';
+        link.textContent = 'shadow destination';
+        host.shadowRoot.append(link);
+      };
+      shadowStage(host, [button]);
+      return Component.noop;
+    }),
+);
+
+const ShadowLink = Html.component({
+  name: 'ShadowLink',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.onMount(MountShadowLink({})),
 });
+
+export default defineWidget('lf-shadow-link', ShadowLink);
 """,
             },
         )

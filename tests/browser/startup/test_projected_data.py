@@ -192,26 +192,47 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
         },
     }
     module = """
-import { setChildLists } from '/runtime/widget-api.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-feed', class extends HTMLElement {
-  #value;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-  }
-  get value() { return this.#value; }
-  set value(value) {
-    this.#value = value;
-    setChildLists([[this, (value?.rows ?? []).map(row => {
-      const node = document.createElement('p');
-      node.textContent = `${row.label} ${row.updated}`;
-      node.dataset.lfDatum = `${row.id}-${row.updated}`;
-      node.dataset.lfIdentity = row.id;
-      return node;
-    })]]);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value}}));
-  }
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const ReportDrawn = Mount.make(
+  'test/FeedDrawn',
+  { args: { value: Schema.Any } },
+  (node, _initial, changes) =>
+    Stream.runForEach(changes, ({ value }) =>
+      Effect.sync(() => {
+        node.closest('lf-feed')?.dispatchEvent(new CustomEvent('drawn', { detail: { value } }));
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+const Feed = Html.component({
+  name: 'Feed',
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const value = h.props.value ?? null;
+    const rows = value?.rows ?? [];
+    return h.div
+      .style({ display: 'contents' })
+      .onMount(ReportDrawn({ value }))
+      .children(
+        ...rows.map((row) =>
+          h.p
+            .key(`${row.id}-${row.updated}`)
+            .attr('data-lf-datum', `${row.id}-${row.updated}`)
+            .attr('data-lf-identity', row.id)
+            .children(`${row.label} ${row.updated}`),
+        ),
+      );
+  },
 });
+
+export default defineWidget('lf-feed', Feed);
 """
     url = serve(
         authored,
@@ -467,26 +488,69 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     }
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
-import { setChildLists } from '/runtime/widget-api.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-import { offer } from '/runtime/lib/controls.js';
-customElements.define('lf-derived', class extends HTMLElement {
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    window.lfDerived = this;
-    this.show([{key: 'api', value: 'Ready'}, {key: 'worker', value: 'Ready'}]);
-  }
-  show(rows) {
-    setChildLists([[this, rows.map(({key, value}) => {
-      const row = document.createElement('p');
-      row.append(value, offer('button', 'inspect', 'Inspect'));
-      row.dataset.lfDatum = key;
-      return row;
-    })]]);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: rows}}));
-  }
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+
+const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
+const DerivedMsg = UiSchema.TaggedEnum({ Show: { rows: Schema.Array(Row) } });
+
+const DerivedHost = Mount.makeStream(
+  'test/DerivedHost',
+  { args: { rows: Schema.Any } },
+  (node, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const host = node.closest('lf-derived');
+        if (!host) return;
+        window.lfDerived = {
+          show(rows) {
+            Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
+          },
+        };
+        const emit = (rows) =>
+          host.dispatchEvent(new CustomEvent('drawn', { detail: { value: rows } }));
+        emit(initial.rows);
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ rows }) =>
+          Effect.sync(() => emit(rows)),
+        );
+      }),
+    ),
+);
+
+const Derived = Html.component({
+  name: 'Derived',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ rows: Schema.Array(Row) }),
+  message: DerivedMsg,
+}).make({
+  init: () => ({
+    rows: [
+      { key: 'api', value: 'Ready' },
+      { key: 'worker', value: 'Ready' },
+    ],
+  }),
+  update: {
+    Show: ($, { rows }) => ({ rows }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(DerivedHost({ rows: model.rows }))
+      .children(
+        ...model.rows.map(({ key, value }) =>
+          h.p
+            .key(key)
+            .attr('data-lf-datum', key)
+            .children(
+              value,
+              h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
+            ),
+        ),
+      ),
 });
+
+export default defineWidget('lf-derived', Derived);
 """
     page = open_page(
         browser,
@@ -904,7 +968,7 @@ def test_a_data_widget_draws_each_publication_and_recovers(browser, serve):
       window.publications = [feed.value];
       feed.show = function (value) {
         if (value !== window.publications.at(-1)) window.publications.push(value);
-        return show.call(this, value);
+        return show?.call(this, value);
       };
     }""")
 
@@ -979,21 +1043,38 @@ def test_data_consumers_clear_and_recover_across_contract_only_rebindings(
         }
 
     def module(tag):
-        return """import { keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define(TAG, class extends HTMLElement {
-  #value;
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-  }
-  get value() { return this.#value; }
-  set value(value) {
-    this.#value = value;
-    window.dataDeliveries ??= [];
-    window.dataDeliveries.push({id: this.id, value});
-    keepsText(this, JSON.stringify(value ?? null));
-  }
-});""".replace("TAG", json.dumps(tag))
+        return """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const RecordDelivery = Mount.make(
+  'test/RecordDelivery',
+  { args: { id: Schema.String, value: Schema.Any } },
+  (_node, _initial, changes) =>
+    Stream.runForEach(changes, ({ id, value }) =>
+      Effect.sync(() => {
+        window.dataDeliveries ??= [];
+        window.dataDeliveries.push({ id, value });
+      }),
+    ).pipe(Effect.as(Component.noop)),
+);
+
+const Feed = Html.component({
+  name: TAG,
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Any) }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const value = h.props.value ?? null;
+    return h.span
+      .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
+      .children(JSON.stringify(value));
+  },
+});
+
+export default defineWidget(TAG, Feed);""".replace("TAG", json.dumps(tag))
 
     authored = leaf_page(
         "Different contracts",
@@ -1185,46 +1266,90 @@ def test_a_returning_projection_subscriber_repaints_to_restore_subscriptions(
 def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve):
     """A widget's held reading waits for its growth to go unseen across both an
     in-document move and a genuine disconnect/reconnect, then reveals once hidden."""
-    page = open_page(browser, serve(SUGGESTION_PAGE))
+    entry = {
+        "description": "A held-reading probe widget.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+        "example": '<lf-held-probe id="held-probe"></lf-held-probe>',
+    }
+    module = """
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, HoldReading, widgetProps } from '/runtime/effect-widget.js';
+
+const Msg = UiSchema.TaggedEnum({
+  SetValue: { value: Schema.String },
+  Held: { value: Schema.String, pending: Schema.Boolean },
+});
+
+const HoldValue = HoldReading(
+  { value: Schema.String },
+  { current: ({ value }) => value },
+);
+
+const ProbeControl = Mount.makeStream('test/HeldProbeControl', { args: {} }, (node) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {
+      const host = node.closest('lf-held-probe');
+      if (!host) return;
+      Object.defineProperty(host, 'value', {
+        configurable: true,
+        set(value) {
+          Queue.offerUnsafe(queue, Msg.SetValue({ value: String(value) }));
+        },
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(() => { delete host.value; }));
+    }),
+  ),
+);
+
+const Probe = Html.component({
+  name: 'HeldProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({
+    value: Schema.String,
+    shown: Schema.String,
+    pending: Schema.Boolean,
+  }),
+  message: Msg,
+}).make({
+  init: () => ({ value: 'first', shown: 'first', pending: false }),
+  update: {
+    SetValue: ($, { value }) => $.evolve({ value }),
+    Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(ProbeControl({}))
+      .children(
+        h.p
+          .class('probe-region')
+          .onMount(
+            HoldValue({ value: model.value }).pipe(
+              Mount.map(({ shown, pending }) => Msg.Held({ value: shown, pending })),
+            ),
+          )
+          .children(model.shown),
+      ),
+});
+
+export default defineWidget('lf-held-probe', Probe);
+"""
+    page = open_page(
+        browser,
+        serve(
+            SUGGESTION_PAGE.replace(
+                "<main>",
+                '<main><lf-held-probe id="held-probe"></lf-held-probe>',
+            ),
+            layer_registry={"lf-held-probe": entry},
+            layer_widgets={"lf-held-probe.js": module},
+        ),
+    )
     result = page.evaluate(
         """async () => {
-          const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
-          const { defineWidget, HoldReading } = await import('/runtime/effect-widget.js');
           const settle = () => new Promise((resolve) => setTimeout(resolve));
-          const Msg = UiSchema.TaggedEnum({
-            Held: { value: Schema.String, pending: Schema.Boolean },
-          });
-          const HoldValue = HoldReading(
-            { value: Schema.String },
-            { current: ({ value }) => value },
-          );
-          const Probe = Html.component({
-            name: 'HeldProbe',
-            props: Schema.Struct({ value: Schema.String }),
-            model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
-            message: Msg,
-          }).make({
-            init: ({ props }) => ({ shown: props.value, pending: false }),
-            update: {
-              Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
-            },
-            view: (h, model) =>
-              h.p
-                .class('probe-region')
-                .onMount(
-                  HoldValue({ value: h.props.value }).pipe(
-                    Mount.map(({ shown, pending }) => Msg.Held({ value: shown, pending })),
-                  ),
-                )
-                .children(model.shown),
-          });
-          defineWidget('lf-held-probe', Probe, {
-            properties: ['value'],
-            inputs: () => ({ value: 'first' }),
-          });
-          const owner = document.createElement('lf-held-probe');
-          document.body.prepend(owner);
-          await settle();
+          const owner = document.getElementById('held-probe');
           owner.value = 'second';
           await settle();
           const waiting = owner.querySelector('.probe-region').textContent;
@@ -1242,7 +1367,6 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
           for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
           await settle();
           const shown = owner.querySelector('.probe-region').textContent;
-          owner.remove();
           return {waiting, afterMove, afterReconnect, shown};
         }"""
     )

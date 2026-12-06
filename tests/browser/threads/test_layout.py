@@ -949,18 +949,39 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, b
     (look / "widgets").mkdir(parents=True)
     (look / "registry.json").write_text(json.dumps({"lf-idiom-tree": declaration}))
     (look / "widgets" / "lf-idiom-tree.js").write_text("""
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-idiom-tree', class extends HTMLElement {
-  connectedCallback() {
-    if (this.shadowRoot) return;
-    const facts = document.createElement('dl');
-    facts.className = 'lf-facts';
-    facts.append(document.createElement('dt'), document.createElement('dd'));
-    facts.firstChild.textContent = 'Owner';
-    facts.lastChild.textContent = 'Imani';
-    shadowStage(this, [facts]);
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const StageIdioms = Mount.make(
+  'test/IdiomTreeStage',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-idiom-tree');
+      if (!host || host.shadowRoot) return Component.noop;
+      const facts = document.createElement('dl');
+      facts.className = 'lf-facts';
+      facts.append(document.createElement('dt'), document.createElement('dd'));
+      facts.firstChild.textContent = 'Owner';
+      facts.lastChild.textContent = 'Imani';
+      shadowStage(host, [facts]);
+      return Component.noop;
+    }),
+);
+
+const IdiomTree = Html.component({
+  name: 'IdiomTree',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.onMount(StageIdioms({})),
 });
+
+export default defineWidget('lf-idiom-tree', IdiomTree);
 """)
     (look / "defaults.css").write_text(
         ".lf-tag { background-color: rgb(0, 128, 0); }\ndt { color: rgb(0, 0, 255); }\n"

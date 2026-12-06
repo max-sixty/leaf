@@ -4923,7 +4923,7 @@ def test_a_detached_selection_still_has_a_live_writable_composer(
     expect(field).to_be_focused()
     expect(field).to_be_in_viewport()
     write(field, "Review the second occurrence.")
-    page.set_viewport_size({"width": 1000, "height": 800})
+    resized(page, 1000, 800)
     expect(field).to_be_in_viewport()
     expect(field).to_be_focused()
     # Recovery uses the same native Range that placed this editor, even though its
@@ -5513,7 +5513,7 @@ def test_a_side_comment_grows_down_from_the_line_it_was_opened_on(
     # A restored draft opens from the same line, its lines under it.
     write(field, "First line\nSecond line\nThird line")
     page.reload()
-    rendered(page)
+    wait_until_ready(page)
     # Startup recovery has already reopened the editor at its saved passage.
     field = open_compact_comment(page)
     expect(field).to_have_js_property("value", "First line\nSecond line\nThird line")

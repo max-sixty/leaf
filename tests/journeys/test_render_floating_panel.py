@@ -1040,7 +1040,7 @@ def test_saving_and_resuming_panel_drafts(browser, serve):
     expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
 
     page.reload()
-    rendered(page)
+    wait_until_ready(page)
     expect(mark).to_have_accessible_name(re.compile("2 drafts unsent"))
 
     # Mod+s in an empty box after reload pops the most recently saved panel draft (second),

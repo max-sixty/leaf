@@ -2,10 +2,10 @@
    a view of the floating panel (panel/floating-panel.js, `VIEWS`).
 
    A stateless Effect UI view (`menuView`) rendered directly inside `FloatingPanelView`
-   (`panel/panel-view.ts`). Its props carry:
-   - `status`: the page's status summary and explanation lines for the root menu, with
-     `heldLines` once `HoldMenuLines` has locked the line counts of the first real status
-     for this opening; null on search results and group subviews.
+   (`panel/panel-view.ts`), whose head is a component of its own (`MenuStatus`), since it
+   holds the lines it first took. Its props carry:
+   - `status`: the page's status summary and explanation lines for the root menu, which
+     the head draws; null on search results and group subviews.
    - `rows`: the ordered, keyed menu rows (`errors`, `group`, `control`, `copy`,
      `thread`, `version`, `rule`), already seated by `floating-panel.js` for the root
      menu so rows that leave while the menu stands stay disabled in place.
@@ -39,7 +39,6 @@ const MenuLines = Schema.Struct({
 const MenuStatusProps = Schema.Struct({
   summary: Schema.Array(StatusWord),
   explain: Schema.Array(StatusWord),
-  heldLines: Schema.NullOr(MenuLines),
   ready: Schema.optional(Schema.Boolean),
 });
 
@@ -125,9 +124,10 @@ export const MenuViewEvents = UiSchema.TaggedEnum({
   PressedThread: { key: Schema.String },
   PressedVersion: VersionShow,
   PressedFindCommands: { query: Schema.String },
-  HeldLines: { summary: Schema.Number, explain: Schema.Number },
 });
 export type MenuViewEvents = (typeof MenuViewEvents)["Type"];
+
+const MenuStatusMessage = UiSchema.TaggedEnum({ HeldLines: MenuLines.fields });
 
 const measureMenuLines = (state: HTMLElement, part: "summary" | "explain") => {
   const line = state.querySelector(`.lf-fp-${part}`);
@@ -138,16 +138,13 @@ const measureMenuLines = (state: HTMLElement, part: "summary" | "explain") => {
     : 0;
 };
 
-// The menu grows upward from the row, so a status re-wrapping the head would carry
-// every row above up or down under the reader. Mounted once the first real status
-// arrives for this opening (`ready && heldLines === null`) to measure each head part's
-// lines and report them so the opening locks `--lines` for the rest of its stay.
+// Measures the lines each part of the head takes as it first draws a real status.
 const HoldMenuLines = Mount.make(
   "FloatingPanel.holdMenuLines",
   {},
   (state: HTMLElement) =>
     Effect.sync(() =>
-      MenuViewEvents.HeldLines({
+      MenuStatusMessage.HeldLines({
         summary: measureMenuLines(state, "summary"),
         explain: measureMenuLines(state, "explain"),
       }),
@@ -168,6 +165,39 @@ const statePart = <Msg>(
     statusNodes(h, words, observe),
   );
 };
+
+// The menu's head, which says the page's status. While the menu stands open, a status
+// that re-wraps to more lines, or fewer, would move the head's words or the rows under
+// it. So the head measures the lines each of its parts takes once the first real
+// status arrives (Connecting… is not yet one), and keeps those lines while it is drawn.
+// A later status re-wraps inside them, ending in an ellipsis where it runs past them.
+// Each opening draws its view afresh (panel-view.ts, `stageView`), and the menu's
+// search draws no head, so the next opening, or the menu back from its search, measures
+// the status it then shows. Rejected: holding the head's height and scrolling what runs
+// past it, which still moves the words a re-wrap carries across its edge.
+export const MenuStatus = Html.component({
+  name: "MenuStatus",
+  props: Schema.Struct({
+    ...MenuStatusProps.fields,
+    observeFeedback: Schema.NullOr(ObserveFeedbackFnSchema),
+  }),
+  model: Schema.NullOr(MenuLines),
+  message: MenuStatusMessage,
+}).make({
+  init: () => null,
+  update: { HeldLines: ($, { summary, explain }) => $.model ?? { summary, explain } },
+  view: (h, held) => {
+    const { summary, explain, ready, observeFeedback } = h.props;
+    const state = h.div
+      .class("lf-fp-state")
+      .attr("data-lf-held-lines", held !== null ? "" : undefined)
+      .children(
+        statePart(h, "summary", summary, held, observeFeedback),
+        statePart(h, "explain", explain, held, observeFeedback),
+      );
+    return ready && held === null ? state.onMount(HoldMenuLines()) : state;
+  },
+});
 
 const renderRow = <Msg>(
   h: Html.H<Msg>,
@@ -303,19 +333,7 @@ export const menuView = <Msg>(
   const combobox = Boolean(selection?.combobox);
   const selectedKey = selection?.selectedKey ?? null;
   const statusEl = status
-    ? (() => {
-        const state = h.div
-          .key("state")
-          .class("lf-fp-state")
-          .attr("data-lf-held-lines", status.heldLines !== null ? "" : undefined)
-          .children(
-            statePart(h, "summary", status.summary, status.heldLines, observeFeedback),
-            statePart(h, "explain", status.explain, status.heldLines, observeFeedback),
-          );
-        return status.ready && status.heldLines === null
-          ? state.onMount(Mount.map(HoldMenuLines(), onEvent))
-          : state;
-      })()
+    ? MenuStatus(h, { key: "state", props: { ...status, observeFeedback } })
     : null;
   const emptyEl =
     searchQuery !== null && rows.length === 0

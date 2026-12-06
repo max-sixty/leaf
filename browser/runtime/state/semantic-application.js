@@ -1356,8 +1356,8 @@ export function createSemanticApplication({
   const update = (attempt        , change                                     ) =>
     publish({
       unresolved: now(inputs.unresolved).map((item) =>
-        item.event.attempt === attempt ? change(item               ) : item,
-      )                 ,
+        item.event.attempt === attempt ? change(item) : item,
+      ),
     });
   // The ledger after `signal` reaches each attempt `admitted` names, with the log's
   // event for it (or null), the entries that left, with that event, and whether any
@@ -1365,7 +1365,7 @@ export function createSemanticApplication({
   const transition = (signal        , admitted                           ) => {
     const left                = [];
     let moved = false;
-    const unresolved = (now(inputs.unresolved)                 ).flatMap((item) => {
+    const unresolved = now(inputs.unresolved).flatMap((item) => {
       if (!admitted.has(item.event.attempt)) return [item];
       const event = admitted.get(item.event.attempt) ?? null;
       const next = advance(item, signal, event);
@@ -1488,16 +1488,14 @@ export function createSemanticApplication({
       // accepted one other than an action leaves with it.
       const { unresolved, left } = transition("log", byAttempt(state.events));
       const settled = [
-        ...(now(inputs.settled)                 ).filter(
-          (item) => !drawn.has(item.event.attempt),
-        ),
+        ...now(inputs.settled).filter((item) => !drawn.has(item.event.attempt)),
         ...left,
       ];
       for (const attempt of drawn)
         if (!unresolved.some((item) => item.event.attempt === attempt))
           drawn.delete(attempt);
       publish({
-        document: document ?? (now(inputs.document)                    ),
+        document: document ?? now(inputs.document),
         authoritative: state,
         unresolved,
         settled,
@@ -1578,7 +1576,7 @@ export function createSemanticApplication({
             : null;
       publish({
         unresolved: [
-          ...(ledger                 ),
+          ...ledger,
           {
             event: structuredClone(event),
             localId,
@@ -1646,7 +1644,7 @@ export function createSemanticApplication({
       publish({
         unresolved,
         ...(settled.length && {
-          settled: [...(now(inputs.settled)                 ), ...settled],
+          settled: [...now(inputs.settled), ...settled],
         }),
       });
     },
@@ -1699,7 +1697,7 @@ export function createSemanticApplication({
     // Retire those of `attempts` still in a releasable state.
     release(attempts             ) {
       publish({
-        unresolved: (now(inputs.unresolved)                 ).filter(
+        unresolved: now(inputs.unresolved).filter(
           (item) => !(attempts.has(item.event.attempt) && RELEASABLE.has(item.state)),
         ),
       });

@@ -580,8 +580,9 @@ def move_absorbed(event: dict, spec: dict, orders: AuthoredOrders) -> bool:
     authored there; for a move within it, once the version reorders those units.
     A version that only adds or removes other units hasn't written the move, so its
     rank goes on placing the unit in its container. The rank was read among the
-    move's revision's units, so where the version adds or removes units before the
-    gap, the unit may land a place or two from it, still in the container.
+    move's revision's units and authored units rank by index, so the unit shifts
+    from its gap by up to as many places as the version adds or removes before it,
+    still in the container.
     An absorbed move still stands but no longer places its unit: the markup does."""
     unit = event["meaning"]["unit"]
     authored = orders.of(event["widget"], spec["record"]).get(event["detail"]["value"])

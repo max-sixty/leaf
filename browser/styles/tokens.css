@@ -803,12 +803,12 @@
      brick red. So a mark's other meanings are carried by its shape, place and motion,
      and changed and settled marks don't wear the user's green.
 
-     --lf-draft marks words the user put away unsent, the dot the leaf wears for them
-     where nothing has news. It is the neutral step between --lf-border and --lf-muted
+     --lf-draft marks unsent drafts, the dot the leaf and a thread's margin entry wear
+     where nothing is unread. It is the neutral step between --lf-border and --lf-muted
      that holds 3:1 against the panel's ground in either scheme, the least WCAG 1.4.11
      asks of a mark the user must see. At a dot's size a dot in the muted ink is hard to
-     tell from news's, so the draft's dot stands nearer the ground. A draft's margin
-     entry keeps the muted ink (controls.css). */
+     tell from news's, so the draft's dot stands nearer the ground. A standalone draft's
+     margin entry keeps the muted ink (controls.css). */
   --lf-draft: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 44%) l

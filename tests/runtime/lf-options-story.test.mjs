@@ -30,7 +30,6 @@ const props = {
   id: "ship-or-hold",
   multiple: false,
   settled: false,
-  choosable: true,
   offered: true,
   card: false,
   options: [option("ship", "Ship it"), option("hold", "Hold it", "wait")],
@@ -99,9 +98,7 @@ test("a pick of an option the user added names it by its words", () =>
   ));
 
 test("a group that takes no pick now asks nothing", () => {
-  tell({ choosable: false }, (s) =>
-    s.send({ _tag: "Picked", id: "ship" }).expectNone(),
-  );
+  tell({ exhibit: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
   tell({ state: { ...reading([]), choose: { available: false } } }, (s) =>
     s.send({ _tag: "Picked", id: "ship" }).expectNone(),
   );

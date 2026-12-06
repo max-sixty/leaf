@@ -60,6 +60,8 @@
      none.
    - `kept`, what the tab held for the widget's kept members as the seat started, by
      member (`widgetProps`), and nothing for a member the tab held nothing for.
+   - `exhibit`, whether the widget stands inside `[data-lf-exhibit]`, followed across
+     moves (`widgetProps`).
    - What `options.inputs(element, { get, reread, signal })` returns, read through one
      atom, so a reader it calls with `get` gives the component new props when what it
      read moves. It reads the element's attributes and children too: the seat reads it
@@ -316,9 +318,14 @@ const collected                = Symbol("leaf.collected");
 const said                = Symbol("leaf.said");
 const fallen                = Symbol("leaf.fallen");
 
+// Whether `element` stands strictly inside a quoted exhibit (`[data-lf-exhibit] *`),
+// matching the CSS mark delivery paints and working off Leaf as well.
+const exhibited = (element         ) => element.matches("[data-lf-exhibit] *");
+
 export const widgetProps = {
   state: Schema.optional(strictRef             (isWidgetState)),
   kept: Schema.optional(strictRef      (isKept)),
+  exhibit: Schema.optional(Schema.Boolean),
 };
 
 const isSource = (value         )                                 =>
@@ -336,8 +343,9 @@ export const authoredProps = {
 // services, the `Html.Host`, and the document's `AtomRegistry` (readings/effect-root.ts).
 
 
-// What `inputs` returns: every prop except `state`, `kept`, `authored` and `placing`,
-// which Leaf sets, for each member of a union of props.
+// What `inputs` returns: every prop except `state`, `kept`, `exhibit`, `authored` and
+// `placing`, which Leaf sets, for each member of a union of props.
+
 
 
 
@@ -348,6 +356,7 @@ export const authoredProps = {
 
 
 // The options of a widget whose component takes `Props` and hears `Msg`.
+
 
 
 
@@ -594,8 +603,7 @@ const ContributeMount = Mount.makeStream(
         // quoted in an exhibit offers nothing to act on.
         const element = drawerOf(node);
         const register = mounted()?.registerContribution;
-        const margins =
-          !!element && !!register && !element.matches("[data-lf-exhibit] *");
+        const margins = !!element && !!register && !exhibited(element);
         let drawn                             = {};
         let registration                                                  = null;
         // What Leaf reads of the contribution: the drawn one, with each press its
@@ -1489,6 +1497,7 @@ const seatOf = new WeakMap                   ();
 
 
 
+
 let trees = 0;
 
 // A child a seat draws, called as Effect UI calls a component in a view.
@@ -1604,6 +1613,7 @@ export function defineWidget                                  (
         ...given.inputs.value,
         ...given.properties,
         state: given.state,
+        exhibit: given.exhibit,
         ...(keptNames.length > 0 && { kept: h.props.kept }),
         ...(places && {
           authored: h.props.source.children,
@@ -1992,6 +2002,7 @@ export function defineWidget                                  (
       this.#away = false;
       if (moved) {
         seatOf.get(this)?.stands(true);
+        seatOf.get(this)?.changed();
         return seatOf.get(this)?.reread();
       }
       // The host drives the element from this event, and cancels it where it will set
@@ -2010,6 +2021,7 @@ export function defineWidget                                  (
     // inputs again where the element now stands.
     connectedMoveCallback() {
       placeFocusedEditorSelection(this);
+      seatOf.get(this)?.changed();
       seatOf.get(this)?.reread();
     }
 
@@ -2107,6 +2119,7 @@ export function defineWidget                                  (
         state: this.#state,
         properties: this.#properties,
         inputs: inputsRead,
+        exhibit: exhibited(this),
       });
       // A set that moves the sets announces the draw it starts as it is made, inside
       // the host's pass that made it, and the seat is given them once the publication

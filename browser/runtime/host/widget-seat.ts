@@ -695,8 +695,13 @@ function createSeatController(initialNode: SourceElement): SeatController {
     activeHost.addEventListener(
       PENDING_TASK,
       (event) => {
-        event.stopPropagation();
-        holdPresentation((event as PendingTaskEvent).complete);
+        const origin = event.composedPath()[0];
+        if (
+          origin === activeHost ||
+          (origin instanceof Node && drawingWidget(origin) === activeHost)
+        ) {
+          holdPresentation((event as PendingTaskEvent).complete);
+        }
       },
       { signal: drawnAbort.signal },
     );

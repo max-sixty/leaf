@@ -3231,7 +3231,7 @@ def test_a_nested_group_reserves_only_the_cells_it_will_draw(browser, serve):
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held_entry = []
     # Hold the first request for the entry module, and keep the route installed until
-    # the page closes.
+    # the page closes (unrouting while released modules fetch can strand requests).
     page.route(
         "**/leaf.js",
         lambda route: route.fallback() if held_entry else held_entry.append(route),

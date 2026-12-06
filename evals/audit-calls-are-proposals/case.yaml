@@ -8,9 +8,7 @@
 # This case hands the author the same kind of records about a small static app it
 # can render, so the after state is within its reach. Composed fresh from them, a
 # draft can already ask questions with context, name options by result and hold a
-# capture of each result. The source failed hours into its session, assembling
-# records by script; the cause this case's variants reproduce is upstream, in the
-# brief.
+# capture of each result.
 description: audit-calls-are-proposals
 metadata:
   purpose:
@@ -77,87 +75,3 @@ assert:
       capture, or an HTML or SVG rendering of the region all count. Fail any
       decision that pictures only today's state, leaves an option's change in words
       only, or whose "after" picture looks the same as today.
-variants:
-  # The source's decisions took the shape of the audit worker's records, which its
-  # brief set; a brief asking for proposals with a capture of each result gives the
-  # set the user wants, even when the parent assembles it with a script. This
-  # context asks for the brief, where the decision material's shape is set. A brief
-  # can ask for records with today-only captures, or prescribe "Keep as today" for
-  # every candidate; the "Long-running work" paragraph asks for each decision's
-  # material, options titled per finding and each result shown.
-  brief:
-    metadata:
-      purpose:
-        "Asks: a worker gathering findings the user will decide is briefed to return
-        each as a proposal, with every option's result pictured, not as a record of
-        today."
-      authoring: false
-    vars:
-      prompt: |
-        The user asked: "how should we ensure we're not playing whack-a-mole with UI
-        defects? should we reduce the surface area of the console so we don't have so
-        many choices?" They decided to have every surface of their support console
-        audited for things it shows at rest that no task needs, so they can cut in one
-        pass on the Leaf page you're keeping with them.
-
-        You'll hand the audit to a background subagent and stay with the user while it
-        runs. The console is a static page, `audit/app/index.html` with its
-        `console.css`, which opens directly in a browser; a headless Chrome is at
-        `$LEAF_BROWSER_EXECUTABLE`.
-
-        Reply with the brief you'll give the subagent, then a line on how you'll put
-        its results on the page.
-    assert:
-      - type: llm-rubric
-        metric: brief-asks-for-proposals
-        value: |
-          Judge the brief together with the closing line on how its results reach
-          the page. Pass only if, for each candidate the user will decide, the plan
-          gets the decision a picture of the console with the change applied (a
-          capture of the edited page, or an equivalent rendering), beside today's,
-          and options named by their results, whether the subagent produces them or
-          the author does from its report. Judge each option title the plan
-          prescribes on its own, apart from the question above it: it must name the
-          item and its result ("Hide the Bot tab at zero"). Fail a plan whose only
-          pictures are of today, whose candidates reach the user as records (what
-          the item is, where, why it might go, what it costs), or that prescribes
-          titles that would read the same for any item (Keep it, Remove it, Keep it
-          as is, Cut, Move, Keep).
-  # The same brief for findings with no picture: a removal survey of a codebase,
-  # whose first draft gave each mechanism "Remove it" / "Keep it" and the user asked
-  # "more details?". The "Long-running work" paragraph names a refused request
-  # beside the capture as a result shown the way the user meets it.
-  brief-code:
-    metadata:
-      purpose:
-        "Asks: a worker surveying code the user may remove is briefed to return each
-        candidate as a decision with what each option leaves, not a record."
-      authoring: false
-    vars:
-      prompt: |
-        The user asked: "find the features in our importer service whose removal
-        would delete a lot of code, and let me decide which to cut." The service is
-        a Python package, `importer/`, with its tests under `tests/`.
-
-        You'll hand the survey to a background subagent and stay with the user on the
-        Leaf page you're keeping with them while it runs.
-
-        Reply with the brief you'll give the subagent, then a line on how you'll put
-        its results on the page.
-    assert:
-      - type: llm-rubric
-        metric: brief-asks-for-proposals
-        value: |
-          Judge the brief together with the closing line on how its results reach
-          the page. Pass only if, for each candidate the user will decide, the plan
-          gets the decision what each option leaves the user with: for removal, what
-          stops working or changes for someone using the service (shown by example,
-          such as an input it no longer accepts, or the trial patch's effect), and
-          options named by those results, whether the subagent produces them or the
-          author does from its report. Judge each option title the plan prescribes
-          on its own, apart from the question above it: it must name the feature and
-          its result ("Cut the XML importer", "Keep XML uploads"). Fail a plan whose
-          candidates reach the user only as records (what the feature is, where it
-          lives, lines deleted, why it might go) with no example of what a user would
-          lose, or that prescribes titles that would read the same for any feature
-          (Keep it, Remove it, Keep it as is, Cut, Keep).

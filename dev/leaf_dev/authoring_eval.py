@@ -14,8 +14,7 @@ render check's screenshots survive alongside the sample. Report captures use the
 selected eval viewports, which also reach the author in its request. `check_log`
 lists the author's tool calls in order with the output of each `page check` and
 `package check` it ran, so a reader or grader can tell what the checks told the author
-and what it did next. Reading
-and instruction-only probes stay with native providers.
+and what it did next.
 The plain HTML control gets the same request with no Leaf in reach, writes
 `index.html` itself, and is captured and judged from a static server.
 The shared authoring prompt lives in `evals/workflows/authoring_eval.yaml`.

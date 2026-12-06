@@ -11,16 +11,16 @@ Code's module adds what it alone sees: the tool calls the main thread is running
 the main thread's last request, which a light fork resends, and the end of a
 main-loop turn the model answered.
 
-Each duty Leaf asks of the session's model has a module of its own, and its report
-reaches that module through `hooks.cmd_fork`; a new duty adds a row here and a module:
+Leaf asks the session's model for these duties, and `hooks.cmd_fork` hands each
+report to the step that takes it:
 
 | duty | when Leaf asks it | call | module | what the agent hears back |
 | --- | --- | --- | --- | --- |
-| turn-end check | a main-loop turn the model answered ends | light fork | `turn_end_check.py` | each record it wrote, fix it made and finding, as a queued line |
-| the asks' writer | the check's answer has asks, and its turn is still the current one | completion | `turn_end_check.py` (`writer`) | each ask it wrote, with the check's other lines |
-| page repair | the check names a stale passage Leaf didn't fix, and its turn is still the current one; the module starts it only in a permission mode that asks the user nothing (`UNASKED_MODES`) | spawn fork | `turn_end_check.py` (`repair`), `page_repair.py` | the words it changed, or each finding as the check found it, as a queued line |
-| line fork | a round of the user's in a thread awaits the agent's working line | light fork | `forks.py` | its line, in the thread's next delivery |
-| summary fork | at the line fork's moment, where Leaf suggests a range of a long thread to fold | light fork | `summary_fork.py` | the summary it wrote, or the range it couldn't, as a queued line |
+| turn-end check | a main-loop turn the model answered ends while the session holds a page Leaf can read; turns that end while one runs report once after it | light fork | `turn_end_check.py` | each record it wrote, fix it made and finding, as a queued line |
+| the asks' writer | the check's answer has asks, and its turn is still the current one | completion | `turn_end_check.py` (`writer`) | each ask it wrote, with the check's other lines; an ask Leaf couldn't post, with its message or notes and why, for the agent to ask |
+| page repair | the check names a stale passage Leaf didn't fix, and its turn is still the current one; the module starts it only in a permission mode that asks the user nothing (`UNASKED_MODES`) | spawn fork | `turn_end_check.py` (`repair`), `page_repair.py` | as a queued line: the words it changed, with what it says it left undone; each finding as the check found it, with why, where it changed nothing; or the revision to compare the page with, where Leaf couldn't read its report |
+| line fork | a round of the user's in a thread awaits the agent's working line, beside the round's delivery | light fork | `forks.py` | its line, in the thread's next delivery; nothing where the agent spoke in the thread first, when Leaf drops the line and notes it in the page's diagnostics |
+| summary fork | at the line fork's moment, where Leaf suggests a range of a long thread to fold | light fork | `summary_fork.py` | the summary it wrote, or the range it couldn't fold, as a queued line; nothing where it folds nothing or a newer summary supersedes it |
 | page-server completion | a page server asks for one, such as a new thread's title | completion | `completions.py` | nothing: the page server takes the reply |
 
 How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Each
@@ -76,6 +76,8 @@ import json
 
 from leaf.base.schema import SKILL_FILE
 
+# Words an answer gives: a string holding more than whitespace (`read_answer`).
+WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
 # The skill's references, whose paragraphs a duty that follows the agent's guidance
 # quotes (`reference_paragraph`).
 REFERENCES = SKILL_FILE.parent / "references"

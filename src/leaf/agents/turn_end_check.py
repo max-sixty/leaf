@@ -50,7 +50,7 @@ What the fork is asked is prose beside this module,
 `src/leaf/agents/turn-end-check.md`; `fork_prompt` sends it verbatim with each page's
 facts and the answer's form. It asks for two things. Asks: what Leaf's rule for On Me puts there
 that the agent left to the user and no On Me item holds. The fork reads that rule as
-the agent does (`guidance`), since the user chose that the fork apply Leaf's standard
+the agent does (`carrier.guidance`), since the user chose that the fork apply Leaf's standard
 policy rather than a wording of its own, so a question such as whether a suggested
 follow-up goes On Me is settled once, by that rule. They chose the same for how a
 question reads. A fork made late in a long session writes as that session's replies
@@ -184,11 +184,8 @@ doesn't like this cap and accepts it as a place to start: the fork finds nothing
 in the text it doesn't see. A design that shows the fork only what it needs, such as
 what changed since its last check or the passages it asks to read, would replace it.
 
-Leaf changes what the fork finds stale as `page_repair.py` says: in place, where the
-fork gives a few words' edit Leaf can make (`page_repair.fix`), and otherwise
-through a repair fork, a spawn fork of the conversation the check starts for each
-page with such passages (`repair`), and whose end it takes (`repaired`). It does
-either only while no turn has opened since the fork read the conversation.
+Leaf changes what the fork finds stale as `page_repair.py` says; the check starts
+each repair fork (`repair`) and takes its end (`repaired`).
 
 Leaf queues one line for each record, finding and repair (`agent_queue.py`). A
 finding's line carries the fork's summary, the words from the conversation it rests on
@@ -269,8 +266,6 @@ WRITER = (
     "the agent writes one."
 )
 
-_WORDS = {"type": "string", "minLength": 1, "pattern": r"\S"}
-
 # Each kind of finding, as the agent's line names it: the one list of kinds, which
 # the answer's schema and form read.
 FOUND = {
@@ -290,9 +285,9 @@ ANSWER = {
                 "type": "object",
                 "properties": {
                     "page": {"type": "string", "minLength": 1},
-                    "title": _WORDS,
+                    "title": carrier.WORDS,
                     # The notes the writer writes its message from (`writer`).
-                    "text": _WORDS,
+                    "text": carrier.WORDS,
                     # The page's words the ask concerns, or "" for the page as a whole.
                     "passage": {"type": "string"},
                     # The earlier question it asks again (`message:<id>`), or "".
@@ -312,7 +307,7 @@ ANSWER = {
                 "properties": {
                     "kind": {"enum": list(FOUND)},
                     "page": {"type": "string", "minLength": 1},
-                    "summary": _WORDS,
+                    "summary": carrier.WORDS,
                     # The agent's or the user's words, which the agent finds the
                     # original message by.
                     "quote": {"type": "string"},
@@ -327,7 +322,7 @@ ANSWER = {
                             {
                                 "type": "object",
                                 "properties": {
-                                    "words": _WORDS,
+                                    "words": carrier.WORDS,
                                     "replacement": {"type": "string"},
                                 },
                                 "required": ["words", "replacement"],
@@ -356,8 +351,8 @@ WRITTEN = {
                 "type": "object",
                 "properties": {
                     "ask": {"type": "integer", "minimum": 1},
-                    "title": _WORDS,
-                    "text": _WORDS,
+                    "title": carrier.WORDS,
+                    "text": carrier.WORDS,
                 },
                 "required": ["ask", "title", "text"],
                 "additionalProperties": False,
@@ -565,7 +560,7 @@ def _block(facts: dict) -> str:
 
 def fork_prompt(pages: list[dict]) -> str:
     """The one message a fork answers: the check's prompt (`REFERENCE`), the agent's
-    guidance for asking (`guidance`), each page's facts (`page_facts`) and the
+    guidance for asking (`carrier.guidance`), each page's facts (`page_facts`) and the
     answer's form (`answer_form`, `ANSWER`)."""
     blocks = "\n\n".join(_block(facts) for facts in pages)
     rules = "\n\n".join(carrier.guidance(GUIDANCE))

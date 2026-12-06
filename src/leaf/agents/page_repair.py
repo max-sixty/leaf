@@ -1,68 +1,58 @@
 """How Leaf changes a page's words for the agent, and what it tells the agent it
 changed: the one place something other than the agent writes a page's source. The
 turn-end check (`turn_end_check.py`) names a stale passage, a page still saying what
-no longer fits the work, and Leaf either makes the few words' fix the check's fork
-gave (`fix`) or starts a repair fork on the passage (`prompt`, `REPAIRED`). Either
-way the agent hears the words the page now reads differently (`published`), read
-from the page's revisions (`reading`, `lines`, `changes`). The check imports this
-module, and this module imports nothing from the check.
+no longer fits the work. Where its fork gave a few words' edit that Leaf can place,
+Leaf makes it (`fix`); any other stale passage goes to a repair fork (`prompt`,
+`REPAIRED`). Either way the agent hears the words the page now reads differently
+(`published`), read from the page's revisions (`reading`, `lines`, `changes`).
 
-The fork fixes a stale passage itself only where a few words fix it, such as a lede
-that still says work is running. Leaf repairs any other stale passage with a spawn
-fork of the conversation, which works as the agent would, with the session's tools
-and permissions (`turn_end_check.repair`, `carrier.py`), rather than by waking the
+The repair fork is a spawn fork of the conversation, which works as the agent would,
+with the session's tools and permissions (`carrier.py`), rather than a wake of the
 session: the user chose that because each wake spends a turn of the agent they are
 working with on Leaf's bookkeeping. The user chose a plain spawn fork over the agent
 Leaf first started, an agent type of Leaf's own that a tool guard kept to the page
 and that started from a brief the check wrote, judging that machinery cardinality
-without benefit. That agent's one measured gain was cheaper requests, about 30K input-token
-equivalents a repair, where a fork reads the conversation from the main thread's
-cache at each request: 13K for 3 requests on a 44K-token conversation, and about 35K
-to 71K at the median conversation a stale passage woke the agent in. A fork holds
-every fact the conversation does, as the woken agent did when it fixed 18 of 30 stale
-passages a trial replayed, where the briefed agent fixed 13. So the check
-only names a stale passage, and the repair fork judges, as the agent would, whether
-the fix is its to make. The agent hears every word the repair fork changed, and what
-the repair fork leaves undone reaches the agent as a finding does.
+without benefit. That agent's one measured gain was cheaper requests, about 30K
+input-token equivalents a repair, where a fork reads the conversation from the main
+thread's cache at each request: 13K for 3 requests on a 44K-token conversation, and
+about 35K to 71K at the median conversation a stale passage woke the agent in. A fork
+holds every fact the conversation does, as the woken agent did when it fixed 18 of 30
+stale passages a trial replayed, where the briefed agent fixed 13. So the check only
+names a stale passage, and the repair fork judges, as the agent would, whether the fix
+is its to make.
 
-A stale finding may carry an edit: the page's words and the words to put
-in their place. Leaf makes it (`fix`) only while no turn has opened since the fork
-read the conversation, and only where the page shows the words once. The reading,
-not the file's text, says which place in the source the user reads the words that
-change from (`_place`), so a copy in the head, a script, a style, a comment or a
-draft body the user rewrote is never the one changed. Leaf swaps just those words in
-`index.html` (`fixed_source`), keeping the source's whitespace between them so a line
-or paragraph break among them stays, checks that the page then reads as before but
-for them, and publishes the save as an agent's is checked and published, putting the
-source back where the check fails. A fix whose changing words cross markup, whose
-new words hold a tag, that would drop a line break, or that Leaf can't otherwise
-place goes to the repair fork instead. When Leaf publishes a fix, the
-agent gets a one-line summary of the change so it can revert or carry it back to a
-generator file if needed.
+A stale finding may carry an edit: the page's words and the words to put in their
+place. Leaf makes it (`fix`) only while no turn has opened since the fork read the
+conversation, and only where the page shows the words once. The reading, not the
+file's text, says which place in the source the user reads the words that change from
+(`_place`), so a copy in the head, a script, a style, a comment or a draft body the
+user rewrote is never the one changed. Leaf swaps just those words in `index.html`
+(`fixed_source`), keeping the source's whitespace between them so a line or paragraph
+break among them stays, checks that the page then reads as before but for them, and
+publishes the save as an agent's is checked and published, putting the source back
+where the check fails. Leaf places no fix whose changing words cross markup, whose new
+words hold a tag, or that would drop a line break. When Leaf publishes a fix, the agent
+gets a one-line summary of the change so it can revert or carry it back to a generator
+file if needed.
 
-Every other stale passage, one the fork gave no edit for or whose edit Leaf couldn't
-make, goes to the repair fork. While no turn has opened since the fork read the
-conversation, Leaf starts one repair fork for each page with such passages
-(`turn_end_check.repair`), so two never edit one page's source at once. Leaf's prompt
-(`prompt`) names each passage as the check found it, says the repair fork is not the
-agent and does only this repair, and carries its rules: find the passage without
-reading the page whole, check that it is still stale, rewrite only what the finding
-names in the page's own register, and change nothing where the fix needs a choice
-only the agent or the user can make or a change to Leaf's own records. A page built
-from another file is repaired too: the line telling the agent of the repair asks it
-to carry the change into that file, as a fix's does. Once the repair fork ends, Leaf
-publishes the source as an agent's save is published and tells the agent the words
-the page reads differently than in the revision the repair started from
-(`turn_end_check.repaired`), in a fix's form (`published`), with what the repair fork
-says it left undone. The words come from
-the page's revisions rather than from the repair fork's account, so the agent hears
-what the page now says. Where it changed nothing, each finding reaches the agent as
-the check found it, with why, and where Leaf fails to read the repair's report, the
-agent hears which revision to compare the page with, since the source may hold edits
-Leaf hasn't published. The module reports the repair once the repair fork ends,
-whatever turns open meanwhile. A turn opened while it runs may edit the same page, a
-rare overlap Leaf accepts: the line telling the agent of the repair then gives the
-agent's own edits made meanwhile as the repair's.
+While no turn has opened since the fork read the conversation, the check starts one
+repair fork for each page with stale passages Leaf didn't fix
+(`turn_end_check.repair`), so two never edit one page's source at once. Its prompt
+(`prompt`) names each passage as the check found it and carries the rules the fork
+follows. A page built from another file is repaired too: the line telling the agent of
+the repair asks it to carry the change into that file, as a fix's does. Once the
+repair fork ends, Leaf publishes the source as an agent's save is published and tells
+the agent the words the page reads differently than in the revision the repair
+started from (`turn_end_check.repaired`), in a fix's form (`published`), with what the
+repair fork says it left undone. The words come from the page's revisions rather than
+from the repair fork's account, so the agent hears what the page now says. Where it
+changed nothing, each finding reaches the agent as the check found it, with why, and
+where Leaf fails to read the repair's report, the agent hears which revision to
+compare the page with, since the source may hold edits Leaf hasn't published. The
+module reports the repair once the repair fork ends, whatever turns open meanwhile. A
+turn opened while it runs may edit the same page, a rare overlap Leaf accepts: the
+line telling the agent of the repair then gives the agent's own edits made meanwhile
+as the repair's.
 """
 
 import re
@@ -71,18 +61,13 @@ from html import escape
 from itertools import chain, islice
 from pathlib import Path
 
+from leaf.agents import carrier
+
 # The repair fork's answer (`turn_end_check.repaired`), which the last paragraph of
 # its prompt asks for (`prompt`).
 REPAIRED = {
     "type": "object",
-    "properties": {
-        "undone": {
-            "anyOf": [
-                {"type": "null"},
-                {"type": "string", "minLength": 1, "pattern": r"\S"},
-            ]
-        }
-    },
+    "properties": {"undone": {"anyOf": [{"type": "null"}, carrier.WORDS]}},
     "required": ["undone"],
     "additionalProperties": False,
 }

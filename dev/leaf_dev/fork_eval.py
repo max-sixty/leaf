@@ -22,8 +22,8 @@ holds the session's forks lane (`leases.take_lane`) while the user's waiting mes
 are admitted, as the event endpoint admits them, and until the answer is taken, as the
 pages follower holds it, and reports the round the follower would list (`forks.look`,
 `LOOK`). A turn-end case's Leaf line
-(`found`) is rendered by the arm's `turn_end_check._found`, so a change to its wording
-reaches the conversation; an arm without it passes no findings on and gets no line.
+(`found`) is rendered by the arm's own `turn_end_check._found`, so a change to its
+wording reaches the conversation, and an arm that has no `_found` fails the case.
 
 The conversation is rendered as a Claude Code transcript under the same session id,
 in a home and cwd of its own outside the repository (`claude_child`), and resumed
@@ -233,15 +233,11 @@ from leaf.commands.agent_state import turn_end_facts
 print(json.dumps(facts["text"]))
 """
 
-# The line Leaf's turn-end check queues for a finding, or null on an arm that queues none.
+# The line Leaf's turn-end check queues for a finding.
 FOUND = """
 import json, sys
-try:
-    from leaf.agents.turn_end_check import _found
-except ImportError:
-    print("null")
-else:
-    print(json.dumps(_found(sys.argv[1], json.load(sys.stdin), sys.argv[2], True)))
+from leaf.agents.turn_end_check import _found
+print(json.dumps(_found(sys.argv[1], json.load(sys.stdin), sys.argv[2], True)))
 """
 
 
@@ -438,7 +434,7 @@ def answered(asked: dict, run: dict) -> dict:
 def conversation(scenario: dict, leaf: Leaf, page: Path) -> list[dict]:
     """The case's turns: each `from` item replaced by the named conversation's,
     `{page}` and `{session}` by the case's, and each `found` by the line the arm's
-    turn-end check queues for that finding, or by nothing where it queues none."""
+    turn-end check queues for that finding."""
     values = {"{page}": str(page), "{session}": leaf.session}
     turns = []
     for turn in scenario["conversation"]:
@@ -450,8 +446,7 @@ def conversation(scenario: dict, leaf: Leaf, page: Path) -> list[dict]:
                 line = leaf.python(
                     FOUND, str(page), leaf.session, stdin=json.dumps(each["found"])
                 )
-                if line is not None:
-                    turns.append({"leaf": line})
+                turns.append({"leaf": line})
             else:
                 turns.append(each)
     return turns

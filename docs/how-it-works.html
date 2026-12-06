@@ -119,8 +119,8 @@
         white-space: nowrap;
       }
 
-      /* In the fork map, forks are tinted, and the one with the session's tools
-         is outlined too. */
+      /* In the fork map, forks are tinted, and those with the session's tools
+         are outlined too. */
       #forks-map-diagram .pele-node:is(.fork, .tools) :is(rect, polygon, path) {
         fill: var(--lf-accent-tint);
         stroke: var(--lf-accent);
@@ -4198,13 +4198,15 @@ EOF</code></pre>
             to check the session's pages against the conversation.
           </p>
           <p id="forks-kinds">
-            Leaf makes three kinds of fork, at two moments. When the user writes in a
+            Leaf makes four kinds of fork, at two moments. When the user writes in a
             thread, Leaf makes a line fork and, on a long thread, a summary fork. When
-            the main thread ends a turn, it makes the turn-end check. None can call
-            tools, so each answers in text and Leaf acts on the answer. The fork
-            subagent is the main thread's own: it has the session's tools, and the main
-            thread spawns it where a message's work can run beside its own. This tab
-            follows a thread message, then the
+            the main thread ends a turn, it makes the turn-end check, which starts a
+            repair fork for a page whose stale passages Leaf can't fix itself. The first
+            three can't call tools, so each answers in text and Leaf acts on the answer;
+            the repair fork has the session's tools and rewrites the page's source
+            itself. The fork subagent is the main thread's own: it has the session's
+            tools, and the main thread spawns it where a message's work can run beside
+            its own. This tab follows a thread message, then the
             <a href="#turn-end-fork">turn-end check</a>.
           </p>
           <figure id="forks-map" class="diagram-figure gist">
@@ -4212,7 +4214,7 @@ EOF</code></pre>
               <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself, and passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf tells the agent the words it changed; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -4226,16 +4228,18 @@ flowchart TD
   check -- "question left in chat:&lt;br/&gt;notes on it" --&gt; writer["Writer&lt;br/&gt;the notes only"]
   writer --&gt; onme["Leaf posts it On Me"]
   check -- a few stale words --&gt; edit["Leaf swaps them"]
+  check -- other stale passages --&gt; repair["Repair fork&lt;br/&gt;the session's tools"]
+  repair --&gt; rewrote["It rewrites them, and Leaf&lt;br/&gt;tells the agent the words"]
   check -- anything else --&gt; note["A note the agent reads&lt;br/&gt;at its next step"]
   class line,sum,check fork
-  class work tools
+  class work,repair tools
 </pre>
             </lf-diagram>
             <figcaption id="forks-map-caption">
               <strong>Leaf's forks in Claude Code.</strong> Forks are tinted, and the
-              fork subagent, outlined, is the one with the session's tools, which the
-              main thread spawns rather than Leaf. The writer is a model call that reads
-              no conversation, not a fork.
+              two with the session's tools are outlined: the fork subagent, which the
+              main thread spawns, and the repair fork, which Leaf starts. The writer is
+              a model call that reads no conversation, not a fork.
             </figcaption>
           </figure>
           <details id="forks-carrier-details">

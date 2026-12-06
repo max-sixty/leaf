@@ -120,7 +120,7 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.carrier import light_fork, read_answer, run_facts
+from leaf.agents.carrier import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.delivery import ReceiptRefused, batch_data, current_responses
 from leaf.agents.thread import Receipt, post_reply
 from leaf.base.findings import Rejected
@@ -140,7 +140,7 @@ LINE_OPENING = "<leaf-line-fork>"
 ANSWER = {
     "type": "object",
     "properties": {
-        "line": {"type": "string", "minLength": 1, "pattern": r"\S"},
+        "line": WORDS,
     },
     "required": ["line"],
     "additionalProperties": False,

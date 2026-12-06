@@ -64,7 +64,7 @@ line fork's.
 from pathlib import Path
 
 from leaf.agents.agent_queue import queue
-from leaf.agents.carrier import read_answer, reference_paragraph
+from leaf.agents.carrier import WORDS, read_answer, reference_paragraph
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns
@@ -89,7 +89,7 @@ ANSWER = {
             "properties": {
                 "from": {"type": "string", "minLength": 1},
                 "through": {"type": "string", "minLength": 1},
-                "text": {"type": "string", "minLength": 1, "pattern": r"\S"},
+                "text": WORDS,
             },
             "required": ["from", "through", "text"],
             "additionalProperties": False,

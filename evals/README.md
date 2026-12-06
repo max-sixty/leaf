@@ -24,7 +24,13 @@ pnpm run eval:view
 
 - **Cases.** Each argument is a case name or glob. A bare task (`document`) runs
   its complete workflow; `task/context` (`document/resume`) runs one of its
-  diagnostic contexts, declared under `variants`. No argument runs every task.
+  diagnostic contexts, declared under `variants`. One-off scratch cases go under
+  `.tmp/evals/` (as `.tmp/evals/<name>.yaml` or `.tmp/evals/<name>/case.yaml`):
+  they run by name (for example `uv run leaf-dev eval run my-probe --harness
+  claude-code --base`) and re-grade with `--from` while they exist, stay out of
+  git and bare all-catalog runs, resolve `file://` references under `evals/`,
+  and borrow another task's pinned fixtures via `metadata.files`. No argument
+  runs every task under `evals/`.
 - **Arms.** `head`, the working tree, always runs. `--base` adds the merge base
   with `main` as a second arm, `base`, and `--base REF` adds that ref; put cases
   before it. An arm holds only the plugin payload, with no git history, so an agent
@@ -270,32 +276,49 @@ handoff or usability; HTML controls have no equivalent early revision history.
 
 ## Case format
 
-A short case is one prompt with native assertions: `vars.prompt` carries the
-request, and `assert` judges what the agent wrote, its markup, code and prose, with
-`llm-rubric` assertions that each state the property the case is about. A `regex`
-or `not-regex` matches only a literal the reply must or must not contain, such as a
-command name or a URL: replies spell markup and commands in too many ways (attribute
-order, quoting, launcher paths, continued lines) for a pattern to grade them. The
-runner invokes the installed arm's Leaf skill through Codex's native skill input
-for source and reading probes; Claude Code receives a request to use the plugin's
-skill. These probes may only read (Claude Code's Skill and Read tools; Codex's
-read-only sandbox), so a prompt that needs a page asks for its HTML in the reply,
-and one that grades what the
-agent would do asks for the commands it would run. They may also ask the arm's Leaf
-what a page's packages tell an author and which packages it could select: Claude Code
-runs `leaf page instructions`, `leaf page vocabulary` and `leaf package list`, and
-Codex runs any `leaf` command through the plugin's `leaf` tool. A case that declares
-`metadata.page`, the packages its page takes after Leaf's `reading` theme (`[]` for
-none), gives its probe that page, initialized, and the prompt names
-it (`page_prompt` in `workflows/eval.yaml`). The runner tells such a probe
-the time first, `now` in `workflows/eval.yaml` or the case's own `vars.now`, so
-the ages its fixtures' times give hold whenever it runs. Opus 5.5's safeguards refuse a
-prompt asking for its tool calls with their JSON input. The leading comment says
-what situation the case reproduces and the failure it invites, `metadata.purpose`
-the behavior it pins, and `metadata.tags` its area; where the case came from and what
-its runs measured go in the commit that adds or changes it. `description` is the
-short task name shown in reports (for example, "CSS cascade survey"); the directory
-address remains the case ID used for selection and grouping.
+Match a case's execution mode and assertions to the real workflow:
+
+- **Artifact-building tasks (`metadata.authoring: true` or a complete-task
+  `metadata.executor`)** cover any task that writes a page—including pages that
+  author and use a local package, as `widget-written-as-a-component` does—checked
+  with `leaf page check --render` or a browser; complete tasks (`metadata.executor`)
+  cover multi-turn revisions, user feedback, and delivery rounds. A read-only
+  probe cannot write files, so it cannot show a fix in Leaf's runtime, defaults,
+  or checks; it can only reward prose.
+- **Grade produced artifacts deterministically first.** Prefer a Python or
+  JavaScript assertion that reads the saved files, the checks' output, or the
+  live page, as `widget_form.py`, `draw_failures.py`, and `widget_rating.py` do,
+  to an `llm-rubric` that reads the source. Reserve `llm-rubric` for open-ended
+  prose or editorial judgment that no deterministic check can settle, and `regex`
+  / `not-regex` for exact literal strings such as a command name or URL. Grade
+  the user-visible outcome rather than compliance with a specific rule or
+  phrasing in the docs.
+- **Read-only probes** (neither `metadata.authoring` nor `metadata.executor`)
+  fit only workflow and communication decisions whose real output is a short
+  reply or choice without building or checking files, such as whether to answer
+  in chat or on a page, or how to reply in a thread. Do not add read-only probes
+  that ask an agent to recite HTML, CSS, or widget code in chat.
+
+A short read-only probe is one prompt with native assertions: `vars.prompt`
+carries the request, and `assert` judges the reply. The runner invokes the
+installed arm's Leaf skill through Codex's native skill input for reading probes;
+Claude Code receives a request to use the plugin's skill. These probes may only
+read (Claude Code's Skill and Read tools; Codex's read-only sandbox). They may
+also ask the arm's Leaf what a page's packages tell an author and which packages
+it could select: Claude Code runs `leaf page instructions`, `leaf page vocabulary`
+and `leaf package list`, and Codex runs any `leaf` command through the plugin's
+`leaf` tool. A case that declares `metadata.page`, the packages its page takes
+after Leaf's `reading` theme (`[]` for none), gives its probe that page,
+initialized, and the prompt names it (`page_prompt` in `workflows/eval.yaml`).
+The runner tells such a probe the time first, `now` in `workflows/eval.yaml` or
+the case's own `vars.now`, so the ages its fixtures' times give hold whenever it
+runs. Opus 5.5's safeguards refuse a prompt asking for its tool calls with their
+JSON input. The leading comment says what situation the case reproduces and the
+failure it invites, `metadata.purpose` the behavior it pins, and `metadata.tags`
+its area; where the case came from and what its runs measured go in the commit
+that adds or changes it. `description` is the short task name shown in reports
+(for example, "CSS cascade survey"); the directory address remains the case ID
+used for selection and grouping.
 
 A short case that needs real authoring declares `metadata.authoring: true`.
 Its agent has native file and command tools, the path of a page to create, the
@@ -335,17 +358,12 @@ widget bound to a data source, such as a patch view, draws text the HTML doesn't
 so a rubric about that text passes `metadata.page_data`, each bound source's value by
 id, beside the HTML in its `transform`, as `findings-show-their-cases` does.
 
-Use authoring cases for media preparation and checking or repairing rendering. Keep
-source and reading probes for decisions that need no rendered page: those whose rules
-the skill's references hold, and, with `metadata.page`, widget markup whose rules an
-author reads through `leaf page instructions --use`. Use complete tasks for
-revisions, user feedback and delivery rounds.
-Authoring adds tool turns and a render check to each sample;
-`setup_seconds`, native trace accounting and Promptfoo's `latencyMs` expose those
-costs separately. Each sample has its own temp directory. Native tool permissions
+Authoring adds tool turns and a render check to each sample; `setup_seconds`,
+native trace accounting and Promptfoo's `latencyMs` expose those costs
+separately. Each sample has its own temp directory. Native tool permissions
 match the complete-task executors: Codex allows native tools without approval;
 on macOS, Claude Code's sandbox prevents writes to shared temporary paths while
-allowing its owned directories, as described under **Isolation**.
+allowing its owned directories, as described under **Isolation and models**.
 
 Internal instruction cases exercise developing Leaf itself;
 `.claude/skills/developing-leaf/references/instruction-changes.md`, "Score an

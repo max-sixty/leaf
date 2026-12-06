@@ -25,6 +25,12 @@ from leaf_dev.sandbox import private_program
 from leaf_dev.sessions import LiveSession
 
 
+@pytest.fixture(autouse=True)
+def _isolate_scratch_cases(tmp_path, monkeypatch):
+    """Keep a developer's `.tmp/evals/` out of tests that read `catalog()`."""
+    monkeypatch.setattr(module, "SCRATCH_CASES", tmp_path / "no-scratch-evals")
+
+
 def test_live_session_drains_output_while_observing_the_page(tmp_path, monkeypatch):
     # A provider keeps producing notifications while canonical page state is read.
     # Blocking its reader there can fill the transport buffer and starve PONGs.
@@ -1158,3 +1164,79 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
         "evidence": str(tmp_path),
         "model": "gpt-6.2-sol",
     }
+
+
+def test_scratch_cases_load_from_tmp_and_reject_collisions(tmp_path, monkeypatch):
+    """Scratch cases under `.tmp/evals/` run when named, stay out of bare
+    all-catalog runs, honor `metadata.files` in read-only probes, and fail on
+    name collisions with the catalog."""
+    import click
+
+    scratch_dir = tmp_path / "evals"
+    scratch_dir.mkdir()
+    (scratch_dir / "scratch-probe.yaml").write_text(
+        "description: scratch probe\n"
+        "metadata:\n"
+        "  authoring: true\n"
+        "vars:\n"
+        "  prompt: Build a small review page.\n"
+        "assert:\n"
+        "  - type: python\n"
+        "    metric: widgets-draw\n"
+        "    value: file://../dev/leaf_dev/draw_failures.py\n"
+        "variants:\n"
+        "  sibling:\n"
+        "    vars:\n"
+        "      prompt: Build a second review page.\n"
+    )
+    (scratch_dir / "borrowed-fixtures.yaml").write_text(
+        "description: borrowed fixtures\n"
+        "metadata:\n"
+        "  files: assessment-surfaces-pending-decisions\n"
+        "vars:\n"
+        "  prompt: Check the media.\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Answers.\n"
+    )
+    monkeypatch.setattr(module, "SCRATCH_CASES", scratch_dir)
+
+    assert "scratch-probe" not in module.select_cases(())
+    assert module.select_cases(("scratch-probe*",)) == [
+        "scratch-probe",
+        "scratch-probe/sibling",
+    ]
+    config = module.prepare(
+        ["scratch-probe", "scratch-probe/sibling", "borrowed-fixtures"],
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("claude-code",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    assert [t["metadata"]["case"] for t in config["tests"]] == [
+        "scratch-probe",
+        "scratch-probe/sibling",
+        "borrowed-fixtures",
+    ]
+    borrowed = next(
+        t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
+    )
+    (probe_column,) = (
+        p for p in config["providers"] if p["label"] == "claude-code/head"
+    )
+    fixture_dir = Path(
+        probe_column["config"]["working_dir"].replace(
+            "{{leaf_fixture}}", borrowed["vars"]["leaf_fixture"]
+        )
+    )
+    assert (fixture_dir / "media").is_dir()
+
+    (scratch_dir / "document.yaml").write_text("vars:\n  prompt: Shadow.\n")
+    with pytest.raises(click.ClickException, match="collides with an existing case"):
+        module.catalog()
+    (scratch_dir / "document.yaml").unlink()
+
+    (scratch_dir / "empty.yaml").write_text("")
+    with pytest.raises(click.ClickException, match=r"empty\.yaml.*YAML mapping"):
+        module.catalog()

@@ -83,6 +83,9 @@ from leaf_dev.sessions import TURN_LIMIT, WORKFLOW_LIMIT, claude_child
 PROMPTFOO = ROOT / "node_modules/.bin/promptfoo"
 # Where people find this checkout's runs: each a link to the run in the state home.
 RUNS = ROOT / ".tmp/eval"
+# One-off scratch cases outside git (`*.yaml` or `*/case.yaml`); run by name, skipped
+# when `eval run` selects the whole catalog with no CASE arguments.
+SCRATCH_CASES = ROOT / ".tmp/evals"
 SKILL_PREFIX = definition("eval")["skill_prefix"]
 PAGE_PROMPT = definition("eval")["page_prompt"]
 NOW = definition("eval")["now"]
@@ -97,48 +100,70 @@ def context_case(source: dict, address: str) -> dict:
     return {
         **primary,
         **variant,
-        "metadata": {**primary["metadata"], **variant.get("metadata", {})},
+        "metadata": {**primary.get("metadata", {}), **variant.get("metadata", {})},
         "vars": {**primary.get("vars", {}), **variant.get("vars", {})},
     }
 
 
-def catalog() -> dict[str, dict]:
-    """Expand named contexts, preserving each task's native Promptfoo test."""
+def load_case(path: Path) -> dict[str, dict]:
+    """Expand one case YAML (primary plus named variants) under its task name."""
+    source = yaml.safe_load(path.read_text())
+    if not isinstance(source, dict):
+        raise click.ClickException(f"{path}: expected a YAML mapping")
+    task = path.parent.name if path.name == "case.yaml" else path.stem
+    cases = {}
+    for address in [
+        task,
+        *(f"{task}/{name}" for name in source.get("variants", {})),
+    ]:
+        case = context_case(source, address)
+        metadata = case.get("metadata", {})
+        if metadata.get("authoring") and metadata.get("executor"):
+            raise click.ClickException(
+                f"eval case {address}: metadata.authoring and metadata.executor "
+                "select different execution modes; declare only one"
+            )
+        if executor := metadata.get("executor"):
+            case["assert"] = definition(executor.rsplit(".", 1)[1])["cases"][
+                case["metadata"]["scenario"]
+            ]["assert"]
+        cases[address] = case
+    return cases
+
+
+def catalog(*, include_scratch: bool = True) -> dict[str, dict]:
+    """Expand named contexts, preserving each task's native Promptfoo test.
+
+    With `include_scratch`, also loads temporary cases under `SCRATCH_CASES`
+    (`*.yaml` or `*/case.yaml`) so one-off A/B probes stay out of git.
+    """
     cases = {}
     for path in sorted((ROOT / "evals").glob("*/case.yaml")):
-        source = yaml.safe_load(path.read_text())
-        task = path.parent.name
-        for address in [
-            task,
-            *(f"{task}/{name}" for name in source.get("variants", {})),
-        ]:
-            case = context_case(source, address)
-            metadata = case.get("metadata", {})
-            if metadata.get("authoring") and metadata.get("executor"):
-                raise click.ClickException(
-                    f"eval case {address}: metadata.authoring and metadata.executor "
-                    "select different execution modes; declare only one"
-                )
-            if executor := metadata.get("executor"):
-                case["assert"] = definition(executor.rsplit(".", 1)[1])["cases"][
-                    case["metadata"]["scenario"]
-                ]["assert"]
-            cases[address] = case
+        cases.update(load_case(path))
+    if include_scratch and SCRATCH_CASES.is_dir():
+        for path in sorted(
+            (*SCRATCH_CASES.glob("*.yaml"), *SCRATCH_CASES.glob("*/case.yaml"))
+        ):
+            for address, case in load_case(path).items():
+                if address in cases:
+                    raise click.ClickException(
+                        f"{path}: case {address!r} collides with an existing case"
+                    )
+                cases[address] = case
     return cases
 
 
 def select_cases(globs: tuple[str, ...]) -> list[str]:
     """Bare tasks select primary workflows; task/context selects a diagnostic."""
+    if not globs:
+        return [
+            case for case in sorted(catalog(include_scratch=False)) if "/" not in case
+        ]
     cases = sorted(catalog())
     for pattern in globs:
         if not fnmatch.filter(cases, pattern):
             raise click.BadParameter(f"no case matches {pattern!r}", param_hint="CASE")
-    return [
-        case
-        for case in cases
-        if (not globs and "/" not in case)
-        or any(fnmatch.fnmatch(case, g) for g in globs)
-    ]
+    return [case for case in cases if any(fnmatch.fnmatch(case, g) for g in globs)]
 
 
 def native_provider(
@@ -440,7 +465,7 @@ def prepare(
                         work, payload = probe_roots[label]
                         directory = work / fixture
                         directory.mkdir()
-                        stage_task_files(task, directory)
+                        stage_task_files(metadata.get("files") or task, directory)
                         if "page" in metadata:
                             config = providers[label]["config"]
                             state = config.get("env", config.get("cli_env"))
@@ -753,8 +778,9 @@ def eval(
     condition: str,
     viewports: tuple[str, ...],
 ):
-    """Score CASE globs or task/context addresses on the working tree, or grade a
-    saved run's outputs again with --from.
+    """Score CASE globs or task/context addresses on the working tree (including
+    scratch cases under `.tmp/evals/`), or grade a saved run's outputs again
+    with --from.
 
     Options Promptfoo takes follow the cases, such as `--repeat 3` or `-j 4`.
     `pnpm run eval:view` opens the results.

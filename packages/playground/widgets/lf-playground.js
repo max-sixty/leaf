@@ -63,6 +63,11 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { under } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import {
+  SampleFocusReport,
+  SampleHostShare,
+  SampleHostState,
+} from "/widgets/lf-sample.js";
 
 
 
@@ -558,6 +563,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Reset: {},
   DeclaredSlices: { slices: Schema.Record(Schema.String, Slice) },
   CollectedReports: { reports: Schema.Array(PlaygroundReport) },
+  CollectedSampleFocus: { reports: Schema.Array(SampleFocusReport) },
   SetValues: { values: Configuration },
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
@@ -623,6 +629,33 @@ const PlaygroundScope = Html.component({
   parts: () => ({}),
 });
 
+const SampleFocusMsg = UiSchema.TaggedEnum({
+  Collected: { reports: Schema.Array(SampleFocusReport) },
+});
+
+const SampleHostScope = Html.component({
+  name: "SampleHost",
+  props: SampleHostState,
+  model: Schema.Null,
+  message: SampleFocusMsg,
+  events: SampleFocusMsg,
+  shares: {
+    key: SampleHostShare,
+    schema: SampleHostState,
+    value: ({ props }) => ({ restoreSampleFocus: props.restoreSampleFocus }),
+    collects: {
+      schema: SampleFocusReport,
+      onChange: (reports) => SampleFocusMsg.Collected({ reports }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {
+    Collected: ($, { reports }) => $.emit(SampleFocusMsg.Collected({ reports })),
+  },
+  parts: () => ({}),
+});
+
 const Model = Schema.Struct({
   values: Configuration,
   defaults: Configuration,
@@ -637,6 +670,8 @@ const Model = Schema.Struct({
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
   instruction: Schema.NullOr(Schema.String),
+  playgroundFocusedSample: Schema.Boolean,
+  hostFocusedSample: Schema.Boolean,
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
 });
@@ -1725,7 +1760,14 @@ const wrapPlaygroundScope = (
       DeclaredSlices: ({ slices }) => Message.DeclaredSlices({ slices }),
       Collected: ({ reports }) => Message.CollectedReports({ reports }),
     },
-    view: content         ,
+    view: () =>
+      SampleHostScope(h, {
+        props: { restoreSampleFocus },
+        onEmit: {
+          Collected: ({ reports }) => Message.CollectedSampleFocus({ reports }),
+        },
+        view: content         ,
+      }),
   });
 
 // ---------- Playground component ----------
@@ -1756,6 +1798,8 @@ export const Playground = Html.component({
         submitLabel: parsed.initialSubmitLabel,
         controlsHeight: null,
         instruction: null,
+        playgroundFocusedSample: false,
+        hostFocusedSample: false,
         focusedSample: false,
         restoreSampleFocus: 0,
       },
@@ -1856,10 +1900,10 @@ export const Playground = Html.component({
     CollectedReports: ($, { reports }) => {
       const parsed = parseFormFromSource($.props);
       const collectedSlices                        = {};
-      let focusedSample = false;
+      let playgroundFocusedSample = false;
       for (const report of reports) {
         if (report.slices) Object.assign(collectedSlices, report.slices);
-        if (report.focusedSample) focusedSample = true;
+        if (report.focusedSample) playgroundFocusedSample = true;
       }
       const { next, refused } = reconcileSlices(
         $.model,
@@ -1867,9 +1911,18 @@ export const Playground = Html.component({
         collectedSlices,
         $.model.sentSlices,
       );
-      return $.set({ ...next, focusedSample }).run(
-        ...refused.map((words) => Refuse.make({ words })),
-      );
+      return $.set({
+        ...next,
+        playgroundFocusedSample,
+        focusedSample: playgroundFocusedSample || $.model.hostFocusedSample,
+      }).run(...refused.map((words) => Refuse.make({ words })));
+    },
+    CollectedSampleFocus: ($, { reports }) => {
+      const hostFocusedSample = reports.some((report) => report.focusedSample);
+      return $.evolve({
+        hostFocusedSample,
+        focusedSample: $.model.playgroundFocusedSample || hostFocusedSample,
+      });
     },
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),

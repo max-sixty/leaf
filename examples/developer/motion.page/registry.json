@@ -1,0 +1,16 @@
+{
+  "lf-motion-study": {
+    "description": "Draws a side-by-side timing study synced to the enclosing lf-motion clock.",
+    "attributes": {
+      "properties": {
+        "study": {
+          "type": "string",
+          "enum": ["fold", "arrival"]
+        }
+      },
+      "required": ["id", "study"]
+    },
+    "content": "empty",
+    "example": "<lf-motion-study id=\"fold-pair\" study=\"fold\"></lf-motion-study>"
+  }
+}

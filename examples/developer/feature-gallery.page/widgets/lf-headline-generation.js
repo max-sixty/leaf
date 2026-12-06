@@ -47,4 +47,4 @@ const HeadlineGeneration = Html.component({
     ),
 });
 
-defineWidget("lf-headline-generation", HeadlineGeneration);
+export default defineWidget("lf-headline-generation", HeadlineGeneration);

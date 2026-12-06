@@ -43,4 +43,4 @@ const ConnectionRead = Html.component({
     ),
 });
 
-defineWidget("lf-connection-read", ConnectionRead);
+export default defineWidget("lf-connection-read", ConnectionRead);

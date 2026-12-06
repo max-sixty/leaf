@@ -9,68 +9,17 @@ value and reflected in the widget, reloads to verify persistence, and triggers U
 to verify the withdrawal is recorded and reflected.
 """
 
-import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
-
-from leaf.log.event_log import read_events
-from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev import ROOT
-from leaf_dev.browser import CHECK_API, headless_shell, load, settle, tab
+from leaf_dev.browser import headless_shell, load, tab
 from leaf_dev.serving import PageClient, ServedPage, live_copies
+from leaf_dev.widget_operate import SNAPSHOT_JS, verify_action_reload_undo
 
-CONTROL_SELECTOR = "button, [role='button'], [role='radio'], input[type='radio']"
 DIGIT = re.compile(r"(?<!\d)([1-5])(?!\d)")
 NON_RATING = re.compile(r"\b(clear|reset|undo|remove)\b", re.IGNORECASE)
-EVENT_TIMEOUT_MS = 8000
-
-_SNAPSHOT_JS = f"""(el) => {{
-  const selector = {json.dumps(CONTROL_SELECTOR)};
-  const roots = el.shadowRoot ? [el.shadowRoot, el] : [el];
-  const seen = new Set();
-  const controls = [];
-  for (const root of roots) {{
-    for (const node of root.querySelectorAll(selector)) {{
-      if (seen.has(node)) continue;
-      seen.add(node);
-      controls.push({{
-        tag: node.tagName.toLowerCase(),
-        text: (node.textContent || "").trim(),
-        ariaLabel: node.getAttribute("aria-label") || "",
-        title: node.getAttribute("title") || "",
-        value: node.getAttribute("value") || "",
-        dataValue:
-          node.getAttribute("data-value") || node.getAttribute("data-rating") || "",
-        part: node.getAttribute("data-lf-part") || "",
-        ariaPressed: node.getAttribute("aria-pressed"),
-        ariaChecked: node.getAttribute("aria-checked"),
-        ariaCurrent: node.getAttribute("aria-current"),
-        checked: Boolean(node.checked),
-        dataSelected:
-          node.getAttribute("data-selected") ??
-          node.getAttribute("data-active") ??
-          node.getAttribute("data-state"),
-        className: typeof node.className === "string" ? node.className : "",
-        style: node.getAttribute("style") || "",
-      }});
-    }}
-  }}
-  const text = roots.map((root) => (root.textContent || "").trim()).join(" ").trim();
-  return {{ controls, text }};
-}}"""
-
-_INSTALL_UNDO_CHECK_JS = f"""async () => {{
-  const {{ availableCommandRoutes, readAtom }} = await {CHECK_API};
-  globalThis.__lfCanUndo = () => {{
-    for (const [row] of availableCommandRoutes(readAtom)) {{
-      if (row.id === "history.undo") return true;
-    }}
-    return false;
-  }};
-}}"""
 
 
 def _result(passed: bool, reason: str, **details) -> dict:
@@ -125,21 +74,6 @@ def _choose_button(controls: list[dict]) -> tuple[int, str, bool] | str:
     return candidates[0]
 
 
-def _event_post(kind: str, widget_id: str | None = None):
-    def matches(response) -> bool:
-        if response.request.method != "POST" or "/api/event" not in response.url:
-            return False
-        try:
-            body = json.loads(response.request.post_data or "")
-        except ValueError:
-            return False
-        if body.get("kind") != kind:
-            return False
-        return widget_id is None or body.get("widget") == widget_id
-
-    return matches
-
-
 def _detail_records_rating(detail: dict, target: str, explicit_digit: bool) -> bool:
     values = [str(value) for value in detail.values() if value is not None]
     if not values:
@@ -164,7 +98,7 @@ def _operate(served: ServedPage) -> dict:
         if not widget_id:
             return _result(False, "<lf-rating> has no id attribute")
 
-        initial = rating.evaluate(_SNAPSHOT_JS)
+        initial = rating.evaluate(SNAPSHOT_JS)
         chosen = _choose_button(initial["controls"])
         if isinstance(chosen, str):
             return _result(
@@ -172,188 +106,33 @@ def _operate(served: ServedPage) -> dict:
             )
         target_index, target_rating, explicit_digit = chosen
 
-        control = rating.locator(CONTROL_SELECTOR).nth(target_index)
-        control.scroll_into_view_if_needed()
-        rendered(view)
-        try:
-            with view.expect_response(
-                _event_post("action", widget_id), timeout=EVENT_TIMEOUT_MS
-            ) as reply:
-                control.click()
-        except PlaywrightTimeout:
-            return _result(
-                False,
-                f"clicking rating {target_rating} on <lf-rating id={widget_id}>"
-                " posted no action event",
-                widget=widget_id,
-                rating=target_rating,
-                pageerrors=pageerrors,
-            )
-
-        response = reply.value
-        if response.status != 200:
-            return _result(
-                False,
-                f"server refused rating action on <lf-rating id={widget_id}>"
-                f" (HTTP {response.status}): {response.text()[:200]}",
-                widget=widget_id,
-                rating=target_rating,
-                pageerrors=pageerrors,
-            )
-        answer = response.json()
-        action_event = answer["event"]
-        wait_until_ready(view, client.state())
-        settle(view)
-
-        admitted = next(
-            (
-                event
-                for event in read_events(served.directory)
-                if event.get("id") == action_event["id"]
+        outcome, error = verify_action_reload_undo(
+            view,
+            client,
+            served,
+            tag="lf-rating",
+            widget_id=widget_id,
+            locator=rating,
+            control_index=target_index,
+            initial=initial,
+            action_label=f"rating {target_rating}",
+            verify_detail=lambda detail: (
+                None
+                if _detail_records_rating(detail, target_rating, explicit_digit)
+                else f"admitted action detail {detail!r} did not record rating {target_rating}"
             ),
-            None,
         )
-        if (
-            admitted is None
-            or admitted.get("kind") != "action"
-            or admitted.get("widget") != widget_id
-        ):
+        assert outcome is not None
+        extra = {k: outcome[k] for k in ("action", "undo", "surface") if k in outcome}
+        if error is not None:
             return _result(
                 False,
-                f"action {action_event['id']} was not admitted for <lf-rating id={widget_id}>",
+                error,
                 widget=widget_id,
                 rating=target_rating,
-                action=action_event,
-            )
-        detail = admitted.get("detail") or {}
-        if not _detail_records_rating(detail, target_rating, explicit_digit):
-            return _result(
-                False,
-                f"admitted action detail {detail!r} did not record rating {target_rating}",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-            )
-
-        view.evaluate("() => document.activeElement?.blur()")
-        rendered(view)
-        after_click = rating.evaluate(_SNAPSHOT_JS)
-        if after_click["controls"] != initial["controls"]:
-            surface = "controls"
-        elif after_click["text"] != initial["text"]:
-            surface = "text"
-        else:
-            return _result(
-                False,
-                f"<lf-rating id={widget_id}> did not reflect rating {target_rating}"
-                " after click",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-            )
-
-        view.reload()
-        settle(view)
-        rating = view.locator(f"lf-rating[id={json.dumps(widget_id)}]").first
-        after_reload = rating.evaluate(_SNAPSHOT_JS)
-        if (
-            after_reload[surface] != after_click[surface]
-            or after_reload[surface] == initial[surface]
-        ):
-            return _result(
-                False,
-                f"recorded rating {target_rating} on <lf-rating id={widget_id}>"
-                " did not survive reload",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-                surface=surface,
-            )
-
-        view.evaluate("() => document.activeElement?.blur()")
-        view.evaluate(_INSTALL_UNDO_CHECK_JS)
-        try:
-            view.wait_for_function(
-                "() => globalThis.__lfCanUndo()", timeout=EVENT_TIMEOUT_MS
-            )
-        except PlaywrightTimeout:
-            return _result(
-                False,
-                f"history.undo was not available after rating <lf-rating id={widget_id}>",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-            )
-        try:
-            with view.expect_response(
-                _event_post("undo"), timeout=EVENT_TIMEOUT_MS
-            ) as undo_reply:
-                view.keyboard.press("ControlOrMeta+z")
-        except PlaywrightTimeout:
-            return _result(
-                False,
-                f"Undo posted no undo event for <lf-rating id={widget_id}>",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
                 pageerrors=pageerrors,
+                **extra,
             )
-
-        undo_response = undo_reply.value
-        if undo_response.status != 200:
-            return _result(
-                False,
-                f"server refused Undo for <lf-rating id={widget_id}>"
-                f" (HTTP {undo_response.status}): {undo_response.text()[:200]}",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-                pageerrors=pageerrors,
-            )
-        undo_answer = undo_response.json()
-        undo_event = undo_answer["event"]
-        wait_until_ready(view, client.state())
-        settle(view)
-
-        admitted_undo = next(
-            (
-                event
-                for event in read_events(served.directory)
-                if event.get("id") == undo_event["id"]
-            ),
-            None,
-        )
-        if (
-            admitted_undo is None
-            or admitted_undo.get("kind") != "undo"
-            or admitted_undo.get("undoes") != action_event["id"]
-        ):
-            return _result(
-                False,
-                f"Undo did not record withdrawal of action {action_event['id']}",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-                undo=admitted_undo,
-            )
-
-        view.evaluate("() => document.activeElement?.blur()")
-        rendered(view)
-        after_undo = rating.evaluate(_SNAPSHOT_JS)
-        if (
-            after_undo[surface] != initial[surface]
-            or after_undo[surface] == after_click[surface]
-        ):
-            return _result(
-                False,
-                f"<lf-rating id={widget_id}> did not revert after Undo",
-                widget=widget_id,
-                rating=target_rating,
-                action=admitted,
-                undo=admitted_undo,
-                surface=surface,
-            )
-
         if pageerrors:
             return _result(
                 False,
@@ -361,9 +140,8 @@ def _operate(served: ServedPage) -> dict:
                 f" {'; '.join(pageerrors)}",
                 widget=widget_id,
                 rating=target_rating,
-                action=admitted,
-                undo=admitted_undo,
                 pageerrors=pageerrors,
+                **extra,
             )
 
         return _result(
@@ -372,9 +150,7 @@ def _operate(served: ServedPage) -> dict:
             " survived reload, and reverted on Undo",
             widget=widget_id,
             rating=target_rating,
-            action=admitted,
-            undo=admitted_undo,
-            surface=surface,
+            **extra,
         )
 
 

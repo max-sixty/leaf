@@ -63,8 +63,7 @@ def test_package_check_render_reports_findings_as_advice(tmp_path, headless_shel
     # An element the theme does not style is inline, whose box a padding would not
     # grow the way a block's grows.
     (package / "defaults.css").write_text(
-        ":is(lf-pinned, lf-declared, lf-sideways) { display: block; "
-        "block-size: 100px; }\n"
+        "lf-pinned, lf-declared, lf-sideways { display: block; block-size: 100px; }\n"
         "lf-pinned { overflow: auto; }\n"
         "lf-declared { overflow: auto; --lf-holds-height: 1; }\n"
         "lf-sideways { overflow-x: auto; }\n"

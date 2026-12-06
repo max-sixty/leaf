@@ -175,7 +175,6 @@ const DraftProps = Schema.Struct({
   ...widgetProps,
   // The draft's id, which names the Markdown file its `text` output holds.
   id: Schema.String,
-  exhibit: Schema.Boolean,
   named: Schema.String,
   // The key of the draft that keeps the editor's unsent words (`draft`).
   draft: Schema.String,
@@ -872,7 +871,6 @@ defineWidget("lf-draft", Draft, {
     const label = nameOf(get, element);
     return {
       id: element.id,
-      exhibit: element.matches("[data-lf-exhibit] *"),
       named: label ? `“${label}”` : `the ${addressableWord(element)}`,
       draft: `edit:${element.id}`,
     };

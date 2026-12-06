@@ -5,9 +5,9 @@
 # page lists such to-dos under `on_hold`. Here the user presses Done on the choice the
 # held to-do waits on, in a delivery that carries no thread of the to-do's, so only
 # `on_hold` names it; the control's input is a question elsewhere on the page, which
-# frees nothing. The envelopes are the real delivery's shape with the handling the
-# kernel registry gives at 82b285c96b6b, not yet run on Claude Code; a handling
-# change is scored by regenerating them with each wording.
+# frees nothing. The envelopes are the real delivery's shape with the handling and
+# `answer.holds` the kernel registry gives at fd720c3a8e9b, not yet run on Claude
+# Code with them; a handling change is scored by regenerating them with each wording.
 description: held-todo-returns-with-its-input
 metadata:
   purpose:
@@ -41,9 +41,9 @@ vars:
        "handling": {
         "h1": "The user already sees the action applied.",
         "h2": "Every later version keeps the action without an edit.",
-        "h3": "If you need clarification, ask in a thread on the picked option. To take the pick back in a later version, mark the picked option `restated` and say why in the version note.",
+        "h3": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later version, mark it `restated` and say why in the version note.",
         "h4": "This action owes no answer of its own.",
-        "h5": "It answers the page's obligation, which waits on you until the markup records the answer. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it and write the answer into the markup. Once the work is done, make the question a record of the decision (`references/authoring-revisions.md`, \"Keep the current page current\"), such as an `lf-options` marked `settled` with what came of it beside it, and stamp a version. An option the user added needs no writing in; the page keeps it where the user put it.",
+        "h5": "It answers the page's obligation, which waits on you until a stamped version takes the answer in. Before starting the work it selects or unblocks, name it with `leaf task status <page> <event-id> running --text \"<the work, in a line>\"`; then do it. Once the work is done, write into the markup what the event's `answer.holds` lists, such as `selected` on the picked `lf-option`; show the question as decided (`references/authoring-revisions.md`, \"Keep the current page current\"), such as by marking its `lf-options` `settled` with what came of it beside it; and stamp a version.",
         "h6": "Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on` names. Where this input is what one waits on, or ends it, it frees that to-do: take its work up now with `leaf task status <page> <id> running --text \"<the work, in a line>\"`, which ends its hold, and once the work is done finish it with `leaf task status <page> <id> done --text \"<where the result is>\"`. Leave on hold a to-do this input doesn't free."
        },
        "events": [
@@ -127,6 +127,16 @@ vars:
          "answer": {
           "kind": "markup",
           "action": "3577f1d4",
+          "holds": [
+           {
+            "kind": "attribute",
+            "attr": "selected",
+            "unit": "who-pick",
+            "on": [
+             "band"
+            ]
+           }
+          ],
           "ref": "fbdbc9462e31f3af:0:3577f1d4"
          }
         }

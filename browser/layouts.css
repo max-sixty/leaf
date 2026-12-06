@@ -122,7 +122,7 @@
    * every write; asked by each child of `main` of its later siblings, as `:has(~ …)`,
    * it made Chromium walk every earlier sibling of the focused block on each focus
    * move and restyle them
-   * (leaf-css/has-sibling-rare-subject). No class or tag
+   * (`css-has-sibling-subject`). No class or tag
    * narrows the subject, so the browser tests the rule against every element;
    * `:where(main > *)` comes first so that an element outside `main` fails at once. */
   @property --lf-holds-parts {
@@ -850,12 +850,14 @@
    * sticky-header slot (`--lf-top`, base.css), so a landing and a sticky box below clear
    * it; no CSS reads a box's height, so readings/content-layout.js writes it once modules
    * load (`--lf-layout-head-h`). The workspace passes its own slot down as
-   * `--lf-workspace-top`. The body is a stacking context of its own, so nothing it lifts
-   * paints over the header. */
+   * `--lf-workspace-top`. Both the workspace and its body own their stacking contexts, so
+   * the sticky header stays below earlier sticky page controls with a positive z-index
+   * and nothing the body lifts paints over the header. */
   @media screen {
     :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace {
       --lf-workspace-top: var(--lf-top);
       padding-block-start: 0;
+      isolation: isolate;
     }
     @container not style(--lf-full-height: 1) {
       :is(main, main > *, main > [data-lf-views="parts"] > * > *).layout-workspace

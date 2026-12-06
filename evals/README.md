@@ -22,9 +22,13 @@ pnpm run eval:view
 
 ## Choosing what runs
 
-- **Cases.** Each argument is a case name or glob. A bare task (`document`) runs
-  its complete workflow; `task/context` (`document/resume`) runs one of its
-  diagnostic contexts, declared under `variants`. No argument runs every task.
+- **Cases.** Each argument is a case name, glob, or `.yaml`/`.yml` case file
+  path. A bare task (`document`) runs its complete workflow; `task/context`
+  (`document/resume`) runs one of its diagnostic contexts, declared under
+  `variants`. A case file outside `evals/` runs its case and variants under the
+  file's name (its directory's name for a `case.yaml`), and `--from` takes the
+  same path to grade them again; its `file://` references still resolve under
+  `evals/`. No argument runs every task under `evals/`.
 - **Arms.** `head`, the working tree, always runs. `--base` adds the merge base
   with `main` as a second arm, `base`, and `--base REF` adds that ref; put cases
   before it. An arm holds only the plugin payload, with no git history, so an agent
@@ -270,41 +274,47 @@ handoff or usability; HTML controls have no equivalent early revision history.
 
 ## Case format
 
-A short case is one prompt with native assertions: `vars.prompt` carries the
-request, and `assert` judges what the agent wrote, its markup, code and prose, with
-`llm-rubric` assertions that each state the property the case is about. A `regex`
-or `not-regex` matches only a literal the reply must or must not contain, such as a
-command name or a URL: replies spell markup and commands in too many ways (attribute
-order, quoting, launcher paths, continued lines) for a pattern to grade them. The
-runner invokes the installed arm's Leaf skill through Codex's native skill input
-for source and reading probes; Claude Code receives a request to use the plugin's
-skill. These probes may only read (Claude Code's Skill and Read tools; Codex's
-read-only sandbox), so a prompt that needs a page asks for its HTML in the reply,
-and one that grades what the
-agent would do asks for the commands it would run. They may also ask the arm's Leaf
-what a page's packages tell an author and which packages it could select: Claude Code
-runs `leaf page instructions`, `leaf page vocabulary` and `leaf package list`, and
-Codex runs any `leaf` command through the plugin's `leaf` tool. A case that declares
-`metadata.page`, the packages its page takes after Leaf's `reading` theme (`[]` for
-none), gives its probe that page, initialized, and the prompt names
-it (`page_prompt` in `workflows/eval.yaml`). The runner tells such a probe
-the time first, `now` in `workflows/eval.yaml` or the case's own `vars.now`, so
-the ages its fixtures' times give hold whenever it runs. Opus 5.5's safeguards refuse a
-prompt asking for its tool calls with their JSON input. The leading comment says
-what situation the case reproduces and the failure it invites, `metadata.purpose`
-the behavior it pins, and `metadata.tags` its area; where the case came from and what
-its runs measured go in the commit that adds or changes it. `description` is the
-short task name shown in reports (for example, "CSS cascade survey"); the directory
-address remains the case ID used for selection and grouping.
+A case's mode sets what the run can observe. A **read-only probe**, the default,
+can't write files or run checks. It judges a reply or a workflow choice from the
+facts the case supplies, and can't show a fix in Leaf's runtime, defaults, or
+checks. An **authoring case** (`metadata.authoring: true`) writes and checks a
+real page, and a **complete task** (`metadata.executor`) runs multi-turn
+revisions, user feedback, and delivery rounds. Grade the outcome the user sees.
+Where a Python or JavaScript assertion can settle it by reading the saved files,
+the checks' output, or the rendered page, as `draw_failures.py` does, use one;
+keep `llm-rubric` for open-ended judgment.
+
+A short read-only probe is one prompt with native assertions: `vars.prompt`
+carries the request, and `assert` judges the reply. The runner invokes the
+installed arm's Leaf skill through Codex's native skill input for reading probes;
+Claude Code receives a request to use the plugin's skill. These probes may only
+read (Claude Code's Skill and Read tools; Codex's read-only sandbox). They may
+also ask the arm's Leaf what a page's packages tell an author and which packages
+it could select: Claude Code runs `leaf page instructions`, `leaf page vocabulary`
+and `leaf package list`, and Codex runs any `leaf` command through the plugin's
+`leaf` tool. A case that declares `metadata.page`, the packages its page takes
+after Leaf's `reading` theme (`[]` for none), gives its probe that page,
+initialized, and the prompt names it (`page_prompt` in `workflows/eval.yaml`).
+The runner tells such a probe the time first, `now` in `workflows/eval.yaml` or
+the case's own `vars.now`, so the ages its fixtures' times give hold whenever it
+runs. Opus 5.5's safeguards refuse a prompt asking for its tool calls with their
+JSON input. The leading comment says what situation the case reproduces and the
+failure it invites, `metadata.purpose` the behavior it pins, and `metadata.tags`
+its area; where the case came from and what its runs measured go in the commit
+that adds or changes it. `description` is the short task name shown in reports
+(for example, "CSS cascade survey"); the case's address remains its ID for
+selection and grouping.
+
+Read-only probes and authoring cases both get the files the asset pin holds
+under `evals/<case>/` (`.config/leaf-assets.json`), such as captures, at their
+paths below that directory; a file in this tree there is not copied.
+`metadata.files` names another task whose pinned files a case takes instead.
 
 A short case that needs real authoring declares `metadata.authoring: true`.
 Its agent has native file and command tools, the path of a page to create, the
 arm's launcher first on `PATH`, and a fresh workspace, home, temporary directory and
 Leaf state for every sample. The agent initializes the page itself, so the packages it
-selects, its theme among them, are part of what the case scores. The files the asset pin
-holds under `evals/<case>/` (`.config/leaf-assets.json`), such as captures, are copied
-into that workspace at their paths below that directory; a file in this tree there is
-not. Cite those paths in the prompt; the agent can open, register, crop or mark the
+selects, its theme among them, are part of what the case scores. Cite the staged files' paths in the prompt; the agent can open, register, crop or mark the
 captures. Give a text fixture, such as a page's source, in the prompt itself. Ask it to
 write the page.
 `metadata.installed` lists package directories, relative to the repository, that
@@ -335,17 +345,12 @@ widget bound to a data source, such as a patch view, draws text the HTML doesn't
 so a rubric about that text passes `metadata.page_data`, each bound source's value by
 id, beside the HTML in its `transform`, as `findings-show-their-cases` does.
 
-Use authoring cases for media preparation and checking or repairing rendering. Keep
-source and reading probes for decisions that need no rendered page: those whose rules
-the skill's references hold, and, with `metadata.page`, widget markup whose rules an
-author reads through `leaf page instructions --use`. Use complete tasks for
-revisions, user feedback and delivery rounds.
-Authoring adds tool turns and a render check to each sample;
-`setup_seconds`, native trace accounting and Promptfoo's `latencyMs` expose those
-costs separately. Each sample has its own temp directory. Native tool permissions
+Authoring adds tool turns and a render check to each sample; `setup_seconds`,
+native trace accounting and Promptfoo's `latencyMs` expose those costs
+separately. Each sample has its own temp directory. Native tool permissions
 match the complete-task executors: Codex allows native tools without approval;
 on macOS, Claude Code's sandbox prevents writes to shared temporary paths while
-allowing its owned directories, as described under **Isolation**.
+allowing its owned directories, as described under **Isolation and models**.
 
 Internal instruction cases exercise developing Leaf itself;
 `.claude/skills/developing-leaf/references/instruction-changes.md`, "Score an

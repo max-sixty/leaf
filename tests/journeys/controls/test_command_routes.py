@@ -12,7 +12,7 @@ from browser.controls.test_command_routes import (
 from browser.navigation import offered_routes
 from playwright.sync_api import expect
 from render_cases_navigation import go_to_address
-from render_harness import leaf_page, open_page
+from render_harness import leaf_page, open_page, put_preview_away
 
 from leaf.source.render_checks import rendered
 
@@ -276,8 +276,10 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     widget.get_by_role("button", name="Toggle ARIA disabled").click()
     expect(badge).to_be_visible()
 
+    # The owner's availability reaches Leaf only through `when`; the button stays enabled.
     widget.get_by_role("button", name="Toggle availability").click()
     rendered(page)
+    expect(action).to_be_enabled()
     expect(badge).to_be_hidden()
     page.keyboard.press("1")
     rendered(page)
@@ -312,9 +314,8 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
         )
         expect(action.locator("kbd")).to_have_count(0)
 
-    # Native pointer, Enter and Space use the command's callback once each. The
-    # owner's private availability also disables a real pointer press, then restores
-    # the same retained button without adding another activation listener.
+    # A pointer press, Enter and Space each reach the button's own handler once:
+    # naming the button as a command's control adds no second activation.
     box = action.bounding_box()
     page.mouse.click(box["x"] + 1, box["y"] + box["height"] / 2)
     expect(result).to_have_text("5")
@@ -324,12 +325,6 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("6")
     page.keyboard.press("Space")
     expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
-    expect(action).to_be_disabled()
-    box = action.bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
     page.locator("#outside").focus()
     rendered(page)
     assert control_boxes() == unfocused_boxes
@@ -337,7 +332,7 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("8")
 
 
-@pytest.mark.parametrize("disabled", ["native", "aria"])
+@pytest.mark.parametrize("disabled", ["native", "aria", "when"])
 def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
     browser, serve, disabled
 ):
@@ -345,13 +340,17 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     The sibling route in the same row remains live, with its working inline hint. The
     row's handler directly applies the operation, so a native button's click refusal
-    cannot mask a missing check at the keyboard invocation boundary.
+    cannot mask a missing check at the keyboard invocation boundary. Each case refuses
+    the first route through one channel alone: its button's `disabled`, its
+    `aria-disabled`, or the route's `when`.
     """
     module = KEYBOARD_ROUTE_MODULE.replace(
         "DISABLE_FIRST",
-        "true;"
-        if disabled == "native"
-        else "true; first.setAttribute('aria-disabled', 'true');",
+        {
+            "native": "false; first.disabled = true;",
+            "aria": "false; first.setAttribute('aria-disabled', 'true');",
+            "when": "true;",
+        }[disabled],
     )
     page = open_page(
         browser,
@@ -371,7 +370,10 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     second.focus()
     rendered(page)
-    expect(first).to_be_disabled()
+    if disabled == "when":
+        expect(first).to_be_enabled()
+    else:
+        expect(first).to_be_disabled()
     expect(page.locator("#probe kbd").nth(0)).to_be_hidden()
     expect(page.locator("#probe kbd").nth(1)).to_be_visible()
     expect(page.locator("#probe kbd").nth(1)).to_have_text("2")
@@ -460,3 +462,184 @@ def test_context_commands_keep_widget_assigned_aliases_and_source_lifetime(
     page.keyboard.press("F10")
     rendered(page)
     expect(result).to_have_text("Replacement applied")
+
+
+def test_restoring_obligation_focus_can_execute_its_command_in_the_same_turn(
+    browser, serve
+):
+    """Focus determines forwarded scopes synchronously, without a paint registering them."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "synchronous context commands",
+                '<h1>Explicit bindings</h1><button id="outside">Outside</button>'
+                '<lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": CONTEXT_COMMAND_MODULE},
+        ),
+    )
+    page.locator("#outside").focus()
+    rendered(page)
+    immediate = page.evaluate(
+        """async () => {
+          const {focusDestination} = await window.__lfWidgetApi();
+          const {executeCommand} = await window.__lfCheckApi();
+          focusDestination(document.getElementById('question'), 'move');
+          const executed = executeCommand('probe.action-10');
+          return {executed, held: document.activeElement.id,
+            output: document.querySelector('#probe output').textContent};
+        }"""
+    )
+    assert immediate == {
+        "executed": True,
+        "held": "question",
+        "output": "Action 10 applied",
+    }
+
+
+def test_contextual_escape_agrees_across_dispatch_hints_and_reference(browser, serve):
+    """Escape forwarding stays live when its context scope is read more than once."""
+    module = """\
+import { offer } from '/runtime/lib/controls.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+
+customElements.define('lf-keyboard-probe', class extends HTMLElement {
+  connectedCallback() {
+    const control = offer('button', '', 'Apply operation');
+    const result = offer('output', '', 'No action');
+    let count = 0;
+    this.append(control, result);
+    this.lfCommands = { title: 'In escape operation', rows: [{id: 'probe.escape', title: 'Apply operation',
+      keys: ['x'], contextKeys: ['Escape'], control, bindingBadge: null,
+      run: () => keepsText(result, `Applied ${++count}`)}] };
+    this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+  }
+});
+"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "contextual escape",
+                '<h1>Explicit bindings</h1><lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": module},
+        ),
+    )
+    result = page.locator("#probe output")
+    page.keyboard.press("m")
+    expect(page.locator("#question")).to_be_focused()
+    rendered(page)
+    routes = page.evaluate(
+        """async () => {
+          const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
+          return [...availableCommandRoutes(readAtom).values()]
+            .flatMap((bindings) => [...bindings.values()].flat())
+            .filter((entry) => entry.id === 'probe.escape')
+            .map((entry) => entry.binding);
+        }"""
+    )
+    assert routes == ["Escape"]
+    expect(
+        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+    ).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("?")
+    reference_action = page.locator(
+        '.lf-command-reference [role=option][data-lf-command="probe.escape"]'
+        ".lf-command-reference-command"
+    )
+    expect(reference_action).to_have_attribute("data-lf-available", "true")
+    reference_action.click()
+    expect(result).to_have_text("Applied 2")
+    expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(
+        page.locator("#probe").get_by_role("button", name="Apply operation", exact=True)
+    ).to_be_focused()
+    page.keyboard.press("x")
+    expect(result).to_have_text("Applied 3")
+    # The Tab showed the control's preview, Escape's first step (WCAG 1.4.13).
+    put_preview_away(page)
+    page.keyboard.press("Escape")
+    expect(result).to_have_text("Applied 4")
+
+
+def test_context_aliases_do_not_collide_with_authored_command_ids(browser, serve):
+    """A contextual projection keeps both commands when an authored id ends in .context."""
+    module = """\
+import { offer } from '/runtime/lib/controls.js';
+import { keepsText } from '/runtime/lib/keeps.js';
+
+customElements.define('lf-keyboard-probe', class extends HTMLElement {
+  connectedCallback() {
+    const control = offer('button', '', 'Apply operation');
+    const neighbour = offer('button', '', 'Neighbour operation');
+    const result = offer('output', '', 'No action');
+    let count = 0;
+    this.append(control, neighbour, result);
+    this.lfCommands = { title: 'In named operations', rows: [
+      {id: 'probe.apply', title: 'Apply operation', keys: ['F8'], contextKeys: ['1'],
+        control, run: () => keepsText(result, `Applied ${++count}`)},
+      {id: 'probe.apply.context', title: 'Neighbour operation', keys: ['F9'],
+        control: neighbour, run: () => keepsText(result, 'Neighbour applied')},
+    ] };
+    this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+  }
+});
+"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "context command identity",
+                '<h1>Explicit bindings</h1><button id="outside">Outside</button>'
+                '<lf-group id="question" label="Which action?"><h2 id="question-h">Which action?</h2>'
+                '<lf-keyboard-probe id="probe" asks></lf-keyboard-probe></lf-group>',
+            ),
+            layer_registry=KEYBOARD_HINT_REGISTRY,
+            layer_widgets={"lf-keyboard-probe.js": module},
+        ),
+    )
+    result = page.locator("#probe output")
+    page.locator("#outside").focus()
+    for current_location in ["outside", "question"]:
+        page.keyboard.press("?")
+        for command_id, title in [
+            ("probe.apply", "Apply operation"),
+            ("probe.apply.context", "Neighbour operation"),
+        ]:
+            row = page.locator(
+                f'.lf-command-reference [role=option][data-lf-command="{command_id}"]'
+            )
+            expect(row).to_have_count(1)
+            expect(row).to_contain_text(title)
+            expect(row).to_have_attribute(
+                "data-lf-available",
+                str(
+                    current_location == "question" and command_id == "probe.apply"
+                ).lower(),
+            )
+        page.keyboard.press("Escape")
+        if current_location == "outside":
+            page.keyboard.press("m")
+            expect(page.locator("#question")).to_be_focused()
+    page.keyboard.press("1")
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("F9")
+    rendered(page)
+    expect(result).to_have_text("Applied 1")
+    page.keyboard.press("Tab")
+    expect(
+        page.locator("#probe").get_by_role("button", name="Apply operation", exact=True)
+    ).to_be_focused()
+    page.keyboard.press("F8")
+    expect(result).to_have_text("Applied 2")
+    page.keyboard.press("F9")
+    expect(result).to_have_text("Neighbour applied")

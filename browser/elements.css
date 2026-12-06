@@ -292,6 +292,12 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   grid-column: 1;
   z-index: 1;
 }
+/* Every block widget owns its stacking context, so the z-indexes that order its
+ * internal parts stay local and never paint over an earlier sticky page control with a
+ * positive z-index. */
+:where([data-lf-content]:not([data-lf-inline])) {
+  isolation: isolate;
+}
 /* The pane role's box: a grid of header, body and footer, whose rows the grammar
  * (layouts.css) places. It stands with the base its widget's rules share, so a widget
  * that hides one of its panes, or a page, outranks it with an ordinary rule. */
@@ -301,6 +307,22 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   --lf-block-frame: 1;
+}
+/* A pane's body owns its stacking context so authored z-indexes stay beneath the
+ * pane's ring frame (::after, z-index 1) and sibling sticky regions. */
+[data-lf-reading-role="pane"] > :not(header, footer) {
+  isolation: isolate;
+}
+/* Each member of a views holder owns its stacking context so authored z-indexes inside
+ * it stay beneath the holder's sticky bar and ring frame. An isolated member paints in
+ * tree order with positioned boxes that have no z-index, so it would cover a sticky
+ * header placed before it; the holder's other children stand one level up instead, and
+ * a package's header needs no z-index of its own. A package rule outranks this one. */
+[data-lf-views] > [data-lf-view] {
+  isolation: isolate;
+}
+:where([data-lf-views] > :not([data-lf-view])) {
+  z-index: 1;
 }
 /* The frame clips to its rounding, so a body, header or footer that paints its own
  * ground to the pane's edges, as a file tree or an editor does, takes the frame's

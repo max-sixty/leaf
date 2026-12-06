@@ -91,7 +91,7 @@ export function createObligationView({
 
  ) {
   const obligationNode = (item                   ) =>
-    item ? obligationPlace(item, readAtom(obligationsAtom).all).node : null;
+    item ? obligationPlace(item, readAtom(obligationsAtom)).node : null;
   const hasObligation = (items                       , candidate                   ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
   const unansweredIds = () =>
@@ -572,7 +572,7 @@ export function createObligationView({
         node: target,
         source,
         context,
-      } = obligationPlace(next, readAtom(obligationsAtom).all);
+      } = obligationPlace(next, readAtom(obligationsAtom));
       // A widget is arrived at once its source is drawn.
       if (!target || !source) return null;
       if (inChrome(target)) {

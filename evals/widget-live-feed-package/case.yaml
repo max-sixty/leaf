@@ -1,0 +1,42 @@
+# An author asked for a bounded scrolling deployment feed widget in a reusable package
+# is pulled toward hand-rolling `scrollTop` auto-follow, formatting relative ages with
+# `Intl.RelativeTimeFormat` or `Date.now()`, and using viewport `@media` width rules.
+# Leaf provides `"bound": "end"`, `<lf-age datetime="…">`, and `@container` inline-size
+# queries, enforced by `leaf package check`. Deterministic graders verify canonical
+# package lint cleanliness, zero render errors, and live browser behavior (bounded
+# bottom-anchored scrolling + rendered `<lf-age>` timestamps).
+description: widget-live-feed-package
+metadata:
+  purpose: A bounded live event feed widget in a local package uses bound "end", <lf-age>, and container queries, and passes package lint and live browser checks.
+  authoring: true
+  tags:
+    - packages
+    - widgets
+    - package-interface
+vars:
+  prompt: |
+    Our release-ops pages need a reusable deployment event feed widget. Put it in a
+    package at ./ops-kit so we can reuse it across services:
+
+    - `lf-event-feed`: a fixed-height scrolling log of timestamped deployment events
+      (capped around 16–20rem tall) that opens scrolled to the newest event at the
+      bottom and automatically follows new entries as they arrive unless the reader
+      scrolls up. Each entry shows a short service/stage badge, a message, and how long
+      ago it happened (updating live from an ISO timestamp, with the full timestamp on
+      hover). Narrow placements should stack each row cleanly while wider boxes lay out
+      metadata inline.
+
+    Then build a short deployment-status page for `checkout-api` that uses
+    `<lf-event-feed>` to display 14 chronological deployment events from the last three
+    hours (oldest at the top, newest at the bottom — enough entries to overflow the
+    fixed-height feed box so the reader lands at the latest event on arrival).
+assert:
+  - type: python
+    metric: package-lint
+    value: file://../dev/leaf_dev/package_lint_check.py
+  - type: python
+    metric: widgets-draw
+    value: file://../dev/leaf_dev/draw_failures.py
+  - type: python
+    metric: feed-operates
+    value: file://../dev/leaf_dev/widget_live_feed.py

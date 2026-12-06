@@ -12,8 +12,9 @@ Page files, prompts, native traces
 and both checks' output survive in the sample's evidence directory. The final
 render check's screenshots survive alongside the sample. Report captures use the
 selected eval viewports, which also reach the author in its request. `check_log`
-lists the author's tool calls in order with the output of each page check it ran,
-so a grader can tell what the checks told the author and what it did next. Reading
+lists the author's tool calls in order with the output of each `page check` and
+`package check` it ran, so a reader or grader can tell what the checks told the author
+and what it did next. Reading
 and instruction-only probes stay with native providers.
 The plain HTML control gets the same request with no Leaf in reach, writes
 `index.html` itself, and is captured and judged from a static server.
@@ -100,10 +101,10 @@ def leaf_command(call: dict) -> str:
 
 def check_log(trace: list[dict]) -> list[dict]:
     """Each tool call the author made, in order and whole, with the whole output of
-    its page checks, so a reader can tell what a check reported and whether a later
-    call changed the page in answer. A call is its tool's name and input as the
-    harness recorded them: a shell command, an Edit's strings, a Write's text or a
-    Codex patch's `changes`."""
+    its `page check` and `package check` calls, so a reader can tell what a check
+    reported and whether a later call changed the package or page in answer. A call is
+    its tool's name and input as the harness recorded them: a shell command, an Edit's
+    strings, a Write's text or a Codex patch's `changes`."""
     results = {
         block["tool_use_id"]: block.get("content")
         for block in blocks(trace)
@@ -114,7 +115,8 @@ def check_log(trace: list[dict]) -> list[dict]:
         if block.get("type") != "tool_use":
             continue
         entry = {"tool": block["name"], "input": block["input"]}
-        if "page check" in leaf_command(block["input"]):
+        cmd = leaf_command(block["input"])
+        if "page check" in cmd or "package check" in cmd:
             output = results.get(block["id"])
             if isinstance(output, list):
                 output = "\n".join(part.get("text", "") for part in output)

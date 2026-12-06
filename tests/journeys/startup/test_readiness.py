@@ -1,10 +1,15 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
 import re
 
 import pytest
 from browser.startup.test_readiness import (
+    HOLD_INTERFACES,
+    NAME_AND_TOWN,
     answer_as_another_runtime,
+    reload_before_leaf_starts,
+    reload_in_a_row,
     reload_with_its_answers_held,
     scroll_away,
     writing_a_reply,
@@ -127,3 +132,95 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#why")).to_have_js_property("open", False)
+
+
+def test_a_value_typed_into_the_page_rides_a_reload_after_a_scroll(browser, serve):
+    """A value the user typed into the page's own form comes back after two reloads
+    Leaf asks for in a row though they scrolled in the document between, which ended
+    its arrival before it had put them back where they were, while something slow to
+    upgrade still held back that document's anchoring: an input ends the reload's claim
+    on where the user was, never on what they typed."""
+    url = serve(
+        leaf_page(
+            "Restarted",
+            '<h1>Form</h1><p><label>Name <input id="who" autocomplete="off">'
+            "</label></p>",
+        )
+    )
+    page = open_page(browser, live_url(url))
+    page.locator("#who").fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    page.add_init_script(HOLD_INTERFACES % json.dumps([1]))
+    release = reload_with_its_answers_held(page, serve, anchored=False)
+    scroll_away(page)
+    release(True)
+    expect(page.locator("#who")).to_have_value("Ada")
+
+
+def test_a_value_typed_into_the_page_rides_two_reloads_in_a_row(browser, serve):
+    """A value the user typed into the page's own form, and an option they chose before
+    the one its author chose, come back after two reloads Leaf asks for in a row, the
+    second before the first's arrival has put them back, while something slow to
+    upgrade still holds back that document's anchoring. The form asks the browser to
+    keep no value of its own, so only Leaf's carry can."""
+    url = serve(
+        leaf_page(
+            "Restarted",
+            '<h1>Form</h1><form autocomplete="off"><p><label>Name <input id="who">'
+            "</label></p>"
+            '<label><input type="radio" name="pace" id="slow"> slow</label>'
+            '<label><input type="radio" name="pace" checked> steady</label>'
+            '<label><input type="radio" name="pace" id="fast"> fast</label>'
+            "</form>",
+        )
+    )
+    page = open_page(browser, live_url(url))
+    page.locator("#who").fill("Ada")
+    page.locator("#slow").check()
+    reload_in_a_row(page, serve, [lambda: None], slow={1})
+    expect(page.locator("#who")).to_have_value("Ada")
+    expect(page.locator("#slow")).to_be_checked()
+
+
+@pytest.mark.parametrize("reloads", ["Leaf", "the user"])
+def test_a_value_carried_to_an_entry_left_by_back_rides_another_reload(
+    browser, serve, reloads
+):
+    """A value a reload Leaf asks for carries comes back after the user steps Back to
+    an earlier entry of the page before Leaf has started and the page reloads again,
+    whether Leaf asks for that reload or the user does: the value is the document's,
+    wherever in it the user stands."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
+    page.locator("#who").fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    page.wait_for_function("navigation.transition === null")
+    page.evaluate("location.hash = '#later'")
+    page.wait_for_function("navigation.transition === null")
+
+    def back():
+        page.evaluate("history.back()")
+        page.wait_for_function("location.hash === ''")
+
+    reload_before_leaf_starts(page, serve, back, by_leaf=reloads == "Leaf")
+    expect(page.locator("#who")).to_have_value("Ada")
+
+
+def test_a_reload_before_leaf_starts_carries_on_the_values_the_user_left(
+    browser, serve
+):
+    """Values a reload Leaf asks for carries come back after a second such reload,
+    taken before Leaf has started in the document between, where the user changed one
+    of them: the others come back as they were, and the one they changed comes back as
+    they changed it."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
+    page.locator("#who").fill("Ada")
+    page.locator("#town").fill("Paris")
+    page.evaluate("document.activeElement.blur()")
+
+    def leave_grace():
+        page.locator("#who").fill("Grace")
+        page.evaluate("document.activeElement.blur()")
+
+    reload_before_leaf_starts(page, serve, leave_grace)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator("#who")).to_have_value("Grace")

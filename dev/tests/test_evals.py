@@ -346,18 +346,20 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     cases["page-reads-at-every-width/queue"]["assert"].append(
         cases["configuration"]["assert"][0]
     )
-    monkeypatch.setattr(module, "catalog", lambda: cases)
     config = module.prepare(
-        [
-            # Its provider takes instructions; the next case's provider takes none.
-            "interaction-proof-follows-the-reader",
-            "assessment-surfaces-pending-decisions",
-            "todo-outlasts-the-turn",
-            "configuration",
-            "dashboard/reader-clean",
-            "parent-keeps-leaf-responsive/during-work",
-            "page-reads-at-every-width/queue",
-        ],
+        {
+            name: cases[name]
+            for name in (
+                # Its provider takes instructions; the next case's provider takes none.
+                "interaction-proof-follows-the-reader",
+                "assessment-surfaces-pending-decisions",
+                "todo-outlasts-the-turn",
+                "configuration",
+                "dashboard/reader-clean",
+                "parent-keeps-leaf-responsive/during-work",
+                "page-reads-at-every-width/queue",
+            )
+        },
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("claude-code",),
@@ -503,7 +505,7 @@ def test_children_keep_a_login_the_environment_holds(monkeypatch):
 
 def test_model_option_sets_the_author_of_every_condition(tmp_path):
     config = module.prepare(
-        ["configuration"],
+        module.select_cases(("configuration",)),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -1135,7 +1137,7 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
     from leaf_dev import regrade
 
     config = module.prepare(
-        ["prompts/patch-review", "prompts/motion-design"],
+        module.select_cases(("prompts/patch-review", "prompts/motion-design")),
         {"head": tmp_path / "arm"},
         tmp_path / "scratch",
         ("codex",),
@@ -1158,3 +1160,94 @@ def test_prompt_templates_prepare_single_turn_leaf_and_html_runs(tmp_path):
         "evidence": str(tmp_path),
         "model": "gpt-6.2-sol",
     }
+
+
+def test_explicit_case_file_paths_run_and_regrade(tmp_path):
+    """Explicit `.yaml`/`.yml` paths load temporary cases outside `evals/`, honor
+    `metadata.files` in read-only probes, and override catalog cases on `--from`."""
+    probe_file = tmp_path / "scratch-probe.yaml"
+    probe_file.write_text(
+        "description: scratch probe\n"
+        "metadata:\n"
+        "  authoring: true\n"
+        "vars:\n"
+        "  prompt: Build a small review page.\n"
+        "assert:\n"
+        "  - type: python\n"
+        "    metric: widgets-draw\n"
+        "    value: file://../dev/leaf_dev/draw_failures.py\n"
+        "variants:\n"
+        "  sibling:\n"
+        "    vars:\n"
+        "      prompt: Build a second review page.\n"
+    )
+    nested = tmp_path / "borrowed-fixtures"
+    nested.mkdir()
+    borrowed_file = nested / "case.yml"
+    borrowed_file.write_text(
+        "description: borrowed fixtures\n"
+        "metadata:\n"
+        "  files: assessment-surfaces-pending-decisions\n"
+        "vars:\n"
+        "  prompt: Check the media.\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Answers.\n"
+    )
+
+    selected = module.select_cases((str(probe_file), str(borrowed_file)))
+    assert list(selected) == [
+        "borrowed-fixtures",
+        "scratch-probe",
+        "scratch-probe/sibling",
+    ]
+    config = module.prepare(
+        selected,
+        {"head": tmp_path / "arm"},
+        tmp_path / "scratch",
+        ("claude-code",),
+        ("leaf",),
+        tmp_path / "samples",
+    )
+    assert [t["metadata"]["case"] for t in config["tests"]] == [
+        "borrowed-fixtures",
+        "scratch-probe",
+        "scratch-probe/sibling",
+    ]
+    borrowed = next(
+        t for t in config["tests"] if t["metadata"]["case"] == "borrowed-fixtures"
+    )
+    (probe_column,) = (
+        p for p in config["providers"] if p["label"] == "claude-code/head"
+    )
+    fixture_dir = Path(
+        probe_column["config"]["working_dir"].replace(
+            "{{leaf_fixture}}", borrowed["vars"]["leaf_fixture"]
+        )
+    )
+    assert (fixture_dir / "media").is_dir()
+
+    # `--from` grades saved outputs with an explicit file's assertions, overriding
+    # any catalog case of the same name and tolerating skipped variants.
+    run_dir = saved_run(tmp_path / "saved-run")
+    override = tmp_path / "configuration.yaml"
+    override.write_text(
+        "description: configuration override\n"
+        "vars:\n"
+        "  prompt: configuration\n"
+        "assert:\n"
+        "  - type: llm-rubric\n"
+        "    value: Updated rubric.\n"
+        "variants:\n"
+        "  skipped:\n"
+        "    metadata:\n"
+        "      harnesses: [claude-code]\n"
+    )
+    regraded = module.saved_config(
+        (run_dir,),
+        (str(override),),
+        None,
+        tmp_path / "out",
+        tmp_path / "re-scratch",
+    )
+    assert [a["value"] for a in regraded["tests"][0]["assert"]] == ["Updated rubric."]

@@ -44,7 +44,6 @@ const verbs = ({
 const props = (state) => ({
   state,
   id: "settings",
-  interactive: true,
   fields: [field("title", "Field note"), field("tone", "quiet")],
   presets: [],
   asides: [],
@@ -114,6 +113,28 @@ test("an edit made while no tune can be recorded is recorded once one can", () =
     s.resolve(command(s, "PlaygroundPause"), Message.Paused());
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
+
+test("a preset pressed while no tune can be recorded is recorded once one can", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(verbs({ available: false })),
+      presets: [{ place: 0, label: "Bold", settings: { tone: "bold" } }],
+    });
+    s.send(Message.PressedPreset({ index: 0 }));
+    s.send(Message.Ended());
+    assert.ok(!names(s).includes("leaf/RecordAction"));
+    s.props((current) => ({
+      ...current,
+      state: verbs({ tune: { title: "Field note", tone: "quiet" } }),
+    }));
+    s.send(Message.ReadTune());
+    assert.equal(s.model.values.tone, "bold");
+    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
+      values: { title: "Field note", tone: "bold" },
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));
 
 test("the submission withdraws the choice its values and instruction match", () => {
   const values = { title: "Field note", tone: "quiet" };

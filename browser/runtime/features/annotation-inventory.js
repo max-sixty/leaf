@@ -814,7 +814,7 @@ export function createAnnotationInventory({
     // have no node.
     for (const item of reading.obligations.user) {
       const id = item.id;
-      const target = obligationPlace(item, reading.obligations.all).node;
+      const target = obligationPlace(item, reading.obligations).node;
       if (!target) continue;
       add(groups, target, {
         kind: "on-me",

@@ -163,7 +163,7 @@ lf-text-document .lf-text-document-run:only-child {
   .lf-text-document-run {
   content-visibility: visible;
   /* Each row's rule names the run as its ancestor, which lets Chromium pass over the
-     rule for an element outside one (`leaf-css/selector-subject-key`); `&::before`
+     rule for an element outside one (`css-selector-subject-key`); `&::before`
      nested in `& > *` names none. */
   & > * {
     counter-increment: none;

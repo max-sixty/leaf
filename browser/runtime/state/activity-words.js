@@ -10,7 +10,6 @@ import { capitalized, counted } from "../lib/words.js";
 import { ago } from "./presence.js";
 
 import { itemNoun } from "./queues.js";
-import { kept } from "./kept.js";
 import { agentSays, leafSays, wordsText } from "../base/voice.js";
 
 
@@ -438,30 +437,27 @@ function queueKinds(items                      ) {
     return [leafSays(`${count} (`), ...titles, leafSays(")")];
   });
 }
-// Kept while the queues reading and the agent's name stand (state/kept.js), so a status
-// read again for a change that moved neither counts no item again.
-const queueWords = kept(
-  ({ on_user: onUser, on_agent: onAgent }        , agent        ) => {
-    const named = (items                      , whom        ) =>
-      items.length
-        ? [
-            leafSays(`Waiting on ${whom}: `),
-            ...queueKinds(items).flatMap((kind, index) => [
-              ...(index ? [leafSays(", ")] : []),
-              ...kind,
-            ]),
-            leafSays("."),
-          ]
-        : [];
-    const onMe = named(onUser, "me");
-    const onAgentParts = named(onAgent, agent);
-    return Object.freeze([
-      ...onMe,
-      ...(onMe.length && onAgentParts.length ? [leafSays(" ")] : []),
-      ...onAgentParts,
-    ]);
-  },
-);
+// What the queues say of whom the page waits on.
+function queueWords({ on_user: onUser, on_agent: onAgent }        , agent        ) {
+  const named = (items                      , whom        ) =>
+    items.length
+      ? [
+          leafSays(`Waiting on ${whom}: `),
+          ...queueKinds(items).flatMap((kind, index) => [
+            ...(index ? [leafSays(", ")] : []),
+            ...kind,
+          ]),
+          leafSays("."),
+        ]
+      : [];
+  const onMe = named(onUser, "me");
+  const onAgentParts = named(onAgent, agent);
+  return Object.freeze([
+    ...onMe,
+    ...(onMe.length && onAgentParts.length ? [leafSays(" ")] : []),
+    ...onAgentParts,
+  ]);
+}
 const WITHOUT_QUEUES = new Set(["broken", "refused", "faulted", "unreachable"]);
 
 // Each reading of a reached page the user acts on differently, by a name of its own,

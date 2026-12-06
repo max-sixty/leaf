@@ -2521,6 +2521,25 @@ def expect_obligations_answered(page, answered: str) -> None:
         ) from error
 
 
+def open_views_holding(page, node) -> None:
+    """Open each tab holding `node`, outermost first, as a reader's clicks would. A
+    view member that isn't shown is `hidden`, so a node in a shut tab has no box to
+    scroll to or read until its tab opens."""
+    for owner in node.evaluate(
+        """el => {
+            const path = [];
+            for (let tab = el.closest('lf-tab'); tab;
+                 tab = tab.parentElement.closest('lf-tab')) {
+                path.push({set: tab.parentElement.id, label: tab.getAttribute('label')});
+            }
+            return path.reverse();
+        }"""
+    ):
+        page.locator(f"#{owner['set']}").get_by_role(
+            "tab", name=owner["label"], exact=True
+        ).click()
+
+
 def open_page(
     browser,
     url,

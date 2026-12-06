@@ -1,13 +1,14 @@
-/* JS/TS design-system rules moved into ESLint from `tests/model/test_interact_layer.py`.
+/* Leaf-internal JS/TS design-system rules enforced by ESLint.
+ *
+ * Shared JS convention rules (`controls-by-role`, `layout-style-isolation`, placements,
+ * scroll writes, focus listeners, top-level await, children arrays, spelled keys, and
+ * widget conventions) live once in `src/leaf/source/js_lint.py` so bundled and author
+ * packages pass the exact same gate (`leaf package check`, `leaf-dev lint`).
  *
  * - `architecture/press-role`: every button or `role="button"` built by a bundled module
  *   wears a role's face (`control-faces.js`, `ACTION_FACES`).
- * - `architecture/controls-by-role`: face classes in `ACTION_FACES` are spelled only in
- *   `control-faces.{js,ts}`, whose header lists each role in order.
  * - `architecture/kernel-selector-boundaries`: kernel DOM queries name no bundled
  *   package tag and no coined page class.
- * - `architecture/layout-style-isolation`: JS/TS modules read no Layout or theme density
- *   class outside its owner.
  * - `architecture/motion-plays`: runtime motion gates on `motionPlays()`.
  * - `architecture/no-ts-suppression`: no `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
  * - `architecture/no-unsafe-cast`: no `as any`, and no `as unknown as` outside documented
@@ -19,11 +20,10 @@
  * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
  *   retrieved from `.getAnimations()`. */
 
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Tokenizer } from "parse5";
-import { LAYOUT_CLASSES, coinedClasses, leaksPackageTag } from "./eslint-css-rules.mjs";
+import { coinedClasses, leaksPackageTag } from "./eslint-css-rules.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const relPosix = (file) =>
@@ -624,66 +624,7 @@ export const pressRoleRule = {
   },
 };
 
-// --- 2. architecture/controls-by-role ---
-
-const controlFacesPath = path.join(REPO_ROOT, "browser/runtime/lib/control-faces.js");
-const controlFacesSource = fs.readFileSync(controlFacesPath, "utf8");
-const actionFacesMatch = /const ACTION_FACES = \{([\s\S]*?)\};/.exec(
-  controlFacesSource,
-);
-const ACTION_FACE_ENTRIES = actionFacesMatch
-  ? [...actionFacesMatch[1].matchAll(/(\w+):\s*"([^"]+)"/g)].map(
-      ([, role, classes]) => [role, classes],
-    )
-  : [];
-const ACTION_FACE_CLASSES = [
-  ...new Set(ACTION_FACE_ENTRIES.flatMap(([, classes]) => classes.split(/\s+/))),
-].sort();
-const ACTION_FACE_RE = new RegExp(
-  `(?<![\\w-])(${ACTION_FACE_CLASSES.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\w-])`,
-  "g",
-);
-
-export const controlsByRoleRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const file = relPosix(context.filename);
-    const { sourceCode } = context;
-    return {
-      Program(node) {
-        if (file === "browser/runtime/lib/control-faces.js") {
-          const text = sourceCode.text;
-          const match = /const ACTION_FACES\b[^=]*=\s*\{([\s\S]*?)\};/.exec(text);
-          const roles = match
-            ? [...match[1].matchAll(/(\w+):\s*"([^"]+)"/g)].map(([, r]) => r)
-            : [];
-          const described = [...text.matchAll(/^ {3}- `(\w+)`: /gm)].map(([, r]) => r);
-          if (
-            roles.length !== described.length ||
-            roles.some((r, i) => r !== described[i])
-          ) {
-            context.report({
-              node,
-              message:
-                "control-faces header must describe every role in `ACTION_FACES` in the table's exact order.",
-            });
-          }
-          return;
-        }
-        for (const match of sourceCode.text.matchAll(ACTION_FACE_RE)) {
-          const start = sourceCode.getLocFromIndex(match.index);
-          const end = sourceCode.getLocFromIndex(match.index + match[0].length);
-          context.report({
-            loc: { start, end },
-            message: `Control face class \`${match[1]}\` belongs only in control-faces.js; build the control by role with offerAction, pressAttributes, or actionPress.`,
-          });
-        }
-      },
-    };
-  },
-};
-
-// --- 3. architecture/kernel-selector-boundaries ---
+// --- 2. architecture/kernel-selector-boundaries ---
 
 const DOM_QUERIES = new Set([
   "querySelector",
@@ -719,36 +660,7 @@ export const kernelSelectorBoundariesJsRule = {
   },
 };
 
-// --- 4. architecture/layout-style-isolation ---
-
-const LAYOUT_CLASS_RE = new RegExp(`\\b(${[...LAYOUT_CLASSES].sort().join("|")})\\b`);
-
-export const layoutStyleIsolationJsRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const file = relPosix(context.filename);
-    const allowLayouts =
-      file === "browser/runtime/annotations/annotation-overlay/margin-layout.js";
-    const checkString = (node, value) => {
-      if (!allowLayouts && LAYOUT_CLASS_RE.test(value)) {
-        context.report({
-          node,
-          message: `Layout class \`${LAYOUT_CLASS_RE.exec(value)[1]}\` read outside its owner.`,
-        });
-      }
-    };
-    return {
-      Literal(node) {
-        if (typeof node.value === "string") checkString(node, node.value);
-      },
-      TemplateElement(node) {
-        checkString(node, node.value.cooked ?? node.value.raw);
-      },
-    };
-  },
-};
-
-// --- 5. architecture/motion-plays ---
+// --- 3. architecture/motion-plays ---
 
 export const motionPlaysRule = {
   meta: { type: "problem", schema: [] },
@@ -1369,9 +1281,7 @@ export const noGetAnimationsMutationRule = {
 
 export const extraArchitectureRules = {
   "press-role": pressRoleRule,
-  "controls-by-role": controlsByRoleRule,
   "kernel-selector-boundaries": kernelSelectorBoundariesJsRule,
-  "layout-style-isolation": layoutStyleIsolationJsRule,
   "motion-plays": motionPlaysRule,
   "no-ts-suppression": noTsSuppressionRule,
   "no-unsafe-cast": noUnsafeCastRule,

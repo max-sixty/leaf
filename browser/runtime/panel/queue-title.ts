@@ -34,10 +34,10 @@ function titleOf(get: AtomRead, record: ObligationRecord) {
         : null;
   if (widget !== null) {
     const own = elementById(widget);
-    const all = get(obligationsAtom).all;
-    const held = own && obligationHolding(all, own);
+    const inventory = get(obligationsAtom);
+    const held = own && obligationHolding(inventory, own);
     return (
-      (held && addressableLabelWith(get, obligationPlace(held, all).context)) ||
+      (held && addressableLabelWith(get, obligationPlace(held, inventory).context)) ||
       addressableLabelWith(get, own) ||
       topic ||
       record.id

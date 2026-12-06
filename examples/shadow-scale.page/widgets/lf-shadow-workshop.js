@@ -255,7 +255,10 @@ const ShadowWorkshop = Html.component({
             h.button
               .attr("type", "button")
               .class("ws-add")
-              .disabled(layers.length >= MAX_LAYERS)
+              .attr(
+                "aria-disabled",
+                layers.length >= MAX_LAYERS ? "true" : undefined,
+              )
               .on("click", Msg.AddedLayer())
               .children("Add layer"),
           ),

@@ -144,11 +144,12 @@ export function drawnDescriptor(owner: Element) {
 }
 
 // Mention, not use: a widget inside one the registry marks `exhibit` is quoted
-// material, whose change a version comparison doesn't mark (features/version.js). A module asks
-// the same of the exhibit's `data-lf-exhibit` mark before wiring anything that would
-// carry input back (a choose path, a drag grip), so an exhibit never takes the user's
-// edits. The answer is the one its controller's actions read, the descriptor's, or the
-// same rule for an element with no descriptor.
+// material, whose change a version comparison doesn't mark (features/version.js).
+// `defineWidget` asks the same of the exhibit's `data-lf-exhibit` mark and passes it as
+// `widgetProps.exhibit`, so a module checks `h.props.exhibit` before wiring anything
+// that would carry input back (a choose path, a drag grip), and an exhibit never takes
+// the user's edits. The answer here is the one its controller's actions read, the
+// descriptor's, or the same rule for an element with no descriptor.
 export const quoted = (element: Element) =>
   widgetDescriptor(element)?.quoted ?? quotedBy(element);
 

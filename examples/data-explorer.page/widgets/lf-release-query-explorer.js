@@ -270,12 +270,12 @@ const ReleaseQueryExplorer = Html.component({
               h.div.class("query-row-actions").children(
                 h.button
                   .attrs(pressAttributes("word", "small"))
-                  .disabled(index === 0)
+                  .attr("aria-disabled", index === 0 ? "true" : undefined)
                   .on("click", Msg.Moved({ id, offset: -1 }))
                   .children("Move up"),
                 h.button
                   .attrs(pressAttributes("word", "small"))
-                  .disabled(index === last)
+                  .attr("aria-disabled", index === last ? "true" : undefined)
                   .on("click", Msg.Moved({ id, offset: 1 }))
                   .children("Move down"),
                 h.button

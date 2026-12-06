@@ -264,7 +264,7 @@ reader sees means something.
 - **A word about shown material stands outside it**, just above the frame of a capture
   or sample, where it can't read as part of the interface shown.
 - **A hover tint waits for a pointer that hovers**, so a tapped control looks like its
-  neighbours. Checks: `leaf-css/hover-media`, and
+  neighbours. Checks: `css-hover-media`, and
   `test_a_tapped_button_looks_like_its_neighbour` for a library's own hover fill.
 - **One role, one face**: two controls of one kind look the same ("Layouts, styles and
   controls").
@@ -341,16 +341,16 @@ page: a rule filed under no key is tested against every element, and a `:has()` 
 a local write, such as a hover or a focus move, into a restyle of the whole page or
 chrome. Prefer a class that names the targets, or a condition its owner sets on the
 styled element or its parent, such as a property a style query reads. The lints that
-catch these traps each say why in their comment: `leaf-css/selector-subject-key`,
-`leaf-css/has-typed-subject`, `leaf-css/has-sibling-rare-subject`,
-`leaf-css/no-has-focus`, `leaf-css/has-named-anchor` (`.config/eslint-css-rules.mjs`).
+catch these traps each say why in their comment: `css-selector-subject-key`,
+`css-has-typed-subject`, `css-has-sibling-subject`,
+`css-no-has-focus`, `css-has-named-anchor` (`src/leaf/source/css_lint.py`).
 No lint catches a `:has(> …)` asked again for each element a later compound tests, a
 focus mark read in a compound before a subject that names only a type, a `:has()` on the
 chrome root, `body` or `html`, an explicit `inherit` of a property that doesn't inherit,
 a `::highlight()` rule that names no element, or a position counted from the end of
 every box's children; the sheets and comments that avoid them say why
-(`styles/components/prose-face.css`, the sticky row names; the `leaf-css/no-has-focus`
-and `leaf-css/has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
+(`styles/components/prose-face.css`, the sticky row names; the `css-no-has-focus`
+and `css-has-typed-subject` comments; `layouts.css`, `--lf-prose-measure`;
 `runtime/marks.css`; `styles/components/rendered.css`). Count what each write restyles
 with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Firefox with
 `--browser firefox`.
@@ -368,7 +368,7 @@ with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Fir
   Where one must react to another, the owner sets a token describing the box and the
   reader matches it with a style query; a width needs only a size query. A token a
   hand-written page with the same box wouldn't want describes a Layout, not a box.
-  Checks: `leaf-css/layout-style-isolation`, `architecture/layout-style-isolation`.
+  Checks: `css-layout-isolation`, `js-layout-isolation`.
 - **Responsive queries read the box in `rem` with range syntax.** Layouts and widgets
   query their container (`@container`) rather than the viewport's width, and every
   `@media` or `@container` size query uses font-relative units (`rem` or `em`) and range
@@ -376,13 +376,13 @@ with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Fir
   in step. Viewport width `@media` is reserved for root, chrome and document-face sheets
   that stand outside a single component container (`:root`, `body`, chrome,
   `prose-face.css`); viewport height `@media` stays allowed because `inline-size`
-  containers cannot answer height queries. Check: `leaf-css/responsive-query`.
+  containers cannot answer height queries. Check: `css-responsive-query`.
 - **A control wears its role's face.** Code builds a control by its role (`offerAction`,
   `pressAttributes`, `actionPress`; the roles are `ACTION_FACES` in
   `runtime/lib/control-faces.js`) and never names a face's classes. Only the role's
   rules in `controls.css` draw a press; a difference within a role is a variant the role
   declares, a surface sets only its type and density, and a new role needs a difference
-  in the user's task, not in a widget's taste. Checks: `architecture/controls-by-role`,
+  in the user's task, not in a widget's taste. Checks: `js-controls-by-role`,
   `architecture/press-role`, `test_a_press_wears_its_role_s_face_alone`.
 - **Leaf's elements wear only Leaf's names.** A class or data attribute the runtime or a
   package writes starts with `lf-` or `data-lf-`, names `page check` refuses an author,
@@ -395,8 +395,9 @@ with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Fir
   `architecture/kernel-selector-boundaries`.
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
   timings, page-layer `z-index` values and lifts name theme tokens rather than raw
-  values or a call-site `prefers-color-scheme`; `eslint.config.mjs` names the sheets
-  that may declare them. Checks: `leaf-css/*`, `tests/model/test_theme_tokens.py`,
+  values or a call-site `prefers-color-scheme`; `eslint.config.mjs` and
+  `src/leaf/source/css_lint.py` name the sheets that may declare them. Checks:
+  `leaf-css/*`, `css-page-layer-z-index`, `tests/model/test_theme_tokens.py`,
   `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
 - **Words share a baseline by layout alone**, by baseline alignment or one face. The
   user chose to leave the gap two centred sizes leave rather than close it with a strut,

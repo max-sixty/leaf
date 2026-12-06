@@ -95,7 +95,7 @@
         },
         {
           "id": "size-grows-away",
-          "says": "It grows away from its text: down beside or under it, up over it. Opening, it may take the room's whole height, sliding inside the room rather than shrinking."
+          "says": "It grows away from its text: down beside or under it, up over it. When growing would cross a room edge it stood clear of, it holds that edge where it stood and grows from the opposite edge instead, until shrinking or scrolling returns room for it. Opening, it may take the room's whole height, sliding inside the room rather than shrinking."
         },
         {
           "id": "size-room",

@@ -10,7 +10,7 @@ const Message = UiSchema.TaggedEnum({
 
 const HeadlineGeneration = Html.component({
   name: "HeadlineGeneration",
-  props: Schema.Struct({ ...widgetProps, quoted: Schema.Boolean }),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ status: Schema.String, busy: Schema.Boolean }),
   message: Message,
 }).make({
@@ -40,14 +40,11 @@ const HeadlineGeneration = Html.component({
     h.div.children(
       h.button
         .attr("type", "button")
-        .attr("disabled", model.busy || h.props.quoted ? "" : undefined)
+        .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
         .on("click", Message.Pressed())
         .children("Generate"),
       h.p.attr("role", "status").children(model.status),
     ),
 });
 
-// A quoted copy, as inside an exhibit, draws its button disabled.
-defineWidget("lf-headline-generation", HeadlineGeneration, {
-  inputs: (element) => ({ quoted: element.matches("[data-lf-exhibit] *") }),
-});
+defineWidget("lf-headline-generation", HeadlineGeneration);

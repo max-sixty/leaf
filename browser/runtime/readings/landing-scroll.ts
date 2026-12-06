@@ -22,7 +22,7 @@
  * reveals a tall destination's closing edge through enclosing reading regions. Every
  * script reveal comes through here, a reveal bounded to one box included: a
  * hand-rolled `scrollTop` sum is one more reading of the band that can disagree with
- * this one (eslint.config.mjs, "architecture/scroll-writes").
+ * this one (`src/leaf/source/js_lint.py`, `js-scroll-write`).
  *
  * Where the glides under way leave the destination is read where they land: each box a
  * glide moves is scrolled to its goal, the destination read, and the box put back in

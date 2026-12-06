@@ -156,13 +156,14 @@ th[scope="row"] {
    rule asks that first, which a table without named rows fails once, and only then the
    exact question, which keeps a table nested in a cell read for itself. An `@scope`
    rooted on the table would also answer once, but a scope's root names a class, id or
-   attribute, never a type alone (`leaf-css/has-typed-subject`). The nested rules name
+   attribute, never a type alone (`css-has-typed-subject`). The nested rules name
    their cells' types in a `:where()` for the same lint. The fade asks the table whether
    focus is in it by a style query on the container the table names, so a focus move
    elsewhere on the page restyles none of the table
    (test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes;
-   `leaf-css/no-has-focus` says why). */
+   `css-no-has-focus` says why). */
 table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-child) {
+  isolation: isolate;
   --lf-more-fade-start: 0px;
   --lf-names-clear-to: right;
   container-name: lf-row-names;
@@ -172,9 +173,12 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   &[data-lf-focus-within] {
     --lf-names-focus: 1;
   }
+  /* Pin the row-name column above positioned scrolling cells inside the table's own
+     stacking context so its z-index stays local. */
   & > * > tr > :where(th, td):first-child {
     position: sticky;
     inset-inline-start: 0;
+    z-index: 1;
   }
   &[data-lf-more-before] > * > tr > :where(th, td):first-child {
     background: var(--lf-ground);

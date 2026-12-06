@@ -425,8 +425,8 @@ const takeOut = (element         , nodes                 ) => {
   for (const node of nodes) if (node.parentNode === element) element.removeChild(node);
 };
 
-/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a widget's
- *  `Outlet` (effect-widget.ts) does, runs on its element: it keeps the nodes each of
+/** The work of `Adopt`, which a Mount that adds its own bookkeeping, as a thread's
+ *  retained words (transcript.ts) do, runs on its element: it keeps the nodes each of
  *  `changes` names as `element`'s leading children, in order, and takes out each node a
  *  change stops naming. As the Mount ends it hands every node it still holds to
  *  `release`, which by default takes it out too. `placing` hears each change before it

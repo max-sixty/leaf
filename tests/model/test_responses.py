@@ -248,9 +248,10 @@ def test_a_message_beside_an_owed_answer_names_a_ref_only_while_its_owner_holds_
 @pytest.mark.parametrize("earlier", [None, "progress", "failure-markup"])
 def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, earlier):
     """A revision that answers a message gets no `page check` before its reply, so
-    the first successful reply notes the advice `page check` gives on it, beside
-    its result. Progress and failure reports do not consume that advice; later
-    successful replies on that revision repeat none of it."""
+    the first successful reply notes the source advice `page check` gives on it, beside
+    its result (package CSS/JS lint stays with `page check`). Progress and failure
+    reports do not consume that advice; later successful replies on that revision repeat
+    none of it."""
 
     def advised(comment):
         asked = append_carried_log_record(

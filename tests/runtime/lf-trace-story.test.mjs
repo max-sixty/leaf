@@ -99,7 +99,7 @@ const props = {
   id: "walk",
   value: recording,
   bookmarks: [],
-  quoted: false,
+  exhibit: false,
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */

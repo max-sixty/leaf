@@ -49,10 +49,12 @@
    yet, and once withdrawn it stands in no region; a side list's row keeps room for the
    answer through both.
    Every obligation, On Me row, and asking widget of the page's markup is filed under each
-   node above it once for the inventory, queue, captured widgets and page reading
-   (state/kept.js), so a widget that reads every panel or card of its own pays one climb per
-   item for the page, a region's reading costs a lookup, and no region's elements
-   are searched: a panel holding a 96,000-line text document has about 97,000. A
+   node above it once for the inventory, queue and captured widgets: the obligations for
+   the inventory and the page's reading (state/kept.js), and the On Me rows and asking
+   widgets as the page is presented (records/thread/placement.js, `pageFiling`). So a
+   widget that reads every panel or card of its own pays one climb per item for the
+   page, a region's reading costs a lookup, and no region's elements are searched: a
+   panel holding a 96,000-line text document has about 97,000. A
    message's markup is a document of its own, drawn and moved by Leaf's surfaces and
    package readers, and nothing versions where it stands (readings/passages.js,
    `pageReadingVersion`, versions only the page's), so each widget in a message's
@@ -72,22 +74,19 @@ import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
 import { registry } from "../../state/registry.js";
 import { sourceNodeById } from "../../state/widget-output.js";
-import { descriptorsAtom } from "../../state/widget-reading.js";
 import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
-import type {
-  ObligationRecord,
-  WidgetDescriptor,
-} from "../../state/semantic-application.js";
+import type { ObligationRecord } from "../../state/semantic-application.js";
+import type { ObligationContexts } from "../../state/obligations/source.js";
 import type { ServedSubject } from "../../../types/contract.js";
 
 const pageObligationsPart = selectPart((root) => root.effective.obligations);
 export const obligationsAtom = pageObligationsPart.atom;
 type PageObligations = Atom.Type<typeof obligationsAtom>;
-/** The page's reading less its index, holding what one region holds, each placed
+/** The page's reading less its indexes, holding what one region holds, each placed
  * obligation's element inside the region, and whether the region's markup asks the user
  * something. */
-type RegionObligations = Omit<PageObligations, "byId"> & {
+type RegionObligations = Omit<PageObligations, "byId" | "placeNames" | "contexts"> & {
   readonly places: ReadonlyMap<string, Element>;
   asks: boolean;
 };
@@ -229,33 +228,23 @@ const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 export const obligationSource = (item: ObligationRecord | null | undefined) =>
   item?.source.kind === "widget" ? elementById(item.source.id) : null;
 
+// Where a widget's obligation stands: its source, the context its prompt names, and the
+// node that stands for it, which is the context unless another obligation of the
+// inventory shares that context (the inventory's `contexts`), where only the source
+// can tell them apart.
 export function obligationPlace(
   item: ObligationRecord | null | undefined,
-  items: readonly ObligationRecord[],
+  { contexts }: { contexts: ObligationContexts },
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
   const source = obligationSource(item);
   const context = elementById(item.prompt.target);
-  const sharing = contextsOf(items).get(item.prompt.target);
+  const sharing = contexts.get(item.prompt.target);
   const shared = Boolean(
     sharing && (sharing.size > 1 || (sharing.size === 1 && !sharing.has(item.id))),
   );
   return { source, context, node: shared ? source : context };
 }
-
-// The ids of the widget obligations each context holds, read once per inventory
-// (state/kept.js), so placing every obligation of an inventory costs one pass over it rather
-// than one per obligation.
-const contextsOf = keptEach((items: readonly ObligationRecord[]) => {
-  const held = new Map<string | null, Set<string>>();
-  for (const { id, source, prompt } of items) {
-    if (source.kind !== "widget") continue;
-    const ids = held.get(prompt.target);
-    if (ids) ids.add(id);
-    else held.set(prompt.target, new Set([id]));
-  }
-  return held;
-});
 
 // Where a to-do's or an update's subject stands on the page: the element or widget it
 // names, and nowhere for the page as a whole or a thread.
@@ -383,26 +372,15 @@ function heldBy(region: Node, page: PageObligations) {
   return all.filter((item) => held.has(item));
 }
 
-// The ids of the captured widgets (state/widget-reading.js, `descriptorsAtom`) that
-// declare `awaits`, of the page's markup and of messages'.
-const asking = keptEach((widgets: ReadonlyMap<string, WidgetDescriptor>) => {
-  const declaring = [...widgets.values()].filter(
-    ({ declaration }) => declaration.awaits !== undefined,
-  );
-  return {
-    onPage: declaring
-      .filter(({ document }) => document.kind === "page")
-      .map(({ id }) => id),
-    inMessages: declaring
-      .filter(({ document }) => document.kind !== "page")
-      .map(({ id }) => id),
-  };
-});
+// The ids of the captured widgets that declare `awaits`, of the page's markup and of
+// messages', as the fold reads them once for every region (state/semantic-application.js,
+// `askingWidgets`).
+const askingAtom = selectPart((root) => root.effective.asking).atom;
 const askingOnPage = pageFiling((get) =>
-  filedAbove(asking(get(descriptorsAtom)).onPage, elementById),
+  filedAbove(get(askingAtom).onPage, elementById),
 );
 
 // Whether `region`'s markup holds a widget that asks the user something.
 const asks = (get: AtomRead, region: Node) =>
   get(askingOnPage).has(region) ||
-  asking(get(descriptorsAtom)).inMessages.some((id) => under(elementById(id), region));
+  get(askingAtom).inMessages.some((id) => under(elementById(id), region));

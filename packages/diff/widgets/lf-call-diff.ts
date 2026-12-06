@@ -445,7 +445,6 @@ export const CallDiff = Html.component({
             .key(`group:${root.key}`)
             .ref(GroupRef.at(root.key))
             .class("lf-call-group")
-            .attr("data-lf-call-group", root.key)
             .attr("data-lf-open-key", root.key)
             // Every root opens as it arrives, and Leaf restores the fold the tab
             // kept before it paints; no draw writes `open` again.

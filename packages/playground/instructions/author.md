@@ -30,7 +30,7 @@ Build a playground as a design tool rather than a settings form:
 
 ## Layout and controls
 
-Put shared tuning or inspection controls in a direct `<aside>` child so Leaf keeps them
+Put shared tuning controls in a direct `<aside>` child so Leaf keeps them
 sticky and docks Reset, Instruction, and Submit beside them (never duplicate candidate
 selection in `<aside>`; omit `<aside>` when there are no shared controls):
 

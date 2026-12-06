@@ -295,10 +295,10 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
 
     compare_with(page)
     page.wait_for_function(
-        "() => document.querySelectorAll('.lf-ins-block').length > 0"
+        "() => document.querySelectorAll('[data-lf-ins-block]').length > 0"
     )
     assert page.evaluate(
-        "() => [...document.querySelectorAll('.lf-ins-block')].map(e => e.id)"
+        "() => [...document.querySelectorAll('[data-lf-ins-block]')].map(e => e.id)"
     ) == ["c-backfill"], "the diff read the runtime's own spans as text the base lacked"
 
 
@@ -3142,7 +3142,7 @@ def test_two_comments_on_one_element_both_stay_anchored(browser, serve):
     # The contour an open thread raises puts no paint over the figure's contents: the
     # figure draws it as its outline, outside itself at the region's gap.
     figure = page.locator("#fig")
-    expect(figure).to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(figure).to_have_attribute("data-lf-marked", "")
     figure.scroll_into_view_if_needed()
     page.locator('[data-lf-margin-for="fig"] .lf-margin-marker').first.click()
     expect(figure).to_have_attribute("data-lf-projected-mark", "")
@@ -4079,7 +4079,7 @@ def test_a_state_only_version_change_does_not_offer_an_empty_card(browser, serve
     wait_for_revision(page, 2)
 
     compare_with(page, 1)
-    expect(page.locator("#card")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("#card")).to_have_attribute("data-lf-ins-block", "")
     change = page.locator('[data-lf-margin-for="card"] [data-lf-kinds~="change"]')
     expect(change).not_to_have_attribute("aria-expanded", re.compile(".*"))
     expect(change).not_to_have_attribute("aria-controls", re.compile(".*"))
@@ -4144,9 +4144,9 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
     expect(page.locator("#decoration-icon[data-lf-gen]")).to_have_count(1)
 
     compare_with(page, 1)
-    expect(page.locator("#route")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("#route")).to_have_attribute("data-lf-ins-block", "")
     assert page.eval_on_selector_all(
-        ".lf-ins-block", "els => els.map(e => e.id).sort()"
+        "[data-lf-ins-block]", "els => els.map(e => e.id).sort()"
     ) == ["new-map", "route"]
 
 
@@ -4340,8 +4340,8 @@ def test_pending_comparison_moves_with_a_live_revision(browser, serve):
 
         _publish(serve.page_dir, 3, v3, "reworded the compound")
         wait_for_revision(page, 3)
-        expect(page.locator("#compound")).to_have_class(re.compile(r"\blf-ins-block\b"))
-        expect(page.locator(".lf-ins-block")).to_have_count(2)
+        expect(page.locator("#compound")).to_have_attribute("data-lf-ins-block", "")
+        expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
         assert len(requests) >= 2, "the selected base was not restored after activation"
 
         # The canceled request can finish last without repainting the prior document.
@@ -4349,7 +4349,7 @@ def test_pending_comparison_moves_with_a_live_revision(browser, serve):
             held[0].continue_()
         released = True
         rendered(page)
-        expect(page.locator(".lf-ins-block")).to_have_count(2)
+        expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
     finally:
         if held and not released:
             held[0].continue_()
@@ -4365,13 +4365,13 @@ def test_a_failed_comparison_clears_its_pending_choice_and_can_retry(browser, se
     _publish(serve.page_dir, 3, v3, "reworded the compound")
     page = open_page(browser, url.replace("v1.html", "v3.html"))
     compare_with(page, 1)
-    expect(page.locator(".lf-ins-block")).to_have_count(2)
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
 
     held = []
     page.route(comparison_view, lambda route: held.append(route))
     compare_with(page, 2)
     holding(page, held, 1, "the replacement comparison")
-    expect(page.locator(".lf-ins-block")).to_have_count(0)
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(0)
     held[0].fulfill(status=500, json={"error": "comparison unavailable"})
     expect_panel_says(page, "Couldn't load v2")
     consume_browser_errors(page, http_error_console(500))
@@ -4382,8 +4382,8 @@ def test_a_failed_comparison_clears_its_pending_choice_and_can_retry(browser, se
     expect(compare).to_have_attribute("aria-pressed", "false")
     # A pending choice left behind would treat this press as cancellation.
     compare.click()
-    expect(page.locator(".lf-ins-block")).to_have_count(1)
-    expect(page.locator("#compound")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(1)
+    expect(page.locator("#compound")).to_have_attribute("data-lf-ins-block", "")
 
 
 def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
@@ -4405,13 +4405,13 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
 
     # The previous version: the one change this version made.
     compare_with(page, 2)
-    expect(page.locator(".lf-ins-block")).to_have_count(1)
-    expect(page.locator("#compound")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(1)
+    expect(page.locator("#compound")).to_have_attribute("data-lf-ins-block", "")
 
     # Two versions back, which no single-label control could have offered: both.
     compare_with(page, 1)
-    expect(page.locator(".lf-ins-block")).to_have_count(2)
-    expect(page.locator("#p2")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
+    expect(page.locator("#p2")).to_have_attribute("data-lf-ins-block", "")
 
     # Reopened, the list says which comparison stands.
     menu = panel_menu(page, "versions")
@@ -4424,7 +4424,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
 
     # Pressing the current base again is the way off, and clears the marks.
     menu.get_by_role("button", name="Hide changes since v1").click()
-    expect(page.locator(".lf-ins-block")).to_have_count(0)
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(0)
 
     # Compare is reachable by keyboard too: → steps onto it from its version row.
     menu = panel_menu(page, "versions")
@@ -4433,7 +4433,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     compare = menu.get_by_role("button", name="Compare with v1")
     expect(compare).to_be_focused()
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-ins-block")).to_have_count(2)
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(2)
 
 
 def test_a_diff_anchors_to_the_side_it_was_read_on(browser, serve):
@@ -4781,7 +4781,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
         '[data-lf-datum=\'["app.py","new",1]\']'
     )
     expect(added).to_be_in_viewport()
-    expect(added).to_have_class(re.compile(r"\blf-mark-here\b"))
+    expect(added).to_have_attribute("data-lf-mark-here", "")
 
 
 # Two files in one manifest, each rendered only when it is opened.
@@ -4913,7 +4913,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
         # Its file now seats the thread, so the thread's row opens it there.
         thread_row(page, thread).click()
     landed()
-    expect(second).to_have_class(re.compile(r"\blf-mark-here\b"))
+    expect(second).to_have_attribute("data-lf-mark-here", "")
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
 
     # Closing an already-loaded file removes its outlet too. Both return gestures
@@ -4996,7 +4996,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         page.locator(marker.format("pressed")).click()
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
-        expect(drawn).to_have_class(re.compile(r"\blf-mark-here\b"))
+        expect(drawn).to_have_attribute("data-lf-mark-here", "")
         page.wait_for_function(in_seat, arg="pressed")
         page.go_back()
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
@@ -5452,7 +5452,6 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
     # than with it, so a read taken straight after passes on a quiet machine and fails
     # on a busy one. `#row` reaches into the open tree the way the runtime has to.
     row = page.locator("#row")
-    marked = re.compile(r"\blf-mark-el\b")
     d = serve.page_dir
     append_carried_log_record(
         d,
@@ -5466,7 +5465,7 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         },
     )
     told(page)
-    expect(row).to_have_class(marked)
+    expect(row).to_have_attribute("data-lf-marked", "")
     notes = """(count) => {
         const row = document.getElementById('late').shadowRoot.getElementById('row');
         return (row.ariaDetailsElements ?? []).length === count;
@@ -5480,7 +5479,7 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         d, {"kind": "resolve", "author": "user", "parent": "c-staged"}
     )
     told(page)
-    expect(row).not_to_have_class(marked)
+    expect(row).not_to_have_attribute("data-lf-marked")
     page.wait_for_function(notes, arg=0)
 
 

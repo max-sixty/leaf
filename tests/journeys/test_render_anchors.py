@@ -877,8 +877,8 @@ diff --git a/README.md b/README.md
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
     expect(search).to_have_value("")
     expect(added).to_be_in_viewport()
-    expect(added).to_have_class(re.compile(r"\blf-mark-here\b"))
-    expect(deleted).not_to_have_class(re.compile(r"\blf-mark-here\b"))
+    expect(added).to_have_attribute("data-lf-mark-here", "")
+    expect(deleted).not_to_have_attribute("data-lf-mark-here")
     expect(inline).to_have_count(1)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
     panel_settled(page, open=False)
@@ -973,7 +973,7 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_class(re.compile(r"\blf-mark-here\b"))
+    expect(added).not_to_have_attribute("data-lf-mark-here")
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -1589,7 +1589,7 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     example = named_source("log-retention")
     page = open_page(browser, serve(example))
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(5)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
 
     # Nothing stands open until a user asks: the marks are the whole first reading.
     card = page.locator("#lf-change-card")
@@ -1659,10 +1659,10 @@ def test_a_change_opens_what_it_replaced_in_a_card_over_it(browser, serve):
     page.keyboard.press("Escape")
     expect(card).to_have_count(0)
     expect(step).to_have_attribute("aria-expanded", "false")
-    expect(page.locator("main .lf-ins-block")).to_have_count(5)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
     assert page.evaluate(marks) == 2
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert stranded_quotes(page) == []
 
 
@@ -1695,9 +1695,9 @@ def test_a_revised_example_travels_between_its_own_versions(browser, serve):
     page.locator(".lf-fp-leaf").click()
 
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(5)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
     marked = page.eval_on_selector_all(
-        "main .lf-ins-block", "els => els.map(e => e.id).sort()"
+        "main [data-lf-ins-block]", "els => els.map(e => e.id).sort()"
     )
     assert marked == [
         "ret-cost-body",

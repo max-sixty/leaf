@@ -1071,7 +1071,7 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
     box = start.bounding_box()
     start.click(position={"x": 4, "y": box["height"] / 2}, modifiers=["Alt"])
     expect(bar).to_be_visible()
-    expect(start).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).to_have_attribute("data-lf-pending", "")
     first = bar.bounding_box()
 
     start.click(
@@ -1101,8 +1101,8 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
 
     result = page.locator('#flow g[data-id="U"]')
     result.click(modifiers=["Alt"])
-    expect(result).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(result).to_have_attribute("data-lf-pending", "")
+    expect(start).not_to_have_attribute("data-lf-pending")
     moved = bar.bounding_box()
     assert (
         abs(moved["x"] - after_reactivation["x"]) > 1
@@ -1110,12 +1110,12 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
     ), (after_reactivation, moved)
 
     start.click(modifiers=["Alt"])
-    expect(start).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(page.locator("#flow")).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
 
     page.locator("h1").click()
     expect(bar).to_be_hidden()
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
 
 
 def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve):
@@ -1135,9 +1135,9 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     start = page.locator('#flow g[data-id="S"]')
 
     page.locator("#caption").click(modifiers=["Alt"])
-    expect(page.locator("#caption")).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(page.locator("#flow")).not_to_have_class(re.compile(r"\blf-pending\b"))
-    expect(page.locator("#frame")).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
+    expect(page.locator("#frame")).not_to_have_attribute("data-lf-pending")
     anchors = page.locator(".lf-visual-action").evaluate_all(
         "controls => controls.map(control => control.lfAnchor)"
     )
@@ -1153,12 +1153,12 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     )
     page.keyboard.press("Escape")
     page.keyboard.type(hint_code(page, "#caption", 7))
-    expect(page.locator("#caption")).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
     page.keyboard.press("Escape")
-    expect(page.locator("#caption")).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#caption")).not_to_have_attribute("data-lf-pending")
 
     start.click(modifiers=["Alt"])
-    expect(start).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).to_have_attribute("data-lf-pending", "")
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile("Start request")
     )
@@ -1214,8 +1214,8 @@ graph LR
     expect(field).to_have_attribute("aria-label", re.compile(r"Start request"))
     # The part's own draft opens; the figure's words stay with the figure.
     expect(field).to_have_js_property("value", "")
-    expect(start).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(page.locator("#flow")).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
     page.keyboard.press("Escape")
     expect(start).to_be_focused()
 
@@ -1257,15 +1257,13 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
     ).to_have_id("outer")
     page.keyboard.up("Alt")
     nested_picture.click(modifiers=["Alt"])
-    expect(page.locator("#outer")).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(nested_picture.locator("xpath=..")).not_to_have_class(
-        re.compile(r"\blf-pending\b")
-    )
+    expect(page.locator("#outer")).to_have_attribute("data-lf-pending", "")
+    expect(nested_picture.locator("xpath=..")).not_to_have_attribute("data-lf-pending")
     page.keyboard.press("Escape")
 
     page.locator("#caption").click(modifiers=["Alt"])
-    expect(page.locator("#caption")).to_have_class(re.compile(r"\blf-pending\b"))
-    expect(page.locator("#figure")).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#figure")).not_to_have_attribute("data-lf-pending")
     page.keyboard.press("Escape")
 
     page.locator('[data-lf-datum="document"] pre').click(modifiers=["Alt"])
@@ -1392,7 +1390,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     whole_control.focus()
     expect(page.locator("#flow")).to_be_in_viewport()
     page.keyboard.press("Enter")
-    expect(page.locator("#flow")).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#flow")).to_have_attribute("data-lf-pending", "")
     assert page.evaluate("() => getSelection().toString().trim()") == ""
     whole_bar = page.locator(".lf-fab-bar").bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
@@ -1408,7 +1406,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     control.focus()
     page.keyboard.press("Enter")
     expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(start).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).to_have_attribute("data-lf-pending", "")
     assert page.evaluate("() => getSelection().toString().trim()") == ""
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
@@ -1416,7 +1414,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     # shows nothing of its own.
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fab-bar")).to_be_hidden()
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
     expect(start).to_be_focused()
 
 
@@ -1800,7 +1798,7 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
     selected = " ".join(page.evaluate("() => getSelection().toString()").split())
     assert selected
     assert selected in pending_text(page)
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(re.escape(selected))
     )
@@ -1819,14 +1817,14 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
         arg=selected,
     )
     assert selected in pending_text(page)
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
 
     # Plain click keeps its native meaning: it collapses the selection and the response
     # surface stands down instead of retargeting to the visual.
     start.click()
     assert page.evaluate("() => getSelection().toString()") == ""
     expect(page.locator(".lf-fab-bar")).to_be_hidden()
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
 
 
 def test_the_response_surface_preserves_a_backward_drag(browser, serve):
@@ -1945,7 +1943,7 @@ def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_com
     page.locator("h1").select_text()
     selection_field(page).click()
     expect(bar).to_have_attribute("aria-label", re.compile("Request path"))
-    expect(start).not_to_have_class(re.compile(r"\blf-pending\b"))
+    expect(start).not_to_have_attribute("data-lf-pending")
 
 
 def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):

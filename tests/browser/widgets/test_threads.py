@@ -334,10 +334,10 @@ def test_a_thread_seated_in_a_widget_is_not_a_change_to_the_document(browser, se
 
     compare_with(page)
     page.wait_for_function(
-        "() => document.querySelectorAll('.lf-ins-block').length > 0"
+        "() => document.querySelectorAll('[data-lf-ins-block]').length > 0"
     )
     assert page.evaluate(
-        "() => [...document.querySelectorAll('.lf-ins-block')].map((e) => e.id)"
+        "() => [...document.querySelectorAll('[data-lf-ins-block]')].map((e) => e.id)"
     ) == ["cd-new"], "the diff read the thread as words the base version lacked"
 
 

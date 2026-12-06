@@ -451,7 +451,7 @@ def test_an_option_state_change_offers_no_card(browser, serve):
     )
     wait_for_revision(page, 2)
     compare_with(page)
-    expect(page.locator("#job-mounts")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("#job-mounts")).to_have_attribute("data-lf-ins-block", "")
     change = page.locator('[data-lf-margin-for="job-mounts"] [data-lf-kinds~="change"]')
     expect(change).not_to_have_attribute("aria-controls", re.compile(".*"))
 
@@ -3133,10 +3133,10 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
     wait_for_revision(page, 2)
     compare_with(page)
     page.wait_for_function(
-        "() => document.querySelectorAll('.lf-ins-block').length > 0"
+        "() => document.querySelectorAll('[data-lf-ins-block]').length > 0"
     )
     assert page.evaluate(
-        "() => [...document.querySelectorAll('.lf-ins-block')].map(e => e.id)"
+        "() => [...document.querySelectorAll('[data-lf-ins-block]')].map(e => e.id)"
     ) == ["c-bearer"], "the diff read the mark as text the base version lacked"
 
 

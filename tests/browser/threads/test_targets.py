@@ -129,7 +129,7 @@ def test_an_armed_button_keeps_its_cursor_whether_or_not_a_thread_marks_it(
             ],
         ),
     )
-    expect(page.locator("#act")).to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(page.locator("#act")).to_have_attribute("data-lf-marked", "")
     armed = {}
     for button in ("twin", "act"):
         page.locator(f"#{button}").hover()
@@ -388,7 +388,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     page.keyboard.down("Alt")
     page.mouse.click(*drafted)
     page.keyboard.up("Alt")
-    expect(page.locator("#drafted")).to_have_class(re.compile(r"\blf-pending\b"))
+    expect(page.locator("#drafted")).to_have_attribute("data-lf-pending", "")
     draft = [seen(drafted)]
     page.keyboard.down("Alt")
     draft.append(seen(drafted))
@@ -399,8 +399,8 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     # A mark in the chrome keeps its own cursor, armed, in Design mode or neither.
     open_panel_thread(page, "tv-decisioned")
     rendered(page)
-    expect(page.locator(".lf-fp-view #tv-decision-region")).to_have_class(
-        re.compile(r"\blf-mark-el\b")
+    expect(page.locator(".lf-fp-view #tv-decision-region")).to_have_attribute(
+        "data-lf-marked", ""
     )
     heading = middle(".lf-fp-view #tv-decision-region h3", 20)
     chrome = [seen(heading)]
@@ -478,7 +478,7 @@ def test_a_thread_on_a_widget_its_reply_brings_is_marked_as_the_reply_lands(
       window.markedOnArrival = new Promise((resolve) => {
         const look = () => {
           const widget = document.querySelector('.lf-fp-view #tv-decision');
-          if (widget) resolve(widget.classList.contains('lf-mark-el'));
+          if (widget) resolve(widget.hasAttribute('data-lf-marked'));
           else requestAnimationFrame(look);
         };
         requestAnimationFrame(look);
@@ -530,8 +530,9 @@ def test_a_target_a_reply_widget_redraws_keeps_its_mark(browser, serve):
     )
     page = open_page(browser, url)
     open_panel_thread(page, "tv-decisioned")
-    marked = re.compile(r"\blf-mark-el\b")
-    expect(page.locator(".lf-fp-view #tv-redis")).to_have_class(marked)
+    expect(page.locator(".lf-fp-view #tv-redis")).to_have_attribute(
+        "data-lf-marked", ""
+    )
 
     # Read once the pass the signal asked for has painted, and before anything else
     # (the clock's next tick) would paint the targets again.
@@ -539,12 +540,12 @@ def test_a_target_a_reply_widget_redraws_keeps_its_mark(browser, serve):
       const { whenDocumentPresented } = await window.__lfCheckApi();
       const old = document.querySelector('.lf-fp-view #tv-redis');
       const replacement = old.cloneNode(true);
-      replacement.classList.remove('lf-mark-el');
+      replacement.removeAttribute('data-lf-marked');
       old.replaceWith(replacement);
       await document.querySelector('.lf-fp-view #tv-decision').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
       await whenDocumentPresented();
       await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-      return replacement.classList.contains('lf-mark-el');
+      return replacement.hasAttribute('data-lf-marked');
     }""")
     assert remarked, (
         "the part the reply widget redrew lost the mark its thread gives it"

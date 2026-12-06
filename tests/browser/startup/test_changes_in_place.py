@@ -62,7 +62,7 @@ def revise(page_dir, *edits):
 
 
 def marked_ids(page):
-    return page.locator("main .lf-ins-block").evaluate_all(
+    return page.locator("main [data-lf-ins-block]").evaluate_all(
         "blocks => blocks.map(b => b.id)"
     )
 
@@ -114,7 +114,7 @@ def test_a_comparison_marks_each_change_with_a_bar_and_h_walks_them(browser, ser
     revise(d, DELTA)
     wait_for_revision(page, 3)
     compare_with(page, 1)
-    marked = page.locator("main .lf-ins-block")
+    marked = page.locator("main [data-lf-ins-block]")
     expect(marked).to_have_count(2)
     assert marked_ids(page) == ["b", "d"]
     # Each change's mark is a bar beside it, and the block keeps its own paint.
@@ -226,7 +226,7 @@ def test_versions_controls_comparison_mode_navigation_and_latest_target(browser,
 
     # Enter Changes mode via `v`.
     page.keyboard.press("v")
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     expect(page.locator(".lf-fp-mode")).to_have_text("Changes")
     expect(page.locator(".lf-fp-row .lf-fp-exit")).to_have_accessible_name(
         "Hide changes"
@@ -241,21 +241,21 @@ def test_versions_controls_comparison_mode_navigation_and_latest_target(browser,
     expect(hide_v2).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Escape")
     expect(page.locator('.lf-fp-view[data-lf-route="menu"]')).to_be_visible()
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     page.keyboard.press("Escape")
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     expect(page.locator(".lf-fp-mode")).to_have_text("")
 
     # Clicking v3 (latest version) while comparing clears comparison on the live page.
     show_changes(page)
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     items.first.click()
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert page.url == live
 
     # From a pinned older version, clicking v3 (latest version) returns to live `/`.
@@ -293,7 +293,7 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     revise(d, DELTA)
     wait_for_revision(page, 3)
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(2)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     press = page.locator(".lf-fp-field .lf-compose-press")
     expect(press.locator(".lf-compose-press-word")).to_have_text("Close")
@@ -310,16 +310,16 @@ def test_a_change_s_place_and_mode_transitions_with_other_surfaces(browser, serv
     expect(page.locator(".lf-fp-mode")).to_have_text("Draw")
     expect(press.locator(".lf-compose-press-word")).to_have_text("Close")
     expect(press.locator("kbd")).to_have_text("esc")
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-mode")).to_have_text("")
     # Opening a reading/writing surface (Threads) exits Changes mode cleanly.
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(2)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator('.lf-fp-view[data-lf-route="threads"]')).to_be_visible()
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
 
 
 def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
@@ -332,7 +332,7 @@ def test_coming_back_says_how_much_changed_and_g_V_v_marks_it(browser, serve):
     url = live_url(serve(PAGE))
     d = serve.page_dir
     page = open_page(browser, url)
-    marked = page.locator("main .lf-ins-block")
+    marked = page.locator("main [data-lf-ins-block]")
     visibility(page, "hidden")
     wait_for_seen(d, [1], "leaving the page named no revision it showed")
     stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
@@ -395,7 +395,7 @@ def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
     attention(page, True)
     expect(page.locator(".lf-live")).to_have_text("1 change since v2")
     show_changes(page)
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     assert marked_ids(page) == ["d"]
 
 
@@ -451,8 +451,8 @@ def test_a_section_rewritten_whole_is_one_change(browser, serve):
     page = open_page(browser, url)
     compare_with(page, 1)
     # The heading, two paragraphs and four cells, and the paragraph after the gap.
-    expect(page.locator("main .lf-ins-block")).to_have_count(8)
-    expect(page.locator("#owners .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(8)
+    expect(page.locator("#owners [data-lf-ins-block]")).to_have_count(0)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="change"]')).to_have_count(2)
     for expected in ("main h2", "#d", "main h2"):
         page.keyboard.press("h")
@@ -480,7 +480,7 @@ def test_a_change_ends_where_a_disclosure_does(browser, serve, fold):
     revise(d, ("Gamma reads one way.", "Gamma reads another way."), DELTA)
     page = open_page(browser, url)
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(2)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
     expect(
         page.locator('[data-lf-margin-for="d"] [data-lf-kinds~="change"]')
     ).to_be_visible()
@@ -502,7 +502,7 @@ def test_a_paragraph_removed_is_a_change_at_its_gap(browser, serve):
     )
     page = open_page(browser, url)
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(1)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(1)
     gap = page.locator('.lf-change-bar[data-lf-gap="before"][data-lf-for="d"]')
     expect(gap).to_have_count(1)
     between = page.evaluate(

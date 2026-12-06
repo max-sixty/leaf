@@ -817,7 +817,9 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     # belongs to the widget that holds it, which is the element the page gave a name.
     page.locator("#flow svg").click(modifiers=["Alt"])
     page.locator(".lf-fab-input").click()
-    page.locator("#flow.lf-mark-el.lf-pending[data-lf-projected-mark]").wait_for()
+    page.locator(
+        "#flow[data-lf-marked][data-lf-pending][data-lf-projected-mark]"
+    ).wait_for()
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
@@ -826,7 +828,9 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
 
     page.locator("#tree").click(modifiers=["Alt"])
     page.locator(".lf-fab-input").click()
-    page.locator("#tree.lf-mark-el.lf-pending[data-lf-projected-mark]").wait_for()
+    page.locator(
+        "#tree[data-lf-marked][data-lf-pending][data-lf-projected-mark]"
+    ).wait_for()
     tree = page.locator("#tree")
     expect(tree).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     look = tree.evaluate(MARK)
@@ -1297,7 +1301,7 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
 
     resized(page, 1200, 900)
     stand_on_thread(page, "diagram-comment")
-    expect(diagram).to_have_class(re.compile(r"\blf-mark-here\b"))
+    expect(diagram).to_have_attribute("data-lf-mark-here", "")
     expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(page.locator("[data-lf-mark]")).to_have_count(1)
     expect(diagram).to_have_css("outline-style", "solid")

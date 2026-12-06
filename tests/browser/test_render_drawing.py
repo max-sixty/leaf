@@ -1072,7 +1072,7 @@ def test_a_drawing_can_be_sent_without_words(browser, serve):
     thread = page.get_by_role("dialog", name=re.compile("Thread for"))
     expect(thread).to_be_visible()
     expect(thread.locator(".lf-drawing-reference")).to_have_text("Drawing comment")
-    expect(page.locator("#prose")).not_to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(page.locator("#prose")).not_to_have_attribute("data-lf-marked")
 
 
 def test_an_inline_thread_keeps_drawing_context_on_the_page(browser, serve):
@@ -1099,7 +1099,7 @@ def test_an_inline_thread_keeps_drawing_context_on_the_page(browser, serve):
     page = open_page(browser, live_url(url))
     expect(page.locator("#cd-q .lf-drawing-reference")).to_have_text("Drawing comment")
     expect(page.locator(".lf-drawing-posted")).to_have_count(1)
-    expect(page.locator("#cd-q")).not_to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(page.locator("#cd-q")).not_to_have_attribute("data-lf-marked")
 
 
 def test_an_unsent_drawing_stays_where_it_was_when_its_data_revision_changes(

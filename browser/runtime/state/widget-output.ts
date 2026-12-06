@@ -32,16 +32,14 @@ export type PublishedOutput = Readonly<{
 const outputAtom = Atom.family((_key: string) =>
   Atom.make<PublishedOutput | null>(null),
 );
-const activeOutputs = new Map<string, PublishedOutput>();
 const outputObservers = new Set<(published: PublishedOutput) => void>();
 
-/** Observe every `WidgetOutput` publication (used by render checks to validate
- *  declared output contracts across the page and embedded samples). */
+/** Observe every `WidgetOutput` publication (used by render checks installed before
+ *  entry execution to validate declared output contracts across page and samples). */
 export function observePublishedOutputs(
   listener: (published: PublishedOutput) => void,
 ): () => void {
   outputObservers.add(listener);
-  for (const current of activeOutputs.values()) listener(current);
   return () => {
     outputObservers.delete(listener);
   };
@@ -58,8 +56,6 @@ export function mountOutputProducer(scope: OutputScope, id: string, tag: string)
     publish(outputs: Readonly<Record<string, unknown>> | null) {
       if (released) return;
       const next = outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null;
-      if (next) activeOutputs.set(key, next);
-      else if (activeOutputs.get(key)?.token === token) activeOutputs.delete(key);
       documentRuntime.registry.set(atom, next);
       if (next) {
         for (const listener of outputObservers) listener(next);
@@ -68,7 +64,6 @@ export function mountOutputProducer(scope: OutputScope, id: string, tag: string)
     release() {
       if (released) return;
       released = true;
-      if (activeOutputs.get(key)?.token === token) activeOutputs.delete(key);
       const current = documentRuntime.registry.get(atom);
       if (current?.token === token) documentRuntime.registry.set(atom, null);
       unmount();
@@ -121,37 +116,19 @@ export const registerWidgetComponent = (tag: string, component: unknown): void =
 export const widgetComponent = (tag: string): unknown | undefined =>
   widgetComponentTable.get(tag);
 
-// Canonical SourceElement index per scope as reactive Atoms (`page` and each active
-// thread message), backed by an explicit Map + registry mount handle so retired message
-// scopes are freed cleanly and ownership tokens prevent stale retirement from clearing
+// Canonical SourceElement index per scope as stable `Atom.family` atoms (`page` and
+// each active thread message) so adding or retiring one message never invalidates
+// readers in unrelated scopes. Ownership tokens prevent stale retirement from clearing
 // a newer adopted index under the same scope.
 const EMPTY_INDEX: ReadonlyMap<string, unknown> = new Map();
-type ScopeIndexSlot = {
-  readonly atom: Atom.Writable<ReadonlyMap<string, unknown>>;
-  unmount: (() => void) | null;
-  token: symbol | null;
-};
-const scopeIndices = new Map<string, ScopeIndexSlot>();
-const scopeIndexSlot = (key: string): ScopeIndexSlot => {
-  let slot = scopeIndices.get(key);
-  if (!slot) {
-    slot = {
-      atom: Atom.make<ReadonlyMap<string, unknown>>(EMPTY_INDEX),
-      unmount: null,
-      token: null,
-    };
-    scopeIndices.set(key, slot);
-  }
-  return slot;
-};
+const scopeIndexAtom = Atom.family((_key: string) =>
+  Atom.make<ReadonlyMap<string, unknown>>(EMPTY_INDEX),
+);
+const scopeMounts = new Map<string, { unmount: () => void; token: symbol }>();
 const activeMessageScopesAtom = Atom.make<readonly string[]>([]).pipe(Atom.keepAlive);
-const scopeIndexVersionAtom = Atom.make(0).pipe(Atom.keepAlive);
 
-const readScopeIndex = (get: AtomRead, key: string): ReadonlyMap<string, unknown> => {
-  get(scopeIndexVersionAtom);
-  const slot = scopeIndices.get(key);
-  return slot ? get(slot.atom) : EMPTY_INDEX;
-};
+const readScopeIndex = (get: AtomRead, key: string): ReadonlyMap<string, unknown> =>
+  get(scopeIndexAtom(key));
 
 export const setSourceIndex = (
   scope: OutputScope,
@@ -159,38 +136,35 @@ export const setSourceIndex = (
   token: symbol = Symbol(scopeKeyOf(scope)),
 ): symbol => {
   const key = scopeKeyOf(scope);
-  const slot = scopeIndexSlot(key);
-  slot.unmount ??= documentRuntime.registry.mount(slot.atom);
-  slot.token = token;
-  documentRuntime.registry.set(slot.atom, byId);
+  const atom = scopeIndexAtom(key);
+  const existing = scopeMounts.get(key);
+  const unmount = existing?.unmount ?? documentRuntime.registry.mount(atom);
+  scopeMounts.set(key, { unmount, token });
+  documentRuntime.registry.set(atom, byId);
   if (scope.kind === "message") {
     const active = documentRuntime.registry.get(activeMessageScopesAtom);
     if (!active.includes(key))
       documentRuntime.registry.set(activeMessageScopesAtom, [...active, key]);
   }
-  documentRuntime.registry.update(scopeIndexVersionAtom, (n) => n + 1);
   return token;
 };
 
 export const dropSourceIndex = (scope: OutputScope, token?: symbol): void => {
   const key = scopeKeyOf(scope);
-  const slot = scopeIndices.get(key);
-  if (!slot) return;
-  if (token !== undefined && slot.token !== token) return;
-  documentRuntime.registry.set(slot.atom, EMPTY_INDEX);
-  slot.unmount?.();
-  slot.unmount = null;
-  slot.token = null;
+  const entry = scopeMounts.get(key);
+  if (!entry) return;
+  if (token !== undefined && entry.token !== token) return;
+  documentRuntime.registry.set(scopeIndexAtom(key), EMPTY_INDEX);
+  entry.unmount();
+  scopeMounts.delete(key);
   if (scope.kind === "message") {
-    scopeIndices.delete(key);
     const active = documentRuntime.registry.get(activeMessageScopesAtom);
     if (active.includes(key))
       documentRuntime.registry.set(
         activeMessageScopesAtom,
-        active.filter((entry) => entry !== key),
+        active.filter((item) => item !== key),
       );
   }
-  documentRuntime.registry.update(scopeIndexVersionAtom, (n) => n + 1);
 };
 
 /** Read a canonical `SourceElement` by id through `get`, message-local first when

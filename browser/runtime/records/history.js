@@ -384,6 +384,7 @@ export function keepSelectionAcross()             {
   const range = native.getRangeAt(0);
   const startNode = range.startContainer;
   const endNode = range.endContainer;
+  const beforeText = range.toString();
   return () => {
     const after = getSelection();
     if (
@@ -391,7 +392,8 @@ export function keepSelectionAcross()             {
       !after.isCollapsed &&
       after.rangeCount > 0 &&
       startNode.isConnected &&
-      endNode.isConnected
+      endNode.isConnected &&
+      after.getRangeAt(0).toString() === beforeText
     )
       return;
     const ends =

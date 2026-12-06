@@ -135,6 +135,7 @@ import {
   arrivalTint,
   drawWords,
   editedWords,
+  retireDisconnectedIslands,
   settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
@@ -431,9 +432,17 @@ const MessageBody = Mount.make(
       body,
       Stream.map(changes, ({ observe, read, holds }) => {
         stop = observe(body, read         );
+        queueMicrotask(retireDisconnectedIslands);
         return { nodes: holds ?? [] };
       }),
-    ).pipe(Effect.ensuring(Effect.sync(() => stop())));
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          stop();
+          queueMicrotask(retireDisconnectedIslands);
+        }),
+      ),
+    );
   },
 );
 
@@ -730,7 +739,7 @@ function messageView(
       h.span.class("lf-msg-control-room").children(controlsView(h, row)),
     );
   const body = h.div
-    .key(row.editor ? "editing" : row.island ? "island" : "body")
+    .key(row.editor ? "editing" : "body")
     .class("lf-msg-body", row.body.kind === "suggestion" && "lf-suggest-body")
     .onMount(
       MessageBody({

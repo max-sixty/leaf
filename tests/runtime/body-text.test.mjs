@@ -521,7 +521,7 @@ test("a list item records the indent its later lines stand at past its container
 
 test("preloading an arriving Markdown widget preserves its exact authored body", async () => {
   const { registry } = await import("/runtime/state/registry.js");
-  const { preloadWidgets } = await import("/runtime/records/widget-loader.js");
+  const { loadWidgetDependencies } = await import("/runtime/records/widget-loader.js");
   const { formatDeclaredMarkdown } = await import("/runtime/records/page-markdown.js");
   const { dataBody } = await import("/runtime/lib/data-body.js");
   registry["lf-source-contract"] = {
@@ -535,7 +535,7 @@ test("preloading an arriving Markdown widget preserves its exact authored body",
       )
       .querySelector("main");
     const authored = source.innerHTML;
-    await preloadWidgets(source);
+    await loadWidgetDependencies(source);
     assert.equal(source.innerHTML, authored);
     assert.equal(
       dataBody(source.firstElementChild),

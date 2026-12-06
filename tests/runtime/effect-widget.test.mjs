@@ -356,16 +356,6 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
   }
 });
 
-test("defineWidget refuses removed legacy options", () => {
-  for (const legacy of ["members", "inputs", "properties", "arranges", "statics"]) {
-    const tag = `lf-legacy-opt-${++tags}`;
-    assert.throws(
-      () => defineWidget(tag, Verdict, /** @type {any} */ ({ [legacy]: {} })),
-      new RegExp(`no longer accepts removed option "${legacy}"`),
-    );
-  }
-});
-
 test("a RecordAction Command calls mounted().recordWidgetAction on the widget host in the protocol's shape", async () => {
   const prevApp = mounted();
   /** @type {Array<{ el: Element, detail: unknown }>} */

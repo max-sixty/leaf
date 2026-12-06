@@ -645,26 +645,11 @@ const isLeafDocument = () =>
  *  - On a plain non-Leaf HTML page: registers a thin custom element `<tag>` that parses
  *    its authored children into `Source` and mounts `component` directly inside `<tag>`
  *    with no-op Leaf services. */
-const DEPRECATED_WIDGET_OPTIONS = [
-  "members",
-  "inputs",
-  "properties",
-  "arranges",
-  "statics",
-] as const;
-
 export function defineWidget<C extends Component.Mountable.Any>(
   tag: string,
   component: C,
   options: WidgetOptions = {},
 ): C {
-  for (const legacy of DEPRECATED_WIDGET_OPTIONS) {
-    if (Object.hasOwn(options, legacy)) {
-      throw new Error(
-        `leaf: defineWidget("${tag}") no longer accepts removed option "${legacy}" (use widgetProps, kept, reads, and WidgetOutput)`,
-      );
-    }
-  }
   registerWidgetMeta(tag, options);
   registerWidgetComponent(tag, component);
   invalidateMetaVersion(tag);
@@ -778,11 +763,17 @@ export function defineWidget<C extends Component.Mountable.Any>(
 
       disconnectedCallback() {
         const scope = this.#scope;
-        this.#scope = null;
-        this.#root = null;
-        this.removeAttribute("data-lf-rendered");
-        this.removeAttribute("data-lf-failed");
-        if (scope) void Effect.runFork(Scope.close(scope, Exit.void));
+        if (!scope) return;
+        // Defer disposal one microtask so reparenting (`parent.append(el)`) keeps local
+        // Effect UI state and never re-runs `init`.
+        queueMicrotask(() => {
+          if (this.isConnected || this.#scope !== scope) return;
+          this.#scope = null;
+          this.#root = null;
+          this.removeAttribute("data-lf-rendered");
+          this.removeAttribute("data-lf-failed");
+          void Effect.runFork(Scope.close(scope, Exit.void));
+        });
       }
     }
     customElements.define(tag, PortableWidgetElement);

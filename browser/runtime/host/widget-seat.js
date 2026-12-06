@@ -57,7 +57,10 @@ import { authoredStatesAtom } from "../records/projection/authored.js";
 import { projectMarked } from "../records/projection/data.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { initialViewId, readActiveView } from "../records/views.js";
-import { importWidgetModule } from "../records/widget-loader.js";
+import {
+  hasImportedWidgetModule,
+  importWidgetModule,
+} from "../records/widget-loader.js";
 import { projectionOrigins } from "../state/projection/model.js";
 import {
   bindingAttributes,
@@ -119,7 +122,6 @@ import {
 
 
 
-
 // Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
 // mount-order seam in `build/vendor.mjs` so async mounts run post-commit on connected DOM
 // nodes), with a direct WeakMap cache for widgets already registered synchronously.
@@ -127,14 +129,20 @@ const readyWidgets = new WeakMap                                        ();
 const lazyWidgets = new Map                       ();
 
 const lazyWidgetFor = (tag        )                => {
-  const registered = widgetComponent(tag)                                       ;
-  if (registered) {
-    let wrapped = readyWidgets.get(registered);
-    if (!wrapped) {
-      wrapped = wrapSeatedBox(tag, registered)         ;
-      readyWidgets.set(registered, wrapped);
+  // Once a module import has started for `tag` (via `warmWidgetModules` or `Component.lazy`),
+  // keep the fulfilled `import()` module default authoritative so a module that calls
+  // `defineWidget(...)` and then throws (or omits `export default`) still fails cleanly
+  // in its Seat instead of bypassing the error via `widgetComponent(tag)`.
+  if (!hasImportedWidgetModule(tag) && !lazyWidgets.has(tag)) {
+    const registered = widgetComponent(tag)                                       ;
+    if (registered) {
+      let wrapped = readyWidgets.get(registered);
+      if (!wrapped) {
+        wrapped = wrapSeatedBox(tag, registered)         ;
+        readyWidgets.set(registered, wrapped);
+      }
+      return wrapped;
     }
-    return wrapped;
   }
   let lazy = lazyWidgets.get(tag);
   if (!lazy) {
@@ -284,23 +292,21 @@ const sameSeatHostState = (a               , b               )          =>
 
 
 
-
 // Microtask batch flushing post-commit focus restores and readiness settlement
-// deepest-Seat-first so an inner Seat restores focus onto its moved datum before an
-// outer Seat's stand-in fallback runs.
+// deepest-Seat-first (strict total order by DOM depth) so an inner Seat restores focus
+// onto its moved datum before an outer Seat's stand-in fallback runs.
+const domDepth = (node      )         => {
+  let depth = 0;
+  for (let at = node.parentNode; at; at = at.parentNode) depth++;
+  return depth;
+};
 const pendingSeatCommits = new Map                     ();
 let seatCommitQueued = false;
 const flushSeatCommits = () => {
   seatCommitQueued = false;
   const entries = [...pendingSeatCommits.entries()];
   pendingSeatCommits.clear();
-  entries.sort(([a], [b]) => {
-    if (a === b) return 0;
-    const pos = a.compareDocumentPosition(b);
-    if (pos & Node.DOCUMENT_POSITION_CONTAINED_BY) return 1;
-    if (pos & Node.DOCUMENT_POSITION_CONTAINS) return -1;
-    return 0;
-  });
+  entries.sort(([a], [b]) => domDepth(b) - domDepth(a));
   for (const [, run] of entries) run();
 };
 const scheduleSeatCommit = (hostEl         , run            ) => {
@@ -631,10 +637,6 @@ function createSeatController(initialNode               )                 {
     syncReadiness();
   };
 
-  const reportLazyFailure = (cause         ) => {
-    onWaitingOrFailed(cause);
-  };
-
   const publishOutputs = (reports                    ) => {
     if (disposed) return;
     const id = currentNode.attrs.id ?? "";
@@ -683,13 +685,17 @@ function createSeatController(initialNode               )                 {
     // Every mounted Seat attaches a presentation region so `whenApplicationPresented()`
     // waits for lazy widget imports and any `HoldPresentation()` holds, using the widget's
     // canonical `widget:${id}:render` region for page-level id'd widgets.
+    const regionName =
+      scope.kind === "page" && id
+        ? `widget:${id}:render`
+        : `seat:${currentNode.tag}:${++seatRegions}`;
     renderRegion =
       scope.kind === "page" && id
         ? attachWidgetPresentation(id, "render")
-        : attachApplicationPresentation(`seat:${currentNode.tag}:${++seatRegions}`);
+        : attachApplicationPresentation(regionName);
     syncReadiness();
-    if (hasInputs && id) {
-      leaveData = joinDataDelivery(`widget:${id}:render`);
+    if (hasInputs) {
+      leaveData = joinDataDelivery(regionName);
     }
     if (id && decl?.outputs) {
       producer ??= mountOutputProducer(scope, id, currentNode.tag);
@@ -702,7 +708,9 @@ function createSeatController(initialNode               )                 {
         const origin = event.composedPath()[0];
         if (
           origin === activeHost ||
-          (origin instanceof Node && drawingWidget(origin) === activeHost)
+          (origin instanceof Node &&
+            !(origin instanceof Element && seatControllers.has(origin)) &&
+            drawingWidget(origin) === activeHost)
         ) {
           holdPresentation((event                    ).complete);
         }
@@ -807,7 +815,6 @@ function createSeatController(initialNode               )                 {
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
-    reportLazyFailure,
     replay() {
       documentRuntime.registry.set(replayAtom, ++replayTick);
       return afterDraw(() => {});
@@ -835,7 +842,6 @@ const SeatHostStateFamily = UiAtom.family(
 
 const SeatMsg = UiSchema.TaggedEnum({
   Outputs: { reports: Schema.Array(Schema.Any) },
-  Failed: { cause: Schema.Any },
 });
 
 // Mount attached to the `Initial` fallback inside `<tag>` delegating fallback control
@@ -955,10 +961,6 @@ const SeatInner = Html.component({
       $.props.controller.publishOutputs(reports);
       return $.model;
     },
-    Failed: ($, { cause }) => {
-      $.props.controller.reportLazyFailure(cause);
-      return $.model;
-    },
   },
   view: (h) => {
     const { node, controller } = h.props;
@@ -991,9 +993,8 @@ const SeatInner = Html.component({
             authoredChildren: node.children,
             commitSeq: derived.commitSeq,
             onSettled: controller.onCommitted,
-            onFailure: controller.reportLazyFailure,
+            onFailure: controller.onWaitingOrFailed,
           },
-          onFailure: (failure) => SeatMsg.Failed({ cause: failure.cause }),
           fallback: (result) =>
             result._tag === "Failure"
               ? drawSeatFailure(h, controller, node, result.cause, derived.commitSeq)
@@ -1093,7 +1094,6 @@ const Seat = Html.component({
   }),
   update: {
     Outputs: ($) => $.model,
-    Failed: ($) => $.model,
   },
   view: (h, model) =>
     drawSeatHost(

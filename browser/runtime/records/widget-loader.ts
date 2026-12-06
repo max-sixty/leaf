@@ -53,30 +53,26 @@ const widgetUrl = (tag: string) =>
     ? runtimeModule(`/widgets/${tag}.js`)
     : runtimeResource(`/widgets/${tag}.js`);
 
-async function loadWidgetDependencies(scope: Scope) {
+export async function loadWidgetDependencies(scope: Scope) {
   await Promise.all([
     loadDeclaredMarkdown(scope),
     ...(widgetImports(scope, registry).shadow ? [loadShadowRules()] : []),
   ]);
 }
 
-export const importWidgetModule = (tag: string): Promise<Record<string, unknown>> =>
-  import(widgetUrl(tag));
+const importedWidgetModules = new Set<string>();
 
-function warmWidgetModules(scope: Scope) {
+export const hasImportedWidgetModule = (tag: string): boolean =>
+  importedWidgetModules.has(tag);
+
+export const importWidgetModule = (tag: string): Promise<Record<string, unknown>> => {
+  importedWidgetModules.add(tag);
+  return import(widgetUrl(tag));
+};
+
+export function warmWidgetModules(scope: Scope) {
   const required = widgetImports(scope, registry);
   for (const tag of required.modules) void importWidgetModule(tag).catch(() => {});
-}
-
-async function importWidgetModules(scope: Scope) {
-  const required = widgetImports(scope, registry);
-  await Promise.all(required.modules.map((tag) => importWidgetModule(tag)));
-}
-
-/** Preload dependencies and widget modules for an incoming live revision. */
-export async function preloadWidgets(scope: Scope) {
-  await loadWidgetDependencies(scope);
-  await importWidgetModules(scope);
 }
 
 export type InitialSource = {

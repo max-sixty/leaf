@@ -194,6 +194,7 @@ function sameSource(
   if (before === after) return true;
   if (
     before.tag !== after.tag ||
+    (before.ns ?? "") !== (after.ns ?? "") ||
     Boolean(before.opaque) !== Boolean(after.opaque) ||
     Boolean(before.inExhibit) !== Boolean(after.inExhibit) ||
     (before.markup === undefined) !== (after.markup === undefined) ||
@@ -225,6 +226,8 @@ function sameSource(
 
 const drawnAnew = (before               , after               )          => {
   if (after.opaque) return true;
+  // Namespace change (e.g. `<annotation-xml>` switching encoding) requires a fresh element.
+  if ((before.ns ?? "") !== (after.ns ?? "")) return true;
   // Adding, removing, or changing a declarative shadow root's configuration requires
   // a fresh host element (a live DOM node cannot detach or reconfigure its shadowRoot).
   if (!sameShadowConfig(before.shadow, after.shadow)) return true;
@@ -557,17 +560,73 @@ export async function revisePage(nextNodes                       , roots       )
 
 const INLINE_SCRIPT_MARK = "leaf.headScript";
 
-/** Run extracted authored scripts sequentially in `<head>` with `async = false` after
- *  the initial tree commits, holding `pageReadiness` until every script has executed
- *  or failed (before any `pending-task` dispatched by their `connectedCallback`s). */
+
+
+
+
+
+
+const eventAlreadySaid = (target             , type        ) =>
+  type === "DOMContentLoaded"
+    ? (target === document || target === window) && document.readyState !== "loading"
+    : type === "load" && target === window && document.readyState === "complete";
+
+/** Run extracted authored scripts in document order inside `<head>` with `async = false`
+ *  after the initial tree commits, holding `pageReadiness` until each script has started
+ *  and completed its synchronous prefix (without deadlocking on a module's top-level
+ *  `await` for a later script or `DOMContentLoaded`), and delivering `DOMContentLoaded`
+ *  / `load` once to listeners registered after the document has already said them. */
 export async function runHeadScripts(scripts                            ) {
   if (!scripts.length) return;
   const releaseHold = holdRendering();
+  let running = false;
+  let owed                 = [];
+  const docAdd = document.addEventListener;
+  const winAdd = window.addEventListener;
+  const wrapAdd = (
+    orig                                 ,
+  )                                  =>
+    function (
+
+      type        ,
+      listener                                           ,
+      options                                    ,
+    ) {
+      orig.call(this, type, listener, options);
+      if (running && listener && eventAlreadySaid(this, type))
+        owed.push({ target: this, type, listener });
+    };
+  const deliverOwed = () => {
+    const late = owed;
+    owed = [];
+    for (const { target, type, listener } of late) {
+      const event = new Event(type);
+      try {
+        if (typeof listener === "function") listener.call(target, event);
+        else listener.handleEvent(event);
+      } catch (error) {
+        reportError(error);
+      }
+    }
+  };
+  document.addEventListener = wrapAdd(docAdd);
+  window.addEventListener = wrapAdd(winAdd);
   try {
     // Allow microtasks from initial tree commit to settle first.
     await afterDraw(() => {});
-    for (const spec of scripts) await runOneScript(spec);
+    for (const spec of scripts) {
+      running = true;
+      try {
+        await runOneScript(spec);
+      } finally {
+        running = false;
+      }
+      deliverOwed();
+    }
   } finally {
+    document.addEventListener = docAdd;
+    window.addEventListener = winAdd;
+    deliverOwed();
     releaseHold("settle");
   }
 }
@@ -586,23 +645,38 @@ async function runOneScript(spec                 ) {
   const lifetime = new AbortController();
   const { signal } = lifetime;
   const token = `${INLINE_SCRIPT_MARK}.${++inlineScriptSeq}`;
+  let yieldTimer                                       = null;
   const donePromise = new Promise      ((done) => {
-    const finish = () => done();
+    const finish = () => {
+      if (yieldTimer !== null) {
+        clearTimeout(yieldTimer);
+        yieldTimer = null;
+      }
+      done();
+    };
     live.addEventListener("load", finish, { signal });
     live.addEventListener("error", finish, { signal });
     if (!inlineModule) return;
-    // Inline module scripts do not fire `load` in HTML; settle once the module body
-    // finishes evaluating (`mark()`), or if parsing / top-level execution throws.
-    Reflect.set(window, Symbol.for(token), finish);
+    // Inline module scripts do not fire `load` in HTML. Mark both entry and exit: a
+    // module that hits a top-level `await` yields to the next task via `setTimeout` so
+    // later scripts can run (matching how external module scripts fire `load` at their
+    // first top-level await), while one with no top-level await finishes immediately.
+    Reflect.set(window, Symbol.for(token), (starts         ) => {
+      if (starts) yieldTimer = setTimeout(finish);
+      else finish();
+    });
     window.addEventListener("error", finish, { signal });
     window.addEventListener("unhandledrejection", finish, { signal });
   });
   const mark = `globalThis[Symbol.for(${JSON.stringify(token)})]`;
-  live.text = inlineModule ? `${spec.text}\n;${mark}?.();` : spec.text;
+  live.text = inlineModule
+    ? `${mark}?.(true);${spec.text}\n;${mark}?.(false);`
+    : spec.text;
   document.head.append(live);
   try {
     if (live.src || inlineModule) await donePromise;
   } finally {
+    if (yieldTimer !== null) clearTimeout(yieldTimer);
     lifetime.abort();
     if (inlineModule) Reflect.deleteProperty(window, Symbol.for(token));
   }

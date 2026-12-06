@@ -56,7 +56,6 @@ import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 
 import { keeps } from "../lib/keeps.js";
-import { under } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import {
   extractExecutableScripts,
@@ -81,7 +80,7 @@ import {
   stageWidgetDescriptors,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { preloadWidgets } from "../records/widget-loader.js";
+import { loadWidgetDependencies, warmWidgetModules } from "../records/widget-loader.js";
 import {
   LIVE_ROOT,
   PAGE_ROOT,
@@ -91,7 +90,7 @@ import {
 } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
-import { documentChangesAtom, readApplication } from "../state/semantic-state.js";
+import { readApplication } from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -150,30 +149,6 @@ const versionedHeadNode = (node         ) =>
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
 
-const authoredMarkup =                                                  (
-  root   ,
-)    => {
-  for (const member of root.querySelectorAll(`[${RUNTIME_PAINT_ATTRIBUTE.viewMember}]`))
-    member.removeAttribute("hidden");
-  for (const name of Object.values(RUNTIME_PAINT_ATTRIBUTE))
-    for (const element of root.querySelectorAll(`[${name}]`))
-      element.removeAttribute(name);
-  for (const preview of root.querySelectorAll("[data-lf-prepaint]")) preview.remove();
-  const body =
-    root instanceof Document
-      ? root.body
-      : root instanceof Element && root.localName === "body"
-        ? root
-        : null;
-  if (body) {
-    for (const surface of body.querySelectorAll(LEAF_SURFACE)) surface.remove();
-    const attributes = authoredAttributes(body);
-    for (const { name } of [...body.attributes]) body.removeAttribute(name);
-    for (const [name, value] of attributes) body.setAttribute(name, value);
-  }
-  return root;
-};
-
 
 
 function captureInitialDocument() {
@@ -213,7 +188,6 @@ function captureInitialDocument() {
     }
     source.append(inert.importNode(fragment, true));
   }
-  authoredMarkup(source);
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
@@ -226,7 +200,7 @@ function captureInitialDocument() {
 }
 
 const SOURCE_TEMPLATE_OPEN =
-  /<template\b[^>]*\bid=(?:"lf-source"|'lf-source'|lf-source)\b[^>]*>/i;
+  /<template\b[^>]*\bid=(?:"lf-source"|'lf-source'|lf-source(?=[\s/>]))[^>]*>/i;
 
 function rawSourceTemplate(html        )                {
   const open = SOURCE_TEMPLATE_OPEN.exec(html);
@@ -239,9 +213,10 @@ function rawSourceTemplate(html        )                {
 }
 
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
- *  through detached `Element.setHTMLUnsafe` inside the inert `DOMParser` document so
- *  `<noscript>` stays text, declarative shadow roots attach, `<pre>`/`<textarea>` keep
- *  leading newlines (parsed once), and no live custom-element callbacks run. */
+ *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
+ *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
+ *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
+ *  elements run. */
 async function authoredDocument(url        ) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`couldn't load ${url} (${response.status})`);
@@ -253,13 +228,14 @@ async function authoredDocument(url        ) {
   );
   if (tpl) {
     const raw = rawSourceTemplate(html) ?? tpl.innerHTML;
+    const parser = document.createElement("template");
+    parser.innerHTML = raw;
     const holder = parsed.createElement("body");
-    holder.setHTMLUnsafe(raw);
+    holder.append(parsed.importNode(parser.content, true));
     for (const { name, value } of parsed.body.attributes)
       holder.setAttribute(name, value);
     parsed.body.replaceWith(holder);
   }
-  authoredMarkup(parsed);
   return parsed;
 }
 
@@ -681,49 +657,33 @@ const collectSourceNodes = (root               )                     => {
 };
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
- *  element id string, `SourceElement`, or DOM `Element`), each change with blocks inside
- *  it, read through `get`. */
+ *  element id string or `SourceElement`), each change with blocks inside it, read
+ *  through `get`. */
 export function comparisonChanges(
   get          ,
-  owner                                          = null,
+  owner                                = null,
 )                    {
   const changes = get(comparisonChangesAtom);
   if (!owner) return changes;
-  if (typeof owner === "string" || "tag" in owner) {
-    const src =
-      typeof owner === "string"
-        ? (sourceNodeById(get, owner)                             )
-        : owner;
-    if (!src) return [];
-    const descendants = collectSourceNodes(src);
-    const hasNode = (el         ) => {
-      const node = el.lfSourceNode                             ;
-      return Boolean(node && descendants.has(node));
-    };
-    return changes.flatMap((change) => {
-      if (!change.blocks.length) {
-        const holder = gapHolder(change);
-        const holderNode = holder?.lfSourceNode                             ;
-        return holderNode && (holderNode === src || descendants.has(holderNode))
-          ? [change]
-          : [];
-      }
-      const blocks = change.blocks.filter(hasNode);
-      const [at] = blocks;
-      return at
-        ? [Object.freeze({ ...change, blocks: Object.freeze(blocks), at })]
-        : [];
-    });
-  }
-  get(documentChangesAtom);
-  return changesUnder(changes, owner);
-}
-function changesUnder(changes                   , owner                ) {
-  if (!owner) return changes;
-  const inside = (node         ) => node !== owner && under(node, owner);
+  const src =
+    typeof owner === "string"
+      ? (sourceNodeById(get, owner)                             )
+      : owner;
+  if (!src) return [];
+  const descendants = collectSourceNodes(src);
+  const hasNode = (el         ) => {
+    const node = el.lfSourceNode                             ;
+    return Boolean(node && descendants.has(node));
+  };
   return changes.flatMap((change) => {
-    if (!change.blocks.length) return under(gapHolder(change), owner) ? [change] : [];
-    const blocks = change.blocks.filter(inside);
+    if (!change.blocks.length) {
+      const holder = gapHolder(change);
+      const holderNode = holder?.lfSourceNode                             ;
+      return holderNode && (holderNode === src || descendants.has(holderNode))
+        ? [change]
+        : [];
+    }
+    const blocks = change.blocks.filter(hasNode);
     const [at] = blocks;
     return at ? [Object.freeze({ ...change, blocks: Object.freeze(blocks), at })] : [];
   });
@@ -994,10 +954,12 @@ export function createVersionController({
     try {
       doc = await revisionDocument(target);
       source = pageDocument(doc);
-      // Warm declared widget modules best-effort without letting one broken module
+      // Await semantic dependencies (Markdown / shadow rules) needed to construct Source,
+      // then warm declared widget modules best-effort without letting one broken module
       // reject the entire revision (`Seat` renders per-widget failures beside authored
       // content).
-      void preloadWidgets(source).catch(() => {});
+      await loadWidgetDependencies(source);
+      warmWidgetModules(source);
       incomingNodes = buildPageSource(source);
     } catch (error) {
       forceActivation = false;

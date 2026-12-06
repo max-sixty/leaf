@@ -94,7 +94,11 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { preloadWidgets, rememberPassageParts } from "../widget-loader.js";
+import {
+  loadWidgetDependencies,
+  rememberPassageParts,
+  warmWidgetModules,
+} from "../widget-loader.js";
 import { draftsAtom, loadDraft } from "../drafts.js";
 import { draftThread, threadStateAtom } from "./state.js";
 import { showsContents } from "../../dom/geometry.js";
@@ -458,12 +462,31 @@ type PreparedAuthoredMessage = {
   container: HTMLDivElement;
   tree: ReturnType<typeof mountTree> | null;
   indexToken: symbol | null;
-  sourceBox: HTMLDivElement;
 };
 /** Each message → its islands by the Markdown each was prepared from. */
 const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>();
 /** Each message → the island the adopted reading draws its widgets from. */
 const adoptedIslands = new Map<string, PreparedAuthoredMessage>();
+/** Replaced islands still displayed in a held projection until detached. */
+const retiredIslands = new Set<PreparedAuthoredMessage>();
+
+const closeIsland = (island: PreparedAuthoredMessage) => {
+  if (island.indexToken) {
+    dropSourceIndex(island.scope, island.indexToken);
+    island.indexToken = null;
+  }
+  island.tree?.close();
+  island.tree = null;
+  island.container.replaceChildren();
+};
+
+export function retireDisconnectedIslands() {
+  for (const island of retiredIslands) {
+    if (island.container.isConnected) continue;
+    closeIsland(island);
+    retiredIslands.delete(island);
+  }
+}
 // The markup a drawing that doesn't hold an authored message draws in its place
 // (`authoredHolders`): the message less what a second copy would duplicate, each id
 // and each custom element, which a module upgrades once. A widget set among words
@@ -496,10 +519,6 @@ function heldElsewhere(message: ParentNode) {
   return copy.innerHTML;
 }
 
-function* islandElements(island: PreparedAuthoredMessage): Iterable<Element> {
-  yield* island.container.querySelectorAll("[id]");
-}
-
 /** What adopting a reading changes about the islands its messages draw their widgets
  * from, against the reading adopted before it: `retired`, the widget ids an island
  * held that its message's island in this reading doesn't, as when an edit rewrote
@@ -529,23 +548,26 @@ export function islandChange(
   return {
     retired,
     commit() {
+      retireDisconnectedIslands();
       for (const [key, prior, prepared] of changed) {
-        for (const element of prior ? islandElements(prior) : [])
-          dropMessageElement(element);
         if (prior) {
-          if (prior.indexToken) {
-            dropSourceIndex(prior.scope, prior.indexToken);
-            prior.indexToken = null;
+          for (const id of prior.sourceIndex.keys())
+            dropMessageElement(id, prior.container);
+          // Keep a held projection's visible wording intact until it detaches; close
+          // detached islands immediately.
+          if (prior.container.isConnected) {
+            retiredIslands.add(prior);
+          } else {
+            closeIsland(prior);
+            retiredIslands.delete(prior);
           }
-          prior.tree?.close();
-          prior.tree = null;
-          prior.container.replaceChildren();
           if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
         }
         if (!prepared) {
           adoptedIslands.delete(key);
           continue;
         }
+        retiredIslands.delete(prepared);
         adoptedIslands.set(key, prepared);
         // Adoption owns the live AuthoredTree and its scope's Source index, so edits
         // (`A -> B -> A`) and overtaken preparations never clobber or leak a live tree.
@@ -563,14 +585,14 @@ export function islandChange(
           bindWidgetDescriptors(liveBindings);
           void dressCode(prepared.container);
         }
-        for (const element of islandElements(prepared))
-          keepMessageElement(element, prepared.body.document);
+        for (const id of prepared.sourceIndex.keys())
+          keepMessageElement(id, prepared.container, prepared.body.document);
       }
     },
   };
 }
 
-export function prepareAuthoredMessage(
+export async function prepareAuthoredMessage(
   message: { id: string; attempt?: string; text?: string },
   thread: string,
 ): Promise<PreparedAuthoredMessage> {
@@ -585,14 +607,19 @@ export function prepareAuthoredMessage(
     if (!markdownReady())
       throw new Error("leaf: an authored message needs its loaded Markdown renderer");
     const markup = renderAuthoredMarkdown(source, pageLinks);
-    // Parse via detached `setHTMLUnsafe` so `<noscript>` stays text and declarative
-    // shadow roots attach.
+    // Parse via `<template>` so `<noscript>` stays text, declarative shadow templates
+    // (including `shadowrootmode="closed"`) stay readable as `<template>` children, and
+    // no custom elements run before adoption.
+    const parser = document.createElement("template");
+    parser.innerHTML = markup;
     const sourceBox = document.createElement("div");
-    sourceBox.setHTMLUnsafe(markup);
+    sourceBox.append(parser.content);
     for (const element of sourceBox.querySelectorAll("*"))
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
+    await loadWidgetDependencies(sourceBox);
+    warmWidgetModules(sourceBox);
     const elsewhere = heldElsewhere(sourceBox);
     rememberAuthoredParents(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
@@ -625,7 +652,6 @@ export function prepareAuthoredMessage(
       container,
       tree: null,
       indexToken: null,
-      sourceBox,
     };
     islands.set(source, prepared);
   }
@@ -636,10 +662,7 @@ export function prepareAuthoredMessage(
       descriptor.document.message !== message.id
     )
       throw new TypeError("an authored message changed its document identity");
-  // Warm declared widget modules best-effort without letting one failing widget reject
-  // the message; each `Seat` handles its own load and failure box beside authored markup.
-  void preloadWidgets(prepared.sourceBox).catch(() => {});
-  return Promise.resolve(prepared);
+  return prepared;
 }
 // The island of the wording a drawing shows, its Markdown (`messageReading`).
 const authoredMessage = (message: {
@@ -746,6 +769,7 @@ function releaseAuthored(key: string, view: PresentedMessage) {
       leadChildren(body, [island.container]);
     }
   }
+  queueMicrotask(retireDisconnectedIslands);
 }
 // Lets go of the widgets the drawings under `root` hold, as a card closing does.
 export function releaseAuthoredUnder(root: Element) {

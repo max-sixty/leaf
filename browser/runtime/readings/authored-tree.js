@@ -81,6 +81,7 @@ import { mountRoot } from "./effect-root.js";
 
 
 
+
 /** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
 export const SourceNodes = strictRef                       (
   (value)                                 => Array.isArray(value),
@@ -248,6 +249,7 @@ const extractShadow = (
 
 
 
+
 const isOpaqueTag = (
   element         ,
   declarations                                                         ,
@@ -274,6 +276,10 @@ export function walkSource(
   const walkElement = (element         )                       => {
     const attrs = Object.freeze(elementAttrs(element));
     if (element.localName === "script" && isExecutableScriptAttrs(attrs)) return null;
+    const ns =
+      element.namespaceURI && element.namespaceURI !== HTML_NS
+        ? element.namespaceURI
+        : undefined;
     const key = keyOf(element);
     if (transform) {
       const transformed = transform(element, key);
@@ -307,6 +313,7 @@ export function walkSource(
         attrs,
         children: [],
         markup: element.innerHTML,
+        ...(ns && { ns }),
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
@@ -325,6 +332,7 @@ export function walkSource(
       key,
       attrs,
       children,
+      ...(ns && { ns }),
       ...(extractedShadow && { shadow: extractedShadow.shadow }),
     };
   };
@@ -389,6 +397,7 @@ export function walkSource(
       ...(node.markup !== undefined && { markup: node.markup }),
       ...(node.shadow && { shadow: node.shadow }),
       ...(node.opaque && { opaque: true }),
+      ...(node.ns && { ns: node.ns }),
       scope,
       inExhibit,
     });

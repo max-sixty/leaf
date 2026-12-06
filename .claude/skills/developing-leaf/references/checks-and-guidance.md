@@ -11,8 +11,9 @@ rule, validator or Layout that fixes how many tiles share a row overrides every 
 that needs another number. A check may report what it sees, as the render check names
 where a tile row wraps, and leave the decision to the agent.
 
-`page check` and its render checks enforce Leaf's page contracts: they report widget
-initialization failures and unintended clipping of content or controls.
+`page check` (with `--render`) enforces page contracts—widget initialization
+failures and unintended clipping of content or controls—and `package check`
+enforces package and widget contracts.
 A rare authoring mistake costs one fix, or a clearer line in the instruction the agent
 misread, so prefer widening a general check to adding one for a particular mistake.
 Add a narrow check, or a note a command prints, only where agents get something wrong

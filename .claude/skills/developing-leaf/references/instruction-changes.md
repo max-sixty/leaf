@@ -9,10 +9,13 @@ its quality. Shipped instructions keep that path short: write the page, run
 critique round off the path most pages take, and put it in the reference for a page
 that has to be especially well made, such as one that will be published.
 
-When pages keep failing the same way, fix Leaf's widget, Layout, or default where code
-can prevent it (`checks-and-guidance.md`). Where the choice belongs to the author,
-improve the guidance they read while writing and measure it in `evals/`. That guidance
-is usually the workflow's reference rather than a registry entry
+When pages or packages keep failing the same way, fix Leaf's runtime, widget,
+Layout, default, or checker (`page check`, `package check`) where code can prevent
+or diagnose the mistake (`checks-and-guidance.md`). Where the choice belongs to
+the author, improve the guidance they read while writing and measure it against a
+real authoring run. A reference that outgrows one read is cut by moving what code
+can catch into checks or defaults, not by compressing its prose. That guidance is
+usually the workflow's reference rather than a registry entry
 (`skills/leaf/references/extending-leaf.md`, "Declaring a widget"), and a passage that
 has grown into a list is rewritten around its goals. The fix states the
 goal the failing page missed and what an author weighs to meet it, and offers the form
@@ -44,30 +47,29 @@ eval by what the instruction is for:
   suite where the development contract needs the suite's staging, such as a served
   page or an installed arm.
 
-Which of a change's cases to keep depends on whom the instruction serves. Leaf's
-development guidance, the root text and the maintainer guidance above, serves its
-maintainer rather than many contributors, so its kept cases stay few. A
-change to it keeps a case only for a call whose loss would cost the maintainer or
-Leaf's users a lot and that a later edit could lose without anyone noticing, and most
-such changes keep none. Leaf's suite keeps a case for each distinct failure of a
-shipped workflow, and the controls those cases need. Either way, extend a kept case
-that nearly fits rather than adding another, since every kept case costs time and
-money on each later run.
+For Leaf's shipped workflows, run the merge base beside the working tree with
+`--base`, using existing cases whose `metadata.tags` cover the passage and
+scratch cases under `.tmp/evals/` for any new scenario (`evals/README.md`,
+"Choosing what runs"), and record what the runs showed in the commit message.
+`evals/README.md` owns the commands, selection, arms, case format, and where
+results go. Count only runs whose native trace shows they opened the changed
+file, and read the outputs as well as the pass counts.
 
-For Leaf's suite, run the merge base beside the working tree with `--base`;
-`evals/README.md` owns the commands, selection, arms, the case format and where results
-go. Score
-every case whose `metadata.tags` covers the passage, such as `asks` for decisions,
-counting only runs whose native trace shows they opened the changed file, and read the
-outputs as well as the pass counts.
+Which cases to keep depends on whom the instruction serves. Leaf's suite keeps a
+case only for a user-visible outcome of a shipped workflow that no check or test
+can catch, and the grader controls those cases need, run in the mode
+`evals/README.md`, "Case format", gives that workflow. Most instruction changes keep none, and one that nearly fits a kept case extends
+it. Leaf's development guidance serves its maintainer rather than many
+contributors, so it keeps a case only for a call whose loss would cost a lot and
+that a later edit could lose unnoticed. A change that moves a rule into Leaf's
+code or checks deletes the cases that scored the old text.
 
 Give a case's subject the task, context, tools and handoff it would receive in normal
 use, with only the fixture facts the case needs, and keep grading criteria and harness
 bookkeeping out of its input. Let the installed instructions teach the
 workflow and route the subject to their references, rather than telling it what to
 read or repeating their procedure; a replay preserves what the recorded session had
-read. Where an author reaches the rule through `leaf page instructions`, the case
-gives the subject a page to run it on (`evals/README.md`, "Case format"). A case that states the situation plainly usually
+read. A case that states the situation plainly usually
 passes on both arms, so paste in the earlier turns or competing instruction that
 pulled the failing session the other way.
 A rule that fails only late in a long session needs a replay of that session.

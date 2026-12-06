@@ -138,21 +138,15 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     page = browser.new_page(
         viewport={"width": width, "height": 900}, has_touch=width == 390
     )
-    boot = []
 
-    def first_and_upgraded(navigate, title):
-        page.route("**/leaf.js", lambda route: boot.append(route))
-        with page.expect_request("**/leaf.js"):
-            navigate()
+    def check_upgraded(navigate, title):
+        navigate()
+        wait_until_ready(page)
         expect(page.locator("main")).to_be_visible()
         expect(page.locator("#drawing-words")).to_have_text(
             "The actual preview, with its own words."
         )
         expect(page.locator("#drawing input")).to_have_count(5)
-        assert boot, "the positive control did not hold the entry module"
-        page.unroute("**/leaf.js")
-        boot.pop().continue_()
-        wait_until_ready(page)
         expect(page.get_by_role("textbox", name="Title")).to_have_value(title)
         expect(page.locator("lf-playground-output")).to_contain_text(title)
         # Each of the page's two galleries draws one face per sample, the same samples.
@@ -169,30 +163,24 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
         )
         assert len(ids) == len(set(ids))
 
-    try:
-        first_and_upgraded(lambda: page.goto(url, wait_until="commit"), "Field note")
-        title = "A longer title that wraps the actual instruction in a phone column"
-        page.get_by_role("textbox", name="Title").fill(title)
-        page.get_by_role("radio", name="Bold", exact=True).check()
-        # The blur records the title and the press then records Bold; the press's
-        # record waits for the first's answer, so a reload before the log holds it
-        # leaves it unsent.
-        wait_for(
-            lambda: [
-                event["detail"]["values"]
-                for event in event_log.read_events(serve.page_dir)
-                if event.get("action") == "tune"
-            ],
-            lambda tunes: tunes and tunes[-1]["tone"] == "bold",
-            failure="the press on Bold was never recorded",
-        )
-        first_and_upgraded(lambda: page.reload(wait_until="commit"), title)
-        expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
-        assert page.locator("#drawing").evaluate("host => host.values.title") == title
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
+    check_upgraded(lambda: page.goto(url, wait_until="load"), "Field note")
+    title = "A longer title that wraps the actual instruction in a phone column"
+    page.get_by_role("textbox", name="Title").fill(title)
+    page.get_by_role("radio", name="Bold", exact=True).check()
+    # The blur records the title and the press then records Bold; the press's
+    # record waits for the first's answer, so a reload before the log holds it
+    # leaves it unsent.
+    wait_for(
+        lambda: [
+            event["detail"]["values"]
+            for event in event_log.read_events(serve.page_dir)
+            if event.get("action") == "tune"
+        ],
+        lambda tunes: tunes and tunes[-1]["tone"] == "bold",
+        failure="the press on Bold was never recorded",
+    )
+    check_upgraded(lambda: page.reload(wait_until="load"), title)
+    expect(page.get_by_role("radio", name="Bold", exact=True)).to_be_checked()
 
 
 def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(

@@ -79,7 +79,7 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     host = page.locator("#code")
     pre = host.locator(".lf-code-source")
     # What lf-code declares rather than asks for, which only Leaf reads: its `w`
-    # (`lfCommands`), a Copy control in its toolbar (`data-lf-copy`),
+    # (`Contribute`), a Copy control in its toolbar (`data-lf-copy`),
     # and the word its highlighted line says to a listener (`data-lf-quiet`).
     expect(host).to_have_attribute(
         "aria-keyshortcuts", re.compile(r"^w$", re.IGNORECASE)

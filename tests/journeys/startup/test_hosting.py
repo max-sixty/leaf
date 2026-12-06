@@ -111,7 +111,7 @@ def test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_i
         frame = page
         for sample in samples:
             frame = frame.locator(f"#{sample} iframe").content_frame
-        return frame.locator("lf-chart.lf-rendered").count()
+        return frame.locator("lf-chart[data-lf-rendered]").count()
 
     wait_until_ready(page)
     assert (drawn("shown"), drawn("boxed"), drawn("block")) == (1, 0, 0)

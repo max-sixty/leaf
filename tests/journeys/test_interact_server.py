@@ -602,7 +602,12 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
         json.dumps({"lf-local-draft": shipped["lf-draft"]})
     )
     (overlay / "widgets" / "lf-local-draft.js").write_text(
-        "customElements.define('lf-local-draft', class extends HTMLElement {});"
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'const View = Html.component({ name: "lf-local-draft", props: Schema.Struct(widgetProps), '
+        "model: Schema.Null, message: Schema.Never }).make({ "
+        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        'export default defineWidget("lf-local-draft", View);\n'
     )
     assert (
         CliRunner()

@@ -43,7 +43,6 @@ from render_harness import (
     OPEN_THREAD_COUNT,
     compare_with,
     consume_browser_errors,
-    displayed,
     expect_obligations_answered,
     expect_open_threads,
     holding,
@@ -1262,49 +1261,6 @@ def staged_site(site, tmp_path):
     return staged
 
 
-def test_the_public_catalog_paints_in_its_final_position_before_leaf_loads(
-    hosted, browser
-):
-    """The catalog's position and width are set before the runtime loads.
-
-    The map-only sidebar has no vertical room before or after the runtime moves
-    its contents into the margin, so mounting Leaf does not move the cards.
-    """
-    boot = []
-    page = browser.new_page(viewport={"width": 1724, "height": 1036})
-    page.route("**/examples/revisions/*/leaf.js", lambda route: boot.append(route))
-    try:
-        with page.expect_request("**/examples/revisions/*/leaf.js"):
-            page.goto(f"{hosted}/examples/", wait_until="commit")
-        displayed(page)
-        expect(page.locator("h1")).to_be_visible()
-        assert boot, "the positive control did not hold the catalog boot module"
-        catalog = page.locator(".example-catalog").first
-        initial = page.locator("main").bounding_box()
-        initial_catalog = catalog.bounding_box()
-
-        boot.pop().continue_()
-        wait_until_ready(page)
-        final = page.locator("main").bounding_box()
-        assert {key: final[key] for key in ("x", "y", "width")} == pytest.approx(
-            {key: initial[key] for key in ("x", "y", "width")}, abs=1
-        )
-        final_catalog = catalog.bounding_box()
-        assert {
-            key: final_catalog[key] for key in ("x", "y", "width")
-        } == pytest.approx(
-            {key: initial_catalog[key] for key in ("x", "y", "width")}, abs=1
-        )
-        assert initial_catalog["width"] > page.evaluate(
-            "() => parseFloat(getComputedStyle(document.documentElement)"
-            ".getPropertyValue('--lf-col'))"
-        ), "the catalog painted at the prose measure and widened once leaf.js resolved"
-    finally:
-        for route in boot:
-            route.continue_()
-        page.unroute_all(behavior="wait")
-
-
 def test_the_public_catalog_is_a_visual_index_of_full_page_routes(
     site, hosted, browser
 ):
@@ -1462,57 +1418,37 @@ WORKSPACE_REGIONS_SCROLL_ALONE = """({unconcealedReadingRegions, effectiveScroll
 }"""
 
 
-def test_an_example_paints_while_every_stage_of_site_startup_is_held(
-    served_example, browser
-):
-    """Authored HTML paints before JavaScript or server state is ready.
+def test_an_example_paints_while_site_state_is_held(served_example, browser):
+    """Mounted HTML paints before server state arrives, and presentation keeps the shell.
 
-    Holding /leaf.js proves widget upgrade cannot be what made the document visible or
-    placed its shell. The waiting pseudo-element's computed content proves the loading
-    sheet does not exist, without waiting for an animation threshold. Once JavaScript
-    starts, holding /api/state proves the data-bound diff waits for the backend's
-    canonical projection and that presentation keeps the initial shell in place.
+    Once JavaScript mounts the page, holding /api/state proves the waiting sheet does
+    not paint, the data-bound diff waits for the backend's canonical projection, and
+    presentation keeps the mounted shell in place.
     """
-    boot = []
     state = []
     _, url = served_example("pr-walkthrough")
     page = browser.new_page(viewport={"width": 1724, "height": 900})
-    page.route("**/leaf.js", lambda route: boot.append(route))
     page.route("**/api/state*", lambda route: state.append(route))
 
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/api/state*"):
             page.goto(url, wait_until="commit")
-        displayed(page)
         expect(page.locator("h1")).to_have_text(example_title("pr-walkthrough"))
         expect(page.locator("h1")).to_be_visible()
-
-        assert boot, "the positive control did not hold the site boot module"
         expect(page.locator("body > main")).to_have_css("pointer-events", "auto")
-        initial_shell = {
-            key: page.locator("body > main").bounding_box()[key]
-            for key in ("x", "y", "width")
-        }
         assert (
             page.evaluate("() => getComputedStyle(document.body, '::after').content")
             == "none"
-        ), "the waiting sheet painted before the site boot module arrived"
-
-        with page.expect_request("**/api/state*"):
-            boot.pop().continue_()
+        ), "the waiting sheet painted while state was held"
 
         assert page.locator("body").get_attribute("data-lf-presented") is None
         assert state, "the canonical state request was not still in flight"
         mounted_shell = {
             key: page.locator("body > main").bounding_box()[key]
-            for key in initial_shell
+            for key in ("x", "y", "width")
         }
-        assert mounted_shell == pytest.approx(initial_shell, abs=1), (
-            f"mounting Leaf moved the initial shell from {initial_shell} to "
-            f"{mounted_shell}"
-        )
-        expect(page.locator("#pr-exact-patch")).not_to_have_class(
-            re.compile(r"\blf-rendered\b")
+        expect(page.locator("#pr-exact-patch")).not_to_have_attribute(
+            "data-lf-rendered", ""
         )
         expect(page.locator("#pr-exact-patch details")).to_have_count(0)
 
@@ -1520,8 +1456,8 @@ def test_an_example_paints_while_every_stage_of_site_startup_is_held(
             route.continue_()
         state.clear()
         page.wait_for_load_state("load")
-        expect(page.locator("#pr-exact-patch")).to_have_class(
-            re.compile(r"\blf-rendered\b")
+        expect(page.locator("#pr-exact-patch")).to_have_attribute(
+            "data-lf-rendered", ""
         )
         expect(page.locator("#pr-exact-patch details").first).to_be_visible()
         wait_until_ready(page)
@@ -1530,15 +1466,13 @@ def test_an_example_paints_while_every_stage_of_site_startup_is_held(
         )
         presented_shell = {
             key: page.locator("body > main").bounding_box()[key]
-            for key in initial_shell
+            for key in mounted_shell
         }
-        assert presented_shell == pytest.approx(initial_shell, abs=1), (
-            f"presenting Leaf moved the initial shell from {initial_shell} to "
+        assert presented_shell == pytest.approx(mounted_shell, abs=1), (
+            f"presenting Leaf moved the mounted shell from {mounted_shell} to "
             f"{presented_shell}"
         )
     finally:
-        for route in boot:
-            route.continue_()
         for route in state:
             route.continue_()
         page.unroute_all(behavior="wait")

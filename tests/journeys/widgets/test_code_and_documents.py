@@ -35,10 +35,10 @@ def test_a_closed_tab_s_document_reports_its_draw_while_later_ones_wait(browser,
     page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
     last = page.locator("#doc-3")
     expect(page.locator("#doc-1 figure")).to_have_attribute("data-lf-source", "text-1")
-    expect(last).not_to_have_class("lf-rendered")
+    expect(last).not_to_have_attribute("data-lf-rendered", "")
     page.get_by_role("tab", name="Doc 2", exact=True).click()
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
-    expect(last).not_to_have_class("lf-rendered")
+    expect(last).not_to_have_attribute("data-lf-rendered", "")
     expect(page.locator("#doc-3 figure")).to_have_attribute("data-lf-source", "text-3")
 
 
@@ -186,7 +186,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
     page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
     quote = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote")
     expect(quote).to_be_visible()
-    expect(page.locator("#doc-2")).not_to_have_class("lf-rendered")
+    expect(page.locator("#doc-2")).not_to_have_attribute("data-lf-rendered", "")
     expect(quote).not_to_contain_text("Earlier data")
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
     assert not page.evaluate("window.earlier")

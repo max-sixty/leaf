@@ -664,10 +664,12 @@ SIDE_COMMENT = """() => {
 }"""
 
 
-def test_a_side_comment_at_the_window_s_foot_rises_only_as_far_as_it_must(
+def test_a_side_comment_near_the_window_s_foot_holds_its_foot_and_grows_up(
     browser, serve
 ):
-    """A side editor at the window foot grows upward, then scrolls within its frame."""
+    """A side editor standing clear of the window foot keeps its foot where it stood
+    when lines would carry it past the foot, grows upward instead
+    (`size-grows-away`), then scrolls within its frame once it fills the room."""
     page = open_page(
         browser,
         serve(
@@ -710,7 +712,7 @@ def test_a_side_comment_at_the_window_s_foot_rises_only_as_far_as_it_must(
     write(field, "\n".join(f"Line {n}" for n in range(6)))
     rendered(page)
     risen = page.evaluate(SIDE_COMMENT)
-    assert risen["bottom"] == pytest.approx(foot, abs=1), (risen, foot)
+    assert risen["bottom"] == pytest.approx(resting["bottom"], abs=1), (resting, risen)
     assert risen["top"] < resting["top"] - 20, (resting, risen)
     assert risen["scrolled"] == 0, risen
     write(field, "\n".join(f"Line {n}" for n in range(80)))

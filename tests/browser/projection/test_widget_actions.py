@@ -698,7 +698,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     # paint no outline, so the half of this docstring about drawing nothing would be
     # true of the attached case too. The wrapper draws its own box, so the mark is the
     # wrapper itself rather than the slot.
-    shown = page.locator("#sug-thistle.lf-mark-el")
+    shown = page.locator("#sug-thistle[data-lf-marked]")
     expect(shown).to_have_count(1)
     box = shown.evaluate("el => el.getBoundingClientRect().toJSON()")
     assert box["width"] > 0 and box["height"] > 0, (
@@ -708,7 +708,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
         suggestion_control(page, "sug-thistle", "reject", visible=False)
     ).click()
     expect(thread_head(page, serve.page_dir)).to_have_attribute("data-lf-detached", "")
-    expect(page.locator("#sug-thistle.lf-mark-el")).to_have_count(0)
+    expect(page.locator("#sug-thistle[data-lf-marked]")).to_have_count(0)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     # Beside its passage again, where the comment's box becomes its card on Send.

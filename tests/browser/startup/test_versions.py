@@ -172,7 +172,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
     ).to_have_count(1)
     close_panel_menu(page)
     assert not page.evaluate(
-        "document.getElementById('card-x').classList.contains('lf-ins-block')"
+        "document.getElementById('card-x').hasAttribute('data-lf-ins-block')"
     ), "the user's own honored drag marked as a change"
 
 
@@ -253,10 +253,10 @@ def test_the_diff_marks_a_card_the_author_relocated(browser, serve):
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     compare_with(page)
     page.wait_for_function(
-        "() => document.getElementById('card-x').classList.contains('lf-ins-block')"
+        "() => document.getElementById('card-x').hasAttribute('data-lf-ins-block')"
     )
     assert not page.evaluate(
-        "document.getElementById('card-x-note').classList.contains('lf-ins-block')"
+        "document.getElementById('card-x-note').hasAttribute('data-lf-ins-block')"
     ), "the card's passenger marked as its own move"
 
 
@@ -281,7 +281,7 @@ def test_a_card_s_words_compare_and_anchor_across_its_title(browser, serve):
     )
     assert resolved == "passage", resolved
     compare_with(page)
-    expect(page.locator("#card-x")).to_have_class(re.compile(r"lf-ins-block"))
+    expect(page.locator("#card-x")).to_have_attribute("data-lf-ins-block", "")
 
 
 SCRIPT_WORDS = leaf_page(
@@ -373,7 +373,7 @@ def test_the_diff_marks_what_the_author_changed_and_no_word_a_script_wrote(
     fresh = open_page(browser, url)
     for shown in (page, fresh):
         compare_with(shown, 1)
-        marked = shown.locator("main .lf-ins-block")
+        marked = shown.locator("main [data-lf-ins-block]")
         expect(marked).to_have_count(4)
         assert marked.evaluate_all("blocks => blocks.map(b => b.id)") == [
             "readout",
@@ -420,7 +420,9 @@ def test_a_change_inside_a_widget_a_later_revision_kept_marks_its_block(browser,
     stamp_page(serve.page_dir, second.replace("First note.", "Second note."), "a note")
     wait_for_revision(page, 3)
     compare_with(page, 1)
-    marked = page.locator("body > main .lf-ins-block, body > footer .lf-ins-block")
+    marked = page.locator(
+        "body > main [data-lf-ins-block], body > footer [data-lf-ins-block]"
+    )
     expect(marked).to_have_count(2)
     assert marked.evaluate_all("blocks => blocks.map(b => b.id)") == [
         "card-x",
@@ -469,7 +471,7 @@ def test_a_comparison_reads_nothing_from_a_server_running_another_runtime(
         .locator(".lf-fp-error-words b")
         .filter(has_text="Couldn't load v1")
     ).to_have_count(1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(0)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(0)
     assert asked, "the refused reading asked no source whether it moved"
 
 
@@ -492,12 +494,12 @@ def test_the_diff_marks_the_card_the_author_reordered_and_no_other(browser, serv
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     compare_with(page)
     page.wait_for_function(
-        "() => document.getElementById('card-x').classList.contains('lf-ins-block')"
+        "() => document.getElementById('card-x').hasAttribute('data-lf-ins-block')"
     )
     assert (
         page.evaluate(
             "['card-y', 'card-z'].filter(id =>"
-            " document.getElementById(id).classList.contains('lf-ins-block'))"
+            " document.getElementById(id).hasAttribute('data-lf-ins-block'))"
         )
         == []
     )

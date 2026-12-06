@@ -260,24 +260,32 @@ const bundles = {
   // Range in the node to its start: the user's selection in words a live revision kept
   // goes, when the revision rewrites other words of the same text node
   // (runtime/records/leaf-root.js). The adaptation writes only the run between the
-  // words the two share at either end, so a selection on either side stays put. Effect
-  // UI also writes an attribute whenever its last drawing of the element differs, though
-  // the element may hold the value already, as where a widget records its state in an
-  // attribute that a revision then states in the page's source: such a write changes
-  // nothing yet costs a style pass, and loads a frame's or a medium's `src` again. The
-  // adaptation writes an attribute only where the element holds another value.
+  // words the two share at either end, so a selection on either side stays put.
   //
-  // Effect UI finds what stands above an instance by scanning the whole tree: the
-  // owner a reader reads shared state from, among every owner in the tree, and the dirty
-  // instances to draw before an instance under a slot takes a message, among every dirty
-  // one. Leaf's page is one tree whose seats each own state their parts read and stand
-  // under a slot (runtime/effect-widget.js), so loading a page cost the square of its
-  // widgets. The adaptations ask the same question of fewer instances: one stands above
-  // another where its path and a `/` begin the other's path, or a slot path over it, so
-  // the tree keeps its owners by path, and its list of dirty instances keeps them by
-  // path too, and each lookup reads only the paths that begin the instance's own. An
-  // index misses a write made anywhere else, so the build also counts the modules'
-  // writes of the owners and of the dirty list, and fails where an upgrade adds one.
+  // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
+  // notes/effect-ui-single-tree.md, Section A):
+  //
+  // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
+  //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
+  //    virtual old and new values differ even when the live DOM already holds the target
+  //    value (costing a style pass, reloading frames/media, and triggering `tests/write_watch.js`
+  //    on browser-owned attributes such as `<details open>` or `style`). Add HTML5 MathML
+  //    namespace creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
+  //    minimal `replaceData` text writes, and a live-DOM equality guard in `setAttr` after
+  //    popover bookkeeping and URL checks (covering `style` as well as ordinary attributes).
+  // 2. `sharedRun.js` & `kernel.js`: Effect UI finds what stands above an instance by
+  //    scanning every shared owner (`above`) and every dirty instance (`renderAbove`), and
+  //    `tree.drawn` scans every reader in the tree whenever a bound child (`Component.child` /
+  //    `Component.childMany`) is placed or unplaced. Indexing owners and dirty instances by
+  //    `inst.path` (scanning all `/` prefixes including empty root paths, and preferring the
+  //    newest live owner on replacement-before-release overlap) keeps lookups `O(depth)`, and
+  //    indexing readers by their bound ancestors (`byBound` WeakMap) keeps `tree.drawn`
+  //    `O(readers inside kept)` instead of `O(total readers)`. Count guards on
+  //    `owners.add`/`delete`, `readers.add`/`delete`, `made.readers`, and `dirty.push`
+  //    fail the build if an upgrade adds one outside these seams.
+  // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
+  //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
+  //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -286,27 +294,72 @@ const bundles = {
       {
         file: /effect\/dist\/ui\/html\/internal\/dom\.js$/,
         edit: (source) =>
-          seam(
-            seam(
-              source,
-              "        if (value === undefined) element.removeAttribute(normalized);else element.setAttribute(normalized, value);\n" +
-                "        return;",
-              "        if (value === undefined) {\n" +
-                "          if (element.hasAttribute(normalized)) element.removeAttribute(normalized);\n" +
-                "        } else if (element.getAttribute(normalized) !== value) element.setAttribute(normalized, value);\n" +
-                "        return;",
+          [
+            [
+              'export const SVG = "http://www.w3.org/2000/svg";',
+              'export const SVG = "http://www.w3.org/2000/svg";\n' +
+                "/** @internal */\n" +
+                'export const MATHML = "http://www.w3.org/1998/Math/MathML";\n' +
+                'const HTML_NS = "http://www.w3.org/1999/xhtml";\n' +
+                'const MATHML_TEXT = /*#__PURE__*/new Set(["mi", "mo", "mn", "ms", "mtext"]);\n' +
+                "/** @internal */\n" +
+                "export const inMath = (parent, tag) => {\n" +
+                "  if (parent?.namespaceURI !== MATHML) return false;\n" +
+                "  const name = parent.localName;\n" +
+                '  if (name === "annotation-xml") {\n' +
+                '    if (tag === "svg") return false;\n' +
+                '    const encoding = parent.getAttribute("encoding")?.toLowerCase();\n' +
+                '    return encoding !== "text/html" && encoding !== "application/xhtml+xml";\n' +
+                "  }\n" +
+                '  if (MATHML_TEXT.has(name)) return tag === "mglyph" || tag === "malignmark";\n' +
+                "  return true;\n" +
+                "};\n" +
+                'const namespaceOf = (parent, tag) => inSvg(parent) ? SVG : inMath(parent, tag) ? MATHML : tag === "svg" ? SVG : tag === "math" ? MATHML : HTML_NS;',
+              "Effect UI MathML namespace",
+            ],
+            [
+              'export const fits = (parent, node) => node.nodeType !== 1 || (node.localName === "svg" || inSvg(parent)) === (node.namespaceURI === SVG);',
+              "export const fits = (parent, node) => node.nodeType !== 1 || node.namespaceURI === namespaceOf(parent, node.localName);",
+              "Effect UI MathML fits",
+            ],
+            [
+              "return html === name || element.namespaceURI !== SVG ? html : attributeName(name, true);",
+              "return html === name || element.namespaceURI !== SVG && element.namespaceURI !== MATHML ? html : attributeName(name, true);",
+              "Effect UI MathML attributeOf",
+            ],
+            [
+              'if (tag === "svg" || inSvg(parent)) return document.createElementNS(SVG, tag);',
+              "const ns = namespaceOf(parent, tag);\n" +
+                "      if (ns !== HTML_NS) return document.createElementNS(ns, tag);",
+              "Effect UI MathML createElement",
+            ],
+            [
+              "return node.namespaceURI === SVG ? attrs : canonicalAttrs(attrs);",
+              "return node.namespaceURI === SVG || node.namespaceURI === MATHML ? attrs : canonicalAttrs(attrs);",
+              "Effect UI MathML normalizeAttrs",
+            ],
+            [
+              '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
+              "      if (element.getAttribute(normalized) === (value ?? null)) return;\n" +
+                '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
               "Effect UI attribute writes",
-            ),
-            "node.data = text;",
-            "const held = node.data;\n" +
-              "      if (held === text) return;\n" +
-              "      let start = 0;\n" +
-              "      const shorter = Math.min(held.length, text.length);\n" +
-              "      while (start < shorter && held[start] === text[start]) start++;\n" +
-              "      let end = 0;\n" +
-              "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
-              "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
-            "Effect UI text writes",
+            ],
+            [
+              "node.data = text;",
+              "const held = node.data;\n" +
+                "      if (held === text) return;\n" +
+                "      let start = 0;\n" +
+                "      const shorter = Math.min(held.length, text.length);\n" +
+                "      while (start < shorter && held[start] === text[start]) start++;\n" +
+                "      let end = 0;\n" +
+                "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
+                "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
+              "Effect UI text writes",
+            ],
+          ].reduce(
+            (edited, [original, replacement, what]) =>
+              seam(edited, original, replacement, what),
+            source,
           ),
       },
       {
@@ -315,20 +368,57 @@ const bundles = {
           [
             ["owners.add(", "owners.add(", 1],
             ["owners.delete(", "owners.delete(", 2],
+            ["readers.add(", "readers.add(", 2],
+            ["readers.delete(", "readers.delete(", 3],
+            ["made.readers", "made.readers", 1],
             [
-              "      owners: new Set(),",
-              "      owners: new Set(),\n      byPath: new Map(),",
+              "      owners: new Set(),\n      readers: new Set(),",
+              "      byPath: new Map(),\n      byBound: new WeakMap(),",
+            ],
+            [
+              "      for (const reader of made.readers) {\n" +
+                "        if (reader.failure !== undefined || !within(reader, kept)) continue;\n" +
+                "        if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+                "        if (!drawn || bindAll(reader)) report(reader);\n" +
+                "      }",
+              "      const readers = made.byBound.get(kept);\n" +
+                "      if (readers !== undefined) {\n" +
+                "        for (const reader of Array.from(readers)) {\n" +
+                "          if (reader.closed || reader.failure !== undefined) continue;\n" +
+                "          if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+                "          if (!drawn || bindAll(reader)) report(reader);\n" +
+                "        }\n" +
+                "      }",
+            ],
+            [
+              "    sharedOf(inst.tree).readers.add(inst);",
+              "    const byBound = sharedOf(inst.tree).byBound;\n" +
+                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+                "      if (at.at?.v.bound === undefined) continue;\n" +
+                "      let under = byBound.get(at);\n" +
+                "      if (under === undefined) byBound.set(at, under = new Set());\n" +
+                "      under.add(inst);\n" +
+                "    }",
             ],
             [
               "    sharedOf(inst.tree).owners.add(inst);",
-              "    sharedOf(inst.tree).owners.add(inst);\n" +
-                "    const placed = sharedOf(inst.tree).byPath;\n" +
-                "    placed.set(inst.path, (placed.get(inst.path) ?? new Set()).add(inst));",
+              "    const placed = sharedOf(inst.tree).byPath;\n" +
+                "    let same = placed.get(inst.path);\n" +
+                "    if (same === undefined) placed.set(inst.path, same = new Set());\n" +
+                "    same.add(inst);",
             ],
             [
-              "  if (inst.owning !== undefined) shared.owners.delete(inst);",
-              "  if (inst.owning !== undefined) {\n" +
-                "    shared.owners.delete(inst);\n" +
+              "  shared.readers.delete(inst);\n" +
+                "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  if (reading !== undefined) {\n" +
+                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+                "      const under = shared.byBound.get(at);\n" +
+                "      if (under === undefined) continue;\n" +
+                "      under.delete(inst);\n" +
+                "      if (under.size === 0) shared.byBound.delete(at);\n" +
+                "    }\n" +
+                "  }\n" +
+                "  if (inst.owning !== undefined) {\n" +
                 "    const same = shared.byPath.get(inst.path);\n" +
                 "    same?.delete(inst);\n" +
                 "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
@@ -341,9 +431,12 @@ const bundles = {
                 "  }",
               "  const byPath = sharedOf(inst.tree).byPath;\n" +
                 "  for (const path of paths) {\n" +
-                '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
-                "      for (const owner of byPath.get(path.slice(0, end)) ?? []) {\n" +
-                "        if (!owner.closed && test(owner) && (found === undefined || owner.path.length > found.path.length)) found = owner;\n" +
+                '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+                "      if (found !== undefined && end <= found.path.length) continue;\n" +
+                "      const same = byPath.get(path.slice(0, end));\n" +
+                "      if (same === undefined) continue;\n" +
+                "      for (const owner of same) {\n" +
+                "        if (!owner.closed && test(owner)) found = owner;\n" +
                 "      }\n" +
                 "    }\n" +
                 "  }",
@@ -351,7 +444,7 @@ const bundles = {
           ].reduce(
             /** @param {string} edited @param {[string, string, number?]} entry */
             (edited, [original, replacement, count]) =>
-              seam(edited, original, replacement, "Effect UI owner lookup", count),
+              seam(edited, original, replacement, "Effect UI shared index", count),
             source,
           ),
       },
@@ -374,7 +467,7 @@ const bundles = {
                 "      const at = dirty[index];\n" +
                 '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
                 "    }",
-              '    for (let end = path.indexOf("/", 1); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
+              '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
                 "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
                 "      if (same === undefined) continue;\n" +
                 "      for (let index = 0; index < same.length; index++) {\n" +
@@ -389,12 +482,13 @@ const bundles = {
                 edited,
                 original,
                 replacement,
-                "Effect UI drawing above a message",
+                "Effect UI dirty ancestor lookup",
                 count,
               ),
             source,
           ),
       },
+      patches("effect-ui-atom-batch.patch"),
     ],
     banner: {
       js: `/*! effect ${version("effect")} — MIT — https://github.com/Effect-TS/effect */`,

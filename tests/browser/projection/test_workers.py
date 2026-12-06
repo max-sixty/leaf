@@ -120,10 +120,10 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     # change since the base — the report-layered base state is what says so.
     compare_with(page)
     page.wait_for_function(
-        "() => document.querySelectorAll('.lf-ins-block').length > 0"
+        "() => document.querySelectorAll('[data-lf-ins-block]').length > 0"
     )
     assert page.evaluate(
-        "() => [...document.querySelectorAll('.lf-ins-block')].map(e => e.id)"
+        "() => [...document.querySelectorAll('[data-lf-ins-block]')].map(e => e.id)"
     ) == ["t-parser"]
 
 
@@ -180,8 +180,8 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
             held[0][2] = True
         holding(page, requests, 2, "the retried comparison view")
         assert len(requests) >= 2, "the stale comparison view was not retried"
-        expect(page.locator("#new-copy")).to_have_class(re.compile(r"lf-ins-block"))
-        expect(page.locator("#t-parser")).not_to_have_class(re.compile(r"lf-ins-block"))
+        expect(page.locator("#new-copy")).to_have_attribute("data-lf-ins-block", "")
+        expect(page.locator("#t-parser")).not_to_have_attribute("data-lf-ins-block")
         versions = panel_menu(page, "versions")
         expect(versions.locator(".lf-fp-version[data-lf-current]")).to_contain_text(
             "v2"
@@ -226,7 +226,7 @@ def test_a_comparison_reaches_a_version_stamped_before_a_re_vendor(browser, serv
 
     compare_with(page, 1)
 
-    expect(page.locator("#new-copy")).to_have_class(re.compile(r"lf-ins-block"))
+    expect(page.locator("#new-copy")).to_have_attribute("data-lf-ins-block", "")
     expect(panel_field(page)).not_to_have_attribute(
         "placeholder", re.compile("Waiting for the server to finish updating")
     )

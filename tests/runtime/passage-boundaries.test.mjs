@@ -316,11 +316,12 @@ test("drawing a data widget silences its source in quotes and keeps what the aut
 test("a mark the runtime paints is not a change to what the page says", () => {
   document.body.innerHTML = "<main><p>Alpha beta</p></main>";
   const first = pageText();
-  // The painter toggles its own classes on the page's own elements between passes. The
+  // The painter toggles its own marks on the page's own elements between passes. The
   // reading does not read them, and re-walking the document for one is the cost this
   // page could not afford.
-  document.querySelector("p").classList.add("lf-mark-el");
-  assert.equal(pageText(), first, "a painted class leaves the reading unchanged");
+  document.querySelector("p").setAttribute("data-lf-marked", "");
+  document.querySelector("p").classList.add("authored-highlight");
+  assert.equal(pageText(), first, "a painted mark leaves the reading unchanged");
 });
 
 test("the runtime's chrome repainting is not a change to what the page says", () => {

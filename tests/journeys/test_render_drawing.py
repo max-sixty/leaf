@@ -59,7 +59,8 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     )
 
     expect(page.locator(".lf-drawing-pending")).to_have_count(1)
-    expect(target).not_to_have_class(re.compile(r"\blf-mark-el\b|\blf-pending\b"))
+    expect(target).not_to_have_attribute("data-lf-marked")
+    expect(target).not_to_have_attribute("data-lf-pending")
     assert target.get_attribute("selected") is None
     field = page.locator(".lf-fab-input")
     expect(field).to_be_focused()
@@ -127,7 +128,7 @@ def test_a_drawing_is_sent_and_replayed_as_an_ordinary_comment(browser, serve):
     assert mark_relation(page, posted, "#map-trail") == pytest.approx(
         relation, abs=0.02
     )
-    expect(target).not_to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(target).not_to_have_attribute("data-lf-marked")
     view = open_panel_thread(page, event["id"])
     expect(view.locator(".lf-drawing-reference")).to_have_text("Drawing comment")
 

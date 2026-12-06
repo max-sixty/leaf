@@ -297,28 +297,25 @@ label a return `"move"`). Focusing never scrolls.
 ### Bounded boxes, definite height, and container width
 
 - **Bounded boxes (`bound`)**: for fixed-height scrolling logs/feeds, **declare `"bound": "end"`**
-  (or `"start"`/`"true"`) in `registry.json` (or `data-bound="end"` on occurrences). Leaf opens
-  `"end"` at the bottom before first paint, follows new entries while at the bottom, and stops
-  when scrolled up. Size with `max-block-size` or `--lf-bound`; to scroll an inner box, set
-  `--lf-bound-box: .inner` on the host (non-inheriting) and `--lf-holds-height: 1` on the
-  scroller. **Never** write `scrollTop`, call `scrollTo`/`scrollBy`/`scrollIntoView`, or track
-  bottom position in the module for a log.
-- **Definite height (`--lf-full-height`)**: when a workspace Layout gives a widget a definite
-  height, it sets `--lf-full-height: 1` on the parent. Key filling and independent-column scroll
-  rules on `@container style(--lf-full-height: 1)` (outside it, columns grow with content).
-  Because `--lf-full-height` **does not inherit** and style queries read the parent, forward it
-  (`--lf-full-height: inherit` or an inheriting custom property) through every wrapper to the
-  scrolling columns (`defineWidget`'s light-DOM wrapper already forwards it), and set
-  `--lf-holds-height: 1` on each scrolling column. **Never** detect height via viewport units
-  (`vh`/`dvh`/`svh`/`lvh`), `@media`, JS measurements (`ResizeObserver`, `getBoundingClientRect`,
-  `innerHeight`, `clientHeight`), or Layout selectors/checks (`.layout-workspace`, `closest()`,
-  `:host-context()`).
-- **Widget width (`@container`)**: adapt to the widget's own box wherever placed (column, sidebar
-  track, split pane, phone) by making the widget (or an inner box) a size container
-  (`container-type: inline-size`) and putting conditional rules on descendants in
-  `@container (inline-size < 30rem)`. **Never** switch on viewport width (`@media`, `innerWidth`,
-  `matchMedia`), `@container lf-shell`, page/Layout tokens (`--lf-track-beside`, `--lf-wide-page`,
-  Layout classes), or JS width measurements.
+  (or `"start"`/`"true"`) in `registry.json` (or `data-bound="end"`). Leaf opens `"end"` at the
+  bottom before first paint, follows new entries there, and stops when scrolled up. Size with
+  `max-block-size` or `--lf-bound`; for an inner scroller, set `--lf-bound-box: .inner` on the host
+  (non-inheriting) and `--lf-holds-height: 1` on it. **Never** write `scrollTop`, call
+  `scrollTo`/`scrollBy`/`scrollIntoView`, or track bottom position in a log module.
+- **Definite height (`--lf-full-height`)**: when giving definite height, a workspace Layout sets
+  `--lf-full-height: 1` on the parent. Gate filling and column scroll on
+  `@container style(--lf-full-height: 1)` (outside it, columns grow with content).
+  `--lf-full-height` **does not inherit** and style queries read the parent, so forward it
+  (`--lf-full-height: inherit` or an inheriting custom property) through wrappers to scrolling
+  columns (`defineWidget`'s wrapper forwards it), and set `--lf-holds-height: 1` on them.
+  **Never** detect height via viewport units (`vh`/`dvh`/`svh`/`lvh`), `@media`, JS measurements
+  (`ResizeObserver`, `getBoundingClientRect`, `innerHeight`, `clientHeight`), or Layout
+  selectors/checks (`.layout-workspace`, `closest()`, `:host-context()`).
+- **Widget width (`@container`)**: adapt to the widget's box wherever placed (column, sidebar
+  track, split pane, phone): set `container-type: inline-size` on the widget (or an inner box) and
+  style descendants in `@container (inline-size < 30rem)`. **Never** switch on viewport width
+  (`@media`, `innerWidth`, `matchMedia`), `@container lf-shell`, page/Layout tokens
+  (`--lf-track-beside`, `--lf-wide-page`, Layout classes), or JS width measurements.
 
 ### Reading regions, sticky headers, motion, and notices
 
@@ -328,7 +325,9 @@ host; optional `data-lf-scroll-host`). Use `scrollerFor`, `showReadingSubject`, 
 (`scroll-range.js`). Sideways scrollers: `.lf-text-scroller` + `overflow: auto hidden`. Sticky
 headers: `top: var(--lf-top)`, stack via `--top-outer: var(--lf-top)` on a non-scrolling holder,
 set `scroll-margin-top`/`--lf-head-inset`, reset `--lf-top: 0px; --lf-top-covered: 0px;` on
-scrollers (`overflow: clip` on cards; `data-lf-root-header` on document headers). Fold content
+scrollers (`overflow: clip` on cards; `data-lf-root-header` on document headers). Where a sticky
+header passes over the author's content, give that content `isolation: isolate` so its z-indexes
+stay under the header; a `reading-role: pane` body or `views` member already has it. Fold content
 with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Animate via
 `motion(element, keyframes, ms)` or CSS transitions (never `element.animate`; `--lf-motion-ease`,
 `--lf-motion-fold`, `backgroundFlash`). Announce via `Announce`/`lf-announce`, refusals via
@@ -339,7 +338,7 @@ with `hidden="until-found"` + `beforematch`; never call `history.pushState`. Ani
 - **Widget-local Thread seats (`/runtime/threads.js`)**: import `ThreadSeat` and `ComposeThread`
   (plus `OpenThread`, `ThreadAction`, `PrimaryReader`, `ThreadPart`, `readThreads`) from
   `/runtime/threads.js`. Mount `ThreadSeat({ datum })` (or `ThreadSeat({ hold? })` for whole-widget
-  threads) on an empty outlet beside each drawn projected row, and issue
+  threads) on an empty outlet beside each projected row; issue
   `ComposeThread.make({ datum })` (checking `readThreads(get, host).commentable`) to open Leaf's
   comment box. **No registry key declares seats** (instances still need `id`). Core retains
   thread/composer/draft identities, rescues editors on unmount, and falls back to the margin for

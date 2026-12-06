@@ -873,7 +873,7 @@ def assert_drawn_in(part, ink, width):
 # suggestion on every example, while a reading of the outline's own element passes
 # vacuously, the outline sitting on a wrapper that draws nothing.
 DRAFT_MARK = """() =>
-  document.querySelector(".lf-mark-el.lf-pending")?.closest("[id]")?.id ?? null"""
+  document.querySelector("[data-lf-marked][data-lf-pending]")?.closest("[id]")?.id ?? null"""
 # What the arm says about the next press, in the one property that is on screen before
 # the box is read: the cursor of the deepest element at the point, where the aim stands
 # its hand, and whether that element is in a control, which keeps a cursor of its own
@@ -928,7 +928,6 @@ PAGE_MARKUP = r"""async () => {
         if (c.dataset && c.dataset.lfGen !== undefined) c.textContent = "";
         for (const el of [c, ...c.querySelectorAll("*")]) {
             el.classList?.remove(
-                "lf-mark-hover",
                 "lf-binding-seat",
             );
             for (const paint of paints) el.removeAttribute?.(paint);

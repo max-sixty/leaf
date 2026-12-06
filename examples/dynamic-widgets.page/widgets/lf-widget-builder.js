@@ -108,7 +108,7 @@ const Lane = Schema.Struct({
 });
 // The authored nodes the Mounts work on, which `inputs` checks are all there.
 const Authored = Schema.Struct({ form: Form, regions: Regions });
-const Props = Schema.Struct({ exhibit: Schema.Boolean, kept: widgetProps.kept });
+const Props = Schema.Struct({ exhibit: widgetProps.exhibit, kept: widgetProps.kept });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
 const Model = Schema.Struct({
   request: Schema.NullOr(Schema.String),
@@ -569,6 +569,6 @@ defineWidget("lf-widget-builder", WidgetBuilder, {
   members: { draft: { kept: true } },
   inputs: (host) => {
     authoredOf(host);
-    return { exhibit: host.matches("[data-lf-exhibit] *") };
+    return {};
   },
 });

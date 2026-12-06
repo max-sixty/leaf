@@ -102,7 +102,6 @@ const RepoFeedProps = Schema.Struct({
   ...widgetProps,
   id: Schema.String,
   value: Schema.optional(Reading),
-  exhibit: Schema.Boolean,
   threads: Schema.Record(Schema.String, Schema.String),
 });
 const RepoFeedModel = Schema.Struct({
@@ -611,7 +610,7 @@ export const RepoFeed = Html.component({
                       expanded.has(item.id),
                       markdown,
                       h.reads.ages[item.at],
-                      h.props.exhibit,
+                      Boolean(h.props.exhibit),
                     ),
                   ),
                 ),
@@ -989,7 +988,6 @@ defineWidget("lf-repo-feed", RepoFeed, {
     return {
       id,
       threads: Object.fromEntries(threads),
-      exhibit: host.matches("[data-lf-exhibit] *"),
     };
   },
 });

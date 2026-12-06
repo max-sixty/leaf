@@ -44,7 +44,6 @@ const verbs = ({
 const props = (state) => ({
   state,
   id: "settings",
-  interactive: true,
   fields: [field("title", "Field note"), field("tone", "quiet")],
   presets: [],
   asides: [],

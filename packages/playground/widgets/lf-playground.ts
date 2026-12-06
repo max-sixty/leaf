@@ -505,7 +505,6 @@ const Props = Schema.Struct({
   ...authoredProps,
   // The playground's id, which the ids the view draws extend.
   id: Schema.String,
-  interactive: Schema.Boolean,
   toolbar: Schema.Boolean,
   fields: Schema.Array(Field),
   presets: Schema.Array(Preset),
@@ -1755,21 +1754,13 @@ export const Playground = Html.component({
       ],
       () => Stream.make(Message.ReadTune()),
     ),
-    props.interactive && model.unsent.length > 0 && leaving,
+    !props.exhibit && model.unsent.length > 0 && leaving,
   ],
   view: (h, model) => {
     const { props } = h;
-    const {
-      id,
-      interactive,
-      fields,
-      presets,
-      lenses,
-      asides,
-      output,
-      pageSubmit,
-      pageReset,
-    } = props;
+    const interactive = !props.exhibit;
+    const { id, fields, presets, lenses, asides, output, pageSubmit, pageReset } =
+      props;
     const { instruction } = model;
     const text = instruction ?? model.authoredInstruction;
     const choose = verbOf(props.state, "choose");
@@ -2210,7 +2201,6 @@ function readForm(get: typeof readAtom, host: HTMLElement) {
       throw new Error(`<output for="${name}"> names no field`);
   return {
     id: host.id,
-    interactive: !host.closest("[data-lf-exhibit]"),
     toolbar: host.getAttribute("controls") === "toolbar",
     fields,
     presets,

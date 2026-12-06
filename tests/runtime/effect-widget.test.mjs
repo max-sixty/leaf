@@ -3567,3 +3567,43 @@ test("Contribute resolves swapped Html.Refs, normalizes function routes, rejects
     el.remove();
   }
 });
+
+test("defineWidget supplies widgetProps.exhibit and updates it when moved across an exhibit boundary", async () => {
+  const tag = `lf-exhibit-prop-${++tags}`;
+  const Probe = Html.component({
+    name: "ExhibitProbe",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+  });
+  defineWidget(tag, Probe);
+
+  const exhibit = document.createElement("div");
+  exhibit.setAttribute("data-lf-exhibit", "");
+  const live = document.createElement(tag);
+  const quoted = document.createElement(tag);
+  exhibit.append(quoted);
+  document.body.append(live, exhibit);
+  try {
+    await settled();
+    assert.equal(live.querySelector(".probe")?.textContent, "live");
+    assert.equal(quoted.querySelector(".probe")?.textContent, "quoted");
+
+    // Moving a widget into an exhibit updates `exhibit` without requiring `options.inputs`.
+    exhibit.append(live);
+    await settled();
+    assert.equal(live.querySelector(".probe")?.textContent, "quoted");
+
+    // Moving it back out restores `exhibit: false`.
+    document.body.append(live);
+    await settled();
+    assert.equal(live.querySelector(".probe")?.textContent, "live");
+  } finally {
+    live.remove();
+    exhibit.remove();
+  }
+});

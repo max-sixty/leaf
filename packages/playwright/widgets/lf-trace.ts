@@ -823,7 +823,6 @@ const Props = Schema.Struct({
   value: Schema.optional(Schema.NullOr(Delivery)),
   id: Schema.String,
   bookmarks: Schema.Array(BookmarkSchema),
-  quoted: Schema.Boolean,
 });
 type Props = typeof Props.Type;
 
@@ -2377,7 +2376,8 @@ function momentKeys(one: Moment) {
 }
 
 function draw(h: Html.H<Msg>, props: Props, stored: Model) {
-  const { id, quoted } = props;
+  const { id } = props;
+  const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
   const model = settle(ctx, stored);
   const { index } = ctx;
@@ -3354,7 +3354,7 @@ export const Trace = Html.component({
           ? pressed.pause
           : model.playing;
       const next = { ...model, pressedPlay: null };
-      if ($.props.quoted || (placeOf(ctx, model)?.scope.items.length ?? 0) < 2)
+      if ($.props.exhibit || (placeOf(ctx, model)?.scope.items.length ?? 0) < 2)
         return commit($, next);
       return commit($, pause ? paused(next) : play(ctx, next));
     },
@@ -3585,7 +3585,6 @@ defineWidget("lf-trace", Trace, {
         };
       },
     ),
-    quoted: host.matches("[data-lf-exhibit] *"),
   }),
   members: {
     view: { kept: true },

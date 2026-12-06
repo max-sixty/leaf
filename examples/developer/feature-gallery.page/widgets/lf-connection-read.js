@@ -14,7 +14,7 @@ const Message = UiSchema.TaggedEnum({
 
 const ConnectionRead = Html.component({
   name: "ConnectionRead",
-  props: Schema.Struct({ ...widgetProps, quoted: Schema.Boolean }),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ status: Schema.String, busy: Schema.Boolean }),
   message: Message,
 }).make({
@@ -36,14 +36,11 @@ const ConnectionRead = Html.component({
     h.div.children(
       h.button
         .attr("type", "button")
-        .attr("disabled", model.busy || h.props.quoted ? "" : undefined)
+        .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
         .on("click", Message.Pressed())
         .children("Read"),
       h.p.attr("role", "status").children(model.status),
     ),
 });
 
-// A quoted copy, as inside an exhibit, draws its button disabled.
-defineWidget("lf-connection-read", ConnectionRead, {
-  inputs: (element) => ({ quoted: element.matches("[data-lf-exhibit] *") }),
-});
+defineWidget("lf-connection-read", ConnectionRead);

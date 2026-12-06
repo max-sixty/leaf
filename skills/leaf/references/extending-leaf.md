@@ -95,7 +95,8 @@ write only the declared `lf-*` tag.
 
 ### Component shape and inputs
 
-- **Props in**: `widgetProps` gives `state` and `kept`. List bound data/output properties in
+- **Props in**: `widgetProps` gives `state`, `kept`, and `exhibit` (`true` inside a quoted
+  exhibit). List bound data/output properties in
   `options.properties` (updated without re-running `options.inputs`). `options.inputs(element, {
   get, reread, signal })` reads attrs, `authoredChildren`, and Leaf readers (`readObligations`,
   `readHistory`, `readThreads`, `says`, `named`, `elementById`, `boundFile`) via `get`; bind
@@ -111,8 +112,8 @@ write only the declared `lf-*` tag.
   `Renderer.Refs`/`Html.ref`. Expose `{ set?, kept? }` in `options.members` via `reads: { members:
   { owner: Members, optional: true, report } }` (+ `MemberSets()` in `subscriptions` if writable).
   Use `Contribute`, `declare(node, { lfParts })`, `.prop("lfPreview", …)`, and `options.statics`
-  (`answered`, `answerWords`). In `[data-lf-exhibit]`, `available` is
-  `false`; check `element.matches("[data-lf-exhibit] *")` before wiring inputs.
+  (`answered`, `answerWords`). In an exhibit, `h.props.exhibit` is `true` and `available` is
+  `false`; guard interactive controls and local inputs on `h.props.exhibit`.
 
 ### Connection and Effect lifetimes
 

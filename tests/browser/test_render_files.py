@@ -688,8 +688,12 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     page.keyboard.insert_text("Draft.")
     expect(retry).to_be_visible()
     # What the editor keeps of the file's unsettled work in this tab: its `drafts`
-    # member, which Leaf keeps as it changes.
-    kept = "document.querySelector('lf-file-editor').drafts.notes ?? null"
+    # entry in `tabStore`, which Leaf keeps via `Kept` as it changes.
+    kept = (
+        "(() => { const el = document.querySelector('lf-file-editor');"
+        " return window.lfStorage.tabStore.get("
+        "JSON.stringify(['lf-file-editor', el.id, 'kept', 'drafts', 'notes'])); })()"
+    )
     assert page.evaluate(kept) is not None
     for _ in "Draft.":
         page.keyboard.press("Backspace")

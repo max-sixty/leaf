@@ -71,13 +71,13 @@ def test_a_link_a_host_would_404_stops_the_build(staged_site, hosted, site):
     assert "triage-board" in refusal()
     board.write_bytes(document)
 
-    # A captured page script resolves through its release address. Removing it
+    # A captured page widget resolves through its release address. Removing it
     # must fail even though the mutable source still holds its original copy.
     motion = assets / "examples" / "motion"
-    script = next(motion.glob("revisions/*/page/motion.js"))
+    script = next(motion.glob("revisions/*/page/widgets/lf-motion-study.js"))
     javascript = script.read_bytes()
     script.unlink()
-    assert "motion.js" in refusal()
+    assert "lf-motion-study.js" in refusal()
     script.write_bytes(javascript)
 
     # The one broken image a user of the site would never run into. A card is

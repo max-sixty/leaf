@@ -2255,7 +2255,7 @@ def test_nested_primary_reader_keeps_native_scope_navigation_and_read_evidence(
         "          NestedReader(h).attr('inert', '').onMount(NestReader()).children(reader),",
     )
     module = module.replace(
-        'defineWidget("lf-conversation-workspace"',
+        'export default defineWidget("lf-conversation-workspace"',
         """
 const NestedReader = Html.customElement({tag: 'lf-nested-reader'});
 // Exercise a physical shadow root inside the workspace's light-DOM view when Leaf
@@ -2270,7 +2270,7 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
     return Component.noop;
   }));
 """
-        + 'defineWidget("lf-conversation-workspace"',
+        + 'export default defineWidget("lf-conversation-workspace"',
     )
     url = serve(
         leaf_page(

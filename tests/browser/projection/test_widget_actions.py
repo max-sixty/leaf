@@ -64,7 +64,7 @@ STEPS = """
 
 def expect_steps(page, ids):
     for index, identity in enumerate(ids):
-        expect(page.locator("#steps > lf-test-entry").nth(index)).to_have_id(identity)
+        expect(page.locator("#steps lf-test-entry").nth(index)).to_have_id(identity)
 
 
 def test_a_list_that_is_its_own_container_keeps_the_order_the_user_gives_it(

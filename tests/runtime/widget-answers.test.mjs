@@ -8,10 +8,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import {
+  indexSourceById,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  registerWidgetMeta,
+  setSourceIndex,
+  widgetMeta,
+} from "/runtime/state/widget-output.js";
 import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { holdsState } from "/runtime/state/projection/model.js";
-import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  readApplication,
+} from "/runtime/state/semantic-state.js";
 import { widgetAnswered } from "/runtime/host/widget-state.js";
 
 const packaged = JSON.parse(
@@ -46,29 +59,21 @@ adoptRegistry({
   "lf-test-quiet": quiet,
   "lf-test-words": asking,
 });
-customElements.define(
-  "lf-test-says",
-  class extends HTMLElement {
-    /** @param {unknown} _state @param {Element} element */
-    static answered(_state, element) {
-      return element.hasAttribute("ready");
-    }
-  },
-);
-// A class that words its answer from its state, as lf-options words an option the user
+const saysAnswered = (
+  /** @type {unknown} */ _state,
+  /** @type {any} */ source,
+) => Object.hasOwn(source.attrs, "ready");
+registerWidgetMeta("lf-test-says", { answered: saysAnswered });
+// A widget that words its answer from its state, as lf-options words an option the user
 // added.
-customElements.define(
-  "lf-test-words",
-  class extends HTMLElement {
-    /** @param {unknown} _value @param {Element} _element @param {any} state */
-    static answerWords(_value, _element, state) {
-      return `Picked ${state.pick?.value ?? "nothing"}`;
-    }
+registerWidgetMeta("lf-test-words", {
+  answerWords(_value, _source, state) {
+    return `Picked ${state.pick?.value ?? "nothing"}`;
   },
-);
+});
 await import("../../packages/default/widgets/lf-options.js");
-const { answered } = /** @type {CustomElementConstructor & {answered: Function}} */ (
-  customElements.get("lf-options")
+const { answered } = /** @type {{ answered: Function }} */ (
+  widgetMeta("lf-options")
 );
 
 const MARKUP =
@@ -84,12 +89,13 @@ function captured() {
   const template = document.createElement("template");
   template.innerHTML = `<main>${MARKUP}</main>`;
   const main = /** @type {Element} */ (template.content.firstElementChild);
-  return { main, states: stageAuthoredStates(main) };
+  const sources = indexSourceById(walkSource(main));
+  return { main, sources, states: stageAuthoredStates(main) };
 }
 
 test("a pick only the markup holds answers nothing, by either rule", () => {
   try {
-    const { main, states } = captured();
+    const { sources, states } = captured();
     const one = /** @type {NonNullable<ReturnType<typeof states.get>>} */ (
       states.get("one")
     );
@@ -105,10 +111,8 @@ test("a pick only the markup holds answers nothing, by either rule", () => {
       value: ["a"],
       detail: { value: ["a"] },
     });
-    const at = (/** @type {string} */ id) =>
-      /** @type {Element} */ (main.querySelector(`#${id}`));
-    assert.equal(answered(one.state, at("one")), false);
-    assert.equal(answered(several.state, at("several")), false);
+    assert.equal(answered(one.state, sources.get("one")), false);
+    assert.equal(answered(several.state, sources.get("several")), false);
     assert.equal(holdsState(one, "choose"), false);
     assert.equal(holdsState(note, "edit"), false);
   } finally {
@@ -123,9 +127,10 @@ test("a pick the user made answers a single choice, and only Done a multiple one
     detail: { value },
   });
   const done = { action: "answer", value: "answer", detail: {} };
-  const one = document.createElement("lf-options");
-  const several = document.createElement("lf-options");
-  several.setAttribute("multiple", "");
+  const template = document.createElement("template");
+  template.innerHTML =
+    "<lf-options></lf-options><lf-options multiple></lf-options>";
+  const [one, several] = walkSource(template.content);
   assert.equal(answered({ choose: pick(["a"]) }, one), true);
   // A pick the user emptied answers nothing.
   assert.equal(answered({ choose: pick([]) }, one), false);
@@ -155,18 +160,29 @@ test("the default rule reads the user's acts in force at the verb the widget awa
     true,
   );
   assert.equal(
-    holdsState(widget({ choose: { action: null, value: null, detail: {} } }), "choose"),
+    holdsState(
+      widget({ choose: { action: null, value: null, detail: {} } }),
+      "choose",
+    ),
     false,
   );
-  const moved = { value: {}, ranks: {}, units: { "card-a": { action: "move" } } };
+  const moved = {
+    value: {},
+    ranks: {},
+    units: { "card-a": { action: "move" } },
+  };
   assert.equal(holdsState(widget({ move: moved }), "move"), true);
-  assert.equal(holdsState(widget({ move: { ...moved, units: {} } }), "move"), false);
+  assert.equal(
+    holdsState(widget({ move: { ...moved, units: {} } }), "move"),
+    false,
+  );
   assert.equal(holdsState(widget({}), "edit"), false);
 });
 
 /** Capture `markup` in the page, as Leaf does before upgrade. */
 function capturePage(/** @type {string} */ markup) {
   document.body.innerHTML = markup;
+  setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(walkSource(document.body)));
   const { descriptors } = stageWidgetDescriptors(document.body);
   applicationState.identify(1);
   applicationState.captureDocument({
@@ -201,28 +217,26 @@ test("the runtime asks a widget that asks for its word, and one that asks nothin
 });
 
 test("an answered that throws is the widget's failure, and leaves its question open", () => {
-  const Says = /** @type {CustomElementConstructor & {answered: Function}} */ (
-    customElements.get("lf-test-says")
-  );
-  const own = Says.answered;
   /** @type {unknown[]} */
   const failures = [];
   const heard = (/** @type {Event} */ event) =>
     failures.push(/** @type {ErrorEvent} */ (event).error);
   try {
     capturePage('<lf-test-says id="says" ready></lf-test-says>');
-    Says.answered = () => {
-      throw new Error("no word");
-    };
+    registerWidgetMeta("lf-test-says", {
+      answered: () => {
+        throw new Error("no word");
+      },
+    });
     document.addEventListener("error", heard);
     window.addEventListener("error", heard);
-    // The class would say `ready` answers it; failing, it says nothing, and the
+    // The widget would say `ready` answers it; failing, it says nothing, and the
     // gesture says its question is open, so it stays on On Me.
     assert.equal(widgetAnswered("says", null), false);
     assert.equal(failures.length >= 1, true);
     assert.match(String(failures[0]), /no word/);
   } finally {
-    Says.answered = own;
+    registerWidgetMeta("lf-test-says", { answered: saysAnswered });
     document.removeEventListener("error", heard);
     window.removeEventListener("error", heard);
     document.body.replaceChildren();
@@ -234,7 +248,8 @@ test("an answered that throws is the widget's failure, and leaves its question o
 test("an answer's words follow the state of the widget that words them", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { answerWordsWith } = await import("/runtime/records/obligations/answer.js");
+  const { answerWordsWith } =
+    await import("/runtime/records/obligations/answer.js");
   const item = /** @type {any} */ ({
     id: "widget:w",
     source: { kind: "widget", id: "w", tag: "lf-test-words" },

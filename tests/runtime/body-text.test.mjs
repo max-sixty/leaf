@@ -32,7 +32,11 @@ test("an agent's message holding HTML places each tag where Python checked it", 
     const markup = renderAuthoredMarkdown(source);
     const body = document.createElement("template");
     body.innerHTML = markup;
-    assert.equal(renderedWords(markup).replace(/\s+/g, " ").trim(), words, source);
+    assert.equal(
+      renderedWords(markup).replace(/\s+/g, " ").trim(),
+      words,
+      source,
+    );
     assert.deepEqual(
       [...body.content.querySelectorAll("*")].map(
         (element) =>
@@ -80,7 +84,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
     paintMarkdown(body, source);
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     let matches = 0;
-    for (let node; (node = walker.nextNode());) {
+    for (let node; (node = walker.nextNode()); ) {
       const at = node.data.indexOf("word300");
       if (at < 0) continue;
       matches++;
@@ -113,7 +117,7 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
     const body = document.createElement("div");
     paintMarkdown(body, source);
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-    for (let node; (node = walker.nextNode());) {
+    for (let node; (node = walker.nextNode()); ) {
       const at = node.data.indexOf("*word300");
       if (at < 0) continue;
       const offset = markdownSourceOffset(body, source, node, at, false);
@@ -171,7 +175,9 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
   // out (`markdownFileFragment`, whose sanitizer keeps it under happy-dom), and the fold
   // holds the paragraph inside it.
   const body = document.createElement("div");
-  body.innerHTML = makeMarkdown(module, false, true).render(source, { links: {} });
+  body.innerHTML = makeMarkdown(module, false, true).render(source, {
+    links: {},
+  });
   body.querySelector("style")?.remove();
   assert.ok(body.querySelector("details > p"));
   // A quoted `>` in an attribute ends no tag, a character reference stands for its
@@ -191,7 +197,13 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
     let node = walker.nextNode();
     while (node && !node.data.includes(word)) node = walker.nextNode();
     assert.equal(
-      markdownSourceOffset(body, source, node, node.data.indexOf(word) + caret, true),
+      markdownSourceOffset(
+        body,
+        source,
+        node,
+        node.data.indexOf(word) + caret,
+        true,
+      ),
       at,
       word,
     );
@@ -239,7 +251,10 @@ test("Markdown body readings share file dialect, safe destinations and native st
   );
   body.innerHTML = renderMarkdown("- [x] Done\n- [ ] Todo");
   assert.deepEqual(
-    [...body.querySelectorAll("input")].map((input) => [input.disabled, input.checked]),
+    [...body.querySelectorAll("input")].map((input) => [
+      input.disabled,
+      input.checked,
+    ]),
     [
       [true, true],
       [true, false],
@@ -273,7 +288,10 @@ test("Markdown body readings share file dialect, safe destinations and native st
       words,
       source,
     );
-  assert.equal(renderInlineMarkdown("first\nsecond", {}, false), "first\nsecond");
+  assert.equal(
+    renderInlineMarkdown("first\nsecond", {}, false),
+    "first\nsecond",
+  );
   // Formatting whitespace must not add a second line in space-preserving messages;
   // excerpts still read the semantic break as separation between the words.
   for (const source of ["first\nsecond", "first  \nsecond"]) {
@@ -283,7 +301,9 @@ test("Markdown body readings share file dialect, safe destinations and native st
 });
 
 test("a draft's answer reads its words as its body draws them, as a file", async () => {
-  const { loadMarkdown, paintMarkdown } = await import("/runtime/lib/markdown.js");
+  const { loadMarkdown, paintMarkdown } =
+    await import("/runtime/lib/markdown.js");
+  const { widgetMeta } = await import("/runtime/state/widget-output.js");
   assert.equal(await loadMarkdown(), true);
   await import("../../packages/default/widgets/lf-draft.js");
   const source = "Title\n=====\n\nRun:\n\n    make";
@@ -292,7 +312,7 @@ test("a draft's answer reads its words as its body draws them, as a file", async
   const collapsed = (text) => text.replace(/\s+/g, " ").trim();
   assert.equal(collapsed(body.textContent), "Title Run: make");
   assert.equal(
-    collapsed(customElements.get("lf-draft").answerWords(source)),
+    collapsed(widgetMeta("lf-draft").answerWords(source)),
     collapsed(body.textContent),
   );
 });
@@ -354,7 +374,10 @@ test("editor tokens retain native constructs and exact source syntax after parse
     const link = placedMarkdownTokens(automatic).find(
       ({ token }) => token.type === "link_open",
     );
-    assert.equal(automatic.slice(...link.content), automatic.trim().split(" ").at(-1));
+    assert.equal(
+      automatic.slice(...link.content),
+      automatic.trim().split(" ").at(-1),
+    );
     assert.equal(link.to, automatic.length);
   }
   for (const automatic of ["**one** and reader@example.com foo@example.com"]) {
@@ -371,7 +394,10 @@ test("editor tokens retain native constructs and exact source syntax after parse
   }
   for (const [automatic, expected] of [
     ["**one** and reader@xn--9ca.com", "reader@xn--9ca.com"],
-    ["**one** and http://example.com/%E2%9C%93", "http://example.com/%E2%9C%93"],
+    [
+      "**one** and http://example.com/%E2%9C%93",
+      "http://example.com/%E2%9C%93",
+    ],
     ["- [x] reader@example.com", "reader@example.com"],
     ["- [ ] reader@example.com", "reader@example.com"],
     ["https://example.com/a%20b", "https://example.com/a%20b"],
@@ -386,7 +412,10 @@ test("editor tokens retain native constructs and exact source syntax after parse
     );
     assert.equal(automatic.slice(...link.content), expected);
     assert.equal(link.content[0], automatic.indexOf(expected));
-    assert.equal(link.content[1], automatic.indexOf(expected) + expected.length);
+    assert.equal(
+      link.content[1],
+      automatic.indexOf(expected) + expected.length,
+    );
   }
   // Emphasis after a `*` bullet starts at its own mark, not the bullet's, on an item's
   // first line and on a later line inside a quote.
@@ -422,7 +451,8 @@ test("editor tokens retain native constructs and exact source syntax after parse
 });
 
 test("a message's fence shows the words on its opening line, and a file's reads them as its info", async () => {
-  const { loadMarkdown, renderMarkdown } = await import("/runtime/lib/markdown.js");
+  const { loadMarkdown, renderMarkdown } =
+    await import("/runtime/lib/markdown.js");
   await loadMarkdown();
   const code = (source, message) => {
     const body = document.createElement("div");
@@ -519,7 +549,8 @@ test("a list item records the indent its later lines stand at past its container
 test("preloading an arriving Markdown widget preserves its exact authored body", async () => {
   const { registry } = await import("/runtime/state/registry.js");
   const { preloadWidgets } = await import("/runtime/records/widget-loader.js");
-  const { formatDeclaredMarkdown } = await import("/runtime/records/page-markdown.js");
+  const { formatDeclaredMarkdown } =
+    await import("/runtime/records/page-markdown.js");
   const { dataBody } = await import("/runtime/lib/data-body.js");
   registry["lf-source-contract"] = {
     content: "markdown",
@@ -556,8 +587,10 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
   const { registry } = await import("/runtime/state/registry.js");
   const { loadDeclaredMarkdown, formatDeclaredMarkdown } =
     await import("/runtime/records/page-markdown.js");
-  const { annotationAt } = await import("/runtime/readings/anchor-resolution.js");
-  const { blockAt, elementReading } = await import("/runtime/readings/passages.js");
+  const { annotationAt } =
+    await import("/runtime/readings/anchor-resolution.js");
+  const { blockAt, elementReading } =
+    await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
   registry["lf-seat-contract"] = {
     content: "markdown",
@@ -605,8 +638,12 @@ test("a table cell's words stand in its own row, inside quotes and items", async
 });
 
 test("a table cell's words and a caret in them stand in its own cell, past the pipes it escapes", async () => {
-  const { loadMarkdown, paintMarkdown, markdownSourceOffset, placedMarkdownTokens } =
-    await import("/runtime/lib/markdown.js");
+  const {
+    loadMarkdown,
+    paintMarkdown,
+    markdownSourceOffset,
+    placedMarkdownTokens,
+  } = await import("/runtime/lib/markdown.js");
   await loadMarkdown();
   for (const cells of [
     ["\\|", "\\|"],
@@ -629,7 +666,9 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
     const body = document.createElement("div");
     paintMarkdown(body, source, {});
     for (const [index, cell] of body.querySelectorAll("th").entries()) {
-      const words = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
+      const words = document
+        .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+        .nextNode();
       const offset = markdownSourceOffset(
         body,
         source,
@@ -638,7 +677,10 @@ test("a table cell's words and a caret in them stand in its own cell, past the p
         false,
       );
       const [from, to] = spans[index];
-      assert.ok(from < offset && offset <= to, `${source}: cell ${index} at ${offset}`);
+      assert.ok(
+        from < offset && offset <= to,
+        `${source}: cell ${index} at ${offset}`,
+      );
     }
   }
 });

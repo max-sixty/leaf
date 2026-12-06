@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "../../packages/diff/widgets/lf-worktree.js";
 import "../../packages/diff/widgets/lf-worktree-diffs.js";
-import { authoredChildren } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { reviseSource } from "/runtime/records/leaf-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   rememberAuthoredParents,
@@ -39,12 +42,18 @@ test("capture keeps authored values and parentage when rendering moves members",
   const inner = document.getElementById("inner");
   rememberAuthoredParents(root);
   const states = stageAuthoredStates(root);
-  const descriptors = stageWidgetDescriptors(root, { kind: "page", revision: 1 });
+  const descriptors = stageWidgetDescriptors(root, {
+    kind: "page",
+    revision: 1,
+  });
   outer.setAttribute("status", "drawing");
   document.getElementById("right").append(inner);
   bindWidgetDescriptors(descriptors.bindings);
   assert.equal(states.get("outer").state.set.value, "idle");
-  assert.deepEqual(widgetDescriptor(inner).parent, { id: "left", tag: "lf-left" });
+  assert.deepEqual(widgetDescriptor(inner).parent, {
+    id: "left",
+    tag: "lf-left",
+  });
   assert.equal(inner.parentElement.localName, "lf-right");
 });
 
@@ -52,7 +61,8 @@ test("a body record whose element holds no <pre> stages an empty body", () => {
   // Once a layer change gives a tag a body, markup admitted before it can hold that
   // tag without a <pre>. The server reads that body as empty (structure.py), and so
   // does staging, so the page still starts.
-  document.body.innerHTML = '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
+  document.body.innerHTML =
+    '<main><lf-memo id="memo">Loose words.</lf-memo></main>';
   adoptRegistry({
     $layer: { generation: "body-without-pre" },
     "lf-memo": {
@@ -72,7 +82,10 @@ test("an attribute record counts only Leaf elements among its members", () => {
     $layer: { generation: "native-selected" },
     "lf-options": {
       verbs: {
-        choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
+        choose: {
+          unit: "widget",
+          record: { kind: "attribute", attr: "selected" },
+        },
       },
     },
     "lf-option": {},
@@ -121,7 +134,10 @@ test("an arriving source root keeps its declared parent and exhibit fence", () =
   arriving.id = "arrival";
   arriving.innerHTML = "<p>Source</p>";
   rememberAuthoredParents(arriving, parent);
-  const before = stageWidgetDescriptors(arriving, { kind: "page", revision: 2 });
+  const before = stageWidgetDescriptors(arriving, {
+    kind: "page",
+    revision: 2,
+  });
   assert.deepEqual(before.descriptors.get("arrival").parent, {
     id: "quote",
     tag: "lf-quoted-parent",
@@ -149,12 +165,18 @@ test("member state owns each physical slot independently across a hierarchy", ()
     $layer: { generation: "independent-member-records" },
     "lf-audit-board": {
       verbs: {
-        move: { unit: "unit", record: { kind: "position", within: "lf-audit-zone" } },
+        move: {
+          unit: "unit",
+          record: { kind: "position", within: "lf-audit-zone" },
+        },
       },
     },
     "lf-audit-zone": {
       verbs: {
-        choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
+        choose: {
+          unit: "widget",
+          record: { kind: "attribute", attr: "selected" },
+        },
       },
     },
     "lf-audit-card": {
@@ -165,62 +187,85 @@ test("member state owns each physical slot independently across a hierarchy", ()
   };
   adoptRegistry(declarations);
   const states = stageAuthoredStates(root);
-  assert.deepEqual(states.get("outer").state.move.value, { one: ["card"], two: [] });
+  assert.deepEqual(states.get("outer").state.move.value, {
+    one: ["card"],
+    two: [],
+  });
   assert.deepEqual(states.get("one").state.choose.value, ["card"]);
   assert.deepEqual(states.get("inner-zone").state.choose.value, ["inner-card"]);
 });
 
 test("worktree presentation keeps native disclosure and authored evidence while totals change", async () => {
-  document.body.innerHTML = "<main></main>";
-  const collection = document.createElement("lf-worktree-diffs");
-  const host = document.createElement("lf-worktree");
-  const written = document.createElement("p");
-  written.textContent = "Kept evidence";
-  const attributes = {
-    id: "tree",
-    label: "Changes",
-    path: "/repo",
-    status: "changed",
-    files: "1",
-    additions: "4",
-    deletions: "2",
+  adoptRegistry({
+    $layer: { generation: "worktree-presentation" },
+    $modules: {
+      "lf-worktree": "widgets/lf-worktree.js",
+      "lf-worktree-diffs": "widgets/lf-worktree-diffs.js",
+    },
+    "lf-worktree": {},
+    "lf-worktree-diffs": {},
+  });
+  const parse = (files, additions) => {
+    const template = document.createElement("template");
+    template.innerHTML =
+      `<lf-worktree-diffs id="diffs">` +
+      `<lf-worktree id="tree" label="Changes" path="/repo" status="changed" ` +
+      `files="${files}" additions="${additions}" deletions="2">` +
+      `<p>Kept evidence</p>` +
+      `</lf-worktree></lf-worktree-diffs>`;
+    return walkSource(template.content);
   };
-  for (const [name, value] of Object.entries(attributes))
-    host.setAttribute(name, value);
-  host.append(written);
-  collection.append(host);
-  document.querySelector("main").append(collection);
-  // A widget that places the author's children and that no tree draws draws them, in
-  // a tree of its own, from what the author wrote, as its seat stands.
-  await new Promise((resolve) => setTimeout(resolve));
-  const evidence = /** @type {HTMLElement} */ (host.querySelector("p"));
-  // The collection draws its overview before its members.
-  const overview = /** @type {Element} */ (collection.firstElementChild);
-  const disclosure = /** @type {HTMLDetailsElement} */ (host.querySelector("details"));
-  const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
-  disclosure.open = true;
-  summary.focus();
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  document.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
-  host.setAttribute("files", "2");
-  host.setAttribute("additions", "7");
-  // A descendant connecting is what redraws a kept widget in place, once the draw that
-  // connected it has committed.
-  evidence.dispatchEvent(new Event("lf-connect", { bubbles: true, composed: true }));
-  await Promise.resolve();
-  await Promise.all(pending);
-  assert.equal(host.querySelector("details"), disclosure);
-  assert.equal(disclosure.open, true);
-  assert.equal(document.activeElement, summary);
-  // The evidence is the author's, held in the disclosure's body.
-  assert.equal(evidence.textContent, "Kept evidence");
-  assert.deepEqual(authoredChildren(host), [evidence]);
-  assert.equal(evidence.closest(".lf-worktree-body")?.parentElement, disclosure);
-  assert.match(host.querySelector(".lf-worktree-stats").textContent, /2 files/);
-  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+7/);
-  assert.equal(overview.nextElementSibling, host);
-  assert.equal(collection.shadowRoot, null);
+  document.body.innerHTML = "<main></main>";
+  const main = document.querySelector("main");
+  const initial = parse(1, 4);
+  const tree = mountTree(main, initial);
+  try {
+    await afterDraw(() => {});
+    const collection = /** @type {HTMLElement} */ (
+      main.querySelector("lf-worktree-diffs")
+    );
+    const host = /** @type {HTMLElement} */ (main.querySelector("lf-worktree"));
+    const evidence = /** @type {HTMLElement} */ (host.querySelector("p"));
+    const overview = /** @type {Element} */ (
+      collection.querySelector(".lf-worktree-overview")
+    );
+    const disclosure = /** @type {HTMLDetailsElement} */ (
+      host.querySelector("details")
+    );
+    const summary = /** @type {HTMLElement} */ (host.querySelector("summary"));
+    disclosure.open = true;
+    summary.focus();
+    const revised = reviseSource(initial, parse(2, 7), {
+      held: null,
+      arriving: null,
+    });
+    tree.revise(revised);
+    await afterDraw(() => {});
+    assert.equal(host.querySelector("details"), disclosure);
+    assert.equal(disclosure.open, true);
+    assert.equal(document.activeElement, summary);
+    // The evidence is the author's, held in the disclosure's body.
+    assert.equal(host.querySelector("p"), evidence);
+    assert.equal(evidence.textContent, "Kept evidence");
+    assert.equal(
+      evidence.closest(".lf-worktree-body")?.parentElement,
+      disclosure,
+    );
+    assert.ok(evidence.closest("[data-lf-authored]"));
+    assert.match(
+      host.querySelector(".lf-worktree-stats").textContent,
+      /2 files/,
+    );
+    assert.match(
+      overview.querySelector(".lf-worktree-stats").textContent,
+      /\+7/,
+    );
+    assert.ok(
+      overview.compareDocumentPosition(host) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    assert.equal(collection.shadowRoot, null);
+  } finally {
+    tree.close();
+    document.body.replaceChildren();
+  }
 });

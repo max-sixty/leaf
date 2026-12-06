@@ -3147,6 +3147,119 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     )
 
 
+def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):
+    """`--contract` publishes a source before markup binds it (giving `<lf-num>` its
+    `run` receipt on the first HTML write) and refuses a mismatch once bound."""
+    runner = CliRunner()
+
+    def set_data(source, *args):
+        return runner.invoke(
+            cli_model.cli, ["data", "set", str(page_dir), source, *args]
+        )
+
+    published_num = set_data(
+        "import-latency", "--contract", "measured-scalar", "--text", "184"
+    )
+    assert published_num.exit_code == 0, published_num.output
+    receipt = json.loads(published_num.stdout)
+    assert receipt["contract"] == "measured-scalar"
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 184
+
+    # Writing `<lf-num>` once with the returned `run` passes `page check` with no lag.
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            f'<p><lf-num source="import-latency" run="{receipt["run"]}">'
+            "184 ms</lf-num></p></main>",
+        )
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0, findings
+    assert not found(findings, "measurement-lag")
+
+    matched = set_data(
+        "import-latency", "--contract", "measured-scalar", "--text", "190"
+    )
+    assert matched.exit_code == 0, matched.output
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+
+    mismatch = set_data(
+        "import-latency", "--contract", "text-document", "--text", '"nope"'
+    )
+    assert mismatch.exit_code != 0
+    assert (
+        "already bound to contract 'measured-scalar', not 'text-document'"
+        in mismatch.output
+    )
+    assert read_page_data(page_dir)["sources"]["import-latency"]["value"] == 190
+
+    undeclared = set_data(
+        "other-metric", "--contract", "no-such-contract", "--text", "1"
+    )
+    assert undeclared.exit_code != 0
+    assert "undeclared contract 'no-such-contract'" in undeclared.output
+    assert "other-metric" not in read_page_data(page_dir)["sources"]
+
+    invalid_payload = set_data(
+        "other-metric", "--contract", "measured-scalar", "--text", "[]"
+    )
+    assert invalid_payload.exit_code != 0
+    assert "source 'other-metric' value is invalid" in invalid_payload.output
+    assert "other-metric" not in read_page_data(page_dir)["sources"]
+
+
+def test_data_set_raw_and_name_store_utf8_text_without_json_encoding(
+    page_dir, tmp_path
+):
+    """`--raw` stores raw UTF-8 text from stdin, `--text`, or `--file` without JSON
+    decoding, and `--name` with `--raw` wraps it as `{name, text}`; without `--raw`,
+    malformed JSON still fails loudly and `--name` is refused."""
+    runner = CliRunner()
+    sample_file = tmp_path / "README.md"
+    raw_text = '# Heading\n\nLine with "quotes" and \\backslash\n'
+    sample_file.write_text(raw_text)
+
+    def set_doc(source, *args, input=None):
+        return runner.invoke(
+            cli_model.cli,
+            [
+                "data",
+                "set",
+                str(page_dir),
+                source,
+                "--contract",
+                "text-document",
+                *args,
+            ],
+            input=input,
+        )
+
+    from_file = set_doc("doc-file", "--raw", "--file", str(sample_file))
+    assert from_file.exit_code == 0, from_file.output
+    assert read_page_data(page_dir)["sources"]["doc-file"]["value"] == raw_text
+
+    from_stdin_named = set_doc(
+        "doc-named", "--raw", "--name", "README.md", input="line 1\nline 2\n"
+    )
+    assert from_stdin_named.exit_code == 0, from_stdin_named.output
+    assert read_page_data(page_dir)["sources"]["doc-named"]["value"] == {
+        "name": "README.md",
+        "text": "line 1\nline 2\n",
+    }
+
+    name_without_raw = set_doc("doc-named", "--name", "README.md", "--text", '"hello"')
+    assert name_without_raw.exit_code != 0
+    assert "--name requires --raw" in name_without_raw.output
+
+    malformed_json = set_doc("doc-file", "--text", "not valid json")
+    assert malformed_json.exit_code != 0
+    assert "invalid JSON" in malformed_json.output
+
+    missing_raw = set_doc("doc-file", "--raw", input="")
+    assert missing_raw.exit_code != 0
+    assert "no text given" in missing_raw.output
+
+
 def test_a_patch_piped_through_the_diff_script_sets_one_row_per_file(
     page_dir,
 ):

@@ -40,9 +40,8 @@ import threading
 
 from leaf.base.harness import HOOK_HARNESSES
 from leaf.base.machine import SANDBOX_REMEDIES
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.state import LAUNCHER
 
-LAUNCHER = PLUGIN_ROOT / "bin" / "leaf"
 # Seconds before the harness gives up on a call that the server ends it, so the agent
 # reads the command's output and why it ended rather than the harness's timeout.
 MARGIN = 10

@@ -101,6 +101,7 @@ from leaf.base.sessions import (
     turn_closed,
 )
 from leaf.base.state import (
+    LAUNCHER,
     PLUGIN_ROOT,
     flocked,
     installed_protocol,
@@ -448,7 +449,7 @@ def _moved_on() -> bool:
     starts the follower again from the same launcher; where the tree is gone, none
     starts until `/reload-plugins`. A registry read mid-write reads as unmoved until
     it settles."""
-    if not os.access(PLUGIN_ROOT / "bin" / "leaf", os.X_OK):
+    if not os.access(LAUNCHER, os.X_OK):
         return True
     try:
         return installed_protocol() != kernel_protocol()
@@ -594,9 +595,8 @@ def _watch_from_new_copy(harness: str, payload: dict) -> NoReturn:
         incoming.write(json.dumps(payload).encode())
         incoming.seek(0)
         os.dup2(incoming.fileno(), 0)
-    launcher = PLUGIN_ROOT / "bin" / "leaf"
     os.execve(
-        launcher,
-        [str(launcher), "hook", "--harness", harness, "--watch"],
+        LAUNCHER,
+        [str(LAUNCHER), "hook", "--harness", harness, "--watch"],
         os.environ,
     )

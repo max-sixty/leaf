@@ -4646,9 +4646,9 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
         "# /// script\n"
         "# dependencies = []\n"
         "# ///\n"
-        "import json, sys\n"
+        "import json, os, sys\n"
         "lines = sys.stdin.read().splitlines()\n"
-        "json.dump({'args': sys.argv[1:], 'lines': len(lines)}, sys.stdout)\n"
+        "json.dump({'args': sys.argv[1:], 'lines': len(lines), 'leaf_bin': os.environ.get('LEAF_BIN')}, sys.stdout)\n"
         "sys.exit(3 if '--fail' in sys.argv else 0)\n"
     )
     installed = CliRunner().invoke(cli_model.cli, ["package", "install", str(source)])
@@ -4669,10 +4669,19 @@ def test_an_installed_package_runs_its_own_scripts_by_name(tmp_path, monkeypatch
     missing = run("tally", "total.py")
     unknown = run("tallies", "count.py")
 
+    expected_leaf_bin = str(cleanup_model.LAUNCHER)
     assert counted.returncode == 0, counted.stderr
-    assert json.loads(counted.stdout) == {"args": ["--label", "x y"], "lines": 2}
+    assert json.loads(counted.stdout) == {
+        "args": ["--label", "x y"],
+        "lines": 2,
+        "leaf_bin": expected_leaf_bin,
+    }
     assert failed.returncode == 3
-    assert json.loads(failed.stdout) == {"args": ["--fail"], "lines": 2}
+    assert json.loads(failed.stdout) == {
+        "args": ["--fail"],
+        "lines": 2,
+        "leaf_bin": expected_leaf_bin,
+    }
     assert missing.returncode == 1
     # A script owns `package run`'s stdout, so its refusal goes to stderr.
     assert json.loads(missing.stderr)["error"] == (

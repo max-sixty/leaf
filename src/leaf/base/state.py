@@ -25,6 +25,7 @@ from typing import cast
 
 # Installation paths start at the plugin, independent of its instruction skills.
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
+LAUNCHER = PLUGIN_ROOT / "bin" / "leaf"
 
 
 EVENTS_FILE = "events.jsonl"

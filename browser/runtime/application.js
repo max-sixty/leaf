@@ -68,6 +68,7 @@ import {
   placedThread,
   readThreads as readPlacementThreads,
   threadsInSection,
+
 } from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
@@ -129,7 +130,9 @@ import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
-import { under } from "./lib/shadow-tree.js";
+import { composedParentNode, under } from "./lib/shadow-tree.js";
+import { sourceNodeById, sourceSubtreeIds } from "./state/widget-output.js";
+
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
@@ -783,11 +786,17 @@ function createApplication({
         ]),
       ),
     )                                       ;
+  const outletInsideIds = (node         , ids                     )          => {
+    for (let cur              = node; cur; cur = composedParentNode(cur)) {
+      if (cur instanceof Element && cur.id && ids.has(cur.id)) return true;
+    }
+    return false;
+  };
   // The open comment box a widget's reading names (`composing`), read through `get`: the
   // box's state and where placement puts it.
   const readActiveComposition = (
     get          ,
-    region       ,
+    region               ,
   )                                                       => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
@@ -799,6 +808,23 @@ function createApplication({
       return Object.freeze({
         anchor: freezeAnchor(anchor),
         seated: Boolean(outlet && outlet !== home),
+        exact,
+      });
+    }
+    if (typeof region === "string" || "tag" in region) {
+      const root =
+        typeof region === "string"
+          ? (sourceNodeById(get, region)                             )
+          : region;
+      const ids = root
+        ? sourceSubtreeIds(root)
+        : typeof region === "string" && region
+          ? new Set([region])
+          : null;
+      if (!ids || !anchor.section || !ids.has(anchor.section)) return null;
+      return Object.freeze({
+        anchor: freezeAnchor(anchor),
+        seated: Boolean(outlet && outlet !== home && outletInsideIds(outlet, ids)),
         exact,
       });
     }
@@ -823,7 +849,13 @@ function createApplication({
 
 
    ();
-  const regionReadings = new WeakMap
+
+
+
+
+
+  const regionReadings = new WeakMap                                                ();
+  const regionIdReadings = new WeakMap                                            ();
 
 
 
@@ -831,17 +863,7 @@ function createApplication({
 
 
 
-
-
-   ();
-
-
-
-
-
-
-
-  function readThreadsWithComposing(get          , region       ) {
+  function readThreadsWithComposing(get          , region               ) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
       const cached = pageReadings.get(get);
@@ -860,12 +882,22 @@ function createApplication({
       return reading;
     }
     const scoped = readPlacementThreads(get, region);
-    let regions = regionReadings.get(get);
-    if (!regions) regionReadings.set(get, (regions = new WeakMap()));
-    const cached = regions.get(region);
+    let cached                                 ;
+    if (typeof region === "string") {
+      cached = regionIdReadings.get(get)?.get(region);
+    } else {
+      cached = regionReadings.get(get)?.get(region);
+    }
     if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
       return cached.reading;
-    const regionId = region instanceof Element ? region.id : "";
+    const regionId =
+      typeof region === "string"
+        ? region
+        : "tag" in region
+          ? (region.attrs.id ?? "")
+          : region instanceof Element
+            ? region.id
+            : "";
     const reading                                                   = Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
@@ -886,11 +918,20 @@ function createApplication({
         return !offlineInteractive && Boolean(regionId);
       },
     });
-    regions.set(region, {
+    const entry                      = {
       phase: scoped.phase,
       threads: scoped.threads,
       reading,
-    });
+    };
+    if (typeof region === "string") {
+      let byId = regionIdReadings.get(get);
+      if (!byId) regionIdReadings.set(get, (byId = new Map()));
+      byId.set(region, entry);
+    } else {
+      let regions = regionReadings.get(get);
+      if (!regions) regionReadings.set(get, (regions = new WeakMap()));
+      regions.set(region, entry);
+    }
     return reading;
   }
   const composeThread = (owner         , datum         ) =>

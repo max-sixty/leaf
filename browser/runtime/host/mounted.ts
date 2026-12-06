@@ -29,6 +29,7 @@ import type {
 } from "../records/thread/presentation.js";
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { ThreadCollection } from "../records/thread/state.js";
+import type { ThreadRegion } from "../records/thread/placement.js";
 import type { ViewsHost } from "../records/views.js";
 import type { reportPageError } from "../transport/layer-client.js";
 import type { Anchor } from "../../types/domain.js";
@@ -58,7 +59,7 @@ export type RegionThreadsReading = ThreadCollection & {
 
 export type ReadThreads = {
   (get: AtomRead): PageThreadsReading;
-  (get: AtomRead, region: Node): RegionThreadsReading;
+  (get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 };
 
 export type MountedApplication = {

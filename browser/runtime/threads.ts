@@ -42,6 +42,7 @@ import {
   type RegionThreadsReading,
 } from "./host/mounted.js";
 import { byRenderedOrder } from "./lib/shadow-tree.js";
+import type { ThreadRegion } from "./records/thread/placement.js";
 import type { PrimaryCollection } from "./records/thread/primary-reader.js";
 import type { ThreadPresentationHandle } from "./records/thread/presentation.js";
 
@@ -81,10 +82,10 @@ const OFFLINE_REGION: RegionThreadsReading = Object.freeze({
  *  reads of them there, and moving the comment box does not invalidate thread-only
  *  readers. Off a Leaf page, returns an empty offline reading. */
 export function readThreads(get: AtomRead): PageThreadsReading;
-export function readThreads(get: AtomRead, region: Node): RegionThreadsReading;
+export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 export function readThreads(
   get: AtomRead,
-  region?: Node,
+  region?: ThreadRegion,
 ): PageThreadsReading | RegionThreadsReading {
   const application = mounted();
   if (!application) return region === undefined ? OFFLINE_PAGE : OFFLINE_REGION;

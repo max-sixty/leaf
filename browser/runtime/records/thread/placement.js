@@ -29,6 +29,8 @@ import {
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
+import { sourceNodeById, sourceSubtreeIds } from "../../state/widget-output.js";
+
 import { readAtom,               } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
@@ -213,7 +215,9 @@ export const pageFiling =    (file                      )               =>
 
 
 
+
 const NO_THREADS                    = Object.freeze([]);
+const NO_PLACES                               = new Map();
 
 // Every placed thread filed once under each ancestor of its resolved element, with one
 // page-wide `places` map (O(items) map entries).
@@ -240,11 +244,34 @@ export const threadsInSection = (get          , section        )                
 
 
 /** The page's threads, or those whose resolved anchor stands inside `region`, with each
- *  thread's resolved element in `places`, read through `get`. A region's follow the
- *  threads' placement and the page as it is presented (`presentDocument`). */
-export function readThreads(get          , region       )                              {
+ *  thread's resolved element in `places`, read through `get`. Accepts a region id string
+ *  or `SourceElement` (pure `Source` read, zero DOM access) as well as a live DOM `Node`. */
+export function readThreads(
+  get          ,
+  region               ,
+)                              {
   const page = get(threadCollectionAtom);
   if (region === undefined) return page;
+  if (typeof region === "string" || "tag" in region) {
+    const root =
+      typeof region === "string"
+        ? (sourceNodeById(get, region)                             )
+        : region;
+    const ids = root
+      ? sourceSubtreeIds(root)
+      : typeof region === "string" && region
+        ? new Set([region])
+        : null;
+    if (!ids || !ids.size) {
+      return { phase: page.phase, threads: NO_THREADS, places: NO_PLACES };
+    }
+    const threads = Object.freeze(
+      page.threads.filter((thread) =>
+        Boolean(thread.anchor?.section && ids.has(thread.anchor.section)),
+      ),
+    );
+    return { phase: page.phase, threads, places: NO_PLACES };
+  }
   const { byRegion, places: pagePlaces } = get(filedThreads);
   const threads = byRegion.get(region) ?? NO_THREADS;
   let places                                      = null;
@@ -253,7 +280,7 @@ export function readThreads(get          , region       )                       
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = new Map                 ());
+      if (!threads.length) return (places = NO_PLACES);
       const scoped = new Map                 ();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

@@ -4,14 +4,12 @@ source readings, layer composition, capture and delivery.
 Logical resource URLs are rooted at the page (``/page/app.js``,
 ``/runtime/widget-api.js``). A module names its imports in literal, unescaped URL
 strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
-`styles.css_dependencies`. Only the declared public layer entry points
-(`PUBLIC_MODULES`) may cross from authored code into the layer
-(`resolve_dependency`), and an authored module's imports are read through that gate
-(`authored_imports`). A reference no revision can hold is refused as a capture
+`styles.css_dependencies`. Only the declared public layer entry points (`PUBLIC_MODULES`) and `/widgets/`
+modules may cross from authored code into the layer (`resolve_dependency`), and an
+authored module's imports are read through that gate (`authored_imports`). A reference no revision can hold is refused as a capture
 problem (`capture_refusals`), whoever reads it."""
 
 import posixpath
-from collections.abc import Collection
 from functools import cache, lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -119,19 +117,17 @@ def resolve_dependency(
     importer: str,
     *,
     module=False,
-    layer_modules: Collection[str] = (),
 ) -> str | None:
-    """Admit an authored resource to the files, public entry points, or declared layer
-    widget modules a revision holds."""
+    """Admit an authored resource to the files, public entry points, or `/widgets/`
+    modules a revision holds."""
     reference = dependency_reference(specifier, importer, module=module)
     if reference is None:
         return None
     resolved, _suffix = reference
     if module:
         if (
-            not resolved.startswith("/page/")
+            not resolved.startswith(("/page/", "/widgets/"))
             and resolved not in PUBLIC_MODULES
-            and resolved not in layer_modules
         ):
             raise artifact_error("module-outside-page", importer, specifier)
     elif not resolved.startswith(("/page/", "/media/")):
@@ -143,11 +139,9 @@ def authored_imports(
     data: bytes,
     path: str,
     refused: list[Finding] | None = None,
-    *,
-    layer_modules: Collection[str] = (),
 ) -> tuple[tuple[int, int, str], ...]:
     """Each literal import of the authored module at `path`, as its span and the page
-    file, public entry point, or declared layer widget module it resolves to
+    file, public entry point, or `/widgets/` module it resolves to
     (`resolve_dependency`), less those that load from another server. Each import it
     refuses, as `javascript_imports` reads it or as the gate admits it, is added to
     `refused`, and the rest are returned; without a list to collect them, every
@@ -156,9 +150,7 @@ def authored_imports(
     imports = []
     for start, end, specifier in javascript_imports(data, path, problems):
         try:
-            target = resolve_dependency(
-                specifier, path, module=True, layer_modules=layer_modules
-            )
+            target = resolve_dependency(specifier, path, module=True)
         except ArtifactError as error:
             problems.extend(error.findings)
             continue

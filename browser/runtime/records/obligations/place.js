@@ -73,7 +73,7 @@ import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
 import { under } from "../../lib/shadow-tree.js";
 import { keptEach } from "../../state/kept.js";
 import { registry } from "../../state/registry.js";
-import { sourceNodeById } from "../../state/widget-output.js";
+import { sourceNodeById, sourceSubtreeIds } from "../../state/widget-output.js";
 import { filedAbove, pageFiling, resolveThreadPlace } from "../thread/placement.js";
 import { threadNamed, threadStateAtom } from "../thread/state.js";
 
@@ -90,18 +90,6 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
-
-const sourceSubtreeIds = (root               )              => {
-  const ids = new Set        ();
-  const visit = (node               ) => {
-    if (node.attrs.id) ids.add(node.attrs.id);
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children)
-      if (typeof child !== "string") visit(child);
-  };
-  visit(root);
-  return ids;
-};
 
 const sourceSubtreeAsks = (root               )          => {
   if (registry[root.tag]?.awaits) return true;

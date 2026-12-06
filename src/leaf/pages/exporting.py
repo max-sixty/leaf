@@ -294,61 +294,53 @@ def _module_urls(
 
     tags = {record["tag"] for record in document.lf_elements}
     required = {f"/widgets/{tag}.js" for tag in tags}
-    widgets = {
+    aliases = {
         alias: source
         for alias, source in artifact.widget_aliases.items()
         if alias in required
     }
-    script_layer_entries: list[str] = []
+    pending: list[str] = ["/leaf.js", *aliases.values()]
+
+    def enqueue(path: str) -> None:
+        resolved = artifact.widget_aliases.get(path, path)
+        if resolved in artifact.resources:
+            if resolved != path:
+                aliases[path] = resolved
+            pending.append(resolved)
+
+    for path in artifact.entries:
+        resolved = artifact.widget_aliases.get(path, path)
+        if (
+            resolved in artifact.resources
+            and artifact.resources[resolved].mime == "application/javascript"
+        ):
+            enqueue(path)
     for script in document.authoring.external_scripts:
         if script_kind(script["attrs"]) not in {"module", "classic"}:
             continue
-        target = resolve_dependency(
-            script["attrs"]["src"],
-            "/index.html",
-            module=True,
-            layer_modules=artifact.layer_widget_modules,
-        )
-        if target in artifact.layer_widget_modules and target in artifact.resources:
-            script_layer_entries.append(target)
+        target = resolve_dependency(script["attrs"]["src"], "/index.html", module=True)
+        if target is not None and target.startswith("/widgets/"):
+            enqueue(target)
     for script in document.authoring.inline_scripts:
         if script_kind(script["attrs"]) not in {"module", "classic"}:
             continue
         for _, _, target in authored_imports(
-            script["body"].encode("utf-8"),
-            "/index.html",
-            layer_modules=artifact.layer_widget_modules,
+            script["body"].encode("utf-8"), "/index.html"
         ):
-            if target in artifact.layer_widget_modules and target in artifact.resources:
-                script_layer_entries.append(target)
-    pending = [
-        "/leaf.js",
-        *(
-            path
-            for path in artifact.entries
-            if artifact.resources[path].mime == "application/javascript"
-        ),
-        *script_layer_entries,
-        *widgets.values(),
-    ]
+            if target.startswith("/widgets/"):
+                enqueue(target)
     urls = {}
     while pending:
         path = pending.pop()
         if path in urls:
             continue
         resource = artifact.resources[path]
-        imports = list(
-            captured_imports(
-                resource.data,
-                path,
-                artifact.resources,
-                layer_modules=artifact.layer_widget_modules,
-            )
-        )
-        pending.extend(target for _, _, target in imports)
+        imports = list(captured_imports(resource.data, path, artifact.resources))
+        for _, _, target in imports:
+            enqueue(target)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")
         urls[path] = inliner.embed(Resource(source, resource.mime), identity=path)
-    return urls | {alias: urls[path] for alias, path in widgets.items()}
+    return urls | {alias: urls[path] for alias, path in aliases.items() if path in urls}
 
 
 def _page_log(events: list[dict]) -> list[dict]:

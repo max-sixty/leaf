@@ -488,6 +488,16 @@ const bundles = {
             source,
           ),
       },
+      {
+        file: /effect\/dist\/ui\/internal\/lazy\.js$/,
+        edit: (source) =>
+          seam(
+            source,
+            "    Kernel.settle(owner, rec, at);\n    Kernel.wake(owner.tree);",
+            "    Kernel.wake(owner.tree);\n    Kernel.settle(owner, rec, at);",
+            "Effect UI lazy mount order",
+          ),
+      },
       patches("effect-ui-atom-batch.patch"),
     ],
     banner: {

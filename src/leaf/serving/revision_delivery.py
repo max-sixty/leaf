@@ -183,17 +183,11 @@ def rebase_css(
     )
 
 
-def rebase_module(
-    data: bytes,
-    base: str,
-    address: Address,
-    *,
-    layer_modules: frozenset[str] = frozenset(),
-) -> bytes:
+def rebase_module(data: bytes, base: str, address: Address) -> bytes:
     """Re-address every literal import of an authored module at `base`."""
     return bind_imports(
         data,
-        authored_imports(data, base, layer_modules=layer_modules),
+        authored_imports(data, base),
         lambda path: address(quote(path, safe="/")),
     )
 
@@ -203,7 +197,6 @@ def rebase_document(
     address: Address,
     *,
     inline_stylesheet: Callable[[str], str] | None = None,
-    layer_modules: frozenset[str] = frozenset(),
 ) -> str:
     """Re-address every reference an HTML document makes, and nothing else in it.
 
@@ -305,10 +298,7 @@ def rebase_document(
                 delivered = rebase_css(body, "/index.html", address)
             elif script_kind(attrs) in {"module", "classic"} and not attrs.get("src"):
                 delivered = rebase_module(
-                    body.encode("utf-8"),
-                    "/index.html",
-                    address,
-                    layer_modules=layer_modules,
+                    body.encode("utf-8"), "/index.html", address
                 ).decode("utf-8")
                 if authored and script_kind(attrs) == "classic":
                     # An inline classic script runs from a deferred `data:` file,
@@ -627,8 +617,6 @@ def deliver_resource(
     resource: Resource,
     logical_path: str,
     address: Address,
-    *,
-    layer_modules: frozenset[str] = frozenset(),
 ) -> Resource:
     """Address one captured resource, including a page widget served under an alias.
 
@@ -639,9 +627,7 @@ def deliver_resource(
     """
     if resource.mime == "application/javascript" and logical_path.startswith("/page/"):
         return Resource(
-            rebase_module(
-                resource.data, logical_path, address, layer_modules=layer_modules
-            ),
+            rebase_module(resource.data, logical_path, address),
             resource.mime,
         )
     if resource.mime == "text/css":
@@ -674,9 +660,7 @@ def delivered_resource(
     resource = artifact.resources.get(source)
     if resource is None:
         return None
-    return deliver_resource(
-        resource, source, address, layer_modules=artifact.layer_widget_modules
-    )
+    return deliver_resource(resource, source, address)
 
 
 def delivery_identity(revision: int, version: int | None, executable: str) -> str:
@@ -833,16 +817,10 @@ def compose_document(
     import_map = delivery.import_map
     if delivery.runtime is None:
         source = mark_declared(source, registry)
-    layer_modules = frozenset(
-        "/" + source.lstrip("/")
-        for source in registry.get("$modules", {}).values()
-        if isinstance(source, str) and source.startswith("widgets/")
-    )
     source = rebase_document(
         source,
         delivery.address,
         inline_stylesheet=delivery.inline_stylesheet,
-        layer_modules=layer_modules,
     )
     document = SourceDocument(source)
     if "head" not in document.authoring.wrapper_tags:

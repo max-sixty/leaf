@@ -20,11 +20,11 @@
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf".
 
-   A reader of what Leaf knows takes `get` first, the reader a widget's `inputs` is
-   handed (effect-widget.js), and reads through it what it reads of Leaf's state and, for
-   the page, the page as it is presented, so the widget follows what the reading read.
-   Code that reads once, outside `inputs`, as a press handler or a preview does, passes
-   `readAtom` in `get`'s place. Its owner's form without `get` is the runtime's own. */
+   A reader of what Leaf knows takes `get` first (inside a `Component` query or atom
+   reader) and reads through it what it reads of Leaf's state and `Source`, so the widget
+   follows only what the reading read. Code that reads once, outside a reactive query (as
+   a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
+   form without `get` is the runtime's own. */
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { mounted, requireMounted, type MountedApplication } from "./host/mounted.js";

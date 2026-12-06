@@ -739,7 +739,7 @@
     html[data-lf-interactive]
       [data-lf-height]:not(
         [data-lf-height=""],
-        .lf-rendered,
+        [data-lf-rendered],
         :has(> .lf-error),
         [data-lf-failed]
       ) {

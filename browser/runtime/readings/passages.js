@@ -582,11 +582,11 @@ const chromeMark = (el         ) => (el.matches(UI_MARKS) ? !el.matches(SAID) : 
 // decision retired, a native field's default value, the no-script fallback, and
 // a widget's source once its rendered view takes over. The source is still authored.
 const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
-const RENDERED = "lf-rendered";
+const RENDERED_ATTR = "data-lf-rendered";
 const silences = (el         ) =>
   SILENT_TAGS.has(el.localName) ||
   (el.localName === "pre" &&
-    el.parentElement?.classList.contains(RENDERED) &&
+    el.parentElement?.hasAttribute(RENDERED_ATTR) &&
     el.matches(DATA_BODY)) ||
   retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
@@ -1434,6 +1434,7 @@ const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`
 );
 const READING_MARKERS = [
   "class",
+  RENDERED_ATTR,
   marks.content.attribute,
   "data-lf-said",
   "data-lf-gen",
@@ -1550,13 +1551,13 @@ const markerMoves = (record                )               => {
   const holdsSource = () => target.querySelector(":scope > pre") !== null;
   if (record.attributeName === "class") {
     const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
-    if (was.includes("lf-ui") !== target.classList.contains("lf-ui")) return "at";
-    const renderedChanged =
-      was.includes(RENDERED) !== target.classList.contains(RENDERED);
-    return renderedChanged && holdsSource() ? "under" : null;
+    return was.includes("lf-ui") !== target.classList.contains("lf-ui") ? "at" : null;
+  }
+  if (record.attributeName === RENDERED_ATTR) {
+    return holdsSource() ? "under" : null;
   }
   if (record.attributeName === marks.content.attribute)
-    return target.classList.contains(RENDERED) && holdsSource() ? "under" : null;
+    return target.hasAttribute(RENDERED_ATTR) && holdsSource() ? "under" : null;
   // A node's `slot` assigns it only among a declared host's children, and a `name` only
   // on a slot of a declared tree; either reaches under the host whose slots it moves
   // (`touch`).

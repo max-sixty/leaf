@@ -571,14 +571,12 @@ def test_page_widget_can_import_declared_layer_widget_across_delivery_and_export
     )
     assert page_widget in artifact.resources
     assert container_url not in artifact.resources
-    assert container_url in artifact.layer_widget_modules
 
     address = DeliveryAddress("", "/revisions/r1-layer")
     delivered = deliver_resource(
         Resource(page_source.encode(), "application/javascript"),
         page_widget,
         address,
-        layer_modules=artifact.layer_widget_modules,
     )
     assert f'"{address(container_url)}"' in delivered.data.decode()
 
@@ -598,17 +596,14 @@ def test_page_widget_can_import_declared_layer_widget_across_delivery_and_export
 @pytest.mark.parametrize(
     "specifier",
     [
-        "/widgets/internal-helper.js",
-        "/widgets/lf-unselected.js",
         "/leaf.js",
         "/runtime/events.js",
+        "/widgets/../leaf.js",
     ],
 )
-def test_page_module_cannot_import_undeclared_widget_or_private_runtime_module(
-    tmp_path, specifier
-):
-    """Only declared layer widget modules and public runtime modules cross from page
-    code into the composed layer."""
+def test_page_module_cannot_import_private_runtime_module(tmp_path, specifier):
+    """Only page files, `/widgets/` modules, and public runtime modules cross from
+    page code into the composed layer."""
     from leaf.source.capture_refusals import ArtifactError
     from leaf.source.revision_artifact import capture_artifact
     from leaf.source.structure import SourceDocument
@@ -636,7 +631,54 @@ def test_page_module_cannot_import_undeclared_widget_or_private_runtime_module(
                 "lf-child": "page/widgets/lf-child.js",
             },
         )
-    assert any(finding.code == "module-outside-page" for finding in exc_info.value.findings)
+    assert any(
+        finding.code == "module-outside-page" for finding in exc_info.value.findings
+    )
+
+
+def test_page_module_can_import_page_widget_alias_and_skip_missing_widget_on_export(
+    tmp_path,
+):
+    """Imports under `/widgets/` resolve through widget aliases for page-overridden
+    widgets and do not crash export when the target widget module is absent."""
+    from leaf.pages.exporting import AssetInliner, _module_urls
+    from leaf.source.revision_artifact import capture_artifact
+    from leaf.source.structure import SourceDocument
+
+    container_source = "export const Share = { key: 1 };"
+    child_source = (
+        'import { Share } from "/widgets/lf-container.js";\n'
+        'import "/widgets/lf-missing.js";\n'
+        "export default Share;"
+    )
+    for rel, text in (
+        ("page/widgets/lf-container.js", container_source),
+        ("page/widgets/lf-child.js", child_source),
+    ):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+    vocabulary = {
+        "lf-container": {},
+        "lf-child": {},
+        "$modules": {
+            "lf-container": "page/widgets/lf-container.js",
+            "lf-child": "page/widgets/lf-child.js",
+        },
+    }
+    document = SourceDocument("<main><lf-child></lf-child></main>")
+    artifact = capture_artifact(
+        tmp_path,
+        document,
+        vocabulary,
+        widget_sources=vocabulary["$modules"],
+    )
+    executed = running(artifact, {"/leaf.js": "export {};"}, {}, vocabulary)
+    inliner = AssetInliner(executed.resources.__getitem__)
+    embedded = _module_urls(executed, document, inliner)
+    assert embedded["/widgets/lf-container.js"] == embedded["/page/widgets/lf-container.js"]
+    assert "/widgets/lf-missing.js" not in embedded
 
 
 def test_offline_export_keeps_distinct_identities_for_byte_identical_js_modules(

@@ -45,6 +45,7 @@ import { byRenderedOrder } from "./lib/shadow-tree.js";
 
 
 
+
 export { ComposeThread, OpenThread, ThreadAction };
 
 
@@ -84,7 +85,7 @@ const OFFLINE_REGION                       = Object.freeze({
 
 export function readThreads(
   get          ,
-  region       ,
+  region               ,
 )                                            {
   const application = mounted();
   if (!application) return region === undefined ? OFFLINE_PAGE : OFFLINE_REGION;

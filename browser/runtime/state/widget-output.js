@@ -14,6 +14,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 
 
 
+
 export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 
 export const scopeKeyOf = (scope             )         =>
@@ -203,4 +204,17 @@ export const sourceNodeById = (
     }
   }
   return undefined;
+};
+
+/** All authored element ids inside `root`'s `Source` subtree (skipping inert
+ *  `<template>` and opaque custom-element subtrees). */
+export const sourceSubtreeIds = (root               )              => {
+  const ids = new Set        ();
+  const visit = (node               ) => {
+    if (node.attrs.id) ids.add(node.attrs.id);
+    if (node.tag === "template" || node.opaque) return;
+    for (const child of node.children) if (typeof child !== "string") visit(child);
+  };
+  visit(root);
+  return ids;
 };

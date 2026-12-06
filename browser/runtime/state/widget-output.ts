@@ -8,6 +8,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import type { AtomRead } from "../base/state-atom.js";
+import type { SourceElement } from "../readings/authored-tree.js";
 import type { WidgetState } from "../../types/domain.js";
 
 export type OutputScope =
@@ -203,4 +204,17 @@ export const sourceNodeById = (
     }
   }
   return undefined;
+};
+
+/** All authored element ids inside `root`'s `Source` subtree (skipping inert
+ *  `<template>` and opaque custom-element subtrees). */
+export const sourceSubtreeIds = (root: SourceElement): Set<string> => {
+  const ids = new Set<string>();
+  const visit = (node: SourceElement) => {
+    if (node.attrs.id) ids.add(node.attrs.id);
+    if (node.tag === "template" || node.opaque) return;
+    for (const child of node.children) if (typeof child !== "string") visit(child);
+  };
+  visit(root);
+  return ids;
 };

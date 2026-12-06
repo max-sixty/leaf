@@ -93,7 +93,7 @@ import {
   wrapSeatedBox,
 } from "./widget-primitives.js";
 
-type SeatedBoxCall = (
+type SeatedBoxCall = ((
   h: Html.H<typeof SeatMsg.Type>,
   options: {
     key: string;
@@ -108,67 +108,41 @@ type SeatedBoxCall = (
     onFailure: (failure: { cause: unknown }) => typeof SeatMsg.Type;
     fallback: (result: { _tag: string; cause?: unknown }) => unknown;
   },
-) => never;
+) => never) & { preload?: () => Promise<void> };
 
-type LoadedWidget =
-  | { readonly _tag: "Loading" }
-  | { readonly _tag: "Ready"; readonly Wrapped: SeatedBoxCall }
-  | { readonly _tag: "Failure"; readonly cause: unknown };
+type SeatStatus = "loading" | "rendered" | "failed";
 
-const LOADING_WIDGET: LoadedWidget = Object.freeze({ _tag: "Loading" });
+// Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
+// mount-order seam in `build/vendor.mjs` so async mounts run post-commit on connected DOM
+// nodes), with a direct WeakMap cache for widgets already registered synchronously.
+const readyWidgets = new WeakMap<Component.Mountable.Any, SeatedBoxCall>();
+const lazyWidgets = new Map<string, SeatedBoxCall>();
 
-const loadedModuleAtoms = new Map<string, Atom.Writable<LoadedWidget, LoadedWidget>>();
-
-// Load each widget tag once via a cached `keepAlive` Atom rather than `Component.lazy`:
-// stock Effect UI 4.2.0 `lazy.js` calls `Kernel.settle` before `Kernel.wake`, so every
-// `onMount` inside an async-loaded lazy component fires synchronously inside `create()`
-// while its DOM node is detached (`parentNode === null`). Transitioning through an Atom
-// runs the swap inside `flushNow` (`tree.scheduled === true`), so mounts run post-commit
-// on live connected nodes.
-const loadedModuleAtom = (tag: string): Atom.Atom<LoadedWidget> => {
-  const existing = loadedModuleAtoms.get(tag);
-  if (existing) return existing;
+const lazyWidgetFor = (tag: string): SeatedBoxCall => {
   const registered = widgetComponent(tag) as Component.Mountable.Any | undefined;
   if (registered) {
-    const ready = Atom.make<LoadedWidget>(
-      Object.freeze({
-        _tag: "Ready",
-        Wrapped: wrapSeatedBox(tag, registered) as unknown as SeatedBoxCall,
-      }),
-    ).pipe(Atom.keepAlive);
-    loadedModuleAtoms.set(tag, ready);
-    return ready;
+    let wrapped = readyWidgets.get(registered);
+    if (!wrapped) {
+      wrapped = wrapSeatedBox(tag, registered) as unknown as SeatedBoxCall;
+      readyWidgets.set(registered, wrapped);
+    }
+    return wrapped;
   }
-  const atom = Atom.make<LoadedWidget>(LOADING_WIDGET).pipe(Atom.keepAlive);
-  loadedModuleAtoms.set(tag, atom);
-  void importWidgetModule(tag).then(
-    (mod) => {
+  let lazy = lazyWidgets.get(tag);
+  if (!lazy) {
+    lazy = Component.lazy(tag, async () => {
+      const mod = await importWidgetModule(tag);
       const Inner = mod?.default as Component.Mountable.Any | undefined;
       if (!Inner) {
-        documentRuntime.registry.set(
-          atom,
-          Object.freeze({
-            _tag: "Failure",
-            cause: new Error(
-              `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-            ),
-          }),
+        throw new Error(
+          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
         );
-        return;
       }
-      documentRuntime.registry.set(
-        atom,
-        Object.freeze({
-          _tag: "Ready",
-          Wrapped: wrapSeatedBox(tag, Inner) as unknown as SeatedBoxCall,
-        }),
-      );
-    },
-    (cause: unknown) => {
-      documentRuntime.registry.set(atom, Object.freeze({ _tag: "Failure", cause }));
-    },
-  );
-  return atom;
+      return wrapSeatedBox(tag, Inner) as unknown as Component.Mountable.Any;
+    }) as unknown as SeatedBoxCall;
+    lazyWidgets.set(tag, lazy);
+  }
+  return lazy;
 };
 
 /** Wait until every currently-loading rendered `Seat` has committed or failed
@@ -190,7 +164,6 @@ type DerivedExternal = Readonly<{
   inputError: unknown;
   waitingData: boolean;
   quietWords: string;
-  loaded: LoadedWidget;
   commitSeq: number;
 }>;
 
@@ -199,7 +172,6 @@ type DerivedSeatState = Readonly<{
   quietWords: string;
   inputError: unknown;
   waitingData: boolean;
-  loaded: LoadedWidget;
   commitSeq: number;
 }>;
 
@@ -249,6 +221,7 @@ type SeatController = {
   node: SourceElement;
   host: Element | null;
   readonly derivedAtom: Atom.Atom<DerivedSeatState>;
+  readonly statusAtom: Atom.Atom<SeatStatus>;
   readonly setSource: (next: SourceElement) => void;
   readonly mountHost: (host: Element) => () => void;
   readonly publishOutputs: (reports: readonly unknown[]) => void;
@@ -266,6 +239,7 @@ type CachedReader = {
 
 function createSeatController(initialNode: SourceElement): SeatController {
   const sourceAtom = Atom.make<SourceElement>(initialNode);
+  const statusAtom = Atom.make<SeatStatus>("loading");
   const scope: OutputScope = initialNode.scope ?? PAGE_OUTPUT_SCOPE;
   const scopeKey = scopeKeyOf(scope);
 
@@ -414,7 +388,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
       decl?.verbs && id ? widgetStateWith(get, id) : undefined;
     const activeView = decl?.views && id ? (readActiveView(get, id) ?? null) : undefined;
     const waitingData = awaitsDataAttrs(tag, node.attrs, get);
-    const loaded = get(loadedModuleAtom(tag));
 
     const inputProps: Record<string, unknown> = {};
     const primitiveSnapshots: (readonly [string, unknown, DataSnapshot | null])[] = [];
@@ -457,7 +430,6 @@ function createSeatController(initialNode: SourceElement): SeatController {
       inputError,
       waitingData,
       quietWords,
-      loaded,
       commitSeq: ++commitSeq,
     });
   });
@@ -493,13 +465,18 @@ function createSeatController(initialNode: SourceElement): SeatController {
       quietWords: ext.quietWords,
       inputError: ext.inputError,
       waitingData: ext.waitingData,
-      loaded: ext.loaded,
       commitSeq: ext.commitSeq,
     });
   });
 
+  const setStatus = (next: SeatStatus) => {
+    if (documentRuntime.registry.get(statusAtom) !== next)
+      documentRuntime.registry.set(statusAtom, next);
+  };
+
   const onCommitted = () => {
     committedAtLeastOnce = true;
+    if (reportedError === null) setStatus("rendered");
     keeper?.commit();
     settleReady();
   };
@@ -508,6 +485,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
     committedAtLeastOnce = true;
     if (error !== undefined && error !== null) {
       const reason = Cause.isCause(error) ? Cause.squash(error) : error;
+      setStatus("failed");
       if (reason !== reportedError) {
         reportedError = reason;
         if (host) {
@@ -517,6 +495,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       }
     } else {
       reportedError = null;
+      setStatus("loading");
     }
     settleReady();
   };
@@ -546,6 +525,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       readyHold = holdRendering();
     }
     const unmountSource = documentRuntime.registry.mount(sourceAtom);
+    const unmountStatus = documentRuntime.registry.mount(statusAtom);
 
     const id = currentNode.attrs.id ?? "";
     const decl = registry[currentNode.tag];
@@ -625,10 +605,11 @@ function createSeatController(initialNode: SourceElement): SeatController {
           seenFirst = true;
           return;
         }
+        reportedError = null;
         stageRenderTicket();
         if (
           activeHost.isConnected &&
-          ext.loaded._tag === "Ready" &&
+          documentRuntime.registry.get(statusAtom) === "rendered" &&
           !ext.waitingData &&
           !ext.inputError
         )
@@ -658,6 +639,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
         readyHold?.("settle");
         readyHold = null;
       }
+      unmountStatus();
       unmountSource();
     };
   };
@@ -676,6 +658,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       host = value;
     },
     derivedAtom,
+    statusAtom,
     setSource(next: SourceElement) {
       if (next === currentNode) return;
       currentNode = next;
@@ -700,6 +683,11 @@ const OverridesRef = strictRef<DrawOverrides | undefined>(
 const SeatPropsFamily = UiAtom.family(
   (controller: SeatController) => controller.derivedAtom,
   { name: "leaf/SeatProps" },
+);
+
+const SeatStatusFamily = UiAtom.family(
+  (controller: SeatController) => controller.statusAtom,
+  { name: "leaf/SeatStatus" },
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
@@ -839,42 +827,33 @@ const SeatInner = Html.component({
         derived.commitSeq,
       );
     }
-    if (derived.loaded._tag === "Failure") {
-      return drawSeatFailure(
-        h,
-        controller,
-        node,
-        derived.loaded.cause,
-        derived.commitSeq,
-      );
-    }
+    const Target = lazyWidgetFor(node.tag);
     return WidgetOutput(h, {
       onEmit: {
         Reported: ({ reports }) => SeatMsg.Outputs({ reports }),
       },
-      view: () =>
-        derived.waitingData || derived.loaded._tag !== "Ready"
-          ? drawFallbackCarry(
-              h,
-              controller,
-              node,
-              derived.waitingData && derived.loaded._tag === "Ready",
-              derived.commitSeq,
-            )
-          : derived.loaded.Wrapped(h, {
-              key: node.tag,
-              props: {
-                innerProps: derived.props,
-                quietWords: derived.quietWords,
-                authoredChildren: node.children,
-                commitSeq: derived.commitSeq,
-                onSettled: controller.onCommitted,
-                onFailure: controller.reportLazyFailure,
-              },
-              onFailure: (failure) => SeatMsg.Failed({ cause: failure.cause }),
-              fallback: (result) =>
-                drawSeatFailure(h, controller, node, result.cause, derived.commitSeq),
-            }),
+      view: () => {
+        if (derived.waitingData) {
+          void Target.preload?.();
+          return drawFallbackCarry(h, controller, node, true, derived.commitSeq);
+        }
+        return Target(h, {
+          key: node.tag,
+          props: {
+            innerProps: derived.props,
+            quietWords: derived.quietWords,
+            authoredChildren: node.children,
+            commitSeq: derived.commitSeq,
+            onSettled: controller.onCommitted,
+            onFailure: controller.reportLazyFailure,
+          },
+          onFailure: (failure) => SeatMsg.Failed({ cause: failure.cause }),
+          fallback: (result) =>
+            result._tag === "Failure"
+              ? drawSeatFailure(h, controller, node, result.cause, derived.commitSeq)
+              : drawFallbackCarry(h, controller, node, false, derived.commitSeq),
+        });
+      },
     });
   },
 });
@@ -909,11 +888,18 @@ const drawSeatHost = (
   node: SourceElement,
   overrides: DrawOverrides | undefined,
   controller: SeatController,
+  status: SeatStatus,
 ) => {
+  const seatMarks: Record<string, string | undefined> =
+    status === "rendered"
+      ? { "data-lf-rendered": "", "data-lf-failed": undefined }
+      : status === "failed"
+        ? { "data-lf-rendered": undefined, "data-lf-failed": "" }
+        : { "data-lf-rendered": undefined, "data-lf-failed": undefined };
   let el = h
     .el(node.tag)
     .key(overrides?.key ?? node.key)
-    .attrs(mergeSourceAttrs(node, overrides?.attrs))
+    .attrs(mergeSourceAttrs(node, { ...overrides?.attrs, ...seatMarks }))
     .prop("lfSourceNode" as never, node as never)
     .onMount(SeatHostMount({ controller, node }) as never);
   if (overrides?.props) {
@@ -943,6 +929,12 @@ const Seat = Html.component({
     controller: ControllerRef,
   }),
   message: SeatMsg,
+  reads: {
+    status: {
+      owner: SeatStatusFamily,
+      select: (model) => model.controller,
+    },
+  },
 }).make({
   init: ($) => ({
     controller: createSeatController($.props.node),
@@ -952,7 +944,7 @@ const Seat = Html.component({
     Failed: ($) => $.model,
   },
   view: (h, model) =>
-    drawSeatHost(h, h.props.node, h.props.overrides, model.controller),
+    drawSeatHost(h, h.props.node, h.props.overrides, model.controller, h.reads.status),
 });
 
 /** Install `Seat` as `AuthoredTree`'s widget seat renderer. */

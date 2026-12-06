@@ -27,14 +27,6 @@ lf-trace {
   overflow-wrap: anywhere;
 }
 
-/* The module's waiting line replaces this fixed-height slot when it connects. */
-@scope (html[data-lf-interactive]) {
-  lf-trace:not(:defined)::before {
-    content: "";
-    display: block;
-    block-size: 1lh;
-  }
-}
 .lf-trace-body {
   min-inline-size: 0;
 }
@@ -932,8 +924,7 @@ lf-trace-compare .lf-trace-heading {
   lf-trace-compare .lf-trace-compare-controls {
     --lf-trace-chooser-padding: var(--lf-sp-1);
   }
-  lf-trace-compare > [data-lf-view],
-  lf-trace-compare:not(:defined)::before {
+  lf-trace-compare > [data-lf-view] {
     --lf-trace-chooser-padding: var(--lf-sp-1);
     --lf-trace-compare-head-default: calc(
       var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
@@ -943,16 +934,6 @@ lf-trace-compare .lf-trace-heading {
 lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
-}
-
-/* The chooser has fixed apparatus geometry; its native slot holds that room
- * while the module loads. View selection remains the shared view owner's job. */
-@scope (html[data-lf-interactive]) {
-  lf-trace-compare:not(:defined)::before {
-    content: "";
-    display: block;
-    block-size: var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default));
-  }
 }
 
 .lf-trace-image-scale {

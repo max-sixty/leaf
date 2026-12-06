@@ -2032,21 +2032,25 @@ def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_d
     assert tail["since"] == {"key": held["key"]}
     [accepted] = tail["events"]
     assert accepted["attempt"] == sent["attempt"]
-    assert ["browser", "views", "1", "undo"] in [
-        change["at"] for change in tail["patch"]
-    ]
+    # The patch names the widget the action changed, in its projection and its undo.
+    changed = [change["at"] for change in tail["patch"]]
+    view_path = ["browser", "views", "1"]
+    assert [*view_path, "document", "projection", "widgets", "delivery"] in changed
+    assert [*view_path, "undo", "widgets", "delivery"] in changed
     # The whole reading at the same position, as the tab completes it.
     state = json.loads(fetch(f"{server}/api/state")[1])
     browser = state["browser"]
     view = browser["views"]["1"]
-    [entry] = view["document"]["projection"]["entries"]
+    delivery = view["document"]["projection"]["widgets"]["delivery"]
+    [entry] = delivery["entries"]
     assert browser["basis"]["through_seq"] == accepted["seq"]
     assert view["basis"] == {"revision": 1, "through_seq": accepted["seq"]}
     assert entry["event"]["id"] == accepted["id"]
     assert entry["coordinate"] == ["delivery", "delivery", "choose"]
     assert entry["value"] == ["delivery-now"]
-    assert view["document"]["projection"]["actions"] == [accepted["id"]]
-    assert view["undo"][0]["event"]["id"] == accepted["id"]
+    assert delivery["actions"] == [accepted["id"]]
+    assert view["undo"]["order"][0] == accepted["id"]
+    assert view["undo"]["widgets"]["delivery"] == [accepted["id"]]
 
 
 def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
@@ -2086,7 +2090,8 @@ def test_undo_candidate_names_the_prior_durable_winner(server, page_dir):
         )
         assert status == 200, body
 
-    latest, prior = json.loads(body)["state"]["browser"]["views"]["1"]["undo"][:2]
+    undo = json.loads(body)["state"]["browser"]["views"]["1"]["undo"]
+    latest, prior = (undo["candidates"][id] for id in undo["order"][:2])
     assert latest["event"]["id"] == json.loads(body)["state"]["events"][-1]["id"]
     assert latest["event"]["detail"] == {"value": ["delivery-later"]}
     assert latest["gesture"] == {"form": "choice", "chosen": ["Later"]}
@@ -2269,7 +2274,7 @@ def test_each_view_offers_only_the_gestures_it_paints(page_dir):
     )[0]["views"]
 
     def offered(revision):
-        return [item["event"]["id"] for item in views[str(revision)]["undo"]]
+        return views[str(revision)]["undo"]["order"]
 
     assert offered(1) == [restated["id"], gone["id"], kept["id"]]
     assert offered(2) == [restated["id"], kept["id"]]
@@ -2375,7 +2380,7 @@ def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):
     assert status == 200, body
     document = json.loads(body)["document"]
     assert document["revision"] == 1
-    assert document["projection"]["desired"] == [first["id"]]
+    assert document["projection"]["widgets"]["delivery"]["desired"] == [first["id"]]
 
 
 def test_a_comparison_view_refuses_a_future_log_boundary(server, page_dir):
@@ -3976,7 +3981,8 @@ def test_a_snapshot_tells_history_in_the_words_of_the_revision_it_names(page_dir
     assert comparison["document"]["revision"] == 2
     assert [
         entry["event"]["id"]
-        for entry in comparison["document"]["projection"]["entries"]
+        for held in comparison["document"]["projection"]["widgets"].values()
+        for entry in held["entries"]
     ] == [picked["id"]]
 
     (page_dir / "index.html").write_text(source.replace("Flag first", "A third plan"))

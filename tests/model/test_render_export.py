@@ -323,6 +323,8 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     assert marker is not None
     state = json.loads(marker.text)["state"]
     assert {served_state_error(event, "Event") for event in state["events"]} == {None}
-    projection = state["browser"]["views"]["2"]["document"]["projection"]
-    assert projection["desired"] == [chosen["id"]]
+    projection = state["browser"]["views"]["2"]["document"]["projection"]["widgets"]
+    assert [id for held in projection.values() for id in held["desired"]] == [
+        chosen["id"]
+    ]
     assert state["browser"]["views"]["2"]["thread"]["threads"] == []

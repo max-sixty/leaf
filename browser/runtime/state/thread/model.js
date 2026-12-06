@@ -33,6 +33,9 @@ import { PENDING } from "./identity.js";
 
 
 
+// Each captured widget's fold, by its id, where the folds read a widget's state.
+
+
 
 
 
@@ -494,10 +497,7 @@ const unitOf = (descriptor                  , state               )       => ({
   state,
 });
 // The widgets in each thread's messages, with their state.
-function unitsByThread(
-  descriptors                                 ,
-  widgets                                     ,
-) {
+function unitsByThread(descriptors                                 , widgets       ) {
   const units                                  = new Map();
   for (const descriptor of descriptors.values()) {
     if (descriptor.document.kind !== "thread") continue;
@@ -698,7 +698,7 @@ const threadRecord =
 export function readThreadRecords(
   threads                   ,
   document                  ,
-  widgets                                     ,
+  widgets       ,
   workflows                     ,
   obligations                              = NONE,
   markingRead                            = NONE,

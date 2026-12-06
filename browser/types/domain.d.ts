@@ -180,7 +180,6 @@ export interface ProjectionEntry {
   absorbed?: boolean;
   stands?: boolean;
   scope?: string;
-  terminal?: boolean;
   localOrder?: number;
 }
 export type PendingProjection =
@@ -200,9 +199,8 @@ export interface Coverage {
 }
 export interface ProjectionInput {
   entries?: readonly ProjectionEntry[];
-  actionIds?: string[];
-  desiredIds?: string[];
-  coverage?: readonly Coverage[];
+  actionIds?: readonly string[];
+  desiredIds?: readonly string[];
   pendingEntries?: readonly PendingProjection[];
 }
 interface ActionValue<
@@ -261,22 +259,9 @@ type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
  * back the action in force, on each unit of a verb that holds a state for each. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
-export type ClassifiedEntry =
-  | ProjectionEntry
-  | {
-      e: Event;
-      terminal: boolean;
-      coordinate?: never;
-      stands?: never;
-      localOrder?: never;
-      unit?: never;
-      spec?: never;
-      value?: never;
-      restated?: never;
-    };
 export interface Projection {
   actions: ReadonlyMap<string, ProjectionEntry>;
   desired: ReadonlyMap<string, ProjectionEntry>;
-  classified: ReadonlyMap<string, ClassifiedEntry>;
-  pendingWithdrawals: ReadonlyMap<string, ClassifiedEntry>;
+  classified: ReadonlyMap<string, ProjectionEntry>;
+  pendingWithdrawals: ReadonlyMap<string, ProjectionEntry>;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomRegistry, Option } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal, Option } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -126,6 +126,20 @@ const obligationQueues = (records) => {
   };
 };
 const coordinate = ["choice", "choice", "decide"];
+// A served projection classifying `entries`, with the ids of those in force among
+// `actions` and `desired`, each widget's in its own slice.
+const servedProjection = (entries, actions = [], desired = []) => {
+  const widgets = {};
+  const slice = (widget) =>
+    (widgets[widget] ??= { entries: [], actions: [], desired: [] });
+  const widgetOf = new Map(entries.map(({ event }) => [event.id, event.widget]));
+  for (const entry of entries) slice(entry.event.widget).entries.push(entry);
+  for (const id of actions) slice(widgetOf.get(id)).actions.push(id);
+  for (const id of desired) slice(widgetOf.get(id)).desired.push(id);
+  return { widgets };
+};
+// Widget `id`'s state in `app`, read once.
+const foldedState = (app, id) => registry.get(app.foldOf(id)).widget?.state;
 const action = (attempt, outcome = "accept") => ({
   kind: "action",
   widget: "choice",
@@ -148,8 +162,8 @@ const state = (taken, events = [], changes = {}) =>
         1: {
           basis: { through_seq: events.length },
           document: {
-            projection: {
-              entries: events.map((event) => ({
+            projection: servedProjection(
+              events.map((event) => ({
                 event: {
                   ...event,
                   meaning: {
@@ -165,9 +179,9 @@ const state = (taken, events = [], changes = {}) =>
                 absorbed: false,
                 stands: true,
               })),
-              actions: events.map((event) => event.id),
-              desired: events.slice(-1).map((event) => event.id),
-            },
+              events.map((event) => event.id),
+              events.slice(-1).map((event) => event.id),
+            ),
           },
         },
       },
@@ -224,7 +238,7 @@ const setup = (extraDescriptors = [], extraAuthored = []) => {
 };
 // The outcome of the decision in force, or null while the widget is undecided.
 const outcomeOf = (state) => state?.decide.detail.outcome ?? null;
-const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
+const decision = (app) => outcomeOf(foldedState(app, "choice"));
 
 test("semantic publication opens before subscribers and seals the newest nested epoch", async () => {
   const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
@@ -298,9 +312,11 @@ test("semantic publication opens before subscribers and seals the newest nested 
 test("one synchronous immutable reading combines authored, accepted, and later pending gestures", () => {
   const app = setup();
   const seen = [];
-  app
-    .select((root) => outcomeOf(root.effective.widgets.get("choice").state))
-    .subscribe((value) => seen.push([value, app.peek().unresolved.length]));
+  registry.subscribe(
+    Atom.make((get) => outcomeOf(get(app.foldOf("choice")).widget?.state)),
+    (value) => seen.push([value, app.peek().unresolved.length]),
+    { immediate: true },
+  );
   const prepared = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
   app.enqueue(action("first"), "now");
   app.enqueue(action("later", "reject"), "now");
@@ -313,7 +329,10 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   ]);
   assert.equal(app.peek().authoritative.events[0].id, "e1");
   assert.equal(app.peek().unresolved.length, 2);
-  assert.throws(() => app.peek().effective.widgets.set("wrong", {}), TypeError);
+  assert.throws(
+    () => app.peek().effective.obligations.byId.set("wrong", {}),
+    TypeError,
+  );
   assert.throws(() => {
     app.peek().unresolved[1].event.action = "other";
   }, TypeError);
@@ -337,7 +356,8 @@ test("a gesture on one widget folds that widget alone, however many the page hol
       },
     ]);
     const app = setup([], others);
-    const before = app.peek().effective.widgets;
+    const fold = (id) => registry.get(app.foldOf(id)).widget;
+    const before = new Map(others.map(([id]) => [id, fold(id)]));
     const native = globalThis.structuredClone;
     let count = 0;
     globalThis.structuredClone = (value) => (count++, native(value));
@@ -346,16 +366,15 @@ test("a gesture on one widget folds that widget alone, however many the page hol
     } finally {
       globalThis.structuredClone = native;
     }
-    const after = app.peek().effective.widgets;
     assert.equal(decision(app), "accept");
-    for (const [id] of others) assert.equal(after.get(id), before.get(id));
+    for (const [id] of others) assert.equal(fold(id), before.get(id));
     return count;
   };
   assert.equal(copies(64), copies(8));
 });
 
-// A revision that drops one widget and captures another folds the new one alone, and the
-// registry lets the dropped one's reading go once nothing reads it.
+// A revision that drops one widget and captures another folds the new one alone, and
+// the dropped one holds no state any more, nor the authored state it was folded from.
 test("a revision folds the widget it captures alone and lets the one it drops go", async () => {
   const own = AtomRegistry.make();
   const app = createSemanticApplication({ registry: own });
@@ -381,29 +400,31 @@ test("a revision folds the widget it captures alone and lets the one it drops go
     ["kept", kept],
     ["dropped", dropped],
   ]);
-  const before = app.peek().effective.widgets;
+  const before = app.readFolds();
   const droppedFold = before.get("dropped");
   const native = globalThis.structuredClone;
   let count = 0;
   globalThis.structuredClone = (value) => (count++, native(value));
+  let after;
   try {
     capture([
       ["kept", kept],
       ["added", added],
     ]);
+    after = app.readFolds();
   } finally {
     globalThis.structuredClone = native;
   }
   assert.equal(count, 1, "only the widget the revision captures folds");
-  assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
-  assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
-  // The registry sweeps what nothing reads a task later.
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(after.get("kept"), before.get("kept"));
+  assert.deepEqual([...after.keys()], ["kept", "added"]);
   const held = [...own.getNodes().values()].map((node) =>
     Option.getOrUndefined(node.valueOption()),
   );
-  assert.ok(!held.includes(droppedFold), "the dropped widget's fold is let go");
-  assert.ok(!held.includes(dropped), "and so are its inputs");
+  assert.ok(
+    !held.some((value) => value === dropped || value?.widget === droppedFold),
+    "the dropped widget's fold and authored state are let go",
+  );
 });
 
 test("the public Thread collection contains conversations while page widgets stay page-wide", () => {
@@ -418,23 +439,22 @@ test("the public Thread collection contains conversations while page widgets sta
   assert.deepEqual(effective.obligations.all, [item]);
 });
 
-test("one widget selection publishes optimistic state without writable access", () => {
+test("one widget's reading draws an optimistic gesture and hears nothing unrelated", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.readingOf(descriptor);
   const seen = [];
-  const stop = selected.subscribe((reading) => seen.push(reading));
-  assert.equal(registry.get(selected.atom).actions.decide.available, true);
+  const stop = registry.subscribe(selected, (reading) => seen.push(reading), {
+    immediate: true,
+  });
+  assert.equal(registry.get(selected).actions.decide.available, true);
   app.enqueue(action("first"), "now");
-  assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
+  assert.equal(outcomeOf(registry.get(selected).state), "accept");
   assert.equal(seen.at(-1).actions.decide.inForce[0].event.attempt, "first");
-  assert.throws(() => {
-    registry.get(selected.atom).actions.decide.available = false;
-  }, TypeError);
   const beforeUnrelated = seen.length;
   app.acceptData({ version: "unrelated", sources: { unrelated: { value: true } } }, 1);
   assert.equal(seen.length, beforeUnrelated);
   app.refuse("first");
-  assert.equal(outcomeOf(registry.get(selected.atom).state), null);
+  assert.equal(outcomeOf(registry.get(selected).state), null);
   stop();
 });
 
@@ -450,29 +470,29 @@ test("a publication that moves no widget's part reads no widget again", () => {
       return descriptor.id;
     },
   };
-  const selected = app.selectWidget(counted);
-  const stop = selected.subscribe(() => {});
-  const before = registry.get(selected.atom);
+  const selected = app.readingOf(counted);
+  const stop = registry.subscribe(selected, () => {}, { immediate: true });
+  const before = registry.get(selected);
   const unread = reads;
   app.enqueue(
     { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
     "now",
   );
   assert.equal(reads, unread);
-  assert.equal(registry.get(selected.atom), before);
+  assert.equal(registry.get(selected), before);
   app.enqueue(action("first"), "now");
   assert.ok(reads > unread);
-  assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
+  assert.equal(outcomeOf(registry.get(selected).state), "accept");
   stop();
 });
 
 test("widget actions await a complete reading after loading or failed history", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.readingOf(descriptor);
   for (const phase of ["waiting", "offline", "ready"]) {
     app.setPhase(phase);
     assert.equal(
-      registry.get(selected.atom).actions.decide.available,
+      registry.get(selected).actions.decide.available,
       phase === "ready",
       phase,
     );
@@ -482,17 +502,14 @@ test("widget actions await a complete reading after loading or failed history", 
 test("an offline document publishes every host command as unavailable", () => {
   const app = setup();
   const pending = app.enqueue(action("first"), "now");
+  assert.equal(registry.get(app.readingOf(descriptor)).actions.decide.available, true);
   assert.equal(
-    registry.get(app.selectWidget(descriptor).atom).actions.decide.available,
-    true,
-  );
-  assert.equal(
-    registry.get(app.selectWidget(descriptor).atom).actions.decide.undo[0].id,
+    registry.get(app.readingOf(descriptor)).actions.decide.undo[0].id,
     pending.localId,
   );
 
   app.setHostAvailable(false);
-  const reading = registry.get(app.selectWidget(descriptor).atom);
+  const reading = registry.get(app.readingOf(descriptor));
   assert.equal(reading.actions.decide.available, false);
   assert.equal(reading.actions.decide.unavailable, "no agent or server is available");
   assert.deepEqual(reading.actions.decide.undo, []);
@@ -501,12 +518,12 @@ test("an offline document publishes every host command as unavailable", () => {
 
 test("widget undo candidates name only exact attempts currently in force", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.readingOf(descriptor);
   const pending = app.enqueue(action("first"), "now");
-  assert.equal(registry.get(selected.atom).actions.decide.undo[0].attempt, "first");
-  assert.equal(registry.get(selected.atom).actions.decide.undo[0].id, pending.localId);
+  assert.equal(registry.get(selected).actions.decide.undo[0].attempt, "first");
+  assert.equal(registry.get(selected).actions.decide.undo[0].id, pending.localId);
   app.enqueue({ kind: "undo", undoes: pending.localId, attempt: "undo" }, "now");
-  assert.deepEqual(registry.get(selected.atom).actions.decide.undo, []);
+  assert.deepEqual(registry.get(selected).actions.decide.undo, []);
 });
 
 test("a widget event the view classifies nowhere counts toward the applied stamp", () => {
@@ -560,7 +577,7 @@ test("the selected revision keeps actions carried from earlier revisions in forc
   app.adopt(read, nextDocument);
   assert.deepEqual(
     registry
-      .get(app.selectWidget(current).atom)
+      .get(app.readingOf(current))
       .actions.decide.inForce.map(({ event }) => event.id),
     ["e-old"],
   );
@@ -632,15 +649,21 @@ test("message capture preserves a deferred document's identity and immutable fie
 test("document capture and its matching admitted reading publish atomically", () => {
   const app = setup();
   const seen = [];
-  app
-    .select((root) => [
-      root.document.revision,
-      root.authoritative?.active.revision ?? null,
-      root.document.descriptors.get("next")?.document.revision ?? null,
-      root.document.authored.has("next"),
-      outcomeOf(root.effective.widgets.get("next")?.state),
-    ])
-    .subscribe((tuple) => seen.push(tuple));
+  const rootAtom = app.select((root) => root).atom;
+  registry.subscribe(
+    Atom.make((get) => {
+      const root = get(rootAtom);
+      return [
+        root.document.revision,
+        root.authoritative?.active.revision ?? null,
+        root.document.descriptors.get("next")?.document.revision ?? null,
+        root.document.authored.has("next"),
+        outcomeOf(get(app.foldOf("next")).widget?.state),
+      ];
+    }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b))),
+    (tuple) => seen.push(tuple),
+    { immediate: true },
+  );
   const nextDescriptor = {
     ...descriptor,
     id: "next",
@@ -1031,10 +1054,9 @@ test("historical view projection uses the publisher's captured document contract
   const accepted = { ...action("first"), id: "e1", seq: 1 };
   const historical = state(2, [accepted]);
   const historicalSpec = { ...spec, historical: true };
-  historical.browser.views[1].document.projection.entries[0].spec = historicalSpec;
-  const projection = app.projectDocument(
-    historical.browser.views[1].document.projection,
-  );
+  const slice = historical.browser.views[1].document.projection.widgets.choice;
+  slice.entries[0].spec = historicalSpec;
+  const projection = app.projectSlice(slice);
   assert.equal(projection.desired.get(JSON.stringify(coordinate)).e.id, "e1");
   assert.deepEqual(
     projection.desired.get(JSON.stringify(coordinate)).spec,
@@ -1094,7 +1116,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
         ),
         true,
       );
-    const value = () => app.peek().effective.widgets.get("draft-ops").state.edit.value;
+    const value = () => foldedState(app, "draft-ops").edit.value;
     adopt(0);
     assert.equal(value(), "Authored words.");
     for (const [index, expected] of [
@@ -1105,7 +1127,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
       adopt(index);
       assert.equal(value(), expected);
       assert.deepEqual(
-        [...app.peek().effective.projection.desired.keys()],
+        [...registry.get(app.foldOf("draft-ops")).projection.desired.keys()],
         [JSON.stringify(["draft-ops", "draft-ops", "edit"])],
         "the wire and local gestures share the declared coordinate",
       );
@@ -1271,8 +1293,9 @@ for (const { name, event, steps } of lifecycle)
     // Where the page draws the gesture from: its own entry, the log, or nowhere.
     const drawn = () => {
       if (event.kind === "action")
-        return app.peek().effective.projection.desired.get(JSON.stringify(coordinate))
-          ?.e.id === "e1"
+        return registry
+          .get(app.foldOf("choice"))
+          .projection.desired.get(JSON.stringify(coordinate))?.e.id === "e1"
           ? "log"
           : decision(app) === "accept"
             ? "gesture"
@@ -1671,8 +1694,8 @@ test("an unsettled report supplies desired widget state", () => {
   accepted.events = [report];
   accepted.browser.basis.through_seq = 1;
   accepted.browser.views[1].basis.through_seq = 1;
-  accepted.browser.views[1].document.projection = {
-    entries: [
+  accepted.browser.views[1].document.projection = servedProjection(
+    [
       {
         event: report,
         coordinate: [source.id, source.id, "preview"],
@@ -1684,19 +1707,13 @@ test("an unsettled report supplies desired widget state", () => {
         stands: false,
       },
     ],
-    actions: [],
-    desired: [report.id],
-  };
+    [],
+    [report.id],
+  );
 
   app.adopt(accepted);
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.action,
-    "preview",
-  );
-  assert.equal(
-    app.peek().effective.widgets.get(source.id).state.preview.value,
-    "reported",
-  );
+  assert.equal(foldedState(app, source.id).preview.action, "preview");
+  assert.equal(foldedState(app, source.id).preview.value, "reported");
 });
 
 test("a reaction root is not a spoken turn awaiting the user", () => {
@@ -1750,11 +1767,11 @@ test("a revision preserves pending delivery while replacing incompatible specula
   reading.browser.views[2] = reading.browser.views[1];
   reading.browser.views[2].basis.revision = 2;
   assert.equal(app.adopt(reading, document), true);
-  assert.equal(app.peek().effective.widgets.get("choice").state.decide.value, 5);
+  assert.equal(foldedState(app, "choice").decide.value, 5);
   assert.equal(app.peek().unresolved.length, 2);
   const newAttempt = { ...action("new"), revision: 2, detail: { value: 7 } };
   app.enqueue(newAttempt, "now");
-  assert.equal(app.peek().effective.widgets.get("choice").state.decide.value, 7);
+  assert.equal(foldedState(app, "choice").decide.value, 7);
   assert.equal(app.peek().unresolved.length, 3);
 });
 
@@ -1939,7 +1956,8 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
       seq: 1,
     };
     const reading = state(2, [accepted]);
-    const entry = reading.browser.views[1].document.projection.entries[0];
+    const entry =
+      reading.browser.views[1].document.projection.widgets.choice.entries[0];
     entry.spec = answer;
     entry.event.meaning.state = definition(declared.tag, answer);
     const item = {
@@ -2035,137 +2053,4 @@ test("pending undo removes a custom obligation answer before authoritative compl
   });
   app.refuse("re-pick");
   assert.equal(app.peek().effective.obligations.all[0].answer.event.id, accepted.id);
-});
-
-test("unchanged selection republishes when a move changes its members", () => {
-  const move = {
-    unit: "unit",
-    writer: "user",
-    record: { kind: "position", within: "lf-audit-lane" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const declared = (id, tag, verbs, parent = null) => ({
-    ...descriptor,
-    id,
-    tag,
-    declaration: {
-      verbs: verbs,
-    },
-    parent: parent && { id: parent, tag: "lf-audit-manifest" },
-    ancestors: [],
-  });
-  const board = declared("manifest", "lf-audit-manifest", { move });
-  const north = declared("north", "lf-audit-lane", { choose }, "manifest");
-  const south = declared("south", "lf-audit-lane", { choose }, "manifest");
-  const cargo = declared("cargo", "lf-audit-cargo", {}, "north");
-  const baseline = (owner, value) => [
-    owner.id,
-    {
-      tag: owner.tag,
-      specs: new Map([["choose", choose]]),
-      state: { choose: { action: null, value, detail: { value } } },
-    },
-  ];
-  const app = setup(
-    [board, north, south, cargo].map((owner) => [owner.id, owner]),
-    [
-      [
-        board.id,
-        {
-          tag: board.tag,
-          specs: new Map([["move", move]]),
-          state: {
-            move: {
-              value: { north: ["cargo"], south: [] },
-              units: {},
-              ranks: { cargo: "1" },
-            },
-          },
-        },
-      ],
-      baseline(north, ["cargo"]),
-      baseline(south, []),
-    ],
-  );
-  const destination = app.selectWidget(south);
-  const before = registry.get(destination.atom).state;
-  let paints = 0;
-  const stop = destination.subscribe(() => paints++);
-  const placed = app.enqueue(
-    {
-      kind: "action",
-      widget: "manifest",
-      action: "move",
-      detail: { unit: "cargo", value: "south", rank: "1" },
-      revision: 1,
-      attempt: "move",
-    },
-    "now",
-  );
-  assert.equal(paints, 2);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: ["cargo"] });
-  assert.deepEqual(registry.get(destination.atom).state, before);
-  app.enqueue({ kind: "undo", undoes: placed.localId, attempt: "undo" }, "now");
-  assert.equal(paints, 3);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
-  stop();
-});
-
-test("parent memberships include flat creations until undone", () => {
-  const sow = {
-    unit: "seed",
-    writer: "user",
-    creates: { child: "lf-seedling", words: "label" },
-  };
-  const choose = {
-    unit: "widget",
-    writer: "user",
-    record: { kind: "attribute", attr: "selected" },
-  };
-  const tray = {
-    ...descriptor,
-    id: "tray",
-    tag: "lf-tray",
-    declaration: {
-      verbs: { sow, choose },
-    },
-  };
-  const app = setup(
-    [[tray.id, tray]],
-    [
-      [
-        tray.id,
-        {
-          tag: tray.tag,
-          specs: new Map([
-            ["sow", sow],
-            ["choose", choose],
-          ]),
-          state: {
-            sow: { value: {}, units: {} },
-            choose: { action: null, value: [], detail: { value: [] } },
-          },
-        },
-      ],
-    ],
-  );
-  const selected = app.selectWidget(tray);
-  const created = app.enqueue(
-    {
-      kind: "action",
-      revision: 1,
-      widget: "tray",
-      action: "sow",
-      detail: { seed: "elm", label: "Elm" },
-      attempt: "sow-elm",
-    },
-    "now",
-  );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
-  app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
 });

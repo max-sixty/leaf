@@ -13,8 +13,13 @@
    moves in one set of props, even where a later pass of the same publication moves it
    again, as a producer's pass setting the value a widget reads does. All of it runs
    before the publication returns. A later pass of one kind for an element replaces an
-   earlier one. A pass that throws keeps no other from running. Once every pass has
-   run, `batched` throws what the writes threw, or else the first error a pass threw.
+   earlier one. A pass that throws keeps no other from running. Then it runs what was
+   asked to follow the batch (`afterBatch`), where every atom the batch moved reads as
+   the batch leaves it, however far it is derived from a write: inside the batch, a
+   write marks only its atom's direct readers for rebuilding, and an atom derived from
+   one of those still holds its old value until the batch drains. A publication seals
+   its presentation there (state/semantic-application.js). Once all of it has run,
+   `batched` throws what the writes threw, or else the first error a pass threw.
 
    An update owed outside any `batched`, as a page script's set of a widget's property
    is, runs at once. So does one owed inside a batch a caller opens with `Atom.batch`
@@ -26,6 +31,8 @@ import { byRenderedOrder } from "../lib/shadow-tree.js";
 
 
 const owing = { host: new Map               (), props: new Map               () };
+// What runs once the outermost batch has run every pass it owed (`afterBatch`).
+const after            = new Set();
 // The `batched` calls and the run of owed passes under way in this stack.
 let depth = 0;
 
@@ -41,9 +48,27 @@ export function batched   (writes         )    {
   } catch (error) {
     failures.push(error);
   }
-  if (--depth === 0) runOwed(failures);
+  if (--depth === 0) {
+    runOwed(failures);
+    for (const callback of after) {
+      after.delete(callback);
+      try {
+        callback();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  }
   if (failures.length) throw failures[0];
   return result;
+}
+
+/** Run `callback` once the outermost batch under way has made all it makes and run
+ *  every pass it owes, when every atom it moved reads as it leaves it, or at once
+ *  outside any. A callback asked for twice in one batch runs once. */
+export function afterBatch(callback      ) {
+  if (depth === 0) callback();
+  else after.add(callback);
 }
 
 /** Owe `element` its `kind` of pass, run once the publication under way has made all

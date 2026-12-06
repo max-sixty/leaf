@@ -357,5 +357,10 @@ def threads(state: dict) -> dict:
 
 
 def projected(state: dict, revision: int) -> dict:
-    """One revision's document projection, as the runtime applies it."""
-    return state["views"][str(revision)]["document"]["projection"]
+    """One revision's document projection, every widget's slice of it together: its
+    entries, and the ids in force at its `actions` and `desired`."""
+    slices = state["views"][str(revision)]["document"]["projection"]["widgets"].values()
+    return {
+        field: [item for held in slices for item in held[field]]
+        for field in ("entries", "actions", "desired")
+    }

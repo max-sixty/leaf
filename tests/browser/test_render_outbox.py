@@ -148,7 +148,7 @@ def test_a_refused_message_cannot_present_before_its_thread_reconciles(
       const {watchSemantic, readApplication, readApplicationPresentation, applicationPresented} =
         await window.__lfCheckApi();
       let previous = readApplication().effective.thread.collection.threads.length;
-      watchSemantic(root => {
+      watchSemantic(() => {
           const count = root.effective.thread.collection.threads.length;
           if (previous > 0 && count === 0) queueMicrotask(() => {
             window.rejectionPresentation = {
@@ -2378,11 +2378,11 @@ def test_an_undo_reveals_the_prior_winner_before_its_send_finishes(
             > refusal["state"]["taken"]
         )
     page.evaluate("""async () => {
-      const {watchSemantic} = await window.__lfCheckApi();
+      const {readFolds, watchSemantic} = await window.__lfCheckApi();
       const widget = document.querySelector('#opt-a').closest('lf-options').id;
       window.refusalValues = [];
-      watchSemantic(root => {
-        window.refusalValues.push(root.effective.widgets.get(widget).state.choose.value);
+      watchSemantic(() => {
+        window.refusalValues.push(readFolds().get(widget).state.choose.value);
       });
     }""")
     held[0].fulfill(response=response)
@@ -3029,7 +3029,8 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
     )
     holding(page, held_states, 1, "candidate read")
     _, candidate = fetch_whole_state(held_states[0])
-    head = candidate["browser"]["views"]["1"]["undo"][0]
+    offered = candidate["browser"]["views"]["1"]["undo"]
+    head = offered["candidates"][offered["order"][0]]
     assert head["event"]["widget"] == "sug-thistle"
     with page.expect_request("**/preparation-content"):
         held_states.pop(0).fulfill(json=candidate)
@@ -3059,9 +3060,7 @@ def test_undo_waits_while_the_candidate_is_applying_then_reads_accepted_truth(
         "data-lf-state", "accept"
     )
     undo_posts = [event for event in posts if event.get("kind") == "undo"]
-    assert [event["undoes"] for event in undo_posts] == [
-        candidate["browser"]["views"]["1"]["undo"][0]["event"]["id"]
-    ]
+    assert [event["undoes"] for event in undo_posts] == [offered["order"][0]]
     page.unroute("**/api/state*")
     for route in held_states:
         route.continue_()

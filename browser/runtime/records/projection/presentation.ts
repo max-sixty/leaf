@@ -7,13 +7,14 @@
    projection covers, once every widget they touch has painted; a waiter
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
-import { authoredStatesAtom } from "./authored.js";
-import { currentProjectionAtom } from "./state.js";
-import { projectionOrigins } from "../../state/projection/model.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import type { projectionOrigins } from "../../state/projection/model.js";
 import {
-  applicationState,
+  authoredStatesAtom,
+  foldOf,
   regionPresenter,
   selectPart,
+  stateOriginsAtom,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
 import { decisionFor } from "../../state/registry.js";
@@ -32,7 +33,7 @@ type Origin = ReturnType<typeof projectionOrigins>[number]["origin"];
 // one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
 // reported mark.
 function paintStateOrigins(
-  { projection, authored }: Reading,
+  { origins }: Reading,
   paint: Record<Origin, ReturnType<typeof keepsOnEach>>,
 ) {
   const wearing: Record<Origin, Map<Element, string>> = {
@@ -40,7 +41,7 @@ function paintStateOrigins(
     user: new Map(),
     reported: new Map(),
   };
-  for (const { origin, unit } of projectionOrigins(authored, projection)) {
+  for (const { origin, unit } of origins) {
     const target = elementById(unit);
     if (!target || (origin !== "restated" && inChrome(target))) continue;
     wearing[origin].set(target, "1");
@@ -58,35 +59,42 @@ function paintStateOrigins(
 // as lf-suggestion does, has already run it in the publication before this writes the
 // same mark. A widget in a message's markup is marked before the thread mounts
 // it, so it joins the panel settled and the thread's passages skip what it retired.
-function paintSettlements(widgets: Reading["widgets"]) {
-  for (const [widgetId, { state }] of widgets) {
+function paintSettlements(settlements: Reading["settlements"]) {
+  for (const [widgetId, outcome] of settlements) {
     const owner = addressableAt(widgetId);
-    const decision = owner && decisionFor(owner.localName);
-    if (!decision) continue;
-    const wanted = state[decision.verb]?.detail?.outcome;
-    const outcome =
-      Object.keys(decision.retires).find((candidate) => candidate === wanted) ?? null;
+    if (!owner) continue;
     keeps(owner, PAGE_PAINT_ATTRIBUTE.settlement, outcome);
     renderRetired(owner, outcome);
   }
 }
 
+// Each captured widget whose tag decides (`decisionFor`), with the outcome in force
+// that its registry says retires it, or null, read from the folds of those widgets
+// alone.
+const settlementsAtom = Atom.make((get) => {
+  const settlements: Map<string, string | null> = new Map();
+  for (const [id, { tag }] of get(authoredStatesAtom)) {
+    const decision = decisionFor(tag);
+    if (!decision) continue;
+    const wanted = get(foldOf(id)).widget?.state[decision.verb]?.detail?.outcome;
+    settlements.set(
+      id,
+      Object.keys(decision.retires).find((candidate) => candidate === wanted) ?? null,
+    );
+  }
+  return settlements;
+}).pipe(Atom.withEquality((a, b) => Equal.equals(a, b)));
+
 const answered = selectPart((root) => root.authoritative !== null).atom;
 const phase = selectPart((root) => root.phase).atom;
-const widgetStates = selectPart((root) => root.effective.widgets).atom;
 
-// What the region paints: the projection, with the widget states its settlements read
-// and the authored values its origin marks compare against. Until the server's first
-// state or the offline fallback arrives, and while the page waits on the server, the
-// page cannot know which actions are available, so there is nothing to paint; widget
-// controllers already show each widget's authored state.
+// What the region paints: the origin of each unit in force and each settlement. Until
+// the server's first state or the offline fallback arrives, and while the page waits on
+// the server, the page cannot know which actions are available, so there is nothing to
+// paint; widget controllers already show each widget's authored state.
 const reading = (get: AtomRead) =>
   get(answered) && get(phase) !== "waiting"
-    ? {
-        projection: get(currentProjectionAtom),
-        widgets: get(widgetStates),
-        authored: get(authoredStatesAtom),
-      }
+    ? { origins: get(stateOriginsAtom), settlements: get(settlementsAtom) }
     : null;
 type Reading = NonNullable<ReturnType<typeof reading>>;
 
@@ -108,7 +116,7 @@ export function createProjectionPresentation() {
     region: "projection:chrome",
     reading,
     paint: (painting) => {
-      paintSettlements(painting.widgets);
+      paintSettlements(painting.settlements);
       // Every element this paint marks, or takes a mark off, says its marks again
       // quietly.
       sayQuietFacts(new Set(paintStateOrigins(painting, originPaint)));
@@ -133,13 +141,8 @@ export function createProjectionPresentation() {
   covered.subscribe((records) => {
     latest = records;
     if (records === null) return;
-    const projection = applicationState.peek().effective.projection;
-    const widgets = records.flatMap((record) => {
-      if (record.coordinate === null) return [];
-      const e = record.event;
-      const target = projection.classified.get(e.kind === "undo" ? e.undoes : e.id);
-      return !target || target.terminal ? [] : record.coordinate.slice(0, 1);
-    });
+    // A record the view's projections classify names the widget it reaches.
+    const widgets = records.flatMap((record) => record.coordinate?.slice(0, 1) ?? []);
     void whenProjectionRegionsPresented(widgets, () => latest === records).then(
       (outcome) => {
         if (outcome === "presented")

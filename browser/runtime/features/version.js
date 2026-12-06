@@ -80,7 +80,11 @@ import {
   runtimeAtoms,
 } from "../state/context.js";
 import { servedExecutable } from "../state/document-identity.js";
-import { documentChangesAtom, readApplication } from "../state/semantic-state.js";
+import {
+  documentChangesAtom,
+  readApplication,
+  readFolds,
+} from "../state/semantic-state.js";
 import { raiseError } from "../transport/errors.js";
 import { reportPageError } from "../transport/layer-client.js";
 import { gesture, notice } from "../transport/notifications.js";
@@ -670,7 +674,7 @@ export function createVersionController({
           if (comparedFrom !== null) showComparison(comparedFrom);
           // Each block the revision changed takes a newly arrived message's tint,
           // which paints and moves nothing.
-          const widgets = readApplication().effective.widgets;
+          const widgets = readFolds();
           const outgoingSource = paintedSource(outgoing, widgets);
           const current = paintedSource(authoredSource, widgets);
           for (const block of changedSince(outgoingSource, current, sourcePairs)

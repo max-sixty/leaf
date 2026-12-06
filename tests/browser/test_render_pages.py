@@ -563,7 +563,11 @@ def test_a_failed_agent_root_restores_the_focused_first_message_composer(
             return
         response, state = fetch_whole_state(route)
         view = state["browser"]["views"][str(state["active"]["revision"])]
-        view["document"]["projection"]["entries"].append(None)
+        view["document"]["projection"]["widgets"]["broken"] = {
+            "entries": [None],
+            "actions": [],
+            "desired": [],
+        }
         broken.append(True)
         route.fulfill(status=response.status, json=state)
 
@@ -643,7 +647,11 @@ def test_a_failed_resolution_restores_a_focused_inline_reply(browser, serve):
             return
         response, state = fetch_whole_state(route)
         view = state["browser"]["views"][str(state["active"]["revision"])]
-        view["document"]["projection"]["entries"].append(None)
+        view["document"]["projection"]["widgets"]["broken"] = {
+            "entries": [None],
+            "actions": [],
+            "desired": [],
+        }
         broken.append(True)
         route.fulfill(status=response.status, json=state)
 
@@ -711,7 +719,11 @@ def test_failed_resolve_candidate_restores_focused_reply(browser, serve):
             return
         response, state = fetch_whole_state(route)
         view = state["browser"]["views"][str(state["active"]["revision"])]
-        view["document"]["projection"]["entries"].append(None)
+        view["document"]["projection"]["widgets"]["broken"] = {
+            "entries": [None],
+            "actions": [],
+            "desired": [],
+        }
         broken.append(True)
         route.fulfill(status=response.status, json=state)
 
@@ -772,7 +784,11 @@ def test_a_failed_state_keeps_focus_in_the_open_versions_menu(browser, serve):
             return
         response, state = fetch_whole_state(route)
         view = state["browser"]["views"][str(state["active"]["revision"])]
-        view["document"]["projection"]["entries"].append(None)
+        view["document"]["projection"]["widgets"]["broken"] = {
+            "entries": [None],
+            "actions": [],
+            "desired": [],
+        }
         broken.append(True)
         route.fulfill(status=response.status, json=state)
 
@@ -3790,7 +3806,11 @@ def test_a_reply_notice_survives_a_failed_state_and_keeps_its_agent(browser, ser
             str(rejected_version["version"])
         ] = "Rejected version"
         view = state["browser"]["views"][str(state["active"]["revision"])]
-        view["document"]["projection"]["entries"].append(None)
+        view["document"]["projection"]["widgets"]["broken"] = {
+            "entries": [None],
+            "actions": [],
+            "desired": [],
+        }
         broken.append(True)
         route.fulfill(status=response.status, json=state)
 

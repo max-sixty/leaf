@@ -13,13 +13,24 @@ def browser_projection(
 ) -> dict:
     """Serialize one declared projection without making the wire its authority.
 
-    Each entry carries the event as the log holds it, and `value`, its record as it
-    stands, which a version that rewrote a member of the set it records narrows
-    (`events.InForce`): the value the browser folds."""
-    entries = []
+    The projection is served by widget, so a gesture on one widget changes that
+    widget's slice alone, and the patch a tab is sent names it (`tail.py`). A slice
+    holds the entries the projection classifies on the widget, in log order, and the
+    ids of those in force: `actions`, the newest action at each of its coordinates,
+    and `desired`, with the agent's reports over them. Each entry carries the event as
+    the log holds it, and `value`, its record as it stands, which a version that
+    rewrote a member of the set it records narrows (`events.InForce`): the value the
+    browser folds."""
+    widgets: dict[str, dict] = {}
+
+    def held(event: dict) -> dict:
+        return widgets.setdefault(
+            event["widget"], {"entries": [], "actions": [], "desired": []}
+        )
+
     for coordinate, (event, spec) in projection.classified.values():
         standing = projection.in_force.get(event["id"], event)
-        entries.append(
+        held(event)["entries"].append(
             {
                 "event": event,
                 "coordinate": list(coordinate),
@@ -33,8 +44,7 @@ def browser_projection(
                 "stands": event["id"] in projection.in_force,
             }
         )
-    return {
-        "entries": entries,
-        "actions": [event["id"] for event, _spec in projection.actions.values()],
-        "desired": [event["id"] for event, _spec in projection.desired.values()],
-    }
+    for field in ("actions", "desired"):
+        for event, _spec in getattr(projection, field).values():
+            held(event)[field].append(event["id"])
+    return {"widgets": widgets}

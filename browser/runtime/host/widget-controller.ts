@@ -71,7 +71,7 @@ function createWidgetController(owner: Element) {
     throw new Error(
       `leaf: <${owner.localName}>#${owner.id || "(missing id)"} has no captured widget descriptor`,
     );
-  const selected = applicationState.selectWidget(descriptor);
+  const reading = applicationState.readingOf(descriptor);
   let preparationHandle: PreparationHandle | null = null;
   const pendingPreparations: Map<
     PromiseLike<unknown>,
@@ -88,7 +88,7 @@ function createWidgetController(owner: Element) {
   // learns of an id change only when it is read again.
   const standing = (reading: WidgetReading) =>
     descriptorStillMatches(owner, descriptor) ? reading : unavailable(reading);
-  const readWith = (get: AtomRead) => standing(get(selected.atom));
+  const readWith = (get: AtomRead) => standing(get(reading));
 
   const prepared = () =>
     (preparationHandle ??= attachWidgetPresentation(descriptor.id, "preparation"));

@@ -967,7 +967,7 @@ def test_rank_rules_match_the_browser_cases():
 )
 def test_the_position_fold_matches_the_browser_cases(case):
     """`tests/runtime/board-order.test.mjs` folds the same authored containers and
-    moves in force through `foldWidgetStates`, so the two runtimes leave every
+    moves in force through `foldWidget`, so the two runtimes leave every
     container in one order."""
     registry = model_layer()
     columns = "".join(

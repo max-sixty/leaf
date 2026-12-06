@@ -57,7 +57,12 @@ import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { pageUrl, runtime } from "../state/context.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
-import { foldWidgetStates, obligationValue } from "../state/projection/model.js";
+import {
+  entriesInForce,
+  foldWidget,
+  obligationValue,
+} from "../state/projection/model.js";
+import type { FoldedWidget } from "../state/projection/model.js";
 import {
   bindingAttributes,
   bodyIsData,
@@ -67,12 +72,15 @@ import {
   upgrades,
 } from "../state/registry.js";
 import type { Decision, InputDeclaration } from "../state/registry.js";
-import { projectDocument, readApplication } from "../state/semantic-state.js";
+import { projectSlice, readFolds } from "../state/semantic-state.js";
 import { LayerRefused, admitReading } from "../transport/layer-client.js";
 import { authoredDocument, pairSources } from "./version-patch.js";
 import type { ComparisonBase } from "./version-picker.js";
 import type { ServedViewAnswer } from "../../types/contract.js";
-import type { ProjectionEntry } from "../../types/domain.js";
+import type { AuthoredMap, ProjectionEntry } from "../../types/domain.js";
+
+// Each widget's state, by its id, as a version shows it.
+type Folds = ReadonlyMap<string, FoldedWidget>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
  * word for the reader (lib/element-word.js), and the id it had, which pairs it with the
@@ -232,10 +240,7 @@ function inOrder(before: readonly string[], after: readonly string[]) {
 
 // A painted source holds the same accepted body projection as its version would
 // show: the event's exact source, never a collapsed comparison value.
-function paintBodies(
-  doc: Document,
-  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
-) {
+function paintBodies(doc: Document, widgets: Folds) {
   for (const [id, { state, specs }] of widgets)
     for (const [verb, value] of Object.entries(state)) {
       const spec = specs.get(verb);
@@ -256,10 +261,7 @@ function paintBodies(
 // showed, so its painted source holds it too, as passages.py adds it to the file's
 // reading: at its owner's end, marked `data-lf-added`, its words the user's inline
 // Markdown. Without it, an option the user added before the base reads as changed since.
-function placeCreated(
-  doc: Document,
-  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
-) {
+function placeCreated(doc: Document, widgets: Folds) {
   for (const [id, { state, specs }] of widgets)
     for (const [verb, value] of Object.entries(state)) {
       const creates = specs.get(verb)?.creates;
@@ -290,10 +292,7 @@ function placeCreated(
 // created child's words read as their source until the renderer loads, which the page
 // asks for once it has presented (text-field.js); both sources a comparison reads are
 // painted in one task, so they agree either way.
-export function paintedSource(
-  source: Element,
-  widgets: ReturnType<typeof readApplication>["effective"]["widgets"],
-) {
+export function paintedSource(source: Element, widgets: Folds) {
   const doc = document.implementation.createHTMLDocument("");
   const root = doc.importNode(source, true);
   const sourceOf = pairSources(root, source, new SourcePairs());
@@ -633,7 +632,7 @@ function changeRuns(
 // count of the changes reads the same answer and marks nothing (`changesSince`).
 export function diffWith(
   doc: Document,
-  baseAuthored: Parameters<typeof foldWidgetStates>[0],
+  baseAuthored: AuthoredMap,
   baseDocument: ServedViewAnswer["document"],
   currentVersion: VersionSource,
 ) {
@@ -644,24 +643,24 @@ export function diffWith(
   // event under the declaration it was admitted with, and the base's authored values
   // are decoded under this document's; an entry whose verb was declared otherwise
   // then has no value here to compare, so the fold leaves it out.
-  const baseProjection = projectDocument(baseDocument.projection);
-  const declaredAlike = ({ e, spec }: ProjectionEntry) => {
-    const current = baseAuthored.get(e.widget)?.specs.get(e.action);
-    return current?.unit === spec.unit && sameRecord(current.record, spec.record);
-  };
-  const baseWidgets = foldWidgetStates(baseAuthored, {
-    ...baseProjection,
-    desired: new Map(
-      [...baseProjection.desired].filter(([, entry]) => declaredAlike(entry)),
-    ),
-  });
+  const baseWidgets: Map<string, FoldedWidget> = new Map();
+  for (const [id, authored] of baseAuthored) {
+    const declaredAlike = ({ e, spec }: ProjectionEntry) => {
+      const current = authored.specs.get(e.action);
+      return current?.unit === spec.unit && sameRecord(current.record, spec.record);
+    };
+    const slice = baseDocument.projection.widgets;
+    const projection = projectSlice(Object.hasOwn(slice, id) ? slice[id]! : null);
+    baseWidgets.set(
+      id,
+      foldWidget(authored, entriesInForce(projection).filter(declaredAlike)),
+    );
+  }
+  const currentWidgets = readFolds();
   const marked = new Set<Element>();
   const mark = (target: Element) => marked.add(target);
   const base = paintedSource(pageDocument(doc), baseWidgets);
-  const current = paintedSource(
-    currentVersion.source,
-    readApplication().effective.widgets,
-  );
+  const current = paintedSource(currentVersion.source, currentWidgets);
   const { changed, kept, gapBefore, gapAfter, gapIn, order } = changedSince(
     base,
     current,
@@ -673,7 +672,7 @@ export function diffWith(
   // own. Compare declared state instead: the base fold above against the
   // publisher's current one. Body records are words and the block keys above own
   // them.
-  for (const [id, now] of readApplication().effective.widgets) {
+  for (const [id, now] of currentWidgets) {
     const before = baseWidgets.get(id);
     const widget = elementById(id);
     // New to this version: the content half marks it.

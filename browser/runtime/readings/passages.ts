@@ -152,6 +152,7 @@ import {
 } from "../base/ui-marks.js";
 import { keptEach, unkept, version } from "../state/kept.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { liveStages } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -168,8 +169,9 @@ import {
 import { reportPageError } from "../transport/layer-client.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {
-  applicationState,
+  authoredStatesAtom,
   documentChangesAtom,
+  foldOf,
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
@@ -269,37 +271,37 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: readonly string[]
 //
 // `settlements` is that reading per holder id: its tag, and the tags its outcome
 // in force retires.
-// It is a selection of the publication, one per registry, so it moves only when a
-// settlement does, and a paint that reads a passage's words repaints for a decision
-// rather than for every widget's state. `settledKey` names it, so the page reading is
-// forgotten exactly when it changes (`catchUpReading`).
-let settledSelection: ReturnType<typeof applicationState.select<Settlements>> | null =
-  null;
+// It is an atom of its own, one per registry, which reads the state of the widgets
+// whose tag decides and keeps its value while the settlements hold, so it moves only
+// when a settlement does, and a paint that reads a passage's words repaints for a
+// decision rather than for every widget's state. `settledKey` names it, so the page
+// reading is forgotten exactly when it changes (`catchUpReading`).
+let settledSelection: Atom.Atom<Settlements> | null = null;
 let settledDecisions: Record<string, Decision> | undefined;
 let settled: Settlements | null = null;
 let settledKey = "[]";
 export function settlementsWith(get: AtomRead) {
   if (settledDecisions !== registry.$decisions || !settledSelection) {
     const decisions = (settledDecisions = registry.$decisions);
-    settledSelection = applicationState.select((root) => {
+    settledSelection = Atom.make((get) => {
       const holders: Map<string, { tag: string; retires: readonly string[] }> =
         new Map();
-      for (const [id, { state }] of root.effective.widgets) {
-        const tag = root.document.authored.get(id)?.tag;
-        const decision = tag === undefined ? undefined : decisions?.[tag];
+      for (const [id, { tag }] of get(authoredStatesAtom)) {
+        const decision = decisions?.[tag];
+        if (!decision) continue;
         // A decision verb's state is an action value, which carries the detail.
-        const outcome =
-          decision &&
-          (state[decision.verb] as { detail?: { outcome?: string } } | undefined)
-            ?.detail?.outcome;
+        const outcome = (
+          get(foldOf(id)).widget?.state[decision.verb] as
+            | { detail?: { outcome?: string } }
+            | undefined
+        )?.detail?.outcome;
         const retires = outcome ? decision.retires[outcome] : null;
-        if (tag !== undefined && retires?.length)
-          holders.set(id, { tag, retires: [...retires] });
+        if (retires?.length) holders.set(id, { tag, retires: [...retires] });
       }
       return holders;
-    });
+    }).pipe(Atom.withEquality((a, b) => Equal.equals(a, b)));
   }
-  const next = get(settledSelection.atom);
+  const next = get(settledSelection);
   if (next !== settled) {
     settled = next;
     settledKey = JSON.stringify([...settled]);

@@ -10,6 +10,7 @@ export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 export { readAtom } from "./base/state-atom.js";
 export {
   readApplication,
+  readFolds,
   watchSemantic,
   applicationPresented,
   readApplicationPresentation,

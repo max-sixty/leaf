@@ -31,7 +31,10 @@ import type {
   SemanticDocument,
   WidgetDescriptor,
 } from "../semantic-application.js";
-import type { foldWidgetStates } from "../projection/model.js";
+import type { FoldedWidget } from "../projection/model.js";
+
+// Each captured widget's fold, by its id, where the folds read a widget's state.
+type Folds = Pick<ReadonlyMap<string, Pick<FoldedWidget, "state">>, "get">;
 
 export type CapturedBody =
   NonNullable<SemanticDocument["messageBodies"]> extends ReadonlyMap<
@@ -494,10 +497,7 @@ const unitOf = (descriptor: WidgetDescriptor, state: Unit["state"]): Unit => ({
   state,
 });
 // The widgets in each thread's messages, with their state.
-function unitsByThread(
-  descriptors: SemanticDocument["descriptors"],
-  widgets: ReturnType<typeof foldWidgetStates>,
-) {
+function unitsByThread(descriptors: SemanticDocument["descriptors"], widgets: Folds) {
   const units: Map<string | undefined, Unit[]> = new Map();
   for (const descriptor of descriptors.values()) {
     if (descriptor.document.kind !== "thread") continue;
@@ -698,7 +698,7 @@ const threadRecord =
 export function readThreadRecords(
   threads: readonly Thread[],
   document: SemanticDocument,
-  widgets: ReturnType<typeof foldWidgetStates>,
+  widgets: Folds,
   workflows: readonly Workflow[],
   obligations: readonly ObligationRecord[] = NONE,
   markingRead: readonly ContentVersion[] = NONE,

@@ -270,12 +270,12 @@ def test_crossed_responses_wait_for_the_same_thread_widget_module(browser, serve
     holding(page, held, 1, "the reply's draft module")
     assert len(held) == 1
     reply_reading = """async () => {
-      const {readApplication} = await window.__lfCheckApi();
+      const {readApplication, readFolds} = await window.__lfCheckApi();
       const root = readApplication();
       return {
         descriptor: root.document.descriptors.has('crossed-draft'),
         authored: root.document.authored.has('crossed-draft'),
-        body: root.effective.widgets.get('crossed-draft')?.state.edit?.value ?? null,
+        body: readFolds().get('crossed-draft')?.state.edit?.value ?? null,
         mounted: Boolean(document.getElementById('crossed-draft')),
       };
     }"""

@@ -1,7 +1,7 @@
 /* Compiled from widget-state.ts by build/typescript.mjs; edit that file. */ /* What a widget says of its obligation as its state stands (`widgetAnswered`), which
    each gesture of it carries to the log. The `state` Leaf sets on the widget's element
    is state/widget-reading.js's. */
-import { readApplication } from "../state/semantic-state.js";
+import { foldOf, readApplication } from "../state/semantic-state.js";
 import { holdsState } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { widgetStatic } from "../records/obligations/answer.js";
@@ -30,8 +30,10 @@ export function widgetAnswered(
   const kind = descriptor?.tag ?? tag;
   const verb = kind ? registry[kind]?.awaits?.value : undefined;
   if (!kind || !verb) return undefined;
-  const folded = root.effective.widgets.get(widget);
-  const byDefault = () => Boolean(folded && holdsState(folded, verb));
+  const byDefault = () => {
+    const folded = descriptor && readAtom(foldOf(widget)).widget;
+    return Boolean(folded && holdsState(folded, verb));
+  };
   const own = widgetStatic(readAtom, kind, widget, "answered");
   if (!own) return byDefault();
   if (!own.element) {

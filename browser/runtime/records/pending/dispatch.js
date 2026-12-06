@@ -89,7 +89,7 @@ export function createCommandDispatch() {
     startPost(event)?.answer ?? Promise.resolve(null);
   const dispatchWidget = (descriptor                  , command               ) => {
     const { withdraw } = current();
-    const reading = readAtom(applicationState.selectWidget(descriptor).atom);
+    const reading = readAtom(applicationState.readingOf(descriptor));
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)

@@ -14,7 +14,7 @@ import { mediaViewer } from "/runtime/records/media.js";
 import { declareThreadKeys } from "/runtime/records/thread/landing.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedUndo } from "../served.mjs";
 
 // A reading followed as a mounted atom follows it, as an element's reflection does.
 function follow(read) {
@@ -134,7 +134,9 @@ test("Undo's key waits while a reading is presented and stands once it is", () =
       events: [event],
       browser: {
         basis: { through_seq: 1 },
-        views: { 1: { basis: { through_seq: 1 }, undo: [{ event, newest: true }] } },
+        views: {
+          1: { basis: { through_seq: 1 }, undo: servedUndo([{ event, newest: true }]) },
+        },
       },
     }),
   );

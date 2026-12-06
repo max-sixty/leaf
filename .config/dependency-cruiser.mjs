@@ -69,7 +69,6 @@ const exactClosures = {
     "base/voice.js",
   ],
   "state/projection/model.js": [],
-  "records/projection/state.js": applicationState,
   "state/thread/model.js": ["base/anchor-coordinate.js", "state/thread/identity.js"],
   "records/thread/state.js": applicationState,
   "records/thread/workflow.js": ["base/voice.js"],

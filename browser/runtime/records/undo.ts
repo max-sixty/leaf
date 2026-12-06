@@ -430,7 +430,7 @@ export function createUndo({
     if (!view) return null;
     const discarded = get(discard.atom);
     return new Set([
-      ...view.undo.map(({ event }) => event.attempt),
+      ...get(runtimeAtoms.undo).map(({ event }) => event.attempt),
       ...sendingFrom(get(runtimeAtoms.unresolved)),
       ...(discarded ? [discarded.attempt] : []),
     ]);
@@ -507,8 +507,9 @@ export function createUndo({
     const { seq, attempts } = held.before;
     const newer = (attempt: string | undefined) =>
       attempt === undefined || !attempts.has(attempt);
-    return view.undo.some(({ event }) => event.seq > seq && newer(event.attempt)) ||
-      sendingFrom(get(runtimeAtoms.unresolved)).some(newer)
+    return get(runtimeAtoms.undo).some(
+      ({ event }) => event.seq > seq && newer(event.attempt),
+    ) || sendingFrom(get(runtimeAtoms.unresolved)).some(newer)
       ? null
       : held;
   };

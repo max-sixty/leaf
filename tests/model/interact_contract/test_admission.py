@@ -565,7 +565,8 @@ def test_history_and_undo_say_the_value_a_user_set():
         ("e1", {"form": "set", "value": "team"}),
     ]
     [view] = reading["views"].values()
-    assert view["undo"][0]["gesture"] == {"form": "set", "value": "7"}
+    head = view["undo"]["candidates"][view["undo"]["order"][0]]
+    assert head["gesture"] == {"form": "set", "value": "7"}
 
 
 def test_history_and_undo_say_what_done_answered_with():
@@ -602,7 +603,8 @@ def test_history_and_undo_say_what_done_answered_with():
         assert served_state_error(row, "HistoryRow") is None
     assert reading["history"][0]["gesture"] == answered
     [view] = reading["views"].values()
-    assert view["undo"][0]["gesture"] == answered
+    head = view["undo"]["candidates"][view["undo"]["order"][0]]
+    assert head["gesture"] == answered
 
 
 def test_a_widget_that_asks_says_on_each_gesture_whether_it_is_answered():

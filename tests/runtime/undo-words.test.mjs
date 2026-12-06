@@ -6,7 +6,7 @@ import test from "node:test";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedUndo } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 const set = {
@@ -36,7 +36,7 @@ const reading = (event, gesture) =>
       views: {
         1: {
           basis: { through_seq: 1 },
-          undo: [{ event, newest: true, gesture }],
+          undo: servedUndo([{ event, newest: true, gesture }]),
         },
       },
     },

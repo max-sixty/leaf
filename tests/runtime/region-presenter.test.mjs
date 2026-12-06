@@ -12,6 +12,7 @@ import {
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { batched } from "/runtime/base/batched.js";
 
 // A region paints from its reading, which holds a state atom besides the root as the
 // thread presenter's holds the comment box's draft.
@@ -39,12 +40,10 @@ test("a state atom the reading holds claims the region as it moves, and a public
   assert.deepEqual(paints, [0, 1]);
 });
 
-// A publication inside another Atom batch seals before the batch drains. A part of the
-// root the reading reads is claimed as the publication ends, before the seal; another
-// atom it reads is claimed as the batch drains, which is why the thread presenter's
-// reading holds every part of the root its paint draws as a part of the root.
-test("inside an outer Atom batch, a reading's root part claims before the seal and another atom as the batch drains", async () => {
-  const { Atom } = await import("/vendor/effect-ui.js");
+// A publication inside another batch, as in an atom's listener, seals as that batch
+// drains, so the page reads as unpresented until the region has claimed. Another atom
+// the reading reads is claimed as the batch drains too.
+test("inside an outer batch, a publication seals as the batch drains, after its regions claim", async () => {
   const phaseAtom = selectPart((root) => root.phase).atom;
   const other = createStateAtom(0);
   const region = regionPresenter({
@@ -56,15 +55,16 @@ test("inside an outer Atom batch, a reading's root part claims before the seal a
   await whenApplicationPresented();
   const owed = () => !applicationRegionsPresented(["probe-batched"]);
   let inside;
-  Atom.batch(() => {
+  batched(() => {
     applicationState.setPhase(
       applicationState.peek().phase === "offline" ? "waiting" : "offline",
     );
     inside = owed();
   });
-  assert.equal(inside, true, "the reading's part claims before the publication seals");
+  assert.equal(inside, true, "the page is unpresented until the publication seals");
+  assert.equal(owed(), true, "the region claimed before the seal");
   await whenApplicationPresented();
-  Atom.batch(() => {
+  batched(() => {
     other.set(1);
     inside = owed();
   });
@@ -72,6 +72,39 @@ test("inside an outer Atom batch, a reading's root part claims before the seal a
   assert.equal(owed(), true, "the other atom claims as the batch drains");
   await whenApplicationPresented();
   region.disconnect();
+});
+
+// A reading may read an atom several derivations below what the publication wrote, as a
+// widget's reading reads its fold, which reads what the publication wrote. Inside an
+// outer batch, such an atom holds its old value until the batch drains, and the region
+// still claims the publication's value before the publication seals.
+test("inside an outer batch, a reading four derivations below the root claims before the seal", async () => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const phaseAtom = selectPart((root) => root.phase).atom;
+  const second = Atom.make((get) => `${get(phaseAtom)}`);
+  const third = Atom.make((get) => `${get(second)}`);
+  const fourth = Atom.make((get) => `${get(third)}`);
+  const paints = [];
+  const region = regionPresenter({
+    region: "probe-deep",
+    reading: (get) => ({ phase: get(fourth) }),
+    paint: (value) => void paints.push(value.phase),
+  });
+  await region.present();
+  await whenApplicationPresented();
+  paints.length = 0;
+  const next = applicationState.peek().phase === "offline" ? "waiting" : "offline";
+  let inside;
+  batched(() => {
+    applicationState.setPhase(next);
+    inside = applicationRegionsPresented(["probe-deep"]);
+  });
+  const owed = !applicationRegionsPresented(["probe-deep"]);
+  await whenApplicationPresented();
+  region.disconnect();
+  assert.equal(inside, false, "the page reads as unpresented inside the batch");
+  assert.equal(owed, true, "the deep reading claimed before the seal");
+  assert.deepEqual(paints, [next]);
 });
 
 // A paint that waits draws from its reading after the wait too: a change to the reading

@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { Atom } from "/vendor/effect-ui.js";
+import { batched } from "/runtime/base/batched.js";
 import {
   applicationRegionsPresented,
   applicationState,
@@ -55,21 +55,25 @@ const reading = (events, restated = []) => {
       views: {
         1: {
           basis: { through_seq: events.length },
-          undo: [],
+          undo: { order: [], candidates: {}, widgets: {} },
           document: {
             projection: {
-              entries: events.map((event) => ({
-                event,
-                coordinate: ["choice", "choice", "decide"],
-                spec,
-                scope: "page",
-                value: "decide",
-                restated,
-                absorbed: false,
-                stands: true,
-              })),
-              actions: events.map((event) => event.id),
-              desired: events.slice(-1).map((event) => event.id),
+              widgets: {
+                choice: {
+                  entries: events.map((event) => ({
+                    event,
+                    coordinate: ["choice", "choice", "decide"],
+                    spec,
+                    scope: "page",
+                    value: "decide",
+                    restated,
+                    absorbed: false,
+                    stands: true,
+                  })),
+                  actions: events.map((event) => event.id),
+                  desired: events.slice(-1).map((event) => event.id),
+                },
+              },
             },
           },
         },
@@ -134,7 +138,7 @@ test("a publication an unrelated atom's listener makes is claimed and sealed bef
   await start();
   const other = createStateAtom(0);
   const stop = documentRuntime.registry.subscribe(other.atom, (value) => {
-    if (value === 1) applicationState.adopt(reading(grow()));
+    if (value === 1) applicationState.adopt(reading(grow(), ["choice"]));
   });
   let returned;
   const seen = await observe(() => {
@@ -146,26 +150,27 @@ test("a publication an unrelated atom's listener makes is claimed and sealed bef
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
-test("a publication inside an outer Atom batch is claimed and sealed before the batch returns", async () => {
+test("a publication inside an outer batch is claimed and sealed before the batch returns", async () => {
   await start();
   let returned;
   const seen = await observe(() => {
-    Atom.batch(() => applicationState.adopt(reading(grow())));
+    batched(() => applicationState.adopt(reading(grow(), ["choice"])));
     returned = presented();
   });
   assert.deepEqual(returned, SEALED_OWING);
   assert.deepEqual(seen, [SEALED_OWING, PRESENTED]);
 });
 
-test("inside an outer Atom batch, the region reads as owed as soon as the publication returns", async () => {
+test("inside an outer batch, the region reads as unpresented as soon as the publication returns", async () => {
   await start();
   let inside;
-  Atom.batch(() => {
+  batched(() => {
     applicationState.adopt(reading(log, ["choice"]));
     // What a synchronous reader of the region, as a widget's report is, reads here.
-    inside = { ...presented(), presented: applicationRegionsPresented([REGION]) };
+    inside = applicationRegionsPresented([REGION]);
   });
-  assert.deepEqual(inside, { ...SEALED_OWING, presented: false });
+  assert.equal(inside, false);
+  assert.deepEqual(presented(), SEALED_OWING);
   await whenApplicationPresented();
 });
 
@@ -206,7 +211,7 @@ test("a region claimed as an outer batch drains joins the publication's pass", a
     commit = root.present();
   });
   try {
-    Atom.batch(() => {
+    batched(() => {
       applicationState.setHostAvailable(!applicationState.peek().hostAvailable);
       other.set(1);
     });
@@ -223,10 +228,10 @@ test("a region claimed as an outer batch drains joins the publication's pass", a
   }
 });
 
-test("the document waiter waits for the paint of a publication inside an outer Atom batch", async () => {
+test("the document waiter waits for the paint of a publication inside an outer batch", async () => {
   const choice = await start();
   let painted;
-  Atom.batch(() => {
+  batched(() => {
     applicationState.adopt(reading(log, ["choice"]));
     // Waiting from inside the batch, as an async caller the batch runs would.
     painted = whenDocumentPresented().then(() => choice.getAttribute(RESTATED));

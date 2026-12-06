@@ -6,7 +6,6 @@ import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
 import { readAtom } from "../../base/state-atom.js";
-import { selectPart } from "../../state/semantic-state.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
 import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/domain.js";
@@ -18,7 +17,7 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    and thread markup use the same boundary, so presentation never becomes a
    semantic input.
 
-   `authoredStatesAtom` holds the one typed initial condition per owner. Provenance
+   `authoredStatesAtom` (state.js) holds the one typed initial condition per owner. Provenance
    origins compare those same typed values through `state/projection/model.js`; a body's
    Markdown source is never reconstructed from its rendered words.
 
@@ -38,7 +37,6 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    container and its members have one owner (Python's `projection.container_owner`).
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
-export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
 export const authoredParents = new WeakMap();
 
 const recordedOwner = (member: Element, record: StateRecord) => {

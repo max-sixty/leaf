@@ -27,7 +27,7 @@ import { readAtom } from "../../base/state-atom.js";
 
 type Application = ReturnType<typeof createSemanticApplication>;
 export type UndoCandidate = Atom.Type<
-  ReturnType<Application["selectWidget"]>["atom"]
+  ReturnType<Application["readingOf"]>
 >["actions"][string]["undo"][number];
 /** A widget's command, as its controller's `dispatch` takes it from the `lf-action` or
  * `lf-undo` the widget records with (`hearRecords`, host/widget-controller.js). Admission
@@ -89,7 +89,7 @@ export function createCommandDispatch() {
     startPost(event)?.answer ?? Promise.resolve(null);
   const dispatchWidget = (descriptor: WidgetDescriptor, command: WidgetCommand) => {
     const { withdraw } = current();
-    const reading = readAtom(applicationState.selectWidget(descriptor).atom);
+    const reading = readAtom(applicationState.readingOf(descriptor));
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
         .flatMap(({ undo }) => undo)

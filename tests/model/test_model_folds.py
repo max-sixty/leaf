@@ -859,10 +859,17 @@ def test_an_answer_sends_a_held_reading_only_what_changed():
         held = model.served_reading(page, log)["browser"]["basis"]["key"]
         return model.served_reading(page, [*log, pick], held=held)
 
+    def changed_at(answer: dict) -> list:
+        # The paths it changes, the ids the undo list names its candidates by aside:
+        # the pick, and the newest comment it no longer offers.
+        candidates = ["browser", "views", "1", "undo", "candidates"]
+        return [
+            [*candidates, "id"] if change["at"][:5] == candidates else change["at"]
+            for change in answer["patch"]
+        ]
+
     few, many = answer(2), answer(40)
-    assert [change["at"] for change in few["patch"]] == [
-        change["at"] for change in many["patch"]
-    ]
+    assert changed_at(few) == changed_at(many)
     [picked] = many["events"]
     assert picked["attempt"] == "tail-pick-attempt-01"
     changed = {tuple(change["at"]): change for change in many["patch"]}

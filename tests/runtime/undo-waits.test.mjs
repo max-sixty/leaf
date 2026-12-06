@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createUndo } from "/runtime/records/undo.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedUndo } from "../served.mjs";
 
 const spec = { unit: "widget" };
 const action = (attempt, extra = {}) => ({
@@ -32,21 +32,25 @@ const reading = (events) =>
       views: {
         1: {
           basis: { through_seq: events.length },
-          undo: events.map((event) => ({ event })).reverse(),
+          undo: servedUndo(events.map((event) => ({ event })).reverse()),
           document: {
             projection: {
-              entries: events.map((event) => ({
-                event,
-                coordinate: ["choice", "choice", "decide"],
-                spec,
-                scope: "page",
-                value: "decide",
-                restated: [],
-                absorbed: false,
-                stands: true,
-              })),
-              actions: events.map((event) => event.id),
-              desired: events.slice(-1).map((event) => event.id),
+              widgets: {
+                choice: {
+                  entries: events.map((event) => ({
+                    event,
+                    coordinate: ["choice", "choice", "decide"],
+                    spec,
+                    scope: "page",
+                    value: "decide",
+                    restated: [],
+                    absorbed: false,
+                    stands: true,
+                  })),
+                  actions: events.map((event) => event.id),
+                  desired: events.slice(-1).map((event) => event.id),
+                },
+              },
             },
           },
         },

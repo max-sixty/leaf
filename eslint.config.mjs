@@ -1807,7 +1807,6 @@ export default [
     // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.{js,ts}",
-      "browser/runtime/records/projection/state.{js,ts}",
       "browser/runtime/state/pending/model.{js,ts}",
       "browser/runtime/records/pending/state.{js,ts}",
       "browser/runtime/state/thread/model.{js,ts}",

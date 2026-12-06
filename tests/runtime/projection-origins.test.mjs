@@ -33,8 +33,8 @@ test("user, reported and restated origins stand separately on one unit", () => {
   };
 
   // No entry declares a record, so none of them has an authored value to be compared
-  // against and the snapshots are never read.
-  assert.deepEqual(projectionOrigins(new Map(), projection), [
+  // against and the authored state is never read.
+  assert.deepEqual(projectionOrigins(undefined, projection), [
     { origin: "restated", unit: "t-parser" },
     { origin: "user", unit: "t-parser" },
     { origin: "reported", unit: "t-parser" },
@@ -43,15 +43,10 @@ test("user, reported and restated origins stand separately on one unit", () => {
 
 test("a recorded verb in force at its authored value overrides nothing", () => {
   const record = { kind: "value", attr: "status" };
-  const authored = new Map([
-    [
-      "t-parser",
-      {
-        state: { status: { value: "idle" } },
-        specs: new Map([["status", { unit: "widget", record }]]),
-      },
-    ],
-  ]);
+  const authored = {
+    state: { status: { value: "idle" } },
+    specs: new Map([["status", { unit: "widget", record }]]),
+  };
   const desired = (value) =>
     new Map([
       [coordinate("status"), entry("user-status", "action", "status", value, record)],
@@ -69,15 +64,10 @@ test("a recorded verb in force at its authored value overrides nothing", () => {
 
 test("Markdown body provenance distinguishes paragraphs from ordinary spaces", () => {
   const record = { kind: "body" };
-  const authored = new Map([
-    [
-      "t-parser",
-      {
-        state: { edit: { value: "A B" } },
-        specs: new Map([["edit", { unit: "widget", record }]]),
-      },
-    ],
-  ]);
+  const authored = {
+    state: { edit: { value: "A B" } },
+    specs: new Map([["edit", { unit: "widget", record }]]),
+  };
   const projected = (value) => ({
     classified: new Map(),
     desired: new Map([

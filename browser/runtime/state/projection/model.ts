@@ -10,7 +10,6 @@ import type {
   ActionSpec,
   AuthoredMap,
   AuthoredWidget,
-  ClassifiedEntry,
   PositionValue,
   Projection,
   ProjectionEntry,
@@ -53,45 +52,31 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `absorbed`, `stands`, `scope`, or `terminal`. Pending
-   entries are already filtered for rejection and authoritative receipts by their
-   delivery owner. A pending undo removes its target from the same coordinate fold,
-   revealing the newest surviving local action, the newest durable action the server
-   says `stands`, or authored state in that order. A verb has one writer, so a
-   coordinate a local gesture reaches never holds an agent's report. */
+   it may also carry `restated`, `absorbed`, `stands`, or `scope`. Pending entries are
+   already filtered for rejection and authoritative receipts by their delivery owner. A
+   pending undo removes its target from the same coordinate fold, revealing the newest
+   surviving local action, the newest durable action the server says `stands`, or
+   authored state in that order. A verb has one writer, so a coordinate a local gesture
+   reaches never holds an agent's report. */
 export function foldProjection({
   entries = [],
   actionIds = [],
   desiredIds = [],
-  coverage = [],
   pendingEntries = [],
 }: ProjectionInput = {}): Projection {
   const actions: Map<string, ProjectionEntry> = new Map();
-  const classified: Map<string, ClassifiedEntry> = new Map();
+  const classified: Map<string, ProjectionEntry> = new Map();
   const desired: Map<string, ProjectionEntry> = new Map();
-  const byId: Map<string, ProjectionEntry> = new Map();
-  const pendingWithdrawals: Map<string, ClassifiedEntry> = new Map();
+  const pendingWithdrawals: Map<string, ProjectionEntry> = new Map();
 
-  for (const entry of entries) {
-    classified.set(entry.e.id, entry);
-    byId.set(entry.e.id, entry);
-  }
-
+  for (const entry of entries) classified.set(entry.e.id, entry);
   for (const id of actionIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) actions.set(entry.coordinate, entry);
+    const entry = classified.get(id);
+    if (entry) actions.set(entry.coordinate, entry);
   }
   for (const id of desiredIds) {
-    const entry = byId.get(id);
-    if (entry && !entry.terminal) desired.set(entry.coordinate, entry);
-  }
-
-  // Coverage can contain invalid, retired, or out-of-window records that have no
-  // normalized entry. They remain classified so readiness accounts for them once.
-  for (const record of coverage) {
-    const e = record.event;
-    if (e.kind === "undo" || classified.has(e.id)) continue;
-    classified.set(e.id, { e, terminal: record.coordinate === null });
+    const entry = classified.get(id);
+    if (entry) desired.set(entry.coordinate, entry);
   }
 
   const pendingActions: ProjectionEntry[] = [];
@@ -101,10 +86,9 @@ export function foldProjection({
       .filter((entry) => entry.coordinate === coordinate && !withdrawn.has(entry.e.id))
       .at(-1);
     const durable = [...classified.values()]
-      .filter((entry): entry is ProjectionEntry =>
-        Boolean(
+      .filter(
+        (entry) =>
           entry.stands && entry.coordinate === coordinate && !withdrawn.has(entry.e.id),
-        ),
       )
       .sort(compareProjected)
       .at(-1);
@@ -127,17 +111,16 @@ export function foldProjection({
     recompute(entry.coordinate);
   }
 
-  // Every entry by its event first, before the readings by coordinate that hold some of
-  // the same entries again, so publication shares each entry at its own place
-  // (base/snapshot.js, `share`).
   return { classified, actions, desired, pendingWithdrawals };
 }
 
+export type AuthoredWidgetOf =
+  AuthoredMap extends ReadonlyMap<string, infer W> ? W : never;
+
 const authoredValue = (
-  authoredSnapshots: AuthoredMap,
+  authored: AuthoredWidgetOf | undefined,
   { unit, e: { widget: owner, action: verb } }: ProjectionEntry,
 ) => {
-  const authored = authoredSnapshots.get(owner);
   if (!authored) return undefined;
   const spec = authored.specs.get(verb);
   const state = authored.state[verb];
@@ -153,11 +136,12 @@ const authoredValue = (
   return value;
 };
 
-// Derive the durable provenance attached to each unit in force from the same values
-// that render widget state. One unit has at most one reading for each origin.
+// Derive the durable provenance attached to each unit in force in one widget's
+// projection from the same values that render the widget's state, its authored state
+// among them. One unit has at most one reading for each origin.
 export function projectionOrigins(
-  authoredSnapshots: AuthoredMap,
-  projection: Projection,
+  authored: AuthoredWidgetOf | undefined,
+  projection: Pick<Projection, "classified" | "desired">,
 ) {
   const origins: Map<
     string,
@@ -174,7 +158,7 @@ export function projectionOrigins(
   for (const entry of projection.desired.values()) {
     const { unit, e, spec, value } = entry;
     const overridesSource = spec.record
-      ? !sameValue(value, authoredValue(authoredSnapshots, entry))
+      ? !sameValue(value, authoredValue(authored, entry))
       : true;
     if (!overridesSource) continue;
     add(e.kind === "action" ? "user" : "reported", unit);
@@ -188,36 +172,18 @@ export type FoldedWidget = {
   specs: ReadonlyMap<string, ActionSpec>;
 };
 
-// Compose complete verb values in memory. A position record the document has not
-// absorbed places its unit at the rank it names, a coordinate of that unit's own
-// (lib/rank.js), so each container lists its units by rank once every placement in force is
-// in. `projection.py`'s `folded_positions` is the server's reading of the same rule.
-export function foldWidgetStates(
-  authoredSnapshots: AuthoredMap,
-  projection: Projection,
-) {
-  const inForce = entriesInForce(projection);
-  const states: Map<string, FoldedWidget> = new Map();
-  for (const [id, authored] of authoredSnapshots)
-    states.set(id, foldWidget(authored, inForce.get(id) ?? []));
-  return states;
-}
-
-// The entries in force on each widget, in the order the projection ranks them.
-export function entriesInForce(projection: Projection) {
-  const inForce: Map<string, ProjectionEntry[]> = new Map();
-  for (const entry of [...projection.desired.values()].sort(compareProjected)) {
-    const entries = inForce.get(entry.e.widget);
-    if (entries) entries.push(entry);
-    else inForce.set(entry.e.widget, [entry]);
-  }
-  return inForce;
-}
+// The entries in force in one widget's projection, in the order the projection ranks
+// them.
+export const entriesInForce = (projection: Pick<Projection, "desired">) =>
+  [...projection.desired.values()].sort(compareProjected);
 
 // One widget's state: its authored state with each entry in force on it applied, in
-// the order the projection ranks them.
+// the order the projection ranks them. A position record the document has not absorbed
+// places its unit at the rank it names, a coordinate of that unit's own (lib/rank.js),
+// so each container lists its units by rank once every placement in force is in.
+// `projection.py`'s `folded_positions` is the server's reading of the same rule.
 export function foldWidget(
-  authored: AuthoredMap extends ReadonlyMap<string, infer W> ? W : never,
+  authored: AuthoredWidgetOf,
   entries: readonly ProjectionEntry[],
 ): FoldedWidget {
   // structuredClone creates a mutable owned graph. Its library type preserves the
@@ -331,6 +297,3 @@ export function holdsState(
   if (!state.action) return false;
   return !widget.specs.get(verb)?.record || populated(state.value);
 }
-
-export const isProjectionEntry = (entry: ClassifiedEntry): entry is ProjectionEntry =>
-  entry.coordinate !== undefined;

@@ -118,7 +118,8 @@ def test_a_rewritten_option_leaves_a_single_choice_unpicked():
     state = model.reading(documents, events)
     assert standing(state, CHOOSE) == []
     assert asks(state)
-    head = state["views"]["2"]["undo"][0]
+    undo = state["views"]["2"]["undo"]
+    head = undo["candidates"][undo["order"][0]]
     assert (head["event"]["id"], head.get("newest")) == ("e2", True)
     undone = model.reading(
         documents, [*events, {"kind": "undo", "undoes": "e2", "answered": True}]
@@ -173,7 +174,7 @@ def test_a_rewritten_option_never_brings_back_an_option_the_user_unpicked():
     )
     assert standing(state, CHOOSE) == []
     assert asks(state)
-    assert [entry["event"]["id"] for entry in state["views"]["2"]["undo"]][:1] == ["e3"]
+    assert state["views"]["2"]["undo"]["order"][:1] == ["e3"]
 
 
 def test_a_pick_changed_after_done_leaves_the_question_answered():

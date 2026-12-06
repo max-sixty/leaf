@@ -13,7 +13,7 @@ import {
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
-import { servedState } from "../served.mjs";
+import { servedState, servedUndo } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 
@@ -34,19 +34,21 @@ const reading = (attempts) => {
       views: {
         1: {
           basis: { through_seq: logged.size },
-          undo: attempts.map((attempt, at) => ({
-            event: {
-              kind: "action",
-              widget: "choice",
-              action: "decide",
-              detail: {},
-              revision: 1,
-              attempt,
-              id: `e${logged.get(attempt)}`,
-              seq: logged.get(attempt),
-            },
-            newest: at === 0,
-          })),
+          undo: servedUndo(
+            attempts.map((attempt, at) => ({
+              event: {
+                kind: "action",
+                widget: "choice",
+                action: "decide",
+                detail: {},
+                revision: 1,
+                attempt,
+                id: `e${logged.get(attempt)}`,
+                seq: logged.get(attempt),
+              },
+              newest: at === 0,
+            })),
+          ),
         },
       },
     },

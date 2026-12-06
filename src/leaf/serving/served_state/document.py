@@ -105,3 +105,21 @@ def browser_undo_candidates(
         if head["event"]["kind"] == "action":
             head["gesture"] = words.gesture(head["event"])
     return candidates
+
+
+def served_undo(candidates: list[dict]) -> dict:
+    """The undo list as a view serves it: `order`, each candidate's event id, newest
+    first, which ⌘Z walks; `candidates`, each by that id; and `widgets`, the ids of
+    the actions on each widget, newest first, which that widget's Undo offers. A
+    gesture on one widget so changes the order and that widget's ids, and leaves every
+    other widget's as the tab held them (`tail.py`)."""
+    widgets: dict[str, list[str]] = {}
+    for candidate in candidates:
+        event = candidate["event"]
+        if event["kind"] == "action":
+            widgets.setdefault(event["widget"], []).append(event["id"])
+    return {
+        "order": [candidate["event"]["id"] for candidate in candidates],
+        "candidates": {candidate["event"]["id"]: candidate for candidate in candidates},
+        "widgets": widgets,
+    }

@@ -411,7 +411,11 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
             if entry["thread"] and entry["source"]["kind"] == "widget"
         ]
         return (
-            [entry["event"]["id"] for entry in view["thread"]["projection"]["entries"]],
+            [
+                entry["event"]["id"]
+                for held in view["thread"]["projection"]["widgets"].values()
+                for entry in held["entries"]
+            ],
             (item["id"], item["state"], item["outcome"]),
             thread["attention"],
             [item["id"] for item in view["queues"]["on_user"]],

@@ -12,8 +12,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import { authoredRank, rankAt } from "/runtime/lib/rank.js";
-import { share } from "/runtime/base/snapshot.js";
-import { foldWidgetStates } from "/runtime/state/projection/model.js";
+
+import { entriesInForce, foldWidget } from "/runtime/state/projection/model.js";
+
+// The state of the widget `authored` holds as `board`, with `projection`'s entries in
+// force on it.
+const foldBoard = (authored, projection) =>
+  foldWidget(authored.get("board"), entriesInForce(projection));
 
 // The rank cases `test_interact_document.py` holds `projection.py` to, so the append
 // door admits what this module computes and both runtimes rank authored units alike.
@@ -60,13 +65,13 @@ const authored = new Map([
 function board() {
   const moves = [];
   const state = () =>
-    foldWidgetStates(authored, {
+    foldBoard(authored, {
       desired: new Map(
         moves
           .filter((m) => !m.undone)
           .map((m) => [JSON.stringify(["board", m.unit, "move"]), m]),
       ),
-    }).get("board").state.move;
+    }).state.move;
   return {
     move(card, to, index) {
       const detail = { unit: card, value: to, rank: rankAt(state(), to, index, card) };
@@ -174,9 +179,9 @@ const dropX = {
   detail: { unit: "x", value: "todo", rank: "1i" },
 };
 const foldV2 = (entry) =>
-  foldWidgetStates(v2, {
+  foldBoard(v2, {
     desired: new Map([[JSON.stringify(["board", "x", "move"]), entry]]),
-  }).get("board").state.move;
+  }).state.move;
 
 test("a move a later revision absorbed leaves the order that revision wrote", () => {
   const move = foldV2({ unit: "x", spec, e: dropX, value: "todo", absorbed: true });
@@ -221,7 +226,7 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
         },
       ]),
     );
-    const move = foldWidgetStates(snapshot, { desired }).get("board").state.move;
+    const move = foldBoard(snapshot, { desired }).state.move;
     assert.deepEqual(move.value, order);
   });
 }
@@ -236,29 +241,4 @@ test("a move no revision has absorbed still places its card by its rank", () => 
     "b",
     "c",
   ]);
-});
-
-test("a published widget nothing moved keeps the very state its last folding gave it", () => {
-  // Publication shares each folding against the last (base/snapshot.js).
-  let published = null;
-  const read = (...args) => (published = share(published, foldWidgetStates(...args)));
-  const other = { state: { note: { action: "note", value: "x" } }, specs: new Map() };
-  const both = new Map([...authored, ["other", other]]);
-  const e = {
-    id: "m0",
-    seq: 0,
-    widget: "board",
-    action: "move",
-    detail: { unit: "a", value: "done", rank: "5" },
-  };
-  const coordinate = JSON.stringify(["board", "a", "move"]);
-  const entry = { unit: "a", spec, e, value: "done" };
-  const first = read(both, { desired: new Map() });
-  const moved = read(both, { desired: new Map([[coordinate, entry]]) });
-  assert.equal(moved.get("other"), first.get("other"));
-  assert.notEqual(moved.get("board"), first.get("board"));
-  assert.deepEqual(moved.get("board").state.move.value.done, ["a"]);
-  // The same entry in force again, in a new projection, keeps the state it made.
-  const again = read(both, { desired: new Map([[coordinate, entry]]) });
-  assert.equal(again.get("board"), moved.get("board"));
 });

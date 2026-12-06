@@ -12,7 +12,11 @@ from leaf.records.activity import turn_runs
 from leaf.records.document_reading import DocumentReading
 from leaf.records.work_state import WorkState, work_state
 from leaf.serving.served_state.context import PageRead
-from leaf.serving.served_state.document import browser_document, browser_undo_candidates
+from leaf.serving.served_state.document import (
+    browser_document,
+    browser_undo_candidates,
+    served_undo,
+)
 from leaf.serving.served_state.queues import queues
 from leaf.serving.served_state.thread import browser_thread
 from leaf.source.reading import SourceReading
@@ -155,12 +159,14 @@ def browser_state(
             "document": browser_document(page),
             "thread": thread,
             "obligations": items,
-            "undo": browser_undo_candidates(
-                events,
-                reading,
-                thread_reading.projection,
-                undo_reading=undo_reading,
-                words=words,
+            "undo": served_undo(
+                browser_undo_candidates(
+                    events,
+                    reading,
+                    thread_reading.projection,
+                    undo_reading=undo_reading,
+                    words=words,
+                )
             ),
             "queues": queues(workflows, items, threads, reading.within),
         }

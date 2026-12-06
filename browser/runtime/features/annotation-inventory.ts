@@ -27,7 +27,13 @@ import { KINDS } from "../base/contribution-model.js";
 import { excerptWords, labelWords } from "../lib/words.js";
 import { contributionEntries } from "./contributions.js";
 import { marginEntry, threadMarks } from "./margin-model.js";
-import { agentAtom, selectPart } from "../state/semantic-state.js";
+import {
+  agentAtom,
+  foldOf,
+  selectPart,
+  stateOriginsAtom,
+} from "../state/semantic-state.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { livePoint } from "../readings/pointed-place.js";
 import { agoAt, namesMoment } from "../state/presence.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -56,9 +62,6 @@ import {
 } from "../readings/resolved-target.js";
 import { focusedVisualPart } from "../state/visual-parts.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
-import { projectionOrigins } from "../state/projection/model.js";
-import { authoredStatesAtom } from "../records/projection/authored.js";
-import { currentProjectionAtom } from "../records/projection/state.js";
 import { notice } from "../transport/notifications.js";
 import { claimedThreadsAtom } from "../records/thread/surfaces.js";
 import { threadName } from "../records/thread/messages.js";
@@ -102,7 +105,7 @@ import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { scrollToElement } from "./anchor-travel.js";
 import type { AnnotationItem, MarginEntry, MarginGroup } from "./margin-model.js";
 import type { ContributionOffer, ContributionSource } from "./contributions.js";
-import type { Anchor, Workflow } from "../../types/domain.js";
+import type { Anchor, ProjectionEntry, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
@@ -176,18 +179,32 @@ export type PageMapCommands = {
   renderPageMapDialog: (entries: readonly InventoryEntry[]) => unknown;
 };
 
+// The user's action in force at each widget workflow's coordinate, by that coordinate,
+// read from the workflow's widget's fold alone, which the workflow's row acknowledges
+// (`collectEntries`).
+const servedActionsAtom = Atom.make((get) => {
+  const served: Map<string, ProjectionEntry> = new Map();
+  for (const workflow of get(runtimeAtoms.workflows)) {
+    if (workflow.subject.kind !== "widget") continue;
+    const coordinate = JSON.stringify(workflow.coordinate);
+    const entry = get(foldOf(workflow.subject.id)).projection.desired.get(coordinate);
+    if (entry?.e.kind === "action") served.set(coordinate, entry);
+  }
+  return served;
+}).pipe(Atom.withEquality((a, b) => Equal.equals(a, b)));
+
 /** What a collection draws on of Leaf's, read through `get`, each field one value, so a
  * reading whose fields hold what the last one's held is that one (semantic-state.js,
  * `regionPresenter`): the threads, the replies being written in them, by which a
  * resolved one keeps its row, and those a widget seats; where placement puts each thread
  * and saved draft, which the thread pass decides (`placed`); the drafts; the
- * obligations, the to-dos among them; the projection, and the authored state its
- * provenance is read against; the workflows, those in progress, and the revision
- * shown; what the page calls its agent; and the comparison's changes, the version they
- * are against, the one whose card stands open and the stamp of the version shown, which
- * a change's row says (features/version.js, `Comparing`). A row's line that says how
- * long ago something was is worded as its preview reads it (`says`), so the clock moves
- * none of this. */
+ * obligations, the to-dos among them; the origin of each unit in force, and the action
+ * in force each widget's workflow serves; the workflows, those in progress, and the
+ * revision shown; what the page calls its agent; and the comparison's changes, the
+ * version they are against, the one whose card stands open and the stamp of the version
+ * shown, which a change's row says (features/version.js, `Comparing`). A row's line
+ * that says how long ago something was is worded as its preview reads it (`says`), so
+ * the clock moves none of this. */
 export const inventoryReading = (get: AtomRead) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
@@ -195,8 +212,8 @@ export const inventoryReading = (get: AtomRead) => ({
   placed: followPlacements(get),
   drafts: get(draftsAtom),
   obligations: get(obligationsAtom),
-  projection: get(currentProjectionAtom),
-  authored: get(authoredStatesAtom),
+  origins: get(stateOriginsAtom),
+  served: get(servedActionsAtom),
   workflows: get(runtimeAtoms.workflows),
   inProgress: get(inProgressAtom),
   revision: get(runtimeAtoms.revision),
@@ -833,15 +850,13 @@ export function createAnnotationInventory({
       });
     }
 
-    const { projection } = reading;
     const activityAlreadyShown = new Set();
     const acknowledged = new Set();
-    for (const [coordinate, entry] of projection.desired) {
-      if (entry.e.kind !== "action") continue;
+    for (const [coordinate, receipt] of receiptByCoordinate) {
+      const entry = reading.served.get(coordinate);
+      if (!entry) continue;
       const target = elementById(entry.unit) ?? elementById(entry.e.widget);
       if (!target) continue;
-      const receipt = receiptByCoordinate.get(coordinate);
-      if (!receipt) continue;
       const account = [
         addressableWord(target),
         humanized(entry.e.action),
@@ -875,7 +890,7 @@ export function createAnnotationInventory({
       });
     }
 
-    for (const origin of projectionOrigins(reading.authored, projection)) {
+    for (const origin of reading.origins) {
       const target = elementById(origin.unit);
       if (!target) continue;
       // A gesture the agent still owes an answer to stands under its workflow row, which

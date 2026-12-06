@@ -11,6 +11,7 @@ const RECORDS = JSON.parse(
   execFileSync("uv", ["run", "tests/served_records.py"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
   }),
 );
 
@@ -65,6 +66,19 @@ function nested(record, changes, path) {
         : value;
   }
   return record;
+}
+
+// A view's undo list, as `served_state.document.served_undo` serves it, holding
+// `candidates` newest first.
+export function servedUndo(candidates) {
+  const widgets = {};
+  for (const { event } of candidates)
+    if (event.kind === "action") (widgets[event.widget] ??= []).push(event.id);
+  return {
+    order: candidates.map(({ event }) => event.id),
+    candidates: Object.fromEntries(candidates.map((item) => [item.event.id, item])),
+    widgets,
+  };
 }
 
 // A whole served reading, `{ threads, workflows }`, whose premise is the named case.

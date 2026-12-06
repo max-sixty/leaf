@@ -916,19 +916,40 @@
           "items": { "$ref": "#/$defs/Obligation" }
         },
         "undo": {
-          "description": "The user's gestures this document can take back, newest first (`served_state.document.browser_undo_candidates`), or in an answer with `since` those new or changed since; `newest` marks the user's newest gesture, and `gesture` says what that one did when it is an action.",
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "event": { "$ref": "#/$defs/Event" },
-              "coordinate": { "type": "array", "items": { "type": "string" } },
-              "newest": { "const": true },
-              "gesture": { "$ref": "#/$defs/Gesture" }
+          "description": "The user's gestures this document can take back (`served_state.document.served_undo`).",
+          "type": "object",
+          "properties": {
+            "order": {
+              "description": "Each gesture's event id, newest first: the list ⌘Z walks.",
+              "type": "array",
+              "items": { "type": "string" }
             },
-            "required": ["event"],
-            "additionalProperties": false
-          }
+            "candidates": {
+              "description": "Each gesture by its event id; `newest` marks the user's newest gesture, and `gesture` says what that one did when it is an action.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "event": { "$ref": "#/$defs/Event" },
+                  "coordinate": { "type": "array", "items": { "type": "string" } },
+                  "newest": { "const": true },
+                  "gesture": { "$ref": "#/$defs/Gesture" }
+                },
+                "required": ["event"],
+                "additionalProperties": false
+              }
+            },
+            "widgets": {
+              "description": "The event ids of the actions on each widget, by widget id, newest first: what that widget's Undo offers.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "required": ["order", "candidates", "widgets"],
+          "additionalProperties": false
         },
         "queues": {
           "description": "On Me and On <agent> and what each has finished, newest first (`served_state.queues`).",
@@ -952,11 +973,24 @@
       "additionalProperties": false
     },
     "Projection": {
-      "description": "One declared state projection (`served_state.wire.browser_projection`).",
+      "description": "One declared state projection, by widget (`served_state.wire.browser_projection`).",
+      "type": "object",
+      "properties": {
+        "widgets": {
+          "description": "Each widget's slice of the projection, by widget id.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/ProjectionSlice" }
+        }
+      },
+      "required": ["widgets"],
+      "additionalProperties": false
+    },
+    "ProjectionSlice": {
+      "description": "What one projection holds of one widget.",
       "type": "object",
       "properties": {
         "entries": {
-          "description": "Each widget event this projection classifies, in log order, or in an answer with `since` those new or changed since.",
+          "description": "Each of the widget's events this projection classifies, in log order.",
           "type": "array",
           "items": {
             "type": "object",
@@ -1014,8 +1048,16 @@
             "additionalProperties": false
           }
         },
-        "actions": { "type": "array", "items": { "type": "string" } },
-        "desired": { "type": "array", "items": { "type": "string" } }
+        "actions": {
+          "description": "The ids of the actions in force at the widget's coordinates, the newest at each.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "desired": {
+          "description": "The ids of the actions and reports in force at the widget's coordinates, the newest at each.",
+          "type": "array",
+          "items": { "type": "string" }
+        }
       },
       "required": ["entries", "actions", "desired"],
       "additionalProperties": false

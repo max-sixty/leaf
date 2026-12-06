@@ -2,6 +2,7 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
+import { Atom } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom,               } from "../base/state-atom.js";
 
@@ -146,7 +147,12 @@ const versionsPart = selectPart((root) => root.authoritative?.versions ?? []);
 const revisionLabelsPart = selectPart((root) => root.authoritative?.revision_labels);
 const seenPart = selectPart((root) => root.authoritative?.seen ?? null);
 const viewPart = selectPart((root) => root.effective.view);
-const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
+// The gestures the page can take back, newest first: the list ⌘Z walks, each by the
+// record the view serves for it. Like every part, it is kept for the page's life.
+const undoAtom = Atom.make((get) => {
+  const undo = get(viewPart.atom)?.undo;
+  return undo ? undo.order.map((id) => undo.candidates[id] ) : [];
+}).pipe(Atom.keepAlive);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
 const phasePart = selectPart((root) => root.phase);
@@ -171,7 +177,7 @@ export const runtimeAtoms = Object.freeze({
   revisionLabels: revisionLabelsPart.atom,
   seen: seenPart.atom,
   view: viewPart.atom,
-  undo: undoPart.atom,
+  undo: undoAtom,
   unresolved: unresolvedPart.atom,
   phase: phasePart.atom,
   document: documentPart.atom,

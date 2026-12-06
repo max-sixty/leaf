@@ -86,7 +86,7 @@ import {
   readingUnder,
 } from "../readings/passages.js";
 import { declarationFor, registry } from "../state/registry.js";
-import { selectPart } from "../state/semantic-state.js";
+import { foldOf } from "../state/semantic-state.js";
 import {
   conversationsAbout,
   headingAfter,
@@ -391,7 +391,6 @@ function membersPart(element         , parts        ) {
   return true;
 }
 
-const widgetStates = selectPart((root) => root.effective.widgets).atom;
 // The members a widget's answer picks, as the widget reads its own state: the value of
 // its `awaits` verb where that verb records a pick on the members it names
 // (`verbs`), folded from the authored initial values and every action in force
@@ -402,7 +401,7 @@ function picked(widget         )                       {
   const record = verb ? declarationFor(widget)?.verbs?.[verb]?.record : null;
   const value =
     verb && record?.kind === "attribute"
-      ? readAtom(widgetStates).get(widget.id)?.state[verb]?.value
+      ? readAtom(foldOf(widget.id)).widget?.state[verb]?.value
       : null;
   return new Set(Array.isArray(value) ? value : []);
 }

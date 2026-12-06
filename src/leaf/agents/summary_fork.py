@@ -63,6 +63,7 @@ the fork's usage, time and what it resent, as `forks` notes the line fork's.
 
 from pathlib import Path
 
+from leaf.agents.carrier import run_facts
 from leaf.agents.clerk import queue, read_answer, reference_paragraph
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
@@ -109,7 +110,8 @@ _WEIGHED = "summary-fork"
 def due(page: PageTransaction, basis: dict) -> dict | None:
     """The basis of the fork to make beside the line fork for the round `basis`
     names on `page`, where Leaf suggests a range of its thread to summarize (`from`,
-    `through`); else None."""
+    `through`); else None. Its `kind` sends the fork's report to `take_answer`
+    (`hooks.cmd_fork`)."""
     threads = build_threads(page.events, active_enclosing(page.page_dir))
     thread = threads.get(basis["thread"])
     if thread is None:
@@ -119,7 +121,7 @@ def due(page: PageTransaction, basis: dict) -> dict | None:
     if hint is None:
         return None
     return {
-        "duty": "summary",
+        "kind": "summary",
         "page": basis["page"],
         "thread": basis["thread"],
         "from": hint["from"],
@@ -158,20 +160,17 @@ Reply with this JSON alone: {{"from": "<the range's first message id>", "through
 </leaf-summary-fork>"""
 
 
-def take_answer(
-    session_id: str,
-    basis: dict,
-    *,
-    answer: str | None,
-    failed: str | None,
-    run: dict | None = None,
-) -> dict:
-    """Write the fork's summary as the agent's over the range it chose, and tell the
-    agent; or nothing, where the fork folds nothing or `_fence` stops it; or tell the
-    agent the range `basis` suggested, where the fork failed, its answer doesn't fit
+def take_answer(session_id: str, payload: dict) -> dict:
+    """Leaf's answer to the module's report of the fork (`hooks.cmd_fork`): its
+    `answer`, or why there is none (`failed`), with the basis `due` gave it. Write
+    the fork's summary as the agent's over the range it chose, and tell the agent;
+    or nothing, where the fork folds nothing or `_fence` stops it; or tell the agent
+    the range the basis suggested, where the fork failed, its answer doesn't fit
     `ANSWER`, or Leaf can't take its range (`_fence`, admission). What came of it is
-    noted in the page's diagnostics, with what `carrier.run_facts` read of the fork's
-    run (`run`)."""
+    noted in the page's diagnostics, with what `carrier.run_facts` read of the
+    fork's run, and returned with a line for the module's debug log."""
+    basis = payload["basis"]
+    answer, failed = payload.get("answer"), payload.get("failed")
     page_dir = Path(basis["page"])
     outcome: dict
     chosen: dict = {}
@@ -209,10 +208,11 @@ def take_answer(
             "suggested": {"from": basis["from"], "through": basis["through"]},
             **{key: chosen[key] for key in ("from", "through") if key in chosen},
             **outcome,
-            **(run or {}),
+            **run_facts(payload),
         },
     )
-    return outcome
+    log = f"the summary fork for thread {basis['thread']}: {outcome['outcome']}"
+    return {**outcome, "log": log}
 
 
 def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) -> bool:

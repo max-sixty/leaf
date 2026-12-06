@@ -472,7 +472,7 @@ def test_a_long_threads_summary_stays_the_forks_once_the_agent_speaks_first(
         {"done": "line", "do": "report", "basis": {"kind": "line", "thread": round_}},
     )
     assert made is not None
-    assert [instruction["basis"]["kind"] for instruction in made["do"]] == ["beside"]
+    assert [instruction["basis"]["kind"] for instruction in made["do"]] == ["summary"]
 
 
 def test_a_line_fork_reads_the_whole_of_a_long_thread(claimed):
@@ -500,15 +500,15 @@ def summary_beside(page_dir) -> tuple[dict, list[dict], dict, dict]:
 
 
 def summarized(summary: dict, answer: dict) -> dict:
-    """What Leaf did with the summary fork's `answer`."""
-    outcome = forks_model.step(
-        "s1",
+    """What Leaf did with the summary fork's `answer`, as the module reports it."""
+    outcome = hooks_model.cmd_fork(
         {
+            "session_id": "s1",
             "done": "summary",
             "do": "light-fork",
-            "basis": {"kind": "beside", **summary["basis"]},
+            "basis": summary["basis"],
             "answer": json.dumps(answer),
-        },
+        }
     )
     assert outcome is not None
     assert outcome.pop("log").startswith("the summary fork for thread ")

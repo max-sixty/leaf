@@ -312,7 +312,7 @@ def execute_scenario(
             [asked] = [
                 instruction
                 for instruction in reported["do"]
-                if (instruction["basis"].get("duty") == "summary")
+                if (instruction["basis"]["kind"] == "summary")
                 == (scenario["fork"] == "summary")
             ]
             run = fork(asked, session, turns, work)

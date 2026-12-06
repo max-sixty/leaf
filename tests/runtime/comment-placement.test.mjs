@@ -1132,3 +1132,164 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   const crossedTop = commentBoundary({ scroller: blockEl, at: { x: 40, y: 499 } });
   assert.equal(crossedTop.cut?.top, 500);
 });
+
+test("growing over its text pins the top edge, and scrolling or shrinking releases it", async () => {
+  const ui = await import("/vendor/floating-ui.esm.js");
+  let height = 161;
+  const platform = windowPlatform(() => ({ width: 320, height }));
+  const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
+  const box = commentPlacement();
+  // Full-width element with 170px clear above it (50..220), so a 161px box stands at
+  // y = 59 with 9px of headroom below boundary.top (50).
+  const place = async (scrolled = 0) => {
+    const clear = block(8, 1284, 236 - scrolled, 700 - scrolled);
+    const seat = box.choose({
+      clear,
+      room: paragraph,
+      boundary,
+      element: subject,
+      scroller: scroller(1000),
+      coarse: false,
+    });
+    assert.equal(seat.side, "top");
+    const { reference, placement, middleware } = seat.options(ui, {
+      clear,
+      room: paragraph,
+      row: clear.top,
+      lastRow: clear.bottom,
+      boundary,
+      fit() {},
+    });
+    const answer = await ui.computePosition(
+      { getBoundingClientRect: () => reference },
+      document.body,
+      { placement, middleware: [...middleware, held], platform, strategy: "fixed" },
+    );
+    box.landed(answer);
+    return answer;
+  };
+  assert.equal((await place()).y, 59);
+  // Adding a 21px line exceeds the 9px headroom above: shift holds top at 59 and grows down.
+  height = 182;
+  const line2 = await place();
+  assert.equal(line2.y, 59);
+  assert.equal(line2.middlewareData.shift.y, 21);
+  // A third line keeps top pinned at 59.
+  height = 203;
+  assert.equal((await place()).y, 59);
+  // Scrolling down keeps the pinned box at 59; scrolling up past the rule's line
+  // releases the pin and returns the box clear above its text, where the next line grows up.
+  assert.equal((await place(20)).y, 59);
+  assert.equal((await place(0)).y, 59);
+  assert.equal((await place(-150)).y, 236 + 150 - 16 - 203);
+  height = 224;
+  assert.equal((await place(-150)).y, 236 + 150 - 16 - 224);
+  // Back at the original scroll, shrinking to one line releases the pin cleanly, and
+  // re-growing still pins top at 59.
+  height = 161;
+  assert.equal((await place(0)).y, 59);
+  assert.equal((await place(0)).middlewareData.shift.y, 0);
+  height = 182;
+  assert.equal((await place(0)).y, 59);
+  // Growing to the full boundary height yields to boundary.top so the box stays inside.
+  height = boundary.height;
+  assert.equal((await place(0)).y, boundary.top);
+});
+
+test("growing near the foot pins the foot edge, while a clamped card still regrows to the foot", async () => {
+  const ui = await import("/vendor/floating-ui.esm.js");
+  const over = 135;
+  let under = 40;
+  const platform = windowPlatform(() => ({ width: 320, height: over + under }));
+  const held = { name: "held", fn: ({ rects }) => ({ data: rects.floating }) };
+  const card = commentPlacement();
+  const place = async ({ keeps, rises = false, scrolled = 0 }) => {
+    const at = block(300, 300, 700 - scrolled, 730 - scrolled);
+    const seat = card.choose({
+      clear: at,
+      room: paragraph,
+      boundary,
+      element: subject,
+      scroller: scroller(1000),
+      coarse: false,
+    });
+    assert.equal(seat.side, "right");
+    const { reference, placement, middleware } = seat.options(ui, {
+      clear: at,
+      room: paragraph,
+      row: at.top,
+      lastRow: at.bottom,
+      boundary,
+      fit() {},
+      keeps,
+      under: () => under,
+      rises,
+    });
+    const answer = await ui.computePosition(
+      { getBoundingClientRect: () => reference },
+      document.body,
+      { placement, middleware: [...middleware, held], platform, strategy: "fixed" },
+    );
+    card.landed(answer);
+    return answer;
+  };
+  // Top = 692 - CARD_LINE (659), bottom = 834, 13px above boundary.bottom (847).
+  assert.equal((await place({ keeps: "line" })).y, 692 - CARD_LINE);
+  // Adding a 21px line in the reply box exceeds the 13px headroom below: pin foot at 834
+  // and lift top by 21px instead of moving both edges.
+  under = 61;
+  const line2 = await place({ keeps: "line" });
+  assert.equal(line2.y, 692 - CARD_LINE - 21);
+  assert.equal(line2.middlewareData.shift.y, -21);
+  // Switching back to reading (`keeps: "top", rises: true`, as Escape does) holds the
+  // card where it stood with no jump; scrolling up releases the pin.
+  assert.equal((await place({ keeps: "top", rises: true })).y, 692 - CARD_LINE - 21);
+  assert.equal(
+    (await place({ keeps: "top", rises: true, scrolled: 60 })).y,
+    692 - 60 - CARD_LINE,
+  );
+
+  // A card under its text that already stood clamped against the foot returns to the
+  // foot after shrinking and growing back (for example, a rewrite opening and closing).
+  let underHeight = 700;
+  const below = commentPlacement();
+  const belowPlatform = windowPlatform(() => ({ width: 320, height: underHeight }));
+  const wide = block(8, 1284, 50, 230);
+  const placeBelow = async () => {
+    const seat = below.choose({
+      clear: wide,
+      room: paragraph,
+      boundary,
+      element: subject,
+      scroller: scroller(1000),
+      coarse: false,
+    });
+    assert.equal(seat.side, "bottom");
+    const { reference, placement, middleware } = seat.options(ui, {
+      clear: wide,
+      room: paragraph,
+      row: wide.top,
+      lastRow: wide.bottom,
+      boundary,
+      fit() {},
+      keeps: "top",
+    });
+    const answer = await ui.computePosition(
+      { getBoundingClientRect: () => reference },
+      document.body,
+      {
+        placement,
+        middleware: [...middleware, held],
+        platform: belowPlatform,
+        strategy: "fixed",
+      },
+    );
+    below.landed(answer);
+    return answer.y;
+  };
+  assert.equal(await placeBelow(), boundary.bottom - 700);
+  underHeight = 300;
+  assert.equal(await placeBelow(), wide.bottom + 16);
+  underHeight = 700;
+  assert.equal(await placeBelow(), boundary.bottom - 700);
+});

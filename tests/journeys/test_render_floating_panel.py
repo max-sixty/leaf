@@ -127,8 +127,13 @@ def test_nothing_lies_over_a_view_s_foot_but_new_reply(browser, serve):
         settled(page)
         foot = page.evaluate(FOOT, [parts, 0])
         assert foot["said"] == [], foot
-        room = foot["gap"] / 2 - foot["pad"] if gap else 0
-        assert 0 <= foot["below"] - room < 10, foot
+        assert 0 <= foot["below"] < 10, foot
+        if gap:
+            # The message's own padding is its ground band's half-gap under its words.
+            band = page.locator(f".lf-fp-view {parts}").last.evaluate(
+                "node => parseFloat(getComputedStyle(node).paddingBottom)"
+            )
+            assert band == foot["gap"] / 2, (band, foot)
 
     open_threads(page)
     inventory = page.locator(panel_view("threads"))

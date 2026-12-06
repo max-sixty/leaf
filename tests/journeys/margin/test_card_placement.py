@@ -583,14 +583,18 @@ def test_a_card_above_its_target_holds_news_it_would_grow_up_for(browser, serve)
     page.wait_for_timeout(600)
     waiting = box.bounding_box()
     thread_model.post_reply(
-        serve.page_dir, address, "Checking the banner in both schemes.", ephemeral=True
+        serve.page_dir,
+        address,
+        "Checking the lighter weight against every banner the gallery shows, in both "
+        "schemes, at each width the panel takes, before and after the change.",
+        ephemeral=True,
     )
     told(page)
     expect(working).to_contain_text("both schemes")
     rendered(page)
     assert box.bounding_box() == pytest.approx(waiting, abs=0.5)
 
-    words = preview.locator(".lf-msg").first.bounding_box()
+    words = preview.locator(".lf-msg-text").first.bounding_box()
     page.mouse.click(words["x"] + 20, words["y"] + words["height"] - 8)
     expect(preview.locator(".lf-page-thread")).to_be_focused()
     rendered(page)

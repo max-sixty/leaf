@@ -1414,47 +1414,26 @@ const movesWalk = (record                ) =>
   record.type !== "attributes" ||
   namesSettlement(record) ||
   markerMoves(record) !== null;
-// Whether a record changes only text that no reading reads: a key badge's digit written
-// into a widget's chrome (key-badges/command-hints.js), or a word of Leaf's own put
-// before an element's children, an element Leaf generated (`GENERATED`) holding text
-// alone that every reading leaves out, as a quiet word is (records/declared-words.js,
-// `quietWord`). An element taken out is a change, since what it held when it left may
-// have moved out of it since. A declared tree starts its chrome over, so an element
-// holding one is a change too. Asked within the nearest frame over the text, which
-// counts the fewest marks, so where that frame's readings all leave the text out, so
-// does every reading framed further out. Only chrome (`.lf-ui`) leaves text out of the
-// `unsilenced` reading, so text with none over it in its own tree is read without the
-// climb. Text coming or going among a declared host's children can change what its
-// slots draw, as the first assigned text takes the place of a slot's fallback, so that
-// is a change too.
+// Whether a record changes only text that no reading reads, as a key badge's digit
+// written into a widget's chrome is (key-badges/command-hints.js): its words change and
+// no element comes or goes. Asked within the nearest frame over the text, which counts
+// the fewest marks, so where that frame's readings all leave the text out, so does every
+// reading framed further out. Only chrome (`.lf-ui`) leaves text out of the `unsilenced`
+// reading, so text with none over it in its own tree is read without the climb. Text
+// coming or going among a declared host's children can change what its slots draw, as
+// the first assigned text takes the place of a slot's fallback, so that is a change too.
 function textNoneRead(record                ) {
   if (record.type === "attributes") return false;
+  if (
+    record.type === "childList" &&
+    (declaresHost(isElement(record.target) ? record.target : null) ||
+      ![...record.addedNodes, ...record.removedNodes].every(isText))
+  )
+    return false;
   const holder = isElement(record.target) ? record.target : record.target.parentElement;
-  if (!holder) return false;
-  const added = record.type === "childList" ? [...record.addedNodes] : [];
-  const removed = record.type === "childList" ? [...record.removedNodes] : [];
-  if (record.type === "childList" && declaresHost(holder)) return false;
-  if (!removed.every(isText)) return false;
-  const unread = (ctx                ) =>
-    !Object.values(READINGS).some((reads) => reads(ctx));
-  let held                        = null;
-  const inHolder = () => (held ??= contextAt(holder, frameOf(holder)));
-  const textsUnread =
-    record.type === "characterData" || removed.length || added.some(isText)
-      ? holder.closest(".lf-ui") !== null && unread(inHolder())
-      : true;
-  return (
-    textsUnread &&
-    added.every(
-      (node) =>
-        isText(node) ||
-        (isElement(node) &&
-          node.matches(GENERATED) &&
-          node.childElementCount === 0 &&
-          !declaredRoot(node) &&
-          unread(enter(inHolder(), node))),
-    )
-  );
+  if (!holder?.closest(".lf-ui")) return false;
+  const ctx = contextAt(holder, frameOf(holder));
+  return !Object.values(READINGS).some((reads) => reads(ctx));
 }
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say.

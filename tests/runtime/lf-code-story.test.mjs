@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { defineWidget } from "/runtime/effect-widget.js";
+import { renderingState } from "/runtime/base/rendering.js";
+import { defineWidget, Kept } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   Code,
   ColorCode,
@@ -12,24 +17,26 @@ import {
 } from "../../packages/default/widgets/lf-code.js";
 
 const props = {
-  source: "def f():\n    return 1",
-  language: null,
-  lines: null,
-  hi: null,
-  notes: [],
-  interactive: true,
-  initialWrapTitle: () => "wrap lines",
+  id: "snippet",
+  attrs: {},
+  children: [],
+  value: "def f():\n    return 1",
   kept: { notesShown: false },
 };
 
-// The tab keeps `wrap` and `notesShown` as the Model holds them (lf-code.ts, `members`).
+// The tab keeps `wrap` and `notesShown` via `Kept.set`.
 test("the reading controls start from what the tab kept, hold the reader's choices and restore the sideways position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Code, props);
     assert.equal(story.model.notesShown, false);
     story.send({ _tag: "PressedNotes" });
-    story.expectExact(RefreshCodeLayout.make({}));
+    const keepNotes = Kept.set(
+      { id: "snippet", name: "notesShown", scope: undefined },
+      true,
+    );
+    story.expectExact(RefreshCodeLayout.make({}), keepNotes);
     story.resolve(RefreshCodeLayout, Component.noop);
+    story.resolve(keepNotes, Component.noop);
     assert.equal(story.model.notesShown, true);
 
     // The page's CSS initially set the block to scroll. The first press reads its
@@ -40,8 +47,10 @@ test("the reading controls start from what the tab kept, hold the reader's choic
       wrapped: false,
       horizontal: 48,
     });
-    story.expectExact(RefreshCodeLayout.make({ horizontal: undefined }));
+    const keepWrapOn = Kept.set({ id: "snippet", name: "wrap", scope: undefined }, true);
+    story.expectExact(RefreshCodeLayout.make({ horizontal: undefined }), keepWrapOn);
     story.resolve(RefreshCodeLayout, Component.noop);
+    story.resolve(keepWrapOn, Component.noop);
     assert.equal(story.model.wrap, true);
 
     story.send({ _tag: "PressedWrap" });
@@ -50,8 +59,13 @@ test("the reading controls start from what the tab kept, hold the reader's choic
       wrapped: true,
       horizontal: 0,
     });
-    story.expectExact(RefreshCodeLayout.make({ horizontal: 48 }));
+    const keepWrapOff = Kept.set(
+      { id: "snippet", name: "wrap", scope: undefined },
+      false,
+    );
+    story.expectExact(RefreshCodeLayout.make({ horizontal: 48 }), keepWrapOff);
     story.resolve(RefreshCodeLayout, Component.noop);
+    story.resolve(keepWrapOff, Component.noop);
     assert.equal(story.model.wrap, false);
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -87,7 +101,8 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
 });
 
 test("a block naming a language holds the page via HoldPresentation until its colored lines load", () => {
-  const s = Scene.start(Code, { ...props, language: "python" });
+  const pythonProps = { ...props, attrs: { class: "language-python" } };
+  const s = Scene.start(Code, pythonProps);
   assert.deepEqual(s.subscriptions, ["HoldPresentation"]);
   s.expect(Locator.tag("pre")).toBeAbsent();
   s.loaded("colored", [
@@ -103,7 +118,7 @@ test("a block naming a language holds the page via HoldPresentation until its co
 
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
-  s.props({ ...props, language: "python", source: "x = 2" });
+  s.props({ ...pythonProps, value: "x = 2" });
   assert.deepEqual(s.subscriptions, ["HoldPresentation"]);
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
@@ -127,53 +142,56 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
       return loading.promise;
     }),
   );
-  defineWidget("lf-code-held", Component.provide(Code, coloring), {
-    inputs: (element) => ({
-      ...props,
-      source: element.getAttribute("source") ?? "",
-      language: "python",
-    }),
+  adoptRegistry({
+    "lf-code-held": { content: "data" },
+    $modules: { "lf-code-held": true },
   });
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+  defineWidget("lf-code-held", Component.provide(Code, coloring));
+  const tick = async () => {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await afterDraw(() => {});
+  };
   for (const outcome of ["colored", "failed"]) {
-    const block = document.createElement("lf-code-held");
-    block.setAttribute("source", `${outcome} = 1`);
-    /** @type {Promise<unknown>[]} */
-    const waits = [];
-    block.addEventListener("pending-task", (event) =>
-      waits.push(/** @type {any} */ (event).complete),
-    );
-    document.body.append(block);
-    // The block's seat announces its first draw as the draw that makes it runs.
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.ok(waits.length > 0, "the first draw holds the page");
-    // What the block shows as the page's wait lets go.
-    const released = Promise.all(waits).then(() => ({
-      colored: block.querySelector("[data-lf-syn]")?.textContent,
-      rendered: block.classList.contains("lf-rendered"),
-    }));
-    await tick();
-    assert.equal(block.classList.contains("lf-rendered"), false);
-    const loading = colorings.get(`${outcome} = 1`);
-    assert.ok(loading);
-    if (outcome === "colored") {
-      loading.resolve([
-        [
-          { text: "colored", style: "color: red" },
-          { text: " = 1", style: "" },
-        ],
-      ]);
-      assert.deepEqual(await released, { colored: "colored", rendered: true });
-    } else {
-      const failed = new Promise((resolve) =>
-        block.addEventListener("error", (event) =>
-          resolve(/** @type {ErrorEvent} */ (event).error.message),
-        ),
+    const host = document.createElement("div");
+    document.body.append(host);
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<lf-code-held id="code-${outcome}" class="language-python"><pre>${outcome} = 1</pre></lf-code-held>`;
+    const tree = mountTree(host, walkSource(tpl.content));
+    try {
+      await tick();
+      const block = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
+      assert.equal(block.querySelector(".lf-code-source"), null);
+      assert.equal(
+        renderingState().preparationsSettled,
+        false,
+        "the first draw holds page rendering readiness",
       );
-      loading.reject(new Error("no grammar"));
-      assert.equal(await failed, "no grammar");
-      assert.deepEqual(await released, { colored: undefined, rendered: false });
+      const loading = colorings.get(`${outcome} = 1`);
+      assert.ok(loading);
+      if (outcome === "colored") {
+        loading.resolve([
+          [
+            { text: "colored", style: "color: red" },
+            { text: " = 1", style: "" },
+          ],
+        ]);
+        await tick();
+        assert.equal(block.querySelector("[data-lf-syn]")?.textContent, "colored");
+        assert.equal(block.hasAttribute("data-lf-rendered"), true);
+        assert.equal(renderingState().preparationsSettled, true);
+      } else {
+        loading.reject(new Error("no grammar"));
+        await tick();
+        assert.equal(block.querySelector("[data-lf-syn]"), null);
+        assert.equal(block.hasAttribute("data-lf-rendered"), false);
+        assert.equal(block.hasAttribute("data-lf-failed"), true);
+        assert.equal(renderingState().preparationsSettled, true);
+        assert.match(block.querySelector(".lf-error")?.textContent ?? "", /no grammar/);
+      }
+    } finally {
+      tree.close();
+      host.remove();
     }
-    block.remove();
   }
 });

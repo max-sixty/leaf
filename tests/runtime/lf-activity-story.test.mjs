@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
+import { Kept } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import {
   Activity,
+  ActivityHistory,
   presentationOf,
   Standing,
 } from "../../packages/default/widgets/lf-activity.js";
@@ -34,8 +36,7 @@ const kept = (open) => ({
   },
 });
 const props = {
-  ready: true,
-  current: first,
+  id: "activity",
   kept: kept(false),
 };
 
@@ -47,15 +48,20 @@ const story = (steps, given = {}) =>
 
 test("the notice opens a shut feed onto the latest rows", () =>
   story((s) => {
-    s.send({ _tag: "ClickedNotice" });
+    s.send({ _tag: "ClickedNotice", ready: true, current: first });
     assert.equal(s.model.open, true);
   }));
 
 test("closing an open feed remembers the rows it showed, to count arrivals against", () =>
   story(
     (s) => {
-      s.send({ _tag: "ClickedNotice" });
-      assert.deepEqual(s.model, { open: false, shown: first, printing: null });
+      s.send({ _tag: "ClickedNotice", ready: true, current: first });
+      assert.deepEqual(s.model, {
+        open: false,
+        shown: first,
+        printing: null,
+        markdown: false,
+      });
     },
     { kept: kept(true) },
   ));
@@ -63,38 +69,51 @@ test("closing an open feed remembers the rows it showed, to count arrivals again
 test("a notice announcing held news opens onto it rather than closing", () =>
   story(
     (s) => {
-      s.send({ _tag: "ClickedNotice" });
+      s.send({ _tag: "ClickedNotice", ready: true, current: [row("b"), ...first] });
       assert.deepEqual(s.model, {
         open: true,
         shown: [row("b"), ...first],
         printing: null,
+        markdown: false,
       });
     },
-    { kept: kept(true), current: [row("b"), ...first] },
+    { kept: kept(true) },
   ));
 
 test("the tab keeps the presentation the feed draws, once the history is ready and the page is on screen", () => {
   const served = [row("b"), ...first];
-  const given = { ...props, kept: kept(true), current: served };
+  const given = { ...props, kept: kept(true) };
+  const readyHistory = { ready: true, current: served };
   story((s) => {
     // Until the browser has said the page is on screen, the tab keeps what it holds.
-    assert.equal(presentationOf(s.model, given), undefined);
+    assert.equal(presentationOf(s.model, given, readyHistory), undefined);
     s.send({ _tag: "ChangedPrinting", printing: false });
-    assert.equal(presentationOf(s.model, { ...given, ready: false }), undefined);
+    assert.equal(
+      presentationOf(s.model, given, { ready: false, current: served }),
+      undefined,
+    );
     // The open feed holds back the row that arrived, which its notice offers.
-    assert.deepEqual(presentationOf(s.model, given), {
+    const held = {
       open: true,
       shown: first,
       label: "Show 1 new",
-    });
-    s.send({ _tag: "ClickedNotice" });
-    assert.deepEqual(presentationOf(s.model, given), {
+    };
+    assert.deepEqual(presentationOf(s.model, given, readyHistory), held);
+    const keepHeld = Kept.set(
+      { id: "activity", name: "presentation", scope: undefined },
+      held,
+    );
+    s.send({ _tag: "PersistPresentation", presentation: held })
+      .expectExact(keepHeld)
+      .resolve(keepHeld, Component.noop);
+    s.send({ _tag: "ClickedNotice", ready: true, current: served });
+    assert.deepEqual(presentationOf(s.model, given, readyHistory), {
       open: true,
       shown: served,
       label: "Hide activity",
     });
     s.send({ _tag: "ChangedPrinting", printing: true });
-    assert.equal(presentationOf(s.model, given), undefined);
+    assert.equal(presentationOf(s.model, given, readyHistory), undefined);
   }, given);
 });
 
@@ -108,13 +127,12 @@ test("a thread's row asks Leaf to open that thread", () =>
 test("paper shows the history as served, before it is ready and past held rows", () =>
   Effect.gen(function* () {
     const served = [row("b"), ...first];
-    const s = yield* HtmlScene.make(Activity, {
-      ...props,
-      ready: false,
-      current: served,
-    });
+    const SyncActivity = Mount.makeStream("SyncActivity", { args: {} }, () => Stream.empty);
+    const s = yield* HtmlScene.make(Activity, props);
     // The rows link nowhere: a thread's row is a button, and no row names a widget.
+    s.shared(ActivityHistory, { ready: false, current: served });
     s.shared(Standing, []);
+    s.expectMount(SyncActivity);
     const rows = Locator.className("lf-activity-row");
     // On screen, the feed stands as the tab kept it until the history is ready.
     s.expect(rows).toHaveCount(1);
@@ -127,6 +145,6 @@ test("paper shows the history as served, before it is ready and past held rows",
     paper(false);
     s.expect(rows).toHaveCount(1);
     paper(true);
-    s.props({ ...props, current: served });
+    s.shared(ActivityHistory, { ready: true, current: served });
     s.expect(rows).toHaveCount(2);
   }).pipe(Effect.scoped, Effect.runSync));

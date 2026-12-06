@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { ShowHeld } from "/runtime/effect-widget.js";
+import { Kept, ShowHeld } from "/runtime/effect-widget.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { createDataProjection } from "/runtime/records/projection/data.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import {
   CollectStories,
   RepoFeed,
   StoryAges,
 } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
+
+createDataProjection({ invalidateDom: () => {} });
 
 const value = {
   fetched_at: "2026-11-29T00:00:00Z",
@@ -52,17 +60,33 @@ const story = (run, kept) =>
     run(steps);
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The tab keeps `distance` and `topic` as the Model holds them (lf-repo-feed.js,
-// `members`).
+// The tab keeps `distance` and `topic` via `Kept.set`.
 test("browsing the captured feed reads no GitHub connection and starts no thread", () =>
   story((s) => {
     assert.deepEqual([s.model.distance, s.model.topic], ["all", "all"]);
     s.send({ _tag: "ReachedMore" }).expectNone();
     assert.equal(s.model.limit, 24);
-    s.send({ _tag: "ChoseFilter", field: "topic", value: "data" }).expectNone();
+    const keepTopic = Kept.set(
+      { id: "repo-feed", name: "topic", scope: undefined },
+      "data",
+    );
+    s.send({ _tag: "ChoseFilter", field: "topic", value: "data" })
+      .expectExact(keepTopic)
+      .resolve(keepTopic, Component.noop);
     assert.equal(s.model.topic, "data");
     assert.equal(s.model.limit, 12);
-    s.send({ _tag: "RequestedReveal", key: "14" }).expectNone();
+    const keepDistanceAll = Kept.set(
+      { id: "repo-feed", name: "distance", scope: undefined },
+      "all",
+    );
+    const keepTopicAll = Kept.set(
+      { id: "repo-feed", name: "topic", scope: undefined },
+      "all",
+    );
+    s.send({ _tag: "RequestedReveal", key: "14" })
+      .expectExact(keepDistanceAll, keepTopicAll)
+      .resolve(keepDistanceAll, Component.noop)
+      .resolve(keepTopicAll, Component.noop);
     assert.equal(s.model.topic, "all");
     assert.equal(s.model.limit, 15);
   }));
@@ -123,14 +147,56 @@ test("discussing a story opens its existing discussion or starts a thread on its
 // them (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that takes every card away
 // reports too, while a feed that has drawn none reports nothing.
 test("a feed whose source empties reports the empty draw", async () => {
-  const feed = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-repo-feed")
-  );
-  feed.id = "emptied-feed";
+  let dataSeq = 0;
+  adoptRegistry({
+    "lf-repo-feed": {
+      inputs: {
+        stories: { contract: "discoveries", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-repo-feed": true },
+    $data: { contracts: { discoveries: {} } },
+  });
+  const setFeedData = async (data) => {
+    acceptData(
+      {
+        version: `feed-${++dataSeq}`,
+        sources:
+          data === null
+            ? {}
+            : {
+                discoveries: {
+                  contract: "discoveries",
+                  revision: `rev-${dataSeq}`,
+                  value: data,
+                },
+              },
+      },
+      dataSeq,
+    );
+    await notifyDataSubscribers();
+  };
+  await setFeedData(null);
+
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = '<lf-repo-feed id="emptied-feed" source="discoveries"></lf-repo-feed>';
   // Each draw the feed reports, by how many items it drew, or null for none.
   /** @type {(number | null)[]} */
   const reported = [];
   let heard = () => {};
+  /** @type {PromiseLike<unknown>[]} */
+  const pending = [];
+  const announced = new Promise((resolve) => {
+    container.addEventListener("pending-task", resolve, { once: true });
+  });
+  container.addEventListener("pending-task", (event) =>
+    pending.push(/** @type {any} */ (event).complete),
+  );
+  const tree = mountTree(container, walkSource(tpl.content));
+  const feed = /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
+  assert.ok(feed);
   feed.addEventListener("drawn", (event) => {
     reported.push(
       /** @type {CustomEvent} */ (event).detail.value?.items.length ?? null,
@@ -142,39 +208,36 @@ test("a feed whose source empties reports the empty draw", async () => {
   /** @param {number | null} items */
   const reports = (items) =>
     new Promise((resolve, reject) => {
+      const check = () => {
+        if (reported.at(-1) !== items) return false;
+        clearTimeout(deadline);
+        resolve(undefined);
+        return true;
+      };
       const deadline = setTimeout(
         () => reject(new Error(`the feed reported no draw of ${items} items`)),
         10_000,
       );
-      heard = () => {
-        if (reported.at(-1) !== items) return;
-        clearTimeout(deadline);
-        resolve(undefined);
-      };
+      if (check()) return;
+      heard = check;
     });
-  /** @type {PromiseLike<unknown>[]} */
-  const pending = [];
-  feed.addEventListener("pending-task", (event) =>
-    pending.push(/** @type {any} */ (event).complete),
-  );
-  const announced = new Promise((resolve) =>
-    feed.addEventListener("pending-task", resolve, { once: true }),
-  );
-  document.body.append(feed);
   try {
     // The feed's first draw, of no value, announces the work it starts, and that work
     // is in before a value arrives.
     await announced;
     await Promise.all(pending);
+    await afterDraw(() => {});
     const populated = reports(value.items.length);
-    feed.value = value;
+    await setFeedData(value);
     await populated;
     assert.deepEqual(reported, [value.items.length]);
     const emptied = reports(null);
-    feed.value = null;
+    await setFeedData(null);
     await emptied;
+    await afterDraw(() => {});
     assert.equal(feed.querySelector("[data-lf-datum]"), null);
   } finally {
-    feed.remove();
+    tree.close();
+    container.remove();
   }
 });

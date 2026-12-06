@@ -6,10 +6,9 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Navigate } from "/runtime/effect-widget.js";
-import { Tally } from "../../packages/default/widgets/lf-tally.js";
+import { Tally, TallyReading } from "../../packages/default/widgets/lf-tally.js";
 
-const props = {
-  next: true,
+const reading = {
   ready: true,
   region: null,
   generic: "",
@@ -21,7 +20,8 @@ const props = {
 
 test("a press on Next On Me asks Leaf to step within the tally's region", () => {
   Effect.gen(function* () {
-    const s = yield* Story.make(Tally, { ...props, region: "queue" });
+    const s = yield* Story.make(Tally, { id: "tally", attrs: { for: "queue", next: "" } });
+    s.shared(TallyReading, { ...reading, region: "queue" });
     s.send({ _tag: "ClickedNext" })
       .expectExact(Navigate.make({ to: { nextOnMeIn: "queue" } }))
       .resolve(Navigate, Component.noop);
@@ -30,7 +30,8 @@ test("a press on Next On Me asks Leaf to step within the tally's region", () => 
 
 test("a press before the region is found asks nothing", () => {
   Effect.gen(function* () {
-    const s = yield* Story.make(Tally, props);
+    const s = yield* Story.make(Tally, { id: "tally", attrs: { next: "" } });
+    s.shared(TallyReading, reading);
     s.send({ _tag: "ClickedNext" });
     assert.deepEqual(s.model, {});
   }).pipe(Effect.scoped, Effect.runSync);

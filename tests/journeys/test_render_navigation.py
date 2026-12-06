@@ -825,7 +825,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator("#bg-panel-sample").get_by_role(
         "button", name="Reset", exact=True
     ).click()
-    expect(page.locator("#bg-panel-sample")).to_have_js_property("loadState", "ready")
+    expect(
+        page.locator("#bg-panel-sample > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     expect(shown).to_have_attribute(
         "data-lf-thread", "bab3cdfcfb8c02aacbb27da731de947a"
     )
@@ -835,9 +837,14 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     summary.evaluate(
         """button => {
           button.addEventListener('click', () => {
-            document.querySelector('#bg-panel-sample').threadTarget = {
-              id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel',
-            };
+            document.querySelector('#bg-panel-sample').dispatchEvent(
+              new CommandEvent('command', {
+                command: '--show-thread',
+                source: Object.assign(document.createElement('button'), {
+                  value: 'panel:72e031c5bf0d485ba9054628e09869d4',
+                }),
+              }),
+            );
           }, {capture: true, once: true});
         }"""
     )

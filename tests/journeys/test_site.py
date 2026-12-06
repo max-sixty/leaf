@@ -1361,7 +1361,9 @@ def test_a_sample_keeps_ephemeral_storage_and_presents_uploaded_media(serve, bro
     assert result["path"].startswith("/media/")
     assert result["url"].startswith(f"{sample_address(frame)}media/")
     sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     assert child.evaluate(
         """async () => {
           const {tabStore, writingStore, userStore} = await window.__lfCheckApi();
@@ -1397,7 +1399,9 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
             # shut tab.
             render_checks_model.start_near_work(page)
             for sample in samples.all():
-                expect(sample).to_have_js_property("loadState", "ready")
+                expect(
+                    sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+                ).to_have_attribute("data-lf-load-state", "ready")
         if source.stem in framed:
             framed.remove(source.stem)
             expect(page.locator("body > main.layout-workspace")).to_have_count(1)
@@ -1732,7 +1736,9 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
         held.pop().continue_()
         page.wait_for_load_state("load")
         wait_until_ready(page)
-        expect(sample).to_have_js_property("loadState", "ready")
+        expect(
+            sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+        ).to_have_attribute("data-lf-load-state", "ready")
         frame = sample.locator("iframe")
         assert not frame.get_attribute("srcdoc")
         contained_document = frame.content_frame.locator("html")

@@ -1798,7 +1798,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     })()""")
     tone_sample = page.locator("#tone-sample")
     tone_sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(tone_sample).to_have_js_property("loadState", "ready")
+    expect(
+        tone_sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');

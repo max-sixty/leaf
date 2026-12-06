@@ -25,7 +25,9 @@ def test_diagnostics_arrival_inside_sample_stays_in_child_document(browser, serv
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     before = page.evaluate("scrollY")
     panel_control(child, "inspection").click()
@@ -51,7 +53,9 @@ def test_sample_diagnostics_copy_failure_keeps_a_visible_manual_copy_route(
     page = open_page(browser, serve(source))
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     panel_control(child, "inspection").click()
     dialog = child.get_by_role("dialog", name="About this page", exact=True)

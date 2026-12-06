@@ -95,6 +95,13 @@ failure. Where a test itself is at issue, `tests/AGENTS.md` says
 which boundary it belongs at. For a change that can alter browser startup, apply `browser/AGENTS.md`'s
 **Leaf's interface** startup-bytes rule to the head and base profiles from CI.
 
+A green run shows only that an assertion passes. On a change that adds or rewrites an
+assertion, the review makes the product change that `tests/AGENTS.md`, **Make a green
+test non-vacuous**, names for it, by reverting the fix or breaking the Leaf check the
+assertion claims, and runs the test again to see it fail. An assertion that still
+passes is a finding, as when the fixture produces the asserted result through a second
+channel of its own.
+
 A CI repair that changes what a page draws, such as its CSS, layout or a widget's
 rendering, names in its description the states it changes on screen. Before the
 verdict, its review captures each of them on the base and the head with

@@ -45,10 +45,6 @@ import { NOTHING_ON_ME } from "../state/queues.js";
 
 
 
-
-
-
-
 const identity = (record                                                 ) =>
   record.attempt ?? record.id;
 
@@ -56,22 +52,18 @@ const identity = (record                                                 ) =>
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), an obligation the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
-export function semanticNewsReading({
-  view,
-  authoritative: state,
-  queues,
-}
-
-
-
- ) {
+export function semanticNewsReading(
+  view                            ,
+  state                                                     ,
+  onMe        ,
+) {
   if (!view) throw new Error("The shown page has no browser reading");
   if (!state) throw new Error("The shown page has no accepted reading");
   return {
     obligations: view.obligations,
     thread: view.thread,
     workflows: state.workflows,
-    onMe: queues.on_user.length,
+    onMe,
   };
 }
 

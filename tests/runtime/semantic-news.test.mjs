@@ -329,10 +329,9 @@ test("a settled failure before one read cannot announce a stale failure", () => 
 test("page obligations come from the shown revision, not a waiting activation", () => {
   const shown = reading({ pageObligations: [item("shown")] });
   const waiting = reading({ pageObligations: [item("waiting")] });
-  const selected = semanticNewsReading({
-    view: { obligations: shown.obligations, thread: shown.thread },
-    queues: { on_user: [item("shown")] },
-    authoritative: {
+  const selected = semanticNewsReading(
+    { obligations: shown.obligations, thread: shown.thread },
+    {
       active: { revision: 2 },
       browser: {
         views: {
@@ -342,7 +341,8 @@ test("page obligations come from the shown revision, not a waiting activation", 
       },
       workflows: [],
     },
-  });
+    1,
+  );
   assert.deepEqual(selected.obligations, [item("shown")]);
   assert.equal(selected.onMe, 1);
 });

@@ -32,11 +32,7 @@ import { counted, excerptWords } from "../lib/words.js";
 import { NOTHING_ON_ME } from "../state/queues.js";
 
 import type { ObligationNews, SemanticNews } from "../../types/domain.js";
-import type {
-  effectiveAtom,
-  readApplication,
-  viewAtom,
-} from "../state/semantic-state.js";
+import type { readApplication, viewAtom } from "../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import type { Moment } from "../transport/notifications.js";
 import type { Said } from "../base/voice.js";
@@ -56,22 +52,18 @@ const identity = (record: { attempt?: string | null; id?: string | null }) =>
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), an obligation the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
-export function semanticNewsReading({
-  view,
-  authoritative: state,
-  queues,
-}: {
-  view: Atom.Type<typeof viewAtom>;
-  authoritative: ReturnType<typeof readApplication>["authoritative"];
-  queues: Pick<Atom.Type<typeof effectiveAtom>["queues"], "on_user">;
-}) {
+export function semanticNewsReading(
+  view: Atom.Type<typeof viewAtom>,
+  state: ReturnType<typeof readApplication>["authoritative"],
+  onMe: number,
+) {
   if (!view) throw new Error("The shown page has no browser reading");
   if (!state) throw new Error("The shown page has no accepted reading");
   return {
     obligations: view.obligations,
     thread: view.thread,
     workflows: state.workflows,
-    onMe: queues.on_user.length,
+    onMe,
   };
 }
 

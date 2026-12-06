@@ -7,8 +7,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { Navigate } from "/runtime/effect-widget.js";
+import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
+import { Contribute, Navigate } from "/runtime/effect-widget.js";
 import {
   ReadingsMount,
   ShowWhole,
@@ -25,14 +25,21 @@ const config = {
 const props = {
   value: readme,
   id: "readme-view",
-  label: null,
-  source: null,
-  reference: "editor",
-  preview: "markdown",
-  language: "markdown",
-  bound: "start",
+  attrs: {
+    for: "editor",
+    preview: "markdown",
+    class: "language-markdown",
+    "data-lf-bound": "start",
+  },
 };
-const rest = { drawn: undefined, all: false, overflows: false, previewBlock: null };
+const rest = {
+  drawn: undefined,
+  all: false,
+  overflows: false,
+  previewBlock: null,
+  activeTab: "preview",
+  focusedTab: null,
+};
 
 /** @param {(s: any) => void} steps */
 const story = (steps) =>
@@ -91,7 +98,14 @@ const readings = (/** @type {object} */ value, /** @type {unknown} */ drawn) =>
 
 test("a new file still drawing leaves the caption, count and marks on the words shown", () =>
   Effect.gen(function* () {
+    const SyncPreviewTabs = Mount.makeStream(
+      "SyncPreviewTabs",
+      { args: {} },
+      () => Stream.empty,
+    );
     const s = yield* Scene.make(TextDocument, props);
+    s.expectMount(SyncPreviewTabs);
+    s.expectMount(Contribute);
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))

@@ -1,14 +1,36 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
+import { Kept } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import {
+  indexSourceById,
+  mountTree,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { keepMember } from "/runtime/state/tab-store.js";
+import {
+  dropSourceIndex,
+  PAGE_OUTPUT_SCOPE,
+  setSourceIndex,
+} from "/runtime/state/widget-output.js";
 import { servedObligationRow, servedState } from "../served.mjs";
-import { Dial, Reading } from "../../packages/detail/widgets/dial.js";
+import { Dial, DialObligations, Reading } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
+const readyObligations = {
+  phase: "ready",
+  signature: "",
+  openAwaitingIds: [],
+  openAwaitingKeys: [],
+};
+
 const finishMeasurement = (story) => {
+  story.shared(DialObligations, readyObligations);
   const [{ command }] = story.pending;
   assert.equal(command.name, "MeasureDialPage");
   const sizes = { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } };
@@ -16,10 +38,10 @@ const finishMeasurement = (story) => {
   assert.deepEqual(story.model.sizes, sizes);
 };
 
-// The tab keeps `depth` as the Model holds it (lf-dial.ts, `members`).
+// The tab keeps `depth` via `Kept.set`.
 test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(Dial, { kept: { depth: "skim" } });
+    const story = yield* Story.make(Dial, { id: "dial", kept: { depth: "skim" } });
     assert.equal(story.model.depth, "skim");
     finishMeasurement(story);
 
@@ -28,24 +50,34 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       story.send({ _tag: "Chosen", depth });
       const [turn] = story.pending.map(({ command }) => command);
       assert.equal(story.model.depth, previous);
-      assert.equal(turn.name, "TurnDialPage");
+      assert.equal(turn.name, "PrepareDialTurn");
       assert.deepEqual(turn.args, { depth });
       story.resolve(turn, { _tag: "Turned", depth });
       assert.equal(story.model.depth, depth);
+      const keepDepth = Kept.set(
+        { tag: "lf-dial", id: "dial", name: "depth", scope: undefined },
+        depth,
+      );
+      story.expectExact(keepDepth).resolve(keepDepth, Component.noop);
       story.expectNone();
     }
 
     story.send({ _tag: "GapPressed", gap: "report:0" });
-    assert.equal(story.model.lastGap, null);
+    assert.deepEqual(story.model.openGaps, []);
     story.resolve(story.pending[0].command, { _tag: "GapOpened", gap: "report:0" });
-    assert.equal(story.model.lastGap, "report:0");
+    assert.deepEqual(story.model.openGaps, ["report:0"]);
     story.send({ _tag: "Chosen", depth: "skim" });
-    assert.equal(story.model.lastGap, "report:0");
+    assert.deepEqual(story.model.openGaps, ["report:0"]);
     const [refold] = story.pending;
-    assert.equal(refold.command.name, "TurnDialPage");
+    assert.equal(refold.command.name, "PrepareDialTurn");
     assert.equal(refold.command.args.depth, "skim");
     story.resolve(refold.command, { _tag: "Turned", depth: "skim" });
-    assert.equal(story.model.lastGap, null);
+    const keepSkim = Kept.set(
+      { tag: "lf-dial", id: "dial", name: "depth", scope: undefined },
+      "skim",
+    );
+    story.expectExact(keepSkim).resolve(keepSkim, Component.noop);
+    assert.deepEqual(story.model.openGaps, []);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -75,29 +107,29 @@ test("the dial holds its preview through the press that aims at a new depth", ()
 
 test("Skim keeps open awaiting widgets and their enclosing groups without .gist, and folds them once answered", () => {
   document.body.innerHTML = `<main id="doc">
-    <lf-dial id="dial"></lf-dial>
-    <section id="open-section">
-      <h2>Decision</h2>
-      <p id="bg">Background prose.</p>
-      <lf-group id="q-open" data-lf-reading-role="group">
-        <p>Pick a rollout plan.</p>
-        <lf-options id="pick-open"></lf-options>
-      </lf-group>
-    </section>
-    <section id="custom-section">
-      <h2>Custom widget</h2>
-      <p id="custom-bg">More background.</p>
-      <lf-custom-ask id="pick-custom"></lf-custom-ask>
-    </section>
-    <section id="closed-section">
-      <h2>Hidden question</h2>
-      <details id="closed-detail">
-        <summary>Optional</summary>
-        <lf-options id="pick-hidden"></lf-options>
-      </details>
-    </section>
+    <lf-dial id="dial">
+      <section id="open-section">
+        <h2>Decision</h2>
+        <p id="bg">Background prose.</p>
+        <lf-group id="q-open" data-lf-reading-role="group">
+          <p>Pick a rollout plan.</p>
+          <lf-options id="pick-open"></lf-options>
+        </lf-group>
+      </section>
+      <section id="custom-section">
+        <h2>Custom widget</h2>
+        <p id="custom-bg">More background.</p>
+        <lf-custom-ask id="pick-custom"></lf-custom-ask>
+      </section>
+      <section id="closed-section">
+        <h2>Hidden question</h2>
+        <details id="closed-detail">
+          <summary>Optional</summary>
+          <lf-options id="pick-hidden"></lf-options>
+        </details>
+      </section>
+    </lf-dial>
   </main>`;
-  const main = document.getElementById("doc");
   const dial = document.getElementById("dial");
   const obligation = (id, state, tag = "lf-options") => ({
     id: `widget:${id}`,
@@ -138,8 +170,8 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
     );
   };
   const foldedIds = () => {
-    const reading = new Reading(dial, main);
-    const blocks = [...reading.blocks(main)];
+    const reading = new Reading(dial, dial);
+    const blocks = [...reading.blocks(dial)];
     return reading
       .runs(blocks)
       .flatMap((run) => run.blocks.map((el) => el.id || el.localName));
@@ -168,7 +200,11 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
 });
 
 test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const flush = async () => {
+    await afterDraw(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await afterDraw(() => {});
+  };
   const obligation = (id, state) => ({
     id: `widget:${id}`,
     source: { kind: "widget", id, tag: "lf-options" },
@@ -229,39 +265,50 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     );
   };
 
-  // Place authored HTML in the document before capturing descriptors (as boot step 5 does).
-  document.body.innerHTML = `<main id="restored-doc">
-    <p class="lf-lede">Summary.</p>
-    <section id="answered-section">
-      <h2>Already decided</h2>
-      <lf-group id="g-answered" data-lf-reading-role="group">
-        <lf-options id="pick-answered"></lf-options>
-      </lf-group>
-    </section>
-    <section id="still-open-section">
-      <h2>Still open</h2>
-      <lf-group id="g-open" data-lf-reading-role="group">
-        <lf-options id="pick-open"></lf-options>
-      </lf-group>
-    </section>
-  </main>`;
+  adoptRegistry({
+    "lf-dial": {},
+    "lf-group": { reading_role: "group" },
+    "lf-options": { awaits: { value: "choose" } },
+    $modules: { "lf-dial": true },
+  });
+  const stub = document.createElement("lf-dial");
+  stub.id = "restored-dial";
+  keepMember(stub, "depth", undefined, "skim");
+
   publishReady([]);
   applicationState.setPhase("waiting");
 
-  const dial = document.createElement("lf-dial");
-  dial.id = "restored-dial";
-  keepMember(dial, "depth", undefined, "skim");
-
-  const main = document.getElementById("restored-doc");
-  const answeredSection = document.getElementById("answered-section");
-  const openSection = document.getElementById("still-open-section");
-  main.insertBefore(dial, answeredSection);
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<main id="restored-doc">
+    <p class="lf-lede">Summary.</p>
+    <lf-dial id="restored-dial">
+      <section id="answered-section">
+        <h2>Already decided</h2>
+        <lf-group id="g-answered" data-lf-reading-role="group">
+          <lf-options id="pick-answered"></lf-options>
+        </lf-group>
+      </section>
+      <section id="still-open-section">
+        <h2>Still open</h2>
+        <lf-group id="g-open" data-lf-reading-role="group">
+          <lf-options id="pick-open"></lf-options>
+        </lf-group>
+      </section>
+    </lf-dial>
+  </main>`;
+  const nodes = walkSource(tpl.content);
+  const token = setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(nodes));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tree = mountTree(container, nodes);
+  const answeredSection = () => container.querySelector("#answered-section");
+  const openSection = () => container.querySelector("#still-open-section");
 
   try {
     await flush();
     // While waiting for the first reading, both asking sections stay visible at Skim.
-    assert.equal(answeredSection.hasAttribute("hidden"), false);
-    assert.equal(openSection.hasAttribute("hidden"), false);
+    assert.equal(answeredSection()?.hasAttribute("hidden"), false);
+    assert.equal(openSection()?.hasAttribute("hidden"), false);
 
     // First server reading arrives ("waiting" -> "ready"): the already-answered section
     // folds at Skim, while the still-open question stays visible.
@@ -270,8 +317,8 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
       obligation("pick-open", "waiting"),
     ]);
     await flush();
-    assert.equal(answeredSection.getAttribute("hidden"), "until-found");
-    assert.equal(openSection.hasAttribute("hidden"), false);
+    assert.equal(answeredSection()?.getAttribute("hidden"), "until-found");
+    assert.equal(openSection()?.hasAttribute("hidden"), false);
 
     // Answering the remaining question while already at Skim keeps it in view instead
     // of folding it out from under the reader's hand.
@@ -280,8 +327,11 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
       obligation("pick-open", "done"),
     ]);
     await flush();
-    assert.equal(openSection.hasAttribute("hidden"), false);
+    assert.equal(openSection()?.hasAttribute("hidden"), false);
   } finally {
+    tree.close();
+    dropSourceIndex(PAGE_OUTPUT_SCOPE, token);
+    container.remove();
     document.body.replaceChildren();
     applicationState.setPhase("ready");
   }

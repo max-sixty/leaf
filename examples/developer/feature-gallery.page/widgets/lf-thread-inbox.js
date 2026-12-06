@@ -13,14 +13,21 @@
  * growth would move what the reader sees; each of the user's own gestures and
  * "Show updates" release it. The page's theme.css styles what the view draws. */
 import {
+  Atom,
   Command,
   Html,
   HtmlCommand,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, HoldReading, ShowHeld } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  HoldReading,
+  ShowHeld,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -609,12 +616,27 @@ const projectThread = (thread) => {
   };
 };
 
-defineWidget("lf-thread-inbox", ThreadInbox, {
-  inputs: (_host, { get }) => {
+const InboxReading = UiAtom.share(
+  Atom.make((get) => {
     const reading = readThreads(get);
     return {
       threads: reading.threads.map(projectThread),
       commentable: reading.commentable,
     };
-  },
+  }),
+  { name: "ThreadInbox.reading" },
+);
+
+const ThreadInboxWidget = Html.component({
+  name: "ThreadInboxWidget",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { reading: InboxReading },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => ThreadInbox(h, { props: h.reads.reading }),
 });
+
+export default defineWidget("lf-thread-inbox", ThreadInboxWidget);

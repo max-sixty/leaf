@@ -594,6 +594,9 @@
         "interactive": { "type": "boolean" },
         "window": {
           "type": "boolean"
+        },
+        "thread-target": {
+          "type": "string"
         }
       },
       "required": ["id"]

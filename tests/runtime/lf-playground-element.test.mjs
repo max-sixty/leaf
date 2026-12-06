@@ -423,7 +423,7 @@ test("a playground reports an error when two radios repeat the same name and val
     errors.push(event.error ?? event.message);
   };
   document.body.addEventListener("error", onError);
-  const host = await playground(
+  const pg = await playground(
     "duplicate-radio-value",
     `<aside><label><input type="radio" name="pick" value="a" checked> A</label></aside>
      <div><label><input type="radio" name="pick" value="a"> A again</label></div>
@@ -436,6 +436,6 @@ test("a playground reports an error when two radios repeat the same name and val
     );
   } finally {
     document.body.removeEventListener("error", onError);
-    host.remove();
+    pg.close();
   }
 });

@@ -411,6 +411,10 @@ class SourceDocument:
             current = current.parent
         return (1, 0)
 
+    def line_of(self, element) -> int:
+        """The 1-based source line where `element` opens."""
+        return self._position(element)[0]
+
     def offsets(self, span) -> tuple[int, int]:
         """Where one of the parser's source spans starts and ends in this source, so
         a caller can splice the source at an element's own tags."""
@@ -1043,6 +1047,16 @@ def layout_names(box) -> list[str]:
     ]
 
 
+def is_parts_holder(tag: str, registry: Mapping) -> bool:
+    """Whether `tag` declares a page-of-parts view holder (`views.parts`)."""
+    entry = registry.get(tag)
+    return bool(
+        isinstance(entry, Mapping)
+        and isinstance(entry.get("views"), Mapping)
+        and entry["views"].get("parts")
+    )
+
+
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
     """The document's `main` and the shown boxes under it that can carry its Layout.
 
@@ -1058,7 +1072,7 @@ def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
         boxes += [
             child
             for holder in shown_children(main)
-            if registry.get(holder.tag, {}).get("views", {}).get("parts")
+            if is_parts_holder(holder.tag, registry)
             for part in shown_children(holder)
             for child in shown_children(part)
         ]

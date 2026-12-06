@@ -504,6 +504,16 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
 
     untitled = {"thread": {"title": None}}
     titled = {"thread": {"title": "Tuesday backfill"}}
+    unsent = [
+        {
+            "id": "u1",
+            "seq": 3,
+            "author": "user",
+            "widget": "card",
+            "action": "tune",
+            "detail": {"radius": 16},
+        }
+    ]
     cases = {
         "comment": {"kind": "comment", **untitled, **owes("reply")},
         "comment on the page, written while slides showed": {
@@ -536,6 +546,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
         "comment a newer message answers through": {"kind": "comment"},
         "suggestion": {"kind": "comment", "suggestion": True, **owes("reply")},
         "design comment": {"kind": "comment", "about": "design", **owes("reply")},
+        "comment with unsent widget work": {
+            "kind": "comment",
+            "unsent": unsent,
+            **untitled,
+            **owes("reply"),
+        },
         "reaction on the page": {
             "kind": "comment",
             "emoji": "👍",
@@ -573,6 +589,12 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "settled": [{"id": "message:m1", "text": "Can you try the build?"}],
             **owes("reply"),
         },
+        "reply with unsent widget work": {
+            "kind": "reply",
+            "unsent": unsent,
+            **titled,
+            **owes("reply"),
+        },
         "reaction on a message": {
             "kind": "reply",
             "emoji": "👍",
@@ -590,6 +612,13 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "edit",
             "text": "Tuesdays, after the report run",
             "thread": {"title": "Tuesday backfill", "summaries": [{"covers": ["m1"]}]},
+            **owes("reply"),
+        },
+        "rewritten message with unsent widget work": {
+            "kind": "edit",
+            "text": "Still too sharp.",
+            "unsent": unsent,
+            **titled,
             **owes("reply"),
         },
         "rewritten suggestion": {

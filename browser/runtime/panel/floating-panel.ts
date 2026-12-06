@@ -1620,10 +1620,6 @@ export function createFloatingPanel({
   } = createMenuController({
     getQuery: () => store.peek().query,
     getOpening: () => opening,
-    getMenuLines: () => store.peek().menuLines,
-    holdMenuLines: (summary, explain) => {
-      store.dispatch({ _tag: "HoldMenuLines", summary, explain });
-    },
     copyRefused: () => store.peek().copyRefused,
     refuseCopy: () => {
       store.dispatch({ _tag: "RefuseCopy" });

@@ -9,7 +9,12 @@ import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import { MenuViewEvents, MenuViewProps, menuView } from "/runtime/panel/menu-view.js";
+import {
+  MenuStatus,
+  MenuViewEvents,
+  MenuViewProps,
+  menuView,
+} from "/runtime/panel/menu-view.js";
 import { PagesListProps, pagesListView } from "/runtime/panel/pages-list.js";
 import { ObserveFeedback } from "/runtime/panel/panel-helpers.js";
 import {
@@ -126,21 +131,39 @@ test("PagesList shows an empty message when no pages are live", () =>
 
 // ---------- MenuView ----------
 
-test("MenuView renders root status with ObserveFeedback, seated controls, copy row, and groups", () =>
+const rootStatus = {
+  summary: [
+    {
+      text: "Running checks",
+      voice: "agent",
+      source: { item: "u-1", event_id: "e-2" },
+    },
+  ],
+  explain: [{ text: "1 queued", voice: "leaf" }],
+};
+
+test("The menu's head observes the agent's status words", () =>
+  scene(MenuStatus, { ...rootStatus, observeFeedback: null }, (s) => {
+    s.expect(Locator.text("Running checks")).toExist();
+    s.expectMount(
+      ObserveFeedback({
+        feedback: {
+          input_id: "u-1",
+          reply_id: "e-2",
+          reply_kind: "work",
+          presentation_kind: "status_words",
+          surface: "panel",
+        },
+        observe: null,
+      }),
+    );
+  }));
+
+test("MenuView renders seated controls, copy row, and groups", () =>
   scene(
     MenuView,
     {
-      status: {
-        summary: [
-          {
-            text: "Running checks",
-            voice: "agent",
-            source: { item: "u-1", event_id: "e-2" },
-          },
-        ],
-        explain: [{ text: "1 queued", voice: "leaf" }],
-        heldLines: { summary: 1, explain: 1 },
-      },
+      status: rootStatus,
       rows: [
         { kind: "errors", key: "errors", count: 2, unseen: true, disabled: false },
         {
@@ -190,20 +213,6 @@ test("MenuView renders root status with ObserveFeedback, seated controls, copy r
       observeFeedback: null,
     },
     (s) => {
-      const state = s.get(Locator.attr("class", "lf-fp-state"));
-      assert.equal(state.attrs["data-lf-held-lines"], "");
-      s.expectMount(
-        ObserveFeedback({
-          feedback: {
-            input_id: "u-1",
-            reply_id: "e-2",
-            reply_kind: "work",
-            presentation_kind: "status_words",
-            surface: "panel",
-          },
-          observe: null,
-        }),
-      );
       s.expectMount(
         WatchCopy({
           value: "/tmp/page",
@@ -250,7 +259,6 @@ test("MenuView renders search matches, empty match notice, and command search fa
       observeFeedback: null,
     },
     (s) => {
-      s.expect(Locator.attr("class", "lf-fp-state")).toHaveCount(0);
       s.expect(Locator.text("No row, thread or version matches.")).toHaveCount(0);
       s.click(Locator.attr("data-lf-row", "thread:t-1"));
       s.emitted({ _tag: "PressedThread", key: "t-1" });
@@ -282,7 +290,7 @@ test("MenuView renders search matches, empty match notice, and command search fa
   );
 });
 
-test("MenuView renders a group subview without status block or search footer", () =>
+test("MenuView renders a group subview without a search footer", () =>
   scene(
     MenuView,
     {
@@ -305,14 +313,13 @@ test("MenuView renders a group subview without status block or search footer", (
       observeFeedback: null,
     },
     (s) => {
-      s.expect(Locator.attr("class", "lf-fp-state")).toHaveCount(0);
       s.expect(Locator.tag("hr")).toHaveCount(0);
       s.click(Locator.attr("data-lf-row", "leaves"));
       s.emitted({ _tag: "PressedControl", key: "leaves" });
     },
   ));
 
-test("HoldMenuLines measures and emits HeldLines once when status becomes ready and stays silent once held", async (t) => {
+test("The menu's head keeps the lines its first real status took while it stands, and a head drawn anew measures again", async (t) => {
   const box = document.createElement("div");
   document.body.append(box);
   const events = [];
@@ -323,12 +330,31 @@ test("HoldMenuLines measures and emits HeldLines once when status becomes ready 
     view.close();
     box.remove();
   });
-
-  const makeProps = ({ ready, heldLines, summaryText = "Ready" }) => ({
+  // Each part of the head stands at the height `heights` gives, in 20px lines.
+  const heights = { summary: 40, explain: 20 };
+  const part = (node) =>
+    node.classList.contains("lf-fp-summary")
+      ? "summary"
+      : node.classList.contains("lf-fp-explain")
+        ? "explain"
+        : null;
+  const computed = globalThis.getComputedStyle;
+  t.mock.method(globalThis, "getComputedStyle", (node, ...rest) =>
+    part(node) ? { lineHeight: "20px" } : computed(node, ...rest),
+  );
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  t.mock.method(HTMLElement.prototype, "getBoundingClientRect", function () {
+    const name = part(this);
+    return name ? { height: heights[name] } : rect.call(this);
+  });
+  const lines = () =>
+    ["summary", "explain"].map((name) =>
+      box.querySelector(`.lf-fp-${name}`)?.style.getPropertyValue("--lines"),
+    );
+  const menu = ({ ready = true, summary = "Ready" } = {}) => ({
     status: {
-      summary: [{ text: summaryText, voice: "leaf" }],
+      summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
-      heldLines,
       ready,
     },
     rows: [],
@@ -336,83 +362,41 @@ test("HoldMenuLines measures and emits HeldLines once when status becomes ready 
     observeFeedback: null,
   });
 
-  // Before the first real status arrives (`ready: false`), HoldMenuLines stays silent.
-  view.draw(makeProps({ ready: false, heldLines: null, summaryText: "Connecting…" }));
-  assert.deepEqual(events, []);
+  // Connecting… is not yet a status, so the head holds nothing.
+  await view.draw(menu({ ready: false, summary: "Connecting…" }));
+  const head = box.querySelector(".lf-fp-menu > .lf-fp-state");
+  assert.equal(head?.hasAttribute("data-lf-held-lines"), false);
+  assert.deepEqual(lines(), ["", ""]);
 
-  // Stub computed line-height and box heights on the mounted summary/explain nodes.
-  const summary = box.querySelector(".lf-fp-summary");
-  const explain = box.querySelector(".lf-fp-explain");
-  assert.ok(summary && explain);
-  summary.style.lineHeight = "20px";
-  explain.style.lineHeight = "20px";
-  summary.getBoundingClientRect = () => ({ height: 40 });
-  explain.getBoundingClientRect = () => ({ height: 20 });
-
-  // Once the first real status arrives (`ready: true, heldLines: null`), HoldMenuLines
-  // measures both parts and emits HeldLines once.
-  await view.draw(makeProps({ ready: true, heldLines: null }));
-  assert.deepEqual(events, [{ _tag: "HeldLines", summary: 2, explain: 1 }]);
-
-  // Once heldLines is applied, later status updates emit no further HeldLines.
-  await view.draw(
-    makeProps({
-      ready: true,
-      heldLines: { summary: 2, explain: 1 },
-      summaryText: "A much longer later status line",
-    }),
-  );
-  assert.equal(events.length, 1);
+  // The first real status sets the lines each part keeps.
+  await view.draw(menu());
+  await view.committed();
   assert.equal(
     box.querySelector(".lf-fp-state")?.getAttribute("data-lf-held-lines"),
     "",
   );
-  assert.equal(
-    box.querySelector(".lf-fp-summary")?.style.getPropertyValue("--lines"),
-    "2",
-  );
-  assert.equal(
-    box.querySelector(".lf-fp-explain")?.style.getPropertyValue("--lines"),
-    "1",
-  );
+  assert.deepEqual(lines(), ["2", "1"]);
 
-  // Switching to search (`status: null`) and back to the root menu with `heldLines`
-  // keeps the lock without re-emitting `HeldLines`.
+  // A longer status re-wraps inside them.
+  heights.summary = 60;
+  await view.draw(menu({ summary: "A much longer later status line" }));
+  await view.committed();
+  assert.deepEqual(lines(), ["2", "1"]);
+
+  // The menu's search draws no head, so the head back from it takes the lines its
+  // status needs then.
   await view.draw({
     status: null,
     rows: [],
     searchQuery: "foo",
     observeFeedback: null,
   });
-  await view.draw(makeProps({ ready: true, heldLines: { summary: 2, explain: 1 } }));
-  assert.equal(events.length, 1);
-});
-
-test("HoldMenuLines emits immediately when the menu mounts with status already ready", (t) => {
-  const box = document.createElement("div");
-  document.body.append(box);
-  const events = [];
-  const view = mountChrome(MenuView, box, {
-    onEmit: (event) => events.push(event),
-  });
-  t.after(() => {
-    view.close();
-    box.remove();
-  });
-
-  // Initial synchronous mount with ready=true and heldLines=null fires HoldMenuLines once.
-  view.draw({
-    status: {
-      summary: [{ text: "Ready", voice: "leaf" }],
-      explain: [],
-      heldLines: null,
-      ready: true,
-    },
-    rows: [],
-    searchQuery: null,
-    observeFeedback: null,
-  });
-  assert.deepEqual(events, [{ _tag: "HeldLines", summary: 0, explain: 0 }]);
+  assert.equal(box.querySelector(".lf-fp-state"), null);
+  await view.draw(menu({ summary: "A much longer later status line" }));
+  await view.committed();
+  assert.deepEqual(lines(), ["3", "1"]);
+  // The menu tells its owner nothing of its head.
+  assert.deepEqual(events, []);
 });
 
 // ---------- ThreadsList ----------

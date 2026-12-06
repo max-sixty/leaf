@@ -1512,6 +1512,14 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         **on_page,
         answered["id"]: [{key: sent[key] for key in fields}],
     }
+    [batch] = freeze_events(page_dir, [opened, reply, edit, aside])["batches"]
+    handling_by_id = {
+        event["id"]: [batch["handling"][key] for key in event.get("handling", ())]
+        for event in batch["events"]
+    }
+    for eid in (opened["id"], reply["id"], edit["id"]):
+        assert any("`unsent`" in clause for clause in handling_by_id[eid])
+    assert not any("`unsent`" in clause for clause in handling_by_id[aside["id"]])
 
     # A session that never got those deliveries reads the same work on each message
     # of the thread, an edited message reading what stood at its latest edit.

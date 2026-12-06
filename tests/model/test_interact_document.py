@@ -1823,6 +1823,44 @@ def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
     (page_dir / "index.html").write_text(PAGE.replace("<main>", "<main>" + parts))
     _, findings = check_findings(page_dir)
     assert not found(findings, "parts-in-layout")
+    assert not found(findings, "part-carries-layout")
+    direct_part_layout = (
+        '<lf-parts id="parts"><lf-part id="read" label="Read" class="layout-column">'
+        "<p>Words.</p></lf-part></lf-parts>"
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", "<main>" + direct_part_layout)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [part_advice] = found(
+        findings, "part-carries-layout", "<lf-part id=read>", layout="layout-column"
+    )
+    assert part_advice.severity == "advice"
+    # Any package parts widget (`views.parts`), even when its parts selector matches
+    # plain HTML elements rather than `lf-*` tags, gets the same advice.
+    custom_registry = {
+        **model_layer(),
+        "lf-custom-parts": {"views": {"parts": True, "members": "section"}},
+    }
+    custom_doc = structure_model.SourceDocument(
+        PAGE.replace(
+            "<main>",
+            '<main><lf-custom-parts id="cp">'
+            '<section id="s1" class="layout-column"><p>Words.</p></section>'
+            "</lf-custom-parts>",
+        )
+    )
+    from leaf.records.markup_checks.instances import parts_errors
+
+    custom_findings = parts_errors(custom_doc, custom_registry)
+    [custom_advice] = found(
+        custom_findings,
+        "part-carries-layout",
+        "<section id=s1>",
+        layout="layout-column",
+    )
+    assert custom_advice.severity == "advice"
 
 
 def test_sidebar_layout_advises_on_missing_aside_and_misplaced_track(page_dir):

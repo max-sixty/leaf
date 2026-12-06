@@ -884,7 +884,12 @@ def test_a_pending_drop_draws_other_choices_and_the_next_reading(browser, serve)
         for route, attempt in held:
             route.fulfill(
                 status=400,
-                json={"ok": False, "attempt": attempt, "error": "refused", "final": True},
+                json={
+                    "ok": False,
+                    "attempt": attempt,
+                    "error": "refused",
+                    "final": True,
+                },
             )
         page.unroute("**/api/event")
     consume_browser_errors(page, http_error_console(400))

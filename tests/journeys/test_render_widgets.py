@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import pytest
 import turbohtml
+from browser.widgets.test_playgrounds import _field_values
 from interact_support import (
     _start,
 )
@@ -41,7 +42,6 @@ from render_harness import (
 )
 
 from browser.widgets import PLAYGROUND_PAGE, expect_accept_all
-from browser.widgets.test_playgrounds import _field_values
 from journeys import first_thread_head
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
@@ -1008,9 +1008,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         "comfortable · wrap"
     )
     page.get_by_role("button", name="Toggle B density").click()
-    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
-        "compact · wrap"
-    )
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text("compact · wrap")
     page.get_by_role("button", name="Copy A to B").click()
     expect(candidate_a.locator(".code-candidate-title")).to_have_text(
         "comfortable · scroll"

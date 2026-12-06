@@ -484,7 +484,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     )
     page = open_page(
         browser,
-        serve(source, media={sources[n]: d for n, d in shots.items()}),
+        live_url(serve(source, media={sources[n]: d for n, d in shots.items()})),
         context=context,
     )
     shot = page.locator("lf-shot")
@@ -581,7 +581,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     render_checks_model.rendered(page)
     focused = view.element_handle()
     place = view.bounding_box()
-    restate(serve.page_dir, page, SHOT_PAGE, {"alt": "the updated rail"})
+    restate(serve.page_dir, page, source, {"alt": "the updated rail"})
     expect(after).to_have_accessible_name("Open after image — the updated rail")
     expect(shot.locator(".lf-shotframe img").first).to_have_attribute(
         "alt", "before: the updated rail"
@@ -916,7 +916,9 @@ def test_a_shot_releases_its_stated_height_once_captures_draw(browser, serve):
         f'<h1>Stated height</h1><lf-shot id="sized" alt="a pair" data-height="120"'
         f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = live_url(serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()}))
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     page = open_page(browser, url)
     shot = page.locator("#sized")
     assert shot.evaluate("el => el.hasAttribute('data-lf-rendered')")
@@ -933,7 +935,9 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
         "Press a view",
         f'<h1>Press a view</h1><lf-shot id="pressed-pair" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = live_url(serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()}))
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     # The press lands the moment the page shows, ahead of any work the page starts only
     # once it shows; on a slow network a reader's press can land there too.
     page = open_page(
@@ -983,7 +987,9 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
         for view in ("pair", "pixels")
     )
     source = leaf_page("Opening views", f"<h1>Opening views</h1>{pairs}")
-    url = live_url(serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()}))
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     page = open_page(browser, url)
     for view, name in (("pair", "Pair"), ("pixels", "Pixels")):
         shot = page.locator(f"#opens-{view}")
@@ -1056,7 +1062,9 @@ def test_a_shot_masks_the_pair_that_replaced_the_one_it_was_masking(browser, ser
         "Replace a capture",
         f'<h1>Replace a capture</h1><lf-shot id="replaced-pair" alt="a pair" before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
     )
-    url = live_url(serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()}))
+    url = live_url(
+        serve(source, media={SHOT_SRC[n]: data for n, data in SHOTS.items()})
+    )
     # Each mask waits for its release, so the old one is still running as the capture
     # is replaced. The readings wait behind it, so the page never reads as ready here.
     page = open_page(
@@ -1143,7 +1151,6 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
         page,
         source,
         {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]},
-        wait=False,
     )
     render_checks_model.rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()

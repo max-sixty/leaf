@@ -90,7 +90,9 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
         });""",
     )
     sample = page.locator("#practice")
-    expect(sample.locator(".lf-sample-failure")).to_contain_text("Sample startup failed")
+    expect(sample.locator(".lf-sample-failure")).to_contain_text(
+        "Sample startup failed"
+    )
     assert page.evaluate("window.sampleFailure") == {
         "target": True,
         "failure": "Sample startup failed",

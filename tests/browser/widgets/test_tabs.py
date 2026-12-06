@@ -2032,16 +2032,20 @@ def test_authored_page_tabs_share_sidebar_tracks_beside_boxed_tabs(
             resized(page, width, 900)
             expect(flow).to_have_css("border-left-width", "0px")
             expect(boxed).to_have_css("border-left-width", "1px")
-            active = flow.locator(":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])")
+            active = flow.locator(
+                ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
+            )
             expect(active).to_have_css("container-type", "normal")
             prose = active.locator("p").bounding_box()
             reading = page.locator("#reading").bounding_box()
             assert (prose["x"], prose["width"]) == pytest.approx(
                 (reading["x"], reading["width"]), abs=0.5
             )
-            expect(boxed.locator(":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])")).to_have_css(
-                "container-type", "inline-size"
-            )
+            expect(
+                boxed.locator(
+                    ":scope > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf-tab:not([hidden])"
+                )
+            ).to_have_css("container-type", "inline-size")
             flow.get_by_role("tab", name="First", exact=True).click()
             page.keyboard.press("ArrowRight")
             expect(
@@ -2222,7 +2226,9 @@ def test_page_search_badges_matching_tabs_and_parts_and_tracks_the_active_match(
     page = open_page(browser, serve(source))
     rendered(page)
 
-    parts_strip = page.locator("#page-parts > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip")
+    parts_strip = page.locator(
+        "#page-parts > [data-lf-gen] > .lf-tabs-view > .lf-tabstrip"
+    )
     expect(parts_strip).to_have_attribute("data-lf-down", "")
     parts_tabs = parts_strip.locator(".lf-tab-btn")
     inner_tabs = page.locator(

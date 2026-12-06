@@ -27,6 +27,7 @@ from interact_support import (
 )
 from model.test_user_views import report as user_view_report
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_layout import (
     SHOT_PAGE,
     SHOT_SRC,
@@ -942,7 +943,8 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     media = {SHOT_SRC[n]: data for n, data in SHOTS.items()}
     page = open_page(
-        browser, serve(source, media=media | dict(zip(large_src, large, strict=True)))
+        browser,
+        live_url(serve(source, media=media | dict(zip(large_src, large, strict=True)))),
     )
     shot = page.locator("#replaced")
     slider = shot.get_by_role("radio", name="Slider", exact=True)
@@ -959,7 +961,12 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     first_image = shot.locator(".lf-shotframe img").first.element_handle()
     actual = shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
 
-    restate(shot, {"before": SHOT_SRC["after"], "after": SHOT_SRC["before"]})
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
+        {"before": SHOT_SRC["after"], "after": SHOT_SRC["before"]},
+    )
     expect(shot.locator('.lf-shotframe[data-lf-state="before"] img')).to_have_attribute(
         "src", re.compile(re.escape(SHOT_SRC["after"]) + "$")
     )
@@ -983,13 +990,15 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         "data-lf-position", "1"
     )
 
-    restate(shot, {"after": large_src[1]})
+    source = restate(serve.page_dir, page, source, {"after": large_src[1]})
     error = "before is 600px wide and after is 1200px — a pair has to be shot at one viewport"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     expect(slider).to_be_focused()
-    restate(
-        shot,
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
         {
             "before": large_src[0],
             "density": "2",
@@ -1032,7 +1041,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
           };
         }"""
     )
-    restate(shot, {"after": large_src[0]}, read=False)
+    source = restate(serve.page_dir, page, source, {"after": large_src[0]}, wait=False)
     page.wait_for_function("window.heldShotMasks.length === 1")
     # The old mask leaves with the old frames rather than stand over the new ones.
     replaced = shot.evaluate(painted)
@@ -1040,14 +1049,14 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     assert replaced["mask"] == ""
     # A focus arriving while that pair's mask encodes asks for a pair of its own,
     # which is refused, and the shot draws no frames beside the refusal.
-    restate(shot, {"focus-x": "900"}, read=False)
+    source = restate(serve.page_dir, page, source, {"focus-x": "900"}, wait=False)
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     assert shot.evaluate(painted) == {"ground": "", "mask": ""}
     page.evaluate("window.releaseShotMasks()")
     # Correcting the focus alone recovers.
-    restate(shot, {"focus-x": "300"})
+    source = restate(serve.page_dir, page, source, {"focus-x": "300"})
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(pixels).to_be_focused()
     expect(pixels).to_have_attribute("aria-checked", "true")

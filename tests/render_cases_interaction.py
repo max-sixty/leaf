@@ -1309,7 +1309,8 @@ SEATED_OBLIGATION_ENTRY: dict[str, Any] = {
 # the answer is already on the page, so a refusal is not a refusal the user can see —
 # the control flips, nothing is logged, and the next poll puts it back saying nothing.
 SEATED_OBLIGATION_MODULE = (
-    browser_source("widgets/seated-ask.js") + "\nexport default defineSeatedObligation();\n"
+    browser_source("widgets/seated-ask.js")
+    + "\nexport default defineSeatedObligation();\n"
 )
 SEATED_OBLIGATION_LAYER = {SEATED_OBLIGATION_TAG: SEATED_OBLIGATION_ENTRY}
 SEATED_OBLIGATION_WIDGETS = {f"{SEATED_OBLIGATION_TAG}.js": SEATED_OBLIGATION_MODULE}

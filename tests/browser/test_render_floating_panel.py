@@ -3154,7 +3154,9 @@ def test_a_reader_arriving_later_leaves_focus_the_user_moved_elsewhere(browser, 
     page.locator("#elsewhere").focus()
     stamp_page(
         serve.page_dir,
-        base.replace("</main>", '<lf-quiet-reader id="quiet-reader"></lf-quiet-reader></main>'),
+        base.replace(
+            "</main>", '<lf-quiet-reader id="quiet-reader"></lf-quiet-reader></main>'
+        ),
         "add quiet reader",
     )
     told(page)

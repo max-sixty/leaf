@@ -1,7 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import io
-
 import json
 
 import pytest

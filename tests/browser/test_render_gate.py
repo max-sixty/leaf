@@ -4461,9 +4461,7 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
     )
     module = widgets / "lf-callout.js"
     source = module.read_text()
-    runtime_import = (
-        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";'
-    )
+    runtime_import = 'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";'
     assert source.count(runtime_import) == 1
     source = source.replace(
         'import { Html, Schema } from "/vendor/effect-ui.js";',

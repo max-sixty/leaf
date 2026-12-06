@@ -2,10 +2,8 @@
 
 ## Layouts
 
-A Layout is a class that arranges the box it is on. Three set the page's shape. Each
-goes on `main`, or on a child of a `main` that carries none, which the page then lays
-out as it would `main` while that child is shown, as each part of a page of parts
-does ("A page of parts"):
+A Layout is a class that arranges the box it is on. Put one on `main`—or on a child of a
+Layout-less `main`, such as each part in a page of parts ("A page of parts"):
 
 | Class              | The page                                                            |
 | ------------------ | ------------------------------------------------------------------- |
@@ -19,32 +17,23 @@ One arranges a block's children:
 | -------------- | ------------------------------------ |
 | `layout-tiles` | equal cells, as many to a row as fit |
 
-Content standing beside `main` in `body`, such as a site-wide header or footer, takes
-no Layout: no gutter or column, and `data-width` does nothing there. A workspace's
-`main` still fills the window, so anything beside it scrolls the page. A page of parts
-holds its title and list fixed at the window's top, so it takes nothing beside `main`.
-Keep the page's
-title, and a Layout's `header` and `footer`, inside `main`, and lay out what stands
-beside it with the page's own CSS, such as a grid on `body`.
+Content standing beside `main` in `body` (such as site-wide chrome) takes no Layout,
+gutter, or `data-width`; lay it out with your own CSS, and keep the page's title and a
+Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
+window, so anything beside it scrolls the page; a page of parts fixes its title and list
+at the window's top, so it takes nothing beside `main`.
 
-On a column page, a board, diagram or diff declares its own width, and any other block,
-such as a table, a trace or a playground, can ask for one with `data-width` ("Bounds and
-widths"). The block breaks out of the column and the prose stays where it is.
+On a column page, boards, diagrams, and diffs declare their own width, and any other
+block can break out with `data-width` ("Bounds and widths"). On a sidebar page, each
+region fills its track (or keeps the column when the body is a `layout-column`) while
+prose, callouts, and option lists keep the reading measure.
 
-On a sidebar page, every block, the title included, starts at the same left edge and
-fills its region. Text, a callout, and widgets read as text such as an option list keep
-the reading measure, on a column page too.
+A workspace fills the window with no reading measure and ignores `data-width`. Where a
+region holds prose too wide to read, narrow its grid track or cap its blocks in `<style>`,
+such as `#queue > lf-tab > * { max-inline-size: var(--lf-wide); }`.
 
-A workspace fills the window. It has no reading measure, every block fills its region,
-and `data-width` has no effect. Where a region would hold prose too wide to read,
-narrow its grid track or cap its blocks in the page's `<style>`, such as
-`#queue > lf-tab > * { max-inline-size: var(--lf-wide); }`.
-
-The page's own `<style>` comes after the Layout, so ordinary rules can change a track
-share, a gap or an order. Where a Layout fits, use it rather than rebuilding it; a page
-that no Layout fits writes its own grid or flex rules. For a row of side-by-side blocks
-inside a card or a playground's preview, set `--lf-holds-edge: 1` on the flex or grid
-container so its items keep their top margins level.
+The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
+gap, or order. Use a Layout where one fits; otherwise write your own grid or flex rules.
 
 ## A page of parts
 
@@ -67,13 +56,10 @@ each part one child carrying that part's Layout:
 </main>
 ```
 
-The page's `header` is the only element in `main` besides the parts. It appears at the
-top of a column along the window's left edge, followed by the list of parts, with each part's `summary`
-under its label and the state of the obligations it holds under that, as a queue's list
-marks them. Each part takes the rest of the width from the top of the window, so
-a workspace part fills the window. Keep the header to the page's title, since it shares
-the column's width. Give each part its own heading, and a column part its own contents
-outline.
+`main` holds only the page's `header` (kept to the page title) and the parts. Leaf places
+the header and part list in a fixed left column and gives the open part the rest of the
+window width. Give each part its own heading (and column parts their own contents
+outline).
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open the part, or a tab in any list, with a `<template>`
@@ -83,14 +69,11 @@ since the entry is itself a control.
 
 ## Document flow
 
-A `layout-column` is ordinary block flow at the reading measure, centered, with the
-space on both sides available to exhibits. Its blocks' margins collapse and a float
-stands beside the prose, as on any page. A `section`, `article` or `details` in the
-page's markup shares that space with what it holds, at any depth, so an exhibit in it
-breaks out as one standing in the column does, unless it carries a Layout, such as
-`layout-tiles`, which arranges what it holds. Other wrappers contain their children:
-a `div`, list, callout or custom grid does not grant a nested exhibit room outside
-its own box. The same `data-width` contract applies at every level.
+A `layout-column` is ordinary block flow at the reading measure, centered, with both
+margins available to wide blocks; column blocks' margins collapse normally and floats
+stand beside the prose. `section`, `article`, and `details` pass that breakout space to
+descendants at any depth unless they carry a Layout such as `layout-tiles`. Other
+wrappers (`div`, lists, callouts, custom grids) contain their children:
 
 ```html
 <main class="layout-column">
@@ -103,15 +86,11 @@ its own box. The same `data-width` contract applies at every level.
 </main>
 ```
 
-A section that draws a frame of its own, such as a border or a tint, still shares the
-space: its frame widens with a wide block in it, which runs over the frame's border
-and padding. To keep the block inside the frame, draw the frame on a `div`; to widen
-the frame and keep its padding, put `data-width` on the frame.
-
-Give a tab set `flow="page"` when it should share the document's space without a
-frame; its panels share it too. Omit it for a framed tab set inside a section or
-another panel, whose panels use the room inside the frame. Placement alone never
-chooses a set's visual flow.
+Because `section` passes breakout space through, a wide block inside a framed `section`
+runs over the frame's border and padding: draw framed boxes on a `div` to contain wide
+children, or put `data-width` on the frame itself. Placement alone does not choose a tab
+set's visual flow: give it `flow="page"` to share the document's breakout space without a
+frame, or omit it for a framed tab set.
 
 To hang a short note in the margin beside the passage it qualifies, float it there
 with the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that
@@ -134,15 +113,14 @@ the column's width plus twice the note's room, it stands in the column instead:
 }
 ```
 
-Leaf's comment markers stand in the same margin and don't avoid a note. Where notes
-fill it, give the margin to them with `data-rail="none"` on `body`, so each marker
-stands on its passage instead.
+Where sidenotes fill the margin, set `data-rail="none"` on `body` ("The rail and the
+margin") so comment markers sit on their passages instead.
 
 ## A sidebar page
 
 Use `<main class="layout-sidebar">` when the reader works through one region while
-keeping another in view. The sidebar and body are authored siblings; the sidebar's
-`layout-track` holds everything that should stick and scroll together.
+keeping another in view. The sidebar `<aside>` and body are authored siblings;
+`<div class="layout-track">` inside `<aside>` holds what sticks and scrolls together:
 
 ```html
 <main class="layout-sidebar">
@@ -158,36 +136,27 @@ keeping another in view. The sidebar and body are authored siblings; the sidebar
 ```
 
 Use a `layout-column` body for a reading document with wider exhibits beside an
-always-open sidebar column. Its prose stands where a column page's would, moving toward
-the end only as far as the sidebar needs, and exhibits use the body's width on either
-side of it. Beside it, a contents map stands open as an outline in the sidebar's column,
-and wrapped above or below the body it shows as a disclosure. For the contents map's
-margin spine instead, leave out the sidebar (`page-authoring.md`,
-"Contents navigation"). For a board or
-dashboard, the body can instead be an ordinary `div` with the page's own layout; a
-`header` and `footer` on the outer Layout span both regions.
+always-open sidebar column; for a margin contents spine instead, omit the sidebar
+(`page-authoring.md`, "Contents navigation"). For a board or dashboard, the body can be
+an ordinary `div` with the page's own layout; a `header` and `footer` on the outer Layout
+span both regions.
 
-The browser wraps the regions in source order when they no longer fit. Put the
-`aside` before the body when its contents should be read first on a narrow screen,
-and after it when they should follow the body. The body takes two thirds of the row and
-the sidebar one third, unless the page's CSS sizes them.
-
-Beside the body, `layout-track` sticks within its sidebar and scrolls within the
-window when tall. Stacked, it flows whole with the page. The authored wrapper is the
-same node from the first paint through revisions: Leaf inserts no body around it.
-Style its blocks by their classes or ids, or as `.layout-track > p`.
+The browser wraps regions in source order when they no longer fit: place `<aside>` before
+the body when it should read first on narrow screens, and after it otherwise. The body
+takes two thirds of the row and the sidebar one third unless page CSS sizes them. Beside
+the body, `.layout-track` sticks within its `<aside>` and scrolls when tall; stacked, it
+flows whole with the page.
 
 ## A workspace
 
-`<main class="layout-workspace">` fills the window behind Leaf's floating panel, and the reader
-works in its regions rather than scrolling the page. The panel starts folded to the leaf
-in the corner until the reader unfolds it, and the reader's choice then holds on every
-page, so the row may stand over the regions' feet. The `header` and `footer` take
-their content's height and the body takes the rest. Keep shared context concise enough
-to leave the working regions usable; place region-specific explanation with its subject.
+`<main class="layout-workspace">` fills the window so the reader works in its regions
+rather than scrolling the page; Leaf's floating panel starts folded and may sit over the
+regions' feet when unfolded. `header` and `footer` take their content's height and the
+single body takes the rest. Keep shared context concise enough to leave the working
+regions usable, placing region-specific explanation with its subject.
 
-The body is one pane, such as `lf-pane`, a widget that lays out its own regions, or
-the page's own grid of panes:
+The body is one pane (such as `lf-pane`), a widget that lays out its own regions, or the
+page's own grid of panes:
 
 ```html
 <main class="layout-workspace">
@@ -214,149 +183,83 @@ the page's own grid of panes:
 }
 ```
 
-Give material beside the regions' work, such as a list of open items or a report, a view
-of its own, so the regions keep the room the reader works in. Make the body a tab set
-with `flow="page"`, put the regions in its first tab, so the page still opens on them,
-and add a tab for the material. A grid of panes that is a tab's one block fills the
-window below the tab strip, as it does as the body. Written as a second block beside the
-body, the material would split the window's height with it, and written as another
-region, it would take room from the others.
+To add secondary material (such as a report or open-items list) beside the regions without
+splitting window height, make the body a `flow="page"` tab set with the regions in its
+first tab and the secondary material in another tab. When the body is an asking widget
+such as a playground, make its question's `lf-group` (`authoring-on-me.md`, "On the
+page") the body.
 
-A widget that asks, such as a playground, stands in its question's group
-(`authoring-on-me.md`, "On the page"), and that group is the body. Where the header's
-heading asks the question, the group's label asks it too:
+Aim to keep each region's evidence and decision reachable on a ~720px-tall laptop window.
+Stacked panes share the remaining height while the workspace is bounded and grow with
+content when it flows; each pane's body scrolls independently when long.
 
-```html
-<main class="layout-workspace">
-  <header>
-    <h1>Which latency window should checkout alert on?</h1>
-    <p>…</p>
-  </header>
-  <lf-group id="tune" label="Which latency window should checkout alert on?">
-    <lf-playground id="tune-config">…</lf-playground>
-  </lf-group>
-</main>
-```
+For a queue of items decided one at a time, make the body one `lf-tabs list="side"` with
+an `lf-tab` per item and place an `lf-tally` in the header so Leaf tracks open
+obligations and remaining counts automatically. Where the user prefers taking one item at
+a time without a list, use a column page holding a card deck.
 
-Keep enough space to read each region's evidence and reach its decision. Readers often
-open a workspace on a laptop, in a window about 720px tall, so aim to keep each
-region's decision in view at that height. Stacked panes share the remaining height
-while the workspace is bounded; in a flowing layout they can grow with their content.
-Each pane's body can scroll on its own, which helps with a long file or log but cannot
-make a cramped working region usable.
-
-Select `--package ui` for workspaces and other operational pages; add class
-`reading-prose` to a narrative section or article inside a `ui` page that needs
-editorial prose rules (`ui`'s author instructions in `leaf package list` describe both).
-
-For a queue of items decided one at a time, such as tickets or findings, make the body
-a list of the items beside the one it opens, such as one `lf-tabs list="side"` with an
-`lf-tab` per item, and put a tally of what is left, such as an `lf-tally`,
-where the reader looks for the queue's state, such as the header. The list marks each
-tab's open obligations and the tally counts what is left, so write no script or count
-of your own, and don't state the count in prose or chips. Each item's `summary` shows under its label, so the user can choose an item
-without opening it. Start the summary with what the item is about, such as the problem
-a ticket reports, unless the label already says so, then what sets it apart from its
-neighbours, such as its age or suggested outcome. Leave out the item's group, which its
-heading shows. Where items fall into kinds the user works through in turn, such as
-merge, close and FYI, give each item its kind as `group` and place each kind's items
-together in the order to take them; adjacent tabs with the same group share one
-heading. Where the user would rather take the items one at a time than see the list,
-write a column page whose body is a pile of cards that shows one at a time and counts
-what is left, such as a deck.
+Each tab's `summary` shows under its label so the user can choose without opening it: lead
+with what the item is about (unless the label already says so), then what sets it apart
+(such as age or suggested outcome), omitting its `group`. When items fall into kinds
+worked through in turn (such as merge, close, FYI), set `group` and place each kind's
+tabs contiguously so adjacent items share one heading.
 
 ## Bounds and widths
 
-Keep related content easy to read and compare without managing several scroll
-positions. A shared page scroll lets content grow together; separate regions help
-when the task needs independent positions kept in view. Live updates should preserve
-the reader's place and input as content grows.
+Share one page scroll by default; add bounded regions only when independent scroll
+positions help the task, preserving reading place and input as content grows.
 
-Make a box scroll vertically with `data-bound` rather than `overflow` alone: Leaf
-keeps the reader's place in a bounded box across revisions, and in no other scroller.
-`data-bound="start"` opens at the top, and `data-bound="end"`, for a stream that grows
-downward, follows the newest entry while the user is at the end. The box takes the
-height page CSS gives it, as `max-block-size` or `--lf-bound`, and 28rem otherwise.
+Make a box scroll vertically with `data-bound` rather than `overflow` alone so Leaf keeps
+the reader's place across revisions. `data-bound="start"` opens at the top, and
+`data-bound="end"` follows the newest entry while at the end; set its height with
+`max-block-size` or `--lf-bound` (default `28rem`).
 
-`data-width` widens one block, overriding its widget's default. Put it on the block
-itself, such as a `table` or `lf-code`, and write no CSS that copies its widths or
-sets its inline margins. An `available` block reaches past the prose by its own start
-margin, so space it with `margin-block` rather than `margin`. `data-width` works on
-column and sidebar pages:
+`data-width` widens a block on column and sidebar pages, overriding its widget default;
+put it on the block itself (`table`, `lf-code`, playground) without copying its widths or
+inline margins in CSS (use `margin-block` for vertical spacing on `available` blocks):
 
-- `data-width="wide"` is for a block slightly wider than the column, such as code up
-  to 100 columns, a diff, a table of a few more columns or a row of three option
-  cards. The block starts at the prose's start edge, the left in a left-to-right page,
-  and extends toward its end edge to `--lf-wide`, as far as the window allows.
-- `data-width="available"` is for a surface that uses every pixel, such as a board, a
-  large drawing or a playground. It takes all the width Leaf's chrome and the margin
-  leave free, into both margins.
+- `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
+  `--lf-wide` (good for 100-column code, diffs, wider tables, or 3 option cards).
+- `data-width="available"` spans both margins to the width chrome leaves free (good for
+  boards, large drawings, or playgrounds).
 
-A `table` with either value is only as wide as its columns need, up to that width.
-A block widens when it is a child of the `layout-column`, or of a `section`,
-`article` or `details` in its flow, whose blocks stand in the flow around it,
-so its words stay on the column beside a wider one. A framed holder, such as a
-callout, needs its own `data-width` to widen; its children use the room inside it. A
-wide child alone does not widen its holder. Write a box that arranges its own
-contents, such as a grid of cards, as a `div`, which keeps them inside it.
-`page-authoring.md`, "Markup", says how a table that outgrows its box scrolls sideways,
-with the reading face and without it.
+A `table` widens only to what its columns need, up to that width; breakout follows
+"Document flow" above, and `page-authoring.md`, "Markup", covers sideways table
+scrolling.
 
-A widget whose entry declares `height`, such as `lf-chart`, reserves that height
-before it draws; `data-height` on the element overrides it. A widget whose drawing sets
-its own height, such as `lf-diagram`, reserves nothing, so content below it moves
-when it draws unless you set `data-height`. A diagram lays itself out for its width,
-so the height to state is the one `page check --render` reports at the user's window;
-a phone may draw it taller. `lf-diff` shows an inline patch as its
-source text until it draws, so its height changes as it draws; its package author
-instructions say when to set `data-height`. Wherever a drawing's height differs from
-the box it showed before drawing, `page check --render` gives that height as advice,
-whether `data-height` was missing, too small or too large.
+Widgets declaring `height` (such as `lf-chart`) reserve space before drawing; `data-height`
+sets or overrides that reservation for content-sized widgets such as `lf-diagram` (or
+inline `lf-diff` per its author instructions). When a drawing shifts height on draw,
+`page check --render` reports the exact `data-height` to set.
 
 ## The rail and the margin
 
-A document's explicit sidebar keeps its route open beside the body, while a reading
-column's contents map fixes its spine into the start gutter on desktop. Both are CSS
-layout, present before widgets load. Page CSS does not read runtime placement
-attributes. To change where a route stands, compose its sidebar and body explicitly.
-
-`data-rail="right"` on `body` gives a sidebar page a rail, and `data-rail="none"` gives
-a column page's right margin to the page's own content. A workspace has no rail; a
-comment there shows as a pin on its block.
+`data-rail="right"` on `body` gives a sidebar page a rail, and `data-rail="none"` gives a
+column page's right margin to the page's own content. A workspace has no rail; comments
+there show as pins on their blocks.
 
 ## Page-owned annotations
 
-By default Leaf draws comment markers and threads over the page.
-`data-annotations="page"` on `body` turns these off for a page that shows comments in
-its own layout; comments, On Me obligations, Undo and live revisions still work, and comments open
-in the Leaf panel. Leaf still marks commented words on such a page: pointing at them
-previews their thread, and a press opens it. To show conversations in the page's own layout, mount `PrimaryReader` and `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and margin contributions"),
-rather than rebuilding the event log in page code.
+By default Leaf draws comment markers and threads over the page. `data-annotations="page"`
+on `body` turns these off for a page that shows comments in its own layout; comments, On
+Me obligations, Undo, and live revisions still work, and pointing at commented words still
+previews and opens their thread. To show conversations in the page's own layout, mount
+`PrimaryReader` and `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and margin
+contributions") rather than rebuilding the event log.
 
 ## Page CSS and Leaf's controls
 
-The page's CSS is ordinary CSS over the whole document. Its unlayered rules outrank
-Leaf's, so a rule for `button` styles the buttons widgets build as well as the page's
-own. Give each rule a selector that names what it means to style, such as a class on
-your own controls or a widget's id before its controls (`#triage button`). Leaf's panel
-and thread cards keep their own look against a page rule as light as one class
-(`button`, `.card`); a heavier selector such as `button:hover` or an `!important`
-declaration reaches them too, so name your own content in it.
+Page CSS is ordinary CSS over the whole document: unlayered rules outrank Leaf's, so
+scope rules to your own classes or widget ids (`#triage button`). Leaf's panel and thread
+cards resist single-class selectors (`button`, `.card`), while heavier selectors
+(`button:hover`, `!important`) reach them unless scoped.
 
-Two layer names rank among Leaf's own. A rule in `@layer reset` ranks below every rule
-of Leaf's and of the page's theme, so it applies wherever neither says anything. A rule
-in `@layer base`, where Tailwind keeps its reset and the element rules its author
-writes, outranks the page's theme and ranks below Leaf's rules for what Leaf draws: its
-widgets, idioms, controls, panel, thread cards and messages. So a framework such as
-Tailwind needs no change to leave them their faces. Every other layer the page names
-outranks Leaf's rules, as unlayered CSS does, so a utility class on a widget, such as
-Tailwind's `mt-0`, restyles it. To restyle what Leaf draws, write the rule in such a
-layer or unlayered, not in `base`.
-
-A reset in `base` also outranks the theme's look, on the page's own markup and on the
-code a widget such as `lf-code` shows in that look: lists lose their bullets and code
-blocks their frames. A page that wants the theme's look imports the reset into `reset`
-instead, as Tailwind 4 allows:
+Two layer names rank among Leaf's own: `@layer reset` sits below both Leaf and the page
+theme (preserving list bullets and theme code frames), while `@layer base` (Tailwind's
+reset/element layer) outranks the page theme and sits below Leaf's widgets, idioms,
+controls, panel, and threads. Any other named layer or unlayered CSS outranks Leaf's
+rules (so utilities like `mt-0` restyle widgets). Wrap universal resets in `@layer reset`
+(or `@layer base`):
 
 ```css
 @import "tailwindcss/theme.css" layer(theme);
@@ -364,8 +267,7 @@ instead, as Tailwind 4 allows:
 @import "tailwindcss/utilities.css" layer(utilities);
 ```
 
-A page whose framework has design tokens hands Leaf three of them, so
-what Leaf draws takes the framework's colours:
+Map a framework's design tokens onto Leaf's three colours so Leaf's surfaces follow it:
 
 ```css
 :root {
@@ -375,33 +277,25 @@ what Leaf draws takes the framework's colours:
 }
 ```
 
-Every custom property of Leaf's starts with `--lf-`, so a framework's own `--accent`
-or `--muted` changes nothing Leaf draws.
+Every Leaf custom property starts with `--lf-`, so framework variables such as `--accent`
+or `--muted` do not collide. Set tokens on `[part~="card"]` to restyle one chrome surface
+(`extending-leaf.md`, "Leaf's chrome"). For a page-specific inset, set
+`--lf-block-frame: 1` on the box so Leaf trims its edge margins and keeps wide content
+inside; for side-by-side blocks inside a card or playground preview, set
+`--lf-holds-edge: 1` on the flex or grid container so top margins stay level.
 
-A token such as `--lf-accent` on `:root` changes every surface that reads it, and a token
-on one of the chrome's parts, such as `--lf-paper` on `[part~="card"]`, changes only that
-surface (`extending-leaf.md`, "Leaf's chrome"). For a page-specific inset, set
-`--lf-block-frame: 1` on the box so Leaf trims its edge margins and keeps wide content inside.
-
-On a page that takes a theme, the buttons, fields and choices you write in plain HTML
-wear the faces of Leaf's own controls; the vocabulary's `button` and `input, select`
-entries say how to write each. Any rule of yours outranks that face, so a
-control drawn for the task, such as a stack of layer tiles or a curve's handles, takes
-the page's own design. `page-authoring.md`, "Style the page", says how to leave the
-controls in one box with the browser's look.
-
-Leaf's panel, thread cards and markers draw over everything in `body`, whatever its
-`z-index`. Open a modal or menu of the page's own in the top layer: a `<dialog>` shown
-with `showModal()`, or an element with `popover`. To show the page full screen, call
-`requestFullscreen()` on `document.documentElement`; a full-screen `body` leaves Leaf's
-panel and threads out.
+On themed pages, plain HTML controls (`button`, `input`, `select`) take Leaf's faces,
+which any page rule can override (`page-authoring.md`, "Style the page"). Leaf's panel,
+thread cards, and markers draw above everything in `body`: open page modals/menus in the
+top layer (`<dialog>` with `showModal()`, or `[popover]`), and call `requestFullscreen()`
+on `document.documentElement` so Leaf's panel stays visible.
 
 ### Space for changing text
 
-Keep the controls and content the reader is using in place and the same size while
-text changes. Reserve space independently of the current words or value. When the
-text states are known, ordinary CSS Grid can size their shared cell for all of them,
-including their wrapped height at the current width:
+Keep controls and content still and the same size while text or preview states change.
+When states are known ahead, stack them in one CSS Grid cell (`grid-area: 1 / 1`) with
+`visibility: hidden` on inactive states so layout reserves the tallest/widest state while
+keeping focus, clicks, and accessibility off hidden children:
 
 ```html
 <style>
@@ -424,22 +318,14 @@ including their wrapped height at the current width:
 </span>
 ```
 
-Move `current` between the existing children. `visibility: hidden` keeps inactive
-text in layout but out of sight and accessibility; `display: none` or removing it
-would lose that reservation. Use `display: grid` for a full-width message. For a
-counter, an invisible representative widest value can share the cell with the
-changing value; `font-variant-numeric: tabular-nums` equalizes digit widths but does
-not reserve space for additional digits.
-
-The same stacking holds a preview's height while the user switches its states: put each
-state in the one `grid-area: 1 / 1` cell and give every state but the current one
-`visibility: hidden`, which also keeps focus and clicks off it. When the states can't
-all be drawn ahead, give the preview frame a `min-block-size` of the tallest state you
-expect.
+Move `current` between children (use `display: grid` for full-width messages or preview
+states, and an invisible widest placeholder alongside `font-variant-numeric: tabular-nums`
+for growing counters). When preview states cannot all be rendered ahead, set
+`min-block-size` to the tallest expected state.
 
 ## Activity from several contributors
 
-When several workers report to one orchestrator, write a page-owned adapter that declares their report verbs and
-reads task and worker state from the public work projection. A page several people
-revisit, such as a working board or long review, can show recent changes in an
-`lf-activity` feed.
+When several workers report to one orchestrator, write a page-owned adapter that declares
+their report verbs and reads task and worker state from the public work projection. A page
+several people revisit, such as a working board or long review, can show recent changes in
+an `lf-activity` feed.

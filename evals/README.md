@@ -12,7 +12,7 @@ cases.
 
 ```sh
 pnpm install --frozen-lockfile
-uv run leaf-dev eval run brief-document-needs-no-outline --harness claude-code
+uv run leaf-dev eval run page-reads-at-every-width --harness claude-code
 uv run leaf-dev eval run reading document/resume --harness codex
 uv run leaf-dev eval run 'website-replies*' --harness codex --base -j 1
 uv run leaf-dev eval run parent-keeps-leaf-responsive --harness claude-code --base

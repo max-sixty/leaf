@@ -54,7 +54,7 @@ import {
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { beginScopedCarry } from "../records/carry.js";
 import { projectMarked } from "../records/projection/data.js";
-import { projectionOriginsAtom } from "../records/projection/state.js";
+import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { initialViewId, readActiveView } from "../records/views.js";
 import {
   hasImportedWidgetModule,

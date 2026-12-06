@@ -29,8 +29,17 @@ function parseAndBind(markup, toc = "") {
   }
   const maxMatch = /max-level="(\d+)"/.exec(toc);
   const maxLevel = maxMatch ? Number(maxMatch[1]) : 6;
-  const { scope, sections } = readSourceOutline(readAtom, pageNodes, "contents", maxLevel);
-  return { scope, sections, main: /** @type {Element} */ (document.querySelector("main")) };
+  const { scope, sections } = readSourceOutline(
+    readAtom,
+    pageNodes,
+    "contents",
+    maxLevel,
+  );
+  return {
+    scope,
+    sections,
+    main: /** @type {Element} */ (document.querySelector("main")),
+  };
 }
 
 // The contents of `markup` as lf-toc lists them, and each section's marks, by the words
@@ -77,10 +86,7 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
   );
   return Object.fromEntries(
     sections
-      .map((section, index) => [
-        section.heading ? section.label : "",
-        counts[index],
-      ])
+      .map((section, index) => [section.heading ? section.label : "", counts[index]])
       .filter(([, held]) => held.threads || held.onMe || held.changes),
   );
 }

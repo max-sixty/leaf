@@ -140,8 +140,8 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   const kept = () =>
     [
       .../** @type {string[]} */ (
-        readKeptMembers(readAtom, "lf-file-tree", "returning-files", ["closed"]).closed ??
-        []
+        readKeptMembers(readAtom, "lf-file-tree", "returning-files", ["closed"])
+          .closed ?? []
       ),
     ].sort();
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */

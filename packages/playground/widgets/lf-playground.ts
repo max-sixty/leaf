@@ -950,10 +950,7 @@ function previewLocation(
     return null;
   while (at instanceof HTMLIFrameElement) {
     const sample = at.closest("lf-sample");
-    if (sample)
-      return focusedSample
-        ? at
-        : null;
+    if (sample) return focusedSample ? at : null;
     at = at.contentDocument?.activeElement ?? null;
   }
   return at && at !== at.ownerDocument.body ? at : null;

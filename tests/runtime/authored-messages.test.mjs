@@ -45,7 +45,7 @@ test("overlapping message reads share parsed preparation and keep identity check
     first.container.querySelector("#prepared-widget")?.textContent,
     "Original words",
   );
-  assert.throws(
+  await assert.rejects(
     () => prepareAuthoredMessage(message, "another-thread"),
     /changed its document identity/,
   );

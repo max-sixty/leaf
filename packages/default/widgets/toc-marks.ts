@@ -167,7 +167,9 @@ export function sourceSectionMarks(
     return undefined;
   };
 
-  const sectionForElement = (element: Element | null | undefined): number | undefined => {
+  const sectionForElement = (
+    element: Element | null | undefined,
+  ): number | undefined => {
     if (!element) return undefined;
     const src = sourceOfElement(element);
     if (src) return nodeSection.get(src);

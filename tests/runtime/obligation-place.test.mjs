@@ -997,12 +997,10 @@ test("readThreads(region) and readObligations(region).places share canonical res
 });
 
 test("Source-region readObligations and readThreads file once in O(1) and preserve exact quote placement", async () => {
-  const { indexSourceById, walkSource } = await import(
-    "/runtime/readings/authored-tree.js"
-  );
-  const { PAGE_OUTPUT_SCOPE, dropSourceIndex, setSourceIndex } = await import(
-    "/runtime/state/widget-output.js"
-  );
+  const { indexSourceById, walkSource } =
+    await import("/runtime/readings/authored-tree.js");
+  const { PAGE_OUTPUT_SCOPE, dropSourceIndex, setSourceIndex } =
+    await import("/runtime/state/widget-output.js");
   const { initialViewId } = await import("/runtime/records/views.js");
   // Pure Source selector matching never constructs custom elements while probing.
   let constructed = 0;
@@ -1051,7 +1049,9 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     };
     try {
       assert.deepEqual(
-        regions.map((region) => readObligations(readAtom, region).all.map((item) => item.id)),
+        regions.map((region) =>
+          readObligations(readAtom, region).all.map((item) => item.id),
+        ),
         ids.map((id) => [`widget:${id}-ask`]),
       );
     } finally {

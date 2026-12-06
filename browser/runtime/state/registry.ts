@@ -72,18 +72,11 @@ const indexedState = () => {
   return { recordSelectors, specs };
 };
 
-// Whether two verbs' records read their state from markup the same way. A value
-// record's `property` and `event` say how the element keeps the value on the page
-// (host/element-integration.js, "Recorded properties"), so two records that differ only
-// there are one, as Python's `registry.contract.recorded` reads them.
-const markupRecord = (record: StateRecord | undefined) =>
-  record?.kind === "value"
-    ? { kind: record.kind, attr: record.attr }
-    : (record ?? null);
+// Whether two verbs' records read their state from markup the same way.
 export const sameRecord = (
   one: StateRecord | undefined,
   other: StateRecord | undefined,
-) => JSON.stringify(markupRecord(one)) === JSON.stringify(markupRecord(other));
+) => JSON.stringify(one ?? null) === JSON.stringify(other ?? null);
 
 export const stateSpecs = () => indexedState().specs;
 export const recordedWidgetSelector = (record: StateRecord) =>

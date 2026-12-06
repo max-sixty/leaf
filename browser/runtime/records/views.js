@@ -228,9 +228,10 @@ const matchesSimpleSelector = (child               , raw        )          => {
     } else if (token.startsWith(":not(")) {
       if (!matchesSimpleSelector(child, token)) return false;
     } else if (token.startsWith("[")) {
-      const m = /^\[\s*([^\s=~|^$*\]]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]$/.exec(
-        token,
-      );
+      const m =
+        /^\[\s*([^\s=~|^$*\]]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]$/.exec(
+          token,
+        );
       if (!m) return false;
       const attr = m[1] .toLowerCase();
       if (!Object.hasOwn(child.attrs, attr) && !Object.hasOwn(child.marks ?? {}, attr))

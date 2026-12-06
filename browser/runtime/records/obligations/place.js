@@ -100,9 +100,6 @@ export const obligationsAtom = pageObligationsPart.atom;
 
 
 
-
-
-
 /** The page's obligations, or those `region` holds, read through `get`. Accepts a live
  *  DOM `Node`, a `SourceElement`, or a region id string; all three read the same O(1)
  *  regional filing built once per reading. */

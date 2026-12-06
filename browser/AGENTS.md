@@ -508,21 +508,21 @@ the maintainer:
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
 - **A widget draws its own view inside `<tag>`** (`data-lf-gen` on generated chrome) and
-  places authored `Source` children with `drawAuthored` or `drawSource`. `Seat` sets only
-  `data-lf-rendered` or `data-lf-failed` on the `<tag>` host element; widgets keep all
-  other state inside their own view wrappers (and style host selectors with `:has()` when
-  needed). A shadow root stays only where a third-party library draws into one of its own
-  inside a `Mount` (`shadowStage`).
+  places authored `Source` children with `drawAuthored` or `drawSource`. `Seat` writes
+  `data-lf-rendered` or `data-lf-failed` and declared scalar `value`-record attributes
+  onto `<tag>`; widgets keep all other state inside their own view wrappers (and style
+  host selectors with `:has()` when needed). A shadow root stays only where a
+  third-party library draws into one of its own inside a `Mount` (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
-or cache: `Seat` passes plain props (`id`, `attrs`, `children`, `state`, `kept`, `views`,
-`inputs`, `value`, `exhibit`, `surface`) derived from `Source`, `WidgetState`, `Kept`,
-`Views`, and `Output`, and reads of Leaf's page atoms run through `h.queries` (or
-`readObligations`/`readThreads`/`sourceById` over `Source` ids). What the component can
-derive from its props and Model, it derives where it reads them, and a message carries
-only what `update` decides. `extending-leaf.md`, "Connection and Effect lifetimes", owns
-the choice between a reactive query, a Subscription and a Mount. In Leaf:
+or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared
+`inputs` prop derived from `Source`, `WidgetState`, `Kept`, `Views`, and `Output`, and
+reads of Leaf's page atoms run through `h.queries` (or `readObligations`/`readThreads`/
+`sourceById` over `Source` ids). What the component can derive from its props and Model,
+it derives where it reads them, and a message carries only what `update` decides.
+`extending-leaf.md`, "Connection and Effect lifetimes", owns the choice between a
+reactive query, a Subscription and a Mount. In Leaf:
 
 - An act done once is a Command that `init` or `update` returns: one of Leaf's services
   for an act beyond the component's own nodes (`runtime/effect-widget.js`, "Services"),

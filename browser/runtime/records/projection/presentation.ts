@@ -7,7 +7,7 @@
    projection covers, once every widget they touch has painted; a waiter
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
-import { projectionOriginsAtom } from "./state.js";
+import { projectionOriginsAtom } from "./authored.js";
 import type { projectionOrigins } from "../../state/projection/model.js";
 import {
   applicationState,

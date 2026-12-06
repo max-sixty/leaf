@@ -2,13 +2,16 @@
  * authored initial condition once from validated source markup, before content modules
  * upgrade or render it. Those values are inputs to the complete widget projection; no
  * cloned DOM, inverse action, or restoration statement is retained. */
+import { Atom } from "/vendor/effect-ui.js";
 import { recordedWidgetSelector, stateSpecs } from "../../state/registry.js";
 import { elementsIn } from "../../base/elements-in.js";
 import { elementReading } from "../../readings/passages.js";
 import { readAtom } from "../../base/state-atom.js";
 import { selectPart } from "../../state/semantic-state.js";
+import { projectionOrigins } from "../../state/projection/model.js";
 import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
+import { currentProjectionAtom } from "./state.js";
 import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/domain.js";
 
 /* `stageAuthoredStates` decodes source elements while their validated attributes, member
@@ -37,6 +40,9 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
 export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
+export const projectionOriginsAtom = Atom.make((get) =>
+  projectionOrigins(get(authoredStatesAtom), get(currentProjectionAtom)),
+);
 
 const recordedOwner = (member: Element, record: StateRecord) => {
   const selector = recordedWidgetSelector(record);

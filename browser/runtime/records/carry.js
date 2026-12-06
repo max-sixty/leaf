@@ -402,10 +402,7 @@ const formIndexMap = (root         )                               => {
   return map;
 };
 
-const formIndexOf = (
-  el         ,
-  forms                              ,
-)         => {
+const formIndexOf = (el         , forms                              )         => {
   const form =
     el instanceof HTMLInputElement ||
     el instanceof HTMLSelectElement ||
@@ -505,7 +502,8 @@ export function beginScopedCarry(anchor         ) {
       let changed         ;
       if (entry.isRadio) {
         const picked = entry.name
-          ? pickedRadioByGroup.get(`${entry.formIndex}\0${entry.name}`) === entry.element
+          ? pickedRadioByGroup.get(`${entry.formIndex}\0${entry.name}`) ===
+            entry.element
           : pickedNamelessRadios.has(entry.element                    );
         current = picked ? { checked: true } : null;
         changed = picked && JSON.stringify(current) !== entry.baseline;

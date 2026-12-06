@@ -287,6 +287,9 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
+  // 4. `lazy.js`: mount the loaded replacement subtree before unmounting the fallback
+  //    subtree during `Component.lazy` swap so `Seat` captures in-progress fallback form
+  //    drafts and focus before the fallback nodes detach (`records/carry.ts`).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],

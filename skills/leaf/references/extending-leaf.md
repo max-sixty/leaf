@@ -90,24 +90,65 @@ exports only `default` and any documented Effect UI share keys its children impo
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `views`, `inputs`, `value`, `exhibit`, `surface`), Model, `h.queries`,
-and Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which
-is `true` inside quoted exhibits and `<lf-sample>`.
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`/runtime/effect-widget.js`), each declared `inputs` prop directly on `h.props` (under
+the input's `property` or input name), Model, `h.queries`, and Effect UI `reads`. Guard
+interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
+exhibits and `<lf-sample>`.
+
+```js
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  defineWidget,
+  Kept,
+  WidgetOutput,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+
+const Msg = UiSchema.TaggedEnum({ Toggled: {} });
+const Demo = Html.component({
+  name: "lf-demo",
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: Msg,
+  reads: {
+    output: {
+      owner: WidgetOutput,
+      optional: true,
+      report: (model) => ({ open: model.open }),
+    },
+  },
+}).make({
+  init: ({ props }) => ({ open: Boolean(props.kept?.open) }),
+  update: {
+    Toggled: ($) => {
+      const open = !$.model.open;
+      const key = { id: $.props.id ?? "", name: "open", scope: $.props.scope };
+      return $.evolve({ open }).run(Kept.set(key, open));
+    },
+  },
+  view: (h, model) =>
+    h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+});
+
+export default defineWidget("lf-demo", Demo, { kept: ["open"] });
+```
 
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
-widget rendering `<tag>` and passing reactive props (`state`, `kept`, `views`, `inputs`,
-`children`) whenever revisions, state, or producer outputs change. `Seat` sets
-`data-lf-rendered` or `data-lf-failed` on `<tag>`; keep all widget-specific flags inside
-the widget's own view wrapper. Scope native listeners, observers, third-party libraries,
-and timers in a `Mount` (`Mount.make` / `Mount.makeStream` with `Effect.acquireRelease`).
-Place and decorate authored `Source` children with `drawAuthored(h, children)` or
-`drawSource(h, node, overrides)`. Use `frame-pass.js` (`nextRender`, `sizeObserver`),
-`keeps.js`, `shadowStage` (only when a third-party library needs a shadow root), and
-`lf-hold` during drags or scrubs. Report a failure by dispatching `new ErrorEvent("error")`
-or calling `failSoft` (`failure.js`); `lf-error` is for an action Leaf refused. Announce
-to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-quiet`.
+widget rendering `<tag>` and passing `widgetProps` plus each declared `inputs` prop
+whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or
+`data-lf-failed` (plus any scalar `value`-record attributes) on `<tag>`; keep all
+widget-specific flags inside the widget's own view wrapper. Scope native listeners,
+observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
+`Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
+children with `drawAuthored(h, children)` or `drawSource(h, node, overrides)`. Use
+`frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
+third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a
+failure by dispatching `new ErrorEvent("error")` or calling `failSoft` (`failure.js`);
+`lf-error` is for an action Leaf refused. Announce to screen readers with `Announce`, and
+set screen-reader prefixes with `data-lf-quiet`.
 
 ## State, data, and coordination
 
@@ -116,31 +157,32 @@ to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-
 Use Undo as the boundary: record anything Undo reverses or other tabs and agents see in
 Leaf's event log, and keep view-only UI state tab-local.
 
-| Kind of state                         | Canonical Leaf mechanism                                                                                                |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                     |
-| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                |
-| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                              |
-| Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `SetKept`, `data-lf-open-key` on `<details>`, or `views` (`h.props.views`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> `h.props.inputs`                                                     |
-| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                       |
+| Kind of state                         | Canonical Leaf mechanism                                                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                                   |
+| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
+| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                                                                            |
+| Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (by `property` or input name)                                                  |
+| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                                                                     |
 
 ### Verbs, `state`, obligations, and bound data
 
 Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
 Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`. For bound structured data, key projected rows
-with `.key(id)`, `data-lf-datum`, and `data-lf-identity`, and dispatch `"drawn"` with
-`{ [prop]: value }` on commit.
+with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
+automatically.
 
 ### Coordination and server commands
 
 Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `collects`
 (page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
 Publish derived state to sibling widgets referenced by `id` via `outputs` in
-`registry.json` and `WidgetOutput` (`$.report(WidgetOutput, value)`), read through
-`h.props.inputs`. Trigger sibling controls with `<button commandfor command="--name">`;
-each widget records only its own verbs.
+`registry.json` and `reads: { output: { owner: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
+read through the consumer's declared input prop directly on `h.props`. Trigger sibling
+controls with `<button commandfor command="--name">`; each widget records only its own
+verbs.
 
 ## Reading the page and content helpers
 

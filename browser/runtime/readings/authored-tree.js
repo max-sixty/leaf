@@ -421,7 +421,8 @@ export function indexSourceById(
     if (parent) parents.set(node, parent);
     if (node.attrs.id) map.set(node.attrs.id, node);
     if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) if (typeof child !== "string") visit(child, node);
+    for (const child of node.children)
+      if (typeof child !== "string") visit(child, node);
   };
   for (const node of nodes) if (typeof node !== "string") visit(node, null);
   indexParents.set(map, parents);

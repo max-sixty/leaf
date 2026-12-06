@@ -2392,11 +2392,11 @@ async function mountKeeper(/** @type {string} */ id) {
 test("Kept writes on update (never on start), restores props.kept on next mount without re-writing, and does not disturb focus", async () => {
   const { el, written, remount, restore } = await mountKeeper("keeps");
   try {
-  const readKept = (
-    /** @type {Element} */ element,
-    /** @type {readonly string[]} */ names,
-  ) => readKeptMembers(readAtom, element.localName, element.id, names);
-  assert.deepEqual(written, []);
+    const readKept = (
+      /** @type {Element} */ element,
+      /** @type {readonly string[]} */ names,
+    ) => readKeptMembers(readAtom, element.localName, element.id, names);
+    assert.deepEqual(written, []);
     assert.deepEqual(readKept(el(), keptNames), {});
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
@@ -2423,15 +2423,21 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.deepEqual(
+      readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]),
+      {
+        wrap: true,
+        atRest: true,
+      },
+    );
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-    });
+    assert.deepEqual(
+      readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]),
+      {
+        wrap: true,
+      },
+    );
   } finally {
     restore();
   }
@@ -2511,10 +2517,13 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, element.localName, element.id, keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.deepEqual(
+      readKeptMembers(readAtom, element.localName, element.id, keptNames),
+      {
+        wrap: true,
+        atRest: true,
+      },
+    );
   } finally {
     restore();
   }

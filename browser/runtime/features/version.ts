@@ -645,7 +645,7 @@ const underSource = (
   parents: ReadonlyMap<SourceElement, SourceElement>,
   strict: boolean,
 ): boolean => {
-  for (let cur = strict ? (node && parents.get(node)) : node; cur; cur = parents.get(cur))
+  for (let cur = strict ? node && parents.get(node) : node; cur; cur = parents.get(cur))
     if (cur === ancestor) return true;
   return false;
 };

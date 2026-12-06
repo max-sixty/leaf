@@ -52,6 +52,7 @@ import {
   WidgetOutput,
   widgetProps,
   type DrawnKeys,
+  type DrawnRoute,
   type SourceElement,
   type SourceNode,
   type WidgetState,
@@ -319,6 +320,13 @@ export const ReachAnother = Command.make("ReachAnother", {}, () =>
   }),
 );
 
+// The group's keys: one `option.choose` capability row whose routes bind digits 1–9 to
+// each option, another option, and Done, and which the obligation view forwards. The
+// command reference collapses it to one `1–9 Choose an option` row
+// (`runFromCommandReference: false`) so several option groups on a page never accrue
+// per-option rows. Each mark and key badge stands in its option's own view, and the add
+// field, Done and their badges in the group's, so each route names its control and badge
+// by selector there.
 const groupKeys = (
   config: GroupConfig,
   state: WidgetState | undefined,
@@ -334,52 +342,67 @@ const groupKeys = (
   };
   const choosing = available(state, "choose");
   if (!choosable) return { title: SECTION, rows: [] };
+  const routes: DrawnRoute<OptionsMessage>[] = [
+    ...faces.map(({ id: optId, title, recommended }) => ({
+      id: `option.choose-${optId}`,
+      contextKeys: digit(`choose:${optId}`),
+      control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(optId)}`),
+      decision: true,
+      bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(optId)}`),
+      title,
+      recommended,
+      when: choosing,
+      message: OptionsMessage.Picked({ id: optId }),
+    })),
+    ...(offered
+      ? [
+          {
+            id: "option.write",
+            contextKeys: digit("write"),
+            control: drawn(".lf-another leaf-text", group),
+            decision: true,
+            bindingBadge: drawn(".lf-another > .lf-key-badge", group),
+            title: "Another option",
+            when: choosing,
+            message: OptionsMessage.ReachedAnother(),
+          },
+        ]
+      : []),
+    ...(multiple
+      ? [
+          // Done is the view's own button, which its digit presses. The view holds the
+          // options, and a group nested in one draws a Done of its own before this one,
+          // so the route names the Done outside the outlet.
+          {
+            id: "option.done",
+            contextKeys: digit("done"),
+            control: drawn(".lf-done", group),
+            decision: true,
+            commits: true,
+            bindingBadge: drawn("lf-options-done .lf-key-badge", group),
+            title: "Done",
+            description: isAnswered(state)
+              ? "Take back Done and keep choosing"
+              : "Finish choosing options",
+            when: doneAvailable(state),
+          },
+        ]
+      : []),
+  ];
   return {
     title: SECTION,
-    rows: [
-      ...faces.map(({ id: optId, title, recommended }) => ({
-        id: `option.choose-${optId}`,
-        contextKeys: digit(`choose:${optId}`),
-        control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(optId)}`),
-        decision: true,
-        bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(optId)}`),
-        title,
-        recommended,
-        when: choosing,
-        message: OptionsMessage.Picked({ id: optId }),
-      })),
-      ...(offered
-        ? [
-            {
-              id: "option.write",
-              contextKeys: digit("write"),
-              control: drawn(".lf-another leaf-text", group),
-              decision: true,
-              bindingBadge: drawn(".lf-another > .lf-key-badge", group),
-              title: "Another option",
-              when: choosing,
-              message: OptionsMessage.ReachedAnother(),
-            },
-          ]
-        : []),
-      ...(multiple
-        ? [
-            {
-              id: "option.done",
-              contextKeys: digit("done"),
-              control: drawn(".lf-done", group),
-              decision: true,
-              commits: true,
-              bindingBadge: drawn("lf-options-done .lf-key-badge", group),
-              title: "Done",
-              description: isAnswered(state)
-                ? "Take back Done and keep choosing"
-                : "Finish choosing options",
-              when: doneAvailable(state),
-            },
-          ]
-        : []),
-    ],
+    rows: routes.length
+      ? [
+          {
+            id: "option.choose",
+            label: "1–9",
+            title: "Choose an option",
+            description: "Pick an option, add another, or mark Done",
+            runFromCommandReference: false,
+            routes,
+          },
+        ]
+      : [],
   };
 };
 

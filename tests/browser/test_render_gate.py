@@ -744,6 +744,30 @@ def test_an_unanswered_entry_fails_the_render_gate(
     assert [failure.code for failure in failures] == ["no-runtime"]
 
 
+def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
+    """A widget whose paint schedules another keeps the page's rendering from settling.
+    The wait fails at its deadline as it does for any stage, and names the element
+    still asking for a paint, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { frameFor } = await import("/runtime/widget-api.js");
+          const paint = frameFor(document.getElementById("t"), () => paint());
+          paint();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "rendering"
+    assert str(unready.value) == (
+        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
+        " and <h1 id=t> was still asking for a paint"
+    )
+
+
 def test_browser_like_console_words_remain_console_diagnostics(browser):
     """An authored message cannot establish an HTTP failure by imitating Chrome."""
     page = browser.new_page()
@@ -1493,6 +1517,37 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     codes = {failure.code for failure in failures}
     assert ("undeclared-attr" in codes) is expects_projection
     assert ("never-settled" in codes) is (failed_stage == "pageSettled")
+
+
+def test_a_page_whose_rendering_never_settles_is_read_no_further(
+    browser, serve, tmp_path, monkeypatch
+):
+    """Every reading after readiness waits for the page's rendering to settle, so a
+    page whose rendering never does fails on the stage it never reached, rather than
+    on the first reading's own wait running out."""
+    monkeypatch.chdir(tmp_path)
+    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    ready = render_gate_model.wait_until_ready
+
+    def unready(page, *args, through=None, **kwargs):
+        if through == "upgraded":
+            return ready(page, *args, through=through, **kwargs)
+        raise render_checks_model.PageNotReady("rendering", "held rendering")
+
+    monkeypatch.setattr(render_gate_model, "wait_until_ready", unready)
+
+    failures, _notices, completed = render_gate_model._render_page(
+        browser,
+        serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
+        {"width": 1200, "height": 900},
+        3_000,
+        [],
+    )
+
+    assert completed is False
+    assert [(f.code, f.values) for f in failures] == [
+        ("not-ready", {"stage": "rendering", "error": "held rendering"})
+    ]
 
 
 def test_a_transition_on_a_hidden_control_leaves_the_page_settled(

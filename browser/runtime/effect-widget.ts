@@ -192,11 +192,13 @@ export function declare(node: Node, declarations: Declarations): () => void {
   };
 }
 
-export type DrawnRoute = Omit<
+/** One route of a multi-key widget row (`DrawnRow.routes`). */
+export type DrawnRoute<Msg = never> = Omit<
   WidgetCommandFields,
   "control" | "bindingBadge" | "when"
 > & {
   binding?: string;
+  message?: Msg;
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
@@ -209,7 +211,7 @@ export type DrawnRow<Msg> = Omit<
   control?: DrawnControlTarget;
   bindingBadge?: DrawnBadgeTarget;
   when?: DrawnWhen;
-  routes?: readonly DrawnRoute[];
+  routes?: readonly DrawnRoute<Msg>[];
 } & (
     | { message: Msg | ((binding: string) => Msg); run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
@@ -259,6 +261,7 @@ const widgetRowFields = {
 const DrawnRouteSchema = Schema.Struct({
   ...widgetRowFields,
   binding: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.Any),
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,

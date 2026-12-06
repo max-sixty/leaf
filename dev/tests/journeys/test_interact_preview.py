@@ -22,14 +22,12 @@ from interact_support import (
     STATED_TIMEOUT,
     consume_pending_input,
     fetch,
-    fetch_hanging_up,
     wait_for,
 )
 
 from leaf.base import server, service
 from leaf.commands import cli as cli_model
 from leaf.log.interaction_log import read_interactions
-from leaf.pages import hosting
 from leaf.records import transaction
 from leaf.serving.user_views import USER_VIEWS
 from leaf.source.registry.storage import layer_record
@@ -464,9 +462,9 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
             announced,
             bool,
             failure=log.read_text,
-            timeout=hosting.PORT_WAIT_SECONDS + STATED_TIMEOUT,
+            timeout=STATED_TIMEOUT,
         )
-        status, body = fetch_hanging_up(url)
+        status, body = fetch(url, token=None)
         assert status == 200, body
         contexts = [
             row
@@ -504,7 +502,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
             "attempt": "restart-choice-0001",
         },
     ):
-        status, body = fetch_hanging_up(endpoint, json.dumps(entry).encode())
+        status, body = fetch(endpoint, json.dumps(entry).encode(), token=None)
         assert status == 200, body
     harness = session_harness()
     assert harness is not None
@@ -526,7 +524,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
         ],
     )
     assert reply.exit_code == 0, reply.output
-    status, body = fetch_hanging_up(
+    status, body = fetch(
         endpoint,
         json.dumps(
             {
@@ -536,6 +534,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
                 "attempt": "restart-pending-0001",
             }
         ).encode(),
+        token=None,
     )
     assert status == 200, body
     pending = read_events(page)[-1]["id"]
@@ -588,7 +587,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert revision_path(page, first).is_file()
     assert load_registry(page)["$layer"]["generation"] != layer
     assert media.read_bytes() == media_bytes
-    assert "Revised reading" in fetch_hanging_up(resumed)[1].decode()
+    assert "Revised reading" in fetch(resumed, token=None)[1].decode()
     stop(task)
 
     # A rejected authored update leaves the old publication and its feedback live.
@@ -629,7 +628,7 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert "reconcile" in log.read_text()
     assert (page / "index.html").read_text() == agent_source
     assert latest_revision(page) == agent_revision
-    assert "Agent revision" in fetch_hanging_up(resumed)[1].decode()
+    assert "Agent revision" in fetch(resumed, token=None)[1].decode()
     stop(task)
 
     # Reconciliation to the already-published page consumes the fixture update

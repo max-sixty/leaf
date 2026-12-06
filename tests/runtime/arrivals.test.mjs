@@ -19,6 +19,7 @@ const {
   watchArrivalsIn,
   whileConnected,
   frameFor,
+  paintsAsked,
   browserScrolls,
   holdScroll,
   readerScrolls,
@@ -469,6 +470,23 @@ test("owner frames coalesce calls and keep pending work through a same-batch mov
   assert.equal(paints, 2);
   owner.remove();
   holder.remove();
+});
+
+test("the owners of queued paints are named until each paint runs or departs", async () => {
+  const painted = document.createElement("section");
+  const departing = document.createElement("section");
+  document.body.append(painted, departing);
+  const paint = frameFor(painted, () => {});
+  const leave = frameFor(departing, () => {});
+  paint();
+  paint();
+  leave();
+  assert.deepEqual(paintsAsked(), [painted, departing]);
+  await mutate(() => departing.remove());
+  assert.deepEqual(paintsAsked(), [painted]);
+  await renderFrame();
+  assert.deepEqual(paintsAsked(), []);
+  painted.remove();
 });
 
 test("departure cancels queued rendering and reconnection accepts fresh work", async () => {

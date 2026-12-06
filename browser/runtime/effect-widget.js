@@ -192,6 +192,8 @@ export function declare(node      , declarations              )             {
   };
 }
 
+/** One route of a multi-key widget row (`DrawnRow.routes`). */
+
 
 
 
@@ -259,6 +261,7 @@ const widgetRowFields = {
 const DrawnRouteSchema = Schema.Struct({
   ...widgetRowFields,
   binding: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.Any),
 });
 const DrawnRowSchema = Schema.Struct({
   ...widgetRowFields,

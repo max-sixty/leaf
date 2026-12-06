@@ -94,7 +94,8 @@ def cmd_init(
     """Create a page, or rewrite an existing one's layer record inside a restart of
     its service. The result names the page and the packages its record now selects,
     so whoever chose them reads the whole selection back, as after an init that
-    replaced it.
+    replaced it, with a note naming each package the replaced selection held and
+    the new one leaves out.
 
     Everything that can refuse the rewrite is decided first, in a dry run with the
     page still served, so a refused one leaves its server untouched: a restart
@@ -127,9 +128,15 @@ def cmd_init(
             with page_locked(page_dir):
                 plan = _plan_page(page_dir, selected, fresh=False)
             return {"page": str(page_dir), "changed": plan.changed}
+        before = layer_packages(page_dir) or []
         errors, advice = _reinit(page_dir, selected, harness)
         if unready := _unready(page_dir, errors):
             note(unready)
+        after = layer_packages(page_dir) or []
+        # A selection replaces the page's, theme included, and a page that drops its
+        # theme draws in the browser's defaults with no check reporting it.
+        if lost := [package for package in before if package not in after]:
+            note(Finding("dropped-packages", values={"packages": lost}))
     else:
         if dry_run:
             raise Refused(f"{page_dir} is not initialized")

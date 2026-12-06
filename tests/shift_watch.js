@@ -3409,14 +3409,17 @@
       : selection.size[axis === "left" ? "width" : "height"]);
   // How far `anchor` travelled by scrolling alone while `node`, a box it carries, kept
   // its offset from it between `from` and `to`. Chrome applies an anchor's scroll to
-  // what it carries after the frame's callbacks, where the watch reads, so a reading
-  // that finds the anchor scrolled can find the box where the anchor stood at the
-  // reading before, whatever a script wrote to the box meanwhile. So the node at each
-  // end may stand by the anchor as it stood then, or as it stood before a reading
-  // moved it: the reading at that end, or the one that last placed the node, which
-  // precedes the end where the anchor scrolled again before the node caught up. The
-  // first pairing that keeps the node's offset, the anchor keeping its layout place,
-  // answers; null where the node or the anchor moved otherwise.
+  // what it carries in the next rendering update, after the frame's callbacks, where
+  // the watch reads, so a reading that finds the anchor scrolled can find the box
+  // where the anchor stood at the frame before, whatever a script wrote to the box
+  // meanwhile. Readings between frames, as a paint entry's delivery takes, find the
+  // anchor scrolled and the box not yet, so the frame after them can too. So the node
+  // at each end may stand by the anchor as it stood then, or as it stood before a
+  // reading since the previous frame moved it: the reading at that end, or the one
+  // that last placed the node, which precedes the end where the anchor scrolled again
+  // before the node caught up. The first pairing that keeps the node's offset, the
+  // anchor keeping its layout place, answers; null where the node or the anchor moved
+  // otherwise.
   const laggedTravel = (node, anchor, from, to, axis) => {
     const ends = (at) => {
       const samples = placed.get(anchor) ?? [];
@@ -3424,7 +3427,10 @@
       for (const read of new Set([at, readingAt(node, at)?.at ?? at])) {
         const i = samples.findLastIndex((item) => item.at <= read);
         const before = Math.max(samples[i - 1]?.at, retainedFrom);
-        if (samples[i]?.at === read && before < read) times.push(before);
+        // The anchor moved at `read` or since the frame before it.
+        const frame = frames.findLast((entry) => entry.at < read)?.at;
+        const moved = samples[i]?.at === read || samples[i]?.at > frame;
+        if (moved && before < read) times.push(before);
       }
       return times;
     };

@@ -337,8 +337,9 @@ const ContributeMount = Mount.makeStream(
         const withdrawKeys = () => {
           stopControls();
           if (!installed) return;
+          const owned = installed;
           installed = null;
-          mounted()?.setContributedCommands(at, null);
+          mounted()?.setContributedCommands(at, null, owned);
         };
         const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
           if (!scope) return withdrawKeys();

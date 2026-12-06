@@ -38,7 +38,8 @@ import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { failSoft, reportFailure } from "../lib/failure.js";
+import { failSoft, placesFailure, reportFailure } from "../lib/failure.js";
+import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawNodes,
@@ -50,7 +51,7 @@ import {
   type SourceElement,
   type SourceNode,
 } from "../readings/authored-tree.js";
-import { afterDraw, keepAcross } from "../readings/effect-root.js";
+import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { beginScopedCarry } from "../records/carry.js";
 import { authoredStatesAtom } from "../records/projection/authored.js";
 import { projectMarked } from "../records/projection/data.js";
@@ -227,6 +228,7 @@ const provenanceWordsFor = (
 type SeatHostState = Readonly<{
   status: SeatStatus;
   recorded: Readonly<Record<string, string | undefined>> | null;
+  softFailure: HTMLDivElement | null;
 }>;
 
 const recordedAttrsFor = (
@@ -252,6 +254,7 @@ const recordedAttrsFor = (
 
 const sameSeatHostState = (a: SeatHostState, b: SeatHostState): boolean =>
   a.status === b.status &&
+  a.softFailure === b.softFailure &&
   (a.recorded === b.recorded ||
     (a.recorded !== null &&
       b.recorded !== null &&
@@ -279,15 +282,43 @@ type CachedReader = {
   readonly reader: ReturnType<typeof seatInputReader> | null;
 };
 
+// Microtask batch flushing post-commit focus restores and readiness settlement
+// deepest-Seat-first so an inner Seat restores focus onto its moved datum before an
+// outer Seat's stand-in fallback runs.
+const pendingSeatCommits = new Map<Element, () => void>();
+let seatCommitQueued = false;
+const flushSeatCommits = () => {
+  seatCommitQueued = false;
+  const entries = [...pendingSeatCommits.entries()];
+  pendingSeatCommits.clear();
+  entries.sort(([a], [b]) => {
+    if (a === b) return 0;
+    const pos = a.compareDocumentPosition(b);
+    if (pos & Node.DOCUMENT_POSITION_CONTAINED_BY) return 1;
+    if (pos & Node.DOCUMENT_POSITION_CONTAINS) return -1;
+    return 0;
+  });
+  for (const [, run] of entries) run();
+};
+const scheduleSeatCommit = (hostEl: Element, run: () => void) => {
+  pendingSeatCommits.set(hostEl, run);
+  if (!seatCommitQueued) {
+    seatCommitQueued = true;
+    queueMicrotask(flushSeatCommits);
+  }
+};
+
 function createSeatController(initialNode: SourceElement): SeatController {
   const sourceAtom = Atom.make<SourceElement>(initialNode);
   const statusAtom = Atom.make<SeatStatus>("loading");
+  const softFailureAtom = Atom.make<HTMLDivElement | null>(null);
   const replayAtom = Atom.make(0);
   const scope: OutputScope = initialNode.scope ?? PAGE_OUTPUT_SCOPE;
   const scopeKey = scopeKeyOf(scope);
 
   let currentNode = initialNode;
   let host: Element | null = null;
+  let disposed = false;
   let renderRegion: ReturnType<typeof attachWidgetPresentation> | null = null;
   let activeTicket: ReturnType<
     ReturnType<typeof attachWidgetPresentation>["present"]
@@ -400,29 +431,39 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   const handleDrawn = (detail: Record<string, unknown>) => {
     if (!host) return;
-    const entries = Object.entries(detail);
-    if (!entries.length) {
-      projectMarked(host, null);
-      return;
+    const inputs = [...readerCache.values()];
+    const named = inputs.filter(({ property }) => Object.hasOwn(detail, property));
+    const entry = named[0];
+    if (!entry || named.length !== 1 || Object.keys(detail).length !== 1) {
+      throw new Error(
+        `<${host.localName}> drawn must name one bound property (${inputs
+          .map(({ property }) => property)
+          .join(", ")}) with the value it drew`,
+      );
     }
-    const [property, value] = entries[0]!;
-    if (value === null || value === undefined) {
-      projectMarked(host, null);
-      return;
+    const { property, bound } = entry;
+    const value = detail[property];
+    let snapshot: DataSnapshot | null | undefined;
+    if (!bound || value === null) {
+      snapshot = null;
+    } else if (typeof value === "object") {
+      snapshot = suppliedSnapshot(value);
+    } else {
+      const primitives = sentPrimitives.get(property)?.primitives;
+      if (primitives?.has(value)) {
+        for (const candidate of primitives.keys()) {
+          if (candidate === value) break;
+          primitives.delete(candidate);
+        }
+        snapshot = primitives.get(value) ?? null;
+      } else {
+        snapshot = undefined;
+      }
     }
-    if (typeof value === "object") {
-      projectMarked(host, suppliedSnapshot(value) ?? null);
-      return;
-    }
-    const record = sentPrimitives.get(property);
-    if (!record || !record.primitives.has(value)) {
-      projectMarked(host, null);
-      return;
-    }
-    const snapshot = record.primitives.get(value) ?? null;
-    for (const candidate of record.primitives.keys()) {
-      if (candidate === value) break;
-      record.primitives.delete(candidate);
+    if (snapshot === undefined) {
+      throw new Error(
+        `<${host.localName} id=${host.id}> drew a ${property} Leaf did not set`,
+      );
     }
     projectMarked(host, snapshot);
   };
@@ -530,11 +571,12 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
   const hostStateAtom = Atom.make((get): SeatHostState => {
     const status = get(statusAtom);
+    const softFailure = get(softFailureAtom);
     const node = get(sourceAtom);
     const id = node.attrs.id ?? "";
     const decl = registry[node.tag];
     const state = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-    return { status, recorded: recordedAttrsFor(node.tag, state) };
+    return { status, recorded: recordedAttrsFor(node.tag, state), softFailure };
   }).pipe(Atom.withEquality(sameSeatHostState));
 
   const setStatus = (next: SeatStatus) => {
@@ -542,11 +584,27 @@ function createSeatController(initialNode: SourceElement): SeatController {
       documentRuntime.registry.set(statusAtom, next);
   };
 
+  const setSoftFailure = (box: HTMLDivElement | null) => {
+    const prior = documentRuntime.registry.get(softFailureAtom);
+    if (box) Equal.byReferenceUnsafe(box);
+    if (prior && prior !== box) prior.remove();
+    if (prior !== box) documentRuntime.registry.set(softFailureAtom, box);
+  };
+
   const onCommitted = () => {
     committed = true;
     boxCommitted = true;
-    keeper?.commit();
-    syncReadiness();
+    const active = host;
+    if (active) {
+      scheduleSeatCommit(active, () => {
+        if (host !== active || !committed) return;
+        keeper?.commit();
+        syncReadiness();
+      });
+    } else {
+      keeper?.commit();
+      syncReadiness();
+    }
   };
 
   const onWaitingOrFailed = (error?: unknown) => {
@@ -574,9 +632,10 @@ function createSeatController(initialNode: SourceElement): SeatController {
   };
 
   const publishOutputs = (reports: readonly unknown[]) => {
+    if (disposed) return;
     const id = currentNode.attrs.id ?? "";
     if (!id) return;
-    if (!producer) producer = mountOutputProducer(scope, id, currentNode.tag);
+    producer ??= mountOutputProducer(scope, id, currentNode.tag);
     const merged: Record<string, unknown> = {};
     for (const report of reports) {
       if (report && typeof report === "object") Object.assign(merged, report);
@@ -588,10 +647,17 @@ function createSeatController(initialNode: SourceElement): SeatController {
   };
 
   const mountHost = (activeHost: Element): (() => void) => {
+    disposed = false;
     host = activeHost;
     seatControllers.set(activeHost, controller);
+    placesFailure(activeHost, (box) => {
+      activeHost.append(box);
+      setSoftFailure(box);
+      return true;
+    });
     const unmountSource = documentRuntime.registry.mount(sourceAtom);
     const unmountStatus = documentRuntime.registry.mount(statusAtom);
+    const unmountSoftFailure = documentRuntime.registry.mount(softFailureAtom);
     const unmountReplay = documentRuntime.registry.mount(replayAtom);
 
     const id = currentNode.attrs.id ?? "";
@@ -602,8 +668,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       {
         key: "data-lf-datum",
         alike: false,
-        owns: (item) =>
-          item.parentNode !== null && drawingWidget(item.parentNode) === activeHost,
+        owns: (item) => drawingWidget(item) === activeHost,
         standIns: [activeHost],
       },
       decl?.visual ? () => layoutChanged(activeHost) : undefined,
@@ -623,10 +688,18 @@ function createSeatController(initialNode: SourceElement): SeatController {
       leaveData = joinDataDelivery(`widget:${id}:render`);
     }
     if (id && decl?.outputs) {
-      producer = mountOutputProducer(scope, id, currentNode.tag);
+      producer ??= mountOutputProducer(scope, id, currentNode.tag);
     }
 
     const drawnAbort = new AbortController();
+    activeHost.addEventListener(
+      PENDING_TASK,
+      (event) => {
+        event.stopPropagation();
+        holdPresentation((event as PendingTaskEvent).complete);
+      },
+      { signal: drawnAbort.signal },
+    );
     if (hasInputs) {
       activeHost.addEventListener(
         "drawn",
@@ -657,6 +730,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
         }
         committed = false;
         reportedError = null;
+        setSoftFailure(null);
         syncReadiness();
         if (
           activeHost.isConnected &&
@@ -670,6 +744,9 @@ function createSeatController(initialNode: SourceElement): SeatController {
     );
 
     return () => {
+      disposed = true;
+      pendingSeatCommits.delete(activeHost);
+      setSoftFailure(null);
       seatControllers.delete(activeHost);
       unsubscribeExternal();
       drawnAbort.abort();
@@ -680,8 +757,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       openHolds.clear();
       leaveData?.();
       leaveData = null;
-      if (boxCommitted && reportedError === null) setStatus("rendered");
-    const ticket = activeTicket;
+      const ticket = activeTicket;
       activeTicket = null;
       ticket?.resolve(undefined);
       renderRegion?.disconnect();
@@ -691,6 +767,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
       readyHold?.("cancel");
       readyHold = null;
       unmountReplay();
+      unmountSoftFailure();
       unmountStatus();
       unmountSource();
     };
@@ -979,6 +1056,13 @@ const drawSeatHost = (
       key: "provided",
       props: { controller, node },
     }),
+    hostState.softFailure
+      ? h.div
+          .key("soft-failure")
+          .attr("data-lf-gen", "1")
+          .style({ display: "contents" })
+          .onMount(Adopt({ nodes: [hostState.softFailure] }) as never)
+      : null,
   );
 };
 

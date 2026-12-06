@@ -3535,7 +3535,7 @@ def contents_marks_changes(page: Page) -> None:
     contents_marks(page)
     for key in ("g", "Shift+V", "v"):
         page.keyboard.press(key)
-    expect(page.locator(".lf-ins-block").first).to_be_attached()
+    expect(page.locator("[data-lf-ins-block]").first).to_be_attached()
     settle(page)
 
 

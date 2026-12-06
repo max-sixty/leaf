@@ -45,7 +45,7 @@ import { declareRanges } from "./preview-placement.js";
 import { holds } from "../lib/rect.js";
 import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "./annotation-layer.js";
-import { holdWords, keepsOnOne } from "../lib/keeps.js";
+import { holdWords, keeps, keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pointerAt } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -58,7 +58,14 @@ const MARK = "lf-mark";
 const PENDING = "lf-pending";
 const HOVER = "lf-mark-hover";
 const HERE = "lf-mark-here";
-const MARKED_WORDS = RUNTIME_PAINT_ATTRIBUTE.markedWords;
+const {
+  marked: MARKED_ATTR,
+  pending: PENDING_ATTR,
+  actionTarget: ACTION_TARGET_ATTR,
+  markHover: HOVER_ATTR,
+  markHere: HERE_ATTR,
+  markedWords: MARKED_WORDS,
+} = RUNTIME_PAINT_ATTRIBUTE;
 
 // A text node's pieces as a centred interval tree: each node holds the pieces covering
 // its centre character, sorted by start and by end, with those wholly before and after
@@ -270,19 +277,20 @@ export function createAnchorPaint({
   const outlined = () =>
     new Set([...elementMarks(marked.values()), ...pendingOutline, ...actionOutline]);
 
-  // Each element's outline classes follow the current record. Toggling the last pass's
-  // elements with this one's writes only the classes that moved.
+  // Each element's outline attributes follow the current record. Updating the last pass's
+  // elements with this one's writes only the attributes that moved.
   function paintOutlines(before              ) {
     const marks = new Set(elementMarks(marked.values()));
     const pending = new Set(pendingOutline);
     const action = new Set(actionOutline);
     for (const element of new Set([...before, ...outlined()])) {
-      element.classList.toggle(
-        "lf-mark-el",
-        marks.has(element) || pending.has(element),
+      keeps(
+        element,
+        MARKED_ATTR,
+        marks.has(element) || pending.has(element) ? "" : null,
       );
-      element.classList.toggle(PENDING, pending.has(element));
-      element.classList.toggle("lf-action-target", action.has(element));
+      keeps(element, PENDING_ATTR, pending.has(element) ? "" : null);
+      keeps(element, ACTION_TARGET_ATTR, action.has(element) ? "" : null);
     }
   }
 
@@ -299,8 +307,8 @@ export function createAnchorPaint({
     const where = marksFor(id);
     const parts = fromRow ? where.filter((mark) => mark instanceof Element) : [];
     for (const part of hoverParts)
-      if (!parts.includes(part)) part.classList.toggle(HOVER, false);
-    for (const part of parts) part.classList.toggle(HOVER, true);
+      if (!parts.includes(part)) keeps(part, HOVER_ATTR, null);
+    for (const part of parts) keeps(part, HOVER_ATTR, "");
     hoverParts = parts;
     CSS.highlights.set(
       HOVER,
@@ -330,8 +338,8 @@ export function createAnchorPaint({
     const where = marksFor(currentLocationThreadId());
     const parts = where.filter((mark) => mark instanceof Element);
     for (const part of hereParts)
-      if (!parts.includes(part)) part.classList.toggle(HERE, false);
-    for (const part of parts) part.classList.toggle(HERE, true);
+      if (!parts.includes(part)) keeps(part, HERE_ATTR, null);
+    for (const part of parts) keeps(part, HERE_ATTR, "");
     hereParts = parts;
     CSS.highlights.set(
       HERE,
@@ -726,9 +734,9 @@ export function createAnchorPaint({
     pendingOutline = [];
     actionOutline = [];
     paintOutlines(before);
-    for (const element of hereParts) element.classList.toggle(HERE, false);
-    for (const element of [...hoverParts, hoveredRow])
-      element?.classList.toggle(HOVER, false);
+    for (const element of hereParts) keeps(element, HERE_ATTR, null);
+    for (const element of hoverParts) keeps(element, HOVER_ATTR, null);
+    hoveredRow?.classList.toggle(HOVER, false);
     for (const name of [MARK, PENDING, HOVER, HERE]) CSS.highlights.delete(name);
     heldWords.clear();
     targetPaint.setTargets([]);

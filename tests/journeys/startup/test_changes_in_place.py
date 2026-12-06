@@ -42,7 +42,7 @@ def test_g_V_v_marks_what_changed_since_the_latest_version_and_takes_marks_off(
     wait_for_revision(page, 2)
     revise(d, DELTA)
     wait_for_revision(page, 3)
-    marked = page.locator("main .lf-ins-block")
+    marked = page.locator("main [data-lf-ins-block]")
     # The arrivals' news passes first, so what follows is the presses' alone.
     expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
     # Since v2, not v1: only Delta changed. The field's standing words say the
@@ -91,7 +91,7 @@ def test_on_a_touchscreen_the_news_offers_no_press(browser, serve):
     panel_tab(page, "Menu").tap()
     page.locator('.lf-fp-item[data-lf-row="versions"]').tap()
     page.get_by_role("button", name="Compare with v1 (last seen)").tap()
-    expect(page.locator("main .lf-ins-block")).to_have_count(2)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(2)
 
 
 def test_news_s_press_goes_with_its_words_under_a_resting_pointer(browser, serve):

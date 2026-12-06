@@ -726,7 +726,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
 
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
     compare_with(page, 1)
-    expect(page.locator("main .lf-ins-block")).to_have_count(5)
+    expect(page.locator("main [data-lf-ins-block]")).to_have_count(5)
 
     panel_menu(page, "versions").locator(
         ".lf-fp-version:not([data-lf-current]) > .lf-fp-item"

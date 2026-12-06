@@ -236,7 +236,7 @@ def wait_for_pending_mark(page):
     that ran out rather than the assertion written to name it."""
     page.wait_for_function(
         "() => (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"
-        " || document.querySelector('.lf-mark-el.lf-pending') !== null"
+        " || document.querySelector('[data-lf-marked][data-lf-pending]') !== null"
     )
 
 
@@ -287,7 +287,7 @@ def mark_shows_beside_composer(page):
         const box = document.querySelector('.lf-fab-bar').getBoundingClientRect();
         const rects = [...(CSS.highlights.get('lf-pending') ?? [])]
             .flatMap(r => [...r.getClientRects()])
-            .concat([...document.querySelectorAll('.lf-mark-el.lf-pending')]
+            .concat([...document.querySelectorAll('[data-lf-marked][data-lf-pending]')]
                 .map(e => e.getBoundingClientRect()));
         const onScreen = (r) => r.right > 0 && r.left < innerWidth
                              && r.bottom > 48 && r.top < innerHeight;
@@ -407,7 +407,7 @@ def current_location_mark(page):
     return {
         "text": painted(page, "lf-mark-here"),
         "elements": page.evaluate(
-            "() => [...document.querySelectorAll('.lf-mark-here')].map(e => e.id)"
+            "() => [...document.querySelectorAll('[data-lf-mark-here]')].map(e => e.id)"
         ),
     }
 
@@ -416,7 +416,7 @@ CURRENT_LOCATION = """([text, ids]) => {
     const h = CSS.highlights.get('lf-mark-here');
     const said = (h ? [...h].map(r => r.toString()).join('') : '').split(/\\s+/)
         .filter(Boolean).join(' ');
-    const on = [...document.querySelectorAll('.lf-mark-here')].map(e => e.id);
+    const on = [...document.querySelectorAll('[data-lf-mark-here]')].map(e => e.id);
     return said === text && String(on) === String(ids);
 }"""
 

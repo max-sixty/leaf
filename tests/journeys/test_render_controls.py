@@ -327,7 +327,7 @@ RING_CASES = (
                 ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
-                ("main p.lf-mark-el", "[data-lf-mark]"),
+                ("main p[data-lf-marked]", "[data-lf-mark]"),
                 (
                     "lf-shot .lf-shotcomparison .lf-shot-divider-input",
                     ".lf-shot-divider-handle[data-lf-control-focus-visible]",
@@ -1443,7 +1443,7 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
             ).click()
             # Ordinary element marks need a focusable sample for their conditional ring.
             page.locator("main p").first.evaluate(
-                "node => { node.classList.add('lf-mark-el'); node.tabIndex = 0; }"
+                "node => { node.setAttribute('data-lf-marked', ''); node.tabIndex = 0; }"
             )
         # Settled choices are user view state, so expose their focusable controls.
         for row in page.locator("lf-options[settled] .lf-settled").all():

@@ -318,7 +318,6 @@ lf-tabs[data-lf-views] > lf-tab {
     }
     :is(lf-tabs, lf-parts)[data-lf-views] > :is(lf-tab, lf-part):not([hidden]) {
       position: relative;
-      z-index: 0;
       anchor-name: --lf-tab-panel;
     }
     :is(lf-tabs, lf-parts)[data-lf-views]::after {
@@ -787,15 +786,12 @@ lf-tabs[data-lf-views] > lf-tab {
      * view fills the window below the sticky inset, so switching to it can land the
      * strip at that inset without the document's end clamping the scroll. */
 
-    /* Horizontal indexes stay with the panel they identify. Each set owns its
-   * stacking context so a nested strip releases beneath its enclosing strip,
-   * and passes its stated row height to the headers inside its panel. Every set
-   * passes on the slot it met, which a side list's column sticks at (above). */
+    /* Horizontal indexes stay with the panel they identify and pass their stated row
+     * height to headers inside the panel (`elements.css` isolates block widgets so a
+     * nested strip releases beneath its enclosing strip). Every set passes on the slot it
+     * met, which a side list's column sticks at (above). */
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
-    }
-    lf-tabs:not([list="side"]) {
-      isolation: isolate;
     }
     lf-tabs:not([list="side"]) > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));

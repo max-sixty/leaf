@@ -24,6 +24,7 @@ import {
   lastLine,
   opened,
   readLists,
+  shownSpan,
   touches,
   trailingIndentation,
 
@@ -344,9 +345,7 @@ export function createFieldPreview(
         else out.push(Decoration.replace({ widget: new Spelled(shown) }).range(a, b));
       }
       const words                               =
-        token.type === "code_inline"
-          ? [from + token.markup.length, to - token.markup.length]
-          : content;
+        token.type === "code_inline" ? shownSpan(state, placement) : content;
       if (words) {
         if (words[0] > words[1]) continue;
         const inline = INLINE[token.type];

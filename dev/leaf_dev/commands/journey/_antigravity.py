@@ -18,27 +18,35 @@ The steps, in order:
 - `mid-turn`: a comment posted during the user's running shell command enters
   the same turn via `PreInvocation` (`invocationNum > 0`) and is answered before
   the turn closes;
+- `in-place-update`: replacing `.agents/plugins/leaf` in place (as `agy plugin
+  install` does) while holding an open HTTP/1.1 connection triggers `_follow` to
+  restart the page server at its recorded URL, and a follow-up comment still
+  wakes the conversation and receives a reply;
 - `quit`: terminating `agy acp` ends the session's ancestor process so the
   page's claim becomes inactive and its endpoint is no longer live.
 """
 
 from __future__ import annotations
 
+import http.client
 import itertools
 import json
 import os
 import queue
 import shutil
+import socket
 import subprocess
 import threading
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import click
 
 from leaf.base.harnesses.antigravity import antigravity_endpoint
+from leaf.base.server import read_service, running_server
 from leaf.base.service import claim_is_active, page_claim
 from leaf.base.sessions import session_record, turn_open
 from leaf_dev import ROOT
@@ -233,19 +241,76 @@ class Antigravity(Terminal):
                 self.process.wait(timeout=10)
 
 
-def steps(agy: Antigravity, user: User, page: Path) -> None:
-    """The Antigravity journey steps after setup."""
+def _swap_plugin_in_place(place: Isolation) -> None:
+    """Replace the journey's `.agents/plugins/leaf` copy in place, mirroring
+    `agy plugin install` (new directory inode, unlinked old copy, cold `.venv`)."""
+    plugin_dir = place.work / ".agents" / "plugins" / "leaf"
+    replacement = place.root / "plugin-next"
+    previous = place.root / "plugin-previous"
+    shutil.copytree(place.payload, replacement)
+    plugin_dir.rename(previous)
+    replacement.rename(plugin_dir)
+    shutil.rmtree(previous)
 
-    def step(name: str, started: float) -> None:
-        agy.passed(user, page, name, started, name)
+
+def steps(agy: Antigravity, user: User, place: Isolation) -> None:
+    """The Antigravity journey steps after setup."""
+    page = place.page
+
+    def step(name: str, started: float, *comments: str) -> None:
+        agy.passed(user, page, name, started, *comments)
 
     started = time.monotonic()
     agy.release(user)
-    step("release", started)
+    step("release", started, "release")
 
     started = time.monotonic()
     agy.mid_turn(user, page)
-    step("mid-turn", started)
+    step("mid-turn", started, "mid-turn")
+
+    started = time.monotonic()
+    before = require(
+        running_server(page), "in-place-update: no running server before swap"
+    )
+    if socket.has_dualstack_ipv6():
+        service = require(read_service(page), "in-place-update: missing service record")
+        require(
+            service["bind"] == "::",
+            f"in-place-update: expected wildcard bind `::`, got {service['bind']!r}",
+        )
+    parts = urlsplit(before["url"])
+    assert parts.hostname is not None and parts.port is not None
+    connection = http.client.HTTPConnection(parts.hostname, parts.port, timeout=30)
+    try:
+        connection.request("GET", f"/api/state?{parts.query}")
+        response = connection.getresponse()
+        require(
+            response.status == 200 and bool(response.read()),
+            "in-place-update: keep-alive state check failed before swap",
+        )
+        _swap_plugin_in_place(place)
+        agy.until(
+            lambda: (
+                (current := running_server(page)) is not None
+                and current["server_id"] != before["server_id"]
+            ),
+            "in-place-update: page server did not restart onto the replaced plugin copy",
+        )
+    finally:
+        connection.close()
+    after = require(
+        running_server(page), "in-place-update: page server missing after swap"
+    )
+    require(
+        after["url"] == before["url"],
+        f"in-place-update: URL moved from {before['url']} to {after['url']}",
+    )
+    user.comment("reconnect")
+    agy.until(
+        lambda: user.answered("reconnect") and agy.idle(),
+        "in-place-update: follow-up comment was not answered after plugin swap",
+    )
+    step("in-place-update", started, "reconnect")
 
     started = time.monotonic()
     agy.leave()
@@ -277,7 +342,14 @@ def answering(
             check=True,
             capture_output=True,
         )
-        env = environment(XDG_STATE_HOME=str(place.state))
+        config_dir = place.root / "config"
+        (config_dir / "leaf").mkdir(parents=True)
+        # Bind the dual-stack wildcard (`::`) on every host, not only machines
+        # whose personal `~/.config/leaf/config.toml` sets `host`.
+        (config_dir / "leaf" / "config.toml").write_text('host = "127.0.0.1"\n')
+        env = environment(
+            XDG_STATE_HOME=str(place.state), XDG_CONFIG_HOME=str(config_dir)
+        )
         env["PATH"] = f"{plugin_dir / 'bin'}{os.pathsep}{env['PATH']}"
         # Pre-warm the extracted plugin's uv environment so the first hook call
         # never races the 20 s hook timeout on cold dependency sync.
@@ -298,6 +370,6 @@ def answering(
             started = time.monotonic()
             agy.setup(place.page)
             with user_at(browser, place, agy, started) as user:
-                yield user, lambda: steps(agy, user, place.page)
+                yield user, lambda: steps(agy, user, place)
         finally:
             agy.leave()

@@ -162,6 +162,7 @@ where a package answers with the browser's own call instead.
 | Whether a margin entry changed since the inventory last collected: it is no longer the same object    | `features/annotation-inventory.js` `createAnnotationInventory`                         |
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |
+| The thread a reply or rewrite draft belongs to                                                        | `records/thread/state.js` `draftThread`                                                |
 | The open conversations about an element or the part a heading heads, and whose turn                   | `records/thread/placement.js` `conversationsAbout`                                     |
 | Where a thread stands on the authored page, and the threads inside a region                           | `records/thread/placement.js` `resolveThreadPlace`, `readThreads`                      |
 | Placement record of a thread, saved draft, or pending comment                                         | `records/thread/placement.js` `placedThread`, `savedDraftPlace`, `pendingPlacement`    |

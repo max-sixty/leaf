@@ -381,6 +381,7 @@ function viewedCommand(
       if (row.run || row.runKey) continue;
       const routes = commandRoutes(readAtom, row);
       for (const entry of routes.length ? routes : [row]) {
+        if (entry.run) continue;
         if (word(readAtom, entry.control ?? row.control) !== control) continue;
         const route = entry === row ? null : entry;
         if (commandAvailable(readAtom, row, route))
@@ -537,6 +538,10 @@ function contextRows(declarations                        )            {
           id: row.id,
           title: (get) => titleOf(get, row),
           description: (get) => descriptionOf(get, row),
+          ...(row.label !== undefined && { label: row.label }),
+          ...(row.runFromCommandReference !== undefined && {
+            runFromCommandReference: row.runFromCommandReference,
+          }),
           keys: (get) =>
             routes(get).flatMap(({ binding }) =>
               binding === undefined ? [] : [binding],
@@ -560,25 +565,44 @@ const contextScopeReaders
 
   = new Set();
 export function contextScopes(
-  title        ,
   resolve
 
 
                                                                            ,
 ) {
-  const identity = Object.freeze({});
+  const identities = new Map                                   ();
+  const identityFor = (title                           ) => {
+    let id = identities.get(title);
+    if (!id) identities.set(title, (id = Object.freeze({})));
+    return id;
+  };
   // The reading stands for one walk of the scopes, which reads its rows many times, so
-  // they are read with it, through the same `get`.
-  const read = (get          , origin                ) => {
+  // they are read with it, through the same `get`. Each projected scope keeps the title
+  // of the source scope that declared its commands so the command reference merges them.
+  const read = (get          , origin                )                   => {
     const projection = resolve(get, origin);
-    if (!projection) return null;
-    return {
-      identity,
-      title,
-      contextual: true,
-      el: projection.root,
-      rows: contextRows(word(get, projection.declarations)),
-    };
+    if (!projection) return [];
+    const grouped = new Map                                          ();
+    for (const declaration of word(get, projection.declarations)) {
+      const title = declaration.scope.title;
+      let list = grouped.get(title);
+      if (!list) grouped.set(title, (list = []));
+      list.push(declaration);
+    }
+    return [...grouped.entries()].flatMap(([title, declarations]) => {
+      const rows = contextRows(declarations);
+      return rows.length
+        ? [
+            {
+              identity: identityFor(title),
+              title,
+              contextual: true,
+              el: projection.root,
+              rows,
+            },
+          ]
+        : [];
+    });
   };
   contextScopeReaders.add(read);
   return () => contextScopeReaders.delete(read);
@@ -1279,9 +1303,7 @@ const stagedRoot = (host         ) => host.shadowRoot ?? stageOf(host);
 // shadow tree declares them the same way. Generated margin controls own their visible
 // position directly; they no longer borrow scopes from hidden source controls.
 export function scopesFor(get          , node                ) {
-  const contexts = [...contextScopeReaders]
-    .map((read) => read(get, node))
-    .filter((scope) => scope !== null);
+  const contexts = [...contextScopeReaders].flatMap((read) => read(get, node));
   const found          = [];
   const seen = new Set();
   const collect = (start                ) => {

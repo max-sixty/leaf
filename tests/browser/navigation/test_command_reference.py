@@ -9,6 +9,7 @@ from render_cases_interaction import serve_obligations
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
+    leaf_page,
     open_page,
     panel_control,
     panel_menu,
@@ -508,54 +509,187 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     )
 
 
-def test_the_reference_runs_the_exact_numbered_obligation_action(browser, serve):
-    """Each obligation digit is a distinct command when invoked without a keydown."""
-    page = open_page(browser, serve_obligations(serve))
+def test_options_appear_as_one_capability_row_across_multiple_groups(browser, serve):
+    """Any number of option groups on a page collapse to one 1–9 capability row in `?`,
+    with no accrued per-option rows, while On Me still lists options 10+ and runs
+    Another option through its command route."""
+    single_html = leaf_page(
+        "single option group",
+        """<h1 id="title">Single</h1>
+<lf-group id="g1" label="First choice"><h2 id="g1-h">First choice</h2>
+<lf-options id="opts-1">
+  <lf-option id="o1-a" label="Alpha"><strong>Alpha</strong></lf-option>
+  <lf-option id="o1-b" label="Beta"><strong>Beta</strong></lf-option>
+</lf-options></lf-group>""",
+    )
+    many_options = "\n".join(
+        f'  <lf-option id="m-{i}" label="Option {i}"><strong>Option {i}</strong></lf-option>'
+        for i in range(1, 11)
+    )
+    multi_html = leaf_page(
+        "multiple option groups",
+        f"""<h1 id="title">Multiple</h1>
+<lf-group id="g1" label="First choice"><h2 id="g1-h">First choice</h2>
+<lf-options id="opts-1">
+  <lf-option id="o1-a" label="Alpha"><strong>Alpha</strong></lf-option>
+  <lf-option id="o1-b" label="Beta"><strong>Beta</strong></lf-option>
+</lf-options></lf-group>
+<lf-group id="g2" label="Multi choice"><h2 id="g2-h">Multi choice</h2>
+<lf-options id="opts-2" multiple>
+  <lf-option id="o2-a" label="One"><strong>One</strong></lf-option>
+  <lf-option id="o2-b" label="Two"><strong>Two</strong></lf-option>
+</lf-options></lf-group>
+<lf-group id="g3" label="Settled choice"><h2 id="g3-h">Settled choice</h2>
+<lf-options id="opts-3" settled>
+  <lf-option id="o3-a" label="Kept" selected><strong>Kept</strong></lf-option>
+  <lf-option id="o3-b" label="Dropped"><strong>Dropped</strong></lf-option>
+</lf-options></lf-group>
+<lf-group id="g4" label="Ten choices"><h2 id="g4-h">Ten choices</h2>
+<lf-options id="opts-4">
+{many_options}
+</lf-options></lf-group>""",
+    )
 
+    def read_options_section(page):
+        page.keyboard.press("?")
+        expect(page.locator(".lf-command-reference")).to_be_visible()
+        return page.evaluate(
+            """() => {
+              const headings = [...document.querySelectorAll('.lf-command-reference h3')]
+                .map(h => h.textContent);
+              const rows = [];
+              let inside = false;
+              for (const node of document.querySelectorAll(
+                '.lf-command-reference h3, .lf-command-reference [role=option]'
+              )) {
+                if (node.matches('h3')) { inside = node.textContent === 'In the options'; continue; }
+                if (!inside || !node.dataset.lfCommand) continue;
+                rows.push([
+                  node.dataset.lfCommand,
+                  node.querySelector('.lf-command-reference-title-words').textContent,
+                  [...node.querySelectorAll('kbd')].map(k => k.textContent.trim()),
+                ]);
+              }
+              return { headings, rows };
+            }"""
+        )
+
+    single = open_page(browser, serve(single_html))
+    single_catalog = read_options_section(single)
+    single.close()
+
+    multi = open_page(browser, serve(multi_html))
+    multi_catalog = read_options_section(multi)
+
+    assert multi_catalog["rows"] == single_catalog["rows"], (
+        single_catalog["rows"],
+        multi_catalog["rows"],
+    )
+    assert multi_catalog["rows"][0] == ["option.choose", "Choose an option", ["1–9"]]
+    assert not any(
+        cmd.startswith("option.choose-") or cmd in {"option.write", "option.done"}
+        for cmd, _, _ in multi_catalog["rows"]
+    ), multi_catalog["rows"]
+    assert ["option.reach", "Move to an option", ["⇥"]] in multi_catalog["rows"]
+    assert "While answering" not in multi_catalog["headings"]
+    assert "On a reaction" not in multi_catalog["headings"]
+
+    # Keyless label rows across the reference keep their keycaps.
+    reference = multi.locator(".lf-command-reference")
+    for command, chip in [
+        ("option.reach", "⇥"),
+        ("aim.comment", re.compile(r"^(⌥|Alt) click$")),
+        ("design.mode.comment", "click"),
+        ("draw.mode.stroke", "drag"),
+    ]:
+        expect(
+            reference.locator(f'[role=option][data-lf-command="{command}"] kbd')
+        ).to_have_text(chip)
+    expect(
+        reference.locator('[role=option][data-lf-command="option.choose"]')
+    ).to_have_attribute("aria-disabled", "true")
+    multi.keyboard.press("Escape")
+
+    # On Me still exposes option 10+ and Another option (both keyless in a 10-option
+    # group) and runs Another option through its command route rather than a dead click.
+    panel_control(multi, "queue").click()
+    card = multi.locator(
+        f'{panel_view("queue")} .lf-fp-on-item[data-lf-key="widget:opts-4"]'
+    )
+    ten = card.get_by_role("button", name="Option 10", exact=True)
+    expect(ten).to_be_visible()
+    another = card.get_by_role("button", name="Another option", exact=True)
+    expect(another).to_be_visible()
+    another.click()
+    expect(multi.locator("#opts-4 .lf-another leaf-text")).to_be_focused()
+    ten.click()
+    expect(multi.locator("#m-10")).to_have_attribute("selected", "")
+    round_trip(multi)
+
+
+def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
+    browser, serve
+):
+    """Opening `?` inside an option group or thread puts its active scope first above
+    On this page, keeps that order when toggling Quick shortcuts, and still dispatches
+    the group's digit routes."""
+    page = open_page(browser, serve_obligations(serve, comments=1))
+
+    # Focused on an option group: `In the options` promotes to section #1 without splitting
+    # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
+    # and preserving keyless gesture chips (`⇥`, `⌥ click`).
     page.keyboard.press("m")
     page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    headings = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
+    )
+    assert headings[:2] == ["In the options", "Current location"], headings
+    assert headings.index("Current location") < headings.index("On this page"), headings
+    assert "While answering" not in headings
+    choose = reference.locator('[role=option][data-lf-command="option.choose"]')
+    expect(choose).to_have_attribute("aria-disabled", "true")
+    expect(choose.locator("kbd")).to_have_text("1–9")
 
-    first = page.locator(
-        '.lf-command-reference-command[data-lf-command="option.choose-lq-keep"]'
+    quick = reference.get_by_role("checkbox", name="Quick keyboard shortcuts")
+    quick.uncheck()
+    headings_quick_off = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    second = page.locator(
-        '.lf-command-reference-command[data-lf-command="option.choose-lq-token"]'
+    assert headings_quick_off == headings, (headings, headings_quick_off)
+    expect(choose.locator("kbd")).to_have_count(0)
+    expect(
+        reference.locator('[role=option][data-lf-command="option.reach"] kbd')
+    ).to_have_text("⇥")
+    expect(
+        reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
+    ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
+    quick.check()
+    headings_quick_on = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    expect(first.locator(".lf-command-reference-title-words")).to_have_text(
-        "Keep the store"
-    )
-    expect(second.locator(".lf-command-reference-title-words")).to_have_text(
-        "Signed tokens"
-    )
+    assert headings_quick_on == headings, (headings, headings_quick_on)
+    expect(choose.locator("kbd")).to_have_text("1–9")
+    page.keyboard.press("Escape")
 
-    second.click()
+    # Pressing the group's digit after closing still picks the exact option.
+    page.keyboard.press("2")
     expect(page.locator("#lq-token")).to_have_attribute("selected", "")
     expect(page.locator("#lq-keep")).not_to_have_attribute("selected", "")
     round_trip(page)
 
-
-def test_away_from_an_obligation_the_reference_names_widget_owned_options(
-    browser, serve
-):
-    """The catalog keeps the widget's named commands and explicitly declared digits.
-
-    Outside the widget those commands are unavailable; there is no synthetic page
-    command claiming an undifferentiated digit range.
-    """
-    page = open_page(browser, serve_obligations(serve))
+    # Focused on a thread: `In a thread` promotes ahead of `Current location` and `On this page`.
+    page.keyboard.press("t")
     page.keyboard.press("?")
-    reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
-    first = reference.locator('[role=option][data-lf-command="option.choose-lq-keep"]')
-    second = reference.locator(
-        '[role=option][data-lf-command="option.choose-lq-token"]'
+    thread_headings = page.evaluate(
+        "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    expect(first).to_have_attribute("data-lf-available", "false")
-    expect(second).to_have_attribute("data-lf-available", "false")
-    expect(first.locator("kbd")).to_have_text("1")
-    expect(second.locator("kbd")).to_have_text("2")
-    expect(first).to_contain_text("Keep the store")
-    expect(second).to_contain_text("Signed tokens")
+    assert thread_headings[0] == "In a thread", thread_headings
+    assert thread_headings.index("In a thread") < thread_headings.index(
+        "On this page"
+    ), thread_headings
 
 
 def test_the_reference_reads_the_same_way_twice(browser, serve):

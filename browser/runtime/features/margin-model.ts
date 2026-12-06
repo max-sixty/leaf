@@ -33,7 +33,7 @@ import {
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import { threadAttention } from "../records/thread/workflow.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { leafSays, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
   ContributionModel,
@@ -70,6 +70,7 @@ type AnnotationBase = {
   atWork?: boolean;
   cardOpen?: boolean;
   draft?: string;
+  drafts?: readonly string[];
 };
 export type ThreadItem = AnnotationBase & {
   kind: "comment";
@@ -348,26 +349,37 @@ export const unreadIn = (items: readonly AnnotationItem[]) =>
 // the unread dot blue, matching the leaf.
 export const unreadOnUser = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
+// Whether any thread a reading carries holds an unsent reply or rewrite draft.
+export const hasDrafts = (items: readonly AnnotationItem[]) =>
+  items.some((item) => Boolean(item.drafts?.length));
+
+const withDraft = (line: Words | null, draft: boolean): Words | null => {
+  if (!draft) return line;
+  const mark = leafSays("Draft");
+  return line ? Object.freeze([...runOf(line), " · ", mark]) : mark;
+};
 
 // What a thread's margin item and its Page Map row carry of it beside its name and
 // place, from the one reading of the thread's state (`threadAttention`) that Threads
 // paints as its status: whose turn it is; the workflow its progress decoration paints
 // while the thread waits on the agent, saying that workflow's word (`workflowWord`);
 // and its line, the thread's word wherever no such receipt says it, else how many of
-// its messages the user has not read. A stalled receipt, or one waiting on a dialog in
-// the terminal, paints no progress (`progressFace`), so the line says its word.
-export function threadMarks(thread: ThreadRecord, agent: string) {
+// its messages the user has not read, with Draft appended while an unsent reply or
+// edit waits. A stalled receipt, or one waiting on a dialog in the terminal, paints no
+// progress (`progressFace`), so the line says its word.
+export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const attention = threadAttention(thread, agent);
   const onUser = attention?.turn === "user";
   const receipt = attention?.turn === "agent" ? attention.workflow : null;
   const unread = thread.unread.length;
   // The thread's word, said by whoever says it (`threadAttention`), or Leaf's count of
-  // what it holds unread.
-  const line =
+  // what it holds unread, with Draft appended while an unsent reply or edit waits.
+  const base =
     (attention &&
       (!receipt || receipt.state === "stalled" || receipt.reason !== null) &&
       attention.word) ||
     (unread ? leafSays(`${unread} unread`) : null);
+  const line = withDraft(base, hasDraft);
   return {
     userAttention: onUser
       ? {
@@ -383,20 +395,23 @@ export function threadMarks(thread: ThreadRecord, agent: string) {
 }
 
 // A reading of one item says that item's own line, as a thread's says its word or its
-// unread count (`threadMarks`); an aggregate says the turn it owes the user, else what
-// its threads hold unread. Each line is said by whoever says it (base/voice.js).
+// unread count, plus Draft while an unsent reply or edit waits (`threadMarks`); an
+// aggregate says the turn it owes the user, else what its threads hold unread, plus
+// Draft while any thread holds an unsent reply or edit. Each line is said by whoever
+// says it (base/voice.js).
 export function readingContext(choice: ReadingChoice | null | undefined) {
   const items = choice?.items ?? [];
   const attention = userAttention(items);
-  if (attention) return attention.word;
+  if (attention) return withDraft(attention.word, hasDrafts(items));
   if (items.length === 1) return items[0].context ?? null;
   const unread = unreadIn(items);
-  return unread ? leafSays(`${unread} unread`) : null;
+  return withDraft(unread ? leafSays(`${unread} unread`) : null, hasDrafts(items));
 }
 
 // The line a reading's name says too: a thread's, which is its word or what it holds
-// unread (`threadMarks`), and an aggregate's turn or unread count. Another reading's
-// line, such as a change's offer, is said by its control.
+// unread plus Draft while an unsent reply or edit waits (`threadMarks`), and an
+// aggregate's turn, unread count, or Draft. Another reading's line, such as a change's
+// offer, is said by its control.
 export const spokenContext = (choice: ReadingChoice | null | undefined) => {
   const items = choice?.items ?? [];
   return choice?.kind === "comment" || awaitingUser(items) || unreadIn(items)

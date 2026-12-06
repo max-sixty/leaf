@@ -281,16 +281,7 @@ class CodexChild:
             **(env or {}),
         )
         self.executable = codex_program()
-        self.sandbox = (
-            "read-only"
-            if self.options.get("--tools") == "Read"
-            else "danger-full-access"
-        )
-        isolated = (
-            self.executable
-            if self.sandbox == "read-only"
-            else private_program(self.executable, home, cwd, *dirs)
-        )
+        isolated = private_program(self.executable, home, cwd, *dirs)
         self.instructions = "\n\n".join(
             part
             for part in (
@@ -375,7 +366,7 @@ class CodexChild:
             params = {
                 "cwd": str(self.cwd),
                 "approvalPolicy": "never",
-                "sandbox": self.sandbox,
+                "sandbox": "danger-full-access",
                 "model": self.model,
             }
             if session := self.options.get("--resume"):

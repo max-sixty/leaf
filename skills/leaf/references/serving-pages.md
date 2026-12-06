@@ -34,8 +34,7 @@ Leaf opens no public tunnel; binding beyond loopback exposes the port to that ne
 
 A page keeps its host and port in its directory's service record, so restarting,
 changing packages, and reviving keep the same URL. `--host` changes the hostname and
-keeps the port. On macOS, restarting a `--host` page can wait ~30 s (`TIME_WAIT`) for
-the port to free up, and serving refuses if it is still taken.
+keeps the port; serving refuses if another listener holds that port.
 
 ## Unreachable URLs and `--host`
 

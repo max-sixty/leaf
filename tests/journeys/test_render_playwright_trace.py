@@ -2518,11 +2518,13 @@ def test_trace_play_press_belongs_to_its_pointer_click(browser, serve):
 
 
 from browser.test_render_playwright_trace import (
+    COVERED_MARKS,
     LANDED_ROW,
     assert_row_shown,
     scrolled_closed_tree,
 )
 from render_harness import (
+    PREVIEW,
     scroll_settled,
 )
 
@@ -2973,3 +2975,92 @@ def test_trace_images_stand_at_their_own_capture_times(browser, serve):
         )
         if shown and not preview:
             assert float(shown[1]) <= at + 0.0005, (fraction, shown[1], at)
+
+
+@pytest.mark.parametrize(
+    ("engine", "width"),
+    [
+        ("browser", 1400),
+        ("firefox_browser", 1400),
+        ("browser", 320),
+        ("firefox_browser", 320),
+    ],
+)
+def test_timeline_marks_say_their_words_beside_them_inside_the_window(
+    request, serve, engine, width
+):
+    """A timeline's marks each say their whole words when pointed at, in a preview
+    whole inside the window that never covers its own mark, at a desktop width and a
+    phone's, and after zoom changes which marks stand at the timeline's edges. Each
+    mark's preview is about the lane it stands in (timeline.js), so it covers none of
+    the lane's other marks, which are thinner than the owner's hit tests are apart. It
+    covers another mark only where no side holds a line clear of them, as at the end of
+    a phone's input lane, and then says so and lets the pointer through to them
+    (annotations/preview.js, `data-lf-covers`).
+    """
+    browser = request.getfixturevalue(engine)
+    record = json.loads(
+        (ROOT / "examples/developer/playwright-trace-gallery.data.json").read_text()
+    )["release-journey"]
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Timeline labels",
+            '<h1>Inspect recorded input</h1><lf-trace id="journey" source="trace"></lf-trace>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "trace", record)
+    context = browser.new_context(viewport={"width": width, "height": 900})
+    page = open_page(browser, url, context=context)
+    widget = page.locator("#journey")
+    timeline = widget.get_by_role("group", name="Recording timeline", exact=True)
+    timeline.scroll_into_view_if_needed()
+    # Whether each preview read covers another mark.
+    covers = []
+    for zoom in (False, True):
+        if zoom:
+            widget.get_by_role("button", name="Zoom in", exact=True).click()
+            rendered(page)
+        # Every mark that says something when pointed at (annotations/preview.js).
+        timeline.evaluate("""node => [...node.querySelectorAll('*')]
+            .forEach((el) => el.toggleAttribute('data-test-tip',
+              typeof el.lfPreview === 'function'))""")
+        marks = timeline.locator("[data-test-tip]")
+        visible = marks.evaluate_all("""nodes => nodes.map((node, index) => {
+            const box = node.getBoundingClientRect();
+            const band = node.closest('.lf-trace-scroller').getBoundingClientRect();
+            return {index, left:box.left, shown:box.width > 0
+              && box.left >= band.left && box.right <= band.right};
+          }).filter(item => item.shown).sort((a,b) => a.left-b.left)
+            .map(item => item.index)""")
+        assert visible
+        for index in (visible[0], visible[-1]):
+            mark = marks.nth(index)
+            mark.hover()
+            tooltip = page.locator(PREVIEW)
+            expect(tooltip).to_be_visible()
+            rendered(page)
+            tip = tooltip.bounding_box()
+            assert tip["x"] >= 0
+            assert tip["x"] + tip["width"] <= page.viewport_size["width"]
+            covered = page.evaluate(
+                COVERED_MARKS, [timeline.element_handle(), mark.element_handle()]
+            )
+            assert not covered["own"], tip
+            if covered["others"]:
+                expect(tooltip).to_have_attribute("data-lf-covers", "")
+                expect(tooltip).to_have_css("pointer-events", "none")
+            covers.append(bool(covered["others"]))
+            assert tooltip.text_content().strip()
+            page.mouse.move(0, 0)
+            expect(tooltip).to_be_hidden()
+        page.get_by_role("heading", name="Inspect recorded input").hover()
+        expect(page.locator(PREVIEW)).to_be_hidden()
+    # A desktop width gives every mark's preview a side clear of the other marks.
+    if width > 320:
+        assert not any(covers), covers

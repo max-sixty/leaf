@@ -143,7 +143,12 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
 
 import pytest
 from render_harness import (
+    CutOff,
+    leaf_page,
+    nudge,
     page_comment,
+    round_trip,
+    told,
 )
 
 
@@ -403,3 +408,102 @@ def test_resolving_a_thread_restyles_what_focus_marks(browser, serve):
     # one that restyles more of it.
     short, long = restyled(4), restyled(24)
     assert sum(long) - sum(short) < 10, f"4 sections: {short}\n24 sections: {long}"
+
+
+def test_agent_reply_arrivals_keep_open_panel_drafts_and_summarize_batches(
+    browser, serve
+):
+    """Unread replies announce once each, whether they arrive while the page is open or
+    were waiting when it opened, regardless of the panel's disclosure. The user keeps
+    a draft open in a thread no reply lands in, so exposure acknowledges none of them."""
+    url = serve(leaf_page("Reply arrivals", "<h1>Reply arrivals</h1>"))
+    directory = serve.page_dir
+    drafting, a, b = (
+        append_carried_log_record(
+            directory,
+            {"kind": "comment", "author": "user", "revision": 1, "text": text},
+        )
+        for text in ("Draft here", "A", "B")
+    )
+    append_carried_log_record(
+        directory,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": a["id"],
+            "text": "Earlier",
+        },
+    )
+    page = open_page(browser, url)
+    live = page.locator(".lf-live")
+    expect(live).to_have_text("Earlier")
+
+    open_panel_thread(page, drafting["id"])
+    draft = panel_field(page)
+    write(draft, "Keep this draft")
+    draft.focus()
+    page.evaluate(
+        """() => {
+          window.__lfReplyAnnouncements = [];
+          new MutationObserver(() => {
+            const words = document.querySelector('.lf-live').textContent;
+            if (words) window.__lfReplyAnnouncements.push(words);
+          }).observe(document.querySelector('.lf-live'), {childList: true, subtree: true});
+        }"""
+    )
+    append_carried_log_record(
+        directory,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": b["id"],
+            "text": "For B",
+        },
+    )
+    told(page)
+    expect(live).to_have_text("For B")
+    expect(draft).to_be_focused()
+    expect(draft).to_have_js_property("value", "Keep this draft")
+
+    reads = CutOff().hold(page)
+    append_carried_log_record(
+        directory,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": a["id"],
+            "text": "More for A",
+        },
+    )
+    append_carried_log_record(
+        directory,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": b["id"],
+            "text": "More for B",
+        },
+    )
+    reads.restore()
+    told(page)
+    expect(live).to_have_text("2 replies in 2 threads")
+    expect(draft).to_be_focused()
+    expect(draft).to_have_js_property("value", "Keep this draft")
+
+    # A fresh server snapshot of unchanged content makes no fresh announcement;
+    # a fresh document announces what the user has still not read. Moving the
+    # freshness token ensures this actually admits another read.
+    nudge(directory)
+    told(page)
+    round_trip(page)
+    expect(live).to_have_text("2 replies in 2 threads")
+    assert page.evaluate("() => window.__lfReplyAnnouncements") == [
+        "For B",
+        "2 replies in 2 threads",
+    ]
+    page.reload()
+    expect(page.locator(".lf-live")).to_have_text("4 replies in 2 threads")

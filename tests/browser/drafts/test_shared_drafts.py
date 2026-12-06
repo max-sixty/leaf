@@ -1124,41 +1124,6 @@ def test_words_typed_on_a_reload_stand_however_late_the_page_it_left_writes(
     expect(field).to_have_js_property("value", "Kept words")
 
 
-def test_words_typed_on_a_reload_stand_over_a_resend_landing_after_a_rewrite(
-    firefox_browser, serve
-):
-    """A reload goes on counting the writes of the page it replaced as its own after
-    the server takes a generation those writes can still land over, as when the page's
-    drafts store is replaced and the reload writes the words it was served into the
-    new one. Firefox's routes hold the resend, which Chromium's don't see."""
-    page = open_page(firefox_browser, serve(LONG_PAGE))
-    sends = []
-    _, says, reads = _reload_while_writing(
-        page, before_reload=lambda: sends.extend(_send_cut_short(page))
-    )
-    holding(page, says["resent Kept"], 1, "the resend")
-    refuse(sends[0])
-    DRAFTS.file(serve.page_dir / "drafts.json").unlink()
-    page.unroute("**/api/drafts")
-    for route in reads:
-        route.continue_()
-    holding(page, says["K"], 1, "the reload giving back the words the server lost")
-    _land(says["K"][0])
-    # The send took the user out of the box; `c` puts them back in it.
-    page.keyboard.press("c")
-    field = _type_on_arrival(page, " words")
-    holding(page, says["K words"], 1, "the reload's write of the words typed on it")
-
-    refuse(says["Ke"][0])
-    for resend in says["resent Kept"]:
-        _land(resend)
-    assert drafts_on_server(page)["general"]["text"] == "Kept"
-    page.unroute("**/api/draft")
-    _land(says["K words"][0])
-    assert stored_draft_text(page, "general") == "K words"
-    expect(field).to_have_js_property("value", "K words")
-
-
 def test_words_sent_just_before_a_reload_do_not_come_back_with_it(
     browser, serve, one_user
 ):

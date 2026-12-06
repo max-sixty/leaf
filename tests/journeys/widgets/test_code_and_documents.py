@@ -3,8 +3,11 @@
 from base64 import b64encode
 
 import pytest
+from browser.threads import open_panel_thread
 from browser.widgets.test_code_and_documents import HOLD_QUEUE, ROWS, closed_documents
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_navigation import source_revision
 from render_harness import (
     held_frames,
     leaf_page,
@@ -145,3 +148,45 @@ def test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole(
               top: at.top - box.top};
     }""")
     assert landed == {"shown": True, "hit": 880, "top": landed["top"]}, landed
+
+
+def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
+    browser, serve
+):
+    """A comment on the text of a document in a closed tab stands on the document
+    while the document has yet to report its draw, and says nothing about earlier
+    data: the comment is on the data the document will draw. Read as a revision
+    mismatch, it would say "Earlier data" for the seconds before the document drew."""
+    url = closed_documents(serve, 3)
+    comment = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Is line 7 right?",
+            "anchor": {
+                "section": "doc-2",
+                "datum": "document",
+                "identity": "document",
+                "source": "text-2",
+                "source_revision": source_revision(serve.page_dir, "text-2"),
+                "quote": "line 7 of document 2",
+            },
+        },
+    )
+    seen = """(() => {
+      window.earlier = false;
+      new MutationObserver(() => {
+        for (const status of document.querySelectorAll('.lf-anchor-status'))
+          if (status.textContent.includes('Earlier data')) window.earlier = true;
+      }).observe(document, {childList: true, subtree: true, characterData: true});
+    })()"""
+    page = open_page(browser, url, init_script=HOLD_QUEUE + ";" + seen, upgraded=False)
+    page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
+    quote = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote")
+    expect(quote).to_be_visible()
+    expect(page.locator("#doc-2")).not_to_have_class("lf-rendered")
+    expect(quote).not_to_contain_text("Earlier data")
+    expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
+    assert not page.evaluate("window.earlier")

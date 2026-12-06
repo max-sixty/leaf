@@ -119,8 +119,8 @@
         white-space: nowrap;
       }
 
-      /* In the fork map, forks are tinted, and the one with the session's tools
-         is outlined too. */
+      /* In the fork map, forks are tinted, and those with the session's tools
+         are outlined too. */
       #forks-map-diagram .pele-node:is(.fork, .tools) :is(rect, polygon, path) {
         fill: var(--lf-accent-tint);
         stroke: var(--lf-accent);
@@ -1788,7 +1788,7 @@ flowchart TD
                       <span class="m-no"><span class="site-sr-only">No</span></span>
                     </td>
                   </tr>
-                  <tr id="harness-row-clerk">
+                  <tr id="harness-row-turn-end-check">
                     <th scope="row">Turn-end check (experimental)</th>
                     <td>
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
@@ -4555,21 +4555,23 @@ EOF</code></pre>
               conversation.
             </p>
             <p id="forks-kinds">
-              Leaf makes three kinds of fork, at two moments. When the user writes in a
+              Leaf makes four kinds of fork, at two moments. When the user writes in a
               thread, Leaf makes a line fork and, on a long thread, a summary fork. When
-              the main thread ends a turn, it makes the turn-end check. None can call
-              tools, so each answers in text and Leaf acts on the answer. The fork
-              subagent is the main thread's own: it has the session's tools, and the
-              main thread spawns it where a message's work can run beside its own. This
-              tab follows a thread message, then the
+              the main thread ends a turn, it makes the turn-end check, which starts a
+              repair fork for a page whose stale passages Leaf can't fix itself. The
+              first three can't call tools, so each answers in text and Leaf acts on the
+              answer; the repair fork has the session's tools and rewrites the page's
+              source itself. The fork subagent is the main thread's own: it has the
+              session's tools, and the main thread spawns it where a message's work can
+              run beside its own. This tab follows a thread message, then the
               <a href="#turn-end-fork">turn-end check</a>.
             </p>
             <figure id="forks-map" class="diagram-figure gist">
-              <lf-diagram id="forks-map-diagram" data-height="990">
+              <lf-diagram id="forks-map-diagram" data-height="1092">
                 <pre>
 flowchart TD
   accTitle: Leaf's forks in Claude Code and what each does
-  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself, and passes anything else to the agent in a note it reads at its next step.
+  accDescr: When the user writes in a thread, Leaf delivers the message to the main thread as it delivers any input, and beside that delivery a line fork without tools writes the agent's working line, which Leaf posts unless the agent has spoken in the thread first. Where the work can run beside its own, the main thread starts the message and spawns a fork subagent with the session's tools, which answers in the thread, and can pass the thread's later messages on to it; Claude Code tells the main thread as the fork's run ends. On a long thread, a summary fork without tools starts beside the line fork, and Leaf posts its summary of the earlier messages. When the main thread ends a turn, the turn-end check, without tools, reads the conversation and the page. For each question the agent left the user only in chat it gives notes, from which a writer that sees only the notes writes the question, and Leaf posts it On Me; Leaf swaps a few stale words itself; for any other stale passage it starts a repair fork with the session's tools, which rewrites the passage, and Leaf reports to the agent what changed or remains undone; and Leaf passes anything else to the agent in a note it reads at its next step.
   msg["The user writes&lt;br/&gt;in a thread"] --&gt; line["Line fork&lt;br/&gt;no tools"]
   msg -. long thread .-&gt; sum["Summary fork&lt;br/&gt;no tools"]
   msg -- "delivered as any input" --&gt; main["Main thread"]
@@ -4583,16 +4585,18 @@ flowchart TD
   check -- "question left in chat:&lt;br/&gt;notes on it" --&gt; writer["Writer&lt;br/&gt;the notes only"]
   writer --&gt; onme["Leaf posts it On Me"]
   check -- a few stale words --&gt; edit["Leaf swaps them"]
+  check -- other stale passages --&gt; repair["Repair fork&lt;br/&gt;the session's tools"]
+  repair --&gt; rewrote["Leaf reports what changed&lt;br/&gt;or remains undone"]
   check -- anything else --&gt; note["A note the agent reads&lt;br/&gt;at its next step"]
   class line,sum,check fork
-  class work tools
+  class work,repair tools
 </pre>
               </lf-diagram>
               <figcaption id="forks-map-caption">
                 <strong>Leaf's forks in Claude Code.</strong> Forks are tinted, and the
-                fork subagent, outlined, is the one with the session's tools, which the
-                main thread spawns rather than Leaf. The writer is a model call that
-                reads no conversation, not a fork.
+                two with the session's tools are outlined: the fork subagent, which the
+                main thread spawns, and the repair fork, which Leaf starts. The writer
+                is a model call that reads no conversation, not a fork.
               </figcaption>
             </figure>
             <details id="forks-carrier-details">
@@ -5395,7 +5399,7 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-check"
-                  label="fork_prompt, src/leaf/agents/clerk.py"
+                  label="fork_prompt, src/leaf/agents/turn_end_check.py"
                   preview="markdown"
                   data-prompt="turn-end"
                 ></lf-text-document>
@@ -5439,13 +5443,13 @@ sequenceDiagram
                 </p>
                 <lf-text-document
                   id="prompt-turn-end-writer-system"
-                  label="system prompt: WRITER and WRITING, src/leaf/agents/clerk.py"
+                  label="system prompt: WRITER and WRITING, src/leaf/agents/turn_end_check.py"
                   preview="markdown"
                   data-prompt="turn-end-writer-system"
                 ></lf-text-document>
                 <lf-text-document
                   id="prompt-turn-end-writer-request"
-                  label="request: writer, src/leaf/agents/clerk.py"
+                  label="request: writer, src/leaf/agents/turn_end_check.py"
                   preview="markdown"
                   data-prompt="turn-end-writer-request"
                 ></lf-text-document>
@@ -5468,8 +5472,13 @@ sequenceDiagram
                 the user reads them from, swaps in just the words that change, checks
                 that the page then reads as the fork asked, saves it as any save is
                 checked, and tells the agent the old and new words, so the agent can
-                change them back or rewrite them. A fix that needs more than a sentence,
-                or that Leaf can't place, goes to the agent instead.
+                change them back or rewrite them. Any other stale passage, one that
+                needs more than a few words or whose fix Leaf can't place, goes to a
+                repair fork: a fork of the session with its tools, which rewrites the
+                passage in the page's source, and Leaf tells the agent what changed or
+                remains undone. Leaf starts one only while no turn has opened since the
+                check read the conversation, and only in a permission mode that asks the
+                user nothing; otherwise the passage reaches the agent as a finding.
               </p>
               <p id="fork-findings">
                 Only the agent settles an On Me item or adds to its own list, so the
@@ -5558,14 +5567,21 @@ sequenceDiagram
                     >
                     skips the subagent's tool boundary (<code>worker_tool_batch</code>).
                   </li>
-                  <li id="source-clerk">
+                  <li id="source-turn-end-check-module">
                     <a
-                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/clerk.py"
-                      ><code>src/leaf/agents/clerk.py</code></a
-                    >: Leaf's clerk, the turn-end check: its header holds what the check
-                    writes and why, and the user's choices behind it, the writer among
-                    them; <code>fork_prompt</code> writes the fork's prompt and
+                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/turn_end_check.py"
+                      ><code>src/leaf/agents/turn_end_check.py</code></a
+                    >: the turn-end check: its header holds what the check writes and
+                    why, and the user's choices behind it, the writer among them;
+                    <code>fork_prompt</code> writes the fork's prompt and
                     <code>writer</code> the writer's.
+                  </li>
+                  <li id="source-page-repair">
+                    <a
+                      href="https://github.com/max-sixty/leaf/blob/main/src/leaf/agents/page_repair.py"
+                      ><code>src/leaf/agents/page_repair.py</code></a
+                    >: how Leaf changes the words of a page the check finds stale, in
+                    place or through a repair fork, and tells the agent what changed.
                   </li>
                   <li id="source-agent-queue">
                     <a

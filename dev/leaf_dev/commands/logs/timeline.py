@@ -13,7 +13,7 @@ PAGE is a page directory, or any directory holding a page's `events.jsonl` and
   and commands leave: `follower`, as the session's pages follower first reads the page
   (`leaf.commands.hooks.cmd_pages`), so a message that got no line fork shows whether one ran;
   `fork_asked`, as Leaf gave a line fork its question; `fork_outcome`, what came of it
-  (`leaf.agents.forks`); `turn_end_check`, the clerk's fork (`leaf.agents.clerk`); `leaf_command`,
+  (`leaf.agents.forks`); `turn_end_check`, the turn-end check's fork (`leaf.agents.turn_end_check`); `leaf_command`,
   with the error where Leaf refused it; and `watch` (`leaf.log.interaction_log`); and the
   browser's own `event_submit` and `reply_visible`;
 - each Claude Code session the page names: its transcript, from `claude/` in the PAGE
@@ -128,7 +128,7 @@ def page_entries(page: Path, since, until) -> tuple[list[dict], set[str], dict]:
             out.append(
                 entry(
                     at,
-                    "clerk",
+                    "check",
                     "turn-end check: "
                     + (
                         ", ".join(

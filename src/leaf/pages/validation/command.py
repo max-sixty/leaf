@@ -24,7 +24,6 @@ from leaf.log.event_log import read_events
 from leaf.records.authored_checks.source import (
     check_source,
     moved_threads,
-    retired_without_answer,
     source_advice,
 )
 from leaf.serving.handover_pass import remember_reading
@@ -88,7 +87,6 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
         found = [
             *result.errors,
             *moved_threads(page_dir, events, active - 1, result),
-            *retired_without_answer(events, result),
             *source_advice(page_dir, result),
             *(lint_page_packages(page_dir) if result.registry is not None else ()),
             *other_version_drafts(page_dir),

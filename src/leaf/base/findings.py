@@ -1668,11 +1668,6 @@ _TEXT = {
         "unpointable — a comment aimed at a block with no id lands on the whole of"
         f" the element named: {_blocks(v)}; give each block its own id"
     ),
-    "retired-without-answer": lambda at, v: (
-        f"{_line(at, v)}: retires the question without writing the user's answer into"
-        f" markup ({v['holds']}); record that state on the settled widget so the"
-        " stamped version keeps the user's pick"
-    ),
     "uncoloured-language": lambda at, v: (
         f'{_line(at, v)}: class="language-{v["language"]}" names no language Leaf'
         " colours, so its code shows uncoloured; Leaf colours "

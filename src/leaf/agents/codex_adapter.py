@@ -56,7 +56,7 @@ from leaf.base.harnesses.base import Harness
 from leaf.base.leases import adapter_is_live, wait_is_live
 from leaf.base.refusals import Refused
 from leaf.base.sessions import ensure_session, hooks_ran
-from leaf.base.state import flocked, session_file, state_home
+from leaf.base.state import flocked, session_file
 from leaf.records.transaction import PageTransaction, owned_pages
 
 if TYPE_CHECKING:
@@ -278,7 +278,6 @@ def start_adapter(harness: Harness, codex_path: str, launcher: Path | None) -> N
         harness=harness,
         what="Codex delivery",
         log=adapter_log_path(harness.session),
-        cwd=state_home(),
         launcher=launcher,
     ):
         pass

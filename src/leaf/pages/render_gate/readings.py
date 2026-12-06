@@ -32,11 +32,12 @@ from leaf.source.render_checks import (
 from leaf.source.structure import SourceDocument
 
 # A probe's arguments cross as JSON, so a node only CDP can name is handed to the
-# `issueNode` probe as the receiver of a call made on the node itself.
+# `issueNode` probe as the receiver of a call made on the node itself. A cross-origin
+# frame withholds where its node stands, so the page's issue there has no place.
 _ISSUE_NODE = (
     "function () { const view = (this.ownerDocument ?? this).defaultView;"
-    " let driver; try { driver = view.top.__leafRenderDriver; }"
-    " catch (error) { if (error.name === 'SecurityError') return null; throw error; }"
+    " let driver; try { driver = view.top.__leafRenderDriver; } catch (error) {"
+    " if (error.name === 'SecurityError') return {at: '', owned: true}; throw error; }"
     " return driver.call({name: 'issueNode', args: [this]}); }"
 )
 
@@ -63,8 +64,11 @@ class DevtoolsIssues:
     Listening starts before navigation; the reading is taken once the page settles,
     when the probe that locates a node has loaded. Each is advice: an issue's code
     names Chrome's lint, and a request that actually fails also reaches the console
-    as an error, which refuses the page. Firefox keeps no such panel, so a page the
-    check draws in Firefox (`browser.launch_browser`) reads none."""
+    as an error, which refuses the page. An issue about a node that has left the page
+    is about nothing the reader sees, so it is passed over: Leaf's root draws the body
+    again in place of the one the browser parsed (`runtime/records/leaf-root.js`), and
+    Chrome raises the issue again on the node it draws. Firefox keeps no such panel,
+    so a page the check draws in Firefox (`browser.launch_browser`) reads none."""
 
     def __init__(self, page):
         self._raised = []
@@ -77,12 +81,14 @@ class DevtoolsIssues:
         self._cdp.send("Audits.enable")
 
     def _node(self, backend_id: int) -> dict | None:
+        """Where the node is and whether the page owns it, or None where it has left
+        the page, as a node of a frame that no longer stands has."""
         from playwright.sync_api import Error as PlaywrightError
 
         try:
             node = self._cdp.send("DOM.resolveNode", {"backendNodeId": backend_id})
         except PlaywrightError:
-            return None  # the node left the document after Chrome raised the issue
+            return None
         # Preserve the actual node for the ownership reading. Lifting a shadow
         # input to its iframe first would turn a control's issue into the page's.
         return self._call(node["object"], _ISSUE_NODE, by_value=True)["value"]
@@ -115,7 +121,7 @@ class DevtoolsIssues:
             nodes = [v for k, v in fields if k == "nodeId" or k.endswith("NodeId")]
             details = [[k, v] for k, v in fields if not k.endswith("Id") and v != ""]
             node = self._node(nodes[0]) if nodes else None
-            if node is not None and not node["owned"]:
+            if nodes and (node is None or not node["owned"]):
                 continue
             found.append(
                 Finding(

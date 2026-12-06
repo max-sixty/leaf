@@ -200,9 +200,9 @@
 // move in frames where a scroll also moves it stands only on Chrome's report, so one
 // under 3 px a frame, a transform's, or one in Firefox or WebKit (which emit no
 // layout-shift entries) passes on a fast host and may fail on a starved one. A step
-// that moves a landmark less than a pixel is never asked for a declaration's
-// permission, so a declared region growing that slowly fails what follows it on a fast
-// host and passes on a starved one, whose steps are larger.
+// that moves a landmark less than a pixel is asked only for append growth's
+// permission, so a region declared to widen or reflow that slowly fails what follows
+// it on a fast host and passes on a starved one, whose steps are larger.
 //
 // Unchanged frames. A reading appends to the ledger only where a node's reading
 // differs from its last, so a frame on which nothing could have changed keeps the
@@ -1225,6 +1225,7 @@
   const placed = new WeakMap();
   const scrolled = new WeakMap();
   const animated = new WeakMap();
+  const appendTailMotion = new WeakSet();
   const floating = new WeakMap();
   let floatingOwners = new Set();
   // An animated property's value as a translation reads it. The individual `translate`
@@ -1281,12 +1282,25 @@
         : null;
     }
     if (
-      ["left", "top", "marginLeft", "marginTop"].includes(property) &&
+      [
+        "left",
+        "top",
+        "marginLeft",
+        "marginTop",
+        "marginBlockStart",
+        "paddingBlockStart",
+      ].includes(property) &&
       /^-?[\d.]+px$/.test(value)
     )
       return {
         left: property.endsWith("Left") || property === "left" ? parseFloat(value) : 0,
-        top: property.endsWith("Top") || property === "top" ? parseFloat(value) : 0,
+        top:
+          property.endsWith("Top") ||
+          property === "top" ||
+          property === "marginBlockStart" ||
+          property === "paddingBlockStart"
+            ? parseFloat(value)
+            : 0,
       };
     return null;
   };
@@ -1410,6 +1424,8 @@
         "bottom",
         "marginLeft",
         "marginTop",
+        "marginBlockStart",
+        "paddingBlockStart",
       ]
         .filter((property) => !competing.has(property))
         .map((property) => [property, animatedValue(target, style, property)]),
@@ -1870,13 +1886,34 @@
       }
       return !modal;
     };
+    // A `data-lf-append-tail` element inside a `data-lf-reflow="append"` region owns
+    // its own margin shift on its descendants while `appendGrowth` continues to judge
+    // every box outside.
+    const isAppendTailUnfold = (animation) => {
+      if (appendTailMotion.has(animation)) return true;
+      const target = animation.effect?.target;
+      if (
+        !(target instanceof Element) ||
+        !target.hasAttribute("data-lf-append-tail") ||
+        !moves(animation)
+      )
+        return false;
+      for (let parent = up(target); parent instanceof Element; parent = up(parent)) {
+        if (parent.getAttribute("data-lf-reflow") === "append") {
+          appendTailMotion.add(animation);
+          return true;
+        }
+      }
+      return false;
+    };
     const entry = frame
       ? {
           at,
           start: time,
           nodes,
           motion: animations.filter(
-            (animation) => animated.get(animation)?.at(-1)?.scroll,
+            (animation) =>
+              animated.get(animation)?.at(-1)?.scroll || isAppendTailUnfold(animation),
           ),
           moving,
           complete: true,
@@ -1920,7 +1957,11 @@
         getComputedStyle(paintedElement).display === "contents"
       )
         paintedElement = up(paintedElement);
+      // A node read once more as it goes into skipped content paints nothing there,
+      // though the box it lays out in, past `display: contents`, is drawn: a fold's
+      // own box stands while it skips what it holds.
       const shown =
+        !leaving.has(node) &&
         paintedElement instanceof Element &&
         exposed(element) &&
         paintedElement.checkVisibility({ checkOpacity: true });
@@ -2943,7 +2984,7 @@
   // the user waits for grows the panel's thread view, and in thread-preview.js's header,
   // where news lifts a margin card's head as it holds its foot or its reply box's top,
   // or rises beside its subject).
-  const appendGrowth = (around) => {
+  const appendGrowth = (around, animations = []) => {
     if (around.length !== 3) return [];
     const first = around[0].at,
       last = around[2].at;
@@ -2985,7 +3026,7 @@
       const rects = around.map(({ at }) => restingBox(node, at));
       if (!rects.every(Boolean)) return 0;
       const rise = rects[0].top - rects[2].top;
-      return rise >= 1 &&
+      return rise > 1e-3 &&
         rects.every(
           (rect) =>
             ["left", "right"].every(
@@ -3029,7 +3070,7 @@
         after = children[2];
       const prior = read(source, first),
         next = read(source, last);
-      if (!prior || !next || next.bottom - prior.bottom < 1) return [];
+      if (!prior || !next || next.bottom - prior.bottom <= 1e-3) return [];
       const grown = next.bottom - prior.bottom;
       // The end grows: children join after the old ones, which keep their boxes, or,
       // where none joins, the last old one grows at its foot where it declares itself
@@ -3055,6 +3096,28 @@
           const box = read(child, last);
           return box && box.top >= tailBox.top - 1;
         });
+      const tailGrowing = (child) => {
+        // Read before the growth: a tail may drop the mark in the render that grows it.
+        if (!paintAt(child, first)?.appendTail) return false;
+        const fromBox = read(child, first),
+          toBox = read(child, last);
+        if (!fromBox || !toBox) return false;
+        // The tail's own growth is the region's whole growth.
+        const delta = toBox.bottom - fromBox.bottom;
+        if (delta <= 1e-3 || Math.abs(delta - grown) >= 1) return false;
+        if (footGrowth(child, delta)) return true;
+        // An unfolding tail may also shift its top down by its own active margin animation.
+        const own = animations.filter(
+          (animation) => continued(animation).effect?.target === child,
+        );
+        const margin = own.length ? animationMotion(child, first, last, own).top : 0;
+        return (
+          margin > 1e-3 &&
+          Math.abs(toBox.left - fromBox.left) < 1 &&
+          Math.abs(toBox.right - fromBox.right) < 1 &&
+          Math.abs(toBox.top - fromBox.top - margin) < 1
+        );
+      };
       if (
         !before.length ||
         (!replaced &&
@@ -3062,21 +3125,10 @@
             !before.every(
               (child, i) =>
                 children.every((nodes) => nodes[i] === child) &&
-                (stable(child) ||
-                  (after.length === before.length &&
-                    i === before.length - 1 &&
-                    // Read before the growth: a tail may drop the mark in the
-                    // render that grows it.
-                    paintAt(child, first)?.appendTail &&
-                    footGrowth(child, grown) &&
-                    // The tail's own growth is the region's whole growth.
-                    Math.abs(
-                      read(child, last).bottom - read(child, first).bottom - grown,
-                    ) < 1)),
-            ) ||
-            // Where none joins, the growth is the tail's: the region's own box growing
-            // around unchanged children is no arrival.
-            (after.length === before.length && stable(before.at(-1))))) ||
+                (after.length === before.length && i === before.length - 1
+                  ? tailGrowing(child)
+                  : stable(child)),
+            ))) ||
         !footGrowth(source, grown)
       )
         return [];
@@ -3104,8 +3156,10 @@
       let stand = port;
       if (rise)
         for (const owner of ancestryAt(port, first).slice(1)) {
+          const ownerRise = headRise(owner);
           if (
-            Math.abs(headRise(owner) - rise) >= 1 ||
+            !ownerRise ||
+            Math.abs(ownerRise - rise) >= 1 ||
             Math.abs(drop(owner) - drop(port)) >= 1
           )
             break;
@@ -3133,7 +3187,14 @@
   const restingLayout = layoutAt;
   // How far the append growth `growth` carried `node` between `around`'s frames, in
   // layout pixels, where that carry is its whole move; otherwise nothing.
-  const permittedAppend = (node, previousRect, currentRect, around, growth) => {
+  const permittedAppend = (
+    node,
+    previousRect,
+    currentRect,
+    around,
+    growth,
+    motion = { left: 0, top: 0 },
+  ) => {
     const first = around[0].at,
       last = around[2].at;
     const element = node.nodeType === Node.TEXT_NODE ? up(node) : node;
@@ -3221,7 +3282,7 @@
       const axis = edge === "left" || edge === "right" ? "left" : "top";
       const prior = previousRect[edge] - priorBox[axis] + before[axis];
       const next = currentRect[edge] - nextBox[axis] + after[axis];
-      return Math.abs(next - prior - carry[axis]) < 1;
+      return Math.abs(next - prior - motion[axis] - carry[axis]) < 1;
     })
       ? carry
       : null;
@@ -3486,6 +3547,18 @@
         }
       }
       if (sameAttachment && was.plane !== now.plane) {
+        // Credit only the plane switch itself: read the first sample on `now.plane`
+        // after `from` so later size growth on the destination plane (credited by
+        // appendGrowth on its own step) is not double-counted across multi-frame runs.
+        const switched = selections.find(
+          (reading) =>
+            reading.at > from &&
+            reading.at <= to &&
+            reading.selection?.plane === now.plane &&
+            reading.selection.tenure === was.tenure &&
+            reading.selection.subject === was.subject &&
+            reading.selection.anchor === was.anchor,
+        ) ?? { at: to, selection: now };
         // A selection's point is measured from its frame's box: the subject anchor's
         // in the page's plane, the holding region's in a region's, the window's in
         // the window's.
@@ -3503,17 +3576,17 @@
           );
         };
         const before = origin(was, from),
-          after = origin(now, to);
+          after = origin(switched.selection, switched.at);
         if (before && after) {
           for (const axis of ["left", "top"]) {
             if (anchored[axis]) continue;
             const predicted = (selection, frame) =>
               writtenPoint(selection, axis) + frame[axis];
             const beforePoint = predicted(was, before),
-              afterPoint = predicted(now, after);
+              afterPoint = predicted(switched.selection, after);
             credit(motion, "floating_plane", owner, axis, afterPoint - beforePoint, {
               before: was,
-              after: now,
+              after: switched.selection,
               before_origin: before,
               after_origin: after,
               crosses_fixed: crossesFixed,
@@ -3910,8 +3983,10 @@
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.
   const innerReflow = (motion, node, element, from, to, animations, boxes) => {
-    const resizing = [...new Set(animations.map(continued))].filter((animation) =>
-      effectProperties(animation).some((property) => SIZE_GEOMETRY.has(property)),
+    const resizing = [...new Set(animations.map(continued))].filter(
+      (animation) =>
+        !appendTailMotion.has(animation) &&
+        effectProperties(animation).some((property) => SIZE_GEOMETRY.has(property)),
     );
     if (!resizing.length) return;
     const held = ancestryAt(element, from),
@@ -4055,6 +4130,7 @@
           });
       }
       if (!isAncestor(target)) {
+        if (appendTailMotion.has(animation)) continue;
         // A vertical size animation can move boxes later in its flow. The size change
         // must propagate through its ancestors to a following in-flow branch.
         const properties = effectProperties(animation);
@@ -4097,6 +4173,7 @@
       for (const property of effectProperties(animation)) {
         if (properties.has(property)) continue;
         properties.add(property);
+        if (property === "paddingBlockStart" && element === target) continue;
         if (!(property in before.values) || !(property in after.values)) continue;
         const prior = animationTranslation(property, before.values[property]);
         const next = animationTranslation(property, after.values[property]);
@@ -4303,7 +4380,7 @@
       if (!start || start === to) continue;
       const around = [start, start, to];
       const growth = () => {
-        if (!growths.has(start)) growths.set(start, appendGrowth(around));
+        if (!growths.has(start)) growths.set(start, appendGrowth(around, animations));
         return growths.get(start);
       };
       const readings = around.map(({ at }) => readingAt(node, at));
@@ -4357,43 +4434,29 @@
             held[i] = { left: by.left + step.left, top: by.top + step.top };
             permits.set(node, held);
           };
-          if (
-            !carriedBy(previousRect, currentRect, "y") &&
-            !carriedBy(previousRect, currentRect, "x")
-          )
-            continue;
           const from = layoutAt(node, around[before].at),
             to = layoutAt(node, around[after].at);
           const layoutLeft = previousRect.left - prior.rect.left + from.left;
           const layoutTop = previousRect.top - prior.rect.top + from.top;
           const nextLeft = drawnRect.left - next.rect.left + to.left - shift.left;
           const nextTop = drawnRect.top - next.rect.top + to.top - shift.top;
-          const x =
-            carriedBy(previousRect, currentRect, "x") !== 0 &&
-            Math.abs(layoutLeft - nextLeft) >= 1 &&
-            Math.abs(
-              currentRect.left - previousRect.left - scroll.left - motion.left,
-            ) >= 1;
-          const y =
-            carriedBy(previousRect, currentRect, "y") !== 0 &&
-            Math.abs(layoutTop - nextTop) >= 1 &&
-            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
-          if (!x && !y) continue;
           if (
             !permitted &&
             readIn(around[before], node) &&
-            readIn(around[after], node)
+            readIn(around[after], node) &&
+            Math.abs(nextTop - layoutTop) > 1e-3
           ) {
             // A run's comparison spans transitions a declaration may not permit
             // together, so it takes away only what each step's own comparison found
-            // permitted. Append growth measures how far it carried the node, so a drift
-            // beside it within its tolerance stays the node's own.
+            // permitted. Ask append growth on sub-pixel steps too so the ease-out
+            // tail of a smooth unfold credits its exact carry without crediting drift.
             const appended = permittedAppend(
               node,
               previousRect,
               drawnRect,
               around,
               growth(),
+              motion,
             );
             // Append growth measures the node's layout move, which the placement and
             // anchor credits the step took away already make part of, as a placed
@@ -4406,6 +4469,22 @@
               continue;
             }
           }
+          if (
+            !carriedBy(previousRect, currentRect, "y") &&
+            !carriedBy(previousRect, currentRect, "x")
+          )
+            continue;
+          const x =
+            carriedBy(previousRect, currentRect, "x") !== 0 &&
+            Math.abs(layoutLeft - nextLeft) >= 1 &&
+            Math.abs(
+              currentRect.left - previousRect.left - scroll.left - motion.left,
+            ) >= 1;
+          const y =
+            carriedBy(previousRect, currentRect, "y") !== 0 &&
+            Math.abs(layoutTop - nextTop) >= 1 &&
+            Math.abs(currentRect.top - previousRect.top - scroll.top - motion.top) >= 1;
+          if (!x && !y) continue;
           const fromPaint = paintState(node, previousRect, around[before].at);
           const toPaint = paintState(node, drawnRect, around[after].at);
           if (

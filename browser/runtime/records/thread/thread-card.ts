@@ -83,6 +83,17 @@
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (thread-preview.js).
 
+   On a surface with its own scroller (`ThreadOutlets`, `scroller`), once `settled()`
+   has fitted any pending answer against the transcript's settled height, a single new
+   last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
+   dom/motion.js) when the scroller does not overflow (`scrollLimit <= 0.5`), New reply
+   is not waiting, the paint is not revealing held news, and reading is continuous
+   (`readingIsContinuous()`). When the scroller overflows or New reply is waiting, the
+   unfold is dropped and any reply-row shrink animation is cancelled so scroll position
+   moves one way. In-flow page seats (no `scroller`) draw arrivals and clear their reply
+   box at settled height immediately so scroll anchoring and window-foot send landings
+   hold the page still.
+
    Two jumps stand over that box, presses that glide it to the messages' start or end
    (thread-view.js, `jump`), each shown by its container's rules while some of the messages stand
    past its edge (surfaces.css), as chat apps float one at a conversation's foot. A
@@ -147,6 +158,7 @@ import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
 import { landInThread } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
+import { readingIsContinuous } from "../../base/reading-continuity.js";
 import { threadChange } from "./held-news.js";
 import { Transcript } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
@@ -678,8 +690,6 @@ export class ThreadView {
     answer: NonNullable<ThreadChange["answers"]>;
     before: { extent: number; limit: number };
   } | null = null;
-  // The draw of the paint that last brought such an answer, which draws it.
-  #answerDrawn: Promise<unknown> = Promise.resolve();
   // The answer the box's end last followed into sight, while it answers the user's last
   // turn (`placesEnd`).
   #followed: NonNullable<ThreadChange["answers"]> | null = null;
@@ -975,10 +985,14 @@ export class ThreadView {
       reply: replyApart ? null : this.#reply.node,
     };
     this.#transcript.present(model, {
-      arrived: Boolean(prior),
+      arrived: prior !== null,
+      unfold:
+        Boolean(this.#outlets.scroller) &&
+        prior !== null &&
+        !(prior.news && !model.news) &&
+        readingIsContinuous(),
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
     });
-    if (change?.answers && box) this.#answerDrawn = this.#transcript.committed();
     setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
     // The reply row moves into the view that takes it within the task, ahead of the draw
     // that keeps it there (thread-view.js, `Adopt`): the place it leaves, a package's
@@ -999,6 +1013,9 @@ export class ThreadView {
       if (!lined && this.#model.news)
         measure(this.node, () => this.#retainHeaderSlot());
       else this.#releaseHeaderSlot();
+      // In-flow page seats draw arrivals at settled height immediately so scroll
+      // anchoring and send landings keep the page still; cancel any reply-row shrink too.
+      if (!this.#outlets.scroller) this.#reply?.cancelShrink();
     });
     return this.node;
   }
@@ -1031,14 +1048,27 @@ export class ThreadView {
   // a new opening landed where it shows first. What the thread reads of them waits for
   // this (the header).
   settled() {
-    // The answer stands in the transcript once the draw of the paint that brought it
-    // has committed (transcript.js). A paint that brings a newer answer meanwhile draws
-    // that one later, so the fit waits for its draw in turn.
-    const fit = (drawn: Promise<unknown>): void =>
-      void drawn.then(() =>
-        drawn === this.#answerDrawn ? this.#fitAnswer() : fit(this.#answerDrawn),
-      );
-    fit(this.#answerDrawn);
+    // The transcript stands at its settled height once its latest draw has committed
+    // (transcript.js), so `#fitAnswer` and any container fit read true layout before
+    // unfolding a single fitting tail turn.
+    const settle = (drawn: Promise<unknown>): void =>
+      void drawn.then(() => {
+        const latest = this.#transcript.committed();
+        if (drawn !== latest) {
+          settle(latest);
+          return;
+        }
+        this.#fitAnswer();
+        const scroller = this.#outlets.scroller?.(this.#transcript.node);
+        if (scroller && !this.#waiting && scrollLimit(scroller) <= 0.5) {
+          this.#transcript.unfoldArrival();
+          this.#reply?.playShrink();
+        } else {
+          this.#transcript.dropUnfold();
+          this.#reply?.cancelShrink();
+        }
+      });
+    settle(this.#transcript.committed());
     const { [drawThreadHead]: drawHead, line } = this.#outlets;
     if (this.#unreadAsked || (!drawHead && !line)) return;
     this.#unreadAsked = true;
@@ -1231,7 +1261,9 @@ export class ThreadView {
     // Focusing New reply can scroll this box to reveal the press. That scroll must not
     // remove the focused press before its Enter can activate it.
     if (press === focused(readAtom)) return;
-    if (node.getBoundingClientRect().top >= press.getBoundingClientRect().top) return;
+    const start = node.firstElementChild ?? node;
+    const foot = press.parentElement ?? press;
+    if (start.getBoundingClientRect().top >= foot.getBoundingClientRect().top) return;
     this.#stopWaiting();
     this.repaint();
   };

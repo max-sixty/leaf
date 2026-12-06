@@ -378,10 +378,10 @@ def test_contextual_messages_share_text_spacing_through_send_and_reopen(
 
 
 # The floating card, whose ground the pixel reading checks, the panel, and a thread
-# in a widget's shadow root.
+# seated on a diff's line.
 @pytest.mark.parametrize("surface", ["card", "panel", "composer-widget"])
 def test_sending_flashes_only_the_new_message(browser, serve, surface):
-    """Sending cues the words in every surface, including a shadow-root thread.
+    """Sending cues the words in every surface, including a thread seated in a widget.
     Sticky authors share the words' fade. Admission and subsequent repaint do not
     restart the cue or wash the card."""
     page, _box, send, _after, _reply = pressed_send_surface(browser, serve, surface)
@@ -391,7 +391,7 @@ def test_sending_flashes_only_the_new_message(browser, serve, surface):
           window.__sendPaint = null;
           const root = surface === "card"
             ? document.querySelector(".lf-margin-preview")
-            : document.querySelector("#patch")?.shadowRoot ?? document;
+            : document.querySelector("#patch") ?? document;
           const observer = new MutationObserver(() => {
             const message = [...root.querySelectorAll('.lf-msg')].find(node =>
               node.textContent.includes('Sent from the box.')

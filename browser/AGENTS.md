@@ -434,7 +434,9 @@ Feature-detect only what a current stable engine lacks, and name that engine bes
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
 A test of the behavior behind the check runs in that engine and in one that ships the
 feature, since each takes a different branch. Call an API every engine ships directly,
-with no fallback, and record remaining gaps in `notes/browser-support.md`.
+with no fallback. Where an engine draws a page differently but its content stays
+readable and its controls work, leave the difference and add no styling to make engines
+match. Record gaps in `notes/browser-support.md`.
 
 ## The widget vocabulary stays open
 
@@ -469,6 +471,12 @@ to work with, move it toward that form rather than working around it; root `AGEN
 Every content widget, bundled or not, is its declaration plus, if it draws anything, an
 Effect UI component defined with `defineWidget` (`runtime/effect-widget.js`); one that
 draws nothing has no module, and Leaf sets on its element what its declaration states.
+Leaf draws the page as one Effect UI tree with itself as the root
+(`runtime/records/leaf-root.js`), and each widget's element as a seat in that tree,
+which draws the widget's component and the author's children
+(`runtime/effect-widget.js`, header). Every widget draws in the page's document beside
+what the author wrote, so a reader that takes the author's blocks, headings or words
+from the document asks `authorWrote` (`runtime/base/ui-marks.js`).
 Leaf's own elements that draw no view but act on the author's nodes, as `lf-suggestion`
 does, stay plain custom elements (`runtime/host/element-integration.ts`), since
 `Contribute` couldn't carry what they offer without growing the package interface
@@ -499,12 +507,12 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget that decorates the author's children draws in its light box**
-  (`data-lf-gen`, `authored`), so the port has each reader that took the element's
-  children for its drawing, or the reverse, such as a child selector, name what it
-  means: the drawing by its class, its arrival by `lf-rendered`, the children by
-  `authoredChildren`. A shadow root stays only where the drawing can't yet share the
-  page's tree.
+- **A widget that decorates the author's children draws in its seat** (`data-lf-gen`)
+  and places them with `authored` or `outlet`, so the port has each reader that took
+  the element's children for its drawing, or the reverse, such as a child selector,
+  name what it means: the drawing by its class, its arrival by `lf-rendered`, the
+  children by `authoredChildren`. A shadow root stays only where a library draws into
+  one of its own (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no node, renderer or

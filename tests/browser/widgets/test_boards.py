@@ -15,7 +15,6 @@ from render_harness import (
     BOARD_PAGE,
     PREVIEW,
     consume_browser_errors,
-    holding,
     http_error_console,
     leaf_page,
     open_page,
@@ -31,7 +30,6 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -105,12 +103,11 @@ def test_a_revision_waits_for_a_held_card(browser, hand, serve):
     ]
 
 
-def test_a_detached_board_lets_go_of_a_held_card_and_drags_again_once_back(
-    browser, serve
-):
-    """A board leaving the page, as a version replacement takes it out, lets go of the
-    user's hold on a card, or the hold would keep every revision and undo waiting; back
-    in the page, its card stands where it was and drags by pointer again."""
+def test_a_board_a_script_moves_lets_go_of_a_held_card_and_drags_again(browser, serve):
+    """The page's tree keeps a board's seat while a page's script takes the board out
+    and puts it back. Back in the page, the card the user held lets go with Escape,
+    which ends the hold that keeps every revision and undo waiting, stands where it
+    was, and drags by pointer again."""
     page = open_page(browser, serve(BOARD_PAGE))
     page.locator("#card-heater .lf-grip").focus()
     page.keyboard.press("Enter")
@@ -118,14 +115,14 @@ def test_a_detached_board_lets_go_of_a_held_card_and_drags_again_once_back(
     wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
     page.evaluate(
         """() => {
-          window.__lfDetachedBoard = document.querySelector('lf-board');
-          window.__lfDetachedBoard.remove();
+          window.__lfMovedBoard = document.querySelector('lf-board');
+          window.__lfMovedBoard.remove();
         }"""
     )
+    page.evaluate("() => document.querySelector('main').append(window.__lfMovedBoard)")
+    page.locator("#card-heater .lf-grip").focus()
+    page.keyboard.press("Escape")
     wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
-    page.evaluate(
-        "() => document.querySelector('main').append(window.__lfDetachedBoard)"
-    )
     expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
     expect(page.locator(".lf-lift")).to_have_count(0)
 
@@ -952,19 +949,11 @@ def test_a_section_and_a_board_answer_one_decision(browser, serve):
 def test_a_card_offers_the_columns_its_choice_takes_once_the_choice_arrives(
     browser, serve
 ):
-    """A board can set up before the question's choice reaches its card, as when the
-    options' module loads last. A card the markup already stands in its choice's
-    column then still offers a button for each other column the choice takes, once
-    the choice arrives."""
+    """A board first draws before the question's choice reaches its card, which Leaf
+    sets once the question has reported it. A card the markup already stands in its
+    choice's column then still offers a button for each other column the choice
+    takes, once the choice arrives."""
     page = open_page(browser, live_url(serve(ANSWERS_BOARD_PAGE)))
-    held = []
-    page.route("**/widgets/lf-options.js", lambda route: held.append(route))
-    page.reload(wait_until="commit")
-    holding(page, held, 1, "the options module")
-    expect(page.locator("#col-later > .lf-column-name")).to_be_attached()
-    held[0].continue_()
-    page.unroute("**/widgets/lf-options.js")
-    wait_until_ready(page)
     expect(page.locator("#col-later > #card-rail")).to_have_count(1)
     for column, offered in (
         ("col-open", True),

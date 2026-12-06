@@ -49,7 +49,7 @@ import { move } from "../dom/dom-move.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { generatedElement } from "../dom/widget-elements.js";
-import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
+import { authoredHolder, drawingWidget, putBox } from "../base/widget-roots.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 
 type Scope = Document | DocumentFragment | Element;
@@ -77,10 +77,13 @@ export const isPagePaint = (name: string) =>
 // has only the parts it builds — a suggestion's two slots, a code line. Two writers on
 // one element would each remove the other's word on every state application, which the
 // user would hear as the element re-reading itself.
+// Each element's word, wherever it stands: a widget's view may place the element's
+// authored children in an outlet only after the word went in before them.
+const quietWords = new WeakMap<Element, Element>();
 function quietWord(el: Element, word: string | null) {
   const holder = authoredHolder(el);
   const seat = holder.firstChild;
-  const existing = holder.querySelector(":scope > .lf-quiet");
+  const existing = quietWords.get(el);
   if (existing) {
     // Nothing to say that isn't already said, in the place it belongs: a screen
     // reader rebuilds its buffer from the mutations, so a pass that finds the page
@@ -90,6 +93,7 @@ function quietWord(el: Element, word: string | null) {
     // where the rebuild happened to put it.
     if (existing === seat && existing.textContent === word) return;
     existing.remove();
+    quietWords.delete(el);
   }
   if (!word) return;
   const span = Object.assign(document.createElement("span"), {
@@ -97,7 +101,9 @@ function quietWord(el: Element, word: string | null) {
     textContent: word,
   });
   generatedElement(span);
+  putBox(span);
   move(holder, span, holder.firstChild);
+  quietWords.set(el, span);
 }
 
 // The quiet word a module declares on a part it builds, as `data-lf-quiet`, such as a

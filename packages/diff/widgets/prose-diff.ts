@@ -10,7 +10,8 @@
  * prose text nodes is normalized so hard-wrapped Markdown reflows produce no diff noise.
  * Equal words whose inline tags or link targets changed are marked with
  * `.lf-prose-diff-attr`. Inline and display math (`<code class="language-math">` and a
- * `<pre>` holding only one) diff atomically so Temml always receives whole formulas. */
+ * `<pre>` holding one) and inline images diff atomically so formulas stay whole for
+ * Temml and replaced images show both old and new versions. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { counted } from "/runtime/lib/words.js";
@@ -41,7 +42,7 @@ type InlineFrame = {
 type InlineAtom = {
   readonly text: string;
   readonly node?: Element;
-  readonly mathKey?: string;
+  readonly sentinelKey?: string;
   readonly stack: readonly InlineFrame[];
   readonly key: string;
 };
@@ -74,36 +75,6 @@ const INLINE_LEAF_BLOCKS = new Set([
 
 const PROSE_SENTENCE_BLOCKS = new Set(["P", "LI", "DD", "FIGCAPTION"]);
 
-const INLINE_TAGS = new Set([
-  "A",
-  "ABBR",
-  "B",
-  "BR",
-  "CITE",
-  "CODE",
-  "DEL",
-  "DFN",
-  "EM",
-  "I",
-  "IMG",
-  "INPUT",
-  "INS",
-  "KBD",
-  "MARK",
-  "Q",
-  "S",
-  "SAMP",
-  "SMALL",
-  "SPAN",
-  "STRONG",
-  "SUB",
-  "SUP",
-  "TIME",
-  "U",
-  "VAR",
-  "WBR",
-]);
-
 const PRESERVED_INLINE_ATTRS = [
   "href",
   "title",
@@ -120,8 +91,8 @@ const PRESERVED_INLINE_ATTRS = [
 const MEANINGFUL_INLINE_ATTRS = ["href", "title", "src", "alt", "checked"] as const;
 
 const OBJECT_REPLACEMENT = "\uFFFC";
-const MATH_SENTINEL_BASE = 0xe000;
-const MATH_SENTINEL_END = 0xf8ff;
+const SENTINEL_BASE = 0xe000;
+const SENTINEL_END = 0xf8ff;
 
 function normalizeSpaces(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -129,6 +100,19 @@ function normalizeSpaces(text: string): string {
 
 function isMathCode(el: Element): boolean {
   return el.localName === "code" && el.classList.contains("language-math");
+}
+
+function inlineImage(el: Element): Element | null {
+  if (el.localName === "img") return el;
+  if (
+    el.localName === "button" &&
+    el.children.length === 1 &&
+    el.firstElementChild?.localName === "img" &&
+    !normText(el)
+  ) {
+    return el.firstElementChild;
+  }
+  return null;
 }
 
 function isMathPre(el: Element): boolean {
@@ -211,18 +195,20 @@ function flattenInlineNodes(nodes: readonly Node[]): InlineAtom[] {
       atoms.push({
         text: OBJECT_REPLACEMENT,
         node: el,
-        mathKey: normText(el),
+        sentinelKey: `math:${normText(el)}`,
         stack: stack.slice(),
         key: inlineStyleKey(stack),
       });
       return;
     }
-    if (tag === "br" || tag === "img" || tag === "input" || tag === "wbr") {
+    const image = inlineImage(el);
+    if (image || tag === "br" || tag === "input" || tag === "wbr") {
       const stackKey = inlineStyleKey(stack);
-      const atomKey = atomicKey(el);
+      const atomKey = atomicKey(image ?? el);
       atoms.push({
         text: tag === "br" ? "\n" : OBJECT_REPLACEMENT,
         node: el,
+        ...(image ? { sentinelKey: `img:${image.getAttribute("src") ?? ""}` } : {}),
         stack: stack.slice(),
         key: stackKey ? `${stackKey}>${atomKey}` : atomKey,
       });
@@ -268,6 +254,13 @@ function sliceAtoms(
   return out;
 }
 
+function isMediaOnly(pieces: readonly InlineAtom[]): boolean {
+  return (
+    pieces.length > 0 &&
+    pieces.every((atom) => atom.node !== undefined && inlineImage(atom.node) !== null)
+  );
+}
+
 function appendStyledAtoms(
   parent: ParentNode,
   pieces: readonly InlineAtom[],
@@ -296,7 +289,9 @@ function appendStyledAtoms(
     }
     if (attrChanged) {
       const mark = doc.createElement("span");
-      mark.className = "lf-prose-diff-attr";
+      mark.className = isMediaOnly(pieces)
+        ? "lf-prose-diff-attr lf-prose-diff-media"
+        : "lf-prose-diff-attr";
       for (const child of inner) mark.append(child);
       parent.append(mark);
     } else {
@@ -305,30 +300,30 @@ function appendStyledAtoms(
   }
 }
 
-/** Replace each math atom's placeholder with a unique PUA character shared by equal
- * formulas across both sides, skipping any PUA character already in the text. */
-function assignMathSentinels(bAtoms: InlineAtom[], aAtoms: InlineAtom[]): void {
+/** Replace each keyed atomic node's placeholder with a unique PUA character shared by
+ * equal units across both sides, skipping any PUA character already in the text. */
+function assignAtomSentinels(bAtoms: InlineAtom[], aAtoms: InlineAtom[]): void {
   const used = new Set<number>();
   for (const list of [bAtoms, aAtoms]) {
     for (const atom of list) {
       if (atom.node) continue;
       for (let i = 0; i < atom.text.length; i++) {
         const code = atom.text.charCodeAt(i);
-        if (code >= MATH_SENTINEL_BASE && code <= MATH_SENTINEL_END) used.add(code);
+        if (code >= SENTINEL_BASE && code <= SENTINEL_END) used.add(code);
       }
     }
   }
   const sentinels = new Map<string, string>();
-  let nextCode = MATH_SENTINEL_BASE;
+  let nextCode = SENTINEL_BASE;
   for (const list of [bAtoms, aAtoms]) {
     for (let i = 0; i < list.length; i++) {
       const atom = list[i]!;
-      if (atom.mathKey === undefined) continue;
-      let token = sentinels.get(atom.mathKey);
+      if (atom.sentinelKey === undefined) continue;
+      let token = sentinels.get(atom.sentinelKey);
       if (token === undefined) {
         while (used.has(nextCode)) nextCode++;
         token = String.fromCharCode(nextCode++);
-        sentinels.set(atom.mathKey, token);
+        sentinels.set(atom.sentinelKey, token);
       }
       list[i] = { ...atom, text: token };
     }
@@ -343,7 +338,7 @@ function diffInlineNodes(
 ): { fragment: DocumentFragment; changed: boolean } {
   const bAtoms = flattenInlineNodes(beforeNodes);
   const aAtoms = flattenInlineNodes(afterNodes);
-  assignMathSentinels(bAtoms, aAtoms);
+  assignAtomSentinels(bAtoms, aAtoms);
   const bText = bAtoms.map((atom) => atom.text).join("");
   const aText = aAtoms.map((atom) => atom.text).join("");
   const runs = sentenceFirst ? alignInlineText(bText, aText) : alignText(bText, aText);
@@ -396,6 +391,7 @@ function diffInlineNodes(
       changed = true;
       const bSlice = sliceAtoms(bAtoms, bPos, bPos + len);
       const del = doc.createElement("del");
+      if (isMediaOnly(bSlice)) del.className = "lf-prose-diff-media";
       appendStyledAtoms(del, bSlice, doc);
       fragment.append(del);
       bPos += len;
@@ -403,6 +399,7 @@ function diffInlineNodes(
       changed = true;
       const aSlice = sliceAtoms(aAtoms, aPos, aPos + len);
       const ins = doc.createElement("ins");
+      if (isMediaOnly(aSlice)) ins.className = "lf-prose-diff-media";
       appendStyledAtoms(ins, aSlice, doc);
       fragment.append(ins);
       aPos += len;
@@ -691,6 +688,18 @@ function diffTable(
   return { changed: tableChanged, node: table };
 }
 
+function isBlockElement(el: Element): boolean {
+  const tag = el.tagName;
+  return (
+    BLOCK_CONTAINERS.has(tag) ||
+    INLINE_LEAF_BLOCKS.has(tag) ||
+    tag === "TABLE" ||
+    tag === "PRE" ||
+    tag === "HR" ||
+    tag === "FIGURE"
+  );
+}
+
 function splitListItem(li: Element): { inline: Node[]; blocks: Element[] } {
   const inline: Node[] = [];
   const blocks: Element[] = [];
@@ -699,7 +708,7 @@ function splitListItem(li: Element): { inline: Node[]; blocks: Element[] } {
     if (
       !sawBlock &&
       (child.nodeType === 3 ||
-        (child.nodeType === 1 && INLINE_TAGS.has((child as Element).tagName)))
+        (child.nodeType === 1 && !isBlockElement(child as Element)))
     ) {
       inline.push(child);
     } else if (child.nodeType === 1) {

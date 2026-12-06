@@ -62,7 +62,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { HEADING, pageQueryAll } from "../readings/passages.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
-import { inChrome } from "../base/ui-marks.js";
+import { authorWrote, inChrome } from "../base/ui-marks.js";
 
 
 
@@ -91,9 +91,7 @@ export function headingAddress(heading         ) {
 function headingAt(node                         ) {
   const element = node instanceof Element ? node : node?.parentElement;
   const heading = element?.closest(HEADING);
-  return heading && heading.getRootNode() === document && !inChrome(heading)
-    ? heading
-    : null;
+  return heading && authorWrote(heading) && !inChrome(heading) ? heading : null;
 }
 
 // The heading whose link the user is on: the heading itself or the address it names.

@@ -23,7 +23,8 @@
  * redraws after its own layout changed.
  *
  * The transport reads nothing from the authored previews but which videos they hold,
- * so a revision edits inside the study in place (`lfPatch`): the clock, its playback
+ * so a revision edits inside the study in place, as the page's tree draws every
+ * revision (effect-widget.js): the clock, its playback
  * and the page's `renderFrame` carry on, and the browser's scroll anchoring keeps the
  * reader's place among the previews. A recording a revision
  * adds joins the clock once its metadata loads. A renderer holding nodes the revision
@@ -59,7 +60,7 @@ import {
 import {
   Contribute,
   authored,
-  authoredChildren,
+  authoredProps,
   defineWidget,
   Members,
   MemberSets,
@@ -84,6 +85,7 @@ const decodeClock = Schema.decodeUnknownOption(Clock);
 
 const MotionProps = Schema.Struct({
   ...widgetProps,
+  ...authoredProps,
   duration: Schema.Number,
   label: Schema.String,
   renderFrame: Schema.optional(Schema.Any),
@@ -175,16 +177,12 @@ const DriveStudy = Mount.makeStream(
         const previews = controls.parentElement .querySelector(
           ":scope > [data-lf-authored]",
         ) ;
+        // The recordings the previews hold as drawn; the observer below hears any that
+        // arrive later.
         const videos = ()                     =>
-          authoredChildren(host)
-            .flatMap((node) =>
-              node instanceof HTMLVideoElement
-                ? [node]
-                : node instanceof Element
-                  ? [...node.querySelectorAll("video")]
-                  : [],
-            )
-            .filter((video) => video.closest("lf-motion") === host);
+          [...previews.querySelectorAll("video")].filter(
+            (video) => video.closest("lf-motion") === host,
+          );
         let last                       ;
         let frame                = null;
         let failed = false;
@@ -222,6 +220,9 @@ const DriveStudy = Mount.makeStream(
         };
         const tick = () => {
           frame = nextAnimation(tick);
+          // A study a page's script took out of the document stops, as the browser
+          // pauses its recordings there, though its seat stands (effect-widget.js).
+          if (!host.isConnected) return interrupt();
           const list = videos();
           if (list.length) send(MotionMessage.ReadVideos(read(list)));
         };
@@ -498,7 +499,6 @@ export const Motion = Html.component({
 });
 
 defineWidget("lf-motion", Motion, {
-  statics: { lfPatch: "members" },
   properties: ["renderFrame"],
   members: {
     currentTime: {

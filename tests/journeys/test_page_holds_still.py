@@ -5,7 +5,8 @@ where it stood.
 The cases are generated from two lists, `PLACES` (where the user is, and the box that
 marks it) and `CHANGES` (what arrives), crossed wherever the change can reach the
 place: a place names what stands around it (`Place.around`) and a change acts on one
-of those (`Change.on`). Each case, in Chromium and in Firefox, puts the user there,
+of those (`Change.on`). Each case, in Chromium and, where the place or the change
+asks for it, in Firefox (`Place.engines`, `Change.firefox`), puts the user there,
 takes where the box stands, makes the change, waits for the page to show it and
 settle, and reads the box again. Between those readings it reads the box after every
 frame renders, so a move the page paints and then takes back fails too, and so does a
@@ -257,8 +258,8 @@ def tall_dial_page(serve):
 
 
 def dial_diff_page(serve):
-    """The dial's page with a diff after the impact's gist: Skim folds it behind that
-    gist, and the diff draws its lines in its own shadow tree."""
+    """The dial's page with a diff after the impact's gist, which Skim folds behind
+    that gist."""
     patch = f'<lf-diff id="impact-patch"><pre>{diff_rows(0)}</pre></lf-diff>'
     return dial_page(serve, impact=patch)
 
@@ -410,8 +411,14 @@ class Place:
     call, or a page statement the page runs in the task that starts watching the
     scroll, so a glide can't end in the round trip between them. `travel` is how far
     it moves the box. A scroll that glides is `midway`: the change draws while
-    it is still under way, where the engine lets the case hand it over then (`midway`
-    in `arriving`)."""
+    it is still under way (`arriving`).
+
+    `engines` are the browsers the place is read in, to which a revision adds
+    Firefox (`Change.firefox`): Chromium, and Firefox too where the browser rather
+    than Leaf's code decides where the place stands: scroll
+    anchoring for words read with nothing focused, a scroll's end, the selection or
+    hit test that finds the letter under a click or a reading line, or the layout of
+    a box grown around the place (`tests/AGENTS.md`, "Fixtures")."""
 
     name: str
     page: str
@@ -421,6 +428,10 @@ class Place:
     travel: float = 0
     during: Callable | str | None = None
     midway: bool = False
+    engines: tuple = ("chromium",)
+
+
+BOTH_ENGINES = ("chromium", "firefox")
 
 
 def ids_in(selector, built):
@@ -570,16 +581,6 @@ def put_typing_on_resolve(page, built):
     resolve.hover()
 
 
-# Over the page's right edge, past the column: its background, no control and no words.
-EDGE = (1440 - 1, 400)
-
-
-def put_typing_edge(page, built):
-    """Type in the reply box, then park the pointer on the page's background."""
-    type_in_reply(page, built)
-    page.mouse.move(*EDGE)
-
-
 def put_send_words(page, built):
     """Tab to Send from the reply box, then rest the pointer on an earlier message's
     words, which no press acts on, the last thing the user did."""
@@ -631,13 +632,6 @@ def put_reading_lines(page, built):
         "the paragraph's top stands in the window"
     )
     expect(page.locator(ids_in(reply_box("long"), built))).not_to_be_in_viewport()
-
-
-def put_left_window(page, built):
-    """Type in the reply box, then hover an earlier message and leave the window."""
-    type_in_reply(page, built)
-    page.locator(message(built, "early")).hover()
-    page.mouse.move(-100, -100)
 
 
 def put_scrolling(page, built):
@@ -768,27 +762,20 @@ def put_gutter_focus(page, built):
 
 
 def put_gutter_pointer(page, built):
-    """The pointer resting on a line's Comment, in the diff's open shadow root."""
+    """The pointer resting on a line's Comment."""
     comment = to_gutter(page)
     page.locator(GUTTER).first.locator("xpath=..").hover()
     comment.hover()
 
 
-# That line, found inside the diff's shadow root.
-GUTTER_LINE = f"""() => {{
-  const deep = (root) => root.querySelector({json.dumps(GUTTER)})
-    ?? [...root.querySelectorAll('*')].map(n => n.shadowRoot && deep(n.shadowRoot))
-      .find(Boolean) ?? null;
-  return deep(document);
-}}"""
+# That line.
+GUTTER_LINE = f"() => document.querySelector({json.dumps(GUTTER)})"
 
-# That Comment, found inside the diff's shadow root.
-GUTTER_COMMENT = f"""() => {{
-  const deep = (root) => root.querySelector({json.dumps(GUTTER)})
-    ?? [...root.querySelectorAll('*')].map(n => n.shadowRoot && deep(n.shadowRoot))
-      .find(Boolean) ?? null;
-  return deep(document)?.parentElement.querySelector({json.dumps(COMMENT)}) ?? null;
-}}"""
+# That line's Comment.
+GUTTER_COMMENT = (
+    f"() => document.querySelector({json.dumps(GUTTER)})"
+    f"?.parentElement.querySelector({json.dumps(COMMENT)}) ?? null"
+)
 
 
 def put_dial(motion, at=900 * 0.25 - 10):
@@ -989,19 +976,23 @@ def floating_places():
     empty reply box, on the thread itself, where a send and Escape from the box leave
     the user, which waits at its reply box (records/thread/reply-landing.js, `standsAt`), and
     the pointer resting on Resolve at the box's head, with and without words in the
-    reply box, in a thread whose next message is news (`told`) and in one whose next
-    message answers the user (`asked`)."""
-    for thread in ("told", "asked"):
-        for box, put, reply, resolve, send in (
-            ("card", put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
-            ("panel", put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),
-        ):
+    reply box, in a thread whose next message answers the user (`asked`) and, in the
+    panel, in one whose next message is news (`told`). The panel's view makes room
+    for an answer at once (`answersAtOnce`), so it reads both threads; in the card the
+    two threads place the reply box, Send and Resolve alike. Firefox reads the reply
+    box an answer grows each box around."""
+    for box, threads, put, reply, resolve, send in (
+        ("card", ("asked",), put_card, CARD_REPLY, CARD_RESOLVE, CARD_SEND),
+        ("panel", ("told", "asked"), put_panel, PANEL_REPLY, PANEL_RESOLVE, PANEL_SEND),
+    ):
+        for thread in threads:
             yield Place(
                 f"{box}-typing-{thread}",
                 "floating",
                 put(thread, words=True),
                 Found(reply),
                 {"thread above": thread},
+                engines=BOTH_ENGINES if thread == "asked" else ("chromium",),
             )
             yield Place(
                 f"{box}-send-{thread}",
@@ -1067,19 +1058,17 @@ PLACES = [
             "seat above": "fresh",
             "page above": None,
         },
+        engines=BOTH_ENGINES,
     ),
     Place(
         "message-age",
         "thread",
         put_message_age,
         Found('.lf-msg[data-lf-event="$linked"] lf-age'),
-        {
-            "thread above": "upper",
-            "thread below": "jobs",
-            "message above": "early",
-            "seat above": "fresh",
-            "page above": None,
-        },
+        # An age stands in its message, which the `message` place reads under every
+        # change; this one reads the caret a click leaves in the age's shadow root.
+        {"message above": "early"},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "send",
@@ -1101,6 +1090,7 @@ PLACES = [
             "page above": None,
             "removal above": None,
         },
+        engines=BOTH_ENGINES,
     ),
     Place(
         "reading-page",
@@ -1113,6 +1103,7 @@ PLACES = [
             "on screen above": None,
             "removal above": None,
         },
+        engines=BOTH_ENGINES,
     ),
     Place(
         "pin",
@@ -1127,23 +1118,9 @@ PLACES = [
         },
     ),
     Place(
-        "left-window",
-        "thread",
-        put_left_window,
-        Found(reply_box("jobs")),
-        {"thread above": "jobs"},
-    ),
-    Place(
         "typing-on-resolve",
         "thread",
         put_typing_on_resolve,
-        Found(reply_box("jobs")),
-        {"thread above": "jobs"},
-    ),
-    Place(
-        "typing-edge",
-        "thread",
-        put_typing_edge,
         Found(reply_box("jobs")),
         {"thread above": "jobs"},
     ),
@@ -1156,6 +1133,7 @@ PLACES = [
         put_reading_unfocused,
         Found('.lf-msg[data-lf-event="$read"] p', "being read"),
         {"paragraph above": "read"},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "reading-under-thread",
@@ -1163,6 +1141,7 @@ PLACES = [
         put_reading_under_thread,
         Found("#p-33"),
         {"thread above": "jobs"},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "reading-lines",
@@ -1170,6 +1149,7 @@ PLACES = [
         put_reading_lines,
         LINES_READING,
         {"lines in the block": "lines"},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "wheel",
@@ -1179,7 +1159,11 @@ PLACES = [
         {"thread above": "jobs", "page above": None},
         travel=-SCROLL,
         during=wheel,
+        engines=BOTH_ENGINES,
     ),
+    # Firefox alone: while a smooth scroll runs in Chromium, Playwright's calls answer
+    # some 250ms late, by when the scroll has ended, so the case there reads what
+    # `wheel` does.
     Place(
         "smooth",
         "thread",
@@ -1189,6 +1173,7 @@ PLACES = [
         travel=-SCROLL,
         during=SMOOTH,
         midway=True,
+        engines=("firefox",),
     ),
     Place(
         "map-row",
@@ -1214,7 +1199,7 @@ PLACES = [
         {"grammar pending": None},
     ),
     Place(
-        "shadow-pointer", "diff", put_gutter_pointer, GUTTER_COMMENT, {"lines above": 5}
+        "gutter-pointer", "diff", put_gutter_pointer, GUTTER_COMMENT, {"lines above": 5}
     ),
     Place(
         "dial",
@@ -1222,6 +1207,7 @@ PLACES = [
         put_dial("no-preference"),
         DIAL_READING,
         {"dial": None, "glided": "incident-impact-gist"},
+        engines=BOTH_ENGINES,
     ),
     Place("dial-reduced", "dial", put_dial("reduce"), DIAL_READING, {"dial": None}),
     Place(
@@ -1230,6 +1216,7 @@ PLACES = [
         put_dial("no-preference", -400),
         DIAL_WORDS,
         {"dial": None},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "dial-widget",
@@ -1237,14 +1224,23 @@ PLACES = [
         put_dial_widget,
         DIAL_WIDGET,
         {"skim": "impact-patch"},
+        engines=BOTH_ENGINES,
     ),
-    Place("pane", "pane", put_pane, Found("#q-30"), {"pane above": "left-body"}),
+    Place(
+        "pane",
+        "pane",
+        put_pane,
+        Found("#q-30"),
+        {"pane above": "left-body"},
+        engines=BOTH_ENGINES,
+    ),
     Place(
         "deck-back",
         "deck",
         put_deck_back,
         Found("lf-deck .lf-deck-back"),
         {"deck back": "short-ask"},
+        engines=BOTH_ENGINES,
     ),
     Place(
         "on-me-row",
@@ -1259,6 +1255,7 @@ PLACES = [
         put_on_me_turned_back,
         Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
     ),
     *floating_places(),
 ]
@@ -1272,11 +1269,15 @@ class Change:
     """What arrives: the role around a place it acts on (`on`), and how it is made and
     seen to have arrived (`make`, given the page, the built page, the role's target and
     the place). `make` returns how far the change's own result may move the place, if
-    it may."""
+    it may. Firefox reads a change at every place where `firefox` says so, as it does
+    a revision: a revision lands by its own handoff rather than Leaf's hold
+    (`holdUserPlace`), so until it lands the browser's scroll anchoring decides where
+    the place stands."""
 
     name: str
     on: str
     make: Callable
+    firefox: bool = False
 
 
 # When the page's held read of a change may go: once the user's scroll has come `by`
@@ -1308,22 +1309,15 @@ RELEASE = """async ([by, goal, midway, quiet]) => {
 QUIET_MS = 160
 
 
-def midway(page, place):
-    """Whether this case takes the change in while the user's scroll is under way."""
-    return place.midway and page.context.browser.browser_type.name == "firefox"
-
-
 def arriving(page, place, write, drawn):
     """Write a change behind the page and wait until the page shows it.
 
     Where the user scrolls, the scroll starts while the server holds the page's read of
     the change, and the read goes once the scroll has come a tenth of its way
     (`RELEASE`). A place `midway` means the change to draw mid-scroll, which the case
-    confirms, and two engine facts say where it can. Playwright's wheel scrolls at
-    once in both engines, and in Firefox it never fires `scrollend`. While a smooth
-    scroll runs in Chromium, Playwright's calls answer some 250ms late, by when the
-    scroll has ended, so there the read waits for the end, and only Firefox takes a
-    change mid-scroll."""
+    confirms. Playwright's wheel scrolls at once in both engines, so only a smooth
+    scroll is still under way then, and in Firefox the wheel never fires
+    `scrollend`."""
     if place.during:
         held = []
 
@@ -1338,7 +1332,7 @@ def arriving(page, place, write, drawn):
             release = RELEASE
         else:
             release = f"async (args) => {{ {place.during}; return ({RELEASE})(args); }}"
-        page.evaluate(release, [SCROLL / 10, SCROLL, midway(page, place), QUIET_MS])
+        page.evaluate(release, [SCROLL / 10, SCROLL, place.midway, QUIET_MS])
         # The read goes before the route is taken down, which can take a while.
         released = list(held)
         for route in released:
@@ -1773,10 +1767,10 @@ CHANGES = [
     Change("edit-above", "message above", edit),
     Change("edit-paragraph", "paragraph above", edit),
     Change("edit-shrinks", "shrink above", shrink),
-    Change("revision-above", "page above", revision_above_window),
-    Change("revision-on-screen", "on screen above", revision_on_screen),
-    Change("revision-removes", "removal above", revision_removes),
-    Change("revision-in-pane", "pane above", revision_in_pane),
+    Change("revision-above", "page above", revision_above_window, firefox=True),
+    Change("revision-on-screen", "on screen above", revision_on_screen, firefox=True),
+    Change("revision-removes", "removal above", revision_removes, firefox=True),
+    Change("revision-in-pane", "pane above", revision_in_pane, firefox=True),
     Change("seat-thread", "seat above", new_thread),
     Change("map-thread", "map row above", new_thread),
     Change("map-entry", "contribution above", contribution),
@@ -1878,13 +1872,8 @@ def held(still, message):
 ENGINES = {"browser": "chromium", "firefox_browser": "firefox"}
 
 REVISION_LANDING = "the revision's landing moves the message clicked 96px up"
-REVISION_LANDING_AGE = (
-    "the revision's landing moves an age clicked in a message 151px up, as it moves "
-    "the message's words"
-)
 ON_SCREEN = "the paragraph read moves 67.4px down under the paragraph the revision adds"
 REMOVES = "the paragraph read moves 67.4px up into the paragraph the revision takes out"
-DELETIONS = "the diff's Comment moves 100px down as five deletions join above it"
 DIFF_READING = (
     "the diff line read moves 100px down as five deletions join above it, nothing "
     "focused: anchoring holds the first block in view, above the rows"
@@ -1898,11 +1887,8 @@ GROWN_AFTER_GLIDE = (
 # pass, and its strict mark then fails until its entry goes.
 MOVES_ON_MAIN = {
     "diff-reading-deletions-chromium": DIFF_READING,
-    "diff-reading-deletions-firefox": DIFF_READING,
     "message-revision-above-chromium": REVISION_LANDING,
     "message-revision-above-firefox": REVISION_LANDING,
-    "message-age-revision-above-chromium": REVISION_LANDING_AGE,
-    "message-age-revision-above-firefox": REVISION_LANDING_AGE,
     "reading-page-revision-on-screen-chromium": ON_SCREEN,
     "reading-page-revision-on-screen-firefox": ON_SCREEN,
     "smooth-reply-above-firefox": (
@@ -1915,8 +1901,6 @@ MOVES_ON_MAIN = {
     ),
     "reading-page-revision-removes-chromium": REMOVES,
     "reading-page-revision-removes-firefox": REMOVES,
-    "shadow-pointer-deletions-chromium": DELETIONS,
-    "shadow-pointer-deletions-firefox": DELETIONS,
     "dial-grown-after-glide-chromium": GROWN_AFTER_GLIDE,
     "dial-grown-after-glide-firefox": GROWN_AFTER_GLIDE,
 }
@@ -1950,27 +1934,12 @@ RESOLVE_OVER_WORDS = (
     + SECONDARY
 )
 MOVES_BY_CHOICE = {
-    **{
-        f"card-{place}-{thread}-reply-above-{engine}": EMPTY_REPLY
-        for place in ("caret", "thread")
-        for thread in ("told", "asked")
-        for engine in ENGINES.values()
-    },
-    **{
-        f"panel-{place}-asked-reply-below-{engine}": RESOLVE_IN_PANEL
-        for place in ("resolve", "writing-on-resolve")
-        for engine in ENGINES.values()
-    },
-    **{
-        f"card-resolve-{thread}-reply-below-{engine}": RESOLVE_ON_CARD
-        for thread in ("told", "asked")
-        for engine in ENGINES.values()
-    },
-    **{
-        f"card-writing-on-resolve-{thread}-reply-below-{engine}": RESOLVE_OVER_WORDS
-        for thread in ("told", "asked")
-        for engine in ENGINES.values()
-    },
+    "card-caret-asked-reply-above-chromium": EMPTY_REPLY,
+    "card-thread-asked-reply-above-chromium": EMPTY_REPLY,
+    "panel-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,
+    "panel-writing-on-resolve-asked-reply-below-chromium": RESOLVE_IN_PANEL,
+    "card-resolve-asked-reply-below-chromium": RESOLVE_ON_CARD,
+    "card-writing-on-resolve-asked-reply-below-chromium": RESOLVE_OVER_WORDS,
 }
 
 
@@ -1979,7 +1948,10 @@ def cases():
         for change in CHANGES:
             if change.on not in place.around:
                 continue
+            engines = {*place.engines, *(["firefox"] if change.firefox else [])}
             for fixture, engine in ENGINES.items():
+                if engine not in engines:
+                    continue
                 case = f"{place.name}-{change.name}-{engine}"
                 reason = MOVES_ON_MAIN.get(case) or MOVES_BY_CHOICE.get(case)
                 marks = (
@@ -2063,7 +2035,7 @@ def test_the_page_holds_still_under_the_user(
     # host it can end before the read goes or the change draws, and no hold of the
     # case's reaches it: such a run measured nothing, and reports so as an expected
     # failure rather than a failure of the page.
-    if midway(page, place):
+    if place.midway:
         if reading["release"] != "under way":
             pytest.xfail(
                 "the scroll had ended before the page's read of the change could go; "

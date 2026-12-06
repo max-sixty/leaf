@@ -16,6 +16,7 @@ from leaf.serving.revision_delivery import (
     DeliveryAddress,
     compose_document,
     deliver_resource,
+    inert_page_scripts,
     json_script,
     mark_declared,
     rebase_document,
@@ -1136,3 +1137,33 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
         if event["kind"] == "reply"
     ]
     assert place(reply["revision"]) == reply["seq"]
+
+
+def test_page_scripts_are_served_inert_for_leaf_to_run_after_its_draw():
+    """Leaf's root draws the body anew from the served document, so every page script,
+    which would otherwise run over the served body, arrives inert and Leaf runs it after
+    its draw; data blocks, templates, `nomodule` scripts and Leaf's own are left as
+    written."""
+    source = (
+        "<!doctype html><html><head>"
+        "<script>window.early = 1</script>"
+        '<script type="module">import "/page/a.js"</script>'
+        '<script data-lf-runtime type="module" src="/runtime/leaf.js"></script>'
+        '<script nomodule src="/page/old.js"></script>'
+        "</head><body>"
+        '<script>document.title = "x"</script>'
+        '<script type="module" src="/page/b.js"></script>'
+        '<script type="application/json">{}</script>'
+        "<template><script>inside()</script></template>"
+        "</body></html>"
+    )
+    served = inert_page_scripts(source)
+    inert = 'type="text/x-leaf-inert"'
+    assert served.count(inert) == 4
+    assert f"<script {inert}>window.early = 1</script>" in served
+    assert '<script nomodule src="/page/old.js">' in served
+    assert f'<script {inert} data-lf-type="module" type="module">import' in served
+    assert '<script data-lf-runtime type="module" src="/runtime/leaf.js">' in served
+    assert f"<script {inert}>document.title" in served
+    assert '<script type="application/json">' in served
+    assert "<template><script>inside()</script></template>" in served

@@ -524,10 +524,11 @@ def test_live_executable_replacement_keeps_a_resolved_reply_session(browser, ser
     assert stored_draft_text(page, context) == words
 
 
-# `seated` is the comment box in a widget's outlet, the one editor here Leaf carries
-# from the replaced widget to its successor rather than generating again.
+# `seated` is the comment box in a widget's outlet.
 @pytest.mark.parametrize("kind", ["edit", "seated", "option"])
 def test_in_place_revision_restores_the_current_generated_editor(browser, serve, kind):
+    """An editor a widget draws, which the user is writing in, keeps its words, focus
+    and selection through an in-place revision that rewrites the widget's markup."""
     original = editing_revision_source("same-module")
     page = open_page(browser, live_url(serve(original)))
     if kind == "edit":
@@ -545,7 +546,6 @@ def test_in_place_revision_restores_the_current_generated_editor(browser, serve,
     write(editor, "An unsent edit keeps its exact selection.")
     editor.evaluate("el=>el.setSelectionRange(4,9,'backward')")
     before = editing_read(editor)
-    editor.evaluate("el=>el.__outgoingEditor=true")
     birth = page.evaluate("performance.timeOrigin")
     stamp_page(serve.page_dir, revised, "Replace authored widget, retain executable")
     told(page)
@@ -555,8 +555,6 @@ def test_in_place_revision_restores_the_current_generated_editor(browser, serve,
     wait_for_revision(page, 2)
     assert page.evaluate("performance.timeOrigin") == birth
     expect(editor).to_be_visible()
-    if kind == "edit":
-        assert not editor.evaluate("el=>Boolean(el.__outgoingEditor)")
     expect(editor).to_be_focused()
     assert editing_read(editor) == before
 
@@ -598,25 +596,10 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
           }));
         }, { once: true })"""
     )
-    stamp_page(
-        serve.page_dir,
-        original.replace("Current editable text.", "New authored body."),
-        "Install while generated editor has a failing caret",
-    )
-    told(page)
     before_reading = page.locator("body").get_attribute("data-lf-reading")
     page.route("**/api/state**", hold_later_readings)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "id": "installation-evidence",
-            "kind": "comment",
-            "author": "agent",
-            "revision": 2,
-            "text": "This fact joins the first installed publication.",
-            "anchor": {"section": "passage"},
-        },
-    )
+    # The revision keeps the editor the user writes in, so nothing holds it back: the
+    # reading its news asks for installs it.
     with page.expect_response(
         lambda response: (
             response.url.endswith("/api/event")
@@ -625,10 +608,25 @@ def test_a_mechanical_revision_failure_leaves_accepted_publication_ready(
         )
     ):
         with page.expect_request("**/api/state**") as requested:
-            open_latest(page)
-        holding(page, later_readings, 1, "the latest's reading")
+            stamp_page(
+                serve.page_dir,
+                original.replace("Current editable text.", "New authored body."),
+                "Install while generated editor has a failing caret",
+            )
+        holding(page, later_readings, 1, "the revision's reading")
         first = next(
             route for route in later_readings if route.request == requested.value
+        )
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "id": "installation-evidence",
+                "kind": "comment",
+                "author": "agent",
+                "revision": 2,
+                "text": "This fact joins the first installed publication.",
+                "anchor": {"section": "passage"},
+            },
         )
         answer = first.fetch()
         # The tab names the reading it holds, so the answer patches it

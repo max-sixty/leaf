@@ -632,6 +632,125 @@ describe("effect-ui bundle adaptations", () => {
     host2.remove();
   });
 
+  test("sharedRun tree.drawn hides and restores nested bound descendants", async () => {
+    const { AtomRegistry, BrowserHost, Component, Effect, Exit, Html, Schema, Scope } =
+      ui;
+    const reg = AtomRegistry.make();
+    const Lane = Html.component({
+      name: "Lane",
+      props: Schema.Struct({ name: Schema.String }),
+      model: Schema.Null,
+      message: Schema.Never,
+      shares: {
+        value: ({ props }) => props.name,
+        schema: Schema.String,
+        collects: { schema: Schema.String },
+      },
+    }).make({
+      init: () => null,
+      update: {},
+      parts: (p) => ({ collected: p.collected }),
+    });
+    const Grand = Html.component({
+      name: "Grand",
+      props: Schema.Struct({ id: Schema.String }),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: {
+        lane: {
+          owner: Lane,
+          report: (_model, props) => `grand:${props.id}`,
+        },
+      },
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.span.attr("data-grand", h.reads.lane).children(h.props.id),
+    });
+    // Grand stays bound inside Card without being placed by Card's view, so unplacing
+    // Card triggers only `tree.drawn(Card, false)` and never `tree.drawn(Grand, false)`.
+    // Hiding Grand therefore proves `byBound` indexes every bound ancestor, not only the
+    // nearest one.
+    const Card = Html.component({
+      name: "Card",
+      props: Schema.Struct({ id: Schema.String }),
+      model: Schema.Null,
+      message: Schema.Never,
+      reads: {
+        lane: {
+          owner: Lane,
+          report: (_model, props) => `card:${props.id}`,
+        },
+      },
+      children: ({ props }) => ({
+        grand: Component.child(Grand, { props: { id: props.id } }),
+      }),
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.attr("data-card", h.reads.lane).children(h.props.id),
+    });
+    const Board = Html.component({
+      name: "Board",
+      props: Schema.Struct({ showCard: Schema.Boolean }),
+      model: Schema.Null,
+      message: Schema.Never,
+      children: () => ({
+        card: Component.child(Card, { props: { id: "c1" } }),
+      }),
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => h.div.children(h.props.showCard ? h.children.card() : null),
+    });
+    const App = Html.component({
+      name: "App",
+      props: Schema.Struct({ showCard: Schema.Boolean }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        Lane(h, {
+          props: { name: "A" },
+          view: (p) =>
+            h.div
+              .attr("data-collected", [...p.collected].sort().join(","))
+              .children(Board(h, { props: h.props })),
+        }),
+    });
+
+    const host = globalThis.document.createElement("div");
+    globalThis.document.body.append(host);
+    const scope = Scope.makeUnsafe();
+    const mounted = Effect.runSync(
+      BrowserHost.mountEffect(App, { showCard: true }, host, {
+        head: false,
+      }).pipe(
+        Effect.provideService(AtomRegistry.AtomRegistry, reg),
+        Scope.provide(scope),
+      ),
+    );
+    await flush();
+    const collected = () =>
+      host.querySelector("[data-collected]")?.getAttribute("data-collected");
+    assert.equal(collected(), "card:c1,grand:c1");
+
+    // Unplacing Card hides both Card and its unplaced bound Grand from collection.
+    mounted.setProps({ showCard: false });
+    await flush();
+    assert.equal(collected(), "");
+
+    // Re-placing Card restores both Card and Grand to collection.
+    mounted.setProps({ showCard: true });
+    await flush();
+    assert.equal(collected(), "card:c1,grand:c1");
+
+    Effect.runSync(Scope.close(scope, Exit.void));
+    host.remove();
+  });
+
   test("dom creates MathML namespaces with HTML5 integration points and skips redundant attribute writes", async () => {
     const { AtomRegistry, BrowserHost, Effect, Exit, Html, Schema, Scope } = ui;
     const reg = AtomRegistry.make();

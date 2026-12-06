@@ -190,9 +190,9 @@
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
  * panel/box-motion-controller.ts) animate panel fold/unfold, More room, view switches,
- * list refits, and sends smoothly together on `--lf-motion-ease`, while leaving
- * `height: auto` at rest so typing grows and shrinks the field in one frame. Sent messages enter via
- * `@starting-style` on the same clock. */
+ * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
+ * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
+ * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
@@ -923,14 +923,8 @@ export function createFloatingPanel({
       opening.room = null;
       opening.rewriting = false;
       setReplyLanding(key);
-      // The card's motion to its new height starts as the paint that changes it
-      // commits, before the browser can draw that height. Waiting for the
-      // presentation too would let a busy host draw one frame at the new height and
-      // then start the motion back from the old one.
       queueMicrotask(() => {
-        void paint().then(() => {
-          playPendingHeight({ includeSend: true });
-        });
+        void paint();
         void present();
       });
     },

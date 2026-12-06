@@ -233,9 +233,10 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
 
 
 def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
-    """A send smoothly transitions the panel card's height from its pre-send size to
-    its new size while the sent message enters via `@starting-style`, whether the send
-    opens the thread's view or adds a turn to it."""
+    """A bare page comment opens its thread view by transitioning `.lf-fp-card`'s
+    height from its pre-send size, and a multi-line reply into that open thread grows
+    `.lf-fp-card` smoothly from its pre-send height by unfolding the arriving turn
+    (`unfoldBlock`) while shrinking `.lf-thread-reply` on the same clock."""
     page = floating(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     turns = ".lf-fp-view[data-lf-route=thread] .lf-msg"
@@ -268,11 +269,35 @@ def test_a_send_moves_the_panel_s_view_as_one_stream(browser, serve):
     finish_panel_transitions(page)
 
     write(field(page), "And the mobile cohort too.\nAnd the weekend shift.")
+    rendered(page)
+    pre_reply_h = page.locator(".lf-fp-card").bounding_box()["height"]
     hold_panel_height(page)
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
     page.wait_for_function(f"document.querySelectorAll('{turns}').length === 2")
-    replied = measure_held_height()
+    page.wait_for_function(
+        """() => {
+          const unfold = __lfHeld.some(a => a.effect?.target?.matches?.('.lf-msg')
+            && a.effect.getKeyframes().some(k => 'blockSize' in k));
+          const shrink = __lfHeld.some(a => a.effect?.target?.matches?.('.lf-thread-reply')
+            && a.effect.getKeyframes().some(k => 'height' in k));
+          return unfold && shrink;
+        }"""
+    )
+    replied = page.evaluate(
+        """() => {
+          const card = document.querySelector('.lf-fp-card');
+          const cardAnim = __lfHeld.some(a => a.effect?.target === card
+            && a.effect.getKeyframes().some(k => 'height' in k));
+          __lfHeld.forEach(a => { a.pause(); a.currentTime = 0; });
+          const start = card.getBoundingClientRect().height;
+          __lfHeld.slice().forEach(a => { if (a.playState !== 'idle') a.finish(); });
+          const end = card.getBoundingClientRect().height;
+          return {cardAnim, start, end};
+        }"""
+    )
+    assert replied["cardAnim"] is False, replied
+    assert replied["start"] == pytest.approx(pre_reply_h, abs=1), (pre_reply_h, replied)
     assert replied["end"] > replied["start"] + 10, replied
     finish_panel_transitions(page)
 
@@ -2920,7 +2945,7 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
 
 # A shadow-DOM `PrimaryReader` that switches between whole-thread (`kind: 'thread'`)
 # and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
-SHADOW_PRIMARY_READER = """async () => {
+PACKAGE_PRIMARY_READER = """async () => {
   const { Html, Mount, Schema, UiSchema } = await window.__lfVendorImport('effect-ui.js');
   const { defineWidget, widgetProps } = await window.__lfWidgetServices();
   const { PrimaryReader, ThreadPart } = await window.__lfThreadsApi();
@@ -2929,8 +2954,8 @@ SHADOW_PRIMARY_READER = """async () => {
     Threads: { token: Schema.Number, threads: Schema.Unknown },
     SetMode: { mode: Schema.Literals(['whole', 'split']) },
   });
-  const ShadowReader = Html.component({
-    name: 'ShadowReader',
+  const PackageReader = Html.component({
+    name: 'PackageReader',
     props: Schema.Struct({ ...widgetProps }),
     model: Schema.Struct({
       token: Schema.Number,
@@ -2979,8 +3004,8 @@ SHADOW_PRIMARY_READER = """async () => {
           ),
         ),
   });
-  defineWidget('lf-shadow-reader', ShadowReader, { shadow: true });
-  const host = document.createElement('lf-shadow-reader');
+  defineWidget('lf-package-reader', PackageReader);
+  const host = document.createElement('lf-package-reader');
   host.id = 'reader';
   host.style = 'position: fixed; inset: 0 0 auto auto; width: 320px';
   document.querySelector('main').append(host);
@@ -2991,9 +3016,9 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     browser, serve
 ):
     """A long quote in the panel clamps to three lines under the label that opens it
-    whole; and a shadow-DOM `PrimaryReader` slots both whole-thread (`kind: 'thread'`)
-    and split (`kind: 'message'` + `kind: 'reply'`) parts through the widget's light tree
-    so document styles reach them and Reopen lands focus in the reply box."""
+    whole; and a package's `PrimaryReader` takes both whole-thread (`kind: 'thread'`)
+    and split (`kind: 'message'` + `kind: 'reply'`) parts in the places its view gives
+    them, and Reopen lands focus in the reply box."""
     url = serve(LONG_PAGE)
     words = "The earlier plan required a manual review before every rollout. " * 6
     panel_comment(
@@ -3016,9 +3041,9 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     expect(full).to_have_attribute("aria-expanded", "true")
     assert quote.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
 
-    # Now mount a shadow-DOM `PrimaryReader`: whole-thread parts slot into its light tree
-    # and Resolve -> Reopen returns focus to the reply box.
-    page.evaluate(SHADOW_PRIMARY_READER)
+    # Now mount a package's `PrimaryReader`: whole-thread parts stand where its view
+    # places them, and Resolve -> Reopen returns focus to the reply box.
+    page.evaluate(PACKAGE_PRIMARY_READER)
     reader = page.locator("#reader")
     expect(reader.locator(".lf-msg")).to_have_count(1)
     assert page.evaluate(
@@ -3032,23 +3057,17 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
     expect(reader.locator("leaf-text")).to_be_focused()
 
     # Switching to split fragment parts (`message` + `reply`) retires the whole-thread
-    # slot and assigns the visible message and reply parts to their own shadow slots.
+    # place and puts the visible message and reply parts in places of their own.
     reader.locator(".switch-split").click()
     expect(reader.locator(".lf-msg")).to_be_visible()
     expect(reader.locator("leaf-text")).to_be_visible()
     assert page.evaluate(
         """() => {
           const host = document.querySelector('#reader');
-          const root = host.shadowRoot;
-          const wholeCount = root.querySelectorAll('.whole-slot').length;
-          const msgSlot = root.querySelector('.msg-slot slot');
-          const replySlot = root.querySelector('.reply-slot slot');
-          const msgAssigned = msgSlot?.assignedElements({ flatten: true }) ?? [];
-          const replyAssigned = replySlot?.assignedElements({ flatten: true }) ?? [];
           return {
-            wholeCount,
-            msgHasTurn: msgAssigned.some((el) => el.matches('.lf-msg') || Boolean(el.querySelector('.lf-msg'))),
-            replyHasField: replyAssigned.some((el) => el.matches('leaf-text') || Boolean(el.querySelector('leaf-text'))),
+            wholeCount: host.querySelectorAll('.whole-slot').length,
+            msgHasTurn: Boolean(host.querySelector('.msg-slot .lf-msg')),
+            replyHasField: Boolean(host.querySelector('.reply-slot leaf-text')),
           };
         }"""
     ) == {"wholeCount": 0, "msgHasTurn": True, "replyHasField": True}
@@ -7195,6 +7214,185 @@ def test_a_tall_thread_view_expands_from_its_head_and_collapses_from_its_height(
     assert frame0_collapse["cardHeight"] > narrow["height"] + 40, frame0_collapse
     assert frame0_collapse["headTop"] >= frame0_collapse["cardTop"] - 1, frame0_collapse
     finish_panel_transitions(page)
+
+
+def test_sending_in_panel_keeps_header_unclipped_across_growth(browser, serve):
+    """Switching panel list tabs keeps `.lf-fp-controls` pinned above `.lf-fp-row`
+    without clipping, a bare page comment unveils its new thread drawer upward from the
+    bar while holding `.lf-fp-row` at the card's foot, and replying inside an open
+    panel thread unfolds the new turn via `unfoldBlock` while keeping `.lf-fp-head`,
+    earlier turns, and `.lf-fp-row` unclipped from frame 0 to rest."""
+    url = serve(LONG_PAGE, comments=6)
+    page = open_page(
+        browser,
+        url,
+        context=browser.new_context(viewport={"width": 1280, "height": 800}),
+    )
+    page.emulate_media(reduced_motion="no-preference")
+
+    # Switching list tabs (Menu <-> Threads of different heights) must keep the foot tab
+    # row pinned above `.lf-fp-row` and unclipped throughout the card height tween.
+    open_threads(page)
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    rendered(page)
+    tabs_before = page.locator(".lf-fp-controls").bounding_box()
+    hold_panel_height(page)
+    panel_tab(page, "Menu").click()
+    expect(page.locator(panel_view("menu"))).to_be_visible()
+    pause_panel_transitions(page)
+    for ms in (0, 50, 120):
+        page.evaluate(
+            "ms => document.querySelector('.lf-floating-panel')"
+            ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = ms; })",
+            ms,
+        )
+        tab_reading = page.evaluate("""() => {
+          const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          const controls = document.querySelector('.lf-fp-controls').getBoundingClientRect();
+          return {
+            cardTop: card.top,
+            rowTop: row.top,
+            controlsTop: controls.top,
+            controlsBottom: controls.bottom,
+          };
+        }""")
+        assert tab_reading["controlsTop"] >= tab_reading["cardTop"] - 1, (
+            ms,
+            tab_reading,
+        )
+        assert tab_reading["controlsBottom"] <= tab_reading["rowTop"] + 1, (
+            ms,
+            tab_reading,
+        )
+        assert tab_reading["controlsTop"] == pytest.approx(tabs_before["y"], abs=1.5), (
+            ms,
+            tabs_before,
+            tab_reading,
+        )
+    finish_panel_transitions(page)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-view")).to_have_count(0)
+
+    # Bare page comment: closed panel unveils a thread drawer upward from the bar's
+    # height while keeping `.lf-fp-row` anchored at the card's foot.
+    field = page.locator(".lf-fp-field leaf-text")
+    field.click()
+    write(field, "Opening a page thread from the panel bar.")
+    rendered(page)
+    bare_before = page.locator(".lf-fp-card").bounding_box()["height"]
+
+    hold_panel_height(page)
+    with sending(page, "bare page comment"):
+        page.keyboard.press("Enter")
+    expect(page.locator(".lf-floating-panel .lf-msg")).to_have_count(1)
+    pause_panel_transitions(page)
+    for ms in (0, 50):
+        page.evaluate(
+            "ms => document.querySelector('.lf-floating-panel')"
+            ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = ms; })",
+            ms,
+        )
+        reading = page.evaluate("""() => {
+          const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          return {
+            cardBottom: card.bottom,
+            cardHeight: card.height,
+            rowBottom: row.bottom,
+          };
+        }""")
+        assert reading["rowBottom"] <= reading["cardBottom"] + 1, (ms, reading)
+        if ms == 0:
+            assert reading["cardHeight"] == pytest.approx(bare_before, abs=1), reading
+    finish_panel_transitions(page)
+    settled_bare = page.evaluate("""() => {
+      const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+      const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
+      return { cardTop: card.top, headTop: head.top };
+    }""")
+    assert settled_bare["headTop"] >= settled_bare["cardTop"] - 1, settled_bare
+
+    # Reply inside the open thread: unfolds the new message while keeping head & turn 1 unclipped.
+    reply_field = page.locator(".lf-fp-field leaf-text")
+    reply_field.click()
+    write(reply_field, "Second turn unfolding below turn one.")
+    rendered(page)
+    reply_before = page.locator(".lf-fp-card").bounding_box()["height"]
+
+    hold_panel_height(page)
+    with sending(page, "panel reply"):
+        page.keyboard.press("Enter")
+    expect(page.locator(".lf-floating-panel .lf-msg")).to_have_count(2)
+    page.wait_for_function(
+        "() => document.querySelectorAll('.lf-floating-panel .lf-msg')[1]"
+        ".getAnimations().some(a => a.effect?.getKeyframes?.().some(k => 'blockSize' in k))"
+    )
+    for ms in (0, 50):
+        page.evaluate(
+            "ms => document.querySelector('.lf-floating-panel')"
+            ".getAnimations({subtree: true}).forEach(a => { a.pause(); a.currentTime = ms; })",
+            ms,
+        )
+        reading = page.evaluate("""() => {
+          const card = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const view = document.querySelector('.lf-fp-view[data-lf-route=thread]').getBoundingClientRect();
+          const head = document.querySelector('.lf-fp-head').getBoundingClientRect();
+          const msgs = document.querySelectorAll('.lf-floating-panel .lf-msg');
+          const first = msgs[0].getBoundingClientRect();
+          const second = msgs[1];
+          const secondRect = second.getBoundingClientRect();
+          const row = document.querySelector('.lf-fp-row').getBoundingClientRect();
+          return {
+            cardTop: card.top,
+            cardBottom: card.bottom,
+            cardHeight: card.height,
+            viewBottom: view.bottom,
+            headTop: head.top,
+            headBottom: head.bottom,
+            firstTop: first.top,
+            firstBottom: first.bottom,
+            secondTop: secondRect.top,
+            secondBottom: secondRect.bottom,
+            secondHeight: secondRect.height,
+            secondBorderImage: getComputedStyle(second).borderImageSource,
+            rowBottom: row.bottom,
+          };
+        }""")
+        assert reading["headTop"] >= reading["cardTop"] - 1, (ms, reading)
+        assert reading["firstTop"] >= reading["headBottom"] - 1, (ms, reading)
+        assert reading["rowBottom"] <= reading["cardBottom"] + 1, (ms, reading)
+        # Each message owns its band as real box padding (no border-image outset), so
+        # Turn 2 never overlaps Turn 1 and stays flush against the view foot on every frame.
+        assert reading["secondBorderImage"] == "none", (ms, reading)
+        assert reading["secondTop"] == pytest.approx(reading["firstBottom"], abs=0.5), (
+            ms,
+            reading,
+        )
+        assert reading["secondBottom"] == pytest.approx(
+            reading["viewBottom"], abs=0.5
+        ), (ms, reading)
+        if ms == 0:
+            assert reading["cardHeight"] == pytest.approx(reply_before, abs=1), reading
+            assert reading["secondHeight"] == pytest.approx(0, abs=0.5), reading
+    finish_panel_transitions(page)
+    settled_boxes = page.evaluate("""() => {
+      const view = document.querySelector('.lf-fp-view[data-lf-route=thread]').getBoundingClientRect();
+      const msgs = document.querySelectorAll('.lf-floating-panel .lf-msg');
+      return {
+        firstBottom: msgs[0].getBoundingClientRect().bottom,
+        secondTop: msgs[1].getBoundingClientRect().top,
+        secondBottom: msgs[1].getBoundingClientRect().bottom,
+        viewBottom: view.bottom,
+      };
+    }""")
+    assert settled_boxes["secondTop"] == pytest.approx(
+        settled_boxes["firstBottom"], abs=0.5
+    ), settled_boxes
+    assert settled_boxes["secondBottom"] == pytest.approx(
+        settled_boxes["viewBottom"], abs=0.5
+    ), settled_boxes
+    assert page.locator(".lf-fp-card").bounding_box()["height"] > reply_before + 30
 
 
 import pytest

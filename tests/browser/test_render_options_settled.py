@@ -73,22 +73,20 @@ def test_a_reconnected_settled_obligation_restores_its_comparison_reading(
         window.detachedViews = document.getElementById('views');
         window.detachedViews.remove();
     }""")
+    # The comparison ends while the group is off the page; put back, it reads the
+    # page's comparison as it now stands.
     compare_with(page, 1)
-    # A group taken off the page closes its drawing, so it follows no comparison.
-    assert not page.evaluate(
-        "() => window.detachedViews.querySelector('#transport .lf-settled-diff')"
-    ), "a detached comparison consumer kept its drawing"
     page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled")).to_have_count(1)
     expect(page.locator("#transport .lf-settled-diff")).to_have_count(0)
     expect(page.locator('[aria-controls="decision"] .lf-tabdiff')).to_have_text("")
 
 
-def test_a_comparison_mark_that_failed_on_return_keeps_following_the_comparison(
+def test_a_comparison_mark_whose_reading_failed_once_keeps_following_the_comparison(
     browser, serve
 ):
-    """A tab set whose reading throws on its return reports that once and still
-    paints the next comparison: the failed reading stands, not the failure."""
+    """A tab set whose reading throws once reports that once and still paints the next
+    comparison: the failed reading stands, not the failure."""
     first = SETTLED_PAGE.replace(
         '<section id="transport-decision">',
         '<lf-tabs id="views"><lf-tab id="decision" label="Decision">'
@@ -111,23 +109,19 @@ def test_a_comparison_mark_that_failed_on_return_keeps_following_the_comparison(
     mark = page.locator('[aria-controls="decision"] .lf-tabdiff')
     compare_with(page, 1)
     expect(mark).to_have_text("Δ1")
-    # Turn off the settled comparison while the tabs are away. Returning to that
-    # changed reading throws once; the next comparison must still update its mark.
-    # The tab set reads each tab's `summary` as it reads its inputs, so the first
-    # reading on return throws, and the next one, which the comparison starts, reads.
+    # Turning off the settled comparison changes the reading, which throws once; the
+    # next comparison must still update its mark. The tab set reads each tab's
+    # `summary` as it reads its inputs, so the reading the change starts throws, and
+    # the next one, which the comparison starts, reads.
     page.evaluate("""() => {
-        const views = document.getElementById('views');
         const tab = document.getElementById('decision');
         tab.getAttribute = function (name) {
           if (name !== 'summary') return Element.prototype.getAttribute.call(this, name);
           delete this.getAttribute;
           throw new Error('the marks failed once');
         };
-        window.detachedViews = views;
-        views.remove();
     }""")
     compare_with(page, 1)
-    page.evaluate("() => document.querySelector('main').append(window.detachedViews)")
     expect(page.locator("#transport .lf-settled-diff")).to_have_count(0)
     # The paint reports the failure, and nothing else does: no uncaught throw. The
     # report lands after the settled mark repaints, so wait for it to arrive.

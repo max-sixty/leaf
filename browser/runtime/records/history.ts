@@ -160,7 +160,7 @@ import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js"
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
 import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
-import { inChrome } from "../base/ui-marks.js";
+import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
 import { unconcealedReadingRegions } from "../readings/reading-regions.js";
@@ -190,7 +190,6 @@ import {
   blockAt,
   DATUM,
   findQuote,
-  MESSAGE_BODY,
   messageReading,
   pageDocument,
   pageWords,
@@ -641,6 +640,28 @@ export function replaceEntry(url?: string | URL | null | undefined, state?: unkn
   } catch (error) {
     if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
   }
+}
+
+/** Point the document's target (`:target`) at the element the address's fragment names
+ *  as it now stands, which the browser does only as it navigates to the fragment, so a
+ *  node drawn in place of the one it targeted takes no target. The navigation is this
+ *  document's own write, no step of the user's, and keeps the entry's state. The
+ *  browser scrolls to the target as its layout next settles, so only an arrival that
+ *  lands there anyway asks (features/version-continuity.js, `landFragment`). An
+ *  address with no fragment would load the document again. A document the browser
+ *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
+ *  `popstate`, which counts as the user's step (base/document-inputs.js), so it keeps
+ *  no target. */
+export function retarget() {
+  if (!window.navigation.currentEntry) return;
+  const state = history.state;
+  writing = true;
+  try {
+    location.replace(location.href);
+  } finally {
+    writing = false;
+  }
+  write("replaceState", state, location.href);
 }
 
 /** Rename the entry the user is on to `url` and reload it as Leaf's own reload

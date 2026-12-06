@@ -46,11 +46,14 @@
  * `aria-label` or else its words, in document order. A mark under a visual standing
  * inside the source is that visual's, by the page's declarations (`declaredVisuals`).
  * Marks and `lfParts` are read as they stand, and a reading kept from either is made
- * again once a layout change is said on the visual or inside it (lib/widget-events.js,
- * `LAYOUT`), which a visual says after it draws, a reveal that draws included, and Leaf
- * says for an element each time it sets the element's properties
- * (host/element-integration.js). A change said elsewhere leaves the reading kept, so a
- * film playing on the page doesn't make every other visual read its parts again.
+ * again once the visual's nodes change, as each draw changes them, a reveal that draws
+ * included, which Leaf follows on every visual a reading asks about so that no visual
+ * has to say it drew; or once a layout change is said on the visual or inside it
+ * (lib/widget-events.js, `LAYOUT`), as Leaf says for an element each time it sets the
+ * element's properties (host/element-integration.js) and a widget says as it states
+ * new `lfParts` (effect-widget.js, `declare`). A change elsewhere leaves the reading
+ * kept, so a film playing on the page doesn't make every other visual read its parts
+ * again.
  *
  * Beside each visual's count, the module keeps one of every layout change said in the
  * page (`layoutsChanged`), for a reading of what widgets draw that has no single
@@ -127,9 +130,21 @@ const markedParts = (source         )               =>
  * `id` as Leaf places focus on the visual for it. */
 const partsOf = (source         )                    => {
   let drawn = drawings.get(source);
-  if (!drawn) drawings.set(source, (drawn = version()));
+  if (!drawn) {
+    const moved = (drawn = version());
+    drawings.set(source, moved);
+    new MutationObserver(() => moved.move()).observe(source, DRAWS);
+  }
   drawn.read();
   return source.lfParts;
+};
+// What a visual's draw changes of what its parts are read from: its nodes, their
+// words, and the attributes that mark and name a part.
+const DRAWS                       = {
+  subtree: true,
+  childList: true,
+  characterData: true,
+  attributeFilter: ["data-lf-part", "aria-label"],
 };
 
 /** The part ids a visual's declared prefixes admit. The inventory's order is also the

@@ -256,23 +256,33 @@ const bundles = {
   // checks and hot reload, which read session storage and scan every root at each
   // mount.
   //
+  // Effect UI writes a text node's new words as its whole `data`, which collapses every
+  // Range in the node to its start: the user's selection in words a live revision kept
+  // goes, when the revision rewrites other words of the same text node
+  // (runtime/records/leaf-root.js). The adaptation writes only the run between the
+  // words the two share at either end, so a selection on either side stays put.
+  //
   // Local Effect 4.2.0 adaptations (validated locally before upstreaming; see
   // notes/effect-ui-single-tree.md, Section A):
   //
-  // 1. `sharedRun.js` & `kernel.js`: Effect UI scans all shared owners in the tree
-  //    on each bind / `$.send` (`above`), and scans the flush's whole `dirty` array
-  //    for slotted ancestors (`renderAbove`). With one tree and per-Seat owners, both
-  //    grow quadratically at boot (`O(N^2)`) and `$.send` scans every Seat (`O(N)`).
-  //    Indexing owners and dirty instances by `inst.path` (scanning all `/` prefixes
-  //    including empty root paths) keeps lookups `O(depth)` and handles replacement-
-  //    before-release overlap via a per-path `Set` (preferring the newest live owner).
-  // 2. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
+  // 1. `dom.js`: Effect UI creates SVG elements in the SVG namespace but omits MathML
   //    (creating `<math>` and its descendants as XHTML), and writes attributes whenever
   //    virtual old and new values differ even when the live DOM already holds the target
-  //    value (triggering `tests/write_watch.js` and redundant writes on browser-owned
-  //    attributes such as `<details open>` or `style`). Add HTML5 MathML namespace
-  //    creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
-  //    and a live-DOM equality guard in `setAttr` after popover bookkeeping and URL checks.
+  //    value (costing a style pass, reloading frames/media, and triggering `tests/write_watch.js`
+  //    on browser-owned attributes such as `<details open>` or `style`). Add HTML5 MathML
+  //    namespace creation, `fits`, case-preserving MathML attribute normalization (`definitionURL`),
+  //    minimal `replaceData` text writes, and a live-DOM equality guard in `setAttr` after
+  //    popover bookkeeping and URL checks (covering `style` as well as ordinary attributes).
+  // 2. `sharedRun.js` & `kernel.js`: Effect UI finds what stands above an instance by
+  //    scanning every shared owner (`above`) and every dirty instance (`renderAbove`), and
+  //    `tree.drawn` scans every reader in the tree whenever a bound child (`Component.child` /
+  //    `Component.childMany`) is placed or unplaced. Indexing owners and dirty instances by
+  //    `inst.path` (scanning all `/` prefixes including empty root paths, and preferring the
+  //    newest live owner on replacement-before-release overlap) keeps lookups `O(depth)`, and
+  //    indexing readers by their bound ancestors (`byBound` WeakMap) keeps `tree.drawn`
+  //    `O(readers inside kept)` instead of `O(total readers)`. Count guards on
+  //    `owners.add`/`delete`, `readers.add`/`delete`, `made.readers`, and `dirty.push`
+  //    fail the build if an upgrade adds one outside these seams.
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
@@ -334,6 +344,18 @@ const bundles = {
                 '      if (normalized !== "style" || element.style === undefined || element.getAttribute("style") === (previous ?? null)) {',
               "Effect UI attribute writes",
             ],
+            [
+              "node.data = text;",
+              "const held = node.data;\n" +
+                "      if (held === text) return;\n" +
+                "      let start = 0;\n" +
+                "      const shorter = Math.min(held.length, text.length);\n" +
+                "      while (start < shorter && held[start] === text[start]) start++;\n" +
+                "      let end = 0;\n" +
+                "      while (end < shorter - start && held[held.length - 1 - end] === text[text.length - 1 - end]) end++;\n" +
+                "      node.replaceData(start, held.length - start - end, text.slice(start, text.length - end));",
+              "Effect UI text writes",
+            ],
           ].reduce(
             (edited, [original, replacement, what]) =>
               seam(edited, original, replacement, what),
@@ -344,9 +366,40 @@ const bundles = {
         file: /effect\/dist\/ui\/internal\/sharedRun\.js$/,
         edit: (source) =>
           [
-            ["sharedOf(inst.tree).owners.add(", "sharedOf(inst.tree).owners.add(", 1],
-            ["shared.owners.delete(", "shared.owners.delete(", 1],
-            ["      owners: new Set(),", "      byPath: new Map(),"],
+            ["owners.add(", "owners.add(", 1],
+            ["owners.delete(", "owners.delete(", 2],
+            ["readers.add(", "readers.add(", 2],
+            ["readers.delete(", "readers.delete(", 3],
+            ["made.readers", "made.readers", 1],
+            [
+              "      owners: new Set(),\n      readers: new Set(),",
+              "      byPath: new Map(),\n      byBound: new WeakMap(),",
+            ],
+            [
+              "      for (const reader of made.readers) {\n" +
+                "        if (reader.failure !== undefined || !within(reader, kept)) continue;\n" +
+                "        if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+                "        if (!drawn || bindAll(reader)) report(reader);\n" +
+                "      }",
+              "      const readers = made.byBound.get(kept);\n" +
+                "      if (readers !== undefined) {\n" +
+                "        for (const reader of Array.from(readers)) {\n" +
+                "          if (reader.closed || reader.failure !== undefined) continue;\n" +
+                "          if (drawn) made.hidden.delete(reader);else made.hidden.add(reader);\n" +
+                "          if (!drawn || bindAll(reader)) report(reader);\n" +
+                "        }\n" +
+                "      }",
+            ],
+            [
+              "    sharedOf(inst.tree).readers.add(inst);",
+              "    const byBound = sharedOf(inst.tree).byBound;\n" +
+                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+                "      if (at.at?.v.bound === undefined) continue;\n" +
+                "      let under = byBound.get(at);\n" +
+                "      if (under === undefined) byBound.set(at, under = new Set());\n" +
+                "      under.add(inst);\n" +
+                "    }",
+            ],
             [
               "    sharedOf(inst.tree).owners.add(inst);",
               "    const placed = sharedOf(inst.tree).byPath;\n" +
@@ -355,8 +408,17 @@ const bundles = {
                 "    same.add(inst);",
             ],
             [
-              "  if (inst.owning !== undefined) shared.owners.delete(inst);",
-              "  if (inst.owning !== undefined) {\n" +
+              "  shared.readers.delete(inst);\n" +
+                "  if (inst.owning !== undefined) shared.owners.delete(inst);",
+              "  if (reading !== undefined) {\n" +
+                "    for (let at = inst; at !== undefined; at = at.parent) {\n" +
+                "      const under = shared.byBound.get(at);\n" +
+                "      if (under === undefined) continue;\n" +
+                "      under.delete(inst);\n" +
+                "      if (under.size === 0) shared.byBound.delete(at);\n" +
+                "    }\n" +
+                "  }\n" +
+                "  if (inst.owning !== undefined) {\n" +
                 "    const same = shared.byPath.get(inst.path);\n" +
                 "    same?.delete(inst);\n" +
                 "    if (same?.size === 0) shared.byPath.delete(inst.path);\n" +
@@ -382,7 +444,7 @@ const bundles = {
           ].reduce(
             /** @param {string} edited @param {[string, string, number?]} entry */
             (edited, [original, replacement, count]) =>
-              seam(edited, original, replacement, "Effect UI owner lookup", count),
+              seam(edited, original, replacement, "Effect UI shared index", count),
             source,
           ),
       },

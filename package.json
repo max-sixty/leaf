@@ -108,5 +108,5 @@
   "dependencies": {
     "@openai/codex": "0.172.0"
   },
-  "packageManager": "pnpm@12.23.0"
+  "packageManager": "pnpm@12.26.0"
 }

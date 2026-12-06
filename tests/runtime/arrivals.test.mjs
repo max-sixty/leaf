@@ -549,7 +549,10 @@ test("a clock render reports its failure once and recovers on the next reading",
   const { regionPresenter, setPresentationFailureReporter, whenApplicationPresented } =
     await import("/runtime/state/semantic-state.js");
   setPresentationFailureReporter(reportCarried);
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
   t.mock.timers.enable({ apis: ["Date"] });
+  // Flush Node's nextTick ExperimentalWarning for MockTimers before capturing console.error.
+  await settle();
   let clock = 0;
   const owner = document.createElement("section");
   owner.id = "clocked";
@@ -565,7 +568,6 @@ test("a clock render reports its failure once and recovers on the next reading",
       owner.textContent = "Ready";
     },
   });
-  const settle = () => new Promise((resolve) => setTimeout(resolve));
   const reports = [];
   const consoleError = console.error;
   console.error = (line) => reports.push(line.split("\n")[0]);

@@ -47,8 +47,10 @@ in production, upstream it to `Effect-TS/effect`, and delete the local seam once
 - **No-JS `--runtime` export painter**: decide whether `--runtime` exports still need
   server-side `mark_declared` painting when JS is disabled (default static export stays
   readable without JS).
-- **Published site static HTML / SSR**: decide whether `dev/leaf_dev/commands/site/_build.py`
-  should emit build-time static HTML for `docs/` and `leaf.page` so published URLs remain
-  readable with JavaScript disabled.
+- **Published site static HTML / SSR**: runtime-served pages (including `docs/` and
+  `leaf.page`, built through `compose_document` → `<template id="lf-source">`) intentionally
+  omit pre-JS body paint in this cutover; decide later whether `dev/leaf_dev/commands/site/_build.py`
+  should emit build-time static HTML for `docs/` and `leaf.page` if no-JS readability or
+  crawler previews are needed.
 - **Code/math islands (`CodeBlock` Mount)**: replace the `<pre>` / `code.language-math`
   per-tag `Redressed` island table and `dressed` callback with one `CodeBlock` Mount.

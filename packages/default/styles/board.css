@@ -99,6 +99,21 @@ lf-board {
   /* Scrolling sideways, it is the scroller for anything sticking in a card. */
   --lf-top: 0px;
 }
+lf-board[data-lf-rendered] {
+  display: block;
+  overflow-x: visible;
+  scroll-snap-type: none;
+}
+lf-board > [data-lf-gen] > .lf-board-scroll {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--lf-sp-2);
+  align-items: stretch;
+  overflow-x: auto;
+  scroll-snap-type: inline proximity;
+  --lf-top: 0px;
+}
 /* The column states its own floor rather than the board stating it as a track, because a
    track cannot read the box it sits in and a column can. `1fr` is `minmax(auto, 1fr)`,
    and a specified min-width is exactly what that automatic minimum resolves to, so the

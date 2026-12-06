@@ -3,47 +3,31 @@
  * section each row leads holds.
  *
  * A row's section is its stretch of the page, as the map draws it: from its destination
- * (lf-toc.js), the element its heading titles or an identified one inside that
- * (`titledElement`), to the next row's. An item counts in the row whose stretch holds
- * its first word, so a thread about a whole question or the section around it counts
- * in the question's row, as does a paragraph after the question before the next
- * heading, which the map marks as part of that row while the reader is on it. A heading
- * the outline leaves out, past `max-level`, starts no stretch, so what stands under it
- * counts in the row above. Anything before the first section's destination belongs to
- * the start row. Items outside the document the outline covers count nowhere, and one
- * inside a widget's shadow tree stands where its host does.
+ * (lf-toc.js), the element its heading titles or an identified one inside that, to the
+ * next row's. An item counts in the row whose stretch holds its start, so a thread about
+ * a whole question or the section around it counts in the question's row, as does a
+ * paragraph after the question before the next heading. A heading the outline leaves out,
+ * past `max-level`, starts no stretch, so what stands under it counts in the row above.
+ * Anything before the first section's destination belongs to the start row.
  *
- * On Me is a higher level than threads. On Me items are the actionable On Me queue rows
- * that the outline's document holds (`readObligations(scope)`), each placed at the
- * element the runtime already resolved in `places`, matching the panel badge and On Me
- * walk (including quote-only and broader-section quoted threads). Remaining open
- * anchored threads from `readThreads(scope)` (those whose `attention?.next_actor` is
- * not `"user"`) count as threads at their resolved `places` element; once an On Me
- * thread is answered while staying open, it leaves `onMe` and counts as a thread in the
- * same section. A change counts
- * once in each section its blocks stand in, and a removal in the section it was taken from,
- * by where its gap stands: a paragraph taken from a section's end, whose gap stands
- * before the next section's heading, counts in the section that held it. Search matches
- * (`createSectionSearchMatcher`) count each `StaticRange` in the stretch holding its
- * start node, so bare text after a nested heading counts in that heading's row and a
- * match inside a shadow tree counts at its host.
- *
- * Rejected: counting each item under the first row met climbing the parts over it
- * (`partOver`), the rule On Me groups by, which puts a question in the part around it,
- * so a thread about a whole question counted in the row above, and a paragraph after a
- * question in a different row from the map's.
- *
- * Each item costs a binary search over the rows, comparing positions in the document. */
+ * Single-tree Effect UI:
+ * - `sourceSectionMarks` computes per-section `onMe`, `threads`, and `changes` purely
+ *   over `Source` (`SourceElement` preorder indexing) without touching the DOM or writing
+ *   heading `id`s.
+ * - `sectionMarks` remains exported for DOM-based callers and tests.
+ * - `createSectionSearchMatcher` maps live `PageSearch` `StaticRange`s to section indices. */
 import { hostIn, under } from "/runtime/lib/shadow-tree.js";
 import { counted } from "/runtime/lib/words.js";
+import type { SourceElement } from "/runtime/effect-widget.js";
 import { makeSearchIndex, rangeStartNode, type SearchIndex } from "./search-counts.js";
 
-type SectionMarks = {
+export type SectionMarks = {
   threads: number;
   onMe: number;
   changes: number;
   matches?: number;
 };
+
 type MarkedSection = { heading: Element | null; destination: Element };
 type MarkedReadings = {
   threads: {
@@ -65,14 +49,45 @@ type MarkedReadings = {
   }[];
 };
 
+export type SourceMarkedSection = Readonly<{
+  heading: SourceElement | null;
+  destination: SourceElement;
+}>;
+
+export type SourceMarkedReadings = Readonly<{
+  threads: {
+    readonly threads: readonly {
+      readonly id?: string;
+      readonly resolved?: unknown;
+      readonly anchor?: {
+        readonly section?: string | null;
+        readonly quote?: string | null;
+      } | null;
+      readonly attention?: { readonly id?: string; readonly next_actor?: string | null } | null;
+    }[];
+  };
+  onMe: {
+    readonly user: readonly {
+      readonly id?: string;
+      readonly kind?: string;
+      readonly source?: { readonly id?: string } | null;
+      readonly subject?: { readonly id?: string } | null;
+      readonly thread?: {
+        readonly anchor?: { readonly section?: string | null } | null;
+      } | null;
+    }[];
+  };
+  changes: readonly {
+    readonly blocks: readonly Element[];
+    readonly at: Element;
+    readonly gap: "before" | "after" | "in" | null;
+  }[];
+}>;
+
 function createSectionIndex(scope: Element, sections: readonly MarkedSection[]) {
-  // Each row's stretch starts at its destination's first word, in the page's order,
-  // which the outline's order keeps: a heading's destination never holds an earlier one.
   const starts = sections
     .slice(1)
     .map((row, offset) => ({ index: offset + 1, row, at: firstWord(row.destination) }));
-  // The row index whose stretch holds `node`: the last starting at it or before it, or
-  // with `strictly`, before it.
   const indexAt = (node: Node, strictly = false): number => {
     let low = 0;
     let high = starts.length;
@@ -117,12 +132,100 @@ export function createSectionSearchMatcher(
   };
 }
 
-/** Each section's marks, by its heading (the start row's may be null), for those that
- *  hold any: from the document's threads (`readThreads(scope)`), the obligations waiting
- *  on the user its document holds (`readObligations(scope)`), and
- *  the comparison's changes in it (`comparisonChanges(scope)`).
- * @param scope the document the outline covers
- * @param sections the outline's rows, the start row first */
+/** Pure `Source`-tree section mark computation: maps every `SourceElement` and authored
+ *  `id` inside `scope` to its section index in one preorder pass, then tallies `onMe`,
+ *  `threads`, and `changes` per section index without touching the DOM. */
+export function sourceSectionMarks(
+  scope: SourceElement,
+  sections: readonly SourceMarkedSection[],
+  { threads, onMe, changes }: SourceMarkedReadings,
+): readonly { threads: number; onMe: number; changes: number }[] {
+  const counts = sections.map(() => ({ threads: 0, onMe: 0, changes: 0 }));
+  if (!sections.length) return counts;
+
+  const destinationIndex = new Map<SourceElement, number>();
+  for (let i = 1; i < sections.length; i++) {
+    destinationIndex.set(sections[i]!.destination, i);
+  }
+
+  const nodeSection = new Map<SourceElement, number>();
+  const nodeBeforeSection = new Map<SourceElement, number>();
+  const nodeEndSection = new Map<SourceElement, number>();
+  const idSection = new Map<string, number>();
+
+  let current = 0;
+  const visit = (node: SourceElement) => {
+    const before = current;
+    const starts = destinationIndex.get(node);
+    if (starts !== undefined) current = starts;
+    nodeBeforeSection.set(node, before);
+    nodeSection.set(node, current);
+    if (node.attrs.id) idSection.set(node.attrs.id, current);
+    if (node.tag !== "template" && !node.opaque) {
+      for (const child of node.children) {
+        if (typeof child !== "string") visit(child);
+      }
+    }
+    nodeEndSection.set(node, current);
+  };
+  visit(scope);
+
+  for (const thread of threads.threads) {
+    if (thread.resolved || thread.attention?.next_actor === "user") continue;
+    const sectionId = thread.anchor?.section;
+    const idx = sectionId ? idSection.get(sectionId) : undefined;
+    if (idx !== undefined) counts[idx]!.threads += 1;
+  }
+
+  for (const item of onMe.user) {
+    const targetId =
+      item.kind === "widget"
+        ? item.source?.id
+        : item.kind === "update"
+          ? item.subject?.id
+          : item.thread?.anchor?.section;
+    const idx = targetId ? idSection.get(targetId) : undefined;
+    if (idx !== undefined) counts[idx]!.onMe += 1;
+  }
+
+  const sourceOfElement = (element: Element | null): SourceElement | undefined => {
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      const src = (at as Element & { lfSourceNode?: SourceElement }).lfSourceNode;
+      if (src && nodeSection.has(src)) return src;
+    }
+    return undefined;
+  };
+
+  for (const change of changes) {
+    const touched = new Set<number>();
+    if (change.blocks.length) {
+      for (const block of change.blocks) {
+        const src = sourceOfElement(block);
+        const idx = src
+          ? nodeSection.get(src)
+          : block.id
+            ? idSection.get(block.id)
+            : undefined;
+        if (idx !== undefined) touched.add(idx);
+      }
+    } else {
+      const src = sourceOfElement(change.at);
+      const idx = src
+        ? change.gap === "before"
+          ? nodeBeforeSection.get(src)
+          : nodeEndSection.get(src)
+        : change.at.id
+          ? idSection.get(change.at.id)
+          : undefined;
+      if (idx !== undefined) touched.add(idx);
+    }
+    for (const idx of touched) counts[idx]!.changes += 1;
+  }
+
+  return counts;
+}
+
+/** DOM-based section marks (retained for DOM callers and `toc-marks.test.mjs`). */
 export function sectionMarks(
   scope: Element,
   sections: readonly MarkedSection[],
@@ -136,9 +239,6 @@ export function sectionMarks(
   if (!start) return marks;
   const { indexAt, nodeIndex } = createSectionIndex(scope, sections);
   const rowFor = (element: Element) => sections[nodeIndex(element)] ?? start;
-  // The row a removal was taken from: the one holding the last word its gap stands after
-  // or in, and for a gap before an element, the one holding what stands before that
-  // element's first word, which is not the row an element opens.
   const removedFrom = ({ at, gap }: MarkedReadings["changes"][number]) => {
     const element = (hostIn(at, scope.getRootNode()) ?? at) as Element;
     const index =
@@ -183,16 +283,16 @@ export function marksWords(marks: SectionMarks | undefined) {
     .join(" · ");
 }
 
-// Whether `node` stands after `at` in the page, inside it included.
 const follows = (at: Node, node: Node) =>
   Boolean(at.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
-// The element's first and last words, or the element where it has none.
+
 function firstWord(element: Element): Node {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
     if (node.textContent?.trim()) return node;
   return element;
 }
+
 function lastWord(element: Element): Node {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.lastChild(); node; node = walker.previousNode())

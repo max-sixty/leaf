@@ -579,12 +579,12 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       }
       /* A crowded map gives each label one line in a smaller face before it leaves a
        level of sections off the map (lf-toc.js). */
-      lf-toc[data-lf-compact] :is(.lf-toc-start, li) a {
+      lf-toc .lf-toc-nav[data-lf-compact] :is(.lf-toc-start, li) a {
         max-height: 1lh;
         font: var(--lf-font-small);
         -webkit-line-clamp: 1;
       }
-      lf-toc[data-lf-compact] .lf-toc-start a {
+      lf-toc .lf-toc-nav[data-lf-compact] .lf-toc-start a {
         font: var(--lf-font-heading);
       }
     }

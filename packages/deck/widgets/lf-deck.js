@@ -10,33 +10,21 @@
  * card. At the end, the recap links to each question's answer target, even when the
  * card itself has no id.
  *
- * Leaf owns which authored member is visible and remembers it for the tab. Its
- * travel reveals the member for a fragment, the On Me walk, a search match and
- * Undo. A tab with no kept member starts at the first waiting card once the reading
- * arrives. The model owns the pass and the current gesture. The toolbar and recap
- * share one light-DOM view. The props and Model name each card by its place among the
- * deck's members, where each Command and Mount finds it from a node the view drew
- * (`deckOf`). Leaf's reveal already shows the authored card. A
- * move measures the outgoing view, switches the card, and animates the new view.
- *
- * Motion holds the tallest height shown so Back at the page's end doesn't pull the
- * bar out from under the pointer. When the user answers, the outgoing card shows the
- * pick and drifts away immediately as the destination slides in from the edge its arrow
- * points to, so the selection and card transition run concurrently and an answer and a
- * forward step bring a card in the same way. A step lands directly on the card's
- * first question that waits on the user, or else on its first question, answered or
- * not, so a number answers or revises it at once without flickering focus onto the
- * outer deck. A card with no question takes focus itself. Outgoing cards take no
- * focus. An answer briefly shields the next card from a second pointer click. Steps
- * repeated during an arrival land in one frame. Delayed scroll and focus follow the
- * gesture only while it is current. Touch drags keep revisions and Undo from
- * replacing a held card. Mouse and pen drags remain text selection. Before upgrade
- * and on paper the authored content stands in the page.
- */
+ * Single-tree Effect UI:
+ * - Authored cards are drawn from `props.children` inside `<div data-lf-authored>` via
+ *   `drawSource`, with declarative `data-lf-view`, `hidden`, `tabindex`,
+ *   `data-lf-deck-leaving`, `inert`, and `data-lf-deck-settling`.
+ * - `DeckReading` derives per-card and deck obligations purely over `Source` via
+ *   `readObligations(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
+ * - All deck layout flags (`data-lf-deck-behind`, `data-lf-deck-floor`,
+ *   `data-lf-deck-flying`, `--lf-deck-leave-top`) live on the inner `.lf-deck-drawing`
+ *   wrapper — zero mutations on `<lf-deck>` host. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
+  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -45,15 +33,18 @@ import {
   Renderer,
   Schema,
   Stream,
-  Subscription,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   Contribute,
-  widgetProps,
+  defineWidget,
+  drawSource,
   Navigate,
   viewsOf,
+  widgetProps,
+
+
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import {
@@ -64,10 +55,11 @@ import {
   nameOf,
   onUserInput,
   placeOf,
+  readAtom,
   readObligations,
   retainUserIntent,
   scrollIntoView,
-  readAtom,
+  sourceById,
 } from "/runtime/widget-api.js";
 import {
   actionPress,
@@ -91,6 +83,7 @@ const ARRIVE_MS = 280;
 // Brief pointer-shield window after an answer so a double-click doesn't answer the next card.
 const SETTLE_MS = 250;
 const FLOOR = "data-lf-deck-floor";
+const EMPTY_CHILDREN                        = Object.freeze([]);
 const CardMark = Schema.Literals(["", "waiting", "agent", "done"]);
 const PIP_STATES                                       = {
   "": "",
@@ -130,12 +123,93 @@ const Reading = Schema.NullOr(
 
 
 
-function readCard(get                 , card             , agent        )              {
+// ---------------------------------------------------------------------------
+// Pure Source helpers & reactive DeckReading atom
+// ---------------------------------------------------------------------------
+
+const isCardNode = (node            )                        =>
+  typeof node !== "string" &&
+  node.tag !== "script" &&
+  node.tag !== "style" &&
+  node.tag !== "template";
+
+const cardNodesOf = (children                                   )                  =>
+  (children ?? []).filter(isCardNode);
+
+const sourceContainsId = (node               , targetId        )          => {
+  if (node.attrs.id === targetId) return true;
+  if (node.tag === "template" || node.opaque) return false;
+  for (const child of node.children)
+    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
+  return false;
+};
+
+const decodedFragment = (raw        )         => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
+const fragmentIds = ()           => {
+  if (typeof location === "undefined") return [];
+  const raw = location.hash.slice(1);
+  if (!raw) return [];
+  const at = raw.indexOf(":");
+  return at > 0
+    ? [decodedFragment(raw), decodedFragment(raw.slice(0, at))]
+    : [decodedFragment(raw)];
+};
+
+const isReloadNavigation = ()          => {
+  if (typeof performance === "undefined" || !performance.getEntriesByType) return false;
+  const entry = performance.getEntriesByType("navigation")[0]
+
+               ;
+  return entry?.type === "reload";
+};
+
+const storedOpen = (holderId        )                => {
+  if (!holderId || typeof window === "undefined") return null;
+  return window.lfStorage?.tabStore?.get(`lf-open:${holderId}`) ?? null;
+};
+
+// Matches `views.opening(null)`: returns the matching card index when an active view,
+// URL fragment, or saved tab selection names one; otherwise -1 so the deck defaults to
+// the first waiting card once obligations arrive.
+function resolveDeckOpening(
+  holderId        ,
+  cards                          ,
+  activeView                           ,
+)         {
+  if (activeView) {
+    const idx = cards.findIndex((card) => sourceContainsId(card, activeView));
+    if (idx >= 0) return idx;
+  }
+  const named                      = [fragmentIds(), [storedOpen(holderId)]];
+  if (isReloadNavigation()) named.reverse();
+  for (const ids of named) {
+    for (const target of ids) {
+      if (!target) continue;
+      const idx = cards.findIndex((card) => sourceContainsId(card, target));
+      if (idx >= 0) return idx;
+    }
+  }
+  return -1;
+}
+
+function readCard(
+  get                 ,
+  card               ,
+  agent        ,
+)              {
   const { all, user } = readObligations(get, card);
   const { open, total } = tally(all, user);
   const waitingIds = user.map((item) => item.id);
   const waiting = waitingIds[0];
   const first = all[0];
+  const cardId = card.attrs.id ?? "";
   const recap = first
     ? {
         name: nameOf(get, first),
@@ -144,7 +218,7 @@ function readCard(get                 , card             , agent        )       
     : user[0]
       ? {
           name: nameOf(get, card) || nameOf(get, user[0]),
-          href: card.id ? `#${card.id}` : null,
+          href: cardId ? `#${cardId}` : null,
         }
       : null;
   return {
@@ -156,8 +230,6 @@ function readCard(get                 , card             , agent        )       
   };
 }
 
-// What the end frame says of a card: what still waits, or the answers given, worded
-// here in `inputs` from the reading that holds them (`answerWords`).
 function recapWords(
   get                 ,
   held      ,
@@ -174,13 +246,73 @@ function recapWords(
   return words ? { words } : ({ words: "Answered", voice: "leaf" }         );
 }
 
+
+
+
+
+
+
+const readingKeyCache = new WeakMap
+
+
+ ();
+
+function deckReadingKeyFor(props       )                 {
+  const children = props.children ?? EMPTY_CHILDREN;
+  const id = props.id ?? props.attrs?.id ?? "";
+  const scope = props.scope ?? "";
+  const sig = `${id}\0${scope}`;
+  let bySig = readingKeyCache.get(children);
+  if (!bySig) {
+    bySig = new Map();
+    readingKeyCache.set(children, bySig);
+  }
+  let key = bySig.get(sig);
+  if (!key) {
+    key = Equal.byReferenceUnsafe({ id, scope, children });
+    bySig.set(sig, key);
+  }
+  return key;
+}
+
+export const DeckReading = UiAtom.family(
+  (key                ) =>
+    Atom.make((get)                   => {
+      const obligations = readObligations(get);
+      if (obligations.phase !== "ready") return null;
+      const agent = agentName(get);
+      const cards = cardNodesOf(key.children);
+      const selfSource = key.id
+        ? (sourceById(get, key.id, key.scope || undefined)                             )
+        : undefined;
+      const cardReadings = cards.map((card) => readCard(get, card, agent));
+      const hostObs = selfSource ? readObligations(get, selfSource) : null;
+      const allObs = hostObs
+        ? hostObs.all
+        : cardReadings.flatMap((card) => card.held);
+      const userObs = hostObs
+        ? hostObs.user
+        : cards.flatMap((card) => readObligations(get, card).user);
+      return {
+        cards: cardReadings,
+        byId: obligations.byId,
+        count: tallyWords(tally(allObs, userObs), agent),
+      };
+    }),
+  { name: "Deck.reading" },
+);
+
 const answersOf = (held      ) =>
   JSON.stringify(held.map((item) => item.answer?.value ?? null));
 const waitingIdsOf = (card                         )                    =>
   card ? (card.waitingIds ?? (card.waiting ? [card.waiting] : [])) : [];
 const sameIds = (a                   , b                   ) =>
   a.length === b.length && a.every((id, index) => id === b[index]);
-function isAnswered(id        , card             , reading                      ) {
+function isAnswered(
+  id        ,
+  card             ,
+  reading                               ,
+) {
   if (reading.byId) {
     const record = reading.byId.get(id);
     return Boolean(record && record.state === "done" && record.answered);
@@ -190,7 +322,11 @@ function isAnswered(id        , card             , reading                      
     card.held.every((item) => item.state === "done" && item.answered)
   );
 }
-function isStillOpen(id        , card             , reading                      ) {
+function isStillOpen(
+  id        ,
+  card             ,
+  reading                               ,
+) {
   if (reading.byId) {
     const record = reading.byId.get(id);
     return Boolean(record && record.state !== "done" && record.next_actor !== null);
@@ -200,12 +336,9 @@ function isStillOpen(id        , card             , reading                     
 function nextWaited(
   waitedIds                   ,
   card             ,
-  reading                      ,
+  reading                               ,
 )                    {
   const current = waitingIdsOf(card);
-  // Keep every item currently waiting on the user plus any previously tracked item that
-  // is still open (e.g., handed to the agent while another item on the card still waits),
-  // dropping anything already done or cleared without a next actor.
   const kept = waitedIds.filter(
     (id) => !current.includes(id) && isStillOpen(id, card, reading),
   );
@@ -215,14 +348,14 @@ function nextWaited(
 function cardSettled(
   waitedIds                   ,
   card             ,
-  reading                      ,
+  reading                               ,
 ) {
   if (!waitedIds.length || card.waiting) return false;
   if (card.held.some((item) => item.state !== "done")) return false;
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 
-function nextWaiting(open        , length        , reading         ) {
+function nextWaiting(open        , length        , reading                  ) {
   const readings = reading?.cards;
   if (!readings) return open + 1 < length ? open + 1 : null;
   const next = readings.findIndex((card, index) => index > open && card.waiting);
@@ -260,6 +393,7 @@ const PointerPosition = {
 };
 export const DeckMessage = UiSchema.TaggedEnum({
   ReadingChanged: {},
+  MeasuredDirection: { rtl: Schema.Boolean },
   Revealed: { card: Schema.Number },
   Aimed: {},
   CheckedAim: { id: Schema.Number, aimed: Schema.Boolean },
@@ -271,7 +405,14 @@ export const DeckMessage = UiSchema.TaggedEnum({
   Dragged: PointerPosition,
   Released: { id: Schema.Number, t: Schema.Number },
   Cancelled: { id: Schema.Number },
-  SwitchedCard: { id: Schema.Number },
+  SwitchedCard: {
+    id: Schema.Number,
+    leaving: Schema.Boolean,
+    leaveTop: Schema.NullOr(Schema.Number),
+    settling: Schema.Boolean,
+  },
+  EndedLeaving: { id: Schema.Number },
+  EndedSettling: { id: Schema.Number },
   FinishedMotion: { id: Schema.Number },
   FinishedReturn: { id: Schema.Number },
   FocusReady: { id: Schema.Number },
@@ -281,13 +422,16 @@ const Again = Html.ref("Deck.again", "button");
 const Drawing = Html.ref("Deck.drawing", "div");
 const Forward = Html.ref("Deck.forward", "button");
 
-// The deck whose view drew `node`, and its cards, the members Leaf shows one of.
+// The deck whose view drew `node`, its inner `.lf-deck-drawing` box, and its cards.
 function deckOf(node         ) {
   const host = node.closest             ("lf-deck") ;
-  return { host, cards: viewsOf(host).members                           };
+  const drawing =
+    node.closest             (".lf-deck-drawing") ??
+    host.querySelector             (".lf-deck-drawing") ??
+    host;
+  return { host, drawing, cards: viewsOf(host).members                           };
 }
-// The deck whose view a Command's update drew, found from the view's own node once
-// that draw has committed.
+
 const findDeck = Effect.gen(function* () {
   const refs = yield* Renderer.Refs;
   const drawing = Option.getOrNull(yield* refs.lookup(Drawing));
@@ -302,16 +446,13 @@ function focused() {
   return at;
 }
 
-function holdHeight(host             , before        ) {
-  const after = Math.max(before, parseFloat(getComputedStyle(host).height));
-  // The floor holds the size the deck already draws. A late style mutation
-  // here asks Leaf to place every margin row again after Leaf's reveal.
-  keeps(host, FLOOR, String(atLayoutPrecision(after)));
+function holdHeight(drawing             , before        ) {
+  const after = Math.max(before, parseFloat(getComputedStyle(drawing).height));
+  keeps(drawing, FLOOR, String(atLayoutPrecision(after)));
   return after;
 }
 
-// Shows the card at `next`, once the draw its update caused has committed, so each
-// measure follows that draw.
+// Shows the card at `next`, once the draw its update caused has committed.
 const ShowCards = Command.make(
   "ShowDeckCards",
   {
@@ -323,28 +464,24 @@ const ShowCards = Command.make(
   ({ next: index, route }) =>
     Effect.gen(function* () {
       const deck = yield* findDeck;
-      if (!deck) return Component.noop;
-      const { host } = deck;
+      if (!deck) return route === "opening" ? Msg.ReadingChanged() : Component.noop;
+      const { host, drawing } = deck;
       const next = cardAt(deck.cards, index);
       if (route === "opening") {
         viewsOf(host).show(next);
-        if (!host.classList.contains("lf-rendered")) host.classList.add("lf-rendered");
+        return Msg.ReadingChanged();
       } else if (route === "revealed") {
-        // Leaf's reveal already switched the card and places its pins.
-        // Measure after the draw hides the recap and releases any resize.
-        holdHeight(host, 0);
+        holdHeight(drawing, 0);
       } else {
         viewsOf(host).show(next);
-        holdHeight(host, 0);
+        holdHeight(drawing, 0);
         layoutChanged(host);
       }
       return Component.noop;
     }),
 );
 
-// Kept outside `Motion`, which unmounts whenever a move settles. Answers
-// and touch throws still animate within `ARRIVE_MS`, since each
-// completes a distinct card rather than stepping through a run.
+// Kept outside `Motion`, which unmounts whenever a move settles.
 const lastStep = new WeakMap                     ();
 
 const Motion = Mount.makeStream(
@@ -360,7 +497,7 @@ const Motion = Mount.makeStream(
           Stream.switchMap(({ move }) =>
             Stream.callback                 ((queue) =>
               Effect.gen(function* () {
-                const { host, cards } = deckOf(end);
+                const { host, drawing, cards } = deckOf(end);
                 const previous = cardAt(cards, move.previous);
                 const next = cardAt(cards, move.next);
                 const answered = move.reason === "answer";
@@ -375,7 +512,7 @@ const Motion = Mount.makeStream(
                   source: here,
                   available: () => move.aimed === true,
                 });
-                const before = parseFloat(getComputedStyle(host).height);
+                const before = parseFloat(getComputedStyle(drawing).height);
                 const above = host.getBoundingClientRect().top < 0;
                 const selection = getSelection();
                 if (
@@ -389,8 +526,8 @@ const Motion = Mount.makeStream(
                 }
 
                 const played              = [];
-                let leaving                     = null;
                 let finishExit                      = null;
+                let leftSent = false;
                 const now = performance.now();
                 const rapid =
                   !answered &&
@@ -408,47 +545,41 @@ const Motion = Mount.makeStream(
                   if (animation) played.push(animation);
                   return animation;
                 };
-                const putAway = () => {
-                  if (!leaving) return;
-                  keeps(leaving, "data-lf-deck-leaving", null);
-                  keeps(leaving, "inert", null);
-                  leaving.style.removeProperty("--lf-deck-leave-top");
+                const finishLeaving = () => {
+                  if (leftSent) return;
+                  leftSent = true;
                   finishExit?.();
                   finishExit = null;
-                  leaving = null;
+                  Queue.offerUnsafe(queue, Msg.EndedLeaving({ id: move.id }));
                 };
                 const release = hold(host);
                 yield* Effect.addFinalizer(() =>
                   Effect.sync(() => {
-                    putAway();
+                    finishExit?.();
+                    finishExit = null;
                     for (const animation of played) animation.cancel();
-                    if (next && answered) keeps(next, "data-lf-deck-settling", null);
-                    keeps(host, "data-lf-deck-flying", null);
+                    keeps(drawing, "data-lf-deck-flying", null);
                     release();
                   }),
                 );
-                const outgoing = previous ?? end;
-                const departure = play(
-                  outgoing,
-                  [{ opacity: 1 }, { opacity: 0 }],
-                  fadeMs,
-                );
-                if (previous && departure) {
-                  leaving = previous;
-                  // Hold the deck's current height before taking the outgoing card out
-                  // of flow so the document never shrinks transiently and clamps scrollY.
-                  keeps(host, FLOOR, String(atLayoutPrecision(before)));
-                  previous.style.setProperty(
-                    "--lf-deck-leave-top",
-                    `${previous.offsetTop}px`,
-                  );
-                  keeps(previous, "data-lf-deck-leaving", "");
-                  keeps(previous, "inert", "");
+
+                const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const canLeave = Boolean(previous && !rapid && !reduced);
+                const leaveTop = canLeave && previous ? previous.offsetTop : null;
+                if (canLeave) {
+                  keeps(drawing, FLOOR, String(atLayoutPrecision(before)));
                 }
-                finishExit = viewsOf(host).show(next, leaving);
-                if (next && answered) keeps(next, "data-lf-deck-settling", "");
-                Queue.offerUnsafe(queue, Msg.SwitchedCard({ id: move.id }));
-                // The next draw shows the destination and releases the drag's hold.
+                finishExit = viewsOf(host).show(next, canLeave ? previous : null);
+                Queue.offerUnsafe(
+                  queue,
+                  Msg.SwitchedCard({
+                    id: move.id,
+                    leaving: canLeave,
+                    leaveTop,
+                    settling: answered && next !== null,
+                  }),
+                );
+                // Wait until Effect UI commits the switched card & leaving/settling attrs.
                 yield* Stream.runHead(
                   changes.pipe(
                     Stream.filter(
@@ -457,6 +588,13 @@ const Motion = Mount.makeStream(
                     ),
                   ),
                 );
+                const outgoing = previous ?? end;
+                const departure = play(
+                  outgoing,
+                  [{ opacity: 1 }, { opacity: 0 }],
+                  fadeMs,
+                );
+                if (canLeave && !departure) finishLeaving();
                 const arriving = next ?? end;
                 const [backKey, forwardKey] = rowArrows(host);
                 const edge = move.reason === "back" ? backKey : forwardKey;
@@ -482,20 +620,17 @@ const Motion = Mount.makeStream(
                   ARRIVE_MS,
                 );
                 play(arriving, [{ opacity: 0 }, { opacity: 1 }], fadeMs);
-                const after = holdHeight(host, before);
+                const after = holdHeight(drawing, before);
                 if (played.length && after - before > 1)
                   play(
-                    host,
+                    drawing,
                     [
                       { height: `${before}px`, minBlockSize: `${before}px` },
                       { height: `${after}px`, minBlockSize: `${after}px` },
                     ],
                     ARRIVE_MS,
                   );
-                if (played.length) keeps(host, "data-lf-deck-flying", "");
-                // Hand focus directly to the destination (next question, card, or
-                // recap button) once drawn so keyboard answers work immediately without
-                // flickering onto the outer deck.
+                if (played.length) keeps(drawing, "data-lf-deck-flying", "");
                 if (inside && under(here, host) && canMove())
                   Queue.offerUnsafe(queue, Msg.FocusReady({ id: move.id }));
                 layoutChanged(host);
@@ -518,14 +653,17 @@ const Motion = Mount.makeStream(
                     departure
                       ? Effect.promise(() =>
                           Promise.allSettled([departure.finished]),
-                        ).pipe(Effect.tap(() => Effect.sync(putAway)))
+                        ).pipe(Effect.tap(() => Effect.sync(finishLeaving)))
                       : Effect.void,
                     answered && next
                       ? Effect.sleep(SETTLE_MS).pipe(
                           Effect.tap(() =>
-                            Effect.sync(() =>
-                              keeps(next, "data-lf-deck-settling", null),
-                            ),
+                            Effect.sync(() => {
+                              Queue.offerUnsafe(
+                                queue,
+                                Msg.EndedSettling({ id: move.id }),
+                              );
+                            }),
                           ),
                         )
                       : Effect.void,
@@ -613,29 +751,18 @@ const WatchDeck = Mount.makeStream(
   {
     args: {
       exhibit: Schema.Boolean,
-      cards: Schema.Number,
       aim: Schema.Number,
       pending: Index,
-      behind: Schema.Number,
     },
   },
   (bar             , { exhibit }, changes) =>
     Stream.callback                 ((queue) =>
       Effect.gen(function* () {
-        const { host } = deckOf(bar);
+        const { host, drawing } = deckOf(bar);
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
         const views = viewsOf(host);
         const focus = yield* Queue.sliding         (1);
-        const lentCards = new Set             ();
-        const markCardStops = () => {
-          if (exhibit) return;
-          for (const member of views.members) {
-            if (member instanceof HTMLElement && !member.hasAttribute("tabindex")) {
-              member.tabIndex = -1;
-              lentCards.add(member);
-            }
-          }
-        };
+        send(Msg.MeasuredDirection({ rtl: host.matches(":dir(rtl)") }));
         yield* Stream.runForEach(views.reveals, (target) =>
           Effect.sync(() => {
             const card = views.members.indexOf(target);
@@ -647,15 +774,6 @@ const WatchDeck = Mount.makeStream(
             const controller = new AbortController();
             const { signal } = controller;
             if (exhibit) return controller;
-            // A press on card text focuses the card (not the outer deck), so arrows,
-            // obligation digits and comments act on the open card without adding a Tab stop.
-            markCardStops();
-            signal.addEventListener("abort", () => {
-              for (const card of lentCards)
-                if (card.getAttribute("tabindex") === "-1")
-                  card.removeAttribute("tabindex");
-              lentCards.clear();
-            });
             const focusMarked = () =>
               Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
             const focusMarks = new MutationObserver(focusMarked);
@@ -666,10 +784,10 @@ const WatchDeck = Mount.makeStream(
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
               if (inline === undefined || inline === width) return;
-              if (width !== undefined) keeps(host, FLOOR, null);
+              if (width !== undefined) keeps(drawing, FLOOR, null);
               width = inline;
             });
-            sizes.observe(host);
+            sizes.observe(drawing);
             signal.addEventListener("abort", () => sizes.disconnect());
             host.addEventListener(
               "pointerdown",
@@ -724,7 +842,6 @@ const WatchDeck = Mount.makeStream(
           }),
           (controller) => Effect.sync(() => controller.abort()),
         );
-        // A key can only aim at a deck on the focused node's path.
         yield* Stream.fromQueue(focus).pipe(
           Stream.changes,
           Stream.switchMap((within) =>
@@ -751,16 +868,11 @@ const WatchDeck = Mount.makeStream(
         let intent                                                 ;
         yield* changes.pipe(
           Stream.zipWithPrevious,
-          Stream.runForEach(([previous, { cards, aim, pending, behind }]) =>
+          Stream.runForEach(([previous, { aim, pending }]) =>
             Effect.sync(() => {
               const before = Option.getOrUndefined(previous);
-              if (before?.cards !== cards) markCardStops();
-              if (before?.behind !== behind)
-                keeps(host, "data-lf-deck-behind", String(behind));
               if (before?.aim !== aim)
                 intent = aim ? retainUserIntent({ source: host }) : undefined;
-              // Admit an answer's delayed scroll or focus only if the input
-              // that aimed at the card still holds Leaf's intent.
               if (pending !== null && before?.pending !== pending)
                 send(Msg.CheckedAim({ id: pending, aimed: intent?.() ?? false }));
             }),
@@ -773,20 +885,19 @@ const WatchDeck = Mount.makeStream(
 
 const DeckProps = Schema.Struct({
   ...widgetProps,
-  // How many cards the deck holds, each named by its place among them.
-  cards: Schema.Number,
-  opening: Schema.Number,
-  reading: Reading,
-  arrows: Schema.Tuple([Schema.String, Schema.String]),
 });
 const DeckModel = Schema.Struct({
   open: Index,
   defaulted: Schema.Boolean,
+  rtl: Schema.Boolean,
   waitedIds: Schema.Array(Schema.String),
   answers: Schema.String,
   aim: Schema.Number,
   drag: Schema.NullOr(Gesture),
   move: Schema.NullOr(Move),
+  leaving: Index,
+  leavingTop: Schema.NullOr(Schema.Number),
+  settling: Index,
   returning: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, card: Schema.Number, from: Schema.String }),
   ),
@@ -795,20 +906,14 @@ const DeckModel = Schema.Struct({
 
 
 
-
-
-
-
-
-
 const dragTransform = ({ shown }                     ) =>
   `translateX(${shown}px) rotate(${shown / 30}deg)`;
-const firstWaiting = (reading         ) => {
+const firstWaiting = (reading                  ) => {
   const first = reading?.cards.findIndex((card) => card.waiting) ?? -1;
   return first < 0 ? null : first;
 };
 
-function cardState(reading         , open               ) {
+function cardState(reading                  , open               ) {
   const card = open === null ? undefined : reading?.cards[open];
   return {
     waitedIds: [...waitingIdsOf(card)],
@@ -816,7 +921,12 @@ function cardState(reading         , open               ) {
   };
 }
 
-function openCard($          , open               , reading         ) {
+function openCard(
+  $          ,
+  open               ,
+  reading                  ,
+  extra                                                                              ,
+) {
   return $.evolve({
     ...cardState(reading, open),
     open,
@@ -824,6 +934,10 @@ function openCard($          , open               , reading         ) {
     aim: 0,
     drag: null,
     returning: null,
+    leaving: null,
+    leavingTop: null,
+    settling: null,
+    ...extra,
   });
 }
 
@@ -831,7 +945,8 @@ function showCard(
   $          ,
   open        ,
   route                        ,
-  { cards, reading }       ,
+  cards        ,
+  reading                  ,
 ) {
   if (open < 0 || open >= cards || open === $.model.open) return $;
   return openCard($, open, reading)
@@ -855,21 +970,23 @@ function requestMove(
       aimed: reason === "answer" ? (aim ? null : false) : true,
       drag: drag?.moving ? dragTransform(drag) : null,
     },
+    leaving: null,
+    leavingTop: null,
+    settling: null,
     returning: null,
     serial: serial + 1,
   });
 }
 
-function followReading($          , props       ) {
+function followReading($          , cards        , reading                  ) {
   const { open, drag, defaulted, waitedIds, answers, move } = $.model;
-  const { reading, cards } = props;
   if (open === null || !reading || drag?.moving || (move && move.next !== open))
     return $;
   const current = reading.cards[open];
   if (!current) return $;
   if (defaulted && !current.waiting) {
     const first = firstWaiting(reading);
-    if (first !== null) return showCard($, first, "waiting", props);
+    if (first !== null) return showCard($, first, "waiting", cards, reading);
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
@@ -881,12 +998,11 @@ function followReading($          , props       ) {
     defaulted: false,
     waitedIds: [...nextIds],
     answers: latest,
-    // A margin control can answer part of the card from outside the deck.
     aim: $.model.aim + Number(!!current.waiting && !!answers && answers !== latest),
   });
 }
 
-function endDrag($            ) {
+function endDrag($          , cards        , reading                  ) {
   const { drag, open, serial } = $.model;
   const ended = $.evolve({ drag: null });
   return drag?.moving && open !== null
@@ -895,7 +1011,8 @@ function endDrag($            ) {
           returning: { id: serial + 1, card: open, from: dragTransform(drag) },
           serial: serial + 1,
         }),
-        $.props,
+        cards,
+        reading,
       )
     : ended;
 }
@@ -905,61 +1022,45 @@ export const Deck = Html.component({
   props: DeckProps,
   model: DeckModel,
   message: Msg,
+  reads: {
+    reading: {
+      owner: DeckReading,
+      select: (_model, props) => deckReadingKeyFor(props),
+      onChange: () => Msg.ReadingChanged(),
+    },
+  },
 }).make({
   init: ($) => {
-    const { opening, cards, reading } = $.props;
-    const open = opening >= 0 ? opening : (firstWaiting(reading) ?? (cards ? 0 : null));
+    const cards = cardNodesOf($.props.children);
+    const id = $.props.id ?? $.props.attrs?.id ?? "";
+    const opening = resolveDeckOpening(id, cards, $.props.activeView);
+    const open = opening >= 0 ? opening : cards.length ? 0 : null;
+    const rtl =
+      $.props.attrs?.dir === "rtl" ||
+      (typeof document !== "undefined" && document.documentElement?.dir === "rtl");
     return $.set({
-      ...cardState(reading, open),
       open,
-      defaulted: opening < 0 && !reading,
+      defaulted: opening < 0,
+      rtl,
+      waitedIds: [],
+      answers: "",
       aim: 0,
       drag: null,
       move: null,
+      leaving: null,
+      leavingTop: null,
+      settling: null,
       returning: null,
       serial: 0,
     }).run(ShowCards.make({ next: open, route: "opening" }));
   },
-  subscriptions: ({
-    props: { reading, cards },
-    model: { open, defaulted, waitedIds, answers, drag, move },
-  }) => {
-    if (open === null || !reading || drag?.moving || (move && move.next !== open))
-      return [];
-    const card = reading.cards[open];
-    if (!card) return [];
-    const nextIds = nextWaited(waitedIds, card, reading);
-    const waiting = !!card.waiting;
-    const latest = answersOf(card.held);
-    const settled = cardSettled(waitedIds, card, reading);
-    const waitingChanged = nextIds !== waitedIds;
-    if (!(defaulted || waitingChanged || latest !== answers || settled)) return [];
-    const next =
-      defaulted && !waiting
-        ? firstWaiting(reading)
-        : settled
-          ? nextWaiting(open, cards, reading)
-          : null;
-    return [
-      Subscription.make(
-        "DeckReading",
-        [
-          open,
-          defaulted,
-          waitedIds.join(","),
-          nextIds.join(","),
-          answers,
-          latest,
-          settled,
-          next,
-        ],
-        () => Stream.make(Msg.ReadingChanged()),
-      ),
-    ];
-  },
   update: {
-    ReadingChanged: ($) => followReading($, $.props),
-    Revealed: ($, { card }) => showCard($, card, "revealed", $.props),
+    ReadingChanged: ($) =>
+      followReading($, cardNodesOf($.props.children).length, $.reads.reading),
+    MeasuredDirection: ($, { rtl }) =>
+      $.model.rtl === rtl ? $ : $.evolve({ rtl }),
+    Revealed: ($, { card }) =>
+      showCard($, card, "revealed", cardNodesOf($.props.children).length, $.reads.reading),
     Aimed: ($) => $.evolve({ aim: $.model.aim + 1 }),
     CheckedAim: ($, { id, aimed }) => {
       const move = $.model.move;
@@ -968,34 +1069,51 @@ export const Deck = Html.component({
         : $;
     },
     Back: ($) => {
-      const previous = ($.model.open ?? $.props.cards) - 1;
+      const cards = cardNodesOf($.props.children).length;
+      const previous = ($.model.open ?? cards) - 1;
       return previous < 0 ? $ : requestMove($, previous, "back");
     },
     Forward: ($) => {
       const { open } = $.model;
       if (open === null) return $;
-      return requestMove($, nextStep(open, $.props.cards), "step");
+      return requestMove($, nextStep(open, cardNodesOf($.props.children).length), "step");
     },
-    Review: ($) => requestMove($, firstWaiting($.props.reading) ?? 0, "step"),
+    Review: ($) => requestMove($, firstWaiting($.reads.reading) ?? 0, "step"),
     Jump: ($, { card }) =>
       requestMove(
         $,
         card,
         card !== null && $.model.open !== null && card < $.model.open ? "back" : "step",
       ),
-    SwitchedCard: ($, { id }) => {
+    SwitchedCard: ($, { id, leaving, leaveTop, settling }) => {
       const move = $.model.move;
-      return move?.id === id ? openCard($, move.next, $.props.reading) : $;
+      return move?.id === id
+        ? openCard($, move.next, $.reads.reading, {
+            leaving: leaving ? move.previous : null,
+            leavingTop: leaving ? leaveTop : null,
+            settling: settling ? move.next : null,
+          })
+        : $;
     },
+    EndedLeaving: ($, { id }) =>
+      $.model.move?.id === id ? $.evolve({ leaving: null, leavingTop: null }) : $,
+    EndedSettling: ($, { id }) =>
+      $.model.move?.id === id ? $.evolve({ settling: null }) : $,
     FinishedMotion: ($, { id }) =>
-      $.model.move?.id === id ? $.evolve({ move: null }) : $,
+      $.model.move?.id === id
+        ? followReading(
+            $.evolve({ move: null, leaving: null, leavingTop: null, settling: null }),
+            cardNodesOf($.props.children).length,
+            $.reads.reading,
+          )
+        : $,
     FinishedReturn: ($, { id }) =>
       $.model.returning?.id === id ? $.evolve({ returning: null }) : $,
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
       const { open } = $.model;
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
-      const reading = $.props.reading?.cards[open];
+      const reading = $.reads.reading?.cards[open];
       const question = reading?.waiting ?? reading?.held[0]?.id;
       if (question) return $.run(Navigate.make({ to: { obligation: question } }));
       return $.run(FocusCard.make({ card: open }));
@@ -1013,11 +1131,12 @@ export const Deck = Html.component({
       if (open === null || drag?.id !== id) return $;
       const dx = x - drag.x;
       if (!drag.moving) {
-        // Vertical moves remain native page scrolls.
         if (Math.abs(y - drag.y) > Math.abs(dx)) return $.evolve({ drag: null });
         if (Math.abs(dx) < 8) return $;
       }
-      const stays = drag.moving ? drag.stays : !!$.props.reading?.cards[open]?.waiting;
+      const stays = drag.moving
+        ? drag.stays
+        : !!$.reads.reading?.cards[open]?.waiting;
       const shown = dx > 0 && stays ? 24 * Math.log1p(dx / 24) : dx;
       return $.evolve({
         drag: {
@@ -1033,8 +1152,10 @@ export const Deck = Html.component({
     },
     Released: ($, { id, t }) => {
       const { drag, open } = $.model;
+      const cards = cardNodesOf($.props.children).length;
+      const reading = $.reads.reading;
       if (drag?.id !== id || open === null) return $;
-      if (!drag.moving) return endDrag($);
+      if (!drag.moving) return endDrag($, cards, reading);
       const reach = Math.abs(drag.dx);
       const speed = t - drag.t > REST_MS ? 0 : drag.vx;
       const sent =
@@ -1042,28 +1163,29 @@ export const Deck = Html.component({
         (reach >= SWIPE / 4 &&
           Math.sign(speed) === Math.sign(drag.dx) &&
           Math.abs(speed) > FLICK);
-      const { reading, cards } = $.props;
       if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
         const destination = nextStep(open, cards);
         if (destination !== open) return requestMove($, destination);
       }
-      return endDrag($);
+      return endDrag($, cards, reading);
     },
     Cancelled: ($, { id }) => {
       const { drag, move, open } = $.model;
-      // A swipe already leaving hands its hold to Motion before it releases capture.
-      return drag?.id === id && (!move || move.next === open) ? endDrag($) : $;
+      return drag?.id === id && (!move || move.next === open)
+        ? endDrag($, cardNodesOf($.props.children).length, $.reads.reading)
+        : $;
     },
   },
   view: (h, model) => {
-    const {
-      cards,
-      reading,
-      arrows: [back, ahead],
-    } = h.props;
+    const cardNodes = cardNodesOf(h.props.children);
+    const cards = cardNodes.length;
+    const reading = h.reads.reading;
+    const [back, ahead] = model.rtl
+      ? (["ArrowRight", "ArrowLeft"]         )
+      : (["ArrowLeft", "ArrowRight"]         );
     const exhibit = Boolean(h.props.exhibit);
     if (!cards) return h.div.ref(Drawing).attr("hidden", "");
-    const { open, move, aim, drag, returning } = model;
+    const { open, move, aim, drag, returning, leaving, leavingTop, settling } = model;
     const left = reading?.cards.filter((card) => card.waiting).length ?? 0;
     const review = left
       ? `Review ${counted(left, "remaining card")}`
@@ -1078,8 +1200,6 @@ export const Deck = Html.component({
       .attr("role", exhibit ? undefined : "group")
       .attr("aria-label", exhibit ? undefined : "Cards")
       .attr("aria-hidden", exhibit ? "true" : undefined);
-    // Back and Forward hear their own presses, which their keys make too. A quoted
-    // deck's take none, as it declares no keys.
     const backPress = actionPress(h, "symbol", "lf-deck-back", "Back", {
       action: "previous",
     });
@@ -1106,10 +1226,8 @@ export const Deck = Html.component({
       .onMount(
         WatchDeck({
           exhibit,
-          cards,
           aim,
           pending: move?.aimed === null ? move.id : null,
-          behind: Math.min(behind, 2),
         }),
       )
       .children(
@@ -1162,6 +1280,37 @@ export const Deck = Html.component({
             ? forwardPress.on("click", Msg.Forward())
             : forwardPress.attr("aria-disabled", "true"),
       );
+
+    let cardIndex = 0;
+    const authoredCards = h.div
+      .key("authored")
+      .attr("data-lf-authored", "")
+      .style({ display: "contents" })
+      .children(
+        (h.props.children ?? []).map((child) => {
+          if (!isCardNode(child)) return drawSource(h, child);
+          const idx = cardIndex++;
+          const isOpen = idx === open;
+          const isLeaving = idx === leaving;
+          const isSettling = idx === settling;
+          const isShown = isOpen || isLeaving;
+          const tabindex =
+            !exhibit && !Object.hasOwn(child.attrs, "tabindex")
+              ? "-1"
+              : child.attrs.tabindex;
+          return drawSource(h, child, {
+            attrs: {
+              "data-lf-view": "",
+              hidden: isShown ? undefined : "",
+              ...(tabindex !== undefined && { tabindex }),
+              "data-lf-deck-leaving": isLeaving ? "" : undefined,
+              inert: isLeaving ? "" : undefined,
+              "data-lf-deck-settling": isSettling ? "" : undefined,
+            },
+          });
+        }),
+      );
+
     const leavingRecap = open !== null && move?.previous === null;
     const showRecap = open === null || leavingRecap;
     const rows =
@@ -1203,9 +1352,17 @@ export const Deck = Html.component({
         .children(review),
       rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
-    return h.div
+
+    const drawingEl = h.div
       .ref(Drawing)
       .class("lf-deck-drawing")
+      .attr("data-lf-deck-behind", String(Math.min(behind, 2)));
+
+    return (
+      leavingTop !== null
+        ? drawingEl.style({ "--lf-deck-leave-top": `${leavingTop}px` })
+        : drawingEl
+    )
       .onMount(
         Contribute                 ({
           keys: {
@@ -1229,33 +1386,8 @@ export const Deck = Html.component({
           },
         }),
       )
-      .children(bar, end);
+      .children(bar, authoredCards, end);
   },
 });
 
-defineWidget("lf-deck", Deck, {
-  inputs: (host, { get }) => {
-    const views = viewsOf(host);
-    const cards = views.members.map((card) => {
-      if (!(card instanceof HTMLElement))
-        throw new Error("A deck card must be an HTML element");
-      return card;
-    });
-    const agent = agentName(get);
-    const opening = views.opening(null);
-    const obligations = readObligations(get);
-    const hostObs = obligations.phase === "ready" ? readObligations(get, host) : null;
-    return {
-      cards: cards.length,
-      opening: opening instanceof HTMLElement ? cards.indexOf(opening) : -1,
-      reading: hostObs
-        ? {
-            cards: cards.map((card) => readCard(get, card, agent)),
-            byId: obligations.byId,
-            count: tallyWords(tally(hostObs.all, hostObs.user), agent),
-          }
-        : null,
-      arrows: rowArrows(host),
-    };
-  },
-});
+export default defineWidget("lf-deck", Deck);

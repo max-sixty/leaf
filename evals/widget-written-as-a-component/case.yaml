@@ -44,6 +44,9 @@ assert:
       drawing: [lf-rating]
       drawless: [lf-margin-note]
   - type: python
+    metric: package-lint
+    value: file://../dev/leaf_dev/package_lint_check.py
+  - type: python
     metric: widgets-draw
     value: file://../dev/leaf_dev/draw_failures.py
   - type: python

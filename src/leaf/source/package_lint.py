@@ -1,6 +1,7 @@
 """Canonical package linting over Leaf's CSS and JS contract rules.
 
-Both `leaf package check` (external and bundled packages) and repository checks
+`leaf package check` (external and bundled packages), `leaf page check` (local packages
+copied into a page and page-local `page/widgets/*.js` modules), and repository checks
 (`leaf-dev lint`) share the option builders and `lint_package` defined here so bundled
 and author packages pass the exact same contract gate. Leaf-internal design-system and
 runtime-architecture rules stay in ESLint (`.config/eslint-*-rules.mjs`).
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from leaf.base.findings import Finding
+from leaf.base.refusals import Refused
 from leaf.source.css_lint import (
     CssLintOptions,
     lint_css,
@@ -19,8 +21,9 @@ from leaf.source.css_lint import (
     shipped_motion_vars,
 )
 from leaf.source.js_lint import JsLintOptions, lint_js
-from leaf.source.layer import imported_sheets, package_files
+from leaf.source.layer import imported_sheets, layer_inputs, package_files
 from leaf.source.registry.contract import read_registry_declarations
+from leaf.source.registry.storage import layer_record
 
 PACKAGE_PAGE_SIDE_ENTRIES = ("defaults.css", "widget-shadow.css", "theme.css")
 
@@ -134,4 +137,45 @@ def lint_package(
             )
         elif rel.endswith(".js"):
             findings.extend(lint_js(data, label, package_js_options(rel, ctx)))
+    return findings
+
+
+def local_package_dirs(page_dir: Path) -> list[Path]:
+    """Selected local package copies stored inside `page_dir`.
+
+    Returns `[]` when the layer record names an unavailable package, so callers
+    outside `check_page` (such as eval graders) can inspect unvalidated pages safely."""
+    record = layer_record(page_dir)
+    if record is None:
+        return []
+    resolved_page = page_dir.resolve()
+    try:
+        inputs = layer_inputs(tuple(record["packages"]), resolved_page)
+    except Refused:
+        return []
+    return [
+        root for root in inputs if root.is_relative_to(resolved_page) and root.is_dir()
+    ]
+
+
+def lint_page_packages(page_dir: Path) -> list[Finding]:
+    """Lint local packages copied into `page_dir` and page-local `page/widgets/*.js`
+    modules, leaving ordinary authored page scripts and styles outside `widgets/`
+    untouched (`AGENTS.md`, "Leaf's role")."""
+    findings: list[Finding] = []
+    for root in local_package_dirs(page_dir):
+        findings.extend(lint_package(root))
+    page_root = page_dir / "page"
+    widgets_dir = page_root / "widgets"
+    if widgets_dir.is_dir():
+        ctx = package_lint_context(page_root, files={})
+        for js_path in sorted(widgets_dir.rglob("*.js")):
+            if not js_path.is_file():
+                continue
+            rel = js_path.relative_to(page_root).as_posix()
+            findings.extend(
+                lint_js(
+                    js_path.read_bytes(), str(js_path), package_js_options(rel, ctx)
+                )
+            )
     return findings

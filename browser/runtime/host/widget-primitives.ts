@@ -90,6 +90,15 @@ const BoxMsg = UiSchema.TaggedEnum({
   Failed: { cause: Schema.Any },
 });
 
+const BoxModel = Schema.Struct({
+  failed: Schema.NullOr(
+    Schema.Struct({
+      cause: Schema.Any,
+      innerProps: Schema.Any,
+    }),
+  ),
+});
+
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. */
 export const renderFailureWithAuthored = <Msg>(
@@ -97,17 +106,19 @@ export const renderFailureWithAuthored = <Msg>(
   tag: string,
   cause: unknown,
   authoredChildren: readonly SourceNode[] = [],
+  mount?: Mount.Issued<Msg, never, Element>,
 ): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
+  const baseBox = h.div
+    .class("lf-error")
+    .attr("data-lf-gen", "1")
+    .attr("role", "alert");
+  const errorBox = mount ? baseBox.onMount(mount) : baseBox;
   return Contents(h as never, {
     slots: {
       content: [
         ...(drawNodes(h, authoredChildren) as unknown[]),
-        h.div
-          .class("lf-ui lf-error")
-          .attr("data-lf-gen", "1")
-          .attr("role", "alert")
-          .children(`<${tag}> failed: ${describeFailure(reason)}`),
+        errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
       ] as never,
     },
   }) as never;
@@ -159,23 +170,31 @@ const callMountedComponent = (
 
 /** Wrap a widget's `Component` in `<div data-lf-gen="1" data-lf-seat style="display: contents; ...">`
  *  beside its provenance quiet span, firing `onSettled` strictly after each commit and
- *  preserving authored children beside Leaf's error box if the inner component fails. */
+ *  preserving authored children directly beside Leaf's error box if the inner component fails. */
 export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
     name: `${tag}:box`,
     props: SeatedBoxProps,
-    model: Schema.Null,
+    model: BoxModel,
     message: BoxMsg,
   }).make({
-    init: () => null,
+    init: () => ({ failed: null }),
     update: {
       Failed: ($, { cause }) => {
         $.props.onFailure?.(cause);
-        return $.model;
+        return { failed: { cause, innerProps: $.props.innerProps } };
       },
     },
-    view: (h) =>
-      h.div
+    view: (h, model) => {
+      if (model.failed && model.failed.innerProps === h.props.innerProps) {
+        return renderFailureWithAuthored(
+          h,
+          tag,
+          model.failed.cause,
+          h.props.authoredChildren ?? [],
+        );
+      }
+      return h.div
         .attr("data-lf-gen", "1")
         .attr("data-lf-seat", "")
         .attr("data-lf-flow", h.props.flow ? "" : undefined)
@@ -200,7 +219,8 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
             tag,
             h.props.authoredChildren ?? [],
           ),
-        ),
+        );
+    },
   });
 }
 

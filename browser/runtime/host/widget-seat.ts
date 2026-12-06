@@ -839,10 +839,13 @@ const drawSeatFailure = (
   cause: unknown,
   commitSeq: number,
 ) =>
-  h.div
-    .style({ display: "contents" })
-    .onMount(SeatStatusMount({ controller, error: cause, commitSeq }) as never)
-    .children(renderFailureWithAuthored(h, node.tag, cause, node.children));
+  renderFailureWithAuthored(
+    h,
+    node.tag,
+    cause,
+    node.children,
+    SeatStatusMount({ controller, error: cause, commitSeq }) as never,
+  );
 
 const SeatInner = Html.component({
   name: "leaf/SeatInner",

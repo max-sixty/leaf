@@ -6,12 +6,12 @@
    so widget modules work both inside Leaf's single-tree `Seat` (`host/widget-seat.ts`)
    and on plain non-Leaf HTML pages (via `defineWidget`'s custom-element fallback). */
 import {
+  Cause,
   Command as UiCommand,
   Component,
   Effect,
   Exit,
   Html,
-  Layer,
   Mount,
   Option,
   Queue,
@@ -46,6 +46,7 @@ import {
 } from "./host/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
+import { keeps } from "./lib/keeps.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import {
   drawSource,
@@ -687,25 +688,61 @@ export function defineWidget<C extends Component.Mountable.Any>(
   // inner contents directly without recursive self-mounting.
   if (typeof customElements !== "undefined" && !customElements.get(tag)) {
     const PortableBox = wrapSeatedBox(tag, component);
-    const PortableRoot = Component.provide(
-      PortableBox as never,
-      ((props: { host: Element }) =>
-        Layer.mergeAll(
-          Layer.effectContext(
-            leafServices(props.host)(Effect.context<LeafServices>()),
-          ),
-          Layer.succeed(PresentationHost, () => Effect.void),
-        )) as never,
-    ) as unknown as Component.Mountable.Any;
 
     class PortableWidgetElement extends HTMLElement {
       #scope: Scope.Closeable | null = null;
+      #root: Renderer.Root<any, any, any> | null = null;
       #authored: readonly SourceNode[] | null = null;
+      #value: unknown = undefined;
+      #hasValue = false;
+
+      get value(): unknown {
+        return this.#value;
+      }
+
+      set value(next: unknown) {
+        this.#value = next;
+        this.#hasValue = true;
+        this.#root?.setProps(this.#boxProps());
+      }
+
+      #boxProps() {
+        const attrs: Record<string, string> = {};
+        for (const { name, value } of this.attributes) attrs[name] = value;
+        const innerProps: Record<string, unknown> = {
+          id: this.id,
+          attrs: Object.freeze(attrs),
+          children: this.#authored ?? [],
+          exhibit: false,
+          surface: "page" as const,
+          scope: "page",
+        };
+        if (this.#hasValue) innerProps.value = this.#value;
+        return {
+          innerProps,
+          quietWords: "",
+          flow: this.hasAttribute("data-lf-flow"),
+          authoredChildren: this.#authored ?? [],
+          onSettled: () => {
+            keeps(this, "data-lf-failed", null);
+            keeps(this, "data-lf-rendered", "");
+          },
+          onFailure: (cause: unknown) => {
+            keeps(this, "data-lf-rendered", null);
+            keeps(this, "data-lf-failed", "");
+            reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
+          },
+        };
+      }
 
       connectedCallback() {
         if (this.#scope) return;
-        const attrs: Record<string, string> = {};
-        for (const { name, value } of this.attributes) attrs[name] = value;
+        if (Object.hasOwn(this, "value")) {
+          const preUpgrade = (this as unknown as { value: unknown }).value;
+          delete (this as unknown as { value?: unknown }).value;
+          this.#value = preUpgrade;
+          this.#hasValue = true;
+        }
         if (!this.#authored) {
           this.#authored = walkSource(this, {
             declarations: {},
@@ -713,47 +750,41 @@ export function defineWidget<C extends Component.Mountable.Any>(
             allowHyphenated: true,
           });
         }
-        const innerProps: Record<string, unknown> = {
-          id: this.id,
-          attrs: Object.freeze(attrs),
-          children: this.#authored,
-          exhibit: false,
-          surface: "page" as const,
-          scope: "page",
-        };
-        const pre = this.querySelector(":scope > pre");
-        if (pre) innerProps.value = pre.textContent ?? "";
+        if (!this.#hasValue) {
+          const pre = this.querySelector(":scope > pre");
+          if (pre) {
+            this.#value = pre.textContent ?? "";
+            this.#hasValue = true;
+          }
+        }
         const scope = Scope.makeUnsafe();
         this.#scope = scope;
         this.replaceChildren();
-        Effect.runSync(
-          mountRoot(
-            PortableRoot as never,
-            {
-              host: this,
-              innerProps,
-              quietWords: "",
-              flow: this.hasAttribute("data-lf-flow"),
-              onSettled: () => {
-                this.removeAttribute("data-lf-failed");
-                this.setAttribute("data-lf-rendered", "");
-              },
-              onFailure: () => {
-                this.removeAttribute("data-lf-rendered");
-                this.setAttribute("data-lf-failed", "");
-              },
-            } as never,
-            this,
-            {
-              key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,
-            },
-          ).pipe(Scope.provide(scope)) as Effect.Effect<unknown>,
+        const mountedRoot = mountRoot(
+          PortableBox as never,
+          this.#boxProps() as never,
+          this,
+          {
+            key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,
+          },
+        ) as unknown as Effect.Effect<
+          Renderer.Root<any, any, any>,
+          never,
+          LeafServices | PresentationHost | Scope.Scope
+        >;
+        this.#root = Effect.runSync(
+          mountedRoot.pipe(
+            Effect.provideService(PresentationHost, () => Effect.void),
+            Scope.provide(scope),
+            leafServices(this),
+          ),
         );
       }
 
       disconnectedCallback() {
         const scope = this.#scope;
         this.#scope = null;
+        this.#root = null;
         this.removeAttribute("data-lf-rendered");
         this.removeAttribute("data-lf-failed");
         if (scope) void Effect.runFork(Scope.close(scope, Exit.void));

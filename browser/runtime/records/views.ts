@@ -22,6 +22,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { keeps } from "../lib/keeps.js";
 import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
+import { afterDraw } from "../readings/effect-root.js";
 import { capturePlace, restorePlace } from "../readings/reading-place.js";
 import { preserveReadingRegions } from "../readings/reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
@@ -287,7 +288,14 @@ function show(
     if (left) leave(holder, left);
     keepView(holder, member, leaving);
     shown.set(holder, member);
-    if (left && member && !revealed) open(holder, member, from);
+    if (left && member && !revealed) {
+      if (isSeatedView(holder) && member.hasAttribute("hidden")) {
+        return afterDraw(() => {
+          if (shown.get(holder) === member) open(holder, member, from);
+        });
+      }
+      open(holder, member, from);
+    }
   };
   if (left) void preserveReadingRegions(holder, swap);
   else swap();

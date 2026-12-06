@@ -332,7 +332,6 @@ def promptfoo_config(
 ) -> dict:
     """A Promptfoo config of these columns and tests, with the pinned text judge."""
     if harnesses == {"codex"}:
-        scratch.mkdir(parents=True, exist_ok=True)
         text_judge = screenshot_judge(None, scratch / "text-judge-login")
         text_judge["config"]["output_schema"] = VERDICT
     else:

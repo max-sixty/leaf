@@ -1631,6 +1631,20 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
         "filter-2",
         "filter-1",
     ]
+    # A move by key that takes its row to an end keeps focus on the pressed button,
+    # which now says it has nothing to do, so the next Tab stays in the row.
+    filter_row(2).get_by_role("button", name="Move up", exact=True).focus()
+    page.keyboard.press("Enter")
+    expect(filter_row(1)).to_have_attribute("data-filter-id", "filter-1")
+    at_top = filter_row(1).get_by_role("button", name="Move up", exact=True)
+    expect(at_top).to_be_focused()
+    expect(at_top).to_have_attribute("aria-disabled", "true")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    expect(filter_row(2)).to_have_attribute("data-filter-id", "filter-1")
+    expect(
+        filter_row(2).get_by_role("button", name="Move down", exact=True)
+    ).to_be_focused()
     page.get_by_role("button", name="Add filter").click()
     expect(rows).to_have_count(3)
     expect(rows.nth(2).get_by_label("Value")).to_be_focused()

@@ -1614,6 +1614,15 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     expect(layers).to_have_text("3 of 4")
     assert playground.evaluate("root => root.values.scale") == soft_scale
 
+    # The key press that adds the last layer the scale allows leaves focus on Add
+    # layer, which now says it has nothing to do, rather than dropping it to the body.
+    add = playground.get_by_role("button", name="Add layer")
+    add.focus()
+    page.keyboard.press("Enter")
+    expect(layers).to_have_text("4 of 4")
+    expect(add).to_be_focused()
+    expect(add).to_have_attribute("aria-disabled", "true")
+
 
 def test_a_playground_rail_stays_in_view_beside_a_tall_stage(browser, serve):
     """The alert playground's stage, an alert per section with its controls beside it,

@@ -220,7 +220,7 @@
       shadow-workshop .ws-add {
         color: var(--ws-quiet);
       }
-      shadow-workshop .ws-add:disabled {
+      shadow-workshop .ws-add[aria-disabled="true"] {
         color: var(--ws-faint);
         cursor: default;
       }
@@ -706,7 +706,13 @@
                     h.button
                       .attr("type", "button")
                       .class("ws-add")
-                      .disabled(layers.length >= MAX_LAYERS)
+                      // The press that adds the last layer keeps focus here, which
+                      // `disabled` would drop to the body; `AddedLayer` ignores a press
+                      // at the limit.
+                      .attr(
+                        "aria-disabled",
+                        layers.length >= MAX_LAYERS ? "true" : undefined,
+                      )
                       .on("click", Msg.AddedLayer())
                       .children("Add layer"),
                   ),

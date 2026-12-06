@@ -423,15 +423,19 @@
                             Msg.Updated({ id, field: "value", value }),
                           ),
                       ),
+                      // A move that takes its row to an end leaves the pressed button
+                      // with nothing to do, so it says so with `aria-disabled` and
+                      // keeps focus, where `disabled` would drop it to the body;
+                      // `Moved` ignores a move past an end.
                       h.div.class("query-row-actions").children(
                         h.button
                           .attrs(pressAttributes("word", "small"))
-                          .disabled(index === 0)
+                          .attr("aria-disabled", index === 0 ? "true" : undefined)
                           .on("click", Msg.Moved({ id, offset: -1 }))
                           .children("Move up"),
                         h.button
                           .attrs(pressAttributes("word", "small"))
-                          .disabled(index === last)
+                          .attr("aria-disabled", index === last ? "true" : undefined)
                           .on("click", Msg.Moved({ id, offset: 1 }))
                           .children("Move down"),
                         h.button

@@ -55,7 +55,7 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
       this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
     };
     const guard = offer('button', '', 'Toggle availability');
-    guard.onclick = () => { this.allowed = !this.allowed; this.reflect(); this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true })); };
+    guard.onclick = () => { this.allowed = !this.allowed; this.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true })); };
     const replace = offer('button', '', 'Replace action control');
     replace.onclick = () => {
       const prior = this.seat;
@@ -71,7 +71,7 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
         id: 'probe.apply', keys: ['x'], contextKeys: ['1'],
         control: () => this.control, bindingBadge: () => this.badge,
         title: 'Apply the operation', line: 'apply',
-        when: () => this.allowed && !this.disabled && !this.ariaRefused,
+        when: () => this.allowed,
       },
       {
         id: 'probe.quiet', keys: ['q'], control: quiet,
@@ -105,8 +105,9 @@ customElements.define('lf-keyboard-probe', class extends HTMLElement {
   }
 
   // The widget owns its button's disabled state; Leaf reads it and never writes it.
+  // `allowed` reaches Leaf only through `when`, so each channel is checked alone.
   reflect() {
-    this.control.disabled = this.disabled || !this.allowed;
+    this.control.disabled = this.disabled;
     if (this.ariaRefused) this.control.setAttribute('aria-disabled', 'true');
     else this.control.removeAttribute('aria-disabled');
   }

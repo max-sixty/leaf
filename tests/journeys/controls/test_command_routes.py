@@ -276,8 +276,10 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     widget.get_by_role("button", name="Toggle ARIA disabled").click()
     expect(badge).to_be_visible()
 
+    # The owner's availability reaches Leaf only through `when`; the button stays enabled.
     widget.get_by_role("button", name="Toggle availability").click()
     rendered(page)
+    expect(action).to_be_enabled()
     expect(badge).to_be_hidden()
     page.keyboard.press("1")
     rendered(page)
@@ -312,9 +314,8 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
         )
         expect(action.locator("kbd")).to_have_count(0)
 
-    # Native pointer, Enter and Space use the command's callback once each. The
-    # owner's private availability also disables a real pointer press, then restores
-    # the same retained button without adding another activation listener.
+    # A pointer press, Enter and Space each reach the button's own handler once:
+    # naming the button as a command's control adds no second activation.
     box = action.bounding_box()
     page.mouse.click(box["x"] + 1, box["y"] + box["height"] / 2)
     expect(result).to_have_text("5")
@@ -324,12 +325,6 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("6")
     page.keyboard.press("Space")
     expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
-    expect(action).to_be_disabled()
-    box = action.bounding_box()
-    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    expect(result).to_have_text("7")
-    widget.get_by_role("button", name="Toggle availability").click()
     page.locator("#outside").focus()
     rendered(page)
     assert control_boxes() == unfocused_boxes
@@ -337,7 +332,7 @@ def test_widget_owned_inline_hints_follow_reachable_commands(browser, serve, hin
     expect(result).to_have_text("8")
 
 
-@pytest.mark.parametrize("disabled", ["native", "aria"])
+@pytest.mark.parametrize("disabled", ["native", "aria", "when"])
 def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
     browser, serve, disabled
 ):
@@ -345,13 +340,17 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     The sibling route in the same row remains live, with its working inline hint. The
     row's handler directly applies the operation, so a native button's click refusal
-    cannot mask a missing check at the keyboard invocation boundary.
+    cannot mask a missing check at the keyboard invocation boundary. Each case refuses
+    the first route through one channel alone: its button's `disabled`, its
+    `aria-disabled`, or the route's `when`.
     """
     module = KEYBOARD_ROUTE_MODULE.replace(
         "DISABLE_FIRST",
-        "true; first.disabled = true;"
-        if disabled == "native"
-        else "true; first.setAttribute('aria-disabled', 'true');",
+        {
+            "native": "false; first.disabled = true;",
+            "aria": "false; first.setAttribute('aria-disabled', 'true');",
+            "when": "true;",
+        }[disabled],
     )
     page = open_page(
         browser,
@@ -371,7 +370,10 @@ def test_disabled_command_route_keeps_its_key_and_enabled_sibling(
 
     second.focus()
     rendered(page)
-    expect(first).to_be_disabled()
+    if disabled == "when":
+        expect(first).to_be_enabled()
+    else:
+        expect(first).to_be_disabled()
     expect(page.locator("#probe kbd").nth(0)).to_be_hidden()
     expect(page.locator("#probe kbd").nth(1)).to_be_visible()
     expect(page.locator("#probe kbd").nth(1)).to_have_text("2")

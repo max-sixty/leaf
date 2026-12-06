@@ -9,7 +9,6 @@ import { installLanguagePaths } from "../base/language-paths.js";
 import { elementsIn } from "../base/elements-in.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
-import { kept, version } from "./kept.js";
 
 
 
@@ -21,32 +20,14 @@ import { kept, version } from "./kept.js";
 
 export const registry = runtime.registry;
 
-// Which vocabulary stands: moved when a reader finds the layer's generation changed,
-// as the vocabulary is adopted (`adoptRegistry`), and on every reading before one is,
-// so nothing read of a vocabulary still being written is kept.
-let readGeneration                    ;
-const vocabulary = version(() => {
-  const generation = registry.$layer?.generation;
-  if (generation && generation === readGeneration) return;
-  readGeneration = generation;
-  vocabulary.move();
-});
-
-// A reading of the vocabulary, kept until its generation says the vocabulary changed
-// (kept.js), since a reader that asks for each command a page declares redoes it many
-// times for one input.
-export const perVocabulary =    (read         )            =>
-  kept(() => {
-    vocabulary.read();
-    return read();
-  });
-
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
 // selectors. Only exact names are widget declarations; `lf-options.selected` is
 // an idiom selector, by the `$names.widget` grammar Python reads too. Every widget
 // traversal goes through this owner rather than treating all vocabulary as widgets.
-export const elementDeclarations                                               =
-  perVocabulary(() => Object.entries(registry).filter(([tag]) => isElementName(tag)));
+// The vocabulary's size is the layer's, not the page's, so each reading of it is
+// made where it is asked.
+export const elementDeclarations = ()                                         =>
+  Object.entries(registry).filter(([tag]) => isElementName(tag));
 
 // Take in the fetched vocabulary. A verb's writer is read from `$states`
 // (`registry-contract.js`), where composition stamped it.
@@ -67,9 +48,8 @@ function freeze(value         ) {
 
 const recordSlot = (record             ) =>
   JSON.stringify([record.kind, "attr" in record ? record.attr : null]);
-// Every tag's verbs, and the tags each recorded slot selects, read once for each
-// vocabulary.
-const indexedState = perVocabulary(() => {
+// Every tag's verbs, and the tags each recorded slot selects.
+const indexedState = () => {
   const generation = registry.$layer?.generation;
   if (typeof generation !== "string" || !generation)
     throw new Error("leaf: state vocabulary requested before registry loaded");
@@ -90,7 +70,7 @@ const indexedState = perVocabulary(() => {
     [...recordTags].map(([slot, tags]) => [slot, [...tags].join(",")]),
   );
   return { recordSelectors, specs };
-});
+};
 
 // Whether two verbs' records read their state from markup the same way. A value
 // record's `property` and `event` say how the element keeps the value on the page

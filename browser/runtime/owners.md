@@ -175,6 +175,6 @@ names what a package answers with the browser's own call instead.
 | What names the part of the page or a message a node stands in, and where a heading's part ends        | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                        | `readings/addressable-names.js` `titledElement`                                        |
 | A document's outline, and what stood over each element, as the walk reading it met them               | `readings/passages.js` `documentOutline`, `headed`                                     |
-| A reading derived from the page, placement or the application state, kept until what it read moves    | `state/kept.js` `kept`, `keptEach`; a fact no argument carries has a `version`         |
+| A reading derived from the page's nodes, kept until what it read moves                                | `state/kept.js` `kept`, `keptEach`; a fact no argument carries has a `version`         |
 | What a reading of an element's words or children, or of a document, is kept by                        | `readings/passages.js` `readsElement`, `readsDocument`                                 |
 | Which reading of the page stands, its words, ids and part names, for work that spans tasks            | `readings/passages.js` `pageReadingVersion`                                            |

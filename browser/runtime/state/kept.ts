@@ -1,7 +1,9 @@
-/* Readings kept by what each was read from.
+/* Readings of the page's DOM, kept by what each was read from.
 
-   `kept` keeps a reading of the state or the page, and `keptEach` one for each key, as
-   the fold keeps each record it makes. A reading holds one value, made again only where
+   `kept` keeps a reading of the page, and `keptEach` one for each key. Only the readings
+   of what the page's nodes say use it (readings/passages.js and the readers built on
+   it); a reading of Leaf's own state is a derived atom, or no cache at all
+   (base/state-atom.js). A reading holds one value, made again only where
    something it was made from has moved: an argument it was given, compared by identity
    and two lists by their items; a version it read; or a reading it read, so a reading
    made around another stands no longer than the one inside it. It is never told what
@@ -26,20 +28,11 @@
    when read from outside any other reading, before it is checked: a reading read
    inside another was caught up with it. Leaf can't take the changes once for a batch of
    reads instead, since a write after that in the same task would go unheard. A reading
-   that read no such version, as the publication's fold reads none, catches nothing up.
+   that read no such version catches nothing up.
    What the page's watcher doesn't hear, such as a datum's source or a role making a
    press, is read beside what announces its change, the document presented or a
    widget's layout changing (readings/anchor-resolution.js, `currentDatums`,
-   `claimsVisualGesture`).
-
-   The publication's fold keeps each record it makes this way, keyed by the served
-   record it is made from, so a publication about one thing makes only that thing's
-   records again: the served reading keeps every record the server didn't change
-   (`completeState` in `transport/layer-client.js`), and publication gives each unchanged part
-   its old identity (base/snapshot.js, `share`). A make at module scope reads only
-   its arguments, so a fold can't read more than it is kept by.
-
-   This module imports nothing, so the pure folds can use it. */
+   `claimsVisualGesture`). */
 
 type CatchUp = () => void;
 export type Version = { read(): number; move(): void; [AT]: () => number };

@@ -27,7 +27,6 @@ import { growthIsSeen } from "../../dom/geometry.js";
 import { drawThreadHead } from "./thread-head.js";
 import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
-import { kept } from "../../state/kept.js";
 import type { SemanticDocument } from "../../state/semantic-application.js";
 import type { ThreadCollection } from "./state.js";
 import type { SurfaceContext } from "./inline.js";
@@ -126,14 +125,11 @@ const placesOf = (item: PartRequest): [Element, (view: RetainedPart) => Element]
 // What a part stands in its places: its own box, and a whole thread's reply box.
 const boxesOf = (view: RetainedPart): Element[] =>
   view.kind === "thread" ? [view.node, view.replyOutlet] : [view.node];
-// The widgets that messages draw, made again only when the page's widgets change, so a
-// draw that changes none, as a keystroke into a page widget's field, reads none of the
-// page's widgets.
-const threadWidgets = kept((descriptors: SemanticDocument["descriptors"]) =>
+// The widgets that messages draw.
+const threadWidgets = (descriptors: SemanticDocument["descriptors"]) =>
   [...descriptors.values()]
     .filter((descriptor) => descriptor.document.kind === "thread")
-    .map((descriptor) => descriptor.id),
-);
+    .map((descriptor) => descriptor.id);
 export function createPrimaryReader(
   owner: Element,
   render: PrimaryRender,

@@ -1527,6 +1527,18 @@ test("the publisher carries the server's obligation reading, page obligations be
       [record.id, record],
       [threadAsk.id, threadAsk],
     ]),
+    // Where in `all` the obligations each id names a place for stand, by its source's
+    // id and its context's, and the obligations each context holds.
+    placeNames: new Map([
+      ["choice", [0]],
+      ["question", [0]],
+      ["thread-choice", [1]],
+      ["thread-ask", [1]],
+    ]),
+    contexts: new Map([
+      ["question", new Set([record.id])],
+      ["thread-ask", new Set([threadAsk.id])],
+    ]),
   });
   assert.throws(() => {
     app.peek().effective.obligations.all[0].source.id = "other";

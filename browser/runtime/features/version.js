@@ -59,10 +59,11 @@ import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
 import {
   extractExecutableScripts,
+  sourceParentsOf,
 
 
 } from "../readings/authored-tree.js";
-import { sourceNodeById } from "../state/widget-output.js";
+import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
 import { captureCarry, documentState, restoreCarry } from "../records/carry.js";
@@ -638,22 +639,15 @@ bindComparisonSelection({
   atom: comparisonSelectionAtom,
 });
 
-/** The changes the comparison marks (`changeRuns`), in page order; under `owner`, each
- * change with blocks inside it, holding only those, and each one that only took blocks
- * out whose gap stands inside it, read through `get` (widget-api.js,
- * `comparisonChanges`): it follows the comparison's changes and, under `owner`, the page
- * as it is presented (`presentDocument`), which says where each block stands. */
-const collectSourceNodes = (root               )                     => {
-  const set = new Set               ();
-  const visit = (node               ) => {
-    for (const child of node.children) {
-      if (typeof child === "string") continue;
-      set.add(child);
-      if (child.tag !== "template" && !child.opaque) visit(child);
-    }
-  };
-  visit(root);
-  return set;
+const underSource = (
+  node                           ,
+  ancestor               ,
+  parents                                           ,
+  strict         ,
+)          => {
+  for (let cur = strict ? (node && parents.get(node)) : node; cur; cur = parents.get(cur))
+    if (cur === ancestor) return true;
+  return false;
 };
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
@@ -664,22 +658,24 @@ export function comparisonChanges(
   owner                                = null,
 )                    {
   const changes = get(comparisonChangesAtom);
-  if (!owner) return changes;
+  if (!owner || !changes.length) return changes;
   const src =
     typeof owner === "string"
       ? (sourceNodeById(get, owner)                             )
       : owner;
   if (!src) return [];
-  const descendants = collectSourceNodes(src);
-  const hasNode = (el         ) => {
-    const node = el.lfSourceNode                             ;
-    return Boolean(node && descendants.has(node));
-  };
+  const parents = sourceParentsOf(readPageSourceIndex(get));
+  const hasNode = (el         ) =>
+    underSource(el.lfSourceNode                             , src, parents, true);
   return changes.flatMap((change) => {
     if (!change.blocks.length) {
       const holder = gapHolder(change);
-      const holderNode = holder?.lfSourceNode                             ;
-      return holderNode && (holderNode === src || descendants.has(holderNode))
+      return underSource(
+        holder?.lfSourceNode                             ,
+        src,
+        parents,
+        false,
+      )
         ? [change]
         : [];
     }
@@ -811,7 +807,7 @@ export function createVersionController({
       kind: "page",
       revision: target.revision,
     });
-    drawDescriptors(sourceDescriptors.descriptors);
+    drawDescriptors(sourceDescriptors);
     authoredHtmlAttributes = replaceAuthoredAttributes(
       document.documentElement,
       doc.documentElement,
@@ -850,7 +846,7 @@ export function createVersionController({
     );
     for (const [id, value] of sourceAuthored) nextAuthored.set(id, value);
     const descriptors = new Map();
-    for (const [id, incoming] of sourceDescriptors.descriptors) {
+    for (const [id, incoming] of sourceDescriptors) {
       const liveEl = elementById(id, pageDocument());
       descriptors.set(id, (liveEl && widgetDescriptor(liveEl)) ?? incoming);
     }

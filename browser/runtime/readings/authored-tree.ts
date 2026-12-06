@@ -76,8 +76,6 @@ export type ExtractedScript = Readonly<{
 
 export type DrawOverrides = Readonly<{
   attrs?: Readonly<Record<string, string | boolean | null | undefined>>;
-  props?: Readonly<Record<string, unknown>>;
-  on?: Readonly<Record<string, unknown>>;
   children?: unknown;
   key?: string;
 }>;
@@ -247,7 +245,6 @@ type MutableSource = {
   shadow?: DeclaredShadowSpec | undefined;
   opaque?: boolean | undefined;
   ns?: string | undefined;
-  presetMarks?: Readonly<Record<string, string>> | undefined;
 };
 
 const isOpaqueTag = (
@@ -290,7 +287,6 @@ export function walkSource(
           attrs: transformed.attrs,
           children: [],
           markup: transformed.markup,
-          presetMarks: transformed.marks,
         };
       }
     }
@@ -360,10 +356,8 @@ export function walkSource(
     inExhibit: boolean,
     paneBody: boolean,
   ): SourceElement => {
-    const computed = declaredMarks.get(node as MarkableElement) ?? {};
     const marks: Record<string, string> = {
-      ...(node.presetMarks ?? {}),
-      ...computed,
+      ...(declaredMarks.get(node as MarkableElement) ?? {}),
     };
     if (node.tag === "a" && Object.hasOwn(node.attrs, "href")) {
       if (opensElsewhere(node.attrs.href!)) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
@@ -410,20 +404,35 @@ export function walkSource(
   );
 }
 
+const indexParents = new WeakMap<
+  ReadonlyMap<string, unknown>,
+  ReadonlyMap<SourceElement, SourceElement>
+>();
+
 /** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
- *  opaque custom-element interiors). */
+ *  opaque custom-element interiors) and record each element's parent `SourceElement`
+ *  for O(depth) ancestor walks without extra tree scans. */
 export function indexSourceById(
   nodes: readonly SourceNode[],
 ): Map<string, SourceElement> {
   const map = new Map<string, SourceElement>();
-  const visit = (node: SourceElement) => {
+  const parents = new Map<SourceElement, SourceElement>();
+  const visit = (node: SourceElement, parent: SourceElement | null) => {
+    if (parent) parents.set(node, parent);
     if (node.attrs.id) map.set(node.attrs.id, node);
     if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) if (typeof child !== "string") visit(child);
+    for (const child of node.children) if (typeof child !== "string") visit(child, node);
   };
-  for (const node of nodes) if (typeof node !== "string") visit(node);
+  for (const node of nodes) if (typeof node !== "string") visit(node, null);
+  indexParents.set(map, parents);
   return map;
 }
+
+const NO_PARENTS: ReadonlyMap<SourceElement, SourceElement> = new Map();
+
+export const sourceParentsOf = (
+  index: ReadonlyMap<string, unknown>,
+): ReadonlyMap<SourceElement, SourceElement> => indexParents.get(index) ?? NO_PARENTS;
 
 /** Extract the plain text of a `content: data` element's direct `<pre>` child from
  *  `SourceElement` (matching `lib/data-body.ts`). */
@@ -547,8 +556,8 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-/** Draw one `SourceElement` (with optional attribute/prop/event/children overrides) or
- *  a `readonly SourceNode[]` list inside any Effect UI view. */
+/** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
+ *  `readonly SourceNode[]` list inside any Effect UI view. */
 export function drawSource<Msg>(
   h: Html.H<Msg>,
   target: SourceElement,
@@ -588,14 +597,6 @@ const drawElement = (
     .key(overrides?.key ?? node.key)
     .attrs(mergeSourceAttrs(node, overrides?.attrs))
     .prop("lfSourceNode" as never, node as never);
-  if (overrides?.props) {
-    for (const [name, value] of Object.entries(overrides.props))
-      element = element.prop(name as never, value as never);
-  }
-  if (overrides?.on) {
-    for (const [event, handler] of Object.entries(overrides.on))
-      if (handler !== undefined) element = element.on(event as never, handler as never);
-  }
   if (node.shadow)
     element = element.onMount(DeclaredShadow(node.shadow) as never) as never;
   if (node.opaque)
@@ -664,16 +665,3 @@ export function mountTree(
     close: () => void Effect.runFork(Scope.close(scope, Exit.void)),
   };
 }
-
-/** All authored element ids inside `root`'s `Source` subtree (skipping inert
- *  `<template>` and opaque custom-element subtrees). */
-export const sourceSubtreeIds = (root: SourceElement): Set<string> => {
-  const ids = new Set<string>();
-  const visit = (node: SourceElement) => {
-    if (node.attrs.id) ids.add(node.attrs.id);
-    if (node.tag === "template" || node.opaque) return;
-    for (const child of node.children) if (typeof child !== "string") visit(child);
-  };
-  visit(root);
-  return ids;
-};

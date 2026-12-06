@@ -101,28 +101,6 @@ const writeStored = (
     tabStore.set(key, JSON.stringify({ entries }));
 };
 
-/** What the tab holds for the widget `element` under each of the members `names`, by
- *  member, leaving out a member it holds nothing for or can't read. */
-export const keptMembers = (element: Element, names: readonly string[]) => {
-  const held: Record<string, unknown> = {};
-  for (const name of names) {
-    const value = readStored(element.localName, element.id, name);
-    if (value !== undefined) held[name] = value;
-  }
-  return held;
-};
-
-/** Keep `now` for the widget `element` under the member `name`, where the tab holds
- *  `held`. Of a record it writes the entries whose values are not the ones `held` has,
- *  compared as themselves, and drops the entries `now` lacks, so the caller shares
- *  `now` with `held` first (base/snapshot.js, `share`). */
-export const keepMember = (
-  element: Element,
-  name: string,
-  held: unknown,
-  now: unknown,
-) => writeStored(element.localName, element.id, name, held, now);
-
 export type KeptArg = Readonly<{
   id: string;
   name: string;
@@ -135,6 +113,14 @@ const tagByWidgetKey = new Map<string, string>();
  *  persists under the same scoped storage key. */
 const registerKeptTag = (id: string, tag: string, scope = "page") => {
   if (id) tagByWidgetKey.set(`${scope}\0${id}`, tag);
+};
+
+const stripUndefined = (value: unknown): unknown => {
+  const entries = entriesOf(value);
+  if (!entries || !Object.values(entries).includes(undefined)) return value;
+  return Object.fromEntries(
+    Object.entries(entries).filter(([, entry]) => entry !== undefined),
+  );
 };
 
 const keptAtoms = new Map<string, Atom.Writable<unknown, unknown>>();
@@ -156,7 +142,7 @@ const keptAtom = ({
       (get) => get(backing),
       (ctx, next) => {
         const prev = ctx.get(backing);
-        const shared = share(prev, next);
+        const shared = share(prev, stripUndefined(next));
         if (Object.is(shared, prev)) return;
         writeStored(resolvedTag, id, name, prev, shared, resolvedScope);
         ctx.set(backing, shared);

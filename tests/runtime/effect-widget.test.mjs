@@ -52,7 +52,7 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
-import { keptMembers, tabStore } from "/runtime/state/tab-store.js";
+import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
 import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, readWidgetOutput } from "/runtime/state/widget-output.js";
@@ -2392,13 +2392,17 @@ async function mountKeeper(/** @type {string} */ id) {
 test("Kept writes on update (never on start), restores props.kept on next mount without re-writing, and does not disturb focus", async () => {
   const { el, written, remount, restore } = await mountKeeper("keeps");
   try {
-    assert.deepEqual(written, []);
-    assert.deepEqual(keptMembers(el(), keptNames), {});
+  const readKept = (
+    /** @type {Element} */ element,
+    /** @type {readonly string[]} */ names,
+  ) => readKeptMembers(readAtom, element.localName, element.id, names);
+  assert.deepEqual(written, []);
+    assert.deepEqual(readKept(el(), keptNames), {});
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
     toggle.click();
     await settled();
-    assert.deepEqual(keptMembers(el(), keptNames), {
+    assert.deepEqual(readKept(el(), keptNames), {
       wrap: true,
       atRest: true,
     });
@@ -2419,13 +2423,15 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(keptMembers(el(), ["wrap", "atRest"]), {
+    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]), {
       wrap: true,
       atRest: true,
     });
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(keptMembers(el(), ["wrap", "atRest"]), { wrap: true });
+    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]), {
+      wrap: true,
+    });
   } finally {
     restore();
   }
@@ -2464,7 +2470,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
       ["kept", "drafts", "a.md"],
       ["kept", "drafts"],
     ]);
-    assert.deepEqual(keptMembers(el(), ["drafts"]), {
+    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["drafts"]), {
       drafts: { "b.md": "two more" },
     });
 
@@ -2474,7 +2480,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
       ["kept", "drafts", "c.md"],
       ["kept", "drafts"],
     ]);
-    assert.deepEqual(keptMembers(el(), ["drafts"]), {
+    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["drafts"]), {
       drafts: { "b.md": "two more", "c.md": "three" },
     });
   } finally {
@@ -2505,7 +2511,7 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(keptMembers(element, keptNames), {
+    assert.deepEqual(readKeptMembers(readAtom, element.localName, element.id, keptNames), {
       wrap: true,
       atRest: true,
     });

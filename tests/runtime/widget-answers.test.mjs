@@ -166,7 +166,7 @@ test("the default rule reads the user's acts in force at the verb the widget awa
 function capturePage(/** @type {string} */ markup) {
   document.body.innerHTML = markup;
   setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(walkSource(document.body)));
-  const { descriptors } = stageWidgetDescriptors(document.body);
+  const descriptors = stageWidgetDescriptors(document.body);
   applicationState.identify(1);
   applicationState.captureDocument({
     ...readApplication().document,

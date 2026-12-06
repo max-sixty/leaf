@@ -11,12 +11,10 @@ import { dataBody } from "../../lib/data-body.js";
 import { authoredRank } from "../../lib/rank.js";
 import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/domain.js";
 
-/* `rememberAuthoredParents` records parent identities before imports for anchor
-   ownership. `stageAuthoredStates` decodes source elements while their validated
-   attributes, member order, and data bodies are intact. The complete staged document
-   enters the application publisher before its content modules render. Page revisions
-   and thread markup use the same boundary, so presentation never becomes a
-   semantic input.
+/* `stageAuthoredStates` decodes source elements while their validated attributes, member
+   order, and data bodies are intact. The complete staged document enters the application
+   publisher before its content modules render. Page revisions and thread markup use the
+   same boundary, so presentation never becomes a semantic input.
 
    `authoredStatesAtom` holds the one typed initial condition per owner. Provenance
    origins compare those same typed values through `state/projection/model.js`; a body's
@@ -39,7 +37,6 @@ import type { ActionSpec, AuthoredWidget, StateRecord } from "../../../types/dom
    Other attributes and record kinds coexist, including scalar state on a member or
    container. */
 export const authoredStatesAtom = selectPart((root) => root.document.authored).atom;
-export const authoredParents = new WeakMap();
 
 const recordedOwner = (member: Element, record: StateRecord) => {
   const selector = recordedWidgetSelector(record);
@@ -63,28 +60,6 @@ export function domValue(el: Element, record: StateRecord) {
   if (record.kind === "value") return el.getAttribute(record.attr);
   if (record.kind === "position") return el.closest(record.within)?.id ?? null;
   return elementReading(readAtom, el);
-}
-
-// `parent` states where a root that is not yet in the document will stand, so the
-// readings that ask about its place are right before insertion; a root already in the
-// document answers for itself.
-export function rememberAuthoredParents(
-  root: Document | Element | DocumentFragment = document,
-  parent: Element | null = root.parentElement,
-  original: (node: Element) => Element = (node) => node,
-) {
-  const remember = (element: Element) => {
-    const live = original(element);
-    if (authoredParents.has(live)) return;
-    authoredParents.set(
-      live,
-      element.parentElement
-        ? original(element.parentElement)
-        : (parent ?? live.parentElement),
-    );
-  };
-  if (root.nodeType === Node.ELEMENT_NODE) remember(root as Element);
-  for (const element of root.querySelectorAll("*")) remember(element);
 }
 
 function initialState(

@@ -270,13 +270,10 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     expect(page.locator("#offline-widget #unavailable")).to_have_text(
         "no agent or server is available"
     )
-    refused = page.locator("#offline-widget").evaluate(
-        """owner => [
-          owner.choose(),
-          owner.takeBack('choose'),
-        ]"""
+    page.locator("#offline-widget #force-attempt").click()
+    expect(page.locator("#offline-widget #attempt-results")).to_have_text(
+        "unrecorded,unrecorded"
     )
-    assert refused == [None, None]
     expect(page.locator("#offline-widget #choice")).to_have_text("chosen")
     assert external == []
 

@@ -289,9 +289,6 @@ def _module_urls(
     modules of the widgets its markup names close the graph: a page that draws no diff
     carries no diff renderer.
     """
-    from leaf.source.resource_urls import authored_imports, resolve_dependency
-    from leaf.source.structure import script_kind
-
     tags = {record["tag"] for record in document.lf_elements}
     required = {f"/widgets/{tag}.js" for tag in tags}
     aliases = {
@@ -315,20 +312,6 @@ def _module_urls(
             and artifact.resources[resolved].mime == "application/javascript"
         ):
             enqueue(path)
-    for script in document.authoring.external_scripts:
-        if script_kind(script["attrs"]) not in {"module", "classic"}:
-            continue
-        target = resolve_dependency(script["attrs"]["src"], "/index.html", module=True)
-        if target is not None and target.startswith("/widgets/"):
-            enqueue(target)
-    for script in document.authoring.inline_scripts:
-        if script_kind(script["attrs"]) not in {"module", "classic"}:
-            continue
-        for _, _, target in authored_imports(
-            script["body"].encode("utf-8"), "/index.html"
-        ):
-            if target.startswith("/widgets/"):
-                enqueue(target)
     urls = {}
     while pending:
         path = pending.pop()

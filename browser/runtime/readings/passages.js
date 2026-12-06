@@ -174,14 +174,7 @@ import {
   presentDocument,
   presentDocumentReaders,
 } from "../state/semantic-state.js";
-import {
-  CLOSING,
-  CONTEXT,
-  OPENING,
-  PHRASING,
-  TEXT_BLOCK,
-  marks,
-} from "../state/kernel-facts.js";
+import { CONTEXT, PHRASING, TEXT_BLOCK, marks } from "../state/kernel-facts.js";
 import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
@@ -1314,86 +1307,44 @@ export function drawsWithin(element         , visibility          = true) {
   return false;
 }
 const SKIP_NAMED_TAGS = new Set(["template", "script", "style", "noscript"]);
-const TEXT_BLOCK_TAGS = new Set(
-  TEXT_BLOCK.split(",")
-    .map((part) => part.trim())
-    .filter(Boolean),
-);
+const CHROME_CLASS = /\b(?:lf-ui|lf-chrome)\b/;
 
-function sourceNamedText(
-  node               ,
-  settled             ,
-  retired                           = null,
-)         {
+function sourceNamedText(node               , settled             )         {
   const parts           = [];
-  let lastOwner                       = null;
-  let lastChar = "";
-  let forceBreak = false;
-  const pushText = (raw        , owner               ) => {
-    if (!raw) return;
-    const trimmedStart = raw.replace(/^\s+/, "");
-    const hadLeadingSpace = trimmedStart.length !== raw.length;
-    if (parts.length && trimmedStart) {
-      const firstChar = trimmedStart[0] ;
-      const apart =
-        forceBreak ||
-        (lastOwner !== null &&
-          owner !== lastOwner &&
-          !CLOSING.has(firstChar) &&
-          !OPENING.has(lastChar));
-      if ((apart || hadLeadingSpace) && !/\s$/.test(parts[parts.length - 1] ))
-        parts.push(" ");
-    }
-    parts.push(raw);
-    const trimmedEnd = raw.replace(/\s+$/, "");
-    if (trimmedEnd) {
-      lastOwner = owner;
-      lastChar = trimmedEnd[trimmedEnd.length - 1] ;
-      forceBreak = false;
-    }
-  };
-  const visit = (
-    child            ,
-    parent               ,
-    textBlock                      ,
-    activeRetired                          ,
-  ) => {
+  const visit = (child            , activeRetired                          ) => {
     if (typeof child === "string") {
-      pushText(child, textBlock ?? parent);
+      parts.push(child);
       return;
     }
     if (
       SKIP_NAMED_TAGS.has(child.tag) ||
       Object.hasOwn(child.attrs, "popover") ||
+      Object.hasOwn(child.attrs, "data-lf-gen") ||
+      CHROME_CLASS.test(child.attrs.class ?? "") ||
       activeRetired?.includes(child.tag)
     )
       return;
     if (child.tag === "br") {
-      forceBreak = true;
+      parts.push(" ");
       return;
     }
     const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
-    if (block) forceBreak = true;
-    const nextTextBlock = TEXT_BLOCK_TAGS.has(child.tag) ? child : textBlock;
+    if (block) parts.push(" ");
     if (child.markup !== undefined) {
       const scratch = document.createElement(child.tag);
       scratch.innerHTML = child.markup;
       for (const tmpl of scratch.querySelectorAll("template")) tmpl.remove();
-      pushText(scratch.textContent ?? "", nextTextBlock ?? child);
+      parts.push(scratch.textContent ?? "");
     } else {
-      const id = child.attrs.id;
-      const own = id ? settled.get(id) : undefined;
+      const own = child.attrs.id ? settled.get(child.attrs.id) : undefined;
       const nextRetired = own && own.tag === child.tag ? own.retires : activeRetired;
-      for (const grand of child.children)
-        visit(grand, child, nextTextBlock, nextRetired);
+      for (const grand of child.children) visit(grand, nextRetired);
     }
-    if (block) forceBreak = true;
+    if (block) parts.push(" ");
   };
-  const id = node.attrs.id;
-  const own = id ? settled.get(id) : undefined;
-  const startRetired = own && own.tag === node.tag ? own.retires : retired;
-  const startBlock = TEXT_BLOCK_TAGS.has(node.tag) ? node : null;
-  for (const child of node.children) visit(child, node, startBlock, startRetired);
+  const own = node.attrs.id ? settled.get(node.attrs.id) : undefined;
+  const startRetired = own && own.tag === node.tag ? own.retires : null;
+  for (const child of node.children) visit(child, startRetired);
   return parts.join("").replace(/\s+/g, " ").trim();
 }
 

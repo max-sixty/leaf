@@ -552,7 +552,6 @@ type Slice = typeof Slice.Type;
 
 const PlaygroundReport = Schema.Struct({
   slices: Schema.optional(Schema.Record(Schema.String, Slice)),
-  focusedSample: Schema.optional(Schema.Boolean),
 });
 type PlaygroundReport = typeof PlaygroundReport.Type;
 
@@ -587,8 +586,7 @@ const SharedPlaygroundState = Schema.Struct({
 
 /** Shared key exposing `{ values, instruction, restoreSampleFocus }` from an enclosing
  *  `<lf-playground>`, accepting `SetValues`, `SetInstruction`, and `DeclaredSlices` via
- *  `$.send`, and collecting declarative `{ slices, focusedSample }` reports from
- *  descendant widgets. */
+ *  `$.send`, and collecting declarative `{ slices }` reports from descendant widgets. */
 export const PlaygroundShare = Component.sharedKey({
   name: "Playground",
   schema: SharedPlaygroundState,
@@ -676,8 +674,6 @@ const Model = Schema.Struct({
   submitLabel: Schema.String,
   controlsHeight: Schema.NullOr(Schema.Number),
   instruction: Schema.NullOr(Schema.String),
-  playgroundFocusedSample: Schema.Boolean,
-  hostFocusedSample: Schema.Boolean,
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
 });
@@ -955,7 +951,7 @@ function previewLocation(
   while (at instanceof HTMLIFrameElement) {
     const sample = at.closest("lf-sample");
     if (sample)
-      return focusedSample || sample.hasAttribute("data-lf-focused-content")
+      return focusedSample
         ? at
         : null;
     at = at.contentDocument?.activeElement ?? null;
@@ -1802,8 +1798,6 @@ export const Playground = Html.component({
         submitLabel: parsed.initialSubmitLabel,
         controlsHeight: null,
         instruction: null,
-        playgroundFocusedSample: false,
-        hostFocusedSample: false,
         focusedSample: false,
         restoreSampleFocus: 0,
       },
@@ -1904,10 +1898,8 @@ export const Playground = Html.component({
     CollectedReports: ($, { reports }) => {
       const parsed = parseFormFromSource($.props);
       const collectedSlices: Record<string, Slice> = {};
-      let playgroundFocusedSample = false;
       for (const report of reports) {
         if (report.slices) Object.assign(collectedSlices, report.slices);
-        if (report.focusedSample) playgroundFocusedSample = true;
       }
       const { next, refused } = reconcileSlices(
         $.model,
@@ -1915,19 +1907,10 @@ export const Playground = Html.component({
         collectedSlices,
         $.model.sentSlices,
       );
-      return $.set({
-        ...next,
-        playgroundFocusedSample,
-        focusedSample: playgroundFocusedSample || $.model.hostFocusedSample,
-      }).run(...refused.map((words) => Refuse.make({ words })));
+      return $.set(next).run(...refused.map((words) => Refuse.make({ words })));
     },
-    CollectedSampleFocus: ($, { reports }) => {
-      const hostFocusedSample = reports.some((report) => report.focusedSample);
-      return $.evolve({
-        hostFocusedSample,
-        focusedSample: $.model.playgroundFocusedSample || hostFocusedSample,
-      });
-    },
+    CollectedSampleFocus: ($, { reports }) =>
+      $.evolve({ focusedSample: reports.some((report) => report.focusedSample) }),
     RestoreSampleFocus: ($) =>
       $.evolve({ restoreSampleFocus: $.model.restoreSampleFocus + 1 }),
     SetValues: ($, { values: set }) => {

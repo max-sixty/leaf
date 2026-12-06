@@ -11,8 +11,8 @@ import {
 } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { keepMember } from "/runtime/state/tab-store.js";
 import {
   dropSourceIndex,
   PAGE_OUTPUT_SCOPE,
@@ -271,9 +271,10 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     "lf-options": { awaits: { value: "choose" } },
     $modules: { "lf-dial": true },
   });
-  const stub = document.createElement("lf-dial");
-  stub.id = "restored-dial";
-  keepMember(stub, "depth", undefined, "skim");
+  documentRuntime.registry.set(
+    Kept.family({ tag: "lf-dial", id: "restored-dial", name: "depth" }),
+    "skim",
+  );
 
   publishReady([]);
   applicationState.setPhase("waiting");

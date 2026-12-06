@@ -130,6 +130,10 @@ const activeMessageScopesAtom = Atom.make<readonly string[]>([]).pipe(Atom.keepA
 const readScopeIndex = (get: AtomRead, key: string): ReadonlyMap<string, unknown> =>
   get(scopeIndexAtom(key));
 
+/** Read the active page `SourceElement` index map through `get`. */
+export const readPageSourceIndex = (get: AtomRead): ReadonlyMap<string, unknown> =>
+  readScopeIndex(get, "page");
+
 export const setSourceIndex = (
   scope: OutputScope,
   byId: ReadonlyMap<string, unknown>,

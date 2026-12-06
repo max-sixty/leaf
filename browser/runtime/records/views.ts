@@ -29,7 +29,11 @@ import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabStore } from "../state/tab-store.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import type { SourceElement, SourceNode } from "../readings/authored-tree.js";
+import {
+  indexSourceById,
+  type SourceElement,
+  type SourceNode,
+} from "../readings/authored-tree.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
@@ -197,45 +201,86 @@ export const viewsHost: ViewsHost = {
   },
 };
 
-const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
-  return false;
-};
-
-const firstSourceId = (node: SourceElement): string | null => {
-  if (node.attrs.id) return node.attrs.id;
-  if (node.tag === "template" || node.opaque) return null;
-  for (const child of node.children) {
-    if (typeof child === "string") continue;
-    const hit = firstSourceId(child);
-    if (hit) return hit;
+const matchesSimpleSelector = (child: SourceElement, raw: string): boolean => {
+  const sel = raw.trim();
+  if (!sel || sel === "*") return true;
+  if (sel.startsWith(":not(") && sel.endsWith(")")) {
+    return !sel
+      .slice(5, -1)
+      .split(",")
+      .some((part) => matchesSimpleSelector(child, part));
   }
-  return null;
+  let rest = sel;
+  const tagMatch = /^[a-z][a-z0-9-]*/i.exec(rest);
+  if (tagMatch) {
+    if (child.tag !== tagMatch[0].toLowerCase()) return false;
+    rest = rest.slice(tagMatch[0].length);
+  }
+  if (!rest) return true;
+  const tokens = rest.match(/#[a-z0-9_-]+|\.[a-z0-9_-]+|\[[^\]]+\]|:not\([^)]+\)/gi);
+  if (!tokens || tokens.join("") !== rest) return false;
+  const classes = (child.attrs.class ?? "").split(/\s+/).filter(Boolean);
+  for (const token of tokens) {
+    if (token.startsWith("#")) {
+      if (child.attrs.id !== token.slice(1)) return false;
+    } else if (token.startsWith(".")) {
+      if (!classes.includes(token.slice(1))) return false;
+    } else if (token.startsWith(":not(")) {
+      if (!matchesSimpleSelector(child, token)) return false;
+    } else if (token.startsWith("[")) {
+      const m = /^\[\s*([^\s=~|^$*\]]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\s*\]$/.exec(
+        token,
+      );
+      if (!m) return false;
+      const attr = m[1]!.toLowerCase();
+      if (!Object.hasOwn(child.attrs, attr) && !Object.hasOwn(child.marks ?? {}, attr))
+        return false;
+      const expected = m[2] ?? m[3] ?? m[4]?.trim();
+      if (expected !== undefined) {
+        const actual = child.attrs[attr] ?? child.marks?.[attr];
+        if (actual !== expected) return false;
+      }
+    }
+  }
+  return true;
 };
 
 const matchesSourceSelector = (child: SourceElement, selector: string): boolean => {
-  const probe = document.createElement(child.tag);
-  for (const [name, value] of Object.entries(child.attrs))
-    probe.setAttribute(name, value);
-  return probe.matches(selector);
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selector.slice(start));
+  return parts.some((part) => matchesSimpleSelector(child, part));
 };
+
+const firstSourceId = (ids: ReadonlyMap<string, SourceElement>): string | null =>
+  ids.keys().next().value ?? null;
 
 /** Resolve initial opening member id for a `SourceElement` view holder (before DOM
  *  mounts), matching each direct child against the declared `views.members` CSS selector
- *  and checking fragments against a member's own id or any descendant inside its subtree. */
+ *  purely over `Source` (never constructing custom elements) and checking fragments
+ *  against a member's own id or any descendant inside its subtree. */
 export function initialViewId(
   holderId: string,
   children: readonly SourceNode[],
   selector: string,
   fallback?: string | null,
 ): string | null {
-  const members = children.filter(
-    (child): child is SourceElement =>
-      typeof child !== "string" && matchesSourceSelector(child, selector),
-  );
+  const members = children
+    .filter(
+      (child): child is SourceElement =>
+        typeof child !== "string" && matchesSourceSelector(child, selector),
+    )
+    .map((entry) => ({ entry, ids: indexSourceById([entry]) }));
   const named: (string | null)[][] = [
     fragmentIds(),
     [holderId ? tabStore.get("lf-open:" + holderId) : null],
@@ -244,13 +289,13 @@ export function initialViewId(
   for (const ids of named) {
     for (const target of ids) {
       if (!target) continue;
-      for (const entry of members) {
-        if (sourceContainsId(entry, target)) return firstSourceId(entry);
+      for (const member of members) {
+        if (member.ids.has(target)) return firstSourceId(member.ids);
       }
     }
   }
   const first = members[0];
-  return fallback !== undefined ? fallback : first ? firstSourceId(first) : null;
+  return fallback !== undefined ? fallback : first ? firstSourceId(first.ids) : null;
 }
 
 registerViewReveal((holder, member) => {

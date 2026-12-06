@@ -16,7 +16,6 @@
 import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
 import { isElementName } from "../state/registry-contract.js";
-import { authoredParents } from "./projection/authored.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 
@@ -24,12 +23,9 @@ import { readAtom } from "../base/state-atom.js";
 const byElement = new WeakMap                           ();
 const adoptedDescriptors = selectPart((root) => root.document.descriptors).atom;
 
-const parentOf = (element         )                 =>
-  authoredParents.has(element) ? authoredParents.get(element) : element.parentElement;
-
 const declaredAncestors = (element         ) => {
   const ancestors = [];
-  for (let parent = parentOf(element); parent; parent = parentOf(parent))
+  for (let parent = element.parentElement; parent; parent = parent.parentElement)
     if (
       parent.id &&
       isElementName(parent.localName) &&
@@ -42,11 +38,9 @@ const declaredAncestors = (element         ) => {
 // Whether an element stands strictly inside an `exhibit` widget in the authored
 // document, so what it holds is quoted material rather than controls (`quoted` below).
 // The exhibit itself is no mention, as the server reads it (`structure.quoted_in`);
-// `tests/exhibit_cases.json` holds both runtimes to one set of cases. Asked of
-// authored parents, so a widget layout has moved still answers for where it was
-// written.
+// `tests/exhibit_cases.json` holds both runtimes to one set of cases.
 const quotedBy = (element         ) => {
-  for (let node = parentOf(element); node; node = parentOf(node))
+  for (let node = element.parentElement; node; node = node.parentElement)
     if (exhibits(node, runtime.registry[node.localName])) return true;
   return false;
 };
@@ -57,9 +51,8 @@ export function stageWidgetDescriptors(
     kind: "page",
     revision: runtime.currentRevision,
   },
-) {
+)                                {
   const captured = new Map                          ();
-  const bindings                                                       = [];
   for (const element of declaredElements(root)) {
     if (!element.id) continue;
     const existing = byElement.get(element);
@@ -75,7 +68,7 @@ export function stageWidgetDescriptors(
     }
     const declaration = structuredClone(runtime.registry[element.localName]);
     const ancestors = declaredAncestors(element);
-    const descriptor = {
+    captured.set(element.id, {
       id: element.id,
       tag: element.localName,
       document: structuredClone(documentContext),
@@ -83,22 +76,9 @@ export function stageWidgetDescriptors(
       parent: ancestors[0] ?? null,
       ancestors,
       quoted: quotedBy(element),
-    };
-    bindings.push({ element, descriptor });
-    captured.set(element.id, descriptor);
+    });
   }
-  return Object.freeze({
-    descriptors: captured,
-    bindings: Object.freeze(bindings),
-  });
-}
-
-// Each staged descriptor on the element it stands for, before insertion can connect
-// the element's custom element.
-export function bindWidgetDescriptors(
-  bindings                                                       ,
-) {
-  for (const { element, descriptor } of bindings) byElement.set(element, descriptor);
+  return captured;
 }
 
 // The descriptors of the revision the page's tree drew last, by id, which an element it

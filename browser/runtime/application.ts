@@ -66,6 +66,7 @@ import {
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
 import {
+  nodeInRegion,
   pendingPlacement,
   placedThread,
   readThreads as readPlacementThreads,
@@ -132,9 +133,8 @@ import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
-import { composedParentNode, under } from "./lib/shadow-tree.js";
-import { sourceNodeById } from "./state/widget-output.js";
-import { sourceSubtreeIds, type SourceElement } from "./readings/authored-tree.js";
+import { readPageSourceIndex } from "./state/widget-output.js";
+import { sourceParentsOf, type SourceElement } from "./readings/authored-tree.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
@@ -264,7 +264,6 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  // A widget's drawn marks reach it through `projectMarked` (element-data.js).
   createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
@@ -788,14 +787,33 @@ function createApplication({
         ]),
       ),
     ) as import("../types/domain.js").Anchor;
-  const outletInsideIds = (node: Element, ids: ReadonlySet<string>): boolean => {
-    for (let cur: Node | null = node; cur; cur = composedParentNode(cur)) {
-      if (cur instanceof Element && cur.id && ids.has(cur.id)) return true;
+  // The open comment box a widget's reading names (`composing`), read through `get`: the
+  // box's state and where placement puts it.
+  const sourceSectionInRegion = (
+    get: AtomRead,
+    section: string | null | undefined,
+    region: ThreadRegion,
+  ): boolean => {
+    if (!section) return false;
+    if (typeof region === "string") {
+      if (section === region) return true;
+    } else if ("tag" in region) {
+      if (region.attrs.id === section) return true;
+    } else {
+      return region instanceof Element && region.id === section;
+    }
+    const index = readPageSourceIndex(get);
+    const parents = sourceParentsOf(index);
+    for (
+      let cur = index.get(section) as SourceElement | undefined;
+      cur;
+      cur = parents.get(cur)
+    ) {
+      if (typeof region === "string" ? cur.attrs.id === region : cur === region)
+        return true;
     }
     return false;
   };
-  // The open comment box a widget's reading names (`composing`), read through `get`: the
-  // box's state and where placement puts it.
   const readActiveComposition = (
     get: AtomRead,
     region?: ThreadRegion,
@@ -813,32 +831,13 @@ function createApplication({
         exact,
       });
     }
-    if (typeof region === "string" || "tag" in region) {
-      const root =
-        typeof region === "string"
-          ? (sourceNodeById(get, region) as SourceElement | undefined)
-          : region;
-      const ids = root
-        ? sourceSubtreeIds(root)
-        : typeof region === "string" && region
-          ? new Set([region])
-          : null;
-      if (!ids || !anchor.section || !ids.has(anchor.section)) return null;
-      return Object.freeze({
-        anchor: freezeAnchor(anchor),
-        seated: Boolean(outlet && outlet !== home && outletInsideIds(outlet, ids)),
-        exact,
-      });
-    }
     const matchesRegion =
-      (region instanceof Element &&
-        Boolean(region.id) &&
-        anchor.section === region.id) ||
-      Boolean(pending?.place && under(pending.place, region));
+      sourceSectionInRegion(get, anchor.section, region) ||
+      Boolean(pending?.place && nodeInRegion(pending.place, region));
     if (!matchesRegion) return null;
     return Object.freeze({
       anchor: freezeAnchor(anchor),
-      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      seated: Boolean(outlet && outlet !== home && nodeInRegion(outlet, region)),
       exact,
     });
   };

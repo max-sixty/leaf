@@ -13,7 +13,8 @@ import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { keptMembers } from "/runtime/state/tab-store.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   FileTree,
   FileTreeMessage,
@@ -139,7 +140,8 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   const kept = () =>
     [
       .../** @type {string[]} */ (
-        keptMembers(mounted.element(), ["closed"]).closed ?? []
+        readKeptMembers(readAtom, "lf-file-tree", "returning-files", ["closed"]).closed ??
+        []
       ),
     ].sort();
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */

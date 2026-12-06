@@ -39,21 +39,17 @@ import {
   readPageSource,
   scrollerFor,
   scrollIntoView,
-  titledElement,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
   Kept,
-  sourceText,
   widgetProps,
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
-import { labelWords } from "/runtime/lib/words.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -93,7 +89,6 @@ type DomSection = Readonly<{
 
 // The lens is never shorter than this, or than 1.2% of the map, so it stays in sight.
 const LENS_FLOOR = 14;
-const HEADING_SELECTOR = "h1, h2, h3, h4, h5, h6";
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const VIEW_HOSTS = new Set(["lf-tabs", "lf-parts", "lf-deck"]);
 const VIEW_MEMBER = "[data-lf-views] > *, [data-lf-views] [data-lf-authored] > *";
@@ -121,28 +116,6 @@ const authoredId = (node: SourceElement): string | null => {
 };
 
 const sourceLevel = (node: SourceElement): number => Number(node.tag.slice(1));
-
-// Authored heading words excluding inert templates, generated chrome, and popovers.
-function sourceNamedText(node: SourceNode): string {
-  const raw = collectNamed(node);
-  return labelWords(raw);
-}
-
-function collectNamed(node: SourceNode): string {
-  if (typeof node === "string") return node;
-  if (
-    node.tag === "template" ||
-    node.tag === "script" ||
-    node.tag === "style" ||
-    Object.hasOwn(node.attrs, "popover") ||
-    Object.hasOwn(node.attrs, "data-lf-gen") ||
-    hasClass(node, "lf-ui") ||
-    hasClass(node, "lf-chrome")
-  )
-    return "";
-  if (node.markup !== undefined) return sourceText(node);
-  return node.children.map(collectNamed).join("");
-}
 
 const isFirstNonBlankChild = (
   parent: SourceElement,
@@ -178,14 +151,15 @@ function sourceDestinationFor(
   }
   const base = path[baseIndex]!;
   let titledIndex = baseIndex;
-  if (baseIndex >= 1) {
-    const container = path[baseIndex - 1]!;
+  while (titledIndex >= 1) {
+    const container = path[titledIndex - 1]!;
     if (
-      (container.tag === "section" || container.tag === "article") &&
-      isFirstNonBlankChild(container, base)
-    ) {
-      titledIndex = baseIndex - 1;
-    }
+      container === scope ||
+      (container.tag !== "section" && container.tag !== "article") ||
+      !isFirstNonBlankChild(container, path[titledIndex]!)
+    )
+      break;
+    titledIndex -= 1;
   }
   let destination = base;
   for (let i = baseIndex - 1; i >= titledIndex; i--) {
@@ -197,7 +171,7 @@ function sourceDestinationFor(
 }
 
 const isViewHostSource = (node: SourceElement): boolean =>
-  VIEW_HOSTS.has(node.tag) || Boolean(node.marks?.["data-lf-views"]);
+  VIEW_HOSTS.has(node.tag) || Object.hasOwn(node.marks ?? {}, "data-lf-views");
 
 function locateTocScope(
   pageNodes: readonly SourceNode[],
@@ -273,7 +247,7 @@ export function readSourceOutline(
         if (child.tag === "h1") {
           if (!titleEntry) titleEntry = { heading: child, path: [...stack] };
         } else if (sourceLevel(child) <= maxLevel) {
-          const label = sourceNamedText(child);
+          const label = named(get, child);
           if (label) headings.push({ heading: child, label, path: [...stack] });
         }
       } else {
@@ -288,7 +262,7 @@ export function readSourceOutline(
 
   const title = titleEntry as { heading: SourceElement; path: SourceElement[] } | null;
   const startLabel =
-    (title && sourceNamedText(title.heading)) ||
+    (title && named(get, title.heading)) ||
     (isViewMember ? nameOf(get, scope) : "") ||
     "Top";
   const startDest = title ? sourceDestinationFor(scope, title.path) : scope;
@@ -361,124 +335,29 @@ const outlineDocumentFallback = (host: HTMLElement) =>
   host.closest("body")?.querySelector(":scope > main") ??
   null;
 
-function domDestinationFallback(scope: Element, heading: Element): Element {
-  const titled = titledElement(readAtom, heading);
-  let destination = heading.closest("hgroup") ?? heading;
-  if (titled.contains(destination))
-    for (let at = destination; at !== titled;) {
-      at = at.parentElement as Element;
-      if (at === scope) break;
-      if (at.id && !at.id.startsWith("lf-")) destination = at;
-    }
-  return destination;
-}
-
-/** Read-only DOM outline helper (never mutates heading `id`s), used as plain-HTML
- *  fallback and by `toc-marks.test.mjs`. */
-export function readOutline(
-  get: typeof readAtom,
-  host: HTMLElement,
-  label: (heading: Element) => string = (heading) => named(get, heading),
-): {
-  main: Element | null;
-  sections: readonly {
-    key: string;
-    label: string;
-    href: string | null;
-    depth: number;
-    heading: Element | null;
-    destination: Element;
-  }[];
-} {
-  const main = outlineDocumentFallback(host);
-  if (!main) return { main: null, sections: [] };
-  const maxLevel = Number(host.getAttribute("max-level") ?? 6) || 6;
-  const chrome = (heading: Element) => closestAcross(heading, ".lf-chrome") !== null;
-  const domLevel = (heading: Element) => Number(heading.localName.slice(1));
-  const headings = [...main.querySelectorAll(HEADING_SELECTOR)]
-    .filter(
-      (heading) =>
-        heading.localName !== "h1" &&
-        !chrome(heading) &&
-        !heading.closest("lf-toc") &&
-        domLevel(heading) <= maxLevel,
-    )
-    .map((heading) => ({ heading, label: label(heading) }))
-    .filter((item) => item.label);
-  if (!headings.length) return { main, sections: [] };
-  const title = [...main.querySelectorAll("h1")].find((h1) => !chrome(h1)) ?? null;
-  const floor = Math.min(...headings.map(({ heading }) => domLevel(heading)));
-  const startDest = title ? domDestinationFallback(main, title) : main;
-  const startName =
-    (title && label(title)) || (main.matches(VIEW_MEMBER) ? nameOf(get, main) : "");
-  const destHref = (el: Element) =>
-    el.id && !el.id.startsWith("lf-") ? `#${el.id}` : null;
-  return {
-    main,
-    sections: [
-      {
-        key: "start",
-        label: startName || "Top",
-        href: destHref(startDest),
-        depth: 0,
-        heading: title,
-        destination: startDest,
-      },
-      ...headings.map(({ heading, label: text }, index) => {
-        const destination = domDestinationFallback(main, heading);
-        return {
-          key: destHref(heading) ?? destHref(destination) ?? `@${index}`,
-          label: text,
-          href: destHref(destination),
-          depth: Math.min(domLevel(heading) - floor, 4),
-          heading,
-          destination,
-        };
-      }),
-    ],
-  };
-}
-
 function resolveDomOutline(
   host: HTMLElement,
   maxLevel: number,
 ): { main: Element | null; sections: readonly DomSection[] } {
   const pageNodes = readPageSource(readAtom);
-  if (pageNodes.length) {
-    const { scope, sections } = readSourceOutline(
-      readAtom,
-      pageNodes,
-      host.id,
-      maxLevel,
-    );
-    if (!scope || !sections.length) return { main: null, sections: [] };
-    const wanted = new Set<SourceElement>([scope]);
-    for (const s of sections) {
-      wanted.add(s.destination);
-      if (s.heading) wanted.add(s.heading);
-    }
-    const domBySource = findDomForSources(host.ownerDocument.body, wanted);
-    const main = domBySource.get(scope) ?? outlineDocumentFallback(host);
-    if (!main) return { main: null, sections: [] };
-    const resolved: DomSection[] = [];
-    for (const s of sections) {
-      const destination = domBySource.get(s.destination) ?? main;
-      const heading = s.heading ? (domBySource.get(s.heading) ?? null) : null;
-      resolved.push({ heading, destination, depth: s.depth });
-    }
-    return { main, sections: resolved };
+  if (!pageNodes.length) return { main: null, sections: [] };
+  const { scope, sections } = readSourceOutline(readAtom, pageNodes, host.id, maxLevel);
+  if (!scope || !sections.length) return { main: null, sections: [] };
+  const wanted = new Set<SourceElement>([scope]);
+  for (const s of sections) {
+    wanted.add(s.destination);
+    if (s.heading) wanted.add(s.heading);
   }
-
-  // Plain non-Leaf fallback (no AuthoredTree / lfSourceNode).
-  const fallback = readOutline(readAtom, host);
-  return {
-    main: fallback.main,
-    sections: fallback.sections.map(({ heading, destination, depth }) => ({
-      heading,
-      destination,
-      depth,
-    })),
-  };
+  const domBySource = findDomForSources(host.ownerDocument.body, wanted);
+  const main = domBySource.get(scope) ?? outlineDocumentFallback(host);
+  if (!main) return { main: null, sections: [] };
+  const resolved: DomSection[] = [];
+  for (const s of sections) {
+    const destination = domBySource.get(s.destination) ?? main;
+    const heading = s.heading ? (domBySource.get(s.heading) ?? null) : null;
+    resolved.push({ heading, destination, depth: s.depth });
+  }
+  return { main, sections: resolved };
 }
 
 // When a Mount reads the outline's DOM nodes again: on each draw that changes rows, and

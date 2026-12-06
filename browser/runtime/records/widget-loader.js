@@ -1,19 +1,17 @@
-/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, pre-upgrade passage fences, dynamic widget imports, and initial
-   single-tree page mount + presentation. */
-import { elementsIn } from "../base/elements-in.js";
+/* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial single-tree page mount +
+   presentation. */
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
 import { dressCode } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { fencePassageParts } from "../readings/passages.js";
 import {
   offlineInteractive,
   runtimeModule,
   runtimeResource,
 } from "../state/context.js";
-import { adoptRegistry, registry, tagsDeclaring, upgrades } from "../state/registry.js";
+import { adoptRegistry, registry } from "../state/registry.js";
 import {
   applicationState,
   attachApplicationPresentation,
@@ -30,22 +28,7 @@ import { loadDeclaredMarkdown } from "./page-markdown.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
-const rememberedPassageRoots = new WeakSet();
 
-
-
-export function rememberPassageParts(
-  scope        = document,
-  original                             = (node) => node,
-) {
-  for (const tag of tagsDeclaring((entry, tag) => upgrades(tag) && !entry.verbatim))
-    for (const root of elementsIn(scope, tag)) {
-      const live = original(root);
-      if (rememberedPassageRoots.has(live)) continue;
-      rememberedPassageRoots.add(live);
-      fencePassageParts(live, [...root.children].map(original));
-    }
-}
 
 const registryUrl = () => runtimeResource("/registry.json");
 const widgetUrl = (tag        ) =>
@@ -100,9 +83,9 @@ export async function prepareDocument(captured               ) {
     ...prior,
     registry: { ...registry },
     authored: new Map([...prior.authored, ...authored]),
-    descriptors: new Map([...prior.descriptors, ...descriptors.descriptors]),
+    descriptors: new Map([...prior.descriptors, ...descriptors]),
   });
-  drawDescriptors(descriptors.descriptors);
+  drawDescriptors(descriptors);
   return true;
 }
 

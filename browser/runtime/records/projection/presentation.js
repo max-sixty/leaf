@@ -7,9 +7,8 @@
    projection covers, once every widget they touch has painted; a waiter
    outside the page reads that stamp to know the page has caught up. Threads then
    resolve their passages over the words it writes into authored elements. */
-import { authoredStatesAtom } from "./authored.js";
-import { currentProjectionAtom } from "./state.js";
-import { projectionOrigins } from "../../state/projection/model.js";
+import { projectionOriginsAtom } from "./state.js";
+
 import {
   applicationState,
   regionPresenter,
@@ -32,7 +31,7 @@ import { inChrome } from "../../base/ui-marks.js";
 // one. A widget in Leaf's chrome, as one in a thread's message is, wears no user or
 // reported mark.
 function paintStateOrigins(
-  { projection, authored }         ,
+  origins                                      ,
   paint                                                ,
 ) {
   const wearing                                       = {
@@ -40,7 +39,7 @@ function paintStateOrigins(
     user: new Map(),
     reported: new Map(),
   };
-  for (const { origin, unit } of projectionOrigins(authored, projection)) {
+  for (const { origin, unit } of origins) {
     const target = elementById(unit);
     if (!target || (origin !== "restated" && inChrome(target))) continue;
     wearing[origin].set(target, "1");
@@ -83,9 +82,8 @@ const widgetStates = selectPart((root) => root.effective.widgets).atom;
 const reading = (get          ) =>
   get(answered) && get(phase) !== "waiting"
     ? {
-        projection: get(currentProjectionAtom),
+        origins: get(projectionOriginsAtom),
         widgets: get(widgetStates),
-        authored: get(authoredStatesAtom),
       }
     : null;
 
@@ -109,7 +107,7 @@ export function createProjectionPresentation() {
     reading,
     paint: (painting) => {
       paintSettlements(painting.widgets);
-      paintStateOrigins(painting, originPaint);
+      paintStateOrigins(painting.origins, originPaint);
     },
   });
 

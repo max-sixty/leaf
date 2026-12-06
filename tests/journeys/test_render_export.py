@@ -79,20 +79,30 @@ def requested_documents(page):
 
 OFFLINE_WIDGET = """\
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  RecordAction,
+  TakeBack,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Incremented: {},
   Chosen: {},
+  ForceAttempt: {},
+  Attempted: { kind: Schema.String, outcome: Schema.String },
 });
 
 const OfflineTest = Html.component({
   name: "lf-offline-test",
   props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ local: Schema.Number }),
+  model: Schema.Struct({
+    local: Schema.Number,
+    attempts: Schema.Record(Schema.String, Schema.String),
+  }),
   message: Message,
 }).make({
-  init: () => ({ local: 0 }),
+  init: () => ({ local: 0, attempts: {} }),
   update: {
     Incremented: ($) => $.evolve({ local: $.model.local + 1 }),
     Chosen: ($) =>
@@ -104,6 +114,20 @@ const OfflineTest = Html.component({
             }).pipe(Command.asNoop),
           )
         : $.model,
+    ForceAttempt: ($) =>
+      $.run(
+        RecordAction.make({
+          verb: "choose",
+          detail: { value: "other" },
+        }).pipe(
+          Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
+        ),
+        TakeBack.make({ verb: "choose" }).pipe(
+          Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
+        ),
+      ),
+    Attempted: ($, { kind, outcome }) =>
+      $.evolve({ attempts: { ...$.model.attempts, [kind]: outcome } }),
   },
   view: (h, model) => {
     const action = h.props.state?.choose;
@@ -124,6 +148,16 @@ const OfflineTest = Html.component({
         .attr("disabled", available ? undefined : "")
         .on("click", Message.Chosen())
         .children("Choose on host"),
+      h.button
+        .attr("id", "force-attempt")
+        .attr("type", "button")
+        .on("click", Message.ForceAttempt())
+        .children("Try offline write"),
+      h.output
+        .attr("id", "attempt-results")
+        .children(
+          `${model.attempts.choose ?? ""},${model.attempts.undo ?? ""}`,
+        ),
       h.output.attr("id", "choice").children(String(choice)),
       h.el("lf-age")
         .attr("id", "chosen-at")

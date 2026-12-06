@@ -11,32 +11,14 @@
  * Anything before the first section's destination belongs to the start row.
  *
  * Single-tree Effect UI:
- * - `sourceSectionMarks` computes per-section `onMe`, `threads`, and `changes` purely
- *   over `Source` (`SourceElement` preorder indexing) without touching the DOM or writing
- *   heading `id`s.
- * - `sectionMarks` remains exported for DOM-based callers and tests.
+ * - `sourceSectionMarks` computes per-section `onMe`, `threads`, and `changes` over
+ *   `Source` (`SourceElement` preorder indexing) using canonical resolved placements
+ *   without touching or mutating heading `id`s.
  * - `createSectionSearchMatcher` maps live `PageSearch` `StaticRange`s to section indices. */
 import { hostIn, under } from "/runtime/lib/shadow-tree.js";
 import { counted } from "/runtime/lib/words.js";
 
 import { makeSearchIndex, rangeStartNode,                  } from "./search-counts.js";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -177,10 +159,30 @@ export function sourceSectionMarks(
   };
   visit(scope);
 
+  const sourceOfElement = (element                )                            => {
+    for (let at                 = element; at; at = at.parentElement) {
+      const src = (at                                              ).lfSourceNode;
+      if (src && nodeSection.has(src)) return src;
+    }
+    return undefined;
+  };
+
+  const sectionForElement = (element                            )                     => {
+    if (!element) return undefined;
+    const src = sourceOfElement(element);
+    if (src) return nodeSection.get(src);
+    for (let at                 = element; at; at = at.parentElement) {
+      if (at.id && idSection.has(at.id)) return idSection.get(at.id);
+    }
+    return undefined;
+  };
+
   for (const thread of threads.threads) {
     if (thread.resolved || thread.attention?.next_actor === "user") continue;
-    const sectionId = thread.anchor?.section;
-    const idx = sectionId ? idSection.get(sectionId) : undefined;
+    const place = thread.id ? threads.places?.get(thread.id) : undefined;
+    const idx =
+      sectionForElement(place) ??
+      (thread.anchor?.section ? idSection.get(thread.anchor.section) : undefined);
     if (idx !== undefined) counts[idx] .threads += 1;
   }
 
@@ -190,37 +192,28 @@ export function sourceSectionMarks(
       .map((thread) => [thread.id , thread]         ),
   );
   for (const item of onMe.user) {
-    const src = item.source;
-    const targetId =
-      src?.kind === "widget"
-        ? src.id
-        : src && "subject" in src && src.subject?.id
-          ? src.subject.id
-          : item.thread
-            ? (threadsById.get(item.thread)?.anchor?.section ?? undefined)
-            : undefined;
-    const idx = targetId ? idSection.get(targetId) : undefined;
+    const place = item.id ? onMe.places?.get(item.id) : undefined;
+    let idx = sectionForElement(place);
+    if (idx === undefined) {
+      const src = item.source;
+      const targetId =
+        src?.kind === "widget"
+          ? src.id
+          : src && "subject" in src && src.subject?.id
+            ? src.subject.id
+            : item.thread
+              ? (threadsById.get(item.thread)?.anchor?.section ?? undefined)
+              : undefined;
+      if (targetId) idx = idSection.get(targetId);
+    }
     if (idx !== undefined) counts[idx] .onMe += 1;
   }
-
-  const sourceOfElement = (element                )                            => {
-    for (let at                 = element; at; at = at.parentElement) {
-      const src = (at                                              ).lfSourceNode;
-      if (src && nodeSection.has(src)) return src;
-    }
-    return undefined;
-  };
 
   for (const change of changes) {
     const touched = new Set        ();
     if (change.blocks.length) {
       for (const block of change.blocks) {
-        const src = sourceOfElement(block);
-        const idx = src
-          ? nodeSection.get(src)
-          : block.id
-            ? idSection.get(block.id)
-            : undefined;
+        const idx = sectionForElement(block);
         if (idx !== undefined) touched.add(idx);
       }
     } else {
@@ -238,50 +231,6 @@ export function sourceSectionMarks(
   }
 
   return counts;
-}
-
-/** DOM-based section marks (retained for DOM callers and `toc-marks.test.mjs`). */
-export function sectionMarks(
-  scope         ,
-  sections                          ,
-  { threads, onMe, changes }                ,
-)                                                                          {
-  const [start] = sections;
-  const marks = new Map
-
-
-   ();
-  if (!start) return marks;
-  const { indexAt, nodeIndex } = createSectionIndex(scope, sections);
-  const rowFor = (element         ) => sections[nodeIndex(element)] ?? start;
-  const removedFrom = ({ at, gap }                                   ) => {
-    const element = (hostIn(at, scope.getRootNode()) ?? at)           ;
-    const index =
-      gap === "before" ? indexAt(firstWord(element), true) : indexAt(lastWord(element));
-    return sections[index] ?? start;
-  };
-  const count = (row               , kind                                ) => {
-    const held = marks.get(row.heading) ?? { threads: 0, onMe: 0, changes: 0 };
-    held[kind] += 1;
-    marks.set(row.heading, held);
-  };
-
-  for (const thread of threads.threads) {
-    if (thread.resolved || thread.attention?.next_actor === "user") continue;
-    const element = thread.id ? threads.places.get(thread.id) : null;
-    if (element && under(element, scope)) count(rowFor(element), "threads");
-  }
-  for (const item of onMe.user) {
-    const element = item.id ? onMe.places.get(item.id) : null;
-    if (element && under(element, scope)) count(rowFor(element), "onMe");
-  }
-  for (const change of changes) {
-    const touched = new Set(
-      change.blocks.length ? change.blocks.map(rowFor) : [removedFrom(change)],
-    );
-    for (const row of touched) count(row, "changes");
-  }
-  return marks;
 }
 
 /** What a section's marks say, in the words its link's preview shows them in, or ""
@@ -304,13 +253,6 @@ const follows = (at      , node      ) =>
 function firstWord(element         )       {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
-    if (node.textContent?.trim()) return node;
-  return element;
-}
-
-function lastWord(element         )       {
-  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  for (let node = walker.lastChild(); node; node = walker.previousNode())
     if (node.textContent?.trim()) return node;
   return element;
 }

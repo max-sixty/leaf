@@ -303,7 +303,7 @@ const fragmentExists = (get                 , fragment        )          => {
   if (elementById(get, fragment) !== null) return true;
   try {
     const id = decodeURIComponent(fragment.slice(1));
-    return Boolean(id) && sourceById(get, id) !== null;
+    return Boolean(id) && sourceById(get, id) !== undefined;
   } catch {
     return false;
   }

@@ -1294,3 +1294,43 @@ def test_declared_marks_shared_cases_parity():
             assert actual == expected, (
                 f"{fixture['name']} #{element_id}: {actual!r} != {expected!r}"
             )
+
+
+def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
+    """External `<script type="module" src="/runtime/...">` entries stay in `artifact.entries`
+    without copying runtime bytes into the page's captured `resources`, so offline export
+    closes their relative imports (`./canvas.js`) through one entry walk."""
+    from leaf.pages.exporting import AssetInliner, _module_urls
+    from leaf.source.revision_artifact import RevisionArtifact, capture_artifact
+
+    html = (
+        "<!doctype html><html><head>"
+        '<script type="module" src="/runtime/lib/text-width.js"></script>'
+        "</head><body><main><h1>Width</h1></main></body></html>"
+    )
+    doc = SourceDocument(html)
+    artifact = capture_artifact(tmp_path, doc, {})
+    assert "/runtime/lib/text-width.js" in artifact.entries
+    assert "/runtime/lib/text-width.js" not in artifact.resources
+
+    # Adding the runtime files as `exporting` does lets `_module_urls` close `./canvas.js`.
+    enriched = RevisionArtifact(
+        html=artifact.html,
+        manifest=artifact.manifest,
+        resources={
+            **artifact.resources,
+            "/leaf.js": Resource(b"export {};\n", "application/javascript"),
+            "/runtime/lib/text-width.js": Resource(
+                b'import "./canvas.js";\nexport const w = 1;\n',
+                "application/javascript",
+            ),
+            "/runtime/lib/canvas.js": Resource(
+                b"export const c = 2;\n", "application/javascript"
+            ),
+        },
+        page_dir=tmp_path,
+    )
+    inliner = AssetInliner(lambda p: enriched.resources[p])
+    urls = _module_urls(enriched, doc, inliner)
+    assert "/runtime/lib/text-width.js" in urls
+    assert "/runtime/lib/canvas.js" in urls

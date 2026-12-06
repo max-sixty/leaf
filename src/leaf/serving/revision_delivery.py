@@ -417,9 +417,10 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
     Data blocks (`application/json`, `importmap`, `speculationrules`), `nomodule` scripts,
     and Leaf's own `data-lf-runtime` scripts stay in `<head>` untouched.
     """
-    tree = turbohtml.parse(source, scripting=True, source_locations=True)
+    doc = document or SourceDocument(source)
+    tree = doc.tree
     index = source_index(source)
-    wrapper_tags = (document or SourceDocument(source)).authoring.wrapper_tags
+    wrapper_tags = doc.authoring.wrapper_tags
     moved_scripts: list[str] = []
     edits: list[tuple[int, int, str]] = []
     for element in tree.find_all("script"):
@@ -447,28 +448,9 @@ def wrap_source_template(source: str, document: SourceDocument | None = None) ->
         edits.append((start, end, ""))
     body_el = tree.find("body")
     html_el = tree.find("html")
-    has_body = "body" in wrapper_tags
-    if has_body:
-        open_at = wrapper_tags["body"][1]
-        open_prefix = '<template id="lf-source">' + "".join(moved_scripts)
-        close_suffix = "</template>"
-    else:
-        head_el = tree.find("head")
-        if (
-            head_el is not None
-            and head_el.source_location
-            and head_el.source_location.end_tag
-        ):
-            open_at = index(
-                head_el.source_location.end_tag.end_line,
-                head_el.source_location.end_tag.end_col,
-            )
-        elif "head" in wrapper_tags:
-            open_at = wrapper_tags["head"][1]
-        else:
-            open_at = 0
-        open_prefix = '<body><template id="lf-source">' + "".join(moved_scripts)
-        close_suffix = "</template></body>"
+    open_at = wrapper_tags["body"][1]
+    open_prefix = '<template id="lf-source">' + "".join(moved_scripts)
+    close_suffix = "</template>"
     if (
         body_el is not None
         and body_el.source_location

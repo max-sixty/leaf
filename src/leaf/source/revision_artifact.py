@@ -550,8 +550,7 @@ def _capture_artifact(
                 "/index.html",
                 module=True,
             )
-            # A public runtime module, which delivery serves, is no file of the page's.
-            if path is None or not path.startswith("/page/"):
+            if path is None:
                 continue
             entries.append(path)
         for link in links_with_rel(authored.authoring.links, "stylesheet"):

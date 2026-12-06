@@ -10,13 +10,10 @@ import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { reviseSource } from "/runtime/records/leaf-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import {
-  rememberAuthoredParents,
-  stageAuthoredStates,
-} from "/runtime/records/projection/authored.js";
-import {
+  drawDescriptors,
   stageWidgetDescriptors,
-  bindWidgetDescriptors,
   widgetDescriptor,
 } from "/runtime/records/widget-descriptors.js";
 
@@ -40,15 +37,14 @@ test("capture keeps authored values and parentage when rendering moves members",
   const root = document.querySelector("main");
   const outer = document.getElementById("outer");
   const inner = document.getElementById("inner");
-  rememberAuthoredParents(root);
   const states = stageAuthoredStates(root);
   const descriptors = stageWidgetDescriptors(root, {
     kind: "page",
     revision: 1,
   });
+  drawDescriptors(descriptors);
   outer.setAttribute("status", "drawing");
   document.getElementById("right").append(inner);
-  bindWidgetDescriptors(descriptors.bindings);
   assert.equal(states.get("outer").state.set.value, "idle");
   assert.deepEqual(widgetDescriptor(inner).parent, {
     id: "left",
@@ -70,7 +66,6 @@ test("a body record whose element holds no <pre> stages an empty body", () => {
     },
   });
   const root = document.querySelector("main");
-  rememberAuthoredParents(root);
   assert.equal(stageAuthoredStates(root).get("memo").state.edit.value, "");
 });
 
@@ -90,7 +85,6 @@ test("an attribute record counts only Leaf elements among its members", () => {
     "lf-option": {},
   });
   const root = document.querySelector("main");
-  rememberAuthoredParents(root);
   const states = stageAuthoredStates(root, new Map());
   assert.deepEqual(states.get("size").state.choose.value, ["small"]);
 });
@@ -114,11 +108,11 @@ test("native idioms never become widget descriptors or authored widget ancestors
     kind: "page",
     revision: 2,
   });
-  assert.deepEqual([...staged.descriptors.keys()], ["nested"]);
-  assert.deepEqual(staged.descriptors.get("nested").ancestors, []);
+  assert.deepEqual([...staged.keys()], ["nested"]);
+  assert.deepEqual(staged.get("nested").ancestors, []);
 });
 
-test("an arriving source root keeps its declared parent and exhibit fence", () => {
+test("a widget nested inside an exhibit stages its declared parent and exhibit fence", () => {
   adoptRegistry({
     $layer: { generation: "initial-arrival" },
     "lf-quoted-parent": {
@@ -127,28 +121,17 @@ test("an arriving source root keeps its declared parent and exhibit fence", () =
     "lf-arrival": {},
   });
   document.body.innerHTML =
-    '<main><lf-quoted-parent id="quote"></lf-quoted-parent></main>';
-  const parent = document.querySelector("lf-quoted-parent");
-  const arriving = document.createElement("lf-arrival");
-  arriving.id = "arrival";
-  arriving.innerHTML = "<p>Source</p>";
-  rememberAuthoredParents(arriving, parent);
-  const before = stageWidgetDescriptors(arriving, {
+    '<main><lf-quoted-parent id="quote"><lf-arrival id="arrival"><p>Source</p></lf-arrival></lf-quoted-parent></main>';
+  const main = document.querySelector("main");
+  const before = stageWidgetDescriptors(main, {
     kind: "page",
     revision: 2,
   });
-  assert.deepEqual(before.descriptors.get("arrival").parent, {
+  assert.deepEqual(before.get("arrival").parent, {
     id: "quote",
     tag: "lf-quoted-parent",
   });
-  assert.equal(before.descriptors.get("arrival").quoted, true);
-  arriving.append(document.createElement("button"));
-  const after = stageWidgetDescriptors(arriving, { kind: "page", revision: 2 });
-  assert.deepEqual(after.descriptors.get("arrival").parent, {
-    id: "quote",
-    tag: "lf-quoted-parent",
-  });
-  assert.equal(after.descriptors.get("arrival").quoted, true);
+  assert.equal(before.get("arrival").quoted, true);
 });
 
 test("member state owns each physical slot independently across a hierarchy", () => {

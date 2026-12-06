@@ -250,27 +250,8 @@ function ownRegion(origin: Element) {
   return region.handle.present((reason) => showFailure(origin, reason));
 }
 
-// What a widget records and takes back, heard on the element Leaf drives
-// (element-integration.js): an `lf-action` event whose detail is `{verb, detail, says?,
-// attempt?}`, or `lf-undo` whose detail is `{verb, unit?}`, naming the unit where the
-// verb holds a state for each. Leaf listens on the element, where it also sets `state`,
-// so an event the element dispatches on itself needs no options and is heard wherever
-// the element stands, in a thread message or another widget's shadow tree as on the
-// page. An event that bubbles to the element from a node inside it is heard too, as
-// any listener hears one. It belongs to the nearest widget declaring `verbs` that it
-// passed through, so the element records none that came up from such a widget inside
-// it. It records none once it has left the page.
-//
-// `detail` is the action's own detail, under the name the verb's declaration and the
-// log give it. It stays a member of its own: its fields are the package's to name, and
-// a field beside `verb`, `says` and `attempt` could take one of their names. `attempt`
-// is the id a draft minted for the words the action sends (`sendDraft`, records/draft-delivery.js), so
-// a refusal gives them back to that draft.
-//
-// The widget's reading holds the result before `dispatchEvent` returns. Leaf sets
-// `delivery` on an event it sends, which resolves to the event the server admitted, or
-// null once it refuses; an event Leaf sends nothing for, as while the action is
-// unavailable or no action in force can be taken back, has none.
+// Record a widget's verb action (`{verb, detail?, says?, attempt?}`) for `owner`, returning
+// a delivery handle whose promise resolves to the admitted event or null on refusal.
 export function recordWidgetAction(
   owner: Element,
   action: {

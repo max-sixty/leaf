@@ -53,15 +53,13 @@ import {
 } from "../readings/authored-tree.js";
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { beginScopedCarry } from "../records/carry.js";
-import { authoredStatesAtom } from "../records/projection/authored.js";
 import { projectMarked } from "../records/projection/data.js";
-import { currentProjectionAtom } from "../records/projection/state.js";
+import { projectionOriginsAtom } from "../records/projection/state.js";
 import { initialViewId, readActiveView } from "../records/views.js";
 import {
   hasImportedWidgetModule,
   importWidgetModule,
 } from "../records/widget-loader.js";
-import { projectionOrigins } from "../state/projection/model.js";
 import {
   bindingAttributes,
   registry,
@@ -197,10 +195,8 @@ type DerivedSeatState = Readonly<{
 }>;
 
 const originsByUnitAtom = Atom.make((get) => {
-  const projection = get(currentProjectionAtom);
-  const authored = get(authoredStatesAtom);
   const byUnit = new Map<string, { page: string[]; message: string[] }>();
-  for (const entry of projectionOrigins(authored, projection)) {
+  for (const entry of get(projectionOriginsAtom)) {
     let bucket = byUnit.get(entry.unit);
     if (!bucket) {
       bucket = { page: [], message: [] };
@@ -1042,20 +1038,12 @@ const drawSeatHost = (
       : status === "failed"
         ? { "data-lf-rendered": undefined, "data-lf-failed": "" }
         : { "data-lf-rendered": undefined, "data-lf-failed": undefined };
-  let el = h
+  const el = h
     .el(node.tag)
     .key(overrides?.key ?? node.key)
     .attrs(mergeSourceAttrs(node, { ...overrides?.attrs, ...recorded, ...seatMarks }))
     .prop("lfSourceNode" as never, node as never)
     .onMount(SeatHostMount({ controller, node }) as never);
-  if (overrides?.props) {
-    for (const [name, value] of Object.entries(overrides.props))
-      el = el.prop(name as never, value as never);
-  }
-  if (overrides?.on) {
-    for (const [event, handler] of Object.entries(overrides.on))
-      if (handler !== undefined) el = el.on(event as never, handler as never);
-  }
   return el.children(
     SeatProvided(h, {
       key: "provided",

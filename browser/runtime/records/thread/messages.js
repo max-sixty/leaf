@@ -48,14 +48,8 @@ import {
   scopedMediaUrl,
   writeAttachedMedia,
 } from "../media.js";
-import {
-  rememberAuthoredParents,
-  stageAuthoredStates,
-} from "../projection/authored.js";
-import {
-  bindWidgetDescriptors,
-  stageWidgetDescriptors,
-} from "../widget-descriptors.js";
+import { stageAuthoredStates } from "../projection/authored.js";
+import { stageWidgetDescriptors } from "../widget-descriptors.js";
 import {
   strongestWorkflow,
   threadAttention,
@@ -94,11 +88,7 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import {
-  loadWidgetDependencies,
-  rememberPassageParts,
-  warmWidgetModules,
-} from "../widget-loader.js";
+import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
 import { draftsAtom, loadDraft } from "../drafts.js";
 import { draftThread, threadStateAtom } from "./state.js";
 import { showsContents } from "../../dom/geometry.js";
@@ -542,8 +532,8 @@ export function islandChange(
     const prior = adoptedIslands.get(key) ?? null;
     if (prior === prepared) continue;
     changed.push([key, prior, prepared]);
-    for (const id of prior?.descriptors.descriptors.keys() ?? [])
-      if (!prepared?.descriptors.descriptors.has(id)) retired.push(id);
+    for (const id of prior?.descriptors.keys() ?? [])
+      if (!prepared?.descriptors.has(id)) retired.push(id);
   }
   return {
     retired,
@@ -574,15 +564,6 @@ export function islandChange(
         if (!prepared.tree) {
           prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
           prepared.tree = mountTree(prepared.container, prepared.sourceNodes);
-          const liveBindings
-
-
-              = [];
-          for (const [id, descriptor] of prepared.descriptors.descriptors) {
-            const el = prepared.container.querySelector(`[id="${CSS.escape(id)}"]`);
-            if (el) liveBindings.push({ element: el, descriptor });
-          }
-          bindWidgetDescriptors(liveBindings);
           void dressCode(prepared.container);
         }
         for (const id of prepared.sourceIndex.keys())
@@ -621,14 +602,12 @@ export async function prepareAuthoredMessage(
     await loadWidgetDependencies(sourceBox);
     warmWidgetModules(sourceBox);
     const elsewhere = heldElsewhere(sourceBox);
-    rememberAuthoredParents(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",
       thread,
       message: message.id,
     });
     const authored = stageAuthoredStates(sourceBox);
-    rememberPassageParts(sourceBox);
     const text = says(sourceBox);
     const container = document.createElement("div");
     container.className = "lf-msg-text";
@@ -655,7 +634,7 @@ export async function prepareAuthoredMessage(
     };
     islands.set(source, prepared);
   }
-  for (const descriptor of prepared.descriptors.descriptors.values())
+  for (const descriptor of prepared.descriptors.values())
     if (
       descriptor.document.kind !== "thread" ||
       descriptor.document.thread !== thread ||

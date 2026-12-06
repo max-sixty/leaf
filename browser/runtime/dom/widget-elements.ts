@@ -110,6 +110,15 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
             a.parentElement.closest("[data-lf-views], [data-lf-view-members]") ??
             a.parentElement;
           revealView(holder, a);
+          if ("hidden" in a && a.hidden) {
+            // Single-tree seated view: visibility updates on Effect UI's microtask commit
+            // rather than synchronously during revealView.
+            if (shown.some((sibling) => sibling !== a)) {
+              replacedView = true;
+              swapped.set(a, inputCount());
+            }
+            settling.add(Promise.resolve().then(() => Promise.resolve()));
+          }
         } else {
           a.dispatchEvent(new Event("beforematch", { bubbles: true }));
           a.removeAttribute("hidden");

@@ -254,6 +254,7 @@ export function initialViewId(
 }
 
 registerViewReveal((holder, member) => {
+  if (shown.get(holder) === member) return;
   show(holder, member, null, true);
   emitViewReveal(holder, member);
 });

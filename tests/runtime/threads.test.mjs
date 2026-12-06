@@ -392,7 +392,7 @@ test("PrimaryReader declines page reveals synchronously, waits for layout commit
         )
         .children(
           h.button.attr("data-bump", "").on("click", Msg.BumpRelease()),
-          ...model.threads
+          model.threads
             .filter((key) => key === model.selected)
             .map((key) =>
               h.div

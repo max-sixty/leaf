@@ -8,7 +8,7 @@ import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { holdSelection, move } from "./dom-move.js";
 
 /** Source/live correspondence retains the native kind established by capture and matching. */
-export class SourcePairs extends WeakMap<Node, Node> {
+class SourcePairs extends WeakMap<Node, Node> {
   constructor() {
     super();
   }
@@ -312,7 +312,7 @@ function writeText(node: CharacterData, next: string) {
  *  list of paragraphs stays still when one is inserted among them; then, in each gap
  *  between those pins, by kind alone (`pairInGap`), which pairs a paragraph with its own
  *  rewrite. `work` bounds what one sibling diff may cost (`editBudget`). */
-export function matchNodes(
+function matchNodes(
   held: readonly Node[],
   wanted: readonly Node[],
   work: number,

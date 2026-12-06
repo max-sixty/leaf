@@ -288,7 +288,7 @@ export const PRESENTATION = "lf-presentation";
 // widget modules that compose it. Initial startup and an in-place version activation
 // both pass here, so such a surface cannot appear after either page is already in
 // front of the user.
-export const PAGE_INTERFACE = "lf-page-interface";
+const PAGE_INTERFACE = "lf-page-interface";
 // Prepare interface owners over the current DOM. This joins their reconciliation,
 // separately from the semantic document's canonical presentation proof.
 export async function settlePageInterface() {

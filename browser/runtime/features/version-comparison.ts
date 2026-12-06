@@ -328,7 +328,7 @@ function materializeNodes(
 }
 
 /** Build an on-demand map from `SourceElement` to live DOM `Element` via `.lfSourceNode`. */
-export function liveElementsBySource(
+function liveElementsBySource(
   root: Element = pageDocument(),
 ): Map<SourceElement, Element> {
   const map = new Map<SourceElement, Element>();

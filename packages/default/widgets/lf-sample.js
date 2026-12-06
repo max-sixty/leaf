@@ -108,6 +108,7 @@ const Message = UiSchema.TaggedEnum({
   ClickedFullView: {},
   CancelledView: {},
   ReturnedFromFrame: {},
+  RequestedThread: { target: Schema.NullOr(Schema.String) },
 });
 
 
@@ -145,6 +146,34 @@ function sampleMeta(props             ) {
   return { template, markup, label, asWindow, threadTarget, templateNode };
 }
 
+const HostCommands = Mount.makeStream(
+  "SampleHostCommands",
+  { args: {} },
+  (shell         ) =>
+    Stream.callback               ((out) =>
+      Effect.gen(function* () {
+        const host = sampleOf(shell);
+        const controller = new AbortController();
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        host.addEventListener(
+          "command",
+          (event) => {
+            const { command, source: invoker } = event                ;
+            if (command !== "--show-thread") return;
+            const raw =
+              invoker instanceof HTMLButtonElement
+                ? invoker.value
+                : invoker instanceof Element
+                  ? invoker.getAttribute("value")
+                  : null;
+            Queue.offerUnsafe(out, Message.RequestedThread({ target: raw ?? null }));
+          },
+          { signal: controller.signal },
+        );
+      }),
+    ),
+);
+
 const LivePage = Mount.makeStream(
   "MountSamplePage",
   {
@@ -152,6 +181,7 @@ const LivePage = Mount.makeStream(
       template: Schema.String,
       asWindow: Schema.Boolean,
       threadTarget: Schema.NullOr(Schema.String),
+      threadTargetSeq: Schema.Number,
       restoreSampleFocus: Schema.Number,
     },
   },
@@ -168,7 +198,6 @@ const LivePage = Mount.makeStream(
         let loaded = false;
         let asWindow = initial.asWindow;
         let lastRestore = initial.restoreSampleFocus;
-        let commandTarget                                  = undefined;
         let selection                             ;
         const send = (message               ) => Queue.offerUnsafe(out, message);
         // The host sends a private event that Html's native iframe cannot bind.
@@ -195,13 +224,9 @@ const LivePage = Mount.makeStream(
           asWindow = args.asWindow;
           void child.setWindow(asWindow).catch(report);
         };
-        const currentTarget = () =>
-          commandTarget !== undefined
-            ? commandTarget
-            : parseThreadTarget(args.threadTarget);
         const showTarget = () => {
           selection?.abort();
-          const target = currentTarget();
+          const target = parseThreadTarget(args.threadTarget);
           if (!child || !loaded || !target) return;
           const attempt = (selection = new AbortController()).signal;
           void child
@@ -219,22 +244,6 @@ const LivePage = Mount.makeStream(
           lastRestore = args.restoreSampleFocus;
           void child.restoreCurrentLocation().catch(report);
         };
-        host.addEventListener(
-          "command",
-          (event) => {
-            const { command, source: invoker } = event                ;
-            if (command !== "--show-thread") return;
-            const raw =
-              invoker instanceof HTMLButtonElement
-                ? invoker.value
-                : invoker instanceof Element
-                  ? invoker.getAttribute("value")
-                  : null;
-            commandTarget = parseThreadTarget(raw);
-            showTarget();
-          },
-          { signal },
-        );
         const follow = () => {
           if (!child || child.ready === source) return;
           loaded = false;
@@ -293,13 +302,12 @@ const LivePage = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            const changedTarget = next.threadTarget !== args.threadTarget;
+            const changedTarget =
+              next.threadTarget !== args.threadTarget ||
+              next.threadTargetSeq !== args.threadTargetSeq;
             args = next;
             setWindow();
-            if (changedTarget) {
-              commandTarget = undefined;
-              showTarget();
-            }
+            if (changedTarget) showTarget();
             restoreLocation();
           }),
         ).pipe(Effect.forkScoped);
@@ -371,6 +379,9 @@ export const SampleComponent = Html.component({
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
     frame: Schema.Number,
+    commandTarget: Schema.NullOr(Schema.String),
+    hasCommandTarget: Schema.Boolean,
+    threadTargetSeq: Schema.Number,
   }),
   message: Message,
   reads: {
@@ -387,6 +398,9 @@ export const SampleComponent = Html.component({
     expanded: false,
     focusedContent: false,
     frame: 0,
+    commandTarget: null,
+    hasCommandTarget: false,
+    threadTargetSeq: 0,
   }),
   update: {
     StartedLoad: ($) =>
@@ -427,15 +441,37 @@ export const SampleComponent = Html.component({
             HtmlCommand.focus(FullButton, () => Component.noop),
           )
         : $.run(ReturnToSample.make()),
+    RequestedThread: ($, { target }) =>
+      $.evolve({
+        commandTarget: target,
+        hasCommandTarget: true,
+        threadTargetSeq: $.model.threadTargetSeq + 1,
+      }),
   },
-  view: (h, { loadState, failure, expanded, frame }) => {
+  view: (
+    h,
+    {
+      loadState,
+      failure,
+      expanded,
+      frame,
+      commandTarget,
+      hasCommandTarget,
+      threadTargetSeq,
+    },
+  ) => {
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
       return drawAuthored(h, h.props.children ?? []);
     }
+    const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
     const loading = loadState === "loading";
-    return h.div.class("lf-sample-shell").children(
+    return h.div
+      .class("lf-sample-shell")
+      .attr("data-lf-load-state", loadState)
+      .onMount(HostCommands({}))
+      .children(
       h.dialog
         .class("lf-sample-view")
         .attr("open", "")
@@ -485,7 +521,8 @@ export const SampleComponent = Html.component({
                 LivePage({
                   template,
                   asWindow: asWindow || expanded,
-                  threadTarget,
+                  threadTarget: effectiveTarget,
+                  threadTargetSeq,
                   restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
                 }),
               ),

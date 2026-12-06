@@ -138,7 +138,7 @@ export const keepMember = (
 const tagByWidgetKey = new Map                ();
 /** Note the tag currently occupying widget `(scope, id)` so `Kept.set({ id, name, scope }, value)`
  *  persists under the same scoped storage key. */
-export const registerKeptTag = (id        , tag        , scope = "page") => {
+const registerKeptTag = (id        , tag        , scope = "page") => {
   if (id) tagByWidgetKey.set(`${scope}\0${id}`, tag);
 };
 

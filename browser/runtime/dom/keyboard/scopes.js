@@ -911,11 +911,15 @@ const contributedCommands = new WeakMap                             ();
 export const declarationOf = (element         )                            =>
   contributedCommands.get(element) ?? null;
 
-/** Register, replace, or withdraw a `Contribute`-owned command scope directly. */
+/** Register, replace, or withdraw a `Contribute`-owned command scope directly. When
+ *  `expected` is passed, updates only if `expected` is still the current scope on
+ *  `element`, so a departing mount never clears a replacement scope. */
 export function setContributedCommands(
   element         ,
   declaration                           ,
+  expected                            ,
 ) {
+  if (expected !== undefined && contributedCommands.get(element) !== expected) return;
   if (declaration) contributedCommands.set(element, declaration);
   else contributedCommands.delete(element);
   hearCommands(element);

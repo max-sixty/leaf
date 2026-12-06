@@ -240,7 +240,7 @@ function rawSourceTemplate(html: string): string | null {
  *  through detached `Element.setHTMLUnsafe` inside the inert `DOMParser` document so
  *  `<noscript>` stays text, declarative shadow roots attach, `<pre>`/`<textarea>` keep
  *  leading newlines (parsed once), and no live custom-element callbacks run. */
-export async function authoredDocument(url: string) {
+async function authoredDocument(url: string) {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`couldn't load ${url} (${response.status})`);
   const html = await response.text();

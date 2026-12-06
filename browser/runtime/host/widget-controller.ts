@@ -183,12 +183,10 @@ const underWay: WeakMap<
   Map<PromiseLike<unknown>, ReturnType<typeof holdRendering> | null>
 > = new WeakMap();
 /** The drawing `element` has under way. */
-export const drawingOf = (element: Element) =>
+const drawingOf = (element: Element) =>
   Promise.all(underWay.get(element)?.keys() ?? []);
-/** Whether `element` has drawing under way. */
-export const isDrawing = (element: Element) => Boolean(underWay.get(element)?.size);
 /** Count a drawing `element` announced on itself. */
-export function announceDrawing(element: Element, complete: PromiseLike<unknown>) {
+function announceDrawing(element: Element, complete: PromiseLike<unknown>) {
   let drawings = underWay.get(element);
   if (!drawings) {
     const all = (drawings = new Map());

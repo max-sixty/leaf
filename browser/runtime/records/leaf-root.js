@@ -87,7 +87,7 @@ const stripRoots = (
 /** Strip revision `assetRoot` (and `pageRoot` for `/media/`) on delivery-addressed
  *  URLs so identical logical resources compare equal across revisions without altering
  *  ordinary literal values (e.g. `a%20b` or `x%2Fy`). */
-export const unrooted = (
+const unrooted = (
   value        ,
   assetRoot                                                        ,
   pageRoot                = null,
@@ -185,7 +185,7 @@ const sameShadowConfig = (
 
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
  *  revision delivery roots and checking inherited render context (`inExhibit`). */
-export function sameSource(
+function sameSource(
   before               ,
   after               ,
   roots       ,

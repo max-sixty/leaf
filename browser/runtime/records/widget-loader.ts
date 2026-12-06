@@ -26,7 +26,7 @@ import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { buildPageSource, mountPage, runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent, watchQuietWords } from "./native-content.js";
-import { formatDeclaredMarkdown, loadDeclaredMarkdown } from "./page-markdown.js";
+import { loadDeclaredMarkdown } from "./page-markdown.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -53,7 +53,7 @@ const widgetUrl = (tag: string) =>
     ? runtimeModule(`/widgets/${tag}.js`)
     : runtimeResource(`/widgets/${tag}.js`);
 
-export async function loadWidgetDependencies(scope: Scope) {
+async function loadWidgetDependencies(scope: Scope) {
   await Promise.all([
     loadDeclaredMarkdown(scope),
     ...(widgetImports(scope, registry).shadow ? [loadShadowRules()] : []),
@@ -76,13 +76,6 @@ async function importWidgetModules(scope: Scope) {
 /** Preload dependencies and widget modules for an incoming live revision. */
 export async function preloadWidgets(scope: Scope) {
   await loadWidgetDependencies(scope);
-  await importWidgetModules(scope);
-}
-
-/** Prepare dependencies and widget modules for a thread message fragment. */
-export async function importWidgets(scope: Scope) {
-  await loadWidgetDependencies(scope);
-  formatDeclaredMarkdown(scope);
   await importWidgetModules(scope);
 }
 

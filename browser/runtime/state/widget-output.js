@@ -19,7 +19,7 @@ export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
 export const scopeKeyOf = (scope             )         =>
   scope.kind === "page" ? "page" : `msg:${scope.thread}:${scope.message}`;
 
-export const scopedOutputKey = (scope             , id        )         =>
+const scopedOutputKey = (scope             , id        )         =>
   `${scopeKeyOf(scope)}:${id}`;
 
 
@@ -100,10 +100,6 @@ export const registerWidgetComponent = (tag        , component         )       =
 
 export const widgetComponent = (tag        )                      =>
   widgetComponentTable.get(tag);
-
-export const registeredWidgetTags = ()                    => [
-  ...widgetComponentTable.keys(),
-];
 
 // Canonical SourceElement index per scope as reactive Atoms (`page` and each active
 // thread message), backed by an explicit Map + registry mount handle so retired message

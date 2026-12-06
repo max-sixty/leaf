@@ -1171,9 +1171,9 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
     assert any("nomodule" in s.attrs for s in head_scripts)
     assert any(s.attrs.get("id") == "cfg" for s in head_scripts)
     # <body> holds only <template id="lf-source"> containing head scripts first, then body.
-    assert [child.tag for child in body.children if getattr(child, "tag", None)] == [
-        "template"
-    ]
+    assert [
+        tag for child in body.children if (tag := getattr(child, "tag", None))
+    ] == ["template"]
     tmpl = body.find("template", id="lf-source")
     assert tmpl is not None
     assert "<script>window.early = 1</script>" in served
@@ -1224,9 +1224,9 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
     assert 'data-lf-space="wide"' not in delivered
     body = doc.find("body")
     assert body is not None
-    assert [child.tag for child in body.children if getattr(child, "tag", None)] == [
-        "template"
-    ]
+    assert [
+        tag for child in body.children if (tag := getattr(child, "tag", None))
+    ] == ["template"]
     assert 'data:text/javascript;charset=utf-8,' in delivered
     assert delivered.index('<template id="lf-source">') < delivered.index("data:text/javascript")
 

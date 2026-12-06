@@ -63,7 +63,7 @@ export const drawn = (selector: string, at = ":scope") =>
 export const markOf = (option: Element): HTMLElement | null =>
   option.querySelector<HTMLElement>(drawn(".lf-pick[role=checkbox]"));
 
-export const optionsOf = (host: Element): HTMLElement[] => {
+const optionsOf = (host: Element): HTMLElement[] => {
   const box = host.querySelector(
     ":scope > [data-lf-gen] [data-lf-authored]:not(:scope [data-lf-authored] *)",
   );
@@ -73,9 +73,6 @@ export const optionsOf = (host: Element): HTMLElement[] => {
       )
     : [];
 };
-
-export const fieldOf = (host: Element): HTMLElement | null =>
-  host.querySelector<HTMLElement>(drawn(".lf-another leaf-text"));
 
 /** The group `option` answers in. */
 export const groupOf = (option: Element): HTMLElement | null =>

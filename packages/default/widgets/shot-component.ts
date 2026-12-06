@@ -192,17 +192,7 @@ type Metadata = typeof Metadata.Type;
 type Reading = typeof Reading.Type;
 type Mask = typeof Mask.Type;
 
-export const watchedAttributes = [
-  "alt",
-  "before",
-  "after",
-  "density",
-  "focus-x",
-  "focus-y",
-  "focus-width",
-  "focus-height",
-];
-export function readAttributes(
+function readAttributes(
   source: HTMLElement | Readonly<Record<string, string>> | undefined,
 ): typeof ShotAttributes.Type {
   const attr = (name: string): string | null =>
@@ -552,7 +542,7 @@ const SyncPanes = Mount.make(
     }),
 );
 
-export function isView(view: unknown): view is typeof View.Type {
+function isView(view: unknown): view is typeof View.Type {
   return view === "slider" || view === "pair" || view === "pixels";
 }
 

@@ -194,7 +194,7 @@ export const holdsForAttrs = (
 // whether the tag declares the fact at all reads the declaration instead. The
 // declaration schema says which facts may take that form; Python's is
 // `registry.contract.holds_for`.
-export const holdsFor = (el: Element, rule: unknown): unknown =>
+const holdsFor = (el: Element, rule: unknown): unknown =>
   evaluateRule((name) => el.getAttribute(name), rule);
 
 // An occurrence quotes its descendants only while its declared condition holds.

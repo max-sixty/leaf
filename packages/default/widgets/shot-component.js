@@ -192,17 +192,7 @@ const Message = UiSchema.TaggedEnum({
 
 
 
-export const watchedAttributes = [
-  "alt",
-  "before",
-  "after",
-  "density",
-  "focus-x",
-  "focus-y",
-  "focus-width",
-  "focus-height",
-];
-export function readAttributes(
+function readAttributes(
   source                                                            ,
 )                             {
   const attr = (name        )                =>
@@ -552,7 +542,7 @@ const SyncPanes = Mount.make(
     }),
 );
 
-export function isView(view         )                           {
+function isView(view         )                           {
   return view === "slider" || view === "pair" || view === "pixels";
 }
 

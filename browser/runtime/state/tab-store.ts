@@ -138,7 +138,7 @@ export type KeptArg = Readonly<{
 const tagByWidgetKey = new Map<string, string>();
 /** Note the tag currently occupying widget `(scope, id)` so `Kept.set({ id, name, scope }, value)`
  *  persists under the same scoped storage key. */
-export const registerKeptTag = (id: string, tag: string, scope = "page") => {
+const registerKeptTag = (id: string, tag: string, scope = "page") => {
   if (id) tagByWidgetKey.set(`${scope}\0${id}`, tag);
 };
 

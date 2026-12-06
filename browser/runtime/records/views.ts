@@ -166,7 +166,7 @@ const keepView = (
   }
 };
 
-export function markViews(holder: Element) {
+function markViews(holder: Element) {
   const declaration = registry[holder.localName]?.views;
   if (!declaration) return;
   keeps(holder, marks.views.attribute, declaration.parts ? "parts" : "");

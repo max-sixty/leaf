@@ -840,7 +840,7 @@ const Preview = Schema.Struct({
   columns: Schema.Array(Column),
 });
 
-export const DialMessage = UiSchema.TaggedEnum({
+const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
   ObligationsChanged: {},
   Measured: { sizes: SizesRead },

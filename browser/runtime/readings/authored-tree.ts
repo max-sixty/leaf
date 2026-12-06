@@ -115,7 +115,7 @@ const JAVASCRIPT_TYPES = new Set([
 
 /** Whether `<script>` with `attrs` is an executable authored script (module or classic,
  *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
-export const isExecutableScriptAttrs = (
+const isExecutableScriptAttrs = (
   attrs: Readonly<Record<string, string>>,
 ): boolean => {
   if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
@@ -160,7 +160,7 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
  *  included: Effect UI's Phase 1 MathML seam creates MathML elements natively.
  *  A `<pre>` containing any declared widget walks its children normally so nested
  *  widgets stay live instead of inert markup. */
-export const holdsMarkup = (
+const holdsMarkup = (
   element: Element,
   declarations?: Readonly<Record<string, WidgetDeclaration | undefined>>,
 ): boolean => {
@@ -404,27 +404,6 @@ export function walkSource(
   );
 }
 
-/** Back-compat helper for callers building a single `SourceElement` from a DOM element. */
-export function sourceElement(
-  element: Element,
-  keyOf: (element: Element) => string = freshKey,
-  options: Omit<WalkOptions, "keyOf"> = {},
-): SourceElement {
-  const [first] = walkSource([element], { ...options, keyOf });
-  if (!first || typeof first === "string")
-    throw new Error(`leaf: could not build SourceElement for <${element.localName}>`);
-  return first;
-}
-
-/** Back-compat helper for walking an iterable of DOM nodes into `SourceNode[]`. */
-export function sourceChildren(
-  nodes: Iterable<Node>,
-  keyOf: (element: Element) => string = freshKey,
-  options: Omit<WalkOptions, "keyOf"> = {},
-): readonly SourceNode[] {
-  return walkSource(nodes, { ...options, keyOf });
-}
-
 /** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
  *  opaque custom-element interiors). */
 export function indexSourceById(
@@ -646,7 +625,7 @@ export const Contents = Html.component({
 
 /** Single-tree authored markup component (no `Seats` registry atom — each widget
  *  `Seat` loads its own module lazily via `Component.lazy`). */
-export const AuthoredTree = Html.component({
+const AuthoredTree = Html.component({
   name: "leaf/AuthoredTree",
   props: Schema.Struct({ nodes: SourceNodes }),
   model: Schema.Null,

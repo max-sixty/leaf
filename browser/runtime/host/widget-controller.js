@@ -183,12 +183,10 @@ const underWay
 
   = new WeakMap();
 /** The drawing `element` has under way. */
-export const drawingOf = (element         ) =>
+const drawingOf = (element         ) =>
   Promise.all(underWay.get(element)?.keys() ?? []);
-/** Whether `element` has drawing under way. */
-export const isDrawing = (element         ) => Boolean(underWay.get(element)?.size);
 /** Count a drawing `element` announced on itself. */
-export function announceDrawing(element         , complete                      ) {
+function announceDrawing(element         , complete                      ) {
   let drawings = underWay.get(element);
   if (!drawings) {
     const all = (drawings = new Map());

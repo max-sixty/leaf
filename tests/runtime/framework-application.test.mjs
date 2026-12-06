@@ -1241,6 +1241,20 @@ test("a reading the page can't fold leaves every widget as it was", () => {
   assert.equal(registry.get(app.foldOf("extra")).widget, undefined);
 });
 
+// A widget whose fold the obligations and threads never read fails to fold within the
+// publication too, so the root stands as it was.
+test("a reading a widget can't fold leaves the root and the widget as they were", () => {
+  const app = setup();
+  const before = app.peek().authoritative;
+  const inconsistent = state(2, [{ ...action("first"), id: "e1", seq: 1 }]);
+  const [entry] =
+    inconsistent.browser.views[1].document.projection.widgets.choice.entries;
+  entry.spec = { ...spec, unit: "option" };
+  assert.throws(() => app.adopt(inconsistent), /Missing authored units/);
+  assert.equal(app.peek().authoritative, before);
+  assert.equal(decision(app), null);
+});
+
 test("receipt adoption keeps attempts until presentation proof and preserves dependent undo", () => {
   const app = setup();
   const first = app.enqueue(action("first"), "now");

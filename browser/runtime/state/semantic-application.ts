@@ -832,6 +832,11 @@ export function createSemanticApplication({
       }
       registry.set(localOf(id), local.get(id) ?? NO_LOCAL);
     }
+    // A fold the document or the reading moved folds here, where a reading the page
+    // can't fold fails before the root moves (`publish`), rather than as the batch
+    // drains.
+    if (viewMoved)
+      for (const id of next.document.authored.keys()) registry.get(foldOf(id));
   }
   // The gestures this tab draws on each widget, from the root `next` showing `view`. A
   // revision may reuse a widget/verb with a different operation. Keep its pending
@@ -946,20 +951,24 @@ export function createSemanticApplication({
             for (const [container, units] of Object.entries(state.value))
               for (const unit of units) parents.set(unit, container);
         }
-    const members: Map<string, Record<string, string[]>> = new Map();
-    for (const [attr, named] of owners)
+    // Each attribute's owners' members, by attribute and then owner.
+    const members: Map<string, Map<string, string[]>> = new Map();
+    for (const [attr, named] of owners) {
+      const held: Map<string, string[]> = new Map();
+      members.set(attr, held);
       for (const id of descriptors.keys()) {
         const seen = new Set([id]);
         for (let parent = parents.get(id); parent; parent = parents.get(parent)) {
           if (seen.has(parent)) break;
           seen.add(parent);
           if (!named.has(parent)) continue;
-          const slots = members.get(parent) ?? {};
-          members.set(parent, slots);
-          (slots[attr] ??= []).push(id);
+          const ids = held.get(parent);
+          if (ids) ids.push(id);
+          else held.set(parent, [id]);
           break;
         }
       }
+    }
     return { owners, members };
   });
   // The members each attribute the widget owns names, those its own creations add,
@@ -974,7 +983,7 @@ export function createSemanticApplication({
       return Object.fromEntries(
         [...owners].flatMap(([attr, named]) =>
           named.has(id)
-            ? [[attr, [...(members.get(id)?.[attr] ?? []), ...created].sort()]]
+            ? [[attr, [...(members.get(attr)?.get(id) ?? []), ...created].sort()]]
             : [],
         ),
       );

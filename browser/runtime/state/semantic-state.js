@@ -270,7 +270,8 @@ export const presentDocument = () => {
 // is what a caller awaits instead of naming renderers, and it carries the first paint
 // failure of the pass so an accepted reading that could not be shown stays unrecorded.
 // A publication made inside a batch claims as that batch drains (base/batched.js), so
-// the pass is the one standing then.
+// the pass is the one standing then: inside one a caller opened with `Atom.batch`, as
+// Leaf's own batch returns.
 export const whenDocumentPresented = () =>
   new Promise      ((resolve) => afterBatch(() => resolve(pipeline.passed())));
 

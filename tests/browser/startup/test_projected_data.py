@@ -2,7 +2,6 @@
 overlapping readings, publication, rebinding, and drawing failures."""
 
 import json
-import re
 from datetime import datetime, timedelta
 from urllib.parse import urljoin
 
@@ -126,8 +125,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         "data-lf-source-revision", replaced
     )
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
-    expect(page.locator('[data-lf-datum="api"]')).not_to_have_class(
-        re.compile(r"\blf-mark-el\b")
+    expect(page.locator('[data-lf-datum="api"]')).not_to_have_attribute(
+        "data-lf-marked"
     )
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0, (
         "the comment followed its old display text onto the other datum"
@@ -279,11 +278,11 @@ customElements.define('lf-feed', class extends HTMLElement {
     row = page.locator('[data-lf-datum="a-2"]')
     expect(row).to_have_attribute("data-lf-source-revision", current)
     expect(row).to_contain_text("Alpha 2")
-    expect(row).to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(row).to_have_attribute("data-lf-marked", "")
     expect(draft).to_have_js_property("value", "Keep this draft with the row.")
     expect(draft).to_be_focused()
-    expect(page.locator('[data-lf-datum="b-1"]')).not_to_have_class(
-        re.compile(r"\blf-mark-el\b")
+    expect(page.locator('[data-lf-datum="b-1"]')).not_to_have_attribute(
+        "data-lf-marked"
     )
 
     with sending(page, "the kept draft"):
@@ -522,8 +521,8 @@ customElements.define('lf-derived', class extends HTMLElement {
           {key: 'worker', value: 'Ready'}, {key: 'api', value: 'Running'}
         ])"""
     )
-    expect(page.locator('[data-lf-datum="api"]')).to_have_class(
-        re.compile(r"\blf-mark-el\b")
+    expect(page.locator('[data-lf-datum="api"]')).to_have_attribute(
+        "data-lf-marked", ""
     )
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0
     head = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote-head")
@@ -633,10 +632,8 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         "# Leaf\n\nOriginal instructions.\n"
     )
     compare_with(page, 1)
-    expect(page.locator("lf-text-document")).to_have_class(
-        re.compile(r"\blf-ins-block\b")
-    )
-    expect(page.locator("#latency-line")).to_have_class(re.compile(r"\blf-ins-block\b"))
+    expect(page.locator("lf-text-document")).to_have_attribute("data-lf-ins-block", "")
+    expect(page.locator("#latency-line")).to_have_attribute("data-lf-ins-block", "")
     compare_with(page, 1)
 
     bounds = page.locator("lf-text-document code").evaluate(

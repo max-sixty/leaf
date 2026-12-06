@@ -44,6 +44,7 @@
  */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { SourcePairs } from "../dom/dom-children.js";
@@ -226,7 +227,7 @@ export function servedElements() {
 // Put a comparison's reading on the page, which `setDiff(false)` cleared before it.
 function commitDiff({ marked, paired, words }: ReturnType<typeof diffWith>) {
   for (const block of marked) {
-    block.classList.add("lf-ins-block");
+    keeps(block, RUNTIME_PAINT_ATTRIBUTE.insBlock, "");
     diffMarked.add(block);
   }
   for (const [block, at] of paired) diffPaired.set(block, at);
@@ -319,7 +320,7 @@ function setDiff(
     if (pendingBase === null) leavePageMode("comparison");
     diffWordsOf.clear();
     diffPaired.clear();
-    for (const b of diffMarked) b.classList.remove("lf-ins-block");
+    for (const b of diffMarked) keeps(b, RUNTIME_PAINT_ATTRIBUTE.insBlock, null);
     diffMarked.clear();
   }
   const current = comparisonState.peek();

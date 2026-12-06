@@ -3,7 +3,6 @@ alone, keys typed into Leaf's fields staying out of the page's listeners, the re
 keys' steps, and the comparison's one door."""
 
 import math
-import re
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -491,7 +490,7 @@ def test_the_page_has_one_door_to_a_comparison(browser, serve):
     ]
     page.keyboard.press("=")
     expect(versions).to_be_hidden()
-    expect(page.locator(".lf-ins-block")).to_have_count(0)
+    expect(page.locator("[data-lf-ins-block]")).to_have_count(0)
     page.keyboard.press("g")
     page.keyboard.press("Shift+v")
     expect(versions).to_be_visible()
@@ -500,4 +499,4 @@ def test_the_page_has_one_door_to_a_comparison(browser, serve):
 
     # The door, and it marks the same passage the key would.
     compare_with(page)
-    expect(page.locator("#p3")).to_have_class(re.compile(r"lf-ins-block"))
+    expect(page.locator("#p3")).to_have_attribute("data-lf-ins-block", "")

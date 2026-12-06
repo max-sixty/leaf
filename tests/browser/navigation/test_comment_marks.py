@@ -465,7 +465,7 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
     # outline. That one the anchor pass really does take down, so it has to be redrawn.
     page.locator("#fig svg").click(modifiers=["Alt"])
     page.locator(".lf-fab-input").click()
-    page.locator("#fig.lf-mark-el.lf-pending").wait_for()
+    page.locator("#fig[data-lf-marked][data-lf-pending]").wait_for()
     assert not composer_quote(page)["shown"], (
         "the outline is on the figure and the composer names its section as well"
     )
@@ -475,17 +475,17 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
         data={"kind": "comment", "revision": 1, "text": "and another"},
     )
     told(page)
-    assert page.locator("#fig.lf-mark-el.lf-pending").count() == 1, (
+    assert page.locator("#fig[data-lf-marked][data-lf-pending]").count() == 1, (
         "a poll landing while the composer is open dropped the outline"
     )
 
-    # Both classes have to go, asserted apart: leaving .lf-mark-el behind repaints the
-    # figure in the posted mark's own ink, pointer cursor and all, over no thread to open.
+    # Both attributes have to go, asserted apart: leaving data-lf-marked behind marks the
+    # figure with a posted thread's state over no thread to open.
     page.keyboard.press("Escape")
-    assert page.locator("#fig.lf-pending").count() == 0, (
+    assert page.locator("#fig[data-lf-pending]").count() == 0, (
         "the mark outlived its composer"
     )
-    assert page.locator("#fig.lf-mark-el").count() == 0, (
+    assert page.locator("#fig[data-lf-marked]").count() == 0, (
         "the figure kept a thread's mark over no thread"
     )
 
@@ -499,7 +499,7 @@ def test_composer_marks_the_passage_instead_of_quoting_it(browser, serve):
     assert "sample" in pending_text(page), (
         "the visual containing the drag replaced its selected passage"
     )
-    assert page.locator("#fig.lf-pending").count() == 0, (
+    assert page.locator("#fig[data-lf-pending]").count() == 0, (
         "the figure got the element mark over a live selection"
     )
     page.keyboard.press("Escape")
@@ -646,7 +646,7 @@ def test_the_page_marks_the_comment_the_user_is_located_in(browser, serve):
         if event["kind"] == "comment"
     ]
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) >= 2")
-    page.locator("#fig.lf-mark-el").wait_for()
+    page.locator("#fig[data-lf-marked]").wait_for()
 
     assert current_location_mark(page) == {
         "text": "",

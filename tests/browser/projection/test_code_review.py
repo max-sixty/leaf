@@ -1255,7 +1255,7 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     assert (
         page.evaluate(
             "() => CSS.highlights.get('lf-pending').size + "
-            "document.querySelectorAll('#source.lf-pending, #source .lf-pending').length"
+            "document.querySelectorAll('#source[data-lf-pending], #source [data-lf-pending]').length"
         )
         > 0
     )
@@ -1278,9 +1278,9 @@ def test_a_source_replacement_preserves_the_focused_draft_and_its_original_ancho
     # stays on it, outlined. A draft on words the replacement took names no place now,
     # and the document only keeps its editor in view. Either way the editor stays where
     # it stood; sending hands that position to the first card.
-    expect(page.locator("#source.lf-pending, #source .lf-pending")).to_have_count(
-        0 if quote_anchor else 1
-    )
+    expect(
+        page.locator("#source[data-lf-pending], #source [data-lf-pending]")
+    ).to_have_count(0 if quote_anchor else 1)
     bar = page.locator(".lf-fab-bar")
     expect(bar).to_have_attribute("data-lf-placement", re.compile("(top|bottom)-start"))
     rendered(page)

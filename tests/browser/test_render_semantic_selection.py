@@ -726,11 +726,12 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
-    expect(start).not_to_have_class(re.compile(r"\blf-action-target\b"))
+    expect(start).not_to_have_attribute("data-lf-action-target")
     expect(page.locator(".lf-composer")).to_be_visible()
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Start request")
-    expect(start).to_have_class(re.compile(r"\blf-mark-el\b.*\blf-pending\b"))
-    expect(page.locator("#flow")).not_to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(start).to_have_attribute("data-lf-marked", "")
+    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-marked")
     assert page.evaluate("() => getSelection().toString()") == ""
     write(page.locator(".lf-fab-input"), "Explain this shape.")
     with sending(page, "the selected shape comment"):

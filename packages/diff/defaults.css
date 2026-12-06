@@ -21,13 +21,13 @@ lf-call-diff {
 lf-diff {
   contain: inline-size;
 }
-lf-diff.lf-rendered {
+lf-diff[data-lf-rendered] {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
 }
-lf-diff.lf-rendered > pre,
+lf-diff[data-lf-rendered] > pre,
 lf-diff[data-lf-failed] > pre {
   display: none !important;
 }

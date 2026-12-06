@@ -2,46 +2,41 @@
  * component (runtime/effect-widget.js) from the snapshot's attributes. The disclosure owns
  * its open state: the view writes `open` from the markup and never again while the
  * markup says the same, so the user's toggle stands. The author's evidence stands in the
- * disclosure's body, in the place the view holds it (`authored`). */
+ * disclosure's body, drawn via `drawAuthored`. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  authored,
-  authoredProps,
-  defineWidget,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 
-const WorktreeProps = Schema.Struct({
-  ...widgetProps,
-  ...authoredProps,
-  label: Schema.String,
-  path: Schema.String,
-  identity: Schema.String,
-  status: Schema.String,
-  files: Schema.Number,
-  binary: Schema.Number,
-  additions: Schema.String,
-  deletions: Schema.String,
-  open: Schema.Boolean,
-});
+const WorktreeProps = Schema.Struct(widgetProps);
 
-const Worktree = Html.component({
+export const Worktree = Html.component({
   name: "Worktree",
   props: WorktreeProps,
-  model: Schema.Struct({}),
+  model: Schema.Null,
   message: Schema.Never,
 }).make({
-  init: () => ({}),
+  init: () => null,
   update: {},
   view: (h) => {
-    const { label, path, identity, status, files, binary, additions, deletions } =
-      h.props;
+    const attrs = h.props.attrs ?? {};
+    const label = attrs.label ?? "";
+    const path = attrs.path ?? "";
+    const branch = attrs.branch;
+    const head = attrs.head;
+    const identity = [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]
+      .filter(Boolean)
+      .join(" · ");
+    const status = attrs.status ?? "";
+    const files = Number(attrs.files ?? 0);
+    const binary = Number(attrs["binary-files"] ?? 0);
+    const additions = attrs.additions ?? "";
+    const deletions = attrs.deletions ?? "";
+    const open = Object.hasOwn(attrs, "open");
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
     return h.details
       .class("lf-worktree-disclosure")
-      .attr("open", h.props.open ? "" : undefined)
+      .attr("open", open ? "" : undefined)
       .attr("data-lf-open-key", "fold")
       .children(
         h.summary
@@ -79,27 +74,12 @@ const Worktree = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(h.span.children("Worktree"), " ", h.code.children(path)),
-        h.div.class("lf-worktree-body").children(authored(h)),
+        drawAuthored(h, h.props.children ?? [], {
+          class: "lf-worktree-body",
+          style: {},
+        }),
       );
   },
 });
 
-defineWidget("lf-worktree", Worktree, {
-  inputs: (host) => {
-    const branch = host.getAttribute("branch");
-    const head = host.getAttribute("head");
-    return {
-      label: host.getAttribute("label") ?? "",
-      path: host.getAttribute("path") ?? "",
-      identity: [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]
-        .filter(Boolean)
-        .join(" · "),
-      status: host.getAttribute("status") ?? "",
-      files: Number(host.getAttribute("files")),
-      binary: Number(host.getAttribute("binary-files")),
-      additions: host.getAttribute("additions") ?? "",
-      deletions: host.getAttribute("deletions") ?? "",
-      open: host.hasAttribute("open"),
-    };
-  },
-});
+export default defineWidget("lf-worktree", Worktree);

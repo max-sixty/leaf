@@ -508,6 +508,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
         }
         const snapshot = read.snapshot;
         const value = snapshot ? snapshot.value : null;
+        if (value !== null && typeof value === "object") Equal.byReferenceUnsafe(value);
         inputProps[entry.property] = value;
         primitiveSnapshots.push([entry.property, value, snapshot]);
       }

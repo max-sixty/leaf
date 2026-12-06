@@ -238,7 +238,7 @@ const BreakingSketch = Html.component({
           ? next.send(MotionClock, MotionClockMessage.Drew())
           : next;
       }
-      if (time !== $.model.lastTime || (playing && !$.model.wasPlaying))
+      if (time !== $.model.lastTime)
         return next.send(
           MotionClock,
           MotionClockMessage.FailedDraw({ message: 'the frame broke' }),

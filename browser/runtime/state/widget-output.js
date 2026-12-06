@@ -32,6 +32,20 @@ const scopedOutputKey = (scope             , id        )         =>
 const outputAtom = Atom.family((_key        ) =>
   Atom.make                        (null),
 );
+const activeOutputs = new Map                         ();
+const outputObservers = new Set                                      ();
+
+/** Observe every `WidgetOutput` publication (used by render checks to validate
+ *  declared output contracts across the page and embedded samples). */
+export function observePublishedOutputs(
+  listener                                      ,
+)             {
+  outputObservers.add(listener);
+  for (const current of activeOutputs.values()) listener(current);
+  return () => {
+    outputObservers.delete(listener);
+  };
+}
 
 /** Mount one producer's `Output` atom for its `Seat` lifetime. */
 export function mountOutputProducer(scope             , id        , tag        ) {
@@ -43,14 +57,18 @@ export function mountOutputProducer(scope             , id        , tag        )
   return {
     publish(outputs                                          ) {
       if (released) return;
-      documentRuntime.registry.set(
-        atom,
-        outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null,
-      );
+      const next = outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null;
+      if (next) activeOutputs.set(key, next);
+      else if (activeOutputs.get(key)?.token === token) activeOutputs.delete(key);
+      documentRuntime.registry.set(atom, next);
+      if (next) {
+        for (const listener of outputObservers) listener(next);
+      }
     },
     release() {
       if (released) return;
       released = true;
+      if (activeOutputs.get(key)?.token === token) activeOutputs.delete(key);
       const current = documentRuntime.registry.get(atom);
       if (current?.token === token) documentRuntime.registry.set(atom, null);
       unmount();

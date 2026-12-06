@@ -143,33 +143,59 @@ def output_package(path, value):
         '<lf-output-proof id="proof">Output example.</lf-output-proof>'
     )
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ Component, Effect, Html, Mount, Schema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, widgetProps }} from "/runtime/effect-widget.js";
+    module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
+import {{ defineWidget, HoldPresentation, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
 
-const EmitOutputs = Mount.make(
-  "test/OutputProofEmit",
+const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
+const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
+const StepThrough = Mount.makeStream(
+  "test/OutputProofStep",
   {{ args: {{}} }},
-  (node) =>
-    Effect.sync(() => {{
-      const host = node.closest("lf-output-proof");
-      if (!host) return Component.noop;
-      for (const count of [{{count: 2}}, {json.dumps(value)}, null]) {{
-        host.count = count;
-        host.dispatchEvent(new Event("change"));
-      }}
-      return Component.noop;
-    }}),
+  () =>
+    Stream.callback((out) =>
+      Effect.gen(function* () {{
+        let frame = 0;
+        let left = STEPS.length - 1;
+        const advance = () => {{
+          frame = 0;
+          Queue.offerUnsafe(out, Msg.Step());
+          left -= 1;
+          if (left > 0) frame = requestAnimationFrame(advance);
+        }};
+        frame = requestAnimationFrame(advance);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {{
+            if (frame) cancelAnimationFrame(frame);
+          }}),
+        );
+      }}),
+    ),
 );
 
 const OutputProof = Html.component({{
   name: "OutputProof",
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({{ step: Schema.Number }}),
+  message: Msg,
+  reads: {{
+    output: {{
+      owner: WidgetOutput,
+      optional: true,
+      report: (model) => ({{ count: STEPS[model.step] ?? null }}),
+    }},
+  }},
 }}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) => h.span.onMount(EmitOutputs({{}})).children("Output example."),
+  init: () => ({{ step: 0 }}),
+  update: {{
+    Step: ($) =>
+      $.model.step + 1 < STEPS.length
+        ? $.evolve({{ step: $.model.step + 1 }})
+        : $,
+  }},
+  subscriptions: ({{ model }}) => [
+    model.step + 1 < STEPS.length && HoldPresentation(),
+  ],
+  view: (h) => h.span.onMount(StepThrough({{}})).children("Output example."),
 }});
 
 export default defineWidget("lf-output-proof", OutputProof);

@@ -432,3 +432,61 @@ test("diffs display math blocks atomically and ignores line-wrap reflows without
     "y = m x + b\n",
   );
 });
+
+test("diffs inline images by src, marks alt-only changes, and preserves media button wrappers", () => {
+  const before = frag(`
+    <p>Keep <img src="same.png" alt="Same"> and swap <img src="old.png" alt="Old">.</p>
+    <p>Caption <img src="chart.png" alt="Before"> stays one image.</p>
+    <p><button type="button" class="lf-media-open" data-lf-media-url="/media/a.png" aria-label="View image: A"><img src="/media/a.png" alt="A"></button></p>
+    <ul><li><button type="button" class="lf-media-open" data-lf-media-url="/media/a.png"><img src="/media/a.png" alt="A"></button> list caption one</li></ul>
+  `);
+  const after = frag(`
+    <p>Keep <img src="same.png" alt="Same"> and swap <img src="new.png" alt="New">.</p>
+    <p>Caption <img src="chart.png" alt="After"> stays one image.</p>
+    <p><button type="button" class="lf-media-open" data-lf-media-url="/media/b.png" aria-label="View image: B"><img src="/media/b.png" alt="B"></button></p>
+    <ul><li><button type="button" class="lf-media-open" data-lf-media-url="/media/b.png"><img src="/media/b.png" alt="B"></button> list caption two</li></ul>
+  `);
+  const res = diffProseFragments(before, after, document);
+  assert.equal(res.changedBlocks, 4);
+  const [p1, p2, p3, ul] = res.blocks.map((block) => block.node);
+
+  // Unchanged image stays bare; changed src deletes old and inserts new with media framing.
+  assert.equal(p1.querySelector(":scope > img")?.getAttribute("src"), "same.png");
+  assert.equal(
+    p1.querySelector("del.lf-prose-diff-media > img")?.getAttribute("src"),
+    "old.png",
+  );
+  assert.equal(
+    p1.querySelector("ins.lf-prose-diff-media > img")?.getAttribute("src"),
+    "new.png",
+  );
+
+  // Alt-only change on the same src marks the single image with .lf-prose-diff-attr.
+  assert.equal(p2.querySelectorAll("del, ins").length, 0);
+  assert.equal(
+    p2
+      .querySelector(".lf-prose-diff-attr.lf-prose-diff-media > img")
+      ?.getAttribute("alt"),
+    "After",
+  );
+
+  // Media-viewer button wrapper keeps its attributes on both deleted and inserted sides.
+  const delBtn = p3.querySelector("del.lf-prose-diff-media > button");
+  const insBtn = p3.querySelector("ins.lf-prose-diff-media > button");
+  assert.equal(delBtn?.getAttribute("data-lf-media-url"), "/media/a.png");
+  assert.equal(delBtn?.getAttribute("aria-label"), "View image: A");
+  assert.equal(insBtn?.getAttribute("data-lf-media-url"), "/media/b.png");
+  assert.equal(insBtn?.getAttribute("aria-label"), "View image: B");
+
+  // List item starting with a media button keeps trailing text inline.
+  const li = ul.querySelector("li");
+  assert.equal(
+    li?.querySelector("del.lf-prose-diff-media > button img")?.getAttribute("src"),
+    "/media/a.png",
+  );
+  assert.equal(
+    li?.querySelector("ins.lf-prose-diff-media > button img")?.getAttribute("src"),
+    "/media/b.png",
+  );
+  assert.equal(li?.textContent?.trim(), "list caption onetwo");
+});

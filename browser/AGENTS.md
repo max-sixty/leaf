@@ -434,7 +434,9 @@ Feature-detect only what a current stable engine lacks, and name that engine bes
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
 A test of the behavior behind the check runs in that engine and in one that ships the
 feature, since each takes a different branch. Call an API every engine ships directly,
-with no fallback, and record remaining gaps in `notes/browser-support.md`.
+with no fallback. Where an engine draws a page differently but its content stays
+readable and its controls work, leave the difference and add no styling to make engines
+match. Record gaps in `notes/browser-support.md`.
 
 ## The widget vocabulary stays open
 

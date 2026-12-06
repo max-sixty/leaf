@@ -96,6 +96,46 @@ lf-prose-diff {
   padding-inline: 0.12em;
 }
 
+.lf-prose-diff-body .lf-prose-diff-media {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: var(--lf-clear);
+  margin-block: var(--lf-clear);
+  vertical-align: middle;
+}
+
+.lf-prose-diff-body del.lf-prose-diff-media {
+  margin-inline-end: var(--lf-clear);
+}
+
+.lf-prose-diff-body
+  :is(
+    del:not(.lf-prose-diff-block-del),
+    ins:not(.lf-prose-diff-block-ins),
+    .lf-prose-diff-attr
+  )
+  button {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.lf-prose-diff-body del:not(.lf-prose-diff-block-del) img {
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--lf-danger) 70%, transparent);
+  opacity: 0.72;
+}
+
+.lf-prose-diff-body ins:not(.lf-prose-diff-block-ins) img {
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--lf-ok) 70%, transparent);
+}
+
+.lf-prose-diff-attr img {
+  box-sizing: border-box;
+  border: 2px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+}
+
 /* A block only one text holds is itself a `del` or `ins` (prose-diff.ts,
  * `wrapWholeBlock`), so this box takes the place of the inline mark's ground, edge and
  * padding. It frames what it holds: its children's margins trim, and its own padding

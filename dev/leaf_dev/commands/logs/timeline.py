@@ -327,7 +327,7 @@ def native(path: Path) -> list[dict]:
 
 def told(text: str) -> list[str]:
     """What one context a Leaf hook gave the session says: the delivery it carried, by
-    event id, and each line Leaf's clerk queued after it (`clerk.queued`)."""
+    event id, and each line Leaf queued for the agent after it (`agent_queue.queued`)."""
     if (inline := inline_delivery(text)) is None:
         return [
             f"said “{clip(line, 90)}”" for line in text.splitlines() if line.strip()
@@ -340,7 +340,7 @@ def told(text: str) -> list[str]:
     ]
     return [
         f"carried delivery {delivery.get('id')}: {', '.join(ids) or 'no events'}",
-        # The lines after the delivery's block, which the clerk queued.
+        # The lines after the delivery's block, which Leaf queued (`agent_queue`).
         *told(after),
     ]
 

@@ -459,9 +459,9 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-turn="user"] {
   background: var(--lf-ok);
 }
-/* Where nothing has news, the leaf wears it in a faint grey for
-   a draft the user put away (panel/floating-panel.js, `keptDrafts`; tokens.css,
-   `--lf-draft`). */
+/* Where nothing is unread, the leaf and a thread's margin entry wear it in a faint grey
+   for an unsent draft (panel/floating-panel.js, `keptDrafts`;
+   features/annotation-inventory.js; tokens.css, `--lf-draft`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-draft);
 }

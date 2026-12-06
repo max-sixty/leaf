@@ -1621,18 +1621,33 @@ def cmd_summarize(
         if fence is not None and not fence(page):
             return None
         require_registry(page_dir)
+        thread_id = thread_named(page_dir, page.events, from_message)
         record, _ = append_admitted(
             page,
             {
                 "kind": "summary",
                 "author": "agent",
-                "thread": thread_named(page_dir, page.events, from_message),
+                "thread": thread_id,
                 "from": from_message,
                 "through": through_message,
                 "text": body,
                 **({"label": label} if label is not None else {}),
             },
         )
+        threads = build_threads(page.events, active_enclosing(page_dir))
+        summaries = active_summaries(page.events, threads).get(thread_id, [])
+        if len(summaries) > 1:
+            note(
+                Finding(
+                    "multiple-summaries",
+                    values={
+                        "thread": thread_id,
+                        "count": len(summaries),
+                        "first": summaries[0]["from"],
+                        "last": summaries[-1]["through"],
+                    },
+                )
+            )
         return record
 
 

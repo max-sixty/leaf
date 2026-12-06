@@ -6,12 +6,12 @@ test `eval run --from` writes names the saved results it replays in `metadata.sa
 pair or discovery test also names its kind in `metadata.judgment`, and `judgments`
 reads those, since they judge samples rather than being samples.
 
-The saved provider configuration owns the requested author model, condition and
-viewport names, including when execution fails before producing diagnostics.
-Native provider IDs identify their harness; workflow configurations
-name it explicitly. A result's provider label joins that configuration;
+The saved provider configuration owns the requested author model, harness, condition
+and viewport names, including when execution fails before producing diagnostics.
+A result's provider label joins that configuration;
 the provider id alone is shared by multiple arms and models. The saved test metadata
-owns the execution kind. A regraded result was authored by the result it replays,
+owns the execution kind (`authoring` or `workflow`). A regraded result was authored by
+the result it replays,
 so its identity and screenshots are read from that result's run. Actual capture
 dimensions remain in the result's diagnostics, and judge responses own their own
 model, so neither is inferred from the author.
@@ -53,18 +53,9 @@ def execution_metadata(result: dict, providers: list[dict]) -> dict:
     config = {provider["label"]: provider["config"] for provider in providers}[label]
     test = result["testCase"]["metadata"]
     return {
-        "kind": "authoring"
-        if test.get("authoring")
-        else "workflow"
-        if test.get("executor")
-        else "probe",
+        "kind": "authoring" if test.get("authoring") else "workflow",
         "author": {
-            "harness": config["harness"]
-            if "harness" in config
-            else {
-                "anthropic:claude-agent-sdk": "claude-code",
-                "openai:codex-app-server": "codex",
-            }[result["provider"]["id"]],
+            "harness": config["harness"],
             "model": config["model"],
         },
         "requested_viewports": config.get("viewports", []),

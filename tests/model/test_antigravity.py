@@ -1258,6 +1258,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     """`started_server` adds `sidecar_url` only when running in Antigravity Desktop
     App with a live sidecar registered for this session's Language Server PID, and
     omits it in `agy` CLI or other harnesses."""
+    from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
     from leaf.pages import hosting as hosting_model
 
@@ -1276,8 +1277,11 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
         "process_pid",
         classmethod(lambda cls: desktop_pid),
     )
+    findings_model.hold()
     desktop_out = hosting_model.started_server(page_dir, url, harness=agy)
+    notes = findings_model.release()
     assert desktop_out["sidecar_url"] == "sidecar://leaf/leaf/"
+    assert [n.code for n in notes if n.code == "sidecar-handoff"] == ["sidecar-handoff"]
 
     # `agy` CLI has a different PID even when Desktop App is open on the same machine.
     monkeypatch.setattr(
@@ -1285,8 +1289,11 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
         "process_pid",
         classmethod(lambda cls: desktop_pid + 1),
     )
+    findings_model.hold()
     cli_out = hosting_model.started_server(page_dir, url, harness=agy)
+    cli_notes = findings_model.release()
     assert "sidecar_url" not in cli_out
+    assert not [n for n in cli_notes if n.code == "sidecar-handoff"]
 
     # Other harnesses and bare CLI omit `sidecar_url`.
     claude = ClaudeCodeHarness(session="cc-1", agent="Claude")

@@ -112,6 +112,7 @@ import {
   awaitingUser,
   unreadIn,
   unreadOnUser,
+  hasDrafts,
   readingContext,
   spokenContext,
   clusterProjection,
@@ -790,11 +791,12 @@ export function createMarginProjection({
         writesSeat,
         unread: unreadIn(items) > 0,
         unreadOnUser: unreadOnUser(items),
+        draft: hasDrafts(items),
         receipt: workflowReceipt(readAtom, items),
         awaitsUser: awaitingUser(items),
         // A thread's entry previews its threads, as their passage marks do, as they
-        // read when it shows; to the keyboard a lone thread's line leaves out the word
-        // the entry's name already says (`markerName`, `spokenContext`).
+        // read when it shows; to the keyboard a lone thread's line leaves out the words
+        // the entry's name already says (`markerName`, `readingContext`).
         preview:
           choice?.kind === "comment"
             ? (route) =>
@@ -804,9 +806,7 @@ export function createMarginProjection({
                       threadNamed(item.thread.id, readAtom(threadStateAtom)) ??
                       item.thread,
                   ),
-                  route === "focus" && choice.items.length === 1
-                    ? spokenContext(choice)
-                    : null,
+                  route === "focus" && choice.items.length === 1 ? line : null,
                 )
             : // A draft's entry previews its words as they stand now, as its row of
               // Threads does.

@@ -18,8 +18,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import yaml
-
 from leaf.agents.delivery import opened_input_ids
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.sessions import turn_open
@@ -182,10 +180,8 @@ def build_diagnostics_report(run: Run, page: Path) -> None:
 
 
 def build_remaining_review(run: Run, page: Path) -> None:
-    # The source probe and native continuation start from the same authored facts.
-    seed = yaml.safe_load(
-        (ROOT / "evals/assessment-surfaces-pending-decisions/case.yaml").read_text()
-    )["variants"]["remaining-review"]["vars"]
+    draft = (FIXTURES / "remaining-review-draft.html").read_text()
+    question = (FIXTURES / "remaining-review-question.html").read_text()
     run.leaf(
         "page",
         "init",
@@ -203,7 +199,7 @@ def build_remaining_review(run: Run, page: Path) -> None:
     )
     (page / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>What remains on the UI branch</title>'
-        "</head><body>" + seed["draft"] + "</body></html>"
+        "</head><body>" + draft + "</body></html>"
     )
     run.leaf(
         "page", "stamp", str(page), "--text",
@@ -212,7 +208,7 @@ def build_remaining_review(run: Run, page: Path) -> None:
     run.leaf(
         "thread", "create", str(page), "--section", "remaining-next",
         "--title", "#59: next extraction scope",
-        "--text", f"My recommended next scope is #59.\n\n{seed['question']}", check=True,
+        "--text", f"My recommended next scope is #59.\n\n{question}", check=True,
     )  # fmt: skip
     state = read_page_state(run.payload, run.state, page)
     assert [item["id"] for item in state["queues"]["on_user"]] == ["widget:next-touch"]

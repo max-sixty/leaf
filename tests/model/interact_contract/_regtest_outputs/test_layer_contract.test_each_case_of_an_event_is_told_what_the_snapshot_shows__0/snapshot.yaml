@@ -35,7 +35,7 @@
 #    must hold for the clause to apply. It is tested against the log line together
 #    with its `answer`, its `thread`'s entry in the delivery's `threads` (step 4)
 #    and its batch's `on_hold` to-dos, of which this page has none. There are
-#    11; here they all are, with whether the comment satisfies each `when`:
+#    12; here they all are, with whether the comment satisfies each `when`:
 #
 #      clause 1, does not apply:
 #        when: {"required": ["emoji"]}
@@ -90,11 +90,17 @@
 #              package change on the stamp. A fix to Leaf itself is the user's to
 #              raise; offer to file it (SKILL.md, "Improve Leaf through use"). Your
 #              reply names the stamped version that carries the fix.
-#      clause 7, applies:
+#      clause 7, does not apply:
+#        when: {"required": ["unsent"]}
+#        text: The user wrote this while unsubmitted widget work stood on the page:
+#              `unsent` holds the state in force when they wrote it, while `leaf page
+#              state` may already hold later edits or the authored defaults. Read
+#              their message against `unsent`.
+#      clause 8, applies:
 #        when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
 #        text: The thread has no title yet. Name its subject with `--title "<a few
 #              words>"` on your reply.
-#      clause 8, applies:
+#      clause 9, applies:
 #        (no `when`, so it always applies)
 #        text: If the event asks for work, first post one line in its thread before
 #              any other command, even a read: `leaf thread reply <answer.ref>
@@ -116,7 +122,7 @@
 #              work or `--on-hold "<what>"` if blocked externally. `--done` when
 #              nobody has a next move. `--no-reply` (no text) to settle quietly when
 #              no message is needed, as for 👍 or "thanks!".
-#      clause 9, applies:
+#      clause 10, applies:
 #        (no `when`, so it always applies)
 #        text: Replies render as Markdown in a narrow card; keep points in short
 #              paragraphs or list items and fence code or markup. The thread already
@@ -124,11 +130,11 @@
 #              and link only sections elsewhere as `[name](#section-id)`. Where an
 #              answer rests on a source, quote the whole passage it turns on,
 #              conditions included (collapse long passages in `<details>`).
-#      clause 10, does not apply:
+#      clause 11, does not apply:
 #        when: {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}
 #        text: The widget is in a thread message: continue the work the user's answer
 #              selects or unblocks, and answer in that thread.
-#      clause 11, does not apply:
+#      clause 12, does not apply:
 #        when: {"required": ["on_hold"]}
 #        text: Your to-dos in the batch's `on_hold` are on hold for what each one's
 #              `waiting_on` names. Where this input is what one waits on, or ends it,
@@ -606,6 +612,59 @@ design comment:
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
 
+comment with unsent widget work:
+  event:
+    kind: comment
+    unsent:
+      - id: u1
+        seq: 3
+        author: user
+        widget: card
+        action: tune
+        detail:
+          radius: 16
+    thread:
+      title: null
+    answer:
+      kind: reply
+  told:
+    - when: {"required": ["unsent"]}
+      text: >-
+        The user wrote this while unsubmitted widget work stood on the page: `unsent`
+        holds the state in force when they wrote it, while `leaf page state` may
+        already hold later edits or the authored defaults. Read their message against
+        `unsent`.
+    - when: {"required": ["thread", "answer"], "properties": {"thread": {"required": ["title"], "properties": {"title": {"type": "null"}}}, "answer": {"properties": {"kind": {"const": "reply"}}}}}
+      text: >-
+        The thread has no title yet. Name its subject with `--title "<a few words>"`
+        on your reply.
+    - text: >-
+        If the event asks for work, first post one line in its thread before any
+        other command, even a read: `leaf thread reply <answer.ref> --ephemeral
+        --text "<what you will do>"`. Then update the page with what shows the result
+        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        what changed and where it shows, in a sentence or two (or answer at once
+        if no work is needed). The reply checks your saved edit and makes it live
+        before posting. The declaration says whose move your answer leaves, which
+        completing what was asked doesn't settle. `--obligation` when it is the
+        user's (a decision, something to try or review before deciding, or an answer
+        or permission) — puts the reply on On Me even where the decision itself
+        is already there. When your answer asks a question with listable choices,
+        put them in your reply instead of `--obligation`, in a widget that asks,
+        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice:
+        the user answers with a press, and the choice waits on them by itself (`references/threads.md`,
+        "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+        turn, with `--later` for deferred work or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move. `--no-reply` (no text)
+        to settle quietly when no message is needed, as for 👍 or "thanks!".
+    - text: >-
+        Replies render as Markdown in a narrow card; keep points in short paragraphs
+        or list items and fence code or markup. The thread already reaches its own
+        passage or section, so describe changes there in words and link only sections
+        elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
+        the whole passage it turns on, conditions included (collapse long passages
+        in `<details>`).
+
 reaction on the page:
   event:
     kind: comment
@@ -927,6 +986,58 @@ reply in words that answered the agent's question:
         the whole passage it turns on, conditions included (collapse long passages
         in `<details>`).
 
+reply with unsent widget work:
+  event:
+    kind: reply
+    unsent:
+      - id: u1
+        seq: 3
+        author: user
+        widget: card
+        action: tune
+        detail:
+          radius: 16
+    thread:
+      title: Tuesday backfill
+    answer:
+      kind: reply
+  told:
+    - text: >-
+        The batch's `threads` holds the thread's context; `leaf page state <page>
+        <message>` reads its full history.
+    - when: {"required": ["unsent"]}
+      text: >-
+        The user wrote this while unsubmitted widget work stood on the page: `unsent`
+        holds the state in force when they wrote it, while `leaf page state` may
+        already hold later edits or the authored defaults. Read their message against
+        `unsent`.
+    - text: >-
+        If the event asks for work, first post one line in its thread before any
+        other command, even a read: `leaf thread reply <answer.ref> --ephemeral
+        --text "<what you will do>"`. Then update the page with what shows the result
+        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        what changed and where it shows, in a sentence or two (or answer at once
+        if no work is needed). The reply checks your saved edit and makes it live
+        before posting. The declaration says whose move your answer leaves, which
+        completing what was asked doesn't settle. `--obligation` when it is the
+        user's (a decision, something to try or review before deciding, or an answer
+        or permission) — puts the reply on On Me even where the decision itself
+        is already there. When your answer asks a question with listable choices,
+        put them in your reply instead of `--obligation`, in a widget that asks,
+        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice:
+        the user answers with a press, and the choice waits on them by itself (`references/threads.md`,
+        "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+        turn, with `--later` for deferred work or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move. `--no-reply` (no text)
+        to settle quietly when no message is needed, as for 👍 or "thanks!".
+    - text: >-
+        Replies render as Markdown in a narrow card; keep points in short paragraphs
+        or list items and fence code or markup. The thread already reaches its own
+        passage or section, so describe changes there in words and link only sections
+        elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
+        the whole passage it turns on, conditions included (collapse long passages
+        in `<details>`).
+
 reaction on a message:
   event:
     kind: reply
@@ -1089,6 +1200,64 @@ rewritten message in a summarized thread:
         this change. If the change alters what the summary reports, summarize its
         range again with `leaf thread summarize <page> --from <from> --through <through>
         --file summary.md`, which replaces it; if not, leave it.
+    - text: >-
+        If the event asks for work, first post one line in its thread before any
+        other command, even a read: `leaf thread reply <answer.ref> --ephemeral
+        --text "<what you will do>"`. Then update the page with what shows the result
+        and answer with `leaf thread reply <answer.ref> <declaration> --file reply.md`:
+        what changed and where it shows, in a sentence or two (or answer at once
+        if no work is needed). The reply checks your saved edit and makes it live
+        before posting. The declaration says whose move your answer leaves, which
+        completing what was asked doesn't settle. `--obligation` when it is the
+        user's (a decision, something to try or review before deciding, or an answer
+        or permission) — puts the reply on On Me even where the decision itself
+        is already there. When your answer asks a question with listable choices,
+        put them in your reply instead of `--obligation`, in a widget that asks,
+        such as `<lf-options id="…">` holding an `<lf-option id="…">` per choice:
+        the user answers with a press, and the choice waits on them by itself (`references/threads.md`,
+        "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+        turn, with `--later` for deferred work or `--on-hold "<what>"` if blocked
+        externally. `--done` when nobody has a next move. `--no-reply` (no text)
+        to settle quietly when no message is needed, as for 👍 or "thanks!".
+    - text: >-
+        Replies render as Markdown in a narrow card; keep points in short paragraphs
+        or list items and fence code or markup. The thread already reaches its own
+        passage or section, so describe changes there in words and link only sections
+        elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote
+        the whole passage it turns on, conditions included (collapse long passages
+        in `<details>`).
+
+rewritten message with unsent widget work:
+  event:
+    kind: edit
+    text: Still too sharp.
+    unsent:
+      - id: u1
+        seq: 3
+        author: user
+        widget: card
+        action: tune
+        detail:
+          radius: 16
+    thread:
+      title: Tuesday backfill
+    answer:
+      kind: reply
+  told:
+    - when: {"properties": {"text": {"minLength": 1}}}
+      text: >-
+        The user rewrote their message `message`: `text` is the new wording and
+        `was` the old, and the thread shows only the new. Answer it as it now reads.
+        If your earlier answer or work depended on what changed, say what that changes
+        and redo the work; if it didn't, say so. If `message` opens the thread and
+        the title no longer fits, retitle it with `leaf thread edit <page> <message>
+        --title "<a few words>"`.
+    - when: {"required": ["unsent"]}
+      text: >-
+        The user wrote this while unsubmitted widget work stood on the page: `unsent`
+        holds the state in force when they wrote it, while `leaf page state` may
+        already hold later edits or the authored defaults. Read their message against
+        `unsent`.
     - text: >-
         If the event asks for work, first post one line in its thread before any
         other command, even a read: `leaf thread reply <answer.ref> --ephemeral

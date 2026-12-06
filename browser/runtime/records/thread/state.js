@@ -4,6 +4,7 @@ import { applicationState, selectPart } from "../../state/semantic-state.js";
 
 
 
+
 const threadPart = selectPart((root) => root.effective.thread);
 export const threadStateAtom = threadPart.atom;
 
@@ -46,3 +47,12 @@ export const threadNamed = (name        , state             ) =>
 // The logged id of the thread `name` names, else the name as given.
 export const threadIdNamed = (name        , state             ) =>
   threadNamed(name, state)?.id ?? name;
+// The thread a reply or rewrite draft belongs to, or null for a comment or page draft
+// or one whose thread has left the log.
+export const draftThread = (
+  draft                                    ,
+  state             ,
+) =>
+  draft.part === "reply" || draft.part === "rewrite"
+    ? threadNamed(draft.name, state)
+    : null;

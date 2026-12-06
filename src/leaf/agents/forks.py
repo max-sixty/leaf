@@ -71,15 +71,6 @@ a turn reads the message's delivery. A start would read as the session's turn, r
 it after an interrupt and holding the message as started before the session had taken
 it in, which would hide it from the nudge.
 
-The line fork thinks at the session's own effort, and its prompt asks it to reply
-straight away without thinking it over, since its line is worth most in the seconds
-before the session's own words reach the thread, and goes in nowhere after them; a
-fork at another effort can cost a rewrite of the conversation to the cache
-(`carrier.light_fork` says when). A fork at `low` writes lines as good as xhigh's
-(`notes/fork-replies.md`, "How well the fork judges") and skips the occasional line
-xhigh spends seconds thinking over, while a fork at xhigh asked to reply straight away
-does as well on the eval's cases.
-
 The session's pages follower (`hooks.cmd_pages`) lists a report for each round that
 awaited a line as its newest turn arrived (`look`, `listed`) while it holds the
 session's lane, a lease each new follower takes from the last (`leases.take_lane`), so one
@@ -118,8 +109,8 @@ so a line fork that never answers shows; and every outcome of a line fork
 (`fork_outcome`): its line posted, dropped and why, refused by the message's checks, or
 the fork failed, with its tokens and time and what it resent of the main thread's
 conversation (`resends` in `hooks/claude-code.ts`, which says where a replay cuts it;
-its `effort` is the fork's), as the clerk's `turn_end_check` notes have it, which is
-what a later replay or audit scores. `leaf-dev logs timeline` reads them beside the
+its `effort` is the fork's), as the turn-end check's notes (`turn_end_check`) have it,
+which is what a later replay or audit scores. `leaf-dev logs timeline` reads them beside the
 session's transcript. `leaf-dev eval run 'line-fork*' --harness claude-code --base`
 scores a change to the line fork's prompt on a short constructed conversation for each
 kind of message (`dev/leaf_dev/fork_eval.py`).
@@ -129,7 +120,7 @@ import json
 from pathlib import Path
 
 from leaf.agents import summary_fork
-from leaf.agents.clerk import read_answer
+from leaf.agents.carrier import light_fork, read_answer, run_facts
 from leaf.agents.delivery import ReceiptRefused, batch_data, current_responses
 from leaf.agents.thread import Receipt, post_reply
 from leaf.base.findings import Rejected
@@ -234,8 +225,6 @@ def step(session_id: str, payload: dict) -> dict | None:
     make beside it, and the line fork's answer, or a failed step, is posted or
     recorded (`route`). For a fork beside it (`beside`), Leaf writes what it answered
     by the duty its basis names (`BESIDE`)."""
-    from leaf.agents.carrier import light_fork, run_facts
-
     basis = payload["basis"]
     kind = basis["kind"]
     if kind == "beside":

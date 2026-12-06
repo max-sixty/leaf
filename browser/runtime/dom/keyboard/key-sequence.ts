@@ -3,7 +3,13 @@
  * immutable key-sequence reading every keyboard surface draws its keys from — with
  * `KeySequence` in Effect UI views and `paintKeySequence` / `keySequenceElement` in
  * plain DOM. */
-import { bindings, spell, word } from "./bindings.js";
+import {
+  bindingEnabledFor,
+  declaredBindings,
+  quickShortcuts,
+  spell,
+  word,
+} from "./bindings.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import type { Html } from "/vendor/effect-ui.js";
 import type { Command, CommandRoute } from "./bindings.js";
@@ -14,28 +20,38 @@ import { readAtom } from "../../base/state-atom.js";
 // words inside one step, never guessed back into a sequence. Each step holds the keys
 // that take it, several where a row's bindings are alternatives, as `z` and `⌘z` both
 // undo a stroke; its text joins them as `labelOf` does (bindings.js).
-const rowKeySteps = (row: Command, route: CommandRoute | null = null) => {
+const rowKeySteps = (
+  row: Command,
+  route: CommandRoute | null = null,
+  quick: boolean = quickShortcuts(),
+) => {
   if (route?.binding !== undefined) return [[spell(route.binding)]];
   const steps = word(readAtom, row.sequenceSteps);
   if (steps) return steps.map((step) => [step]);
   const label = word(readAtom, row.label);
   if (label !== undefined && label !== null) return label ? [[label]] : [];
-  const keys = bindings(readAtom, row).map(spell);
+  const keys = declaredBindings(readAtom, row)
+    .filter((binding) => bindingEnabledFor(binding, quick))
+    .map(spell);
   return keys.length ? [keys] : [];
 };
 
 export const completeRowKeySteps = (
   row: Command,
   route: CommandRoute | null = null,
+  quick: boolean = quickShortcuts(),
 ) => {
   const steps = route ? null : word(readAtom, row.completeSequenceSteps);
-  return steps ? steps.map((step) => [step]) : rowKeySteps(row, route);
+  return steps ? steps.map((step) => [step]) : rowKeySteps(row, route, quick);
 };
 
 export const stepText = (keys: readonly string[]) => keys.join(" / ");
 
-export const completeRowSteps = (row: Command, route: CommandRoute | null = null) =>
-  completeRowKeySteps(row, route).map(stepText);
+export const completeRowSteps = (
+  row: Command,
+  route: CommandRoute | null = null,
+  quick: boolean = quickShortcuts(),
+) => completeRowKeySteps(row, route, quick).map(stepText);
 
 /** One complete step, kept together through every presentation. */
 export type KeySequenceStep = {

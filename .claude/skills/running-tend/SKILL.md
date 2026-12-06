@@ -52,8 +52,7 @@ otherwise withhold approval (`COMMENT`). Name an addition once: a later approval
 the same pull request whose push adds no interface takes the empty body, and one
 whose push grows the interface again names only that growth. On Tend's own pull
 requests (`author: self`), self-review is not independent: hold any package-interface
-growth for the maintainer with a `COMMENT`, assign the maintainer, and neither push a
-removal fix nor merge.
+growth for the maintainer with a `COMMENT`, and neither push a removal fix nor merge.
 
 A diff that settles its symptom without reaching the underlying issue is an
 architectural seam: name the issue, and withhold approval unless the change meets the
@@ -132,14 +131,10 @@ repair that keeps that intent leaves nothing uncertain and needs no issue; ask t
 author only about a case the intent leaves open.
 
 A repair that gives up any of the change's intent, or was chosen where the evidence
-left the choice uncertain, needs an issue so the change can return deliberately.
-Address it to the change's author; when a bot wrote it, to the person who requested
-or merged it, or to the repository's maintainer where no person did. Link the
-originating and repair pull requests, and say what the change intended, what
-conflicted, what the repair gave up and what remains uncertain. Assign the issue to
-that person and leave it open until they settle it; later Tend runs must not decide
-on their behalf. The repair's description names each behavior it moved. Proceed
-under **Fixing a CI failure's cause** without waiting for that judgment.
+left the choice uncertain, needs the issue that **Weigh intent and interface when a
+test goes red** in `/tend-ci-runner:fix-a-bug` describes; say in it too what remains
+uncertain. Proceed under **Fixing a CI failure's cause** without waiting for an answer
+on that issue.
 
 Before choosing a fix, read the failing test's record in main's earlier runs: each
 `ci` run uploads its junit results (`gh run download <run> -p 'pytest-results-*'`),
@@ -198,9 +193,8 @@ cause's session through `/tend-ci-runner:triage`'s **A cause issue** route.
 For a local website gate the sandbox cannot run, `worker/README.md`, **Local
 development**, gives its non-deploying CI route.
 
-A cause waits on the maintainer when its next step is one only they can take, such
-as a decision. Say in it what you found and what their answer should settle, and
-assign them (**Issues waiting on a person**).
+A cause issue whose next step only the maintainer can take, such as a decision, stays
+open. Say in the issue what you found and what their answer should settle.
 
 A failure waits on a recurrence when its next occurrence is the only way left to
 advance its diagnosis, repair or verification. Before concluding that, run copies on
@@ -300,14 +294,6 @@ Skip `backlog` and `etc` issues in every autonomous workflow (`triage`,
 nothing, and acknowledge unread notifications. Respond only to an explicit
 `@leaf-agent` mention, and still check them in PR review (**Issues a change
 finishes**).
-
-## Issues waiting on a person
-
-Whenever a run stops work on an active issue because its next step needs a
-person — a decision, a review, a go-ahead, or a local environment CI cannot
-reach — assign them in the same run (`notes/TODO.md`, "Backlog"); a later run
-unassigns them once they act. Otherwise the ask misses their assigned list and
-loops in `tend-weekly`.
 
 ## Nightly: issues waiting on a person
 
@@ -432,8 +418,8 @@ ecosystem's job each week: `gh run list --event dynamic` names them
 `github_actions`. When an ecosystem's newest job failed, fix the cause its log
 names. When one ran none in the past week, start a run by merging a pull request
 that edits `.github/dependabot.yml`: any change to that file starts every
-ecosystem's update run. If that starts none either, assign the maintainer, since
-only an admin can see whether Dependabot is paused.
+ecosystem's update run. If that starts none either, open an issue asking the maintainer
+to check whether Dependabot is paused, which only an admin can see.
 
 Dependabot cannot move the pnpm version `packageManager` pins, so move it in a pull
 request of its own each week: run

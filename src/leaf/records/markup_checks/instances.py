@@ -37,8 +37,10 @@ from leaf.source.structure import (
     SourceDocument,
     element_attrs,
     enclosing_widgets,
+    is_parts_holder,
     layout_boxes,
     layout_names,
+    shown_children,
     shown_in,
 )
 
@@ -297,20 +299,44 @@ def attribute_slot_errors(
 
 def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part's child carrying its own Layout, so the `main` holding them
-    carries none. With one, its Layout and the parts' both arrange the page, and the
-    page renders with nothing out of reach, so the render check passes it."""
+    themselves, each part's child carrying its own Layout, so neither `main` nor a
+    part element itself carries one. With a Layout on `main`, both arrange the page;
+    with a Layout directly on a part element, Leaf's Layout rules (which match the
+    part's child) silently leave it unstyled. Both render with nothing out of reach,
+    so the render check passes them. Walks parts the same way `layout_boxes` does,
+    so any package parts widget's direct parts are covered regardless of their tag."""
     main = document.tree.select_one("body > main")
-    classes = (main.attrs.get("class") or []) if main else []
-    layouts = [token for token in classes if token.startswith("layout-")]
-    if not layouts:
+    if main is None:
         return []
-    return [
-        found_at("parts-in-layout", rec, rec["attrs"].get("id", ""), layout=layouts[0])
-        for rec in document.lf_elements
-        if rec["parent"] == "main"
-        and registry.get(rec["tag"], {}).get("views", {}).get("parts")
-    ]
+    findings: list[Finding] = []
+    layouts = layout_names(main)
+    for holder in shown_children(main):
+        if not is_parts_holder(holder.tag, registry):
+            continue
+        if layouts:
+            findings.append(
+                Finding(
+                    "parts-in-layout",
+                    element_at(holder.tag, element_attrs(holder).get("id", "")),
+                    {
+                        "line": document.line_of(holder),
+                        "layout": f"layout-{layouts[0]}",
+                    },
+                )
+            )
+        for part in shown_children(holder):
+            if part_layouts := layout_names(part):
+                findings.append(
+                    Finding(
+                        "part-carries-layout",
+                        element_at(part.tag, element_attrs(part).get("id", "")),
+                        {
+                            "line": document.line_of(part),
+                            "layout": f"layout-{part_layouts[0]}",
+                        },
+                    )
+                )
+    return findings
 
 
 def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:
@@ -520,6 +546,63 @@ def _takes_room(element) -> bool:
     )
 
 
+def sidebar_advice(document: SourceDocument) -> list[Finding]:
+    """Each `.layout-sidebar` with no direct `<aside>` child (`sidebar-without-aside`)
+    and each `.layout-track` outside `.layout-sidebar > aside` (`misplaced-layout-track`).
+
+    Leaf's sidebar CSS (`browser/layouts.css`) sizes the sidebar track from
+    `.layout-sidebar > aside` and computes sticky/beside state for
+    `.layout-sidebar > aside > .layout-track`; placing a track directly on `<aside>`
+    or outside a sidebar's `<aside>` silently leaves it unstyled."""
+    findings: list[Finding] = []
+
+    def walk(node, parent=None, grandparent=None):
+        if isinstance(node, turbohtml.Element):
+            if node.tag == "template":
+                return
+            classes = (element_attrs(node).get("class") or "").split()
+            if "layout-sidebar" in classes:
+                has_aside = any(
+                    isinstance(child, turbohtml.Element) and child.tag == "aside"
+                    for child in node.children
+                )
+                if not has_aside:
+                    findings.append(
+                        Finding(
+                            "sidebar-without-aside",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            if "layout-track" in classes:
+                gp_classes = (
+                    (element_attrs(grandparent).get("class") or "").split()
+                    if isinstance(grandparent, turbohtml.Element)
+                    else []
+                )
+                in_sidebar_aside = (
+                    isinstance(parent, turbohtml.Element)
+                    and parent.tag == "aside"
+                    and "layout-sidebar" in gp_classes
+                )
+                if not in_sidebar_aside:
+                    findings.append(
+                        Finding(
+                            "misplaced-layout-track",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            for child in node.children:
+                walk(child, node, parent)
+        elif hasattr(node, "children"):
+            for child in node.children:
+                walk(child, parent, grandparent)
+
+    walk(document.tree)
+    return findings
+
+
 def workspace_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each workspace (`layout-workspace`) holding more than one body that takes room
     beside its header and footer. While it fills the window, its header and footer take
@@ -626,6 +709,7 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
         + addressable_instance_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
+        + sidebar_advice(document)
         + workspace_advice(document, registry)
         + unnamed_card_advice(document, registry)
     )

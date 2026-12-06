@@ -32,6 +32,7 @@ from leaf.base.harness import detached_environment
 from leaf.base.harnesses.base import Harness
 from leaf.base.machine import sandbox_refusal
 from leaf.base.refusals import Refused
+from leaf.base.state import state_home
 
 
 def retry_delay(failures: int) -> int:
@@ -60,7 +61,6 @@ def starting_detached(
     harness: Harness | None,
     what: str,
     log: Path | None = None,
-    cwd: Path | None = None,
     deadline: float | None = None,
     module: str = "leaf",
     launcher: Path | None = None,
@@ -68,6 +68,11 @@ def starting_detached(
     """Spawn `python -P -m MODULE ARGUMENTS --handshake FD` in a session of its own,
     and yield its announcement, then accept and confirm on context exit. `-P` keeps
     the caller's working directory off the child's module path, as `bin/leaf` does.
+
+    Detached children outlive their caller and run in `state_home()` rather than
+    inheriting the caller's working directory, which a hook running inside a
+    replaceable plugin tree or a removed worktree can unlink under them (causing
+    `uv` in a later follow launch to fail on `getcwd`).
 
     Raises `StartRefused` with the child's reason when it refuses, exits, or has not
     answered by `deadline`, a `time.monotonic()` reading, which also bounds the wait
@@ -93,7 +98,7 @@ def starting_detached(
                     "--handshake",
                     str(child.fileno()),
                 ],
-                cwd=cwd,
+                cwd=state_home(),
                 env=environment,
                 stdin=subprocess.DEVNULL,
                 stdout=output,

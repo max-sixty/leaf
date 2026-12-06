@@ -9,7 +9,7 @@ swallowed. So this presses every control in every bundled package's worked examp
 (`widget_quality.served_examples`) with the server's answer held."""
 
 import pytest
-from known_widget_findings import PACKAGES
+from interact_support import BUNDLED_PACKAGE_ROOTS
 from render_harness import Traffic, round_trip
 
 from leaf.pages.render_gate.scheme import served
@@ -255,7 +255,9 @@ def press_each_control(page, within, restore=None):
     return pressed_names, sent, failures
 
 
-@pytest.mark.parametrize("package", PACKAGES, ids=lambda package: package.name)
+@pytest.mark.parametrize(
+    "package", BUNDLED_PACKAGE_ROOTS, ids=lambda package: package.name
+)
 def test_a_pressed_control_keeps_its_face_and_takes_the_next_press(browser, package):
     """While a press's gesture travels, the control under the pointer keeps the cursor
     and the available, idle face it had before the press, whatever it now says, and

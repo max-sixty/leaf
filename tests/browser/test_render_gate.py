@@ -12,13 +12,13 @@ import tinycss2
 from browser_sources import browser_function
 from click.testing import CliRunner
 from interact_support import (
+    BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
     add_test_widget,
     element_declaration,
     running_http_server,
 )
-from known_widget_findings import KNOWN, PACKAGES
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -2420,9 +2420,9 @@ def typed_box_findings(page):
     return findings
 
 
-# Each bundled widget's package, which answers for it in `KNOWN`, by tag.
-WIDGET_PACKAGES = {
-    tag: package.name for package in PACKAGES for tag in own_tags(package)
+# Every widget tag declared by the base layer or a bundled package.
+BUNDLED_WIDGET_TAGS = {
+    tag for package in BUNDLED_PACKAGE_ROOTS for tag in own_tags(package)
 }
 
 
@@ -2431,10 +2431,9 @@ def unshown_key_findings(page, source):
     (`shows-context-keys`, widget_quality.py), in the page and each Leaf document it
     frames. A worked example shows one state of its widget, and a command a widget
     declares only in another, such as a multiple-choice obligation's Done, goes unseen
-    there; the corpus holds those states. Widgets and `KNOWN` are read as for
-    `held_scroller_findings`."""
+    there; the corpus holds those states."""
     local = source.with_suffix(".page")
-    tags = sorted({*WIDGET_PACKAGES, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2448,8 +2447,6 @@ def unshown_key_findings(page, source):
             for command in render_checks_model.evaluate_probe(
                 frame, "unshownContextKeys", tags
             )
-            if (command["tag"], "shows-context-keys")
-            not in KNOWN.get(WIDGET_PACKAGES.get(command["tag"]), set())
         ]
     return findings
 
@@ -2460,12 +2457,11 @@ def held_scroller_findings(page, source):
     frames. `package check --render` reads a widget's worked example, which carries no
     data, so a box that holds its height only once rows arrive goes unseen there; the
     corpus gives the widgets their data. A widget is one a bundled package or the page's
-    own package declares, and a finding `KNOWN` lists for the widget's package is that
-    defect, wherever it stands. A box the page or a Layout bounds on purpose declares
+    own package declares. A box the page or a Layout bounds on purpose declares
     `--lf-holds-height: 1`, as a workspace's panes do. `heldScrollers` writes the page,
     so it reads a page nothing reads again."""
     local = source.with_suffix(".page")
-    tags = sorted({*WIDGET_PACKAGES, *(own_tags(local) if local.is_dir() else ())})
+    tags = sorted({*BUNDLED_WIDGET_TAGS, *(own_tags(local) if local.is_dir() else ())})
     findings = []
     for frame in page.frames:
         if not frame.evaluate(
@@ -2477,8 +2473,6 @@ def held_scroller_findings(page, source):
             f"<{box['tag']} id={box['id']!r}> {box['at']} holds {box['height']}px and "
             f"scrolls inside it{where}"
             for box in render_checks_model.evaluate_probe(frame, "heldScrollers", tags)
-            if (box["tag"], "grows-with-content")
-            not in KNOWN.get(WIDGET_PACKAGES.get(box["tag"]), set())
         ]
     return findings
 

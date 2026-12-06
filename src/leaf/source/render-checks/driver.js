@@ -139,41 +139,6 @@
     return read();
   };
 
-  // Widget-quality comparison holds the entry while these authored boxes are laid
-  // out. Leaf's root then draws the body again from the document as it stood
-  // (records/leaf-root.js), so each captured element carries its place in the capture
-  // as an attribute, which the root draws onto the element standing for it, and the
-  // final reading compares that element.
-  const FIRST_BOX = "data-render-first-box";
-  /** @type {{ at: string, element: HTMLElement, width: number, height: number }[]} */
-  let captured = [];
-  const captureFirstBoxes = () => {
-    /** @type {NodeListOf<HTMLElement>} */
-    const elements = document.querySelectorAll("body *");
-    captured = [...elements]
-      .filter(
-        (element) =>
-          element.localName.startsWith("lf-") &&
-          !element.closest(".lf-chrome, [data-lf-runtime]"),
-      )
-      .map((element, place) => {
-        const at = String(place);
-        element.setAttribute(FIRST_BOX, at);
-        const { width, height } = element.getBoundingClientRect();
-        return { at, element, width, height };
-      });
-  };
-  /** @returns {import("../../../../browser/types/render-checks.js").FirstBox[]} */
-  const firstBoxes = () =>
-    captured.map(({ at, element, width, height }) => ({
-      element:
-        /** @type {HTMLElement | null} */ (
-          document.querySelector(`[${FIRST_BOX}="${at}"]`)
-        ) ?? element,
-      width,
-      height,
-    }));
-
   globalThis.__leafRenderDriver = Object.freeze({
     load,
     call,
@@ -181,7 +146,5 @@
     framePresented,
     renderingState,
     undrawnHeights,
-    captureFirstBoxes,
-    firstBoxes,
   });
 })();

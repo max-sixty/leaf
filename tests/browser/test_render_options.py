@@ -3230,8 +3230,8 @@ def test_a_nested_group_reserves_only_the_cells_it_will_draw(browser, serve):
     )
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     held_entry = []
-    # As the widget check holds it (`render_gate/widget_quality.py`): the first
-    # request for the entry waits, and the route stays until the page closes.
+    # Hold the first request for the entry module, and keep the route installed until
+    # the page closes.
     page.route(
         "**/leaf.js",
         lambda route: route.fallback() if held_entry else held_entry.append(route),

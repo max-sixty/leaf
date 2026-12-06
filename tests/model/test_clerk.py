@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 from interact_support import DRAFTED, PAGE, append_carried_log_record, edit
 
+from leaf.agents import agent_queue as agent_queue_model
+from leaf.agents import carrier as carrier_model
 from leaf.agents import clerk as clerk_model
 from leaf.base import sessions as sessions_model
 from leaf.base.files import require_revision, revision_path
@@ -597,7 +599,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     prompt = asked()["prompt"]
     assert clerk_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
-    rule, *rest = clerk_model.guidance()
+    rule, *rest = carrier_model.guidance(clerk_model.GUIDANCE)
     assert rule.startswith("The user's **On Me** list holds everything waiting on them")
     assert rule.endswith("is not an obligation.")
     assert f"## Leaf's guidance for asking\n\n{rule}\n\n" in prompt
@@ -605,7 +607,7 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     # How a message reads is the writer's to follow, not the fork's.
     assert not any(
         paragraph in prompt
-        for paragraph in clerk_model.guidance(clerk_model.WRITING)
+        for paragraph in carrier_model.guidance(clerk_model.WRITING)
         if paragraph not in rest
     )
     assert (
@@ -642,7 +644,7 @@ def test_each_ask_is_written_from_the_forks_notes_by_the_agents_guidance():
     system, request = step["request"]["system"], step["request"]
     assert system.startswith(clerk_model.WRITER)
     assert "say only what the notes say" in system
-    rules = clerk_model.guidance(clerk_model.WRITING)
+    rules = carrier_model.guidance(clerk_model.WRITING)
     assert all(paragraph in system for paragraph in rules)
     (choice,) = (each for each in rules if each.startswith("When a message asks"))
     assert choice.endswith("</lf-options>\nEOF\n```")
@@ -716,7 +718,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     ]
     applied = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])
     [step] = applied["do"]
-    assert (applied["told"], clerk_model.queued("s1")) == ([], [])
+    assert (applied["told"], agent_queue_model.queued("s1")) == ([], [])
     threads = [{"ask": 1, "title": "LRU or TTL", "text": "LRU or TTL?"}]
     done = clerk_model.written(
         "s1", {"basis": step["basis"], "text": json.dumps({"threads": threads})}
@@ -726,7 +728,7 @@ def test_a_checks_lines_wait_for_its_asks_threads(claimed, capsys):
     assert on_me["id"] == f"message:{record['id']}"
     asked_line, found_line = done["told"]
     assert "Leaf's turn-end check asked the user" in asked_line
-    assert clerk_model.queued("s1") == [asked_line, found_line]
+    assert agent_queue_model.queued("s1") == [asked_line, found_line]
 
 
 def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
@@ -751,7 +753,11 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
     [step] = clerk_model.take_answer("s1", json.dumps(answer), question["basis"])["do"]
     retold = {"failed": "Leaf's step failed: boom", "step_failed": True}
     skipped = clerk_model.written("s1", {"basis": step["basis"], **retold})
-    assert (skipped["wrote"], skipped["told"], clerk_model.queued("s1")) == ([], [], [])
+    assert (skipped["wrote"], skipped["told"], agent_queue_model.queued("s1")) == (
+        [],
+        [],
+        [],
+    )
     [note] = read_interactions(claimed, types=("turn_end_check",))
     assert note["failed"] == (
         "Leaf applied nothing from this report: Leaf's step failed: boom"
@@ -772,7 +778,7 @@ def test_an_ask_whose_message_isnt_written_reaches_the_agent(claimed, capsys):
         assert "> LRU or TTL: which would you like?" in unasked
         assert "The benchmark job runs, and no page shows it." in found
         assert cmd_page_state(claimed)["queues"]["on_user"] == []
-        assert clerk_model.queued("s1")[-2:] == [unasked, found]
+        assert agent_queue_model.queued("s1")[-2:] == [unasked, found]
 
 
 def test_a_message_written_after_another_turn_opened_asks_nothing(claimed, capsys):
@@ -858,11 +864,11 @@ def test_nothing_the_check_finds_wakes_the_agent(
         }
     ]
     done = take_answer("s1", json.dumps(answer), question["basis"])
-    assert clerk_model.queued("s1") == done["told"]
+    assert agent_queue_model.queued("s1") == done["told"]
     assert len(done["told"]) == 2
-    assert (clerk_model.waking("s1"), nudged) == ([], [])
+    assert (agent_queue_model.waking("s1"), nudged) == ([], [])
     hook(capsys, "UserPromptSubmit", "p2")
-    assert clerk_model.queued("s1") == []
+    assert agent_queue_model.queued("s1") == []
 
 
 def _stale(page, words: str, replacement: str) -> str:
@@ -938,7 +944,7 @@ def test_the_fork_fixes_a_few_stale_words_and_tells_the_agent(
     done = take_answer("s1", _stale(page, words, replacement), question["basis"])
     assert done["changed"] == [{"page": str(page), "old": old, "new": new}]
     assert done["wrote"] == []
-    assert clerk_model.waking("s1") == []
+    assert agent_queue_model.waking("s1") == []
     assert shown in _reads(claimed)
     assert (
         f'Leaf\'s turn-end check changed "{old}" to "{new}" in {page}/index.html '
@@ -1000,7 +1006,7 @@ def test_a_repair_fork_tells_the_agent_the_words_it_changed(claimed, capsys):
         f"({MOVED.rstrip('.')}). Revert or edit it if wrong, and carry it into any "
         f"file you build this page from.\nThe repair left this undone: {undone}"
     ]
-    assert clerk_model.waking("s1") == []
+    assert agent_queue_model.waking("s1") == []
     assert done["told"][0] in hook(capsys, "PostToolBatch")
     [noted] = read_interactions(claimed, types=("page_repair",))
     assert (noted["run"], noted["outcome"]) == (step["id"], "changed")
@@ -1045,8 +1051,8 @@ def test_a_repair_that_changes_nothing_tells_the_agent_why(claimed, capsys):
     revision = step["basis"]["revision"]
     assert f"at revision {revision} and couldn't read what came of it" in line
     assert str(revision_path(Path(step["basis"]["page"]), revision)) in line
-    assert line in clerk_model.queued("s1")
-    assert clerk_model.waking("s1") == []
+    assert line in agent_queue_model.queued("s1")
+    assert agent_queue_model.waking("s1") == []
 
     hook(capsys, "UserPromptSubmit", "p2")
     later = clerk_model.take_answer("s1", _unfixed(page), question["basis"])
@@ -1359,7 +1365,7 @@ def test_the_clerk_drops_an_answer_once_another_turn_opened(claimed, capsys):
     )
     assert "dropped" in dropped
     assert len(events_model.read_events(claimed)) == before
-    assert clerk_model.queued("s1") == []
+    assert agent_queue_model.queued("s1") == []
 
 
 def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
@@ -1452,7 +1458,7 @@ def test_each_fork_leaves_a_note_in_the_pages_diagnostics(claimed, capsys):
 )
 def test_an_answer_outside_the_schema_writes_nothing(text):
     with pytest.raises(Refused):
-        clerk_model.read_answer(text)
+        carrier_model.read_answer(text, clerk_model.ANSWER)
 
 
 def test_a_finding_needs_no_edit():
@@ -1461,7 +1467,7 @@ def test_a_finding_needs_no_edit():
         "asks": [],
         "findings": [{"kind": "settled", "page": "p", "summary": "s", "quote": ""}],
     }
-    assert clerk_model.read_answer(json.dumps(answer)) == answer
+    assert carrier_model.read_answer(json.dumps(answer), clerk_model.ANSWER) == answer
 
 
 def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
@@ -1478,4 +1484,5 @@ def test_a_long_title_is_cut_at_a_word_to_fit_a_thread(claimed, capsys):
 
 def test_a_fenced_answer_is_read():
     answer = {"asks": [], "findings": []}
-    assert clerk_model.read_answer(f"```json\n{json.dumps(answer)}\n```") == answer
+    fenced = f"```json\n{json.dumps(answer)}\n```"
+    assert carrier_model.read_answer(fenced, clerk_model.ANSWER) == answer

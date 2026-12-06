@@ -215,7 +215,7 @@ shadow trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`
 `@scope (lf-tag) to ([data-lf-authored])`, and `:host(lf-tag)`/`lf-*` in
 `widget-shadow.css`), wrap hover paints in `@media (hover: hover)`, and keep page-layer
 `z-index` in `-1..5`. Theme typography stops at `.lf-chrome` and `[data-lf-gen]`
-(resuming inside `authored(h)`), so style generated headings and tables explicitly.
+(resuming inside `drawAuthored(h, ...)`), so style generated headings and tables explicitly.
 
 Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-paper`, `--lf-ink`, and `--lf-accent` (Leaf derives `--lf-card`, `--lf-muted`, and

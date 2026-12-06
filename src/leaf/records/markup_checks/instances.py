@@ -297,20 +297,50 @@ def attribute_slot_errors(
 
 def parts_errors(document: SourceDocument, registry: dict) -> list[Finding]:
     """A page's parts (`views.parts`) written directly in `main` lay the page out
-    themselves, each part's child carrying its own Layout, so the `main` holding them
-    carries none. With one, its Layout and the parts' both arrange the page, and the
-    page renders with nothing out of reach, so the render check passes it."""
+    themselves, each part's child carrying its own Layout, so neither `main` nor a
+    part element itself carries one. With a Layout on `main`, both arrange the page;
+    with a Layout directly on a part element, Leaf's Layout rules (which match the
+    part's child) silently leave it unstyled. Both render with nothing out of reach,
+    so the render check passes them."""
+    findings: list[Finding] = []
     main = document.tree.select_one("body > main")
     classes = (main.attrs.get("class") or []) if main else []
     layouts = [token for token in classes if token.startswith("layout-")]
-    if not layouts:
-        return []
-    return [
-        found_at("parts-in-layout", rec, rec["attrs"].get("id", ""), layout=layouts[0])
-        for rec in document.lf_elements
-        if rec["parent"] == "main"
-        and registry.get(rec["tag"], {}).get("views", {}).get("parts")
-    ]
+    parts_tags = {
+        tag
+        for tag, entry in registry.items()
+        if isinstance(entry, dict)
+        and isinstance(entry.get("views"), dict)
+        and entry["views"].get("parts")
+    }
+    member_tags = {
+        registry[tag]["views"]["members"]
+        for tag in parts_tags
+        if registry[tag].get("views", {}).get("members")
+    }
+    for rec in document.lf_elements:
+        if layouts and rec["parent"] == "main" and rec["tag"] in parts_tags:
+            findings.append(
+                found_at(
+                    "parts-in-layout",
+                    rec,
+                    rec["attrs"].get("id", ""),
+                    layout=layouts[0],
+                )
+            )
+        if rec["tag"] in member_tags and rec["parent"] in parts_tags:
+            part_classes = (rec["attrs"].get("class") or "").split()
+            part_layouts = [t for t in part_classes if t.startswith("layout-")]
+            if part_layouts:
+                findings.append(
+                    found_at(
+                        "part-carries-layout",
+                        rec,
+                        rec["attrs"].get("id", ""),
+                        layout=part_layouts[0],
+                    )
+                )
+    return findings
 
 
 def question_errors(document: SourceDocument, registry: dict) -> list[Finding]:

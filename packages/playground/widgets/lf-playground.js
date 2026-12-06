@@ -423,13 +423,20 @@ function fieldOf(name        , controls                         )        {
   if (!control) throw new Error(`field ${name} has no control`);
   const radios = inputsOf(controls).filter((each) => each.type === "radio");
   const base = { name, quoted: false, options: [], input: null };
-  if (radios.length === controls.length)
+  if (radios.length === controls.length) {
+    const seen = new Set        ();
+    for (const radio of radios) {
+      if (seen.has(radio.value))
+        throw new Error(`field ${name} repeats radio value ${radio.value}`);
+      seen.add(radio.value);
+    }
     return {
       ...base,
       kind: "radios",
       options: radios.map((radio) => radio.value),
       initial: radios.findLast((radio) => radio.defaultChecked)?.value ?? null,
     };
+  }
   if (others.length)
     throw new Error(`field ${name} names more than one control that isn't a radio`);
   if (control instanceof HTMLInputElement && control.type === "checkbox")

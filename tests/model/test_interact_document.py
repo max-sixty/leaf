@@ -1823,6 +1823,20 @@ def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
     (page_dir / "index.html").write_text(PAGE.replace("<main>", "<main>" + parts))
     _, findings = check_findings(page_dir)
     assert not found(findings, "parts-in-layout")
+    assert not found(findings, "part-carries-layout")
+    direct_part_layout = (
+        '<lf-parts id="parts"><lf-part id="read" label="Read" class="layout-column">'
+        "<p>Words.</p></lf-part></lf-parts>"
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", "<main>" + direct_part_layout)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [part_advice] = found(
+        findings, "part-carries-layout", "<lf-part id=read>", layout="layout-column"
+    )
+    assert part_advice.severity == "advice"
 
 
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():

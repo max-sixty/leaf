@@ -1244,9 +1244,8 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
     details.evaluate("d => d.open = true")
     assert height() == pytest.approx(full, abs=1)
 
-    # Pre-presentation suppression reaches `::details-content` in both light DOM
-    # (base.css, `call`) and declared shadow trees (shadow-leading.css, `file`), so
-    # closing a fold before `data-lf-presented` settles without transitioning.
+    # Pre-presentation suppression (base.css) reaches `::details-content`, so closing
+    # a fold before `data-lf-presented` settles without transitioning.
     page.emulate_media(reduced_motion="no-preference")
     pre = details.evaluate("""d => lfUnwatched(() => {
       document.body.removeAttribute('data-lf-presented');
@@ -1257,13 +1256,11 @@ def test_evidence_close_folds_room_but_retires_controls_immediately(
       d.open = true;
       document.body.setAttribute('data-lf-presented', '');
       return {
-        shadow: d.getRootNode() instanceof ShadowRoot,
         transition,
         closed,
         cv,
       };
     })""")
-    assert pre["shadow"] == (kind == "file"), pre
     assert pre["transition"] == "none", pre
     assert pre["closed"] < full and pre["cv"] == "hidden", pre
 

@@ -3194,6 +3194,20 @@ SHARED_ROW_LOG = """() => {
 }"""
 
 
+# How far a held clock runs on after a crossing, short of `DWELL`: the crossing closes
+# the preview as the pointer arrives, and its frames and any timer sooner than `DWELL`
+# run, so a preview shown early would show. `rendered` can't wait on a held clock,
+# which runs the timers its check waits on.
+CROSSING_MS = 100
+
+
+def _held(page):
+    """Hold the page's clock, so its timers run only as the test runs it on. It holds
+    a second on, which the clock can't reach first however slow the host, so the
+    pointer must be at rest with no dwell under way."""
+    page.clock.pause_at(page.evaluate("Date.now()") / 1000 + 1)
+
+
 def _crossed(page):
     """The log since the last call, emptied."""
     return page.evaluate("() => window.lfLog.splice(0)")
@@ -3221,18 +3235,23 @@ def test_each_control_along_a_row_waits_its_own_dwell(engine, request, serve):
     expect(word).to_have_text("Reads three")
     _crossed(page)
 
+    # The clock is held across each crossing and run on by less than `DWELL`, so a host
+    # slower than `DWELL` between a hover and the read after it can't run a dwell out.
+    _held(page)
     page.locator("#two").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "the next control's preview showed before its dwell"
     assert _crossed(page) == ["closed", "ended Reads three"]
+    page.clock.resume()
     dwelt(page)
     expect(word).to_have_text("Reads two")
     expect(tip).to_have_attribute("data-lf-fade", "")
     assert _crossed(page) == ["read two"]
 
+    _held(page)
     page.locator("#one").hover()
     page.locator("#three").hover()
-    rendered(page)
+    page.clock.run_for(CROSSING_MS)
     assert not tip.is_visible(), "a control the pointer crossed named itself"
     assert _crossed(page) == ["closed", "ended Reads two"]
 

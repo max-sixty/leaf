@@ -242,7 +242,7 @@ sheet.replaceSync(`
     background: transparent; color: inherit; font: inherit; line-height: inherit;
     letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: break-word;
     resize: none; overflow: hidden; field-sizing: content; }
-  .cm-line { padding: 0; }
+  .cm-line { padding-inline: 0; }
   /* A space after a line's last word hangs past its end, as in a textarea and in the
      sent message (prose-face.css, \`.lf-msg-text > p\`), rather than taking room on the
      line and carrying the word to the next one, as CodeMirror's \`break-spaces\`
@@ -399,8 +399,16 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-start { --lf-above-code: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { --lf-below-code: var(--lf-code-line); }
+  /* A line's room above and below is the sum of each box's that starts or ends on it,
+     as the display stacks a gap, a quote's padding and a code block's padding, each
+     term set by the class that names it (here and \`readFaces\`). */
+  .cm-line {
+    padding-block-start: calc(var(--lf-above-gap, 0px) + var(--lf-above-quote, 0px) +
+      var(--lf-above-item, 0px) + var(--lf-above-code, 0px));
+    padding-block-end: calc(var(--lf-below-quote, 0px) + var(--lf-below-table, 0px) +
+      var(--lf-below-item, 0px) + var(--lf-below-code, 0px)); }
 `);
 
 

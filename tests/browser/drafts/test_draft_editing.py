@@ -242,6 +242,19 @@ leaf page init ./workshop
 
 Tables seat four."""
 
+# Lines where several of the prose's boxes start or end: a quoted list opening the
+# draft, a list right after it, a quote holding indented code right after that list,
+# and a heading over indented code.
+STACKED = """> - quoted item
+> - another item
+- outer item
+>     ledger total
+
+# Heading over code
+    indented ink
+
+Closing words."""
+
 # A picture named by a reference, and one whose source spans two lines.
 NAMED_PICTURES = """![Room layout][room]
 
@@ -296,13 +309,18 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
     A draft that drew a line break at each of its source's would show a short line after
     each long one when wrapped for a wider editor. It reads as a Markdown file, a line
     break inside a paragraph a space, and its editor joins those lines too, so each
-    word stays where the prose showed it."""
+    word stays where the prose showed it.
+
+    A line where several of the prose's boxes start stood only one box's room above
+    it, as a quote's padding without its code block's, so the words below it moved. It
+    stands each box's room, added up as the prose adds them."""
     url = serve(
         leaf_page(
             "Draft faces",
             f'<h1>Draft faces</h1><lf-draft id="faces"><pre>{DRAFT_BLOCKS}</pre></lf-draft>'
             f'<lf-draft id="named"><pre>{NAMED_PICTURES}</pre></lf-draft>'
-            f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>',
+            f'<lf-draft id="wrapped"><pre>{WRAPPED}</pre></lf-draft>'
+            f'<lf-draft id="stacked"><pre>{STACKED}</pre></lf-draft>',
         )
     )
     (serve.page_dir / "media").mkdir(exist_ok=True)
@@ -407,6 +425,24 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         assert (
             len(pictures) == 1 and pictures[0][0] and pictures[0][1] == "Room layout"
         ), pictures
+        page.keyboard.press("Escape")
+
+    with subtests.test("a draft whose boxes start on one line"):
+        draft = page.locator("#stacked")
+        words = [
+            "quoted",
+            "another",
+            "outer",
+            "ledger",
+            "Heading",
+            "indented",
+            "Closing",
+        ]
+        shown = draft.evaluate(DRAFT_AS_DRAWN, words)
+        draft_control(page, "edit", "stacked").click()
+        expect(draft.locator("leaf-text")).to_be_focused()
+        rendered(page)
+        assert draft.evaluate(DRAFT_AS_DRAWN, words) == shown
         page.keyboard.press("Escape")
 
     with subtests.test("a draft a file wrapped"):

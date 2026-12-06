@@ -164,15 +164,17 @@ export function readFaces(field             , display             ) {
       `.lf-ends-${tag} { --lf-gap-end: ${list ? collapsed(end, li.end) : end}px }`,
     );
   }
+  // Each room above or below a line is its own term, which text-field.js adds up on the
+  // line (`.cm-line`), as the display adds a quote's padding to the gap above it and a
+  // code block's to its quote's.
   rules.push(
     `.lf-face-gap { line-height: ${GAP} }`,
-    `.lf-face-gap-above { padding-block-start: ${GAP} }`,
+    `.lf-face-gap-above { --lf-above-gap: ${GAP} }`,
     `.lf-face-code { padding-inline: ${pre.inset} }`,
     `.lf-face-quote { margin-inline-start: ${quote.indent}; --lf-quote-inset: ${quote.inset} }`,
-    `.lf-face-quote-first { padding-block-start: ${quote.padStart}px }`,
-    `.lf-face-gap-above.lf-face-quote-first { padding-block-start: calc(${GAP} + ${quote.padStart}px) }`,
-    `.lf-face-quote-last { padding-block-end: ${quote.padEnd}px }`,
-    `.lf-face-table-last { padding-block-end: ${table.padEnd}px }`,
+    `.lf-face-quote-first { --lf-above-quote: ${quote.padStart}px }`,
+    `.lf-face-quote-last { --lf-below-quote: ${quote.padEnd}px }`,
+    `.lf-face-table-last { --lf-below-table: ${table.padEnd}px }`,
     // A table's rows (`decorate`): the head's lower padding is its delimiter row's line.
     `.lf-face-table .lf-md-cell { padding-block: ${td.face.padStart}px ${td.face.padEnd}px; padding-inline: ${td.inline} }`,
     `.lf-face-table .lf-md-cell:first-child { padding-inline-start: ${td.edges[0]} }`,
@@ -183,9 +185,9 @@ export function readFaces(field             , display             ) {
     `.lf-face-table.lf-md-table-head .lf-md-cell:first-child { padding-inline-start: ${th.edges[0]} }`,
     `.lf-face-table.lf-md-table-head .lf-md-cell-end { padding-inline-end: ${th.edges[1]} }`,
     `.lf-face-table.lf-md-table-rule { line-height: ${th.face.padEnd}px }`,
-    `.lf-face-item { padding-block-start: ${collapsed(li.end, li.start)}px }`,
-    `.lf-face-list-lead { padding-block-start: ${collapsed(0, li.start)}px }`,
-    `.lf-face-list-tail { padding-block-end: ${collapsed(0, li.end)}px }`,
+    `.lf-face-item { --lf-above-item: ${collapsed(li.end, li.start)}px }`,
+    `.lf-face-list-lead { --lf-above-item: ${collapsed(0, li.start)}px }`,
+    `.lf-face-list-tail { --lf-below-item: ${collapsed(0, li.end)}px }`,
   );
   return rules.join("\n");
 }
@@ -247,7 +249,10 @@ export function standBlocks(
       open.pop();
     }
     const within = open.at(-1)?.type;
-    if (token.type === "list_item_open" && within !== "list_item_open") {
+    // Only an item after another of its own list stands that item's gap above it.
+    if (token.type === "bullet_list_open" || token.type === "ordered_list_open")
+      item = null;
+    else if (token.type === "list_item_open") {
       if (item?.to === from) named(from, "lf-face-item");
       item = { to };
     }
@@ -259,7 +264,9 @@ export function standBlocks(
       before[level] = null;
       continue;
     }
-    const list = tag === "ul" || tag === "ol";
+    // A quote trims its edge blocks' margins down through the lists they open (base.css,
+    // the frame trim), so only a list at the draft's own edge keeps its edge item's.
+    const list = level === 0 && (tag === "ul" || tag === "ol");
     if (list && from === 0) named(0, "lf-face-list-lead");
     if (list && to >= state.doc.length)
       named(state.doc.lineAt(state.doc.length).from, "lf-face-list-tail");

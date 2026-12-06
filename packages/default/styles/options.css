@@ -44,7 +44,7 @@
  * (`:is(&, & :where([data-lf-authored])) > lf-option`). `:scope` stands for the widget's
  * tag, so a rule weighs a class more and an element less than the tag would make it. A
  * `:scope` that asks `:has()` names the tag too, at no weight
- * (`:scope:where(lf-options):has(…)`, `leaf-css/has-named-anchor`). `:has()` ignores a scope's limit, so a condition on the children names the widget's
+ * (`:scope:where(lf-options):has(…)`, `css-has-named-anchor`). `:has()` ignores a scope's limit, so a condition on the children names the widget's
  * own outlet as the one inside no other
  * (`[data-lf-authored]:not(:scope [data-lf-authored] *)`). */
 /* Whether an option shares a row with its siblings, which it does only in a group laid
@@ -571,7 +571,7 @@ lf-options:has(
       ),
     &:where([data-lf-interactive] *)[multiple]:not(:defined) {
       /* Named by its tag, which a pseudo-element of the two selectors above lacks
-         (`leaf-css/selector-subject-key`). */
+         (`css-selector-subject-key`). */
       &:where(lf-options)::after {
         content: "";
         display: block;
@@ -726,7 +726,7 @@ lf-options:has(
    * start corner. While the reserve for the cells the module adds stands at the foot
    * (above), no option takes the foot's corners. Each selector names its cell, an
    * option, Add or Done, since a subject after the group's `:has()` names an element,
-   * one key per selector (`leaf-css/has-typed-subject`). Options come
+   * one key per selector (`css-has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:
    * a word for a screen reader, such as "my change", stands before it
    * (records/declared-words.js). The cells the view draws follow every option, so

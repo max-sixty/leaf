@@ -511,7 +511,7 @@ def _panes(element, marks: Mapping) -> str | None:
     panes"): `only` when each of them is one, a script, style or template aside, `some`
     when some are, and None when none is. A stylesheet's `:has()` could ask this of
     every box in a workspace, but Firefox would then restyle boxes near each write
-    anywhere in the workspace (`leaf-css/has-named-anchor`)."""
+    anywhere in the workspace (`css-has-named-anchor`)."""
     children = [
         child
         for child in element.children

@@ -1,9 +1,10 @@
-/* Static CSS design-system and performance rules enforced by ESLint (`@eslint/css`).
+/* Static Leaf-internal CSS design-system, reduced-motion ownership, and kernel boundary
+ * rules enforced by ESLint (`@eslint/css`).
  *
- * Each rule replaces a single-file check previously run only in pytest, so regressions
- * surface in editors and on commit via pre-commit. Cross-file/cross-artifact contracts
- * (undefined `var()` reads across sheets, duplicate rules between `chrome.css` and
- * `base.css`, reference-doc token sync) stay in `tests/model/`. */
+ * Shared CSS convention and selector-cost rules (responsive queries, hover media,
+ * stacking, `:has()` guards, selector keys, shadow scoping, layout isolation) live once
+ * in `src/leaf/source/css_lint.py` so bundled and author packages pass the exact same
+ * gate (`leaf package check`, `leaf-dev lint`). */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +14,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const ASSETS_DIR = path.join(REPO_ROOT, "browser");
 const PACKAGES_DIR = path.join(REPO_ROOT, "packages");
 
-const relPosix = (file) => path.relative(REPO_ROOT, file).split(path.sep).join("/");
+const relPosix = (filename) =>
+  path.relative(REPO_ROOT, filename).split(path.sep).join("/");
 
 // --- Shared @eslint/css language options ---
 // `@eslint/css-tree` forwards `{ allowNestedRules }` on `@media` blocks but omits it on
@@ -95,26 +97,6 @@ export const SHIPPED_CSS_FILES = [
   ...walkCssFiles(ASSETS_DIR),
   ...walkCssFiles(PACKAGES_DIR),
 ];
-
-const IMPORT_RE = /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?[^;]*;/g;
-
-function importedSheets(entryFile) {
-  const seen = new Set();
-  const queue = [path.resolve(entryFile)];
-  const result = [];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (seen.has(current) || !fs.existsSync(current)) continue;
-    seen.add(current);
-    result.push(current);
-    const text = stripComments(fs.readFileSync(current, "utf8"));
-    for (const match of text.matchAll(IMPORT_RE)) {
-      const target = path.resolve(path.dirname(current), match[1]);
-      if (!seen.has(target)) queue.push(target);
-    }
-  }
-  return result;
-}
 
 function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -220,68 +202,10 @@ function maskOnlyFromConsumers(consumers, seed = new Set()) {
   return maskOnly;
 }
 
-function motionVarsFromConsumers(consumers, seed = new Set()) {
-  const motionVars = new Set(seed);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const [prop, targets] of consumers) {
-      if (motionVars.has(prop)) continue;
-      if ([...targets].some((t) => MOTION_PROPERTIES.has(t) || motionVars.has(t))) {
-        motionVars.add(prop);
-        changed = true;
-      }
-    }
-  }
-  return motionVars;
-}
-
 const SHIPPED_CONSUMERS = propertyConsumers(
   SHIPPED_CSS_FILES.map((file) => fs.readFileSync(file, "utf8")),
 );
 const MASK_ONLY_PROPERTIES = maskOnlyFromConsumers(SHIPPED_CONSUMERS);
-const SHIPPED_MOTION_VARS = motionVarsFromConsumers(SHIPPED_CONSUMERS);
-
-// Layout classes owned by `browser/layouts.css`.
-const layoutsText = stripComments(
-  fs.readFileSync(path.join(ASSETS_DIR, "layouts.css"), "utf8"),
-);
-export const LAYOUT_CLASSES = new Set(
-  [...layoutsText.matchAll(/\.(layout-[a-z-]+)/g)].map((m) => m[1]),
-);
-
-// Page-side sheets checked by `leaf-css/selector-subject-key`.
-const PACKAGE_STYLE_NAMES = ["defaults.css", "widget-shadow.css", "theme.css"];
-const pageSideEntries = [
-  path.join(ASSETS_DIR, "base.css"),
-  path.join(ASSETS_DIR, "shadow.css"),
-  path.join(ASSETS_DIR, "styles/markup.css"),
-  path.join(ASSETS_DIR, "layouts.css"),
-  path.join(ASSETS_DIR, "state.css"),
-  ...fs
-    .readdirSync(PACKAGES_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .flatMap((d) =>
-      PACKAGE_STYLE_NAMES.map((name) => path.join(PACKAGES_DIR, d.name, name)).filter(
-        (p) => fs.existsSync(p),
-      ),
-    ),
-];
-export const PAGE_SIDE_SHEETS = [
-  ...new Set(pageSideEntries.flatMap((entry) => importedSheets(entry)).map(relPosix)),
-];
-
-// `packages/*/widget-shadow.css` and every sheet they `@import`.
-const widgetShadowEntries = fs
-  .readdirSync(PACKAGES_DIR, { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => path.join(PACKAGES_DIR, d.name, "widget-shadow.css"))
-  .filter((p) => fs.existsSync(p));
-export const WIDGET_SHADOW_SHEETS = [
-  ...new Set(
-    widgetShadowEntries.flatMap((entry) => importedSheets(entry)).map(relPosix),
-  ),
-];
 
 // --- Lightweight CSS value & selector helpers ---
 
@@ -551,68 +475,6 @@ export function ancestorInfo(node, sourceCode) {
 
 export function declValueText(decl, sourceCode) {
   return normalizeWs(sourceCode.getText(decl.value));
-}
-
-function simpleSelectors(compound) {
-  const parts = [""];
-  let depth = 0;
-  for (const ch of compound) {
-    if (
-      depth === 0 &&
-      ".#[:*&".includes(ch) &&
-      parts.at(-1) !== "" &&
-      parts.at(-1) !== ":"
-    ) {
-      parts.push("");
-    }
-    parts[parts.length - 1] += ch;
-    if (ch === "(" || ch === "[") depth++;
-    else if (ch === ")" || ch === "]") depth--;
-  }
-  return parts.filter(Boolean);
-}
-
-function pseudoArguments(pseudo) {
-  const inner = pseudo.slice(pseudo.indexOf("(") + 1, -1);
-  return splitTop(inner, ",").map((each) => splitTop(each, " >+~"));
-}
-
-function namesAnElement(compound) {
-  return simpleSelectors(compound).some((part) => {
-    if (/^[A-Za-z.#[&_\\-]/.test(part)) return true;
-    if (part.startsWith(":is(") || part.startsWith(":where(")) {
-      return pseudoArguments(part).every((each) => namesAnElement(each.at(-1)));
-    }
-    return false;
-  });
-}
-
-function onlyHas(compound) {
-  const alone = (part) =>
-    part.startsWith(":has(") ||
-    ((part.startsWith(":is(") ||
-      part.startsWith(":where(") ||
-      part.startsWith(":not(")) &&
-      pseudoArguments(part).every((each) => each.length === 1 && onlyHas(each[0])));
-  const parts = simpleSelectors(compound).filter((part) => part !== "*");
-  return parts.length > 0 && parts.every(alone);
-}
-
-function scopeStartSelectors(preludeText) {
-  const clean = normalizeWs(preludeText);
-  const open = clean.indexOf("(");
-  if (open === -1) return [];
-  let depth = 0;
-  for (let i = open; i < clean.length; i++) {
-    if (clean[i] === "(") depth++;
-    else if (clean[i] === ")") {
-      depth--;
-      if (depth === 0) {
-        return splitTop(clean.slice(open + 1, i), ",");
-      }
-    }
-  }
-  return [];
 }
 
 export function stripArguments(selector) {
@@ -988,38 +850,7 @@ const themeMotionRule = {
   },
 };
 
-// 5. leaf-css/page-layer-z-index
-const pageLayerZIndexRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    const rel = relPosix(context.filename);
-    return {
-      Declaration(node) {
-        if (node.property.toLowerCase() !== "z-index") return;
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        const val = declValueText(node, sourceCode);
-        const tokens = parseValueTokens(val);
-        if (tokens.length !== 1 || tokens[0].type !== "number") return;
-        const n = tokens[0].value;
-        if (!Number.isInteger(n) || (n >= -1 && n <= 5)) return;
-        if (
-          rel === "browser/elements.css" &&
-          info.selectors.every((s) => s === ":root > .lf-chrome")
-        ) {
-          return;
-        }
-        context.report({
-          node,
-          message: `Bare \`z-index: ${n}\` outside local stacking range \`-1..5\`; use a \`--lf-z-*\` token (styles/tokens.css) or stay within a local stacking context.`,
-        });
-      },
-    };
-  },
-};
-
-// 6. leaf-css/theme-lifts
+// 5. leaf-css/theme-lifts
 const RAISE_TOKEN_RE = /var\(\s*--lf-raise-[123]\b/;
 
 function boxShadowHasPositiveBlur(value) {
@@ -1276,87 +1107,55 @@ const ringPlacementRule = {
   },
 };
 
-// 10. leaf-css/hover-media
-// A tint, wash or ink that a rule draws under `:hover` stands under
-// `@media (hover: hover)`: a finger leaves the control it tapped matching `:hover` until
-// its next tap elsewhere, so an unguarded tint stays on the tapped control and reads as
-// a state. A rule that pairs `:hover` with another state, such as a focus mark, splits
-// its hover half out. A reveal (opacity, pointer events), a raise (z-index) and a rule
-// that takes a paint away (`none`, `transparent`) are no tint, since a tap that leaves
-// them standing shows nothing false.
-//
-// A transition or animation under `:hover` takes the same guard, and so does a custom
-// property that a `transition*` or `animation*` value reads, such as
-// `--lf-msg-control-fade`. On touch, a tapped control keeps matching `:hover`, so its
-// transition stays on, and an element that mounts or unhides fades in again from its
-// `@starting-style`. For the same reason, no transition or animation stands under
-// `@media (hover: none)` or `not (hover: hover)`, where touch shows reveal controls at
-// once.
-const HOVER_PAINT_RE =
-  /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
-
-const isNoHoverMedia = (cond) =>
-  splitTop(cond, ",").some(
-    (branch) =>
-      /\bnot\s*\(\s*hover\s*:\s*hover\s*\)/.test(branch) ||
-      (branch.includes("hover: none") && !/\bnot\b/.test(branch)),
-  );
-
-const hoverMediaRule = {
+// 9. leaf-css/kernel-no-package-tag
+const kernelNoPackageTagRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode } = context;
-    let motionVars = SHIPPED_MOTION_VARS;
+    const check = (node, prelude) => {
+      const leaked = leaksPackageTag(prelude);
+      if (leaked.length > 0) {
+        context.report({
+          node,
+          message: `Kernel CSS names bundled package tag(s) ${leaked.join(", ")} in \`${prelude}\`; style widgets by registry marks instead.`,
+        });
+      }
+    };
     return {
-      StyleSheet() {
-        motionVars = motionVarsFromConsumers(
-          propertyConsumers([sourceCode.text]),
-          SHIPPED_MOTION_VARS,
-        );
+      Rule(node) {
+        if (!node.prelude || ancestorInfo(node, sourceCode).inKeyframes) return;
+        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
       },
-      Block(block) {
-        const info = ancestorInfo(block, sourceCode);
-        if (info.inKeyframes) return;
-        const hasHover = info.selectors.some((s) => s.includes(":hover"));
-        const guarded = info.media.some(
-          (cond) => cond.includes("hover: hover") && !cond.includes("not"),
-        );
-        const noHover = info.media.some(isNoHoverMedia);
-        const unguardedHover = hasHover && !guarded;
-        if (!unguardedHover && !noHover) return;
-        for (const decl of block.children) {
-          if (decl.type !== "Declaration") continue;
-          const rawProp = decl.property;
-          const prop = rawProp.toLowerCase();
-          const val = declValueText(decl, sourceCode);
-          if (
-            unguardedHover &&
-            HOVER_PAINT_RE.test(prop) &&
-            val !== "none" &&
-            val !== "transparent"
-          ) {
-            context.report({
-              node: decl,
-              message: `Hover paint \`${prop}: ${val}\` stands outside \`@media (hover: hover)\`, so a touch tap would leave it painted.`,
-            });
-            continue;
-          }
-          const isMotion =
-            MOTION_PROPERTIES.has(prop) ||
-            (rawProp.startsWith("--") && motionVars.has(rawProp));
-          if (!isMotion || SUPPRESSED_MOTION_RE.test(val)) continue;
-          if (noHover) {
-            context.report({
-              node: decl,
-              message: `Motion \`${rawProp}: ${val}\` under \`@media (hover: none)\` or \`not (hover: hover)\` keeps reveal transitions active on touch and replays \`@starting-style\` fades on mount.`,
-            });
-          } else {
-            context.report({
-              node: decl,
-              message: `Hover motion \`${rawProp}: ${val}\` stands outside \`@media (hover: hover)\`, so a sticky touch \`:hover\` keeps the motion active.`,
-            });
-          }
-        }
+      Atrule(node) {
+        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
+        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
+      },
+    };
+  },
+};
+
+// 10. leaf-css/kernel-no-coined-class
+const kernelNoCoinedClassRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const { sourceCode } = context;
+    const check = (node, prelude) => {
+      const coined = coinedClasses(prelude);
+      if (coined.length > 0) {
+        context.report({
+          node,
+          message: `Kernel CSS names non-Leaf class(es) ${coined.join(", ")} in \`${prelude}\`; use \`lf-\` classes (browser/AGENTS.md).`,
+        });
+      }
+    };
+    return {
+      Rule(node) {
+        if (!node.prelude || ancestorInfo(node, sourceCode).inKeyframes) return;
+        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
+      },
+      Atrule(node) {
+        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
+        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
       },
     };
   },
@@ -1409,479 +1208,7 @@ const noRoundedSideEdgeRule = {
   },
 };
 
-// 12. leaf-css/has-typed-subject
-// A `:has()` before a rule's subject requires a subject that names an element: a type,
-// class, id or attribute. In Chromium, one rule anywhere whose `:has()` leads on to a
-// subject naming none, as `.a:has(> b) > :not(c)`, `.a:has(> b) > *` and
-// `.a:has(> b) :first-child` do, makes every write to an attribute another `:has()`
-// reads restyle everything under the element whose `:has()` the write may change,
-// whether or not the rule matched anything there. A pointer's hover and a margin row's
-// selection are such writes. A pseudo-element Chromium draws in the element's own shadow
-// tree, such as `::details-content`, `::placeholder` or `::file-selector-button`, names
-// no element either; `::before`, `::after` and `::marker` stand for their element. A
-// condition on the chrome root, `body` or `html` is re-evaluated on writes below it
-// whatever the subject, which this rule doesn't catch.
-//
-// An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
-// container query that a page without a sidebar never meets, can make each style recalc
-// in a Tab restyle the whole page. A root names its element by a class, id or attribute,
-// not by a type alone: Chromium tests the root's `:has()` on every element of that type,
-// so with `@scope (div:has(> lf-toc))` adding or removing a node inside any `div` can
-// restyle the page. A root reaches only its subtree, never its later siblings.
-const SHADOW_PSEUDO_RE = /::(details-content|placeholder|file-selector-button)\b/;
-
-function isKeyedCompound(compound) {
-  return simpleSelectors(compound).some((part) => {
-    if (part[0] === "." || part[0] === "#" || part[0] === "[") return true;
-    if (part.startsWith(":is(") || part.startsWith(":where(")) {
-      return pseudoArguments(part).every((each) => isKeyedCompound(each.at(-1)));
-    }
-    return false;
-  });
-}
-
-function hasUntypedAfterHas(selector) {
-  const compounds = splitTop(selector, " >+~");
-  const subject = compounds.at(-1);
-  const before = compounds.slice(0, -1);
-  if (before.some((c) => c.includes(":has(")) && !namesAnElement(subject)) return true;
-  if (selector.includes(":has(") && SHADOW_PSEUDO_RE.test(subject)) return true;
-  for (const compound of compounds) {
-    for (const part of simpleSelectors(compound)) {
-      if (
-        part.startsWith(":is(") ||
-        part.startsWith(":where(") ||
-        part.startsWith(":not(")
-      ) {
-        const inner = part.slice(part.indexOf("(") + 1, -1);
-        if (splitTop(inner, ",").some(hasUntypedAfterHas)) return true;
-      }
-    }
-  }
-  return false;
-}
-
-const hasTypedSubjectRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    return {
-      Atrule(node) {
-        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
-        for (const selector of scopeStartSelectors(sourceCode.getText(node.prelude))) {
-          const compounds = splitTop(selector, " >+~");
-          const subject = compounds.at(-1);
-          const before = compounds.slice(0, -1);
-          if (onlyHas(subject) && !before.some(namesAnElement)) {
-            context.report({
-              node,
-              message: `Name an element in \`@scope (${selector})\` instead of a bare \`:has()\`.`,
-            });
-          } else if (
-            compounds.some((c) => c.includes(":has(") && !isKeyedCompound(c))
-          ) {
-            context.report({
-              node,
-              message: `Key \`@scope (${selector})\` by a class, id, or attribute rather than a type alone.`,
-            });
-          }
-        }
-      },
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        for (const selector of info.selectors) {
-          if (hasUntypedAfterHas(selector)) {
-            context.report({
-              node: node.prelude ?? node,
-              message: `Name an element in the subject after \`:has()\` in \`${selector}\` (Chromium restyles everything under the \`:has()\` anchor otherwise).`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
-// 13. leaf-css/no-has-focus
-// No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark
-// `browser/runtime/dom/focus-paint.js` writes. In Chromium, a `:has()` reading focus
-// makes each focus move restyle what lies under every element whose `:has()` the move
-// might change, and the whole page wherever any rule, an author's included, puts a
-// `:has()` before a subject naming no element (`leaf-css/has-typed-subject`).
-//
-// A rule for focus anywhere in a box reads the box's `data-lf-focus-within` or
-// `data-lf-focus-visible-within` in the box's own compound. A rule for one control's
-// focus reads the box that control names with `--lf-focus-box` (`browser/base.css`),
-// which focus-paint.js marks `data-lf-control-focus` and
-// `data-lf-control-focus-visible`.
-//
-// Reading such a mark in a compound before the subject has a cost of its own, which no
-// rule here checks. Chromium answers a change to a state that a compound before the
-// subject reads by restyling every element under the changed one that the subject could
-// match, whether or not the rule matches there. Focus marks every ancestor of the focused
-// element, `main` included, and Go-to marks `body`, so a subject naming only a type, as
-// `td` or `a` does, restyles every cell or link on the page as focus enters `main`. What
-// the box holds names a class only it carries (`packages/default/styles/toc.css`, the
-// map's words), or asks the box for a property the box sets by a style query on a
-// container the box names (`browser/styles/components/prose-face.css`, the sticky row
-// names). The query leaves what the box holds alone only while no style under the
-// container depends on it; once one does, Chromium restyles everything under the
-// container when the property changes. An inherited property restyles everything the box
-// holds when it changes, and so does an explicit `inherit` on each element between the
-// box and its readers.
-const READS_FOCUS_RE = /data-lf-[\w-]*focus|:focus/;
-
-function hasArguments(selector) {
-  const args = [];
-  let at = selector.indexOf(":has(");
-  while (at !== -1) {
-    let depth = 0;
-    let end = at + 4;
-    for (; end < selector.length; end++) {
-      const ch = selector[end];
-      if (ch === "(" || ch === "[") depth++;
-      else if (ch === ")" || ch === "]") {
-        depth--;
-        if (depth === 0) break;
-      }
-    }
-    args.push(selector.slice(at + 5, end));
-    at = selector.indexOf(":has(", at + 5);
-  }
-  return args;
-}
-
-const noHasFocusRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    const checkSelector = (node, selector) => {
-      if (hasArguments(selector).some((arg) => READS_FOCUS_RE.test(arg))) {
-        context.report({
-          node,
-          message: `No \`:has()\` may read focus state (\`${selector}\`); name the box with \`--lf-focus-box\` and read its \`data-lf-control-focus\` marks.`,
-        });
-      }
-    };
-    return {
-      Atrule(node) {
-        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
-        for (const sel of scopeStartSelectors(sourceCode.getText(node.prelude))) {
-          checkSelector(node, sel);
-        }
-      },
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        for (const sel of info.selectors) checkSelector(node.prelude ?? node, sel);
-      },
-    };
-  },
-};
-
-// 14. leaf-css/has-sibling-rare-subject
-// A `:has()` that reads its element's later siblings, as `:has(~ b)` does, names that
-// element by a class, id or attribute, a custom element's tag, `html` or `body`, or
-// reaches it through a `:where()` whose ancestor does, as
-// `aside:where(.layout-sidebar > *)` does. Chromium flags every later sibling of each
-// element it asks such a `:has()` of, and on each write to an attribute some `:has()`
-// reads walks back from a flagged element through every earlier sibling and restyles
-// each one some `:has()` names as its subject. Asked of every child of `main`, as
-// `:where(main > *):has(~ [data-lf-views="parts"])` would ask it, it makes each focus
-// move restyle every block before the focused one; a style query on `main` answers the
-// same question for far less.
-function isRareCompound(compound) {
-  return simpleSelectors(compound).some((part) => {
-    if (part[0] === "." || part[0] === "#" || part[0] === "[") return true;
-    if (part === "html" || part === "body" || part === ":root") return true;
-    if (/^[A-Za-z]/.test(part) && part.includes("-")) return true;
-    if (part.startsWith(":is(") || part.startsWith(":where(")) {
-      const inner = part.slice(part.indexOf("(") + 1, -1);
-      return splitTop(inner, ",").every((each) =>
-        splitTop(each, " >+~").some(isRareCompound),
-      );
-    }
-    return false;
-  });
-}
-
-function hasUnkeyedSiblingWalk(selector) {
-  for (const compound of splitTop(selector, " >+~")) {
-    for (const part of simpleSelectors(compound)) {
-      if (
-        !(
-          part.startsWith(":is(") ||
-          part.startsWith(":where(") ||
-          part.startsWith(":not(") ||
-          part.startsWith(":has(")
-        )
-      ) {
-        continue;
-      }
-      const args = splitTop(part.slice(part.indexOf("(") + 1, -1), ",");
-      if (part.startsWith(":has(") && !isRareCompound(compound)) {
-        if (args.some((each) => each.startsWith("~"))) return true;
-      }
-      for (const each of args) {
-        if (hasUnkeyedSiblingWalk(each.replace(/^[~+>\s]+/, ""))) return true;
-      }
-    }
-  }
-  return false;
-}
-
-const hasSiblingRareSubjectRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    return {
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        for (const sel of info.selectors) {
-          if (hasUnkeyedSiblingWalk(sel)) {
-            context.report({
-              node: node.prelude ?? node,
-              message: `Name the element \`:has(~ …)\` is asked of by a class, id, attribute, or custom tag in \`${sel}\`.`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
-// 15. leaf-css/selector-subject-key
-// A rule should cost only the elements it could style. Chromium files each rule under
-// one id, class, attribute or type its subject names, and skips a rule at once for an
-// element whose ancestors lack the key an ancestor compound names; a rule filed under
-// none it matches against every element it restyles. A key counts alone, in an `:is()`
-// or `:where()` of one selector, or in a nested rule's `&` when the rule it stands in has
-// one selector. A list names none, so `:is(.a, .b)`, `:where(p, li)` and `&::after`
-// under two selectors each cost every element a match, where Firefox, which files a list
-// under each member, pays nothing for them. Write each member as a selector of its own,
-// as `.a, .b`. Where a lighter member must keep the list's weight, name the key at no
-// weight before the list, as `:where(.a):is(.a, .b[x])`, and in a nested rule under a
-// list name one, as `&:where(.a)::after`. Or give the rule an ancestor that names one,
-// as `:where(svg) :where(:not(foreignObject *))` does; `html`, `body` and `main` stand
-// over every element, so they filter nothing. A subject that can name no key, such as
-// `*` or a frame's edge trims (`browser/styles/components/rendered.css`), has no list to
-// split, so this rule leaves it alone; write one only for what every element needs.
-//
-// The ancestor filter is a Bloom filter, so an ancestor's key passes over a rule only
-// where its hash misses the bits the element's ancestors set: `[data-lf-turn="user"]`
-// alone can match those bits on every row of a page, where naming `.lf-margin-face`
-// beside it lets the filter reject the rule. Chromium's selector stats, not this rule,
-// measure what a rule costs.
-//
-// A subject a general sibling combinator (`~`) leads to names an ancestor key too, or
-// every element its key matches reads back over all its earlier siblings, which costs a
-// code block's thousands of token or line spans the square of their count.
-function compoundKeys(compound) {
-  const head = compound.split("::")[0];
-  return simpleSelectors(head).filter((part) => {
-    if (/^[A-Za-z.#[]/.test(part) || part.startsWith(":host")) return true;
-    if (part.startsWith(":is(") || part.startsWith(":where(")) {
-      const args = pseudoArguments(part);
-      return args.length === 1 && compoundKeys(args[0].at(-1)).length > 0;
-    }
-    return false;
-  });
-}
-
-function isListedSubject(compound) {
-  if (compoundKeys(compound).length > 0) return false;
-  const head = compound.split("::")[0];
-  return simpleSelectors(head).some((part) => {
-    if (!(part.startsWith(":is(") || part.startsWith(":where("))) return false;
-    const args = pseudoArguments(part);
-    if (args.length > 1 && args.every((each) => compoundKeys(each.at(-1)).length > 0)) {
-      return true;
-    }
-    return args.length === 1 && isListedSubject(args[0].at(-1));
-  });
-}
-
-function ancestorCompounds(selector) {
-  const compounds = splitTop(selector, " >+~");
-  const joins = [...stripArguments(selector).matchAll(/\s*([>+~])\s*|\s+/g)].map(
-    (m) => m[1] ?? " ",
-  );
-  const out = [];
-  for (let i = 0; i < compounds.length - 1; i++) {
-    if (joins[i] !== "+" && joins[i] !== "~") out.push(compounds[i]);
-  }
-  return out;
-}
-
-function isFilteredAncestor(compound) {
-  return compoundKeys(compound).some(
-    (part) => part !== "html" && part !== "body" && part !== "main",
-  );
-}
-
-const selectorSubjectKeyRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    return {
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        for (const sel of info.selectors) {
-          const compounds = splitTop(sel, " >+~");
-          const subject = compounds.at(-1);
-          const hasFiltered = ancestorCompounds(sel).some(isFilteredAncestor);
-          if (isListedSubject(subject) && !hasFiltered) {
-            context.report({
-              node: node.prelude ?? node,
-              message: `Subject of \`${sel}\` is keyed only through a list; split into separate selectors or name a key first.`,
-            });
-          }
-          const joins = [...stripArguments(sel).matchAll(/\s*([>+~])\s*|\s+/g)].map(
-            (m) => m[1] ?? " ",
-          );
-          if (joins.at(-1) === "~" && !hasFiltered) {
-            context.report({
-              node: node.prelude ?? node,
-              message: `General sibling combinator in \`${sel}\` lacks a filtered ancestor key; name the siblings' parent.`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
-// 16. leaf-css/widget-shadow-scoped
-const NAMED_WIDGET_RE = /(?<![\w-])lf-|:host\b/;
-
-const widgetShadowScopedRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    return {
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        // If any enclosing `@scope` names `lf-` or `:host`, every inner rule is scoped.
-        if (info.scopes.some((s) => NAMED_WIDGET_RE.test(s))) return;
-        // Check expanded selectors: if an enclosing rule already named `lf-` or `:host`,
-        // every expanded selector includes it.
-        for (const sel of info.selectors) {
-          if (!NAMED_WIDGET_RE.test(sel)) {
-            context.report({
-              node: node.prelude ?? node,
-              message: `Rule \`${sel}\` in a sheet shared with the document must name an \`lf-\` element/class or \`:host\`.`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
-// 17. leaf-css/kernel-no-package-tag
-const kernelNoPackageTagRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    const check = (node, prelude) => {
-      const leaked = leaksPackageTag(prelude);
-      if (leaked.length > 0) {
-        context.report({
-          node,
-          message: `Kernel CSS names bundled package tag(s) ${leaked.join(", ")} in \`${prelude}\`; style widgets by registry marks instead.`,
-        });
-      }
-    };
-    return {
-      Rule(node) {
-        if (!node.prelude || ancestorInfo(node, sourceCode).inKeyframes) return;
-        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
-      },
-      Atrule(node) {
-        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
-        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
-      },
-    };
-  },
-};
-
-// 18. leaf-css/kernel-no-coined-class
-const kernelNoCoinedClassRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    const check = (node, prelude) => {
-      const coined = coinedClasses(prelude);
-      if (coined.length > 0) {
-        context.report({
-          node,
-          message: `Kernel CSS names non-Leaf class(es) ${coined.join(", ")} in \`${prelude}\`; use \`lf-\` classes (browser/AGENTS.md).`,
-        });
-      }
-    };
-    return {
-      Rule(node) {
-        if (!node.prelude || ancestorInfo(node, sourceCode).inKeyframes) return;
-        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
-      },
-      Atrule(node) {
-        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
-        check(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
-      },
-    };
-  },
-};
-
-// 19. leaf-css/layout-style-isolation
-const LAYOUT_CLASS_RE = new RegExp(`\\b(${[...LAYOUT_CLASSES].sort().join("|")})\\b`);
-
-const layoutStyleIsolationRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    const rel = relPosix(context.filename);
-    const isLayouts = rel === "browser/layouts.css";
-    const checkText = (node, text) => {
-      if (!isLayouts && LAYOUT_CLASS_RE.test(text)) {
-        context.report({
-          node,
-          message: `Layout class read outside \`browser/layouts.css\` in \`${text}\`.`,
-        });
-      }
-    };
-    return {
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        for (const sel of info.selectors) checkText(node.prelude ?? node, sel);
-      },
-      Atrule(node) {
-        if (node.name.toLowerCase() !== "scope" || !node.prelude) return;
-        checkText(node.prelude, normalizeWs(sourceCode.getText(node.prelude)));
-      },
-      Declaration(node) {
-        if (!isLayouts || ancestorInfo(node, sourceCode).inKeyframes) return;
-        const prop = node.property.toLowerCase();
-        if (
-          prop.startsWith("font") ||
-          prop === "letter-spacing" ||
-          prop === "line-height"
-        ) {
-          context.report({
-            node,
-            message: `\`browser/layouts.css\` owns placement, not type (\`${prop}\`).`,
-          });
-        }
-      },
-    };
-  },
-};
-
-// 20. leaf-css/reduced-motion-owner
+// 12. leaf-css/reduced-motion-owner
 const reducedMotionOwnerRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
@@ -1925,230 +1252,19 @@ const reducedMotionOwnerRule = {
   },
 };
 
-// 21. leaf-css/responsive-query
-// Responsive size queries (`@media` and `@container`) use font-relative `rem`/`em`
-// units and Media Queries Level 4 range syntax (`width >= 44rem`, `height >= 30rem`)
-// so breakpoints stay aligned under zoom and browser text-size settings and read in one
-// syntax across the codebase. With `{ disallowMediaWidth: true }` (Layouts and widget
-// packages), viewport `@media` width/inline-size queries are also refused so components
-// and Layouts adapt to the container holding them rather than the window (`browser/AGENTS.md`,
-// `extending-leaf.md`). Viewport `height` / `block-size` stays allowed because
-// `inline-size` containers cannot answer height queries.
-const LEGACY_SIZE_FEATURE_RE = /^(?:min|max)-(?:width|height|inline-size|block-size)$/;
-const SIZE_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/;
-const INLINE_WIDTH_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|inline-size)$/;
-const ALLOWED_BREAKPOINT_UNITS = new Set(["rem", "em"]);
-
-function collectDimensions(node, out = []) {
-  if (!node || typeof node !== "object") return out;
-  if (node.type === "Dimension") {
-    out.push(node);
-    return out;
-  }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectDimensions(child, out);
-  }
-  return out;
-}
-
-const responsiveQueryRule = {
-  meta: {
-    type: "problem",
-    schema: [
-      {
-        type: "object",
-        properties: { disallowMediaWidth: { type: "boolean" } },
-        additionalProperties: false,
-      },
-    ],
-  },
-  create(context) {
-    const disallowMediaWidth = Boolean(context.options[0]?.disallowMediaWidth);
-
-    function checkUnits(kind, nodes) {
-      for (const node of nodes) {
-        for (const dim of collectDimensions(node)) {
-          if (!ALLOWED_BREAKPOINT_UNITS.has(dim.unit.toLowerCase())) {
-            context.report({
-              node: dim,
-              message: `Use font-relative \`rem\` or \`em\` units instead of \`${dim.value}${dim.unit}\` in \`@${kind}\` size queries so breakpoints scale with text size.`,
-            });
-          }
-        }
-      }
-    }
-
-    function checkMediaWidth(node, kind, name) {
-      if (
-        disallowMediaWidth &&
-        kind === "media" &&
-        INLINE_WIDTH_FEATURE_RE.test(name)
-      ) {
-        context.report({
-          node,
-          message: `Query \`@container\` instead of viewport \`@media\` width (\`${name}\`) in widgets and Layouts so they adapt to the box that holds them.`,
-        });
-      }
-    }
-
-    return {
-      Feature(node) {
-        if (node.kind !== "media" && node.kind !== "container") return;
-        const name = node.name.toLowerCase();
-        if (!SIZE_FEATURE_RE.test(name)) return;
-        checkMediaWidth(node, node.kind, name);
-        if (LEGACY_SIZE_FEATURE_RE.test(name)) {
-          context.report({
-            node,
-            message: `Use range syntax (such as \`(width >= ...)\` or \`(width <= ...)\`) instead of legacy \`${name}\` in \`@${node.kind}\` queries.`,
-          });
-        }
-        checkUnits(node.kind, [node.value]);
-      },
-      FeatureRange(node) {
-        if (node.kind !== "media" && node.kind !== "container") return;
-        const operands = [node.left, node.middle, node.right].filter(Boolean);
-        const feature = operands.find(
-          (o) => o.type === "Identifier" && SIZE_FEATURE_RE.test(o.name.toLowerCase()),
-        );
-        if (!feature) return;
-        const name = feature.name.toLowerCase();
-        checkMediaWidth(node, node.kind, name);
-        checkUnits(
-          node.kind,
-          operands.filter((o) => o !== feature),
-        );
-      },
-    };
-  },
-};
-
-// 22. leaf-css/has-named-anchor
-// When a DOM write may have changed what a `:has()` answers, Firefox restyles each
-// element round the write that it has asked the `:has()` of (its anchors), and what the
-// rule's selector reaches from them, without asking the `:has()` again. Two forms make
-// nearly every element an anchor, so that each write, such as a line a widget draws,
-// restyles boxes the rule never styles, on every page that loads the sheet:
-// - Inside `@scope`, a compound that asks `:has()` without naming its element by a
-//   type, class, id or attribute before the `:has()`. Firefox treats `:scope`, written
-//   or implied, as matching any element while it checks whether two elements may share
-//   a style and while it works out what a write changed. A name written after the
-//   `:has()` comes too late, since Firefox tests a compound's parts in order.
-// - A subject that asks `:has()` without naming its element, where a compound of the
-//   `:has()` names no element, as `:not(…)` or `*` alone doesn't. Firefox tests a
-//   subject against every element the rule's ancestors admit, and such a compound lets
-//   any written element be one the `:has()` reads. Where the `:has()` names an element
-//   in every compound, most writes can't change its answer (one inserted between two
-//   siblings it names still can), so an unnamed subject asking it restyles far less,
-//   and this rule leaves it alone.
-// Name the element at no weight where the rule's weight matters, as
-// `:scope:where(lf-options):has(…)` does, or have the element's owner paint the fact on
-// it, as delivery paints which of a box's children are panes (`data-lf-panes`,
-// `revision_delivery.py`).
-
-// Each `:has()` a compound asks: the compound reported, the part of it before the
-// `:has()`, the `:has()`'s arguments, and whether the compound is the rule's subject.
-// In an `:is()`, `:where()` or `:not()` argument, the last compound stands for the
-// element of the compound around it, and the others for other elements.
-function hasAnchors(compound, { before = "", subject, shown = compound }) {
-  const found = [];
-  const parts = simpleSelectors(compound.split("::")[0]);
-  parts.forEach((part, i) => {
-    const head = before + parts.slice(0, i).join("");
-    if (part.startsWith(":has(")) {
-      found.push({ shown, head, args: splitTop(part.slice(5, -1), ","), subject });
-    } else if (/^:(is|where|not)\(/.test(part)) {
-      for (const each of splitTop(part.slice(part.indexOf("(") + 1, -1), ",")) {
-        const inner = splitTop(each, " >+~");
-        found.push(...hasAnchors(inner.at(-1), { before: head, subject, shown }));
-        for (const other of inner.slice(0, -1)) {
-          found.push(...hasAnchors(other, { subject: false }));
-        }
-      }
-    }
-  });
-  return found;
-}
-
-// Whether a selector names `:scope`, outside attribute selectors and strings.
-const SCOPE_RE = /:scope\b/;
-const namesScope = (selector) =>
-  SCOPE_RE.test(selector.replace(/\[[^\]]*\]|"[^"]*"|'[^']*'/g, ""));
-
-function unnamedHasAnchors(selector, scoped) {
-  const compounds = splitTop(selector, " >+~");
-  return compounds
-    .flatMap((compound, i) =>
-      hasAnchors(compound, { subject: i === compounds.length - 1 }),
-    )
-    .filter(({ head, args, subject }) => {
-      // An `&` left in a rule standing directly in `@scope` is the scope's root.
-      if (namesAnElement(head.replaceAll("&", ":scope"))) return false;
-      if (scoped) return true;
-      return (
-        subject &&
-        args.some((arg) =>
-          splitTop(arg.replace(/^[>+~\s]+/, ""), " >+~").some(
-            (each) => !namesAnElement(each),
-          ),
-        )
-      );
-    })
-    .map(({ shown }) => shown);
-}
-
-const hasNamedAnchorRule = {
-  meta: { type: "problem", schema: [] },
-  create(context) {
-    const { sourceCode } = context;
-    return {
-      Rule(node) {
-        const info = ancestorInfo(node, sourceCode);
-        if (info.inKeyframes) return;
-        const inScope = sourceCode
-          .getAncestors(node)
-          .some(
-            (each) => each.type === "Atrule" && each.name.toLowerCase() === "scope",
-          );
-        for (const sel of info.selectors) {
-          const scoped = inScope || namesScope(sel);
-          for (const anchor of new Set(unnamedHasAnchors(sel, scoped))) {
-            context.report({
-              node: node.prelude ?? node,
-              message: scoped
-                ? `Name the element \`${anchor}\` asks \`:has()\` of by a type, class, id or attribute before the \`:has()\`: Firefox treats \`:scope\` as any element, so every element can become an anchor that a write restyles.`
-                : `Name the element \`${anchor}\` asks \`:has()\` of, or an element in each compound of the \`:has()\`: Firefox asks a subject's \`:has()\` of every element the rule's ancestors admit, and an unnamed compound lets every write restyle them.`,
-            });
-          }
-        }
-      },
-    };
-  },
-};
-
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
   "theme-colours": themeColoursRule,
   "theme-radii": themeRadiiRule,
   "theme-motion": themeMotionRule,
-  "reduced-motion-owner": reducedMotionOwnerRule,
-  "page-layer-z-index": pageLayerZIndexRule,
   "theme-lifts": themeLiftsRule,
   "interface-font": interfaceFontRule,
   "font-size-token": fontSizeTokenRule,
   "ring-placement": ringPlacementRule,
-  "hover-media": hoverMediaRule,
   "no-rounded-side-edge": noRoundedSideEdgeRule,
-  "has-typed-subject": hasTypedSubjectRule,
-  "no-has-focus": noHasFocusRule,
-  "has-sibling-rare-subject": hasSiblingRareSubjectRule,
-  "has-named-anchor": hasNamedAnchorRule,
-  "selector-subject-key": selectorSubjectKeyRule,
-  "widget-shadow-scoped": widgetShadowScopedRule,
+  "reduced-motion-owner": reducedMotionOwnerRule,
   "kernel-no-package-tag": kernelNoPackageTagRule,
   "kernel-no-coined-class": kernelNoCoinedClassRule,
-  "layout-style-isolation": layoutStyleIsolationRule,
-  "responsive-query": responsiveQueryRule,
 };
 
 export const cssPlugin = { rules: cssRules };

@@ -49,6 +49,7 @@ from leaf.source.layer import (
     package_layer_inputs,
     selectable_packages,
 )
+from leaf.source.package_lint import lint_package
 from leaf.source.registry.contract import read_registry_declarations
 from leaf.source.styles import set_properties, unguarded_reads
 
@@ -527,6 +528,7 @@ def cmd_package_check(package: Path, render: bool = False) -> dict:
     advice = [
         *layer_advice([package], composition.vocabulary.registry),
         *unset_properties(package, composition),
+        *lint_package(package),
     ]
     if not render:
         return reported(0, advice)

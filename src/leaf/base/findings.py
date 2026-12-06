@@ -1159,6 +1159,217 @@ _TEXT = {
         " declaration reading it computes to nothing; read a theme token"
         ' (extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback'
     ),
+    # Static CSS and JS conventions checked identically on bundled and author packages
+    # (`source/css_lint.py`, `source/js_lint.py`, `source/package_lint.py`).
+    "css-responsive-query": lambda at, v: {
+        "media-width": (
+            "{sheet}:{line}: query `@container` instead of viewport `@media` width"
+            " (`{feature}`) so widgets and Layouts adapt to the box that holds them"
+        ),
+        "legacy-feature": (
+            "{sheet}:{line}: use range syntax (such as `(width >= ...)`) instead of"
+            " legacy `{feature}` in `@{at_rule}` queries"
+        ),
+        "unit": (
+            "{sheet}:{line}: use font-relative `rem` or `em` units instead of"
+            " `{unit}` in `@{at_rule}` size queries so breakpoints scale with text size"
+        ),
+    }[v["kind"]].format(**v),
+    "css-layout-isolation": lambda at, v: {
+        "layout-class": (
+            "{sheet}:{line}: `{subject}` reads a Layout class outside `layouts.css`;"
+            " adapt to theme tokens and `@container` queries instead"
+        ),
+        "host-context": (
+            "{sheet}:{line}: avoid `:host-context()` in `{subject}`; adapt to theme"
+            " tokens and `@container` queries instead"
+        ),
+        "layout-typography": (
+            "{sheet}:{line}: `layouts.css` owns placement, not type (`{subject}`)"
+        ),
+    }[v["kind"]].format(**v),
+    "css-page-layer-z-index": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: bare `z-index: {v['value']}` outside local"
+        " stacking range `-1..5`; keep z-index inside a local stacking context"
+        " (`isolation: isolate`) or use a `--lf-z-*` token"
+    ),
+    "css-hover-media": lambda at, v: {
+        "hover-paint": (
+            "{sheet}:{line}: hover paint `{property}: {value}` stands outside"
+            " `@media (hover: hover)`, so a touch tap leaves it painted"
+        ),
+        "no-hover-motion": (
+            "{sheet}:{line}: motion `{property}: {value}` under"
+            " `@media (hover: none)` or `not (hover: hover)` keeps reveal transitions"
+            " active on touch"
+        ),
+        "hover-motion": (
+            "{sheet}:{line}: hover motion `{property}: {value}` stands outside"
+            " `@media (hover: hover)`, so a sticky touch `:hover` keeps the motion"
+            " active"
+        ),
+    }[v["kind"]].format(**v),
+    "css-has-typed-subject": lambda at, v: {
+        "after-has": (
+            "{sheet}:{line}: name an element in the subject after `:has()` in"
+            " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
+            " attribute writes"
+        ),
+        "scope-bare-has": (
+            "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
+            " bare `:has()`"
+        ),
+        "scope-unkeyed-has": (
+            "{sheet}:{line}: key `@scope ({selector})` by a class, id, or attribute"
+            " rather than a type alone"
+        ),
+    }[v["kind"]].format(**v),
+    "css-no-has-focus": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: `:has()` must not read focus state"
+        f" (`{v['selector']}`); name the box with `--lf-focus-box` and read its"
+        " `data-lf-control-focus` marks"
+    ),
+    "css-has-sibling-subject": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: name the element `:has(~ …)` is asked of by a"
+        f" class, id, attribute, or custom tag in `{v['selector']}`"
+    ),
+    "css-has-named-anchor": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()` of"
+        " by a type, class, id, or attribute before `:has()` so Firefox does not test"
+        " every element as an anchor"
+        if v["scoped"]
+        else f"{v['sheet']}:{v['line']}: name the element `{v['anchor']}` asks `:has()`"
+        " of, or an element in each compound inside `:has()`, so Firefox does not"
+        " restyle unrelated siblings on writes"
+    ),
+    "css-selector-subject-key": lambda at, v: {
+        "listed-subject": (
+            "{sheet}:{line}: subject of `{selector}` is keyed only through a list;"
+            " split into separate selectors or name a key first"
+        ),
+        "sibling-unfiltered": (
+            "{sheet}:{line}: general sibling combinator in `{selector}` lacks a"
+            " filtered ancestor key; name the siblings' parent"
+        ),
+    }[v["kind"]].format(**v),
+    "css-widget-shadow-scoped": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
+        " name an `lf-` element/class or `:host`"
+    ),
+    "js-placement": lambda at, v: {
+        "scroll-into-view": (
+            "{file}:{line}: reveal with `scrollIntoView(node, options)` from"
+            " `/runtime/widget-api.js` or `HtmlCommand.scrollIntoView`: native reveal"
+            " can scroll an enclosing page"
+        ),
+        "focus-destination-ref": (
+            "{file}:{line}: call `focusDestination(node, cause)` with its cause"
+            " rather than passing it as a value"
+        ),
+        "focus-destination-cause": (
+            "{file}:{line}: `focusDestination` must name its cause"
+        ),
+        "focus": (
+            "{file}:{line}: place focus with `HtmlCommand.focus` or"
+            " `focusDestination(node, cause)`: a plain `.focus()` publishes as the"
+            " user's own move"
+        ),
+    }[v["kind"]].format(**v),
+    "js-scroll-write": lambda at, v: {
+        "assign": (
+            "{file}:{line}: reveal with `scrollIntoView(node, options)` or set an"
+            " offset with `scrollTo({{top, left, behavior}})` rather than assigning"
+            " `{name}` directly"
+        ),
+        "missing-behavior": (
+            "{file}:{line}: pass an explicit `behavior` option to `{name}()` (such"
+            ' as `behavior: "instant"`) so a page\'s `scroll-behavior: smooth` does'
+            " not override it"
+        ),
+        "bound-end": (
+            '{file}:{line}: widgets declaring `"bound": "end"` follow new entries'
+            " automatically; omit manual `{name}()` scrolling"
+        ),
+    }[v["kind"]].format(**v),
+    "js-history-write": lambda at, v: (
+        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
+        " document history traversal"
+    ),
+    "js-rendering-global": lambda at, v: (
+        f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
+        f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
+        " Leaf's settled reading tracks rendering work"
+    ),
+    "js-random-uuid": lambda at, v: (
+        f"{v['file']}:{v['line']}: mint ids with a counter rather than"
+        " `crypto.randomUUID`, which is absent over plain HTTP"
+    ),
+    "js-top-level-await": lambda at, v: (
+        f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
+        " inside a function or Effect instead"
+    ),
+    "js-children-spread": lambda at, v: (
+        f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
+        " than spreading `...rows`; Effect UI flattens array arguments"
+    ),
+    "js-layout-isolation": lambda at, v: (
+        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
+        " theme tokens and CSS `@container` queries instead"
+    ),
+    "js-controls-by-role": lambda at, v: (
+        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
+        " `ACTION_FACES` in the table's exact order"
+        if v["kind"] == "doc-order"
+        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
+        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
+    ),
+    "js-spelled-key": lambda at, v: (
+        f"{v['file']}:{v['line']}: offer the action as a press or announce its key"
+        " through `lf-announce` rather than spelling a shortcut glyph in copy"
+    ),
+    "js-focus-listener": lambda at, v: (
+        f"{v['file']}:{v['line']}: read focus changes from `onCurrentLocation`"
+        f" (`/runtime/widget-api.js`) rather than listening for `{v['event']}`,"
+        " which misses moves inside shadow trees"
+    ),
+    "js-widget-component": lambda at, v: {
+        "lit-import": (
+            "{file}:{line}: import `defineWidget` from `/runtime/effect-widget.js`"
+            " instead of `{name}`"
+        ),
+        "lit-class": (
+            "{file}:{line}: write drawing widgets with `defineWidget` rather than"
+            " `{name}`"
+        ),
+        "attach-shadow": (
+            "{file}:{line}: widgets draw in light DOM via `defineWidget`; use"
+            " `shadowStage` when wrapping a library that requires a shadow root"
+        ),
+    }[v["kind"]].format(**v),
+    "js-widget-state": lambda at, v: (
+        f"{v['file']}:{v['line']}: keep persistent user state in Leaf (`verbs` +"
+        " `RecordAction`) and tab view state in `kept` members rather than"
+        f" `{v['name']}`"
+    ),
+    "js-widget-keyboard": lambda at, v: (
+        f"{v['file']}:{v['line']}: declare widget shortcuts via `Contribute({{ keys }})`"
+        f" instead of global `{v['event']}` listeners so Leaf's key register and help"
+        " stay unified"
+    ),
+    "js-widget-time": lambda at, v: (
+        f'{v["file"]}:{v["line"]}: draw `<lf-age datetime="…">` for relative ages'
+        " instead of formatting with `Intl.RelativeTimeFormat`"
+    ),
+    "js-widget-motion": lambda at, v: (
+        f"{v['file']}:{v['line']}: animate with CSS transitions or `motion()` from"
+        " `/runtime/widget-api.js` instead of `element.animate([...])` so reduced"
+        " motion and pre-presentation gates hold"
+    ),
+    "js-widget-viewport-width": lambda at, v: (
+        f"{v['file']}:{v['line']}: query a CSS `@container` inline-size container"
+        f" instead of `matchMedia({v['query']!r})` so the widget adapts to whatever"
+        " box holds it"
+    ),
     "unserved-media": _refuses(
         _SHOWS,
         lambda at, v: (

@@ -1,5 +1,6 @@
-/* Fault controls for the CSS design-system and performance rules in
-   `.config/eslint-css-rules.mjs`. */
+/* Fault controls for the Leaf-internal CSS design-system rules in
+   `.config/eslint-css-rules.mjs`. Shared CSS convention and selector-cost rules are
+   tested in `tests/model/test_package_lint.py`. */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -159,22 +160,28 @@ test("reduced-motion-owner keeps reduced motion in state.css and forbids animati
   );
 });
 
-test("page-layer-z-index refuses bare integers outside -1..5 except chrome root", () => {
+test("no-rounded-side-edge refuses thick one-sided border or inset shadow beside non-zero radius", () => {
   assert.deepEqual(
     reports(
-      "page-layer-z-index",
-      ".local { z-index: 2; } .tok { z-index: var(--lf-z-panel); }",
+      "no-rounded-side-edge",
+      ".sq { border-left: 3px solid var(--lf-accent); border-radius: 0; } .room { border-left: 3px solid transparent; border-radius: var(--lf-r); }",
     ),
     [],
   );
-  assert.deepEqual(
-    reports("page-layer-z-index", ":root > .lf-chrome { z-index: 2147483640; }", {
-      filename: file("browser/elements.css"),
-    }),
-    [],
+  assert.equal(
+    reports(
+      "no-rounded-side-edge",
+      ".bad { border-inline-start: 3px solid var(--lf-accent); border-radius: var(--lf-r); }",
+    ).length,
+    1,
   );
-  assert.equal(reports("page-layer-z-index", ".high { z-index: 50; }").length, 1);
-  assert.equal(reports("page-layer-z-index", ".low { z-index: -10; }").length, 1);
+  assert.equal(
+    reports(
+      "no-rounded-side-edge",
+      ".bad { box-shadow: inset 3px 0 0 var(--lf-accent); border-radius: var(--lf-r); }",
+    ).length,
+    1,
+  );
 });
 
 test("theme-lifts refuses spelled elevation blur shadows while allowing raise tokens and sharp rings", () => {
@@ -249,194 +256,7 @@ test("ring-placement requires ring offset tokens", () => {
   assert.equal(reports("ring-placement", ".bad { --lf-ring-at: 2px; }").length, 1);
 });
 
-test("hover-media requires @media (hover: hover) for painted hover states and hover/touch motion", () => {
-  const allowed = `
-    .ok { transition: var(--lf-fade, none); }
-    @media (hover: hover) {
-      .a:hover { color: var(--lf-accent); transition: opacity var(--lf-motion-disclosure); }
-      .ok:is(:hover, :focus-visible) { --lf-fade: opacity var(--lf-motion-disclosure); }
-    }
-    .b:hover { opacity: 1; background: none; transition: none; transition-duration: 0s; animation-play-state: paused; }
-    @media (hover: none) {
-      .ok { --lf-offered: 1; transition: none; --lf-fade: none; }
-    }
-    @media not (hover: hover) {
-      .b:hover { background-color: transparent; }
-    }
-  `;
-  assert.deepEqual(reports("hover-media", allowed), []);
-
-  assert.equal(
-    reports("hover-media", ".a:hover { background: var(--lf-tint); }").length,
-    1,
-  );
-  assert.equal(
-    reports("hover-media", ".a { &:hover { color: var(--lf-accent); } }").length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "hover-media",
-      ".a:hover { transition: opacity var(--lf-motion-disclosure); }",
-    ).length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "hover-media",
-      ".a { transition: var(--lf-fade, none); } .a:is(:hover, :focus-visible) { --lf-fade: opacity var(--lf-motion-disclosure); }",
-    ).length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "hover-media",
-      ".a { transition: var(--lf-fade, none); } @media (hover: none) { .a { --lf-fade: opacity var(--lf-motion-disclosure); } }",
-    ).length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "hover-media",
-      "@media (hover: none) { .a { transition: opacity var(--lf-motion-disclosure); } }",
-    ).length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "hover-media",
-      "@media not (hover: hover) { .a { transition: opacity var(--lf-motion-disclosure); } }",
-    ).length,
-    1,
-  );
-});
-
-test("no-rounded-side-edge refuses thick one-sided border or inset shadow beside non-zero radius", () => {
-  assert.deepEqual(
-    reports(
-      "no-rounded-side-edge",
-      ".sq { border-left: 3px solid var(--lf-accent); border-radius: 0; } .room { border-left: 3px solid transparent; border-radius: var(--lf-r); }",
-    ),
-    [],
-  );
-  assert.equal(
-    reports(
-      "no-rounded-side-edge",
-      ".bad { border-inline-start: 3px solid var(--lf-accent); border-radius: var(--lf-r); }",
-    ).length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "no-rounded-side-edge",
-      ".bad { box-shadow: inset 3px 0 0 var(--lf-accent); border-radius: var(--lf-r); }",
-    ).length,
-    1,
-  );
-});
-
-test("has-typed-subject, no-has-focus, and has-sibling-rare-subject guard Chromium :has() costs", () => {
-  assert.deepEqual(
-    reports("has-typed-subject", ".a:has(> b) > .q { color: inherit; }"),
-    [],
-  );
-  assert.equal(
-    reports("has-typed-subject", ".a:has(> b) > * { color: inherit; }").length,
-    1,
-  );
-  assert.equal(
-    reports("has-typed-subject", ".a:has(> b)::placeholder { color: inherit; }").length,
-    1,
-  );
-  assert.equal(
-    reports(
-      "has-typed-subject",
-      "@scope (div:has(> lf-toc)) { .x { color: inherit; } }",
-    ).length,
-    1,
-  );
-
-  assert.deepEqual(
-    reports("no-has-focus", ".a:has(> .b) > .c { color: inherit; }"),
-    [],
-  );
-  assert.equal(
-    reports("no-has-focus", ".a:has(:focus) > .c { color: inherit; }").length,
-    1,
-  );
-  assert.equal(
-    reports("no-has-focus", ".a:has([data-lf-focus]) > .c { color: inherit; }").length,
-    1,
-  );
-
-  assert.deepEqual(
-    reports("has-sibling-rare-subject", ".lead:has(~ .tail) { color: inherit; }"),
-    [],
-  );
-  assert.equal(
-    reports("has-sibling-rare-subject", "aside:has(~ .tail) { color: inherit; }")
-      .length,
-    1,
-  );
-});
-
-test("has-named-anchor refuses a :has() Firefox would ask of nearly every element", () => {
-  for (const named of [
-    "lf-x:has(> .b) { color: inherit; }",
-    ":has(> .b) > pre { color: inherit; }",
-    ".y > :where(.a, :has(> .a)) { color: inherit; }",
-    "[data-x]:is(:has(> .e), [data-f]) { color: inherit; }",
-    ".y > :not([data-g], pre:has(> [data-g])) { color: inherit; }",
-    "@scope (lf-x) { :scope:where(lf-x):has(> .b) .q { color: inherit; } }",
-    ':has(> .b) [data-label=":scope"] { color: inherit; }',
-  ]) {
-    assert.deepEqual(reports("has-named-anchor", named), [], named);
-  }
-  for (const unnamed of [
-    ".y :has(> :not(.b)) { color: inherit; }",
-    ".y :not(.z):has(> .b, > *) { color: inherit; }",
-    "@scope (lf-x) { :scope:has(> .b) .q { color: inherit; } }",
-    "@scope (lf-x) { :scope:not(:has(> .b)) { .q { color: inherit; } } }",
-    "@scope (lf-x) { :where(:scope):has(> .b) .q { color: inherit; } }",
-    "@scope (lf-x) { :scope:has(> .b):where(lf-x) .q { color: inherit; } }",
-    "@scope (lf-x) { :has(> .b) .q { color: inherit; } }",
-    "@scope (lf-x) { :is(:scope:has(> .b) .q) { color: inherit; } }",
-    "@scope { &:has(> .b) .q { color: inherit; } }",
-  ]) {
-    assert.notDeepEqual(reports("has-named-anchor", unnamed), [], unnamed);
-  }
-});
-
-test("selector-subject-key refuses unkeyed list subjects and unanchored general siblings", () => {
-  assert.deepEqual(
-    reports("selector-subject-key", ".list > .lead ~ span { color: inherit; }"),
-    [],
-  );
-  assert.equal(
-    reports("selector-subject-key", ":is(.a, .b) { color: inherit; }").length,
-    1,
-  );
-  assert.equal(
-    reports("selector-subject-key", ".lead ~ span { color: inherit; }").length,
-    1,
-  );
-});
-
-test("widget-shadow-scoped requires lf- or :host on every rule", () => {
-  assert.deepEqual(
-    reports(
-      "widget-shadow-scoped",
-      ":host(lf-diff) .row { display: block; } @scope (lf-diff) { .cell { display: block; } }",
-    ),
-    [],
-  );
-  assert.equal(
-    reports("widget-shadow-scoped", "[data-separator] { display: block; }").length,
-    1,
-  );
-});
-
-test("kernel-no-package-tag, kernel-no-coined-class, and layout-style-isolation enforce boundaries", () => {
+test("kernel-no-package-tag and kernel-no-coined-class enforce kernel boundaries", () => {
   assert.deepEqual(leaksPackageTag("lf-toc > a"), ["lf-toc"]);
   assert.equal(
     reports("kernel-no-package-tag", "lf-toc { display: block; }", {
@@ -464,78 +284,10 @@ test("kernel-no-package-tag, kernel-no-coined-class, and layout-style-isolation 
     }).length,
     1,
   );
-
-  assert.equal(
-    reports("layout-style-isolation", ".layout-column { display: grid; }", {
-      filename: pkgSheet,
-    }).length,
-    1,
-  );
-  assert.equal(
-    reports("layout-style-isolation", ".layout-column { font-size: var(--lf-t-5); }", {
-      filename: file("browser/layouts.css"),
-    }).length,
-    1,
-  );
 });
 
-test("responsive-query enforces rem/em units, range syntax, and container queries in widgets/Layouts", () => {
-  const good = `
-    @media screen and (height >= 30rem) { .a { color: inherit; } }
-    @media screen and (width <= 40rem) { .a { color: inherit; } }
-    @media (hover: hover) and (pointer: fine) { .a { color: inherit; } }
-    @container lf-shell (width >= 44rem) { .a { color: inherit; } }
-    @container (width >= calc(9.5em + 1rem + 20em)) { .a { color: inherit; } }
-    @container (30rem <= inline-size <= 60rem) { .a { color: inherit; } }
-    @container style(--lf-full-height: 1) { .a { color: inherit; } }
-  `;
-  assert.deepEqual(reports("responsive-query", good, { filename: kernelSheet }), []);
-
-  const badUnitsAndPrefix = `
-    @media screen and (max-width: 640px) { .a { color: inherit; } }
-    @media screen and (width <= 640px) { .a { color: inherit; } }
-    @container (min-width: 43.5rem) { .a { color: inherit; } }
-    @container (width >= calc(9.5em + 16px + 20em)) { .a { color: inherit; } }
-    @media screen and (height >= 480px) { .a { color: inherit; } }
-    @container (width <= 50vw) { .a { color: inherit; } }
-  `;
-  // max-width: 640px reports both legacy prefix and px unit (2); the other 5 report 1 each.
-  assert.equal(
-    reports("responsive-query", badUnitsAndPrefix, { filename: kernelSheet }).length,
-    7,
-  );
-
-  // With disallowMediaWidth: viewport height and device features stay allowed,
-  // while viewport width / inline-size @media queries are refused.
-  const widgetGood = `
-    @media screen and (height >= 30rem) { .a { color: inherit; } }
-    @media (hover: hover) and (pointer: fine) and (height >= 30rem) { .a { color: inherit; } }
-    @container (width <= 36rem) { .a { color: inherit; } }
-  `;
-  assert.deepEqual(
-    reports("responsive-query", widgetGood, {
-      options: [{ disallowMediaWidth: true }],
-    }),
-    [],
-  );
-
-  const widgetBad = `
-    @media (width <= 36rem) { .a { color: inherit; } }
-    @media screen and (inline-size >= 45rem) { .a { color: inherit; } }
-    @media (30rem <= width <= 60rem) { .a { color: inherit; } }
-  `;
-  assert.equal(
-    reports("responsive-query", widgetBad, {
-      options: [{ disallowMediaWidth: true }],
-    }).length,
-    3,
-  );
-});
-
-test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and responsive-query", () => {
+test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", () => {
   const repoRoot = file("");
-  // The authored pages are the ones git doesn't ignore: `leaf-dev` builds pages such as
-  // `examples/corpus.html` beside them, which aren't authored.
   const htmlFiles = execFileSync(
     "git",
     [
@@ -565,11 +317,10 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge and
     if (styles.length === 0) continue;
     checked++;
     const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");
-    const cssText = styles.join("\n");
-    for (const rule of ["no-rounded-side-edge", "responsive-query"]) {
-      for (const msg of reports(rule, cssText, { filename: `${htmlFile}.css` })) {
-        findings.push(`${rel} (${rule}): ${msg}`);
-      }
+    for (const msg of reports("no-rounded-side-edge", styles.join("\n"), {
+      filename: `${htmlFile}.css`,
+    })) {
+      findings.push(`${rel}: ${msg}`);
     }
   }
   assert.ok(checked > 0, "expected authored HTML pages with inline <style> blocks");

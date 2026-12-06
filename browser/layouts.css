@@ -122,7 +122,7 @@
    * every write; asked by each child of `main` of its later siblings, as `:has(~ …)`,
    * it made Chromium walk every earlier sibling of the focused block on each focus
    * move and restyle them
-   * (leaf-css/has-sibling-rare-subject). No class or tag
+   * (`css-has-sibling-subject`). No class or tag
    * narrows the subject, so the browser tests the rule against every element;
    * `:where(main > *)` comes first so that an element outside `main` fails at once. */
   @property --lf-holds-parts {

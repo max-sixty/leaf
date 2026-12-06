@@ -1,5 +1,8 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
 import pytest
 from browser.startup.test_hosting import (
     HOLD_COMMANDS,
@@ -10,8 +13,11 @@ from browser.startup.test_hosting import (
     live_sample,
     readiness,
 )
+from interact_support import PLUGIN_ROOT, running_http_server
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
+    consume_browser_errors,
     holding,
     leaf_page,
     open_page,
@@ -388,3 +394,172 @@ def test_a_reset_sample_has_drawn_its_new_page_once_the_page_reads_arrived(
     page.evaluate("() => heldCommands.forEach(send => send())")
     assert len(allocated) == 1
     assert drawn == [None, ""]
+
+
+@pytest.mark.parametrize("clipboard_allowed", [True, False], ids=["allowed", "denied"])
+def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
+    browser, serve, clipboard_allowed
+):
+    """The cross-origin sidecar delegates clipboard access to the page and a nested
+    sample remains isolated. Copy keeps focus through an edit and reports the outcome
+    of one write attempt, including when permissions policy denies the write."""
+    source = leaf_page(
+        "Sidecar clipboard",
+        """<h1 id="h">Sidecar clipboard</h1>
+<lf-group id="demo-group" label="Demo">
+  <h2 id="demo-h">Demo</h2>
+  <lf-playground id="demo">
+    <div slot="preview"><p>Preview</p></div>
+    <aside slot="controls">
+      <label id="mode">Mode
+        <select name="mode">
+          <option value="stable" selected>Stable</option>
+          <option value="canary">Canary</option>
+        </select>
+      </label>
+    </aside>
+    <lf-playground-output>Apply mode <output for="mode"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-sample id="nested" label="Nested sample">
+  <template id="nested-source" data-sample>
+    <h1>Sample</h1><p>No clipboard access here.</p>
+  </template>
+</lf-sample>""",
+    )
+    embedded_url = live_url(serve(source, packages=("playground",)))
+    sidecar_dir = PLUGIN_ROOT / "sidecars" / "leaf"
+    snapshot = {
+        "conversationId": "conv-1",
+        "etag": "etag-1",
+        "pages": [
+            {
+                "page": str(serve.page_dir),
+                "title": "Sidecar clipboard",
+                "url": embedded_url,
+                "embed_url": embedded_url,
+                "on_user": 1,
+                "threads": {"open": 0, "unread": 0},
+                "harness": "antigravity",
+                "claim_session": "conv-1",
+                "session_name": "Test",
+                "session_alive": True,
+            }
+        ],
+        "otherPages": [],
+    }
+    static_types = {
+        "/": ("index.html", "text/html; charset=utf-8"),
+        "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+        "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    }
+
+    class SidecarHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/api/pages":
+                body = json.dumps(snapshot).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            entry = static_types.get(path)
+            if entry is None:
+                self.send_error(404)
+                return
+            filename, content_type = entry
+            body = (sidecar_dir / filename).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            if path == "/" and not clipboard_allowed:
+                self.send_header("Permissions-Policy", "clipboard-write=()")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format, *args):
+            pass
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), SidecarHandler)
+    with running_http_server(httpd):
+        sidecar_port = httpd.server_address[1]
+        context = browser.new_context(
+            viewport={"width": 1200, "height": 900},
+            permissions=["clipboard-read", "clipboard-write"],
+        )
+        page = context.new_page()
+        watched(page)
+        # Load the sidecar on `localhost` while the embedded Leaf page runs on
+        # `127.0.0.1:<other-port>`, matching Chromium's cross-origin iframe boundary.
+        page.goto(f"http://localhost:{sidecar_port}/?conversationId=conv-1")
+        frame_el = page.locator("#frame")
+        expect(frame_el).to_be_visible()
+        child = frame_el.element_handle().content_frame()
+        wait_until_ready(child)
+
+        playground = child.locator("#demo")
+        child.evaluate("""() => {
+          window.clipboardWrites = [];
+          const writeText = Clipboard.prototype.writeText;
+          Clipboard.prototype.writeText = function (value) {
+            window.clipboardWrites.push(value);
+            return writeText.call(this, value);
+          };
+        }""")
+        reveal = playground.get_by_role("button", name="Show instruction")
+        reveal.press("Enter")
+        copy = playground.get_by_role(
+            "dialog", name="Instruction to agent"
+        ).get_by_role("button")
+        expect(copy).to_have_accessible_name("Copy instruction")
+        page.keyboard.press("Tab")
+        expect(copy).to_be_focused()
+        focused_copy = copy.element_handle()
+
+        playground.evaluate("widget => { widget.values = { mode: 'canary' }; }")
+        expect(playground.locator("lf-playground-output")).to_have_text(
+            "Apply mode canary."
+        )
+        expect(copy).to_be_focused()
+        assert copy.evaluate("(button, before) => button === before", focused_copy)
+
+        feedback = copy.evaluate_handle("""button => {
+          const labels = [];
+          for (const event of ["lf-copy", "lf-copy-error"])
+            button.addEventListener(event, () => labels.push(button.getAttribute("aria-label")));
+          return labels;
+        }""")
+        instruction = "Apply mode canary."
+        if clipboard_allowed:
+            page.keyboard.press("Enter")
+            expect(
+                child.get_by_role("region", name="Leaf").get_by_text(
+                    "Instruction copied", exact=True
+                )
+            ).to_be_visible()
+            assert page.evaluate("navigator.clipboard.readText()") == instruction
+        else:
+            copy.click()
+            consume_browser_errors(
+                page, "Permissions policy violation: The Clipboard API"
+            )
+        child.wait_for_function("labels => labels.length > 0", arg=feedback)
+        assert feedback.json_value() == [
+            "Instruction copied" if clipboard_allowed else "Unable to copy instruction"
+        ]
+        assert child.evaluate("window.clipboardWrites") == [instruction]
+        expect(copy).to_have_accessible_name("Copy instruction")
+
+        # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
+        sample = child.locator("#nested")
+        expect(sample).to_have_js_property("loadState", "ready")
+        grandchild = sample.locator("iframe").element_handle().content_frame()
+        assert (
+            grandchild.evaluate(
+                "document.featurePolicy.allowsFeature('clipboard-write')"
+            )
+            is False
+        )
+        # Leave the sidecar before its server stops so its poll loop does not fire
+        # during `browser` fixture teardown.
+        page.goto("about:blank")

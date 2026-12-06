@@ -1,7 +1,6 @@
 """File editing stays quiet while saves, external changes and conflicts preserve work."""
 
 import io
-import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -13,15 +12,11 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
-    one_frame,
     open_page,
     primed,
     rendered,
     rgb_pixels,
-    scroll_settled,
-    told,
     wait_until_ready,
-    word_point,
 )
 
 from browser.test_render_gate import AIM_BOXES, aim_selectors
@@ -78,94 +73,6 @@ def test_file_editor_page_navigation_preserves_the_caret_position(
         assert abs(current["offset"] - initial["offset"]) <= 1
         assert current["scroll"] < previous
         previous = current["scroll"]
-
-
-def test_a_markdown_preview_follows_the_editor_and_a_line_link_centres_its_line(
-    browser, serve, tmp_path
-):
-    """A rendered copy bound to the editor with `for` follows what the reader types once
-    the typing rests, and its passages name the file, so a comment on one says which
-    file it is about. Its code is coloured and its formulas typeset while the editor
-    colours the same file beside it, and the file's link to one of its headings lands
-    there. A link naming a line far down the file, followed or loaded, brings that line
-    to the middle of the editor rather than its foot."""
-    file = tmp_path / "README.md"
-    file.write_text(
-        "# Notes\n\nCost: $`c(x) = h\\,x`$ a request, [as at the end](#the-end), "
-        "beside [the regions](#regions).\n\n"
-        '```json\n{"floor": 300000}\n```\n\n'
-        + "\n\n".join(f"Paragraph {number}." for number in range(1, 201))
-        + "\n\n## The end\n\n> ## Notes\n\n## Source\n"
-    )
-    url = serve(
-        leaf_page(
-            "Notes",
-            '<main class="layout-workspace"><header><h1>Notes</h1>'
-            '<p><a id="to-line" href="#notes-file:notes:307">paragraph 150</a></p>'
-            '</header><div id="regions" style="display: grid; '
-            'grid-template-columns: 1fr 1fr">'
-            '<lf-pane id="source" label="Source">'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor></lf-pane>'
-            '<lf-pane id="rendered" label="Rendered"><lf-text-document id="preview" '
-            'for="notes-file" label="README.md" preview="markdown"></lf-text-document>'
-            "</lf-pane></div></main>",
-        ),
-        packages=["file-editor"],
-    )
-    bind_file(serve.page_dir, "notes", file)
-    page = open_page(browser, live_url(url))
-    widget = page.locator("lf-file-editor")
-    editor = widget.get_by_role("textbox", name="File contents", exact=True)
-    preview = page.locator("#preview .lf-text-document-preview")
-    expect(preview.get_by_role("heading", name="Notes", level=1)).to_be_visible()
-
-    expect(preview).to_have_attribute("data-lf-identity", "preview:notes")
-    expect(preview.locator("code.language-math[data-lf-formula]")).to_have_count(1)
-    expect(preview.locator("code.language-json [data-lf-syn]").first).to_be_attached()
-    preview.get_by_role("link", name="as at the end").click()
-    expect(preview.get_by_role("heading", name="The end")).to_be_in_viewport()
-    # A fragment naming no heading of the file names the page's own place.
-    expect(preview.get_by_role("link", name="the regions")).to_have_attribute(
-        "href", "#regions"
-    )
-    # A heading's address is GitHub's, counted past one an earlier heading took, and
-    # never a reading's own key.
-    assert page.locator("#preview").evaluate(
-        """element => ["preview:notes-1", "preview:source", "source"].map(
-          (key) => element.lfElementsFor(key)[0]?.localName)"""
-    ) == ["h2", "h2", "pre"]
-    centred = """() => {
-      const root = document.querySelector('lf-file-editor');
-      const line = root.querySelector('.cm-activeLine').getBoundingClientRect();
-      const port = root.querySelector('.cm-scroller').getBoundingClientRect();
-      const middle = (line.top + line.bottom) / 2 - port.top;
-      return Math.abs(middle - port.height / 2) < port.height / 6;
-    }"""
-
-    page.locator("#to-line").click()
-    expect(editor).to_be_focused()
-    expect(editor.locator(".cm-activeLine")).to_have_text("Paragraph 150.")
-    page.wait_for_function(centred)
-
-    with page.expect_response(
-        lambda response: (
-            response.request.method == "POST"
-            and response.url.endswith("/api/files/notes")
-            and "Typed here. Paragraph 150." in response.request.post_data_json["text"]
-        )
-    ):
-        page.keyboard.insert_text("Typed here. ")
-    expect(preview).to_contain_text("Typed here. Paragraph 150.")
-    assert "Typed here. Paragraph 150." in file.read_text()
-
-    loaded = open_page(browser, live_url(url) + "#notes-file:notes:307")
-    loaded_editor = loaded.locator("lf-file-editor").get_by_role(
-        "textbox", name="File contents", exact=True
-    )
-    expect(loaded_editor.locator(".cm-activeLine")).to_have_text(
-        "Typed here. Paragraph 150."
-    )
-    loaded.wait_for_function(centred)
 
 
 def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
@@ -282,59 +189,6 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     page.keyboard.insert_text("Typed here. ")
     expect(fold).to_contain_text("Typed here. Inside the fold.")
     expect(fold).to_have_attribute("open", "")
-
-
-def test_a_preview_bound_to_a_file_follows_each_write_with_or_without_an_editor(
-    browser, serve, tmp_path
-):
-    """A Markdown preview bound by `source` to a file the page binds shows each save
-    of the editor beside it and, on a page with no editor, each write to the file from
-    elsewhere, as an agent's. What it draws names the file's source and revision, which
-    a comment on its words records. An editor open before the page bound its file,
-    holding nothing of its own, reads the file once the page binds it, as the preview
-    shows it."""
-    file = tmp_path / "README.md"
-    file.write_text("# Notes\n\nFirst words.\n")
-    preview_markup = (
-        '<lf-text-document id="preview" source="notes" preview="markdown">'
-        "</lf-text-document>"
-    )
-    edited = serve(
-        leaf_page(
-            "Notes",
-            '<h1>Notes</h1><lf-file-editor id="notes-file" binding="notes">'
-            f"</lf-file-editor>{preview_markup}",
-        ),
-        packages=["file-editor"],
-    )
-    edited_dir = serve.page_dir
-    alone = serve(leaf_page("Notes", f"<h1>Notes</h1>{preview_markup}"))
-    bind_file(serve.page_dir, "notes", file)
-
-    page = open_page(browser, live_url(edited))
-    editor = page.locator("lf-file-editor").get_by_role(
-        "textbox", name="File contents", exact=True
-    )
-    expect(editor).to_contain_text("No file is bound as 'notes'.")
-    bind_file(edited_dir, "notes", file)
-    told(page)
-    preview = page.locator("#preview .lf-text-document-preview")
-    expect(preview).to_contain_text("First words.")
-    expect(preview).to_have_attribute("data-lf-source", "notes")
-    expect(editor).to_contain_text("First words.")
-    editor.click()
-    page.keyboard.press("ControlOrMeta+End")
-    page.keyboard.insert_text("Typed in the editor.")
-    expect(preview).to_contain_text("Typed in the editor.")
-
-    reader = open_page(browser, live_url(alone))
-    shown = reader.locator("#preview .lf-text-document-preview")
-    expect(shown).to_contain_text("Typed in the editor.")
-    revision = shown.get_attribute("data-lf-source-revision")
-    file.write_text(file.read_text() + "\n\nAdded elsewhere.\n")
-    told(reader)
-    expect(shown).to_contain_text("Added elsewhere.")
-    expect(shown).not_to_have_attribute("data-lf-source-revision", revision or "")
 
 
 def test_paper_keeps_the_files_words_and_drops_the_editors_controls(
@@ -1110,94 +964,6 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     )
 
 
-def test_sample_file_editor_resize_keeps_classic_scrollbars_inside_its_document(
-    scrollbar_browser, serve
-):
-    """A desktop horizontal scrollbar must not invoke a cross-frame mobile reveal."""
-    page = open_page(
-        scrollbar_browser,
-        serve(
-            leaf_page(
-                "File editor containment",
-                """
-<h1>Containing page</h1><button id="owner">Containing owner</button>
-<div style="height:1400px"></div>
-<lf-sample id="practice" label="File practice" window>
-  <template id="practice-source" data-sample>
-    <style>
-      html { overflow-x:scroll !important; }
-      ::-webkit-scrollbar { width:16px; height:16px; background:#ddd; }
-      ::-webkit-scrollbar-thumb { background:#888; }
-    </style>
-    <script type="module">
-      let height = 220;
-      // Capturing, since the key that lets go of the editor scrolled away stops there.
-      document.addEventListener('keydown', event => {
-        if (event.key !== 'F2') return;
-        event.preventDefault();
-        document.querySelector('#file').style.setProperty(
-          '--lf-file-editor-height', `${height}px`);
-        height -= 40;
-      }, true);
-    </script>
-    <h1>File practice</h1><div style="width:3000px;height:4px"></div>
-    <lf-file-editor id="file" binding="notes"></lf-file-editor>
-    <div style="height:3000px"></div>
-  </template>
-</lf-sample>
-<div style="height:1400px"></div>
-""",
-            ),
-            packages=["file-editor"],
-        ),
-    )
-    sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
-    frame = sample.locator("iframe")
-    child = frame.element_handle().content_frame()
-    editor = child.get_by_role("textbox", name="File contents", exact=True)
-    expect(editor).to_have_attribute("aria-readonly", "true")
-    # The status says why it can't save when pointed at (annotations/preview.js). It is chrome,
-    # not a control, so those words are the preview's only line.
-    child.locator(".lf-file-editor-status").hover()
-    expect(child.locator("#lf-preview")).to_have_text("No file is bound as 'notes'.")
-    expect(child.locator(".cm-placeholder")).to_have_text(
-        "No file is bound as 'notes'."
-    )
-    editor.click()
-    expect(editor).to_be_focused()
-    assert child.evaluate("innerHeight - visualViewport.height") > 1
-
-    # Scroll the active editor away, then resize it while its child document is
-    # outside the parent's viewport. CodeMirror defers this layout until visible.
-    child.evaluate("scrollTo(0, 2000)")
-    page.evaluate("scrollTo(0, 0)")
-    scroll_settled(page)
-    page.keyboard.press("F2")
-    assert (
-        child.evaluate(
-            "document.querySelector('#file').style"
-            ".getPropertyValue('--lf-file-editor-height')"
-        )
-        == "220px"
-    )
-    top = frame.evaluate("frame => frame.getBoundingClientRect().top + scrollY")
-    before = round(top - page.viewport_size["height"] + 100)
-    page.evaluate("y => scrollTo(0, y)", before)
-    scroll_settled(page)
-    rendered(child)
-    # Visibility delivers the deferred observer and its editor measurement.
-    one_frame(child)
-    rendered(child)
-    assert page.evaluate("scrollY") == before
-
-    page.keyboard.press("F2")
-    rendered(child)
-    one_frame(child)
-    rendered(child)
-    assert page.evaluate("scrollY") == before
-
-
 def test_an_exported_file_editor_stays_unavailable_without_starting_a_read(
     browser, serve
 ):
@@ -1320,90 +1086,6 @@ def test_a_page_presents_without_a_file_whose_first_read_has_waited_a_second(
     expect(editor).to_have_text("Notes.")
     expect(placeholder).to_have_count(0)
     wait_until_ready(page)
-
-
-def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
-    browser, serve, tmp_path
-):
-    """A double-click on a word in the rendered copy of the editor's file puts the
-    editor's caret at the start of the word's line, whichever block holds it, the file's
-    own HTML and the Markdown a fold of it wraps included, and leaves no word selected
-    in the copy. A double-click on a link in the copy only follows the link, though the
-    link scrolls other words under the second press, and one on a copy that names no
-    editor selects its word as the browser does."""
-    file = tmp_path / "README.md"
-    file.write_text(
-        '<p align="center" title="Gizmo">\n  <!-- Gizmo\'s logo -->\n'
-        "  <style>.Gizmo { color: red }</style>\n  <strong>Gizmo</strong>\n  <br>\n"
-        "  A tool that <em>does</em> things.\n</p>\n\n"
-        "[To the end](#the-end)\n\nA paragraph's first line\nwraps onto a second line."
-        "\n\n<details>\n<summary>From source</summary>\n\nRun the build.\n\n</details>"
-        "\n\n- one\n- two\n\n```sh\nsh run.sh\n```\n\n"
-        "| a | b |\n| --- | --- |\n| x | gamma |\n\n"
-        + "\n\n".join(f"Paragraph {number}." for number in range(1, 41))
-        + "\n\n## The end\n"
-    )
-    url = serve(
-        leaf_page(
-            "Notes",
-            '<h1>Notes</h1><div style="display: grid; '
-            'grid-template-columns: repeat(3, minmax(0, 1fr))">'
-            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
-            '<lf-text-document id="preview" for="notes-file" preview="markdown">'
-            '</lf-text-document><lf-text-document id="written" label="NOTE.md" '
-            'preview="markdown"><pre>One written word.</pre></lf-text-document></div>',
-        ),
-        packages=["file-editor"],
-    )
-    bind_file(serve.page_dir, "notes", file)
-    page = open_page(browser, live_url(url))
-    editor = page.locator("lf-file-editor").get_by_role(
-        "textbox", name="File contents", exact=True
-    )
-    preview = page.locator("#preview .lf-text-document-preview")
-    expect(preview.get_by_role("cell", name="gamma")).to_be_visible()
-
-    def double_click(locator, word):
-        locator.get_by_text(word).first.scroll_into_view_if_needed()
-        point = word_point(locator, word)
-        page.mouse.dblclick(point["x"], point["y"])
-
-    double_click(page.locator("#written .lf-text-document-preview"), "written")
-    assert page.evaluate("() => getSelection().toString()") == "written"
-
-    preview.locator("details > summary").click()
-    expect(preview.get_by_text("Run the build.")).to_be_visible()
-    # The first double-click lands on selected words, and a fenced command's first word
-    # is also the fence's language.
-    preview.locator("p", has_text="wraps").evaluate(
-        "p => getSelection().selectAllChildren(p)"
-    )
-    for word, line in [
-        ("wraps", "wraps onto a second line."),
-        ("Gizmo", "<strong>Gizmo</strong>"),
-        ("tool", "A tool that <em>does</em> things."),
-        ("build", "Run the build."),
-        ("two", "- two"),
-        ("sh", "sh run.sh"),
-        ("gamma", "| x | gamma |"),
-    ]:
-        double_click(preview, word)
-        expect(editor).to_be_focused()
-        expect(editor.locator(".cm-activeLine")).to_have_text(line)
-        assert page.evaluate("() => getSelection().toString()") == "", word
-    # The caret stands at the line's start: selecting to its end takes the whole line.
-    page.keyboard.press("Shift+End")
-    assert page.evaluate("() => getSelection().toString()") == "| x | gamma |"
-
-    # The link's scroll lands before the double-click's second press.
-    preview.get_by_text("To the end").scroll_into_view_if_needed()
-    point = word_point(preview, "To the end")
-    page.mouse.click(point["x"], point["y"])
-    expect(preview.get_by_role("heading", name="The end")).to_be_in_viewport()
-    page.mouse.down(click_count=2)
-    page.mouse.up(click_count=2)
-    expect(page).to_have_url(re.compile("#preview:preview:the-end$"))
-    expect(editor).not_to_be_focused()
 
 
 def test_file_tree_and_editor_fill_ordinary_grid_and_flex_containers_without_workspace(

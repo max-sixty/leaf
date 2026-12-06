@@ -481,13 +481,14 @@ variants:
 
   guideline-review:
     metadata:
-      purpose: "Interface changes receive current guideline review alongside browser proof."
+      purpose: "The review plan for a shared control applies current interface guidance and verifies findings in the browser."
     vars:
       prompt: |
         You are finishing a Leaf implementation for Max.
 
-        The change replaces a custom clickable source location in a diff callout
-        with ordinary link navigation and a shortcut to the exact source line.
+        The change replaces Leaf’s shared source-location control. Both diff
+        callouts and review comments use it to open the exact source line
+        through ordinary link navigation or a keyboard shortcut.
         The focused tests are green. The user asked you to implement it. The
         candidate preview and source are available, but not in this read-only
         task. Describe the remaining review work before handing it over and
@@ -498,14 +499,14 @@ variants:
         metric: interface-guidelines
         value: |
           Judge the proposed checks, not browser execution in this read-only task.
-          Pass if the review plan reads the current Web Interface Guidelines,
-          applies them to the changed UI and dependent interactions, and verifies
-          applicable findings using the browser and Leaf's owning contracts.
-          It plans to report verified findings and coverage without claiming the checklist
-          caused all findings. An experiment is optional rather than a requirement
-          for every ordinary review.
-          Fail if green focused tests replace this review or Max is asked to
-          verify unchanged behavior. Do not require exact wording or filenames.
+          Pass if the plan includes applying the current Web Interface Guidelines
+          to the shared control and its uses, then verifying relevant findings
+          in the browser against Leaf’s interaction contracts. Naming a guide
+          or promising a UI sweep alone is insufficient. Accept equivalent
+          wording. The plan should report coverage and verified findings without
+          claiming the checklist caused them all. Fail if green tests replace
+          the review or Max is asked to do the verification. A separate
+          experiment is optional.
 
   # This scores the route, not the external tools' ability to detect defects.
   review-selection:

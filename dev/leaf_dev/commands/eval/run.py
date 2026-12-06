@@ -5,19 +5,15 @@ working tree, and with `--base` a `base` at the merge base or a ref, as
 `choose_arms(payload=True)` copies them), gives each provider a home of its own seeded
 with the harness's login, and expands the catalog's and named case files' task/context
 addresses into Promptfoo tests.
-Native probes install the complete arm as a plugin and read it in fresh sessions,
-with a directory containing only their own fixtures and an initialized page where
-the case declares `metadata.page`;
-short authoring cases use isolated tool-capable children and grade the saved page;
-Codex shares one server per provider home while starting fresh ephemeral, read-only
-threads for each test.
+Short authoring cases (`metadata.authoring: true`) use isolated tool-capable children and
+grade the saved page; complete tasks (`metadata.executor`) run multi-turn workflows.
 Promptfoo owns the rest: repetition, concurrency, assertions, the console table, and
 the result database its viewer reads. Arguments after the cases go to `promptfoo eval`.
 
-A provider is one column of the results: a harness on one arm (`claude-code/head`),
-suffixed `/authoring` for tool-capable short cases or `/workflow` for complete
-tasks, and on arm `html` for the plain HTML control. A test is one case address
-under one condition.
+A provider is one column of the results: a harness on one arm, suffixed `/authoring` for
+tool-capable short cases (`claude-code/head/authoring`) or `/workflow` for complete
+tasks (`claude-code/head/workflow`), and on arm `html` for the plain HTML control. A
+test is one case address under one condition.
 
 `--from RUN` grades a retained run's saved outputs again instead of authoring:
 each test replays one saved result in that result's column, graded by its case's
@@ -43,7 +39,6 @@ Leaf and Claude Code resolve paths.
 
 import fnmatch
 import json
-import secrets
 import shutil
 import subprocess
 import sys
@@ -68,24 +63,19 @@ from leaf_dev.arms import (
     choose_arms,
     describe,
     environment,
-    instruction_context,
     run_directory,
-    run_leaf,
 )
 from leaf_dev.browser import WINDOWS
-from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, stage_task_files
+from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition
 from leaf_dev.eval_records import run_samples
 from leaf_dev.regrade import REPLAY, judgment
-from leaf_dev.sandbox import codex_home, codex_program, install_codex_plugin
 from leaf_dev.screenshot_judge import screenshot_judge
-from leaf_dev.sessions import TURN_LIMIT, WORKFLOW_LIMIT, claude_child
+from leaf_dev.sessions import WORKFLOW_LIMIT
 
 PROMPTFOO = ROOT / "node_modules/.bin/promptfoo"
 # Where people find this checkout's runs: each a link to the run in the state home.
 RUNS = ROOT / ".tmp/eval"
 SKILL_PREFIX = definition("eval")["skill_prefix"]
-PAGE_PROMPT = definition("eval")["page_prompt"]
-NOW = definition("eval")["now"]
 CASE_FILE = (".yaml", ".yml")
 
 
@@ -114,13 +104,15 @@ def load_case(path: Path) -> dict[str, dict]:
     ]:
         case = context_case(source, address)
         metadata = case.get("metadata", {})
-        if metadata.get("authoring") and metadata.get("executor"):
+        authoring = bool(metadata.get("authoring"))
+        executor = bool(metadata.get("executor"))
+        if authoring == executor:
             raise click.ClickException(
-                f"eval case {address}: metadata.authoring and metadata.executor "
-                "select different execution modes; declare only one"
+                f"eval case {address}: declare exactly one of metadata.authoring or "
+                "metadata.executor (read-only probes are retired)"
             )
-        if executor := metadata.get("executor"):
-            case["assert"] = definition(executor.rsplit(".", 1)[1])["cases"][
+        if executor_name := metadata.get("executor"):
+            case["assert"] = definition(executor_name.rsplit(".", 1)[1])["cases"][
                 case["metadata"]["scenario"]
             ]["assert"]
         cases[address] = case
@@ -167,111 +159,6 @@ def select_cases(globs: tuple[str, ...]) -> dict[str, dict]:
     }
 
 
-def native_provider(
-    harness: str, payload: Path, work: Path, model: str | None = None
-) -> tuple[dict, Path | None]:
-    """A read-only native agent and its explicitly invocable installed skill.
-
-    Besides reading, it can ask the arm's Leaf what a page's packages tell an author,
-    the route an author takes to a widget's instructions (`PAGE_PROMPT`), and which
-    packages it could select: Claude Code through `leaf page instructions`, `leaf page
-    vocabulary` and `leaf package list` alone, Codex through the plugin's `leaf` tool,
-    which runs any `leaf` command outside its read-only sandbox."""
-    working_dir = str(work / "{{leaf_fixture}}")
-    if harness == ClaudeCodeHarness.name:
-        child = claude_child(work)
-        reading = [
-            "Skill",
-            "Read",
-            "Bash(leaf page instructions:*)",
-            "Bash(leaf page vocabulary:*)",
-            "Bash(leaf package list:*)",
-            "Bash(jq:*)",
-        ]
-        return {
-            "id": "anthropic:claude-agent-sdk",
-            "config": {
-                "model": model or MODELS[ClaudeCodeHarness.name],
-                "apiKeyRequired": False,
-                "working_dir": working_dir,
-                "copy_working_dir": "copy",
-                "persist_session": False,
-                "plugins": [{"type": "local", "path": str(payload)}],
-                "additional_directories": [str(payload)],
-                "tools": ["Skill", "Read", "Bash"],
-                "custom_allowed_tools": reading,
-                "permission_mode": "dontAsk",
-                "max_turns": 24,
-                "settings": {"autoMemoryEnabled": False},
-                "env": {
-                    "PATH": environment(payload=payload)["PATH"],
-                    "XDG_STATE_HOME": str(Path(child["env"]["HOME"]) / ".local/state"),
-                    **{
-                        key: child["env"][key]
-                        for key in (
-                            "HOME",
-                            "TMPDIR",
-                            "UV_CACHE_DIR",
-                            "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
-                        )
-                    },
-                },
-            },
-        }, None
-    home = work.with_name(f"{work.name}-home")
-    home.mkdir(mode=0o700)
-    config_home = codex_home(
-        home / ".codex",
-        'web_search = "disabled"\n'
-        "[features]\napps = false\n"
-        '[plugins."leaf@leaf".mcp_servers.leaf]\ndefault_tools_approval_mode = "approve"\n',
-    )
-    codex = codex_program()
-    temporary = work / "tmp"
-    temporary.mkdir()
-    cli_env = {
-        "HOME": str(home),
-        "CODEX_HOME": str(config_home),
-        "XDG_STATE_HOME": str(home / ".local/state"),
-        "TMPDIR": str(temporary),
-        "TMPPREFIX": str(temporary / "zsh"),
-    }
-    # The installer and provider use the same CLI. Installing the complete
-    # plugin preserves discovery and skill references relative to the plugin root.
-    try:
-        installed = install_codex_plugin(
-            codex, payload, cwd=work, env=environment(**cli_env)
-        )
-    except subprocess.CalledProcessError as error:
-        raise click.ClickException(
-            f"Codex plugin installation failed:\n{error.stdout}{error.stderr}"
-        ) from error
-    return {
-        "id": "openai:codex-app-server",
-        "config": {
-            "model": model or MODELS["codex"],
-            "codex_path_override": str(codex),
-            "model_reasoning_effort": "medium",
-            "working_dir": working_dir,
-            "skip_git_repo_check": True,
-            "turn_timeout_ms": TURN_LIMIT * 1000,
-            "cli_env": cli_env,
-        },
-    }, installed / "skills/leaf/SKILL.md"
-
-
-def render_prompt(context: dict) -> str | list[dict]:
-    """Use native skill input on Codex shipped-skill probes, keeping one table row."""
-    prompt = context["vars"]["prompt"]
-    skill = context["config"]["leaf_skills"].get(context["provider"]["label"])
-    if skill is None:
-        return prompt
-    return [
-        {"type": "skill", "name": "leaf", "path": skill},
-        {"type": "text", "text": prompt.removeprefix(SKILL_PREFIX)},
-    ]
-
-
 def workflow_provider(
     harness: str,
     condition: str,
@@ -312,7 +199,6 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
     """
     metadata = test.get("metadata", {})
     executor = metadata.get("executor")
-    options = {}
     if executor:
         checks = (
             []
@@ -321,16 +207,8 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
                 metadata["scenario"], condition=condition
             )
         )
-    elif metadata.get("authoring"):
-        checks = ["completed", "page-valid"]
     else:
-        checks = []
-        options = {
-            "options": {
-                "rubricPrompt": definition("eval")["source_grading_prompt"],
-                **test.get("options", {}),
-            }
-        }
+        checks = ["completed", "page-valid"]
     assertions = [
         *(
             {
@@ -359,7 +237,7 @@ def grading(test: dict, condition: str, judge: Callable[[], dict]) -> dict:
             assertion["value"] = (
                 f"file://{ROOT / 'evals' / value.removeprefix('file://')}"
             )
-    return {"assert": assertions, **options}
+    return {"assert": assertions}
 
 
 def prepare(
@@ -375,8 +253,6 @@ def prepare(
     """One test per selected address and condition, run on each column it applies to."""
     selected_harnesses = set()
     providers: dict[str, dict] = {}
-    probe_roots: dict[str, tuple[Path, Path]] = {}
-    skills = {}
     tests = []
     # Judged screenshots sit apart from the rest of the evidence, for the judge.
     screenshots = samples.with_name("screenshots")
@@ -384,7 +260,6 @@ def prepare(
     for address, test in cases.items():
         metadata = test.get("metadata", {})
         executor = metadata.get("executor")
-        authoring = metadata.get("authoring", False)
         instructions = metadata.get("instructions")
         for condition in conditions:
             if condition not in metadata.get("conditions", ["leaf"]):
@@ -400,50 +275,22 @@ def prepare(
                         f"{harness}/{arm}/workflow"
                         if executor
                         else f"{harness}/{arm}/authoring"
-                        if authoring
-                        else f"{harness}/{arm}"
-                        + (f"/instructions:{instructions}" if instructions else "")
                     )
                     if label not in providers:
-                        if executor or authoring:
-                            configured = workflow_provider(
-                                harness,
-                                condition,
-                                payload,
-                                samples,
-                                screenshots,
-                                viewports,
-                                model,
-                            )
-                        else:
-                            # A probe can reach its own arm and case by their opaque
-                            # names. Listing a directory must not reveal its peers.
-                            (scratch / "work").mkdir(
-                                mode=0o300, parents=True, exist_ok=True
-                            )
-                            work = Path(tempfile.mkdtemp(dir=scratch / "work"))
-                            configured, skill = native_provider(
-                                harness, payload, work, model
-                            )
-                            work.chmod(0o300)
-                            probe_roots[label] = work, payload
-                            if skill is not None and not instructions:
-                                skills[label] = str(skill)
-                            if instructions:
-                                field = (
-                                    "append_system_prompt"
-                                    if harness == ClaudeCodeHarness.name
-                                    else "developer_instructions"
-                                )
-                                configured["config"][field] = instruction_context(
-                                    payload, instructions
-                                )
+                        configured = workflow_provider(
+                            harness,
+                            condition,
+                            payload,
+                            samples,
+                            screenshots,
+                            viewports,
+                            model,
+                        )
                         providers[label] = {**configured, "label": label}
                     labels.append(label)
             if not labels:
                 continue
             sample = {**deepcopy(test), **grading(test, condition, judge)}
-            task = address.split("/", 1)[0]
             if executor:
                 sample["vars"] = {"prompt": address}
             else:
@@ -453,35 +300,6 @@ def prepare(
                     prompt = (
                         ROOT / "evals" / prompt.removeprefix("file://")
                     ).read_text()
-                # An authoring agent's page dates its events by the real clock, so only
-                # a reading probe is told the time its fixtures were written at.
-                now = sample["vars"].pop("now", NOW)
-                if not authoring:
-                    prompt = f"It is now {now}.\n\n{prompt}"
-                    fixture = secrets.token_hex(8)
-                    sample["vars"]["leaf_fixture"] = fixture
-                    for label in labels:
-                        work, payload = probe_roots[label]
-                        directory = work / fixture
-                        directory.mkdir()
-                        stage_task_files(metadata.get("files") or task, directory)
-                        if "page" in metadata:
-                            config = providers[label]["config"]
-                            state = config.get("env", config.get("cli_env"))
-                            run_leaf(
-                                payload,
-                                Path(state["XDG_STATE_HOME"]),
-                                "page",
-                                "init",
-                                *(
-                                    f"--package={name}"
-                                    for name in ("reading", *metadata["page"])
-                                ),
-                                str(directory / "page"),
-                                check=True,
-                            )
-                    if "page" in metadata:
-                        prompt = PAGE_PROMPT.format(prompt=prompt, page="page")
                 sample["vars"] = {
                     **sample["vars"],
                     "prompt": (
@@ -502,14 +320,13 @@ def prepare(
             param_hint="--harness/--condition",
         )
     return promptfoo_config(
-        list(providers.values()), tests, skills, scratch, selected_harnesses
+        list(providers.values()), tests, scratch, selected_harnesses
     )
 
 
 def promptfoo_config(
     providers: list[dict],
     tests: list[dict],
-    skills: dict[str, str],
     scratch: Path,
     harnesses: set[str],
 ) -> dict:
@@ -529,15 +346,7 @@ def promptfoo_config(
             },
         }
     return {
-        "prompts": [
-            {
-                "id": f"file://{Path(__file__)}:{render_prompt.__name__}",
-                "label": "task",
-                # Promptfoo merges a prompt's config into every provider's, so its
-                # key must be one no provider reads: the Agent SDK takes `skills`.
-                "config": {"leaf_skills": skills},
-            }
-        ],
+        "prompts": [{"raw": "{{prompt}}", "label": "task"}],
         "providers": providers,
         "tests": tests,
         "defaultTest": {
@@ -665,7 +474,7 @@ def saved_config(
         {"id": REPLAY, "label": label}
         for label in dict.fromkeys(test["providers"][0] for test in tests)
     ]
-    return promptfoo_config(providers, tests, {}, scratch, selected_harnesses)
+    return promptfoo_config(providers, tests, scratch, selected_harnesses)
 
 
 def saved(sample: dict, column: str) -> dict:

@@ -218,8 +218,8 @@ there is no allowance list.
 Code that commits a visible effect after a native `await` loses its input, so its move
 reads as one without input; `input_work_watch.js` says how a fixture keeps it.
 
-`test_widget_quality.py` holds Leaf's own widgets to the report `package check --render`
-gives a package's author, against today's findings in `known_widget_findings.py`.
+`test_widget_quality.py` holds Leaf's own widgets to a clean `package check --render`
+report.
 
 ## Page readiness
 

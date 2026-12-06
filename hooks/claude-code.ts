@@ -668,7 +668,7 @@ let endedAgain = false;
 
 /** Tell Leaf that a main-loop turn the model answered has ended, and carry what it
  * answers with, such as the fork its turn-end check asks of the conversation
- * (`src/leaf/agents/clerk.py`, whose header says what it writes and why). It runs off the
+ * (`src/leaf/agents/turn_end_check.py`, whose header says what it writes and why). It runs off the
  * turn's path, one at a time, and a turn that ends while one runs reports once more
  * after it. */
 async function turnEnded($: EngineInterface, session: string) {

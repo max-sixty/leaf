@@ -181,13 +181,10 @@ defineWidget("{tag}", Choice);
 
 
 def starter_widget_styles(tag: str) -> bytes:
-    """The starter's styles: the box the module's row of buttons takes, held from
-    first paint, and the room between the buttons."""
+    """The starter's styles: block display and the room between the buttons."""
     return f"""\
-/* The first box: references/extending-leaf.md, "Checking before handoff", in the Leaf skill. */
 {tag} {{
   display: block;
-  min-block-size: var(--lf-line);
 }}
 
 {tag} .choices {{

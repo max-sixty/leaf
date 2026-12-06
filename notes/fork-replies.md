@@ -29,8 +29,8 @@ worktree, which may be gone). Each fork was asked a side question the conversati
 could answer. The main turn finished normally in every run.
 
 `$.model.fork({ prompt })` sends the main thread's last request again with `prompt`
-after it, denies every tool call, and returns the reply's text whole. Leaf's clerk
-already calls it at each turn's end (`src/leaf/agents/clerk.py`).
+after it, denies every tool call, and returns the reply's text whole. Leaf's turn-end
+check already calls it at each turn's end (`src/leaf/agents/turn_end_check.py`).
 
 | Session                   | Context | Forks | Time to answer         | Output tokens | Cache read / written / uncached             |
 | ------------------------- | ------: | ----: | ---------------------- | ------------: | ------------------------------------------- |
@@ -88,7 +88,7 @@ reported the row and treated its question as answered.
   that need a look at files, with its writes denied at `tool.call`, and would keep
   a transcript the main thread could be pointed at.
 - Claude Code only. The Leaf side is harness-neutral: Pi's extension could resend
-  its session (`clerk.py`). A local Codex task offers Leaf no way to fork it.
+  its session (`turn_end_check.py`). A local Codex task offers Leaf no way to fork it.
 - `$.model.fork` has nothing to fork in a new process until the main thread's first
   request, and after `/clear` (its doc comment). After a compaction it resends the
   compacted conversation, and after Claude Code's away summary the conversation as it

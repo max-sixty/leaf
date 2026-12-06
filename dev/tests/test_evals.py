@@ -275,7 +275,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     # grader through the arm's Leaf.
     import os
 
-    from leaf.agents import clerk, forks
+    from leaf.agents import forks, turn_end_check
     from leaf_dev import ROOT, fork_eval
 
     work = tmp_path / "work"
@@ -320,7 +320,7 @@ def test_fork_replay_hands_the_answer_through_the_arms_leaf(
     response = fork_eval.execute_scenario(case, ROOT, work)
     metadata = response["metadata"]
     assert metadata["checks"] == checks
-    opening = {"turn-end": clerk.OPENING, "line": forks.LINE_OPENING}
+    opening = {"turn-end": turn_end_check.OPENING, "line": forks.LINE_OPENING}
     assert opening[fork_eval.CASES[case]["fork"]] in asked.read_text()
     first, environment, after = [
         json.loads(line)

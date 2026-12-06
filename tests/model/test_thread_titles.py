@@ -352,7 +352,7 @@ def test_a_generated_title_yields_to_one_the_agent_wrote_first(page_dir):
 
 def test_a_generated_title_is_fitted_to_a_thread_title(page_dir):
     """A model can't count characters or keep to one line, so a generated title past
-    the limit, or broken over lines, is fitted as the clerk's are rather than refused,
+    the limit, or broken over lines, is fitted as the turn-end check's are rather than refused,
     which would leave the thread untitled."""
     comment = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "Tighten the intro"}

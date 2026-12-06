@@ -1,5 +1,5 @@
 """Leaf's Claude Code hooks module (`hooks/claude-code.ts`) drawing the session's
-pages above the prompt, forking the conversation for Leaf's clerk as a turn
+pages above the prompt, forking the conversation for Leaf's turn-end check as a turn
 ends, and running the line fork that writes a thread's working line.
 
 `claude_code_driver.mjs` stands in for Claude Code around the module, which calls
@@ -783,11 +783,11 @@ def main_thread_request(driven) -> None:
     )
 
 
-def test_a_turn_end_forks_the_conversation_for_the_clerk(
+def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """As a main-loop turn the model answered ends in a session holding a live page,
-    the module forks the conversation with the clerk's question and hands the answer
+    the module forks the conversation with the turn-end check's question and hands the answer
     back, makes the completion that writes the thread for each ask it names, and
     Leaf asks it On Me, in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
@@ -839,16 +839,20 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
     assert "effort" not in forked, forked
     told = wait_for(
         lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the clerk"),
-        failure=lambda: f"the clerk never reported: {list(driven.diagnostics.queue)}",
+        lambda line: line.startswith("Leaf: the turn-end check"),
+        failure=lambda: (
+            f"the turn-end check never reported: {list(driven.diagnostics.queue)}"
+        ),
     )
     assert "asked the writer for the asks' threads" in told, told
     written = driven.completions.get(timeout=STATED_TIMEOUT)
     assert "Ask whether the retry limit should be 3 or 5." in written["prompt"]
     told = wait_for(
         lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the clerk"),
-        failure=lambda: f"the clerk never wrote: {list(driven.diagnostics.queue)}",
+        lambda line: line.startswith("Leaf: the turn-end check"),
+        failure=lambda: (
+            f"the turn-end check never wrote: {list(driven.diagnostics.queue)}"
+        ),
     )
     assert "wrote 1 record, changed 0 passages and told the agent 1 line" in told, told
     assert driven.forks.empty()
@@ -872,7 +876,7 @@ def test_a_turn_end_forks_the_conversation_for_the_clerk(
 def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     page_dir, monkeypatch, spawn, sessionless
 ):
-    """A stale passage the clerk's fork gives no few-word fix for starts a spawn fork
+    """A stale passage the turn-end check's fork gives no few-word fix for starts a spawn fork
     of the conversation, with only Leaf's prompt, and its answer goes to Leaf once
     the fork ends, whatever turn has opened meanwhile, which tells the agent the
     words the page now reads differently. The fork's calls are left to the session's
@@ -955,7 +959,7 @@ def test_a_failed_fork_stays_out_of_the_conversation_and_the_next_turn_forks(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """A fork the model refuses writes nothing and reaches only the debug log and the
-    page's diagnostics, since the user never meets the clerk, and a turn that ended
+    page's diagnostics, since the user never meets the turn-end check, and a turn that ended
     while it was out still forks after it. Neither waits on the band: Leaf says
     whether the session holds a page."""
     driven = ClaudeCode(spawn, "cc-fork-refused", {"forkRejects": True})
@@ -968,9 +972,9 @@ def test_a_failed_fork_stays_out_of_the_conversation_and_the_next_turn_forks(
         assert "<leaf-fork-check>" in driven.forks.get(timeout=STATED_TIMEOUT)["forked"]
         told = wait_for(
             lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-            lambda line: line.startswith("Leaf: the clerk"),
+            lambda line: line.startswith("Leaf: the turn-end check"),
             failure=lambda: (
-                f"the clerk never reported: {list(driven.diagnostics.queue)}"
+                f"the turn-end check never reported: {list(driven.diagnostics.queue)}"
             ),
         )
         assert "gave no answer (Error: the model refused the request)" in told, told
@@ -1294,8 +1298,10 @@ def test_leaf_hears_nothing_from_a_subagent_and_hands_it_nothing(
     assert first.get("turn_end") is True, first
     wait_for(
         lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the clerk"),
-        failure=lambda: f"the clerk never reported: {list(driven.diagnostics.queue)}",
+        lambda line: line.startswith("Leaf: the turn-end check"),
+        failure=lambda: (
+            f"the turn-end check never reported: {list(driven.diagnostics.queue)}"
+        ),
     )
     driven.settle()
     later = list(driven.steps.queue)

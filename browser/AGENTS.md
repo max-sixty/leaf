@@ -395,8 +395,9 @@ with `leaf-dev bench --read count` (`styles`, Chromium's count), and measure Fir
   `architecture/kernel-selector-boundaries`.
 - **A face used twice is a token or a shared rule.** Colours, corner radii, motion
   timings, page-layer `z-index` values and lifts name theme tokens rather than raw
-  values or a call-site `prefers-color-scheme`; `eslint.config.mjs` names the sheets
-  that may declare them. Checks: `leaf-css/*`, `tests/model/test_theme_tokens.py`,
+  values or a call-site `prefers-color-scheme`; `eslint.config.mjs` and
+  `src/leaf/source/css_lint.py` name the sheets that may declare them. Checks:
+  `leaf-css/*`, `css-page-layer-z-index`, `tests/model/test_theme_tokens.py`,
   `test_the_shadow_shade_differs_between_light_and_dark_schemes`.
 - **Words share a baseline by layout alone**, by baseline alignment or one face. The
   user chose to leave the gap two centred sizes leave rather than close it with a strut,

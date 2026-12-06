@@ -1395,7 +1395,6 @@ const Popover = Mount.make(
   {},
   (popover             , _args, changes) =>
     Effect.gen(function* () {
-      const host = playgroundOf(popover);
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const controller = new AbortController();
@@ -1406,17 +1405,6 @@ const Popover = Mount.make(
               if (innerWidth !== width) popover.hidePopover();
               width = innerWidth;
             },
-            { signal: controller.signal },
-          );
-          popover.addEventListener(
-            "toggle",
-            () =>
-              host.dispatchEvent(
-                new CustomEvent("lf-commands", {
-                  bubbles: true,
-                  composed: true,
-                }),
-              ),
             { signal: controller.signal },
           );
           return controller;

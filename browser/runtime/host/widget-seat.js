@@ -35,7 +35,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { afterSettling, holdRendering } from "../base/rendering.js";
-import { share } from "../base/snapshot.js";
+import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { failSoft, reportFailure } from "../lib/failure.js";
@@ -243,6 +243,37 @@ const provenanceWordsFor = (
   id        ,
   surface                    ,
 )         => (id ? get(unitQuietWordsAtom(`${surface}:${id}`)) : "");
+
+
+
+
+
+
+const recordedAttrsFor = (
+  tag        ,
+  state                         ,
+)                                                      => {
+  const verbs = registry[tag]?.verbs;
+  if (!verbs || !state) return null;
+  let attrs                                            = null;
+  for (const [verb, spec] of Object.entries(verbs)) {
+    if (spec.record?.kind !== "value" || !spec.record.attr) continue;
+    const entry = state[verb];
+    if (!entry) continue;
+    attrs ??= {};
+    const value = entry.value;
+    attrs[spec.record.attr] =
+      value === null || value === undefined ? undefined : String(value);
+  }
+  return attrs;
+};
+
+const sameSeatHostState = (a               , b               )          =>
+  a.status === b.status &&
+  (a.recorded === b.recorded ||
+    (a.recorded !== null &&
+      b.recorded !== null &&
+      sameFields(a.recorded, b.recorded)));
 
 
 
@@ -527,6 +558,15 @@ function createSeatController(initialNode               )                 {
     });
   });
 
+  const hostStateAtom = Atom.make((get)                => {
+    const status = get(statusAtom);
+    const node = get(sourceAtom);
+    const id = node.attrs.id ?? "";
+    const decl = registry[node.tag];
+    const state = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
+    return { status, recorded: recordedAttrsFor(node.tag, state) };
+  }).pipe(Atom.withEquality(sameSeatHostState));
+
   const setStatus = (next            ) => {
     if (documentRuntime.registry.get(statusAtom) !== next)
       documentRuntime.registry.set(statusAtom, next);
@@ -721,7 +761,7 @@ function createSeatController(initialNode               )                 {
       host = value;
     },
     derivedAtom,
-    statusAtom,
+    hostStateAtom,
     setSource(next               ) {
       if (next === currentNode) return;
       currentNode = next;
@@ -748,9 +788,9 @@ const SeatPropsFamily = UiAtom.family(
   { name: "leaf/SeatProps" },
 );
 
-const SeatStatusFamily = UiAtom.family(
-  (controller                ) => controller.statusAtom,
-  { name: "leaf/SeatStatus" },
+const SeatHostStateFamily = UiAtom.family(
+  (controller                ) => controller.hostStateAtom,
+  { name: "leaf/SeatHostState" },
 );
 
 const SeatMsg = UiSchema.TaggedEnum({
@@ -954,8 +994,9 @@ const drawSeatHost = (
   node               ,
   overrides                           ,
   controller                ,
-  status            ,
+  hostState               ,
 ) => {
+  const { status, recorded } = hostState;
   const seatMarks                                     =
     status === "rendered"
       ? { "data-lf-rendered": "", "data-lf-failed": undefined }
@@ -965,7 +1006,9 @@ const drawSeatHost = (
   let el = h
     .el(node.tag)
     .key(overrides?.key ?? node.key)
-    .attrs(mergeSourceAttrs(node, { ...overrides?.attrs, ...seatMarks }))
+    .attrs(
+      mergeSourceAttrs(node, { ...overrides?.attrs, ...recorded, ...seatMarks }),
+    )
     .prop("lfSourceNode"         , node         )
     .onMount(SeatHostMount({ controller, node })         );
   if (overrides?.props) {
@@ -996,8 +1039,8 @@ const Seat = Html.component({
   }),
   message: SeatMsg,
   reads: {
-    status: {
-      owner: SeatStatusFamily,
+    hostState: {
+      owner: SeatHostStateFamily,
       select: (model) => model.controller,
     },
   },
@@ -1010,7 +1053,13 @@ const Seat = Html.component({
     Failed: ($) => $.model,
   },
   view: (h, model) =>
-    drawSeatHost(h, h.props.node, h.props.overrides, model.controller, h.reads.status),
+    drawSeatHost(
+      h,
+      h.props.node,
+      h.props.overrides,
+      model.controller,
+      h.reads.hostState,
+    ),
 });
 
 /** Install `Seat` as `AuthoredTree`'s widget seat renderer. */

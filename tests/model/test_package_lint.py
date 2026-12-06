@@ -1,6 +1,6 @@
 """Unit and integration tests for Leaf's canonical CSS and JS linter.
 
-Covers all 11 CSS rules, all 17 JS rules (including package widget contract checks),
+Covers all 10 CSS rules, all 17 JS rules (including package widget contract checks),
 `leaf package check` end-to-end integration on starter, author, and fixture packages,
 and parity between bundled packages and external author packages.
 """
@@ -33,7 +33,7 @@ def _js(code: str, **kwargs) -> list:
     return found
 
 
-def test_css_responsive_and_shell_container_rules():
+def test_css_responsive_query_rule():
     assert _css("@container (width >= 30rem) { .a { display: grid; } }") == []
     assert _css("@media (height >= 30rem) { .a { display: grid; } }") == []
     assert (
@@ -65,12 +65,6 @@ def test_css_responsive_and_shell_container_rules():
         "legacy-feature",
         "unit",
     }
-
-    shell = _css(
-        "@container lf-shell (inline-size >= 40rem) { .a { display: grid; } }",
-        disallow_shell_container=True,
-    )
-    assert [f.code for f in shell] == ["css-shell-container"]
 
 
 def test_css_layout_isolation_and_z_index():
@@ -320,13 +314,8 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     (starter / "chrome.css").write_text('@import "./styles/chrome-part.css";\n')
     assert cmd_package_check(starter, render=False)["findings"] == []
 
-    # 3. An author package's `styles/tabs.css` still gets `css-shell-container`
-    #    (it does not inherit `default`'s `lf-tabs` exemption from the composed registry).
-    (starter / "styles" / "tabs.css").write_text(
-        "@container lf-shell (inline-size >= 30rem) { lf-choice { display: grid; } }\n"
-    )
+    # 3. Violations surface as structured advice with no prose duplicated in `values`.
     (starter / "defaults.css").write_text(
-        '@import "./styles/tabs.css";\n'
         "@media (max-width: 600px) { lf-choice { z-index: 99; } }\n"
     )
     (starter / "widgets" / "lf-choice.js").write_text(
@@ -341,7 +330,6 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     assert {
         "css-responsive-query",
         "css-page-layer-z-index",
-        "css-shell-container",
         "js-widget-component",
         "js-widget-state",
         "js-widget-keyboard",

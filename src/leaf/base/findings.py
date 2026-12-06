@@ -1175,10 +1175,6 @@ _TEXT = {
             " `{unit}` in `@{at_rule}` size queries so breakpoints scale with text size"
         ),
     }[v["kind"]].format(**v),
-    "css-shell-container": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: query the widget's own `inline-size` container"
-        " rather than `@container lf-shell` so it adapts to whatever box holds it"
-    ),
     "css-layout-isolation": lambda at, v: {
         "layout-class": (
             "{sheet}:{line}: `{subject}` reads a Layout class outside `layouts.css`;"

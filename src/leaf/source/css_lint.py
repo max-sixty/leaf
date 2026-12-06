@@ -553,24 +553,10 @@ def _check_query_prelude(
     prelude_tokens,
     kind: str,
     disallow_media_width: bool,
-    disallow_shell_container: bool,
     sheet: str,
     findings: list[Finding],
 ) -> None:
     meaningful = [t for t in prelude_tokens if t.type not in ("whitespace", "comment")]
-    if (
-        disallow_shell_container
-        and kind == "container"
-        and meaningful
-        and meaningful[0].type == "ident"
-        and meaningful[0].value == "lf-shell"
-    ):
-        findings.append(
-            Finding(
-                "css-shell-container",
-                values={"sheet": sheet, "line": meaningful[0].source_line},
-            )
-        )
     for tok in meaningful:
         if tok.type == "() block":
             _check_query_block(tok.content, kind, disallow_media_width, sheet, findings)
@@ -581,7 +567,6 @@ class CssLintOptions:
     """Which canonical CSS rules apply to one stylesheet."""
 
     disallow_media_width: bool = False
-    disallow_shell_container: bool = False
     is_package: bool = False
     is_layouts_css: bool = False
     is_elements_css: bool = False
@@ -953,7 +938,6 @@ def lint_css(
                             node.prelude,
                             "media",
                             opts.disallow_media_width,
-                            False,
                             sheet,
                             findings,
                         )
@@ -964,18 +948,15 @@ def lint_css(
                             node.prelude,
                             "import",
                             opts.disallow_media_width,
-                            False,
                             sheet,
                             findings,
                         )
                 elif kw == "container":
-                    if want("css-responsive-query") or want("css-shell-container"):
+                    if want("css-responsive-query"):
                         _check_query_prelude(
                             node.prelude,
                             "container",
                             opts.disallow_media_width,
-                            opts.disallow_shell_container
-                            and want("css-shell-container"),
                             sheet,
                             findings,
                         )

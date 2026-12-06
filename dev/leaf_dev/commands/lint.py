@@ -207,12 +207,11 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                 )
             elif rel.startswith("packages/") and len(parts) >= 3:
                 pkg_name = parts[1]
-                pkg_rel = "/".join(parts[2:])
                 findings.extend(
                     lint_css(
                         path.read_text(encoding="utf-8", errors="replace"),
                         rel,
-                        package_css_options(pkg_rel, path, pkg_ctx(pkg_name)),
+                        package_css_options(path, pkg_ctx(pkg_name)),
                     )
                 )
             elif rel.startswith(("docs/", "examples/")):

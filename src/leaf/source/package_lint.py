@@ -34,7 +34,6 @@ class PackageLintContext:
     chrome_sheets: frozenset[Path]
     motion_vars: frozenset[str]
     bound_end: frozenset[str]
-    declares_tabs: bool
 
 
 def _sheet_tree(entry: Path, root: Path) -> set[Path]:
@@ -79,22 +78,16 @@ def package_lint_context(
         chrome_sheets=frozenset(chrome_sheets),
         motion_vars=motion_vars,
         bound_end=bound_end,
-        declares_tabs="lf-tabs" in registry,
     )
 
 
-def package_css_options(
-    rel: str, full: Path, ctx: PackageLintContext
-) -> CssLintOptions:
+def package_css_options(full: Path, ctx: PackageLintContext) -> CssLintOptions:
     """Canonical CSS lint options for one file inside a package."""
     # `chrome.css` (and sheets it imports) restyles Leaf's chrome surfaces, which stand
     # outside a widget container and may query viewport media (`browser/AGENTS.md`).
     is_chrome = full in ctx.chrome_sheets
-    # `lf-tabs`'s root strip adapts to the enclosing Leaf shell (`@container lf-shell`).
-    allow_shell = ctx.declares_tabs and rel == "styles/tabs.css"
     return CssLintOptions(
         disallow_media_width=not is_chrome,
-        disallow_shell_container=not allow_shell,
         is_package=True,
         check_selector_subject_key=full in ctx.page_side,
         check_widget_shadow_scoped=full in ctx.shadow_sheets,
@@ -136,7 +129,7 @@ def lint_package(
                 lint_css(
                     data.decode("utf-8", errors="replace"),
                     label,
-                    package_css_options(rel, full, ctx),
+                    package_css_options(full, ctx),
                 )
             )
         elif rel.endswith(".js"):

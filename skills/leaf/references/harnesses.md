@@ -78,12 +78,6 @@ visible watcher task — follow `codex-watcher.md`.
 When the terminal sandbox blocks `~/.local/state/leaf` and localhost, run `leaf` through the
 `leaf` MCP server's `run` tool (outside the sandbox, carrying this conversation's identity).
 
-In the Antigravity Desktop App, `leaf server start` includes `"sidecar_url": "sidecar://leaf/leaf/"`
-in its JSON output; when handing over a page there (or whenever `sidecar_url` is present),
-include `[Leaf](sidecar://leaf/leaf/)` alongside the keyed URL in chat so the user gets a
-clickable pill for the sidecar panel. Omit `sidecar://` in `agy` CLI sessions (where
-`sidecar_url` is absent).
-
 Pending input or an unstarted obligation at turn end continues the turn. Idle conversations
 wake automatically in the Desktop App; sandboxed `agy` CLI sessions have no idle wakes (new
 input arrives at the user's next prompt). Each Antigravity subagent has its own conversation

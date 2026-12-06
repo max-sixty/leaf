@@ -1,8 +1,8 @@
-"""Leaf's interaction, service, rendering, and command domains.
+"""Leaf's Python side: the server, the event log, page sources and the CLI.
 
-Dependencies point from atomic files through the event model into service,
-registry, projection, validation, rendering, and command-declaration domains.
-The CLI module composes those owners at the executable boundary.
+Its modules stand in layer packages, from `commands` at the top down to `base`, and
+each package's `__init__.py` says what it holds; `.config/importlinter.ini` lists the
+order the imports point down.
 """
 
 __all__ = ()

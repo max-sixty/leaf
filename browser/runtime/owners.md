@@ -33,8 +33,9 @@ is an export of its module.
 The table serves the runtime's own callers. A row is no reason to export its owner to
 packages: a widget answers with the browser's own call or its own code, and asks Leaf
 only for what Leaf alone holds (`../../packages/AGENTS.md`, "A widget's need of Leaf").
-Rows marked _lint_ are enforced in `../../eslint.config.mjs`, whose packages' block
-names what a package answers with the browser's own call instead.
+Rows marked _lint_ are enforced by a rule in `../../eslint.config.mjs` or
+`../../src/leaf/source/js_lint.py`; the first's packages' block turns off the rules
+where a package answers with the browser's own call instead.
 
 | Question                                                                                              | Owner                                                                                  |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |

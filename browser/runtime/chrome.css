@@ -22,7 +22,7 @@
    pads its edges by the room of the widest ring it holds: a control's
    (`--lf-focus-ring-room`), or a region's (`--lf-focus-region-room`) where it holds a block of
    the page or of a message, as a margin card's transcript does. A landing keeps that room
-   too (`--lf-focus-ring-landing`, surfaces.css), and a sticky row keeps it as its own
+   too (`--lf-focus-ring-landing`, tokens.css), and a sticky row keeps it as its own
    padding; a box whose edge touches something that paints draws its ring inset.
    A page's bounded block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
@@ -89,7 +89,7 @@
   animation: lf-runtime-4f3c2a8d-working var(--lf-motion-disclosure) linear
     var(--lf-motion-working-delay) both;
 }
-/* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, surfaces.css)
+/* Holding ⌥ changes what a click means. The aim's mark (`[data-lf-aimed]`, element-marks.css)
    answers which item a press takes, and the hand over it that a press takes one.
    Derived at the paint from what refreshAim resolved, so cursor and mark cannot
    disagree. The hand stands on the element under the pointer (annotations/composing/aim.js), so
@@ -599,7 +599,7 @@ html[data-lf-draw-mode] {
      band again at its own top. They keep 10px of the dialog's padding, which with a
      row's own inset (controls.css, `.lf-row`) makes the dialog's 18px, so the rows'
      words start where the title and the search do. Every row stays under this one
-     parent (command-reference.js, `commandReferenceItems`), so a section's box holds
+     parent (command-reference.js, `rankCatalog`), so a section's box holds
      only its band and takes no box of its own: each row takes its section's band in
      the slot here, and the band keeps the gap below it that a band keeps over its
      first row (controls.css). */
@@ -1014,10 +1014,6 @@ html[data-lf-draw-mode] {
     z-index: var(--lf-z-margin-preview);
     margin: var(--lf-sp-3);
   }
-  /* Search has one active result, painted as a quiet wash rather than a second native
-     selection. The real Selection is made only on Enter, when the ordinary comment
-     surface takes over. One inset line survives over both light and dark authored fills
-     without changing the page's layout or wrapping its words. */
   /* The margin's bars (features/margin-bars.js), in one lane outside the marks round their
      block. Where the agent is at work, in the work's colour its margin entry wears while
      it works: it comes and goes with the work, whose start the margin entry's pulse
@@ -1042,7 +1038,7 @@ html[data-lf-draw-mode] {
   }
   /* The change a Change entry points at, a box over the marks round all its blocks
      that wears, inside its edge, the trace a margin control draws round what it
-     concerns (`[data-lf-traced]`, surfaces.css), so the brackets stand where each
+     concerns (`[data-lf-traced]`, element-marks.css), so the brackets stand where each
      block's own would. A gap's trace stands on the gap's edge, clear of the words on
      either side. */
   .lf-change-outline {

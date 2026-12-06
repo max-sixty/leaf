@@ -1851,7 +1851,7 @@ export default [
     // return Leaf reads as a return, so the native-layers and layer-returns rules are
     // off here too. A package sets a box's scroll offset with the browser's own
     // `scrollTo`, which the runtime hears as it is made (runtime/dom/arrivals.js), under the
-    // scroll-writes rule the layer keeps.
+    // scroll-write rule `src/leaf/source/js_lint.py` keeps (`js-scroll-write`).
     files: ["packages/*/**/*.{js,ts}"],
     rules: {
       "architecture/open-layers": "off",

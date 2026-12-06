@@ -261,7 +261,7 @@ test("same-named button does not shadow a field, clearing instruction restores a
   }
 });
 
-test("toolbar lens mounts direct <form method=dialog> via Outlet and restores it on disconnect", async () => {
+test("toolbar lens mounts direct <form method=dialog> via outlet and restores it on disconnect", async () => {
   const host = document.createElement("lf-playground");
   host.id = "toolbar-lens-roundtrip";
   host.setAttribute("controls", "toolbar");

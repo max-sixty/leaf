@@ -655,7 +655,6 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
         expect(cards.nth((first + step) % 3)).to_have_attribute("data-lf-walked", "")
 
 
-
 def _ask(name, heading):
     return (
         f'<lf-group id="{name}" label="Question {name}?"><{heading}>Question {name}?'
@@ -703,6 +702,7 @@ def test_by_place_on_me_and_the_m_walk_go_down_the_page(browser, serve):
         expect(on_card(page, keys[(first + step) % 4])).to_have_attribute(
             "data-lf-walked", ""
         )
+
 
 TABBED_PAGE = leaf_page(
     "tabbed asks",

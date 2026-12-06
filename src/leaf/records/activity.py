@@ -124,10 +124,10 @@ def answer_command(answer: dict, page_dir: Path) -> str:
     )
     if "holds" not in answer:
         return stamped
-    return f"{stamped}, its markup holding {' and '.join(map(_held, answer['holds']))}"
+    return f"{stamped}, its markup holding {' and '.join(map(held_record, answer['holds']))}"
 
 
-def _held(record: dict) -> str:
+def held_record(record: dict) -> str:
     """One record form a version's markup must hold, in words."""
     unit = f"`{record['unit']}`"
     if record["kind"] == "value":

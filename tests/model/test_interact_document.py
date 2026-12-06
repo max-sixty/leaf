@@ -5057,3 +5057,101 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
+
+
+def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
+    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
+    it leaves a comment aimed at the image or drawing inside it off target. Moving the
+    id onto the block clears the advice."""
+    wrapped = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a id="shot" href="https://example.com/a.png">'
+        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unpointable-inline")
+    assert advice.severity == "advice"
+    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
+        ("img", "shot")
+    ]
+    direct = (
+        '<section id="s1"><h2>Shot</h2>'
+        '<a href="https://example.com/a.png">'
+        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + direct)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unpointable-inline")
+
+
+def test_page_check_advises_when_a_settled_widget_omits_its_recorded_answer(page_dir):
+    """Retiring an answered asking widget (`settled` on `lf-options`) without writing
+    the user's pick into markup produces `retired-without-answer` advice naming what
+    the markup must hold; recording the pick clears it, and retiring an unanswered
+    widget stays quiet."""
+    ask = (
+        '<lf-group id="q" label="Which path?"><h2>Which path?</h2>'
+        '<lf-options id="pick">'
+        '<lf-option id="a" label="Keep A"><strong>Keep A</strong></lf-option>'
+        '<lf-option id="b" label="Switch to B"><strong>Switch to B</strong></lf-option>'
+        "</lf-options></lf-group>"
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + ask)
+    )
+    stamp(page_dir, "initial")
+
+    # Retiring before any user answer stays quiet.
+    settled_unanswered = ask.replace(
+        '<lf-options id="pick">', '<lf-options id="pick" settled>'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + settled_unanswered)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "retired-without-answer")
+
+    # Restore asking markup, record a user pick, then retire without writing `selected`.
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + ask)
+    )
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "pick",
+            "action": "choose",
+            "detail": {"value": ["a"]},
+            "answered": True,
+        },
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + settled_unanswered)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "retired-without-answer", "<lf-options id=pick>")
+    assert advice.severity == "advice"
+    assert "`selected`" in advice.values["holds"]
+    assert "`a`" in advice.values["holds"]
+
+    # Recording the user's pick on the settled widget clears the advice.
+    settled_recorded = settled_unanswered.replace(
+        '<lf-option id="a"', '<lf-option id="a" selected'
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace("<main>", '<main class="layout-column">' + settled_recorded)
+    )
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "retired-without-answer")

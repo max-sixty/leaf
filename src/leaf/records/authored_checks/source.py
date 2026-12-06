@@ -3,9 +3,12 @@
 from pathlib import Path
 from typing import NamedTuple
 
-from leaf.base.findings import Finding
+from leaf.base.findings import Finding, element_at
 from leaf.log.events import build_threads
+from leaf.log.obligations import gesture_answers
+from leaf.log.projection import NO_RECORD, page_reading
 from leaf.log.thread_context import placed_thread, thread_ids, thread_names
+from leaf.records.activity import held_record
 from leaf.records.authored_checks.documents import (
     authored_document_checks,
     sample_errors,
@@ -18,12 +21,14 @@ from leaf.records.authored_checks.source_history import (
     revision_reanchors,
 )
 from leaf.records.markup_checks.markup import unpointable_blocks
+from leaf.records.workflows import PageSettlement
 from leaf.source.capture_refusals import ArtifactError
 from leaf.source.data import bound_file_conflicts, read_contracts, read_data
 from leaf.source.data_contracts import measurement_lag
 from leaf.source.layer import other_serving_leaf
+from leaf.source.passages import enclosing_of
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import RegistryError
+from leaf.source.registry.contract import RegistryError, matches_when
 from leaf.source.registry.storage import IncompatibleLayer
 from leaf.source.revision_artifact import (
     RevisionArtifact,
@@ -33,7 +38,7 @@ from leaf.source.revision_artifact import (
     page_files,
     resource_type,
 )
-from leaf.source.structure import SourceDocument
+from leaf.source.structure import SourceDocument, shown_in
 from leaf.source.styles import css_drops
 from leaf.source.vocabulary import read_page_registry
 
@@ -132,6 +137,68 @@ def moved_threads(
         and not threads[thread]["resolved"]
     ]
     return [*recorded, *pending.values()]
+
+
+def retired_without_answer(events: list, checked: SourceCheck) -> list[Finding]:
+    """Each widget the source retires (`awaits.when` no longer matches, as `settled`
+    does on `lf-options`) while a standing user answer on it still has a declared
+    record form not written into the markup. Advice, not a gate: retiring a question
+    leaves the widget on the page, so forgetting to write the pick into the markup
+    keeps the user's answer out of sync with the authored HTML until stamping or
+    closing catches it."""
+    if not events or checked.registry is None or checked.errors:
+        return []
+    registry = checked.registry
+    retired = [
+        rec
+        for rec in checked.document.lf_elements
+        if rec["attrs"].get("id")
+        and (awaits := (registry.get(rec["tag"]) or {}).get("awaits"))
+        and awaits.get("when")
+        and not matches_when(rec["attrs"], awaits.get("when"))
+        and not shown_in(rec, registry)
+    ]
+    if not retired:
+        return []
+    revision = checked.revision.candidate
+    page = page_reading(checked.reading, events, revision)
+    answers = gesture_answers(
+        events, page.projection, enclosing_of(checked.reading.spoken), revision
+    )
+    settlement = PageSettlement(page)
+    found: list[Finding] = []
+    for rec in retired:
+        wid = rec["attrs"]["id"]
+        if not answers.get(wid):
+            continue
+        missing = []
+        for coordinate, (source, spec) in page.projection.actions_by_owner.get(
+            wid, {}
+        ).items():
+            if (
+                source["author"] != "user"
+                or spec.get("unsent")
+                or not spec.get("record")
+                or coordinate[1] not in settlement.markup[0]
+            ):
+                continue
+            reading = settlement.reading(coordinate, source, spec)
+            if reading is not NO_RECORD and reading[0] != reading[1]:
+                record = settlement.record(coordinate, source, spec)
+                if record is not None:
+                    missing.append(record)
+        if missing:
+            found.append(
+                Finding(
+                    "retired-without-answer",
+                    element_at(rec["tag"], wid),
+                    {
+                        "line": rec["line"],
+                        "holds": " and ".join(map(held_record, missing)),
+                    },
+                )
+            )
+    return found
 
 
 def source_advice(page_dir: Path, checked: SourceCheck) -> list[Finding]:

@@ -1659,9 +1659,19 @@ _TEXT = {
         f" element selection has no target: {_blocks(v)}; give the page's sections ids,"
         " or each block a reader may point at alone"
     ),
+    "unpointable-inline": lambda at, v: (
+        "unpointable — an inline wrapper has only the box of a line of text, so a"
+        f" comment aimed at {_blocks(v)} misses the block; move the id onto the block"
+        " itself"
+    ),
     "unpointable-wide": lambda at, v: (
         "unpointable — a comment aimed at a block with no id lands on the whole of"
         f" the element named: {_blocks(v)}; give each block its own id"
+    ),
+    "retired-without-answer": lambda at, v: (
+        f"{_line(at, v)}: retires the question without writing the user's answer into"
+        f" markup ({v['holds']}); record that state on the settled widget so the"
+        " stamped version keeps the user's pick"
     ),
     "uncoloured-language": lambda at, v: (
         f'{_line(at, v)}: class="language-{v["language"]}" names no language Leaf'

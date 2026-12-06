@@ -352,6 +352,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
             for name in (
                 # Its provider takes instructions; the next case's provider takes none.
                 "interaction-proof-follows-the-reader",
+                "audit-calls-are-proposals/brief",
                 "assessment-surfaces-pending-decisions",
                 "todo-outlasts-the-turn",
                 "configuration",
@@ -370,6 +371,7 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
     assert all(test["assert"] for test in config["tests"])
     assert {test["metadata"]["case"] for test in config["tests"]} == {
         "interaction-proof-follows-the-reader",
+        "audit-calls-are-proposals/brief",
         "assessment-surfaces-pending-decisions",
         "todo-outlasts-the-turn",
         "configuration",
@@ -393,8 +395,8 @@ def test_catalog_builds_native_and_workflow_promptfoo_tests(tmp_path, monkeypatc
             )
             for shared in (directory.parent, directory.parent.parent):
                 assert shared.stat().st_mode & 0o444 == 0
-            assert (directory / "media").is_dir() == (
-                test["metadata"]["case"] == "assessment-surfaces-pending-decisions"
+            assert (directory / "audit").is_dir() == (
+                test["metadata"]["case"] == "audit-calls-are-proposals/brief"
             )
     # A prompt may reuse another task's request by naming its file.
     queue = next(

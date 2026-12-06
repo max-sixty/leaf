@@ -1152,6 +1152,11 @@ _TEXT = {
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
     ),
+    "unlayered-reset": lambda at, v: (
+        f"{v['sheet']} line {v['row']}: unlayered universal reset (`*`) overrides"
+        " Leaf's layered widgets and Layouts; wrap the reset in `@layer reset { … }`"
+        ' (or `@layer base { … }`) (page-layout.md, "Page CSS and Leaf\'s controls")'
+    ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
         f"{'s' if len(v['rows']) > 1 else ''} {', '.join(map(str, v['rows']))}, and"
@@ -1531,6 +1536,17 @@ _TEXT = {
         " material beside the regions' work, make the body a tab set with"
         ' `flow="page"` whose first tab holds the regions, and give the material a tab'
         ' of its own (page-layout.md, "A workspace")'
+    ),
+    "sidebar-without-aside": lambda at, v: (
+        f"{_line(at, v)}: carries `layout-sidebar` with no direct `<aside>` child;"
+        " `.layout-sidebar` sizes the sidebar column from a direct `<aside>` (holding"
+        ' `<div class="layout-track">`) beside the body (page-layout.md, "A sidebar'
+        ' page")'
+    ),
+    "misplaced-layout-track": lambda at, v: (
+        f"{_line(at, v)}: `.layout-track` sticks and scrolls only as a direct child"
+        " of `<aside>` inside `.layout-sidebar`, not on `<aside>` itself or outside"
+        ' a sidebar (page-layout.md, "A sidebar page")'
     ),
     "needs-id": _refuses(
         _DECIDES,

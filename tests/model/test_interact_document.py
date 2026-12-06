@@ -1825,6 +1825,71 @@ def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
     assert not found(findings, "parts-in-layout")
 
 
+def test_sidebar_layout_advises_on_missing_aside_and_misplaced_track(page_dir):
+    """`.layout-sidebar` sizes its sidebar from a direct `<aside>` child, and
+    `.layout-track` sticks only as a direct child of that `<aside>`."""
+    shell = '<!doctype html><html lang="en"><head><title>t</title></head><body>{body}</body></html>'
+    good = (
+        '<main class="layout-sidebar">'
+        '<aside id="side"><div class="layout-track"><p>Nav</p></div></aside>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=good))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "sidebar-without-aside")
+    assert not found(findings, "misplaced-layout-track")
+
+    bad_no_aside = (
+        '<main class="layout-sidebar">'
+        '<div id="side" class="layout-track"><p>Nav</p></div>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=bad_no_aside))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert found(findings, "sidebar-without-aside", "<main>")
+    assert found(findings, "misplaced-layout-track", "<div id=side>")
+
+    bad_on_aside = (
+        '<main class="layout-sidebar">'
+        '<aside id="side" class="layout-track"><p>Nav</p></aside>'
+        '<article class="layout-column"><p>Body</p></article></main>'
+    )
+    (page_dir / "index.html").write_text(shell.format(body=bad_on_aside))
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "sidebar-without-aside")
+    assert found(findings, "misplaced-layout-track", "<aside id=side>")
+
+
+def test_unlayered_universal_reset_advises_without_flagging_layered_or_box_sizing(
+    page_dir,
+):
+    """An unlayered universal spacing/border reset clobbers Leaf's layered widgets and
+    Layouts; `* { box-sizing: border-box; }` and `@layer reset { * { margin: 0; } }`
+    produce no advice."""
+    benign = PAGE.replace(
+        "</head>",
+        "<style>* { box-sizing: border-box; } @layer reset { * { margin: 0; padding: 0; } }</style></head>",
+    )
+    (page_dir / "index.html").write_text(benign)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    assert not found(findings, "unlayered-reset")
+
+    unlayered = PAGE.replace(
+        "</head>",
+        "<style>*, *::before { margin: 0; padding: 0; }</style></head>",
+    )
+    (page_dir / "index.html").write_text(unlayered)
+    status, findings = check_findings(page_dir)
+    assert status == 0
+    [advice] = found(findings, "unlayered-reset")
+    assert advice.severity == "advice"
+    assert "<style>" in advice.values["sheet"]
+
+
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():
     """A layer that names none paints none, so a page declaring one is asking for
     something it cannot get. The list is therefore read and indexed, never tested for

@@ -520,6 +520,63 @@ def _takes_room(element) -> bool:
     )
 
 
+def sidebar_advice(document: SourceDocument) -> list[Finding]:
+    """Each `.layout-sidebar` with no direct `<aside>` child (`sidebar-without-aside`)
+    and each `.layout-track` outside `.layout-sidebar > aside` (`misplaced-layout-track`).
+
+    Leaf's sidebar CSS (`browser/layouts.css`) sizes the sidebar track from
+    `.layout-sidebar > aside` and computes sticky/beside state for
+    `.layout-sidebar > aside > .layout-track`; placing a track directly on `<aside>`
+    or outside a sidebar's `<aside>` silently leaves it unstyled."""
+    findings: list[Finding] = []
+
+    def walk(node, parent=None, grandparent=None):
+        if isinstance(node, turbohtml.Element):
+            if node.tag == "template":
+                return
+            classes = (element_attrs(node).get("class") or "").split()
+            if "layout-sidebar" in classes:
+                has_aside = any(
+                    isinstance(child, turbohtml.Element) and child.tag == "aside"
+                    for child in node.children
+                )
+                if not has_aside:
+                    findings.append(
+                        Finding(
+                            "sidebar-without-aside",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            if "layout-track" in classes:
+                gp_classes = (
+                    (element_attrs(grandparent).get("class") or "").split()
+                    if isinstance(grandparent, turbohtml.Element)
+                    else []
+                )
+                in_sidebar_aside = (
+                    isinstance(parent, turbohtml.Element)
+                    and parent.tag == "aside"
+                    and "layout-sidebar" in gp_classes
+                )
+                if not in_sidebar_aside:
+                    findings.append(
+                        Finding(
+                            "misplaced-layout-track",
+                            element_at(node.tag, element_attrs(node).get("id", "")),
+                            {"line": SourceDocument._position(node)[0]},
+                        )
+                    )
+            for child in node.children:
+                walk(child, node, parent)
+        elif hasattr(node, "children"):
+            for child in node.children:
+                walk(child, parent, grandparent)
+
+    walk(document.tree)
+    return findings
+
+
 def workspace_advice(document: SourceDocument, registry: dict) -> list[Finding]:
     """Each workspace (`layout-workspace`) holding more than one body that takes room
     beside its header and footer. While it fills the window, its header and footer take
@@ -626,6 +683,7 @@ def instance_errors(document: SourceDocument, registry: dict) -> list[Finding]:
         + addressable_instance_errors(lf_elements, registry)
         + declared_data_bindings(lf_elements, registry)[1]
         + pane_advice(document, registry)
+        + sidebar_advice(document)
         + workspace_advice(document, registry)
         + unnamed_card_advice(document, registry)
     )

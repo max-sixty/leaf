@@ -89,6 +89,8 @@ export const selectEffective =    (
 // The shown revision's server view, and the attempts still waiting for their POST's
 // answer, in ledger order.
 export const viewAtom = applicationState.view.atom;
+// What the page's applied stamp counts (records/projection/presentation.js).
+export const coverageAtom = applicationState.coverage;
 export const sendingAtom = applicationState.sending.atom;
 documentRuntime.registry.mount(viewAtom);
 documentRuntime.registry.mount(sendingAtom);

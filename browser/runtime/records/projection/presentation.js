@@ -12,13 +12,14 @@ import { Atom, Equal } from "/vendor/effect-ui.js";
 import {
   authoredStatesAtom,
   foldOf,
+  coverageAtom,
   regionPresenter,
-  selectEffective,
   selectPart,
   stateOriginsAtom,
   whenProjectionRegionsPresented,
 } from "../../state/semantic-state.js";
 import { decisionFor } from "../../state/registry.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { addressableAt } from "../thread/messages.js";
 import { authored, elementById, renderRetired } from "../../readings/passages.js";
 import { isPagePaint, sayQuietFacts } from "../declared-words.js";
@@ -130,23 +131,26 @@ export function createProjectionPresentation() {
   // document readiness belongs to the presentation coordinator, whose document:revision
   // region holds the revision (records/leaf-root.js), rather than to erasing and
   // restoring this count.
-  // Publication keeps the coverage records while no event joins the log (base/snapshot.js,
-  // `share`), so a presentation that moves no widget event, such as a thread's repaint,
-  // waits for nothing and walks no log.
-  const covered = selectEffective((effective) => effective.coverage);
+  // The coverage keeps its records while no widget event joins the log
+  // (state/semantic-application.js, `coverage`), so a presentation that moves no widget
+  // event, such as a thread's repaint, waits for nothing and walks no log.
   let latest          = null;
-  covered.subscribe((records) => {
-    latest = records;
-    if (records === null) return;
-    // A record the view's projections classify names the widget it reaches.
-    const widgets = records.flatMap((record) => record.coordinate?.slice(0, 1) ?? []);
-    void whenProjectionRegionsPresented(widgets, () => latest === records).then(
-      (outcome) => {
-        if (outcome === "presented")
-          keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
-      },
-    );
-  });
+  documentRuntime.registry.subscribe(
+    coverageAtom,
+    (records) => {
+      latest = records;
+      if (records === null) return;
+      // A record the view's projections classify names the widget it reaches.
+      const widgets = records.flatMap((record) => record.coordinate?.slice(0, 1) ?? []);
+      void whenProjectionRegionsPresented(widgets, () => latest === records).then(
+        (outcome) => {
+          if (outcome === "presented")
+            keeps(document.body, PAGE_PAINT_ATTRIBUTE.applied, String(records.length));
+        },
+      );
+    },
+    { immediate: true },
+  );
 }
 
 export function shallowSigs(root         ) {

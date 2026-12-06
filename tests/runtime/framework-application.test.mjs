@@ -542,7 +542,7 @@ test("a widget event the view classifies nowhere counts toward the applied stamp
   const read = state(2);
   read.events = [terminal];
   app.adopt(read);
-  assert.deepEqual(effectiveOf(app).coverage, [
+  assert.deepEqual(registry.get(app.coverage), [
     { event: terminal, coordinate: null },
   ]);
 });
@@ -555,16 +555,16 @@ test("a publication that adds no widget event keeps the coverage records", () =>
   const read = state(2);
   read.events = [{ ...action("old"), id: "e-old", seq: 1 }];
   app.adopt(read);
-  const before = effectiveOf(app).coverage;
+  const before = registry.get(app.coverage);
   app.enqueue(
     { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
     "now",
   );
-  assert.equal(effectiveOf(app).coverage, before);
+  assert.equal(registry.get(app.coverage), before);
   const later = state(3);
   later.events = [...read.events, { ...action("new"), id: "e-new", seq: 2 }];
   app.adopt(later);
-  assert.equal(effectiveOf(app).coverage.length, 2);
+  assert.equal(registry.get(app.coverage).length, 2);
 });
 
 test("the selected revision keeps actions carried from earlier revisions in force", () => {

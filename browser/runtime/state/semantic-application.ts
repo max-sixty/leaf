@@ -956,6 +956,22 @@ export function createSemanticApplication({
   };
   const publisher = createApplicationPublisher(initial, { registry });
   const viewPart = publisher.select(viewOf);
+  const eventsPart = publisher.select((root) => root.authoritative?.events ?? []);
+  const readingPart = publisher.select(
+    (root) => root.phase !== "waiting" && root.authoritative !== null,
+  );
+  // What the page's applied stamp counts (`logCoverage`), or null before the server's
+  // first reading. It follows the view and the log alone, so a gesture derives none of
+  // it, and a reading that adds no widget event keeps the very records it had.
+  const coverage = Atom.make((get) => {
+    const view = get(viewPart.atom);
+    return get(readingPart.atom)
+      ? logCoverage(view?.document.projection, view?.thread.projection, get(eventsPart.atom))
+      : null;
+  }).pipe(
+    Atom.withEquality((a, b) => Equal.equals(a, b)),
+    Atom.keepAlive,
+  );
   // The attempts still waiting for their POST's answer, in ledger order.
   const sendingPart = publisher.select((root) =>
     root.unresolved
@@ -974,7 +990,7 @@ export function createSemanticApplication({
       phase,
     }),
   );
-  /* The root's derived part: obligations, workflows, threads, queues and coverage. It
+  /* The root's derived part: obligations, workflows, threads and queues. It
    * is an atom derived from the root and the widgets' folds, so it is derived once the
    * batch that moves them drains, never inside it, and a reader hears it with the root
    * it is derived from. It is shared against its last value, so a part whose contents
@@ -1142,15 +1158,9 @@ export function createSemanticApplication({
       markingRead,
       phase,
     } = get(foldInputs.atom);
-    const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
     const refused = unresolved.filter((entry) => entry.state === "refused");
     const view = get(viewPart.atom);
-    // What the page's applied stamp counts, or null before the server's first reading.
-    const coverage =
-      phase === "waiting" || !state
-        ? null
-        : logCoverage(view?.document.projection, view?.thread.projection, events);
     // A local comment belongs to the shown document even before saved history arrives.
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The obligations need the log to say which
@@ -1397,7 +1407,6 @@ export function createSemanticApplication({
       // its own atom (`rowOf`).
       queues,
       serving,
-      coverage,
     };
   }
 
@@ -1480,7 +1489,6 @@ export function createSemanticApplication({
   // the ledger and the log, whose events carrying an attempt are receipts, rather than
   // every publication.
   const unresolvedPart = publisher.select((root) => root.unresolved);
-  const eventsPart = publisher.select((root) => root.authoritative?.events ?? []);
   const entry = (attempt: string) =>
     registry.get(unresolvedPart.atom).find((item) => item.event.attempt === attempt);
   const ledgerAndLog = () =>
@@ -1525,6 +1533,7 @@ export function createSemanticApplication({
     sending: sendingPart,
     semantic,
     queues,
+    coverage,
     // Whether a publication is under way, whose end claims the regions it moved
     // (`claim`), as a subscriber hearing it before then would claim too early.
     publishing: () => activePresentation !== null,

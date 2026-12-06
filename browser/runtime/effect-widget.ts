@@ -39,6 +39,7 @@ import { leafServices, type LeafServices } from "./host/leaf-services.js";
 import { mounted } from "./host/mounted.js";
 import {
   committedFor,
+  FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
   wrapSeatedBox,
@@ -128,7 +129,7 @@ export function drawAuthored<Msg>(
   let box = h.div.attr("data-lf-authored", "");
   if (options?.key !== undefined) box = box.key(options.key);
   if (options?.class) box = box.class(options.class);
-  box = box.style(options?.style ?? { display: "contents" });
+  box = box.style(options?.style ?? FRAME_CLAIMS);
   return box.children(drawSource(h, children));
 }
 

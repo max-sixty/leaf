@@ -432,15 +432,7 @@ export const SampleComponent = Html.component({
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
-      return drawAuthored(h, h.props.children ?? [], {
-        style: {
-          display: "contents",
-          "--lf-block-frame": "inherit",
-          "--lf-frame-start": "inherit",
-          "--lf-frame-end": "inherit",
-          "--lf-holds-edge": "inherit",
-        },
-      });
+      return drawAuthored(h, h.props.children ?? []);
     }
     const loading = loadState === "loading";
     return h.div.class("lf-sample-shell").children(

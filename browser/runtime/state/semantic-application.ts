@@ -12,14 +12,16 @@ import {
   obligationPlaceNames,
 } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
-import { AtomRegistry } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { batched } from "../base/batched.js";
 import { createApplicationPublisher, share } from "../base/snapshot.js";
 import {
   coordinateOf,
+  entriesInForce,
   foldProjection,
   foldedValue,
-  foldWidgetStates,
+  foldWidget,
   obligationValue,
   isProjectionEntry,
   stateCoordinate,
@@ -421,7 +423,7 @@ const saidAnswered = <R extends ObligationRecord>(item: R, said: boolean): R => 
  *   (`gestureAnswers`) */
 function normalizedObligations(
   obligations: PageView["obligations"] | undefined,
-  widgets: ReturnType<typeof foldWidgetStates>,
+  widgets: ReadonlyMap<string, FoldedWidget>,
   descriptors: SemanticDocument["descriptors"],
   pendingWithdrawals: ReturnType<typeof foldProjection>["pendingWithdrawals"],
   said: ReadonlyMap<string, boolean>,
@@ -512,7 +514,7 @@ const shownView = (served: ServedView | undefined): PageView | null =>
  * supply additional members to their creator without becoming widget owners. */
 function currentWidgetRelations(
   descriptors: SemanticDocument["descriptors"],
-  widgets: ReturnType<typeof foldWidgetStates>,
+  widgets: ReadonlyMap<string, FoldedWidget>,
   desired: ReturnType<typeof foldProjection>["desired"],
 ) {
   const parents = new Map(
@@ -757,6 +759,10 @@ function widgetIndex(root: SemanticRoot): WidgetIndex {
 }
 
 const NO_ENTRIES: WidgetEntries = { desired: [], undo: [] };
+// The entries in force on a widget no action has touched.
+const NO_ENTRIES_IN_FORCE: readonly ProjectionEntry[] = Object.freeze([]);
+type AuthoredWidgetOf = AuthoredMap extends ReadonlyMap<string, infer W> ? W : never;
+type FoldedProjection = Parameters<typeof entriesInForce>[0];
 
 // The parts of the root any widget's reading draws from (`widgetInputs`).
 const widgetParts = (root: SemanticRoot, index: WidgetIndex) => ({
@@ -850,6 +856,41 @@ export function createSemanticApplication({
   // regions that claim a paint by reading the root as it now stands (`regionPresenter`).
   claim?: () => void;
 } = {}) {
+  // Each widget's folded state is an atom of its own, read from the widget's authored
+  // state and the entries in force on it, two atoms `derive` writes as it folds. Each
+  // input's own change check decides which widgets fold again: the authored state by
+  // identity, which the document keeps while the widget's markup stands, and the
+  // entries by their contents (`Equal.equals`), since the fold reads them anew from the
+  // served reading. So a publication about one widget folds that widget alone, and
+  // every other keeps the very state it had. The registry keeps a widget's atoms while
+  // something reads them (`heldFolds`, below), as it keeps any other.
+  const authoredOf = Atom.family((_id: string) =>
+    Atom.make<AuthoredWidgetOf | undefined>(undefined),
+  );
+  const entriesOf = Atom.family((_id: string) =>
+    Atom.make<readonly ProjectionEntry[]>(NO_ENTRIES_IN_FORCE).pipe(
+      Atom.withEquality((a, b) => Equal.equals(a, b)),
+    ),
+  );
+  const foldOf = Atom.family((id: string) =>
+    Atom.make((get) => {
+      const authored = get(authoredOf(id));
+      return authored && foldWidget(authored, get(entriesOf(id)));
+    }),
+  );
+  // Every captured widget's folded state, as one batch of writes to its inputs leaves
+  // it, so each fold that moved runs once and what reads the folds hears them once.
+  const foldedWidgets = (authored: AuthoredMap, projection: FoldedProjection) =>
+    batched(() => {
+      const inForce = entriesInForce(projection);
+      const states: Map<string, FoldedWidget> = new Map();
+      for (const [id, widget] of authored) {
+        registry.set(authoredOf(id), widget);
+        registry.set(entriesOf(id), inForce.get(id) ?? NO_ENTRIES_IN_FORCE);
+        states.set(id, registry.get(foldOf(id)) as FoldedWidget);
+      }
+      return states;
+    });
   const initial = {
     document: {
       revision: null,
@@ -903,6 +944,14 @@ export function createSemanticApplication({
   const parts = publisher.select((root) =>
     widgetParts(root, registry.get(widgets.atom)),
   );
+  // Holds the fold of every widget the document captures, which every fold reads, so
+  // the registry keeps each widget's atoms between publications. A widget the document
+  // no longer captures is read no more, and the registry releases its atoms.
+  const authoredPart = publisher.select((root) => root.document.authored);
+  const heldFolds = Atom.make((get) => {
+    for (const id of get(authoredPart.atom).keys()) get(foldOf(id));
+  });
+  registry.mount(heldFolds);
   let dataTaken = -Infinity;
   let order = 0;
   // The attempts of `settled` and of the ledger whose receipts a document pass has drawn
@@ -985,7 +1034,7 @@ export function createSemanticApplication({
             : [],
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
-    const widgets = foldWidgetStates(document.authored, projection);
+    const widgets = foldedWidgets(document.authored, projection);
     const { memberships } = currentWidgetRelations(
       document.descriptors,
       widgets,

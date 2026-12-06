@@ -196,23 +196,29 @@ export function foldWidgetStates(
   authoredSnapshots             ,
   projection            ,
 ) {
-  const inForce                                 = new Map();
-  for (const entry of [...projection.desired.values()].sort(compareProjected)) {
-    const entries = inForce.get(entry.e.widget);
-    if (entries) entries.push(entry);
-    else inForce.set(entry.e.widget, [entry]);
-  }
+  const inForce = entriesInForce(projection);
   const states                            = new Map();
   for (const [id, authored] of authoredSnapshots)
     states.set(id, foldWidget(authored, inForce.get(id) ?? []));
   return states;
 }
 
+// The entries in force on each widget, in the order the projection ranks them.
+export function entriesInForce(projection            ) {
+  const inForce                                 = new Map();
+  for (const entry of [...projection.desired.values()].sort(compareProjected)) {
+    const entries = inForce.get(entry.e.widget);
+    if (entries) entries.push(entry);
+    else inForce.set(entry.e.widget, [entry]);
+  }
+  return inForce;
+}
+
 // One widget's state: its authored state with each entry in force on it applied, in
 // the order the projection ranks them.
-function foldWidget(
+export function foldWidget(
   authored                                                              ,
-  entries                   ,
+  entries                            ,
 )               {
   // structuredClone creates a mutable owned graph. Its library type preserves the
   // source's readonly modifiers, so remove them only at this native-copy boundary.
@@ -258,7 +264,7 @@ function foldWidget(
   for (const position of Object.values(state))
     if ("ranks" in position)
       for (const ids of Object.values(position.value)) ids.sort(byRank(position.ranks));
-  return { state, entries, specs: authored.specs };
+  return { state, entries: [...entries], specs: authored.specs };
 }
 
 /* An obligation reads its value from the same complete fold as its widget. Completion

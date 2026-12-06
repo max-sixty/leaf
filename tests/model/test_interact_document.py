@@ -1837,6 +1837,30 @@ def test_a_page_of_parts_advises_against_a_main_that_carries_a_layout(page_dir):
         findings, "part-carries-layout", "<lf-part id=read>", layout="layout-column"
     )
     assert part_advice.severity == "advice"
+    # Any package parts widget (`views.parts`), even when its parts selector matches
+    # plain HTML elements rather than `lf-*` tags, gets the same advice.
+    custom_registry = {
+        **model_layer(),
+        "lf-custom-parts": {"views": {"parts": True, "members": "section"}},
+    }
+    custom_doc = structure_model.SourceDocument(
+        PAGE.replace(
+            "<main>",
+            '<main><lf-custom-parts id="cp">'
+            '<section id="s1" class="layout-column"><p>Words.</p></section>'
+            "</lf-custom-parts>",
+        )
+    )
+    from leaf.records.markup_checks.instances import parts_errors
+
+    custom_findings = parts_errors(custom_doc, custom_registry)
+    [custom_advice] = found(
+        custom_findings,
+        "part-carries-layout",
+        "<section id=s1>",
+        layout="layout-column",
+    )
+    assert custom_advice.severity == "advice"
 
 
 def test_a_layer_naming_no_tones_refuses_every_word_rather_than_none():

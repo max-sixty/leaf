@@ -44,9 +44,8 @@ envelope field; key semantics:
   id to their declared `label` or heading, else full words.
 - `was` / `unsent`: `was` holds replaced words on a message edit (empty `text` means
   deletion; `suggestion: true` means `text` is the exact proposed replacement). `unsent`
-  on a thread message or edit anchored in or sent by a widget holds the user's
-  unsubmitted widget work (such as playground settings) as it stood when they wrote;
-  page state may already hold later work.
+  on a thread message or edit holds the unsubmitted widget work present when the user
+  wrote (its handling clause arrives on that message).
 - `answer` / `elided` / `on_hold`: `answer` names the owed response (`kind: "reply"` via
   `leaf thread reply <answer.ref>`, or `kind: "markup"` via a stamped version whose
   markup holds what `answer.holds` lists — a reply does not replace a markup answer;

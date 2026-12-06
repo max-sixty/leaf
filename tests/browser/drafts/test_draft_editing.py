@@ -1339,7 +1339,7 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
     )
     page = open_page(browser, url.replace("v1.html", "v2.html"))
     compare_with(page)
-    expect(page.locator("#source")).to_have_class(re.compile(r"lf-ins-block"))
+    expect(page.locator("#source")).to_have_attribute("data-lf-ins-block", "")
     append_command(
         serve.page_dir,
         {
@@ -1363,8 +1363,8 @@ def test_draft_comparison_detects_format_changes_but_not_the_same_current_edit(
     page.goto(url.replace("v1.html", "v3.html"))
     wait_until_ready(page)
     compare_with(page)
-    expect(page.locator("#following")).to_have_class(re.compile(r"lf-ins-block"))
-    expect(page.locator("#source")).not_to_have_class(re.compile(r"lf-ins-block"))
+    expect(page.locator("#following")).to_have_attribute("data-lf-ins-block", "")
+    expect(page.locator("#source")).not_to_have_attribute("data-lf-ins-block")
     expect(page.locator("#source .lf-draft-body strong")).to_have_text("edit")
 
 

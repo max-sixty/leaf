@@ -274,7 +274,7 @@ def test_a_shipped_log_replays_its_example_state(browser, serve):
                     "button", name="Show on page"
                 ).click()
                 panel_settled(page, open=False)
-            expect(target).to_have_class(re.compile(r"\blf-mark-el\b"))
+            expect(target).to_have_attribute("data-lf-marked", "")
         # Where the log carries an exchange, its agent voice reaches the thread.
         for event in quoted:
             quote = event["anchor"]["quote"]

@@ -730,7 +730,7 @@ def test_a_settlement_in_a_reply_leaves_its_own_anchor_on_the_page(browser, serv
                  const el = document.getElementById(wid);
                  return { state: el?.dataset.lfState,
                           retired: [...(el?.querySelectorAll('[data-lf-retired]') ?? [])].length,
-                          marked: Boolean(el?.classList.contains('lf-mark-el')) };
+                          marked: Boolean(el?.hasAttribute('data-lf-marked')) };
                }""",
             wid,
         )

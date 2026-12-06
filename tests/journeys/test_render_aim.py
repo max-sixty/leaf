@@ -216,7 +216,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
         # An element an existing thread already marks, read before the press marks it
         # as the draft's too.
         already_marked = bool(
-            promised and page.locator(f"#{promised}.lf-mark-el").count()
+            promised and page.locator(f"#{promised}[data-lf-marked]").count()
         )
         page.mouse.click(*point)
         page.keyboard.up("Alt")
@@ -253,7 +253,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             # composer places itself off this same record, so it would go to the top of
             # the window along with it, beside a passage it is no longer beside.
             unshown = page.evaluate(
-                """() => [...document.querySelectorAll('.lf-mark-el.lf-pending')]
+                """() => [...document.querySelectorAll('[data-lf-marked][data-lf-pending]')]
                    .filter(e => { const b = e.getBoundingClientRect();
                                   return !(b.width && b.height); })
                    .map(e => e.tagName.toLowerCase())"""
@@ -434,9 +434,9 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         {"section": "exchange", "visual": "node:User"},
         {"section": "model", "visual": "node:Job"},
     ]
-    expect(state).to_have_class(re.compile(r"\blf-mark-el\b"))
-    expect(entity).to_have_class(re.compile(r"\blf-mark-el\b"))
-    expect(page.locator("#life")).not_to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(state).to_have_attribute("data-lf-marked", "")
+    expect(entity).to_have_attribute("data-lf-marked", "")
+    expect(page.locator("#life")).not_to_have_attribute("data-lf-marked")
 
     # v2 rebuilds the SVG around an inserted state. The mark follows the authored token
     # to the replacement box rather than retaining a detached renderer node.
@@ -445,7 +445,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     told(page)
     wait_for_revision(page, 2)
     assert page.evaluate("() => !window.lfOldQueued.isConnected")
-    expect(state).to_have_class(re.compile(r"\blf-mark-el\b"))
+    expect(state).to_have_attribute("data-lf-marked", "")
 
     page.reload()
     wait_until_ready(page)
@@ -458,7 +458,7 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
     ):
         expect(
             page.locator(f'#{diagram} g[data-id="{name}"]:not(.pele-actor-footer)')
-        ).to_have_class(re.compile(r"\blf-mark-el\b"))
+        ).to_have_attribute("data-lf-marked", "")
         expect_comment_notes(page, f"#{diagram}", 1)
 
 

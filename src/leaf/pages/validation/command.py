@@ -29,6 +29,7 @@ from leaf.records.authored_checks.source import (
 from leaf.serving.handover_pass import remember_reading
 from leaf.source.browser_judged import needs_browser
 from leaf.source.layer import selected_layer
+from leaf.source.package_lint import lint_page_packages
 from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.storage import layer_record
 
@@ -87,6 +88,7 @@ def check_page(page_dir: Path, render: bool = False, *, screens: bool = True):
             *result.errors,
             *moved_threads(page_dir, events, active - 1, result),
             *source_advice(page_dir, result),
+            *(lint_page_packages(page_dir) if result.registry is not None else ()),
             *other_version_drafts(page_dir),
         ]
         if result.errors:

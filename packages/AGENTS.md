@@ -64,17 +64,17 @@ write instead are not such a reason.
 
 Each capability a package leans on Leaf for takes one form:
 
-| A package leans on Leaf for                    | The form it takes                                      | Described in (`extending-leaf.md`)                    |
-| ---------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------- |
-| What Leaf must know before any module runs     | A key of the tag's declaration                         | "Declaring a widget"                                  |
-| What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | "Widget components and lifecycle"                     |
-| What a widget and a page's author both need    | An element Leaf defines on every page                  | "Time readings"                                       |
-| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | "Component shape and inputs"; `widget-api.ts`         |
-| A theme's choice                               | A custom property the sheet reads                      | "Cascade layers, sheets, and tokens"                  |
-| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | "Bounded boxes, definite height, and container width" |
-| What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"                  |
-| Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Commands and keyboard routes"                        |
-| A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"                  |
+| A package leans on Leaf for                    | The form it takes                                      | Described in (`extending-leaf.md`)                 |
+| ---------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| What Leaf must know before any module runs     | A key of the tag's declaration                         | "Declaring a widget"                               |
+| What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | "Widget components and lifecycle"                  |
+| What a widget and a page's author both need    | An element Leaf defines on every page                  | "Where a widget keeps its state"                   |
+| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | "Widget components and lifecycle"; `widget-api.ts` |
+| A theme's choice                               | A custom property the sheet reads                      | "Cascade layers, sheets, and tokens"               |
+| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | "Scrolling, sizing, and motion"                    |
+| What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"               |
+| Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Commands and keyboard routes"                     |
+| A part of an element Leaf builds in the widget | A class on that part                                   | "Focus, step landings, and popovers"               |
 
 Scroll and sticky-header custom properties are under "Reading regions, sticky
 headers, motion, and notices", and resolved-thread parts under "Threads, visual parts,

@@ -22,8 +22,8 @@ from pathlib import Path
 
 from tree_sitter import Node, Parser
 
+from leaf.source.package_lint import local_package_dirs
 from leaf.source.registry.contract import module_paths, read_registry_declarations
-from leaf.source.registry.storage import layer_packages
 from leaf.source.resource_urls import javascript_language
 from leaf.source.structure import SourceDocument
 
@@ -100,17 +100,8 @@ def get_assert(output: str, context: dict) -> dict:
     )
     # The packages the page's layer record selects by path, whose copies it holds, each
     # with its declared tags and the module each has, as the layer resolves them.
-    selected = {
-        Path(value).name
-        for value in layer_packages(page) or []
-        if "/" in value or value.startswith((".", "~"))
-    }
     packages = {}
-    for package in sorted(
-        path
-        for path in (page / "packages").glob("*")
-        if path.is_dir() and path.name in selected
-    ):
+    for package in sorted(local_package_dirs(page)):
         declared = read_registry_declarations(package / "registry.json") or {}
         available = {
             f"widgets/{module.name}" for module in package.glob("widgets/*.js")

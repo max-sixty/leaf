@@ -235,6 +235,21 @@ def test_check_refuses_malformed_registry_extensions(page_dir, key, value):
         (_agent_verb_answers, "awaits-value", {}),
         (_body_record_with_prose, "body-content", {}),
         (_body_record_with_nested_widget, "body-nested", {}),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "empty"),
+            "attribute-content",
+            {"content": "empty"},
+        ),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "data"),
+            "attribute-content",
+            {"content": "data"},
+        ),
+        (
+            lambda r: r["lf-options"].__setitem__("content", "markdown"),
+            "attribute-content",
+            {"content": "markdown"},
+        ),
     ],
 )
 def test_an_agent_verb_declaration_is_checked_whole(page_dir, mutate, code, values):

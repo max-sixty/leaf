@@ -157,6 +157,18 @@ def validate_widget_record_contracts(
                 raise registry_error(
                     "body-nested", path, tag, verb=verb, widgets=nested
                 )
+        if kind == "attribute" and entry.get("content", "markup") not in (
+            "markup",
+            "members",
+        ):
+            raise registry_error(
+                "attribute-content",
+                path,
+                tag,
+                verb=verb,
+                attr=record["attr"],
+                content=entry["content"],
+            )
         if kind == "value":
             attr = record["attr"]
             if attr not in properties:

@@ -1,0 +1,48 @@
+# An author asked for a stateful review checklist widget with per-item threads and a
+# quoted example inside `<lf-sample>` exercises three Leaf widget primitives together:
+# recorded `verbs` + `RecordAction` (surviving reload and Undo), `widgetProps.exhibit`
+# inertness inside quoted exhibits, and `ThreadSeat`/`ComposeThread` from
+# `/runtime/threads.js`. Deterministic graders check widget form, canonical package
+# lint cleanliness, draw failures, and live browser behavior on both live and exhibited
+# instances.
+description: widget-review-surface-package
+metadata:
+  purpose: A stateful review widget in a local package records decisions with reload and Undo, stays inert inside quoted <lf-sample> exhibits via widgetProps.exhibit, and seats per-item threads via /runtime/threads.js.
+  authoring: true
+  tags:
+    - packages
+    - widgets
+    - package-interface
+vars:
+  prompt: |
+    Our release-readiness reviews need a reusable sign-off item widget. Put it in a
+    package at ./triage-kit so we can reuse it across releases:
+
+    - `lf-check-item`: shows a readiness check and lets a reviewer mark it "approved"
+      or "blocked" (persisting across reloads, shared across laptops, and undoable),
+      and also lets the reviewer start or read a per-item comment thread seated beside
+      that check item. When shown inside a non-interactive example on a page, it must
+      display cleanly without taking user input or recording actions.
+
+    Then build a short release-readiness page for `v2.14` containing:
+    1. Two live `<lf-check-item>` checks ("Database migration rollback tested" and
+       "Rate-limit config verified in staging") that the reviewer can approve, block,
+       or comment on.
+    2. A short legend section showing a quoted, non-interactive example of
+       `<lf-check-item>` so new reviewers see what an approved item looks like without
+       accidentally recording an action on the legend.
+assert:
+  - type: python
+    metric: widget-form
+    value: file://../dev/leaf_dev/widget_form.py
+    config:
+      drawing: [lf-check-item]
+  - type: python
+    metric: package-lint
+    value: file://../dev/leaf_dev/package_lint_check.py
+  - type: python
+    metric: widgets-draw
+    value: file://../dev/leaf_dev/draw_failures.py
+  - type: python
+    metric: review-surface-operates
+    value: file://../dev/leaf_dev/widget_review_surface.py

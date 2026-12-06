@@ -20,7 +20,7 @@ def grade(
     page=PAGE,
     declared=DECLARED,
     home="packages/review-kit",
-    selects=("./review-kit",),
+    selects=("./packages/review-kit",),
 ):
     package = tmp_path / "page" / home
     (package / "widgets").mkdir(parents=True)
@@ -113,7 +113,9 @@ def test_each_widget_must_be_declared_by_a_package_and_placed(tmp_path):
     )["pass"]
     assert not grade(tmp_path / "undeclared", modules, declared=("lf-rating",))["pass"]
     assert not grade(tmp_path / "page-local", modules, home="page")["pass"]
-    assert not grade(tmp_path / "unselected", modules, selects=("./other-kit",))["pass"]
+    assert not grade(
+        tmp_path / "unselected", modules, selects=("./packages/other-kit",)
+    )["pass"]
 
 
 def test_a_page_module_that_overrides_the_package_fails(tmp_path):

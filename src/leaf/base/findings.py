@@ -1991,6 +1991,15 @@ _TEXT = {
         ),
         keeps=None,
     ),
+    "attribute-content": _declared(
+        lambda v: (
+            f'verb `{v["verb"]}` (`verbs`) uses `record.kind: "attribute"`, which'
+            f" records an array of member ids carrying `{v['attr']}`, on an"
+            f" element whose `content` is `{v['content']}`; omit `kind` (use"
+            f' `{{"attr": "{v["attr"]}"}}`) to record a scalar attribute on the'
+            " element itself"
+        )
+    ),
     "body-content": _declared(
         lambda v: (
             f"verb `{v['verb']}` (`verbs`) records its body, so content must be"

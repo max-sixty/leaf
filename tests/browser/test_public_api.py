@@ -415,16 +415,14 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
     registry[tag] |= {"views": {"members": "section"}, "flow": True}
     (package / "registry.json").write_text(json.dumps(registry, indent=2))
     # The nav is a sticky header as the references have a package state one
-    # (extending-leaf.md, "Reading regions, sticky headers, motion, and notices").
-    # Leaf isolates each views member, which paints it over an earlier sticky sibling
-    # with no z-index, so the nav takes one to stay over the member it heads.
+    # (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"),
+    # with no z-index: Leaf keeps a holder's own parts over its isolated members.
     with (package / "defaults.css").open("a") as theme:
         theme.write(
             f"\n{tag} {{ --top-outer: var(--lf-top); }}\n"
             f"{tag} > nav {{\n"
             "  position: sticky;\n"
             "  top: var(--lf-top);\n"
-            "  z-index: 1;\n"
             "  block-size: 2.5rem;\n"
             "  background: var(--lf-paper);\n"
             "}\n"

@@ -314,9 +314,15 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
   isolation: isolate;
 }
 /* Each member of a views holder owns its stacking context so authored z-indexes inside
- * it stay beneath the holder's sticky bar and ring frame. */
+ * it stay beneath the holder's sticky bar and ring frame. An isolated member paints in
+ * tree order with positioned boxes that have no z-index, so it would cover a sticky
+ * header placed before it; the holder's other children stand one level up instead, and
+ * a package's header needs no z-index of its own. A package rule outranks this one. */
 [data-lf-views] > [data-lf-view] {
   isolation: isolate;
+}
+:where([data-lf-views] > :not([data-lf-view])) {
+  z-index: 1;
 }
 /* The frame clips to its rounding, so a body, header or footer that paints its own
  * ground to the pane's edges, as a file tree or an editor does, takes the frame's

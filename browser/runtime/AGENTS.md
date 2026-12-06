@@ -64,10 +64,14 @@ code; it stays in its owner behind `widget-api.js`, which gains a name only as
 ### One writer for each fact
 
 Each mutable fact has one authority and one writer in the browser. `applicationState`
-(`state/semantic-state.js`) combines the authored initial values, the server's latest
-reading and this tab's unresolved gestures into one immutable state, holding no renderer
-nodes, promises or DOM attributes, which components read through selectors and never
-write (root `AGENTS.md`, "The document starts state; the log changes it"). Add no second
+(`state/semantic-state.js`) holds the authored initial values, the server's latest
+reading and this tab's unresolved gestures as atoms that only its transitions write, and
+derives every reading from them, frozen, holding no renderer nodes, promises or DOM
+attributes; components read it through selectors and never write it (root `AGENTS.md`,
+"The document starts state; the log changes it"). The state read once
+(`readApplication`) is current at once; a selection is current once the outermost batch
+around the writes that moved it has ended (`base/batched.js`), so code that writes state
+reads a selection of what follows after its batch, not inside it. Add no second
 cache, pending map, replay list or DOM attribute as another source for a fact; a
 rendering may expose state for CSS and render checks, but no code reads it back. Before
 writing state, find the fact's authority in `owners.md`.

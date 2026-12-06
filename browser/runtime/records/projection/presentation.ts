@@ -121,9 +121,9 @@ export function createProjectionPresentation() {
   // document readiness belongs to the presentation coordinator, whose document:revision
   // region holds the revision (records/leaf-root.js), rather than to erasing and
   // restoring this count.
-  // Publication keeps the coverage records while no event joins the log (base/snapshot.js,
-  // `share`), so a presentation that moves no widget event, such as a thread's repaint,
-  // waits for nothing and walks no log.
+  // The reading keeps the coverage records while no event joins the log
+  // (state/semantic-application.js, `part`), so a presentation that moves no widget
+  // event, such as a thread's repaint, waits for nothing and walks no log.
   const covered = selectPart((root) =>
     root.phase === "waiting" || root.authoritative === null
       ? null

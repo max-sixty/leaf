@@ -23,7 +23,7 @@ import {
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
 
@@ -101,11 +101,15 @@ function readPublication(
       (declared.readings ?? []).map(({ id, activate }) => [id, activate]),
     );
     const { readings, ...fields } = reading;
-    const model = Object.freeze({
-      key: offered.key,
-      reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
-      source,
-    });
+    // Each publication is a model of its own, compared by identity (`Equal`), since it
+    // can carry a command its values don't show.
+    const model = Equal.byReferenceUnsafe(
+      Object.freeze({
+        key: offered.key,
+        reading: Object.freeze({ ...fields, hasReadings: readings.length > 0 }),
+        source,
+      }),
+    );
     return { reading, readingActions, unscoped, model };
   } finally {
     publishing--;

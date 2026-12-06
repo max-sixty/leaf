@@ -457,10 +457,8 @@ const versionKey = ({ message, version }                ) =>
    Each thread's record is read from the served thread and what it holds: the versions
    this tab is marking read of it, its workflows, obligations and to-dos, the widgets
    in its messages with their state, and its messages' captured words
-   (`messageBodies`). Publication shares each record against the last reading's
-   (base/snapshot.js, `share`), so a thread whose record reads the same keeps its
-   identity. A workflow stands in the thread of the message it serves, so the thread's
-   workflows hold every message's. */
+   (`messageBodies`). A workflow stands in the thread of the message it serves, so the
+   thread's workflows hold every message's. */
 
 // The reactions a registry declares none of.
 const NO_REACTIONS            = Object.freeze([]);

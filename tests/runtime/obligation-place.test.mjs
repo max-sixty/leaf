@@ -460,10 +460,9 @@ test("whether a region asks the user is read from the captured widgets, not its 
   assert.equal(searched, 0);
 });
 
-// A press can publish and read in one batch of writes, as a widget's update does inside
-// Effect UI's flush, and Effect Atom marks only the root's own selections stale before
-// the batch commits.
-test("a region read in the batch that captured a message's asking widget asks", () => {
+// A region reads the readings once the batch whose writes moved them has ended: Effect
+// Atom brings every reading up to date as that batch drains.
+test("a region read after the batch that captured a message's asking widget asks", () => {
   document.body.innerHTML =
     '<main><section id="asks"><div id="sent"></div></section></main>';
   const region = document.getElementById("asks");
@@ -478,12 +477,10 @@ test("a region read in the batch that captured a message's asking widget asks", 
   try {
     assert.ok(applicationState.adopt(servedState(), capture(false)));
     assert.equal(readObligations(readAtom, region).asks, false);
-    let asked = null;
     Atom.batch(() => {
       assert.ok(applicationState.adopt(servedState(), capture(true)));
-      asked = readObligations(readAtom, region).asks;
     });
-    assert.equal(asked, true);
+    assert.equal(readObligations(readAtom, region).asks, true);
   } finally {
     document.body.replaceChildren();
   }

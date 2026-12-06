@@ -12,7 +12,8 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 const { fetchConnection } = await import("/runtime/host/http-api.js");
 const { readFile, saveFile } = await import("/runtime/host/file-api.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { applicationState, watchSemantic } =
+  await import("/runtime/state/semantic-state.js");
 const { setMounted } = await import("/runtime/host/mounted.js");
 const { Effect } = await import("/vendor/effect-ui.js");
 const { FetchFromConnection, ReadFile, SaveFile } =
@@ -29,7 +30,10 @@ const save = () => issue(SaveFile.make({ binding: "notes", ...snapshot }));
 
 test("a connection returns the host response without publishing or retrying", async (t) => {
   applicationState.identify(1, null, true);
-  const before = applicationState.peek();
+  // What a watcher of the state hears beyond its first call, which nothing here should move.
+  let moves = -1;
+  const stopWatching = watchSemantic(() => moves++);
+  t.after(stopWatching);
   const answer = {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -42,7 +46,7 @@ test("a connection returns the host response without publishing or retrying", as
     return new Response(JSON.stringify(answer));
   });
   assert.deepEqual(await read("/items?page=2"), answer);
-  assert.equal(applicationState.peek(), before);
+  assert.equal(moves, 0);
   assert.equal(fetch.mock.callCount(), 1);
   fetch.mock.mockImplementation(
     async () =>

@@ -6053,9 +6053,9 @@ flowchart TD
               Computing state and drawing it are separate: what a renderer draws is a
               kept reading (<a href="#derived-data">Derived data</a>). Widgets, threads,
               the obligation view, panel and page marks register as renderers. Each
-              state has an epoch number. Renderers report when they have presented it;
-              those reports stay outside state, so a slow or failed paint cannot change
-              the facts.
+              change to state opens a presentation. Renderers report when they have
+              presented it; those reports stay outside state, so a slow or failed paint
+              cannot change the facts.
             </p>
             <figure id="browser-drawing-order" class="diagram-figure">
               <lf-diagram id="browser-drawing-order-diagram" data-height="326">

@@ -127,9 +127,6 @@ export function foldProjection({
     recompute(entry.coordinate);
   }
 
-  // Every entry by its event first, before the readings by coordinate that hold some of
-  // the same entries again, so publication shares each entry at its own place
-  // (base/snapshot.js, `share`).
   return { classified, actions, desired, pendingWithdrawals };
 }
 

@@ -11,11 +11,15 @@ document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested request.
 globalThis.fetch = async () => new Response(null, { status: 204 });
 const { generate } = await import("/runtime/host/llm-api.js");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { applicationState, watchSemantic } =
+  await import("/runtime/state/semantic-state.js");
 
 test("generation returns the host answer at the page's address without publishing state", async (t) => {
   applicationState.identify(1, null, true);
-  const before = applicationState.peek();
+  // What a watcher of the state hears beyond its first call, which nothing here should move.
+  let moves = -1;
+  const stopWatching = watchSemantic(() => moves++);
+  t.after(stopWatching);
   const request = {
     input: "Story",
     schema: { type: "object", properties: {}, additionalProperties: false },
@@ -34,7 +38,7 @@ test("generation returns the host answer at the page's address without publishin
   });
   assert.deepEqual(await generate(request), answer);
   assert.equal(fetch.mock.callCount(), 1);
-  assert.equal(applicationState.peek(), before);
+  assert.equal(moves, 0);
 });
 
 test("a failed generation surfaces the server error and never retries", async (t) => {

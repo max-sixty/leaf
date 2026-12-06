@@ -235,7 +235,7 @@ const filedThreads = pageFiling((get) => {
  *  diff gap or inside a message surface), as `threadsBySection` files them, read through
  *  `get`. */
 export const threadsInSection = (get          , section        )                    =>
-  section ? (get(threadsBySection.atom).get(section) ?? NO_THREADS) : NO_THREADS;
+  section ? (get(threadsBySection).get(section) ?? NO_THREADS) : NO_THREADS;
 
 
 

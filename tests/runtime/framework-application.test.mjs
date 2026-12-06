@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AtomRegistry, Option } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Option } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
 
 // The registry every application here publishes in, which a test reads a selection of
@@ -224,9 +224,30 @@ const setup = (extraDescriptors = [], extraAuthored = []) => {
 };
 // The outcome of the decision in force, or null while the widget is undecided.
 const outcomeOf = (state) => state?.decide.detail.outcome ?? null;
+// Whether `transition` moves what a watcher of the state hears (`watchSemantic`): a
+// reading, the data, the phase or the revision shown, each by identity.
+const moves = (app, transition) => {
+  const heard = () => {
+    const root = app.peek();
+    return {
+      ...root.effective,
+      data: root.data,
+      phase: root.phase,
+      revision: root.document.revision,
+    };
+  };
+  const before = heard();
+  transition();
+  const after = heard();
+  return Object.keys(after).some((name) => after[name] !== before[name]);
+};
+// Every input and reading of the state, so a selection of it hears every transition.
+const everything = (root) => ({ ...root, effective: { ...root.effective } });
+// A widget's reading as the application derives it, read once.
+const widgetReading = (app, captured) => registry.get(app.widgetReading(captured));
 const decision = (app) => outcomeOf(app.peek().effective.widgets.get("choice").state);
 
-test("semantic publication opens before subscribers and seals the newest nested epoch", async () => {
+test("a publication opens before subscribers, and one a subscriber makes joins it and seals with it", async () => {
   const coordinator = createPresentationCoordinator({ reportFailure: assert.fail });
   const lifecycle = [];
   const publications = [];
@@ -267,8 +288,7 @@ test("semantic publication opens before subscribers and seals the newest nested 
   app.setPhase("offline");
   assert.deepEqual(lifecycle, [
     ["begin", 1],
-    ["begin", 2],
-    ["seal", 2],
+    ["seal", 1],
   ]);
   assert.deepEqual(coordinator.read().pending, ["widget"]);
   let ready = false;
@@ -282,15 +302,16 @@ test("semantic publication opens before subscribers and seals the newest nested 
   await presentation.ready;
   assert.equal(await readiness, "presented");
 
-  // Transport-only adoption still opens and seals a fresh presentation boundary;
-  // coordinator readiness needs no second copy of the application's semantic epoch.
-  const epoch = app.peek().semanticEpoch;
+  // Transport-only adoption still opens and seals a fresh presentation boundary, and
+  // moves no reading.
   lifecycle.length = 0;
-  app.setReach({ reach: "unreachable" });
-  assert.equal(app.peek().semanticEpoch, epoch);
+  assert.equal(
+    moves(app, () => app.setReach({ reach: "unreachable" })),
+    false,
+  );
   assert.deepEqual(lifecycle, [
-    ["begin", 3],
-    ["seal", 3],
+    ["begin", 2],
+    ["seal", 2],
   ]);
   assert.equal(coordinator.currentPresented(), true);
 });
@@ -321,42 +342,35 @@ test("one synchronous immutable reading combines authored, accepted, and later p
   assert.equal(decision(app), "accept");
 });
 
-// A gesture on one widget of a page of many folds that widget alone: every other keeps
-// the very state it had, and the gesture's fold costs as much beside 64 widgets as
-// beside 8. The work is counted in the widget states the fold copies.
-test("a gesture on one widget folds that widget alone, however many the page holds", () => {
-  /** @param {number} n */
-  const copies = (n) => {
-    const others = Array.from({ length: n }, (_, k) => [
-      `other-${k}`,
-      {
-        tag: "lf-choice",
-        specs: new Map([["decide", spec]]),
-        positions: {},
-        state: { decide: { action: null, value: null, detail: {} } },
-      },
-    ]);
-    const app = setup([], others);
-    const before = app.peek().effective.widgets;
-    const native = globalThis.structuredClone;
-    let count = 0;
-    globalThis.structuredClone = (value) => (count++, native(value));
-    try {
-      app.enqueue(action("first"), "now");
-    } finally {
-      globalThis.structuredClone = native;
-    }
-    const after = app.peek().effective.widgets;
-    assert.equal(decision(app), "accept");
-    for (const [id] of others) assert.equal(after.get(id), before.get(id));
-    return count;
-  };
-  assert.equal(copies(64), copies(8));
+// A gesture on one widget of a page of many leaves every other widget's reading the
+// very object it was.
+test("a gesture on one widget leaves every other widget's reading as it was", () => {
+  const other = { ...descriptor, id: "other" };
+  const app = setup(
+    [["other", other]],
+    [
+      [
+        "other",
+        {
+          tag: "lf-choice",
+          specs: new Map([["decide", spec]]),
+          positions: {},
+          state: { decide: { action: null, value: null, detail: {} } },
+        },
+      ],
+    ],
+  );
+  const stop = registry.subscribe(app.widgetReading(other), () => {});
+  const before = widgetReading(app, other);
+  app.enqueue(action("first"), "now");
+  assert.equal(decision(app), "accept");
+  assert.equal(widgetReading(app, other), before);
+  stop();
 });
 
-// A revision that drops one widget and captures another folds the new one alone, and the
-// registry lets the dropped one's reading go once nothing reads it.
-test("a revision folds the widget it captures alone and lets the one it drops go", async () => {
+// A revision that drops one widget lets the dropped one's state go once nothing reads
+// it.
+test("a revision lets the widget it drops go", async () => {
   const own = AtomRegistry.make();
   const app = createSemanticApplication({ registry: own });
   app.identify(1);
@@ -381,21 +395,11 @@ test("a revision folds the widget it captures alone and lets the one it drops go
     ["kept", kept],
     ["dropped", dropped],
   ]);
-  const before = app.peek().effective.widgets;
-  const droppedFold = before.get("dropped");
-  const native = globalThis.structuredClone;
-  let count = 0;
-  globalThis.structuredClone = (value) => (count++, native(value));
-  try {
-    capture([
-      ["kept", kept],
-      ["added", added],
-    ]);
-  } finally {
-    globalThis.structuredClone = native;
-  }
-  assert.equal(count, 1, "only the widget the revision captures folds");
-  assert.equal(app.peek().effective.widgets.get("kept"), before.get("kept"));
+  const droppedFold = app.peek().effective.widgets.get("dropped");
+  capture([
+    ["kept", kept],
+    ["added", added],
+  ]);
   assert.deepEqual([...app.peek().effective.widgets.keys()], ["kept", "added"]);
   // The registry sweeps what nothing reads a task later.
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -404,6 +408,20 @@ test("a revision folds the widget it captures alone and lets the one it drops go
   );
   assert.ok(!held.includes(droppedFold), "the dropped widget's fold is let go");
   assert.ok(!held.includes(dropped), "and so are its inputs");
+});
+
+// The state read once inside a batch, after a transition the batch has not yet brought
+// the readings up to date with, reads what the transition leads to, as a gesture's word
+// on its widget's answer does (`answer`).
+test("the state read once inside a batch reads what a transition in it leads to", () => {
+  const app = setup();
+  assert.equal(decision(app), null);
+  let inside;
+  Atom.batch(() => {
+    app.enqueue(action("first"), "now");
+    inside = decision(app);
+  });
+  assert.equal(inside, "accept");
 });
 
 test("the public Thread collection contains conversations while page widgets stay page-wide", () => {
@@ -420,21 +438,21 @@ test("the public Thread collection contains conversations while page widgets sta
 
 test("one widget selection publishes optimistic state without writable access", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.widgetReading(descriptor);
   const seen = [];
-  const stop = selected.subscribe((reading) => seen.push(reading));
-  assert.equal(registry.get(selected.atom).actions.decide.available, true);
+  const stop = registry.subscribe(selected, (reading) => seen.push(reading));
+  assert.equal(registry.get(selected).actions.decide.available, true);
   app.enqueue(action("first"), "now");
-  assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
+  assert.equal(outcomeOf(registry.get(selected).state), "accept");
   assert.equal(seen.at(-1).actions.decide.inForce[0].event.attempt, "first");
   assert.throws(() => {
-    registry.get(selected.atom).actions.decide.available = false;
+    registry.get(selected).actions.decide.available = false;
   }, TypeError);
   const beforeUnrelated = seen.length;
   app.acceptData({ version: "unrelated", sources: { unrelated: { value: true } } }, 1);
   assert.equal(seen.length, beforeUnrelated);
   app.refuse("first");
-  assert.equal(outcomeOf(registry.get(selected.atom).state), null);
+  assert.equal(outcomeOf(registry.get(selected).state), null);
   stop();
 });
 
@@ -450,29 +468,29 @@ test("a publication that moves no widget's part reads no widget again", () => {
       return descriptor.id;
     },
   };
-  const selected = app.selectWidget(counted);
-  const stop = selected.subscribe(() => {});
-  const before = registry.get(selected.atom);
+  const selected = app.widgetReading(counted);
+  const stop = registry.subscribe(selected, () => {});
+  const before = registry.get(selected);
   const unread = reads;
   app.enqueue(
     { kind: "comment", attempt: "aside", text: "Elsewhere", revision: 1 },
     "now",
   );
   assert.equal(reads, unread);
-  assert.equal(registry.get(selected.atom), before);
+  assert.equal(registry.get(selected), before);
   app.enqueue(action("first"), "now");
   assert.ok(reads > unread);
-  assert.equal(outcomeOf(registry.get(selected.atom).state), "accept");
+  assert.equal(outcomeOf(registry.get(selected).state), "accept");
   stop();
 });
 
 test("widget actions await a complete reading after loading or failed history", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.widgetReading(descriptor);
   for (const phase of ["waiting", "offline", "ready"]) {
     app.setPhase(phase);
     assert.equal(
-      registry.get(selected.atom).actions.decide.available,
+      registry.get(selected).actions.decide.available,
       phase === "ready",
       phase,
     );
@@ -482,17 +500,14 @@ test("widget actions await a complete reading after loading or failed history", 
 test("an offline document publishes every host command as unavailable", () => {
   const app = setup();
   const pending = app.enqueue(action("first"), "now");
+  assert.equal(widgetReading(app, descriptor).actions.decide.available, true);
   assert.equal(
-    registry.get(app.selectWidget(descriptor).atom).actions.decide.available,
-    true,
-  );
-  assert.equal(
-    registry.get(app.selectWidget(descriptor).atom).actions.decide.undo[0].id,
+    widgetReading(app, descriptor).actions.decide.undo[0].id,
     pending.localId,
   );
 
   app.setHostAvailable(false);
-  const reading = registry.get(app.selectWidget(descriptor).atom);
+  const reading = widgetReading(app, descriptor);
   assert.equal(reading.actions.decide.available, false);
   assert.equal(reading.actions.decide.unavailable, "no agent or server is available");
   assert.deepEqual(reading.actions.decide.undo, []);
@@ -501,12 +516,12 @@ test("an offline document publishes every host command as unavailable", () => {
 
 test("widget undo candidates name only exact attempts currently in force", () => {
   const app = setup();
-  const selected = app.selectWidget(descriptor);
+  const selected = app.widgetReading(descriptor);
   const pending = app.enqueue(action("first"), "now");
-  assert.equal(registry.get(selected.atom).actions.decide.undo[0].attempt, "first");
-  assert.equal(registry.get(selected.atom).actions.decide.undo[0].id, pending.localId);
+  assert.equal(registry.get(selected).actions.decide.undo[0].attempt, "first");
+  assert.equal(registry.get(selected).actions.decide.undo[0].id, pending.localId);
   app.enqueue({ kind: "undo", undoes: pending.localId, attempt: "undo" }, "now");
-  assert.deepEqual(registry.get(selected.atom).actions.decide.undo, []);
+  assert.deepEqual(registry.get(selected).actions.decide.undo, []);
 });
 
 test("a widget event the view classifies nowhere counts toward the applied stamp", () => {
@@ -560,7 +575,7 @@ test("the selected revision keeps actions carried from earlier revisions in forc
   app.adopt(read, nextDocument);
   assert.deepEqual(
     registry
-      .get(app.selectWidget(current).atom)
+      .get(app.widgetReading(current))
       .actions.decide.inForce.map(({ event }) => event.id),
     ["e-old"],
   );
@@ -694,13 +709,15 @@ test("accepted reading order includes non-event activity and data taken in order
   assert.equal(app.adopt(state(2)), false);
   assert.equal(app.peek().authoritative.reading, "reading-3");
   assert.deepEqual(app.peek().effective.activity, newer.activity);
-  const before = app.peek().semanticEpoch;
-  assert.equal(
-    app.acceptData({ version: "b", sources: { input: { value: 5 } } }, 2),
-    true,
+  assert.ok(
+    moves(app, () =>
+      assert.equal(
+        app.acceptData({ version: "b", sources: { input: { value: 5 } } }, 2),
+        true,
+      ),
+    ),
   );
   assert.equal(app.acceptData({ version: "a", sources: {} }, 1), false);
-  assert.ok(app.peek().semanticEpoch > before);
   assert.equal(app.peek().data.sources.input.value, 5);
 });
 
@@ -999,31 +1016,28 @@ test("a version being marked read reads read, outside the gesture ledger", () =>
   assert.equal(thread().msgs[0].unread, true);
 });
 
-test("semantic epochs include visible revision facts but not transport metadata", () => {
+test("the readings move with visible revision facts but not with transport metadata", () => {
   const app = setup();
   const asked = state(2);
   const choice = wireObligation("choice", "lf-choice");
   asked.browser.views[1].obligations = [choice];
-  const before = app.peek().semanticEpoch;
-  app.adopt(asked);
-  assert.ok(app.peek().semanticEpoch > before);
+  assert.ok(moves(app, () => app.adopt(asked)));
 
-  const beforeRevisionFacts = app.peek().semanticEpoch;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
   revisionFacts.browser.views[1].queues = obligationQueues([choice]);
-  app.adopt(revisionFacts);
-  assert.ok(app.peek().semanticEpoch > beforeRevisionFacts);
+  assert.ok(moves(app, () => app.adopt(revisionFacts)));
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
   assert.deepEqual(app.peek().effective.view, published);
 
-  const stable = app.peek().semanticEpoch;
   const metadata = structuredClone(revisionFacts);
   metadata.taken = 4;
   metadata.browser.basis.through_seq = 7;
   metadata.browser.views[1].basis.through_seq = 7;
-  app.adopt(metadata);
-  assert.equal(app.peek().semanticEpoch, stable);
+  assert.equal(
+    moves(app, () => app.adopt(metadata)),
+    false,
+  );
 });
 
 test("historical view projection uses the publisher's captured document contract", () => {
@@ -1125,7 +1139,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
       );
     assert.equal(value(), "Second edit.");
     const publications = [];
-    const stop = app.select((root) => root).subscribe(() => publications.push(value()));
+    const stop = app.select(everything).subscribe(() => publications.push(value()));
     if (refusalFirst) adopt(4);
     else assert.equal(app.adopt(sequence.states[4], document(1)), false);
     app.refuse(undo.attempt);
@@ -1163,7 +1177,7 @@ test("admitted edits, a raced undo refusal, and revisions share one sequence", (
     );
     const refusedPublications = [];
     const stopRefused = app
-      .select((root) => root)
+      .select(everything)
       .subscribe(() => refusedPublications.push(value()));
     adopt(5);
     assert.deepEqual(app.refuse("sequence-new-edit"), ["sequence-new-undo"]);
@@ -1379,9 +1393,10 @@ test("the reading that logs an accepted comment retires it in its own publicatio
   // The pass drawing that reading still reads the thread as the user's gesture, and
   // its proof moves nothing a paint reads.
   assert.deepEqual(app.peek().effective.thread.gestured, ["e1"]);
-  const adopted = app.peek();
-  app.present([logged]);
-  assert.equal(app.peek(), adopted);
+  assert.equal(
+    moves(app, () => app.present([logged])),
+    false,
+  );
   // The next reading is news like any other.
   app.adopt(state(3));
   assert.deepEqual(app.peek().effective.thread.gestured, []);
@@ -2091,10 +2106,10 @@ test("unchanged selection republishes when a move changes its members", () => {
       baseline(south, []),
     ],
   );
-  const destination = app.selectWidget(south);
-  const before = registry.get(destination.atom).state;
+  const destination = app.widgetReading(south);
+  const before = registry.get(destination).state;
   let paints = 0;
-  const stop = destination.subscribe(() => paints++);
+  const stop = registry.subscribe(destination, () => paints++, { immediate: true });
   const placed = app.enqueue(
     {
       kind: "action",
@@ -2107,11 +2122,11 @@ test("unchanged selection republishes when a move changes its members", () => {
     "now",
   );
   assert.equal(paints, 2);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: ["cargo"] });
-  assert.deepEqual(registry.get(destination.atom).state, before);
+  assert.deepEqual(registry.get(destination).memberships, { selected: ["cargo"] });
+  assert.deepEqual(registry.get(destination).state, before);
   app.enqueue({ kind: "undo", undoes: placed.localId, attempt: "undo" }, "now");
   assert.equal(paints, 3);
-  assert.deepEqual(registry.get(destination.atom).memberships, { selected: [] });
+  assert.deepEqual(registry.get(destination).memberships, { selected: [] });
   stop();
 });
 
@@ -2153,7 +2168,7 @@ test("parent memberships include flat creations until undone", () => {
       ],
     ],
   );
-  const selected = app.selectWidget(tray);
+  const selected = app.widgetReading(tray);
   const created = app.enqueue(
     {
       kind: "action",
@@ -2165,7 +2180,7 @@ test("parent memberships include flat creations until undone", () => {
     },
     "now",
   );
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, ["elm"]);
+  assert.deepEqual(registry.get(selected).memberships.selected, ["elm"]);
   app.enqueue({ kind: "undo", undoes: created.localId, attempt: "undo-sow" }, "now");
-  assert.deepEqual(registry.get(selected.atom).memberships.selected, []);
+  assert.deepEqual(registry.get(selected).memberships.selected, []);
 });

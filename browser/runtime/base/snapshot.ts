@@ -1,32 +1,11 @@
 /**
- * One immutable snapshot publication primitive, independent of Leaf's folds.
+ * Immutable values and the comparisons readers make of them.
  *
- * The application owner prepares complete, validated serializable candidates and
- * assigns their semantic epochs. Publication takes ownership of those values,
- * shares every subtree equal to the current reading's, freezes them, and replaces one
- * private Effect Atom synchronously inside its `AtomRegistry`. Producers leave Map/Set
- * values extensible so this owner can secure their mutation methods in place. This
- * module does not derive activity, reconcile receipts, or perform transport and
- * rendering.
- *
- * Sharing is what makes identity mean "unchanged": a subtree whose contents did not
- * move comes back as the object the last reading held, so a reader of a part that
- * didn't move is handed what it was handed last time. Each selection is
- * a derived Effect Atom compared by identity (`Object.is`), and a reader subscribed to
- * one part of the reading hears only that part change. A selection shares its own
- * derived value against its previous one by the same rule, and one derived from another
- * selection (`select`'s `from`) is derived again only when that one moves. A reader
- * follows a selection's `.atom` through `get`, or reads it once, in the publisher's
- * `AtomRegistry`. Derivations read their supplied immutable root.
- *
- * A reader of a collection still learns which of its members changed by walking the
- * whole collection and comparing each member by identity, as the annotation inventory
- * (`keptEntry`) and the margin's render (`drawnFrom`) do on every pass. Not yet built:
- * sharing already decides member by member which ones it kept, and handing readers
- * the members it didn't keep would let each reader work in proportion to the change.
+ * `immutable` freezes a value Leaf hands its readers, Map and Set mutators included, so
+ * a reader can hold it without copying. `share` hands back, for a value built again,
+ * each part equal to the one held before, for a reader that compares parts by identity;
+ * `sameFields` compares two records field by field.
  */
-import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import { batched } from "./batched.js";
 
 export type Immutable<T> =
   T extends ReadonlyMap<infer K, infer V>
@@ -37,23 +16,10 @@ export type Immutable<T> =
         ? { readonly [K in keyof T]: Immutable<T[K]> }
         : T;
 
-type ApplicationSnapshot = {
-  readonly document: unknown;
-  readonly authoritative: unknown;
-  readonly unresolved: readonly unknown[];
-  readonly effective: unknown;
-  readonly semanticEpoch: number;
-};
-
-type SnapshotReading<T> = {
-  readonly atom: Atom.Atom<T>;
-  subscribe(listener: (value: T, round?: object) => unknown): () => void;
-};
-
-// Publications take ownership of mutable producer values; previously secured
-// subtrees retain identity and need no further traversal.
+// `immutable` takes ownership of the values it freezes; a subtree already secured needs
+// no further traversal.
 const secured: WeakSet<object> = new WeakSet();
-function immutable<T>(value: T): Immutable<T> {
+export function immutable<T>(value: T): Immutable<T> {
   if (value !== null && typeof value === "object" && !secured.has(value)) {
     if (value instanceof Map) {
       for (const [key, child] of value) {
@@ -67,7 +33,7 @@ function immutable<T>(value: T): Immutable<T> {
     }
     if (value instanceof Map || value instanceof Set) {
       const refuse = () => {
-        throw new TypeError("Application snapshots are read-only");
+        throw new TypeError("Leaf's state is read-only");
       };
       for (const name of value instanceof Map
         ? ["set", "delete", "clear"]
@@ -107,12 +73,10 @@ export const defineOwn = (
  * of a list whose records are named is compared with `prior`'s record of its name
  * rather than the one at its index (`pairedByName`). Returns `prior` itself when the
  * two are equal, and `next` itself when nothing in it could be shared, so neither
- * input is copied or mutated needlessly. A record `next` holds in several places, as
- * the fold puts one obligation record in the inventory, its thread and On Me, comes
- * back as one object in all of them: the result its first place gave, so a holder
- * listed before the readings drawn from it gives the shared record to every one. An
- * empty list, map or object is no record, and a constant one, such as a frozen empty
- * list a fold hands to many places, is shared at each place on its own. */
+ * input is copied or mutated needlessly. A record `next` holds in several places comes
+ * back as one object in all of them: the result its first place gave. An empty list,
+ * map or object is no record, and a constant one, such as a frozen empty list handed
+ * to many places, is shared at each place on its own. */
 export function share<T>(prior: unknown, next: T): T {
   return sharedIn(prior, next, new Map());
 }
@@ -302,58 +266,4 @@ function compared<T extends object>(
     Object.getPrototypeOf(next) === null ? /* @__PURE__ */ Object.create(null) : {};
   keys.forEach((key, index) => defineOwn(copy, key, children[index]));
   return copy as T;
-}
-
-export function createApplicationPublisher<S extends ApplicationSnapshot>(
-  initial: S,
-  {
-    registry = AtomRegistry.make(),
-  }: { registry?: AtomRegistry.AtomRegistry | undefined } = {},
-) {
-  const rootAtom = Atom.make<Immutable<S>>(immutable(initial)).pipe(Atom.keepAlive);
-  return Object.freeze({
-    atom: rootAtom as Atom.Atom<Immutable<S>>,
-    // The root without subscribing, for the owner computing what it publishes next and
-    // for a reading made once.
-    peek: (): Immutable<S> => registry.get(rootAtom),
-    // `changing` runs only where the candidate moves the root, before anyone hears it.
-    publish(candidate: S, changing?: () => void): Immutable<S> {
-      const prior = registry.get(rootAtom);
-      const next = immutable(share(prior, candidate));
-      if (next === prior) return prior;
-      changing?.();
-      batched(() => registry.set(rootAtom, next));
-      return registry.get(rootAtom);
-    },
-    /** A selection of the root, or of `from`, another selection, which it then reads in
-     * the root's place, so it is derived again only when that one moves rather than on
-     * every publication. */
-    select<T, F = Immutable<S>>(
-      derive: (snapshot: F) => T,
-      from?: SnapshotReading<F>,
-    ): SnapshotReading<Immutable<T>> {
-      let prior: Immutable<T>;
-      // What `derive` answered last, which `prior` holds shared. A derivation that
-      // answers it again, as one keeping its reading while its inputs hold still does,
-      // has changed nothing, so its contents are not compared again.
-      let derived: T | undefined;
-      let lastInput: F | undefined;
-      let hasInput = false;
-      const selectedAtom: Atom.Atom<Immutable<T>> = Atom.make((get) => {
-        const value = from ? get(from.atom) : (get(rootAtom) as F);
-        if (hasInput && Object.is(value, lastInput)) return prior;
-        const next = derive(value);
-        if (next !== derived) prior = immutable(share(prior, (derived = next)));
-        hasInput = true;
-        lastInput = value;
-        return prior;
-      });
-      const reading: SnapshotReading<Immutable<T>> = Object.freeze({
-        atom: selectedAtom,
-        subscribe: (listener: (value: Immutable<T>) => void) =>
-          registry.subscribe(selectedAtom, listener, { immediate: true }),
-      });
-      return reading;
-    },
-  });
 }

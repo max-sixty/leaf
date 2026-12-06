@@ -1,7 +1,7 @@
-/* Compiled from semantic-state.ts by build/typescript.mjs; edit that file. */ /* The page's application state, `applicationState`: one immutable root that compiled
-   pure folds publish synchronously, and the presenters that paint it. DOM nodes and
-   network promises stay out of the root, in the modules that own them. Importing this
-   module mounts no view and starts no delivery. */
+/* Compiled from semantic-state.ts by build/typescript.mjs; edit that file. */ /* The page's application state, `applicationState`: inputs a transition writes and the
+   readings the pure folds derive from them, and the presenters that paint it. DOM nodes
+   and network promises stay out of the state, in the modules that own them. Importing
+   this module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                invalidate, invalidation } from "../base/state-atom.js";
@@ -48,7 +48,7 @@ const pipeline = createPresentationPipeline({
   bindJob: bindQueuedWork,
 });
 
-// What each `regionPresenter` claims as a publication ends, before it seals.
+// What each `regionPresenter` claims as a publication's batch ends, before it seals.
 const publicationClaims                    = [];
 export const applicationState = createSemanticApplication({
   presentation,
@@ -57,13 +57,13 @@ export const applicationState = createSemanticApplication({
     for (const claim of publicationClaims) claim();
   },
 });
-// The root, read once.
+// The state, read once.
 export const readApplication = applicationState.peek;
-// A selection of one part of the root, its `atom` in `documentRuntime.registry`, which a
-// reader follows through `get` or reads once with `readAtom`. A part
-// is read for the page's life, by readers that read it once as often as by ones that
-// follow it, so it stays mounted: a reading once is then a look at its value rather
-// than a node built and dropped.
+// A selection of parts of the state, its `atom` in `documentRuntime.registry`, which a
+// reader follows through `get` or reads once with `readAtom`. A part is read for the
+// page's life, by readers that read it once as often as by ones that follow it, so it
+// stays mounted: a reading once is then a look at its value rather than a node built
+// and dropped.
 export const selectPart =    (
   derive                                                 ,
 ) => {
@@ -110,7 +110,7 @@ const documentPresenters                             = [];
 // records/projection/presentation.js or `thread` in records/thread/presentation.js,
 // that repaints when what it reads changes.
 //
-// `reading(get)` is an Atom derivation. It reads through `get` the parts of the root a
+// `reading(get)` is an Atom derivation. It reads through `get` the parts of the state a
 // publication moves that the region paints, and no more than the case needs, and
 // returns them as one object, or null where the region has nothing to paint. A reading
 // whose fields hold the very values the last one's held (`sameFields`) is the last one,
@@ -118,20 +118,13 @@ const documentPresenters                             = [];
 // past the derivation follows nothing once the reading next changes, so nothing reads
 // through one later.
 //
-// The region reads the root as each outermost publication ends, before it seals
-// (`claim` in `createSemanticApplication`), and claims a paint where the reading
-// changed. A subscriber would claim at the wrong moment. Inside another Atom batch, as
-// in an atom's listener or an outer `Atom.batch`, it hears the publication only as that
-// batch drains, after the seal, so a synchronous reader of the coordinator would see the
-// page presented while the region still owes its paint, and `whenDocumentPresented()`
-// would resolve before the paint. Outside one, it hears the publication before the
-// publication's other subscribers, such as a widget's element drawing the state it
-// moved (host/element-integration.js), have queued their work, so the region would
-// paint ahead of it. Inside such a batch the reading's node still holds what it built
-// before the root moved, so the read rebuilds it first (`refresh`), and the selections
-// it reads rebuild as it reads them. That reaches one level: a reading must `get`
-// selections of the root itself (`selectPart`), since a selection of another selection
-// can still hold its old value there. The reading also holds what else of Leaf's the
+// The region reads the state as the outermost batch around a publication ends, once
+// every pass it owes has run and before the publication seals (`claim` in
+// `createSemanticApplication`), and claims a paint where the reading changed. A
+// subscriber would claim at the wrong moment: it hears the publication as the batch
+// drains, before the publication's other subscribers, such as a widget's element
+// drawing the state it moved (host/element-integration.js), have queued their work, so
+// the region would paint ahead of it. The reading also holds what else of Leaf's the
 // region paints from, a state atom such as the comment box's draft, and a change to one
 // of those, heard while no publication is under way, claims as the reading's subscriber
 // hears it: as it is set, or as the batch around it ends. That subscriber holds the
@@ -185,10 +178,7 @@ export const regionPresenter =                   ({
   const follow = (value          ) => {
     if (value !== claimed) void claim(value);
   };
-  const publicationClaim = () => {
-    registry.refresh(readingAtom);
-    follow(registry.get(readingAtom));
-  };
+  const publicationClaim = () => follow(registry.get(readingAtom));
   // Holds the reading's node for the region's life, and claims for a change that isn't
   // a publication's, which the publication claims as it ends.
   const stopFollowing = registry.subscribe(readingAtom, (value) => {
@@ -247,11 +237,15 @@ export const presentDocument = () => {
   return documentReaders.sync(true);
 };
 
-// The page has caught up with the root it is reading: every presenter the current
-// publications collected has painted, including the ones their painting collected. This
-// is what a caller awaits instead of naming renderers, and it carries the first paint
-// failure of the pass so an accepted reading that could not be shown stays unrecorded.
-export const whenDocumentPresented = () => pipeline.passed();
+// The page has caught up with the state it is reading: every presenter the current
+// publications collected has painted, including the ones their painting collected, once
+// a publication still waiting for its batch to end has sealed. This is what a caller
+// awaits instead of naming renderers, and it carries the first paint failure of the
+// pass so an accepted reading that could not be shown stays unrecorded.
+export const whenDocumentPresented = () =>
+  applicationState.publishing()
+    ? applicationState.sealed().then(pipeline.passed)
+    : pipeline.passed();
 
 // What `whenDocumentPresented` waits for, and the work registered apart from the
 // presenters too, such as a widget's asynchronous preparation or a gesture that holds
@@ -281,9 +275,16 @@ export function setPresentationFailureReporter(
 ) {
   reportPresentationFailure = (reason) => report(reason, "Presentation failed");
 }
+// What a watcher of the state hears move: each reading, the data, the phase and the
+// revision shown.
+const semantic = applicationState.select((root) => ({
+  ...root.effective,
+  data: root.data,
+  phase: root.phase,
+  revision: root.document.revision,
+}));
+/** Call `callback` with the state now, and again each time a reading, the data, the
+ * phase or the revision shown moves. */
 export const watchSemantic = (
   callback                                                       ,
-) =>
-  applicationState
-    .select((root) => root.semanticEpoch)
-    .subscribe(() => callback(readApplication()));
+) => semantic.subscribe(() => callback(readApplication()));

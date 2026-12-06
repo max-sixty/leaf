@@ -2,7 +2,7 @@
 
    This owner receives records and narrow view capabilities. It never reads delivery,
    assembles protocol events, or imports state application. It reads the published fold
-   for every textual/geometry view. It is an epoch presenter: the publication claims its
+   for every textual/geometry view. It is a region presenter: the publication claims its
    region and the pass paints it, after the projection whose provenance words its
    passages resolve over. Its presentation ticket commits the thread surfaces
    together with the primary reader's preparation, and stands until the widgets of the
@@ -169,10 +169,10 @@ export function createThreadPresentation({
   // the region as it moves the threads and the page's phase, which the collection
   // carries, the document shown and the settlements that take words off it, which
   // placement reads, or a part of the surface context (inline.js, `surfaceContext`).
-  // Before the page has read the log, an epoch with no thread draws the same line about
-  // waiting, and repainting the margin and the anchors to say it again is work done
-  // ahead of the first paint the user is waiting on; such epochs leave the collection as
-  // it was, so they claim nothing. A thread the user starts in that window is drawn, and
+  // Before the page has read the log, a publication with no thread draws the same line
+  // about waiting, and repainting the margin and the anchors to say it again is work done
+  // ahead of the first paint the user is waiting on; such publications leave the
+  // collection as it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
   // The replies being written in resolved threads, by which a seat keeps a thread it

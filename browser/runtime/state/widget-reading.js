@@ -11,7 +11,6 @@ import { applicationState, selectPart } from "./semantic-state.js";
 
 
 
-
 export const immutable =    (value   )    => {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) immutable(child);
@@ -69,13 +68,6 @@ export const widgetState = ({ state, actions }               )              =>
     ),
   );
 
-// One selection per captured widget, kept while the reading holds its descriptor, so a
-// list that words many answers builds each widget's selection once.
-const selections
-
-
-  = new WeakMap();
-
 // The captured widgets, of the page's markup and of messages'
 // (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured; and each widget's folded state.
@@ -84,15 +76,12 @@ const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
 
 // The `state` of widget `id` as the application's current reading holds it, which the
 // element holds once its own update follows that reading, read through `get`. A
-// captured widget's is read through its own selection, so a reader follows that
-// widget's state and no other's, and a gesture on another widget doesn't read it
-// again. A widget no page has captured has no reading: its folded state, or none, is
-// all there is, read from every widget's.
+// captured widget's is read through its own reading, so a reader follows that widget's
+// state and no other's, and a gesture on another widget doesn't read it again. A widget
+// no page has captured has no reading: its folded state, or none, is all there is, read
+// from every widget's.
 export const widgetStateWith = (get          , id        )              => {
   const descriptor = get(descriptorsAtom).get(id);
   if (!descriptor) return (get(foldedWidgetsAtom).get(id)?.state ?? {})               ;
-  let selection = selections.get(descriptor);
-  if (!selection)
-    selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
-  return widgetState(get(selection.atom));
+  return widgetState(get(applicationState.widgetReading(descriptor)));
 };

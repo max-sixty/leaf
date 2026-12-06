@@ -33,8 +33,8 @@ const isOneOf = (names) => `^${runtime}(?:${names.map(escaped).join("|")})$`;
 // shared web code (`lib/`) is no owner, and lint keeps each clear of every owner
 // (`eslint.config.mjs`), so a root may reach one without naming it here.
 const library = `^${runtime}lib/`;
-// A reader of the application state reaches the publisher and the record folds it
-// composes.
+// A reader of the application state reaches its inputs and readings and the record
+// folds they compose.
 const applicationState = [
   "state/semantic-state.js",
   "state/semantic-application.js",
@@ -167,10 +167,10 @@ export default {
       to: { path: isModule("application.js") },
     },
     {
-      name: "one-application-publisher",
+      name: "one-application-state",
       comment:
-        "Only state/semantic-state.js constructs the application publisher, so a page " +
-        "holds one application state.",
+        "Only state/semantic-state.js constructs the application state, so a page " +
+        "holds one.",
       severity: "error",
       from: { path: owners, pathNot: isModule("state/semantic-state.js") },
       to: { path: isModule("state/semantic-application.js") },

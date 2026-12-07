@@ -1,0 +1,249 @@
+{
+  "page": "<p id=\"p\">Two steps.</p><lf-group id=\"pick-ask\" label=\"Which one?\"><h2 id=\"pick-ask-h\">Which one?</h2><lf-options id=\"pick\"><lf-option id=\"one\">One</lf-option><lf-option id=\"two\">Two</lf-option></lf-options></lf-group>",
+  "cases": [
+    {
+      "id": "a comment opens a thread the agent owes an answer",
+      "log": [],
+      "gesture": {
+        "kind": "comment",
+        "revision": 1,
+        "text": "Is the second step right?"
+      }
+    },
+    {
+      "id": "a reply in a thread the agent answered",
+      "log": [
+        { "kind": "comment", "text": "Is the second step right?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        }
+      ],
+      "gesture": {
+        "kind": "reply",
+        "revision": 1,
+        "parent": "e1",
+        "text": "And the third?"
+      }
+    },
+    {
+      "id": "a reply to the agent's question",
+      "log": [
+        { "kind": "comment", "text": "Lay the steps out." },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Weekly or <em>daily</em>?",
+          "obligation": true
+        }
+      ],
+      "gesture": { "kind": "reply", "revision": 1, "parent": "e1", "text": "Weekly." },
+      "differs": [
+        {
+          "reason": "Which message of the user's answers the agent's question is the server's reading of the thread's order and closings (`obligations.py`), so the question stays on On Me until the log answers (root AGENTS.md, \"Responsiveness\").",
+          "paths": [
+            "obligations.message:e2.answer",
+            "obligations.message:e2.answered",
+            "obligations.message:e2.next_actor",
+            "obligations.message:e2.outcome",
+            "obligations.message:e2.state",
+            "queues.on_user.message:e2",
+            "queues.done.message:e2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a reaction on the agent's answer",
+      "log": [
+        { "kind": "comment", "text": "Is the second step right?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        }
+      ],
+      "gesture": { "kind": "reply", "revision": 1, "parent": "e2", "emoji": "👍" }
+    },
+    {
+      "id": "a rewrite of the user's comment",
+      "log": [
+        {
+          "kind": "comment",
+          "text": "Is the second step right?",
+          "ts": "2026-09-19T11:00:00+00:00"
+        },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        }
+      ],
+      "gesture": { "kind": "edit", "message": "e1", "text": "Is the third step right?" }
+    },
+    {
+      "id": "taking back a comment the agent answered",
+      "log": [
+        { "kind": "comment", "text": "Is the second step right?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        }
+      ],
+      "gesture": { "kind": "undo", "undoes": "e1" },
+      "fails": [
+        {
+          "reason": "The browser marks the message taken back with its words alone, so the Deleted mark's time arrives only with the reading.",
+          "paths": [
+            "threads.e1.messages.0.withdrawn.id",
+            "threads.e1.messages.0.withdrawn.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "a resolve",
+      "log": [
+        { "kind": "comment", "text": "Is the second step right?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        }
+      ],
+      "gesture": { "kind": "resolve", "parent": "e1" },
+      "fails": [
+        {
+          "reason": "The browser marks the thread resolved by the user without the resolve's own fields, so the Threads row's resolved age (`resolved.ts`) arrives only with the reading.",
+          "paths": [
+            "threads.e1.resolved.id",
+            "threads.e1.resolved.kind",
+            "threads.e1.resolved.parent",
+            "threads.e1.resolved.attempt",
+            "threads.e1.resolved.ts"
+          ]
+        }
+      ],
+      "differs": [
+        {
+          "reason": "Whether an event changes what the user owes is admission's reading (`attention_reading`).",
+          "paths": ["threads.e1.resolved.attention"]
+        }
+      ]
+    },
+    {
+      "id": "a reply reopens a resolved thread",
+      "log": [
+        { "kind": "comment", "text": "Is the second step right?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Yes."
+        },
+        { "kind": "resolve", "parent": "e1" }
+      ],
+      "gesture": {
+        "kind": "reply",
+        "revision": 1,
+        "parent": "e1",
+        "text": "One more thing."
+      }
+    },
+    {
+      "id": "a pick answers the widget's question",
+      "log": [],
+      "gesture": {
+        "kind": "action",
+        "revision": 1,
+        "widget": "pick",
+        "action": "choose",
+        "detail": { "value": ["one"] },
+        "answered": true
+      },
+      "differs": [
+        {
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "paths": ["obligations.widget:pick.answer.event"]
+        },
+        {
+          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["obligations.update:e1", "queues.on_agent.update:e1"]
+        }
+      ]
+    },
+    {
+      "id": "taking back the pick asks again",
+      "log": [
+        {
+          "kind": "action",
+          "widget": "pick",
+          "action": "choose",
+          "detail": { "value": ["one"] },
+          "answered": true
+        }
+      ],
+      "gesture": { "kind": "undo", "undoes": "e1", "answered": false },
+      "differs": [
+        {
+          "reason": "An unresolved gesture never changes where a workflow stands (browser/runtime/AGENTS.md, \"One writer for each fact\"), so the answer the pick was owed stays on On <agent> until the log reads the undo.",
+          "paths": ["obligations.update:e1", "queues.on_agent.update:e1"]
+        }
+      ]
+    },
+    {
+      "id": "a pick on options the agent sent in a thread",
+      "log": [
+        { "kind": "comment", "text": "Which way first?" },
+        {
+          "kind": "reply",
+          "author": "agent",
+          "agent": "Agent",
+          "parent": "e1",
+          "responds": "e1",
+          "text": "Pick one.\n\n<lf-options id=\"way\"><lf-option id=\"east\">East</lf-option><lf-option id=\"west\">West</lf-option></lf-options>"
+        }
+      ],
+      "gesture": {
+        "kind": "action",
+        "revision": 1,
+        "widget": "way",
+        "action": "choose",
+        "detail": { "value": ["east"] },
+        "answered": true
+      },
+      "differs": [
+        {
+          "reason": "The answer names the logged pick, which has no event until the log admits it, so the browser draws null (`widgetObligation`).",
+          "paths": ["obligations.widget:way.answer.event"]
+        },
+        {
+          "reason": "Whether a widget action owes the agent an answer is the server's reading of its obligation (`workflows.py`), so the browser publishes none for a move in flight (`localWorkflow`).",
+          "paths": ["obligations.update:e3", "queues.on_agent.update:e3"]
+        }
+      ]
+    }
+  ]
+}

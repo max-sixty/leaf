@@ -921,9 +921,7 @@ export function createQueueController({
         empty: items.length ? null : emptyListText("me", get),
         groups,
       },
-      // A list stands, and holds what joins it, only once its reading has arrived.
-      seated:
-        get(queuesAtom).phase === "ready" ? { items, carrying: nextCarrying } : null,
+      seated: { items, carrying: nextCarrying },
       clearOpenItem: getOpenItem() !== null && activeOpen === null,
       joined: joined.length
         ? {

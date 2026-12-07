@@ -4,11 +4,16 @@
    folding. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { leafServices } from "/runtime/host/leaf-services.js";
+import { afterDraw, mountRoot } from "/runtime/readings/effect-root.js";
+import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import temml from "/vendor/temml.esm.js";
 import {
   buildFoldedProseTree,
   diffProseFragments,
 } from "../../packages/diff/widgets/prose-diff.js";
+import { ProseDiff } from "../../packages/diff/widgets/lf-prose-diff.js";
 
 /** @param {string} html */
 function frag(html) {
@@ -489,4 +494,60 @@ test("diffs inline images by src, marks alt-only changes, and preserves media bu
     "/media/b.png",
   );
   assert.equal(li?.textContent?.trim(), "list caption onetwo");
+});
+
+test("ProseDiff RenderDiff emits Cleared on null input so re-selecting the same texts reacquires HoldPresentation", async () => {
+  const before = "Before text";
+  const after = "After text";
+  /** @type {PromiseLike<unknown>[]} */
+  const holds = [];
+  const host = document.createElement("lf-prose-diff");
+  host.id = "pd";
+  document.body.append(host);
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(
+      /** @type {any} */ (ProseDiff),
+      { id: "pd", beforeText: before, afterText: after },
+      host,
+    ).pipe(
+      Effect.provideService(PresentationHost, ({ complete }) =>
+        Effect.sync(() => {
+          holds.push(complete);
+        }),
+      ),
+      Scope.provide(scope),
+      leafServices(host),
+    ),
+  );
+  try {
+    assert.equal(holds.length, 1, "initial pair acquires HoldPresentation");
+    await holds[0];
+    await afterDraw(() => {});
+    assert.equal(
+      host.querySelector(".lf-prose-diff-summary")?.textContent,
+      "1 changed block",
+    );
+
+    root.setProps({ id: "pd", beforeText: before, afterText: null });
+    await afterDraw(() => {});
+    assert.equal(host.querySelector(".lf-prose-diff-body")?.childNodes.length, 0);
+
+    root.setProps({ id: "pd", beforeText: before, afterText: after });
+    await afterDraw(() => {});
+    assert.equal(
+      holds.length,
+      2,
+      "re-selecting the same pair after clearing must reacquire HoldPresentation",
+    );
+    await holds[1];
+    await afterDraw(() => {});
+    assert.equal(
+      host.querySelector(".lf-prose-diff-summary")?.textContent,
+      "1 changed block",
+    );
+  } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    host.remove();
+  }
 });

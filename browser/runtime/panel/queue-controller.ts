@@ -1153,13 +1153,19 @@ export function createQueueController({
   // A card's seat is the height it first stands at once its message is drawn; a card
   // whose message Leaf's reader has not drawn yet asks it to (`nominate`), once, and
   // releases what the reader holds back, since a thread it holds as news would leave the
-  // card standing without its question (records/thread/held-news.js).
+  // card standing without its question (records/thread/held-news.js). A seat is drawn
+  // in the frame that measures it. The browser's scroll anchoring keeps the first card
+  // in view still as news arrives above it (controls.css, `.lf-rows-group`), and a
+  // change to that card's `min-height` in the same layout suppresses the anchoring. So
+  // a seat left for the next paint, where that paint draws news, would move every card
+  // in sight down by what the news added.
   const asked = new WeakSet<Element>();
   function seatOnItems() {
     if (!showingQueue()) return;
     const opening = getOpening();
     let draw = false;
     let refit = false;
+    const known = opening.seatHeights.size;
     const cards = stage.querySelectorAll<HTMLElement>(
       ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
     );
@@ -1177,6 +1183,7 @@ export function createQueueController({
           opening.seatHeights.set(key, elementBorderFrame(card).height);
       }
     }
+    if (opening.seatHeights.size > known) void paint();
     // The drawing grows an open card after it was fitted, so that card is fitted again
     // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
     // the reader has it, though a card stands open elsewhere in it.

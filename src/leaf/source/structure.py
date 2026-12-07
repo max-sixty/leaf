@@ -1067,6 +1067,9 @@ def shown_children(parent) -> list:
     ]
 
 
+PAGE_LAYOUTS = frozenset({"column", "sidebar", "workspace"})
+
+
 def layout_names(box) -> list[str]:
     """The `layout-` names a box carries, without the prefix (`layout-column` is
     `column`)."""
@@ -1075,6 +1078,16 @@ def layout_names(box) -> list[str]:
         for token in box.attrs.get("class", [])
         if token.startswith("layout-")
     ]
+
+
+def page_layout_names(box) -> list[str]:
+    """The page Layout names (`column`, `sidebar`, `workspace`) a box carries."""
+    return [name for name in layout_names(box) if name in PAGE_LAYOUTS]
+
+
+def has_page_layout(box) -> bool:
+    """Whether `box` carries a page Layout class (`column`, `sidebar`, `workspace`)."""
+    return bool(page_layout_names(box))
 
 
 def is_parts_holder(tag: str, registry: Mapping) -> bool:
@@ -1088,23 +1101,22 @@ def is_parts_holder(tag: str, registry: Mapping) -> bool:
 
 
 def layout_boxes(document: SourceDocument, registry: Mapping) -> list:
-    """The document's `main` and the shown boxes under it that can carry its Layout.
-
-    A page Layout's class is on `main`, on a shown child of a `main` that carries none,
-    or on each part of such a `main`'s parts (`views.parts`, layouts.css,
-    `--lf-layout-box`). Which part opens is the browser's, so every part is one. A child
-    the page hides is not the page's shape, so it is none."""
+    """The document's shown Layout boxes (`_mark_layout_boxes` in
+    `revision_delivery.py`). When `main` carries a page Layout, `main` alone is one;
+    otherwise `main` (for any non-page `layout-` name), its shown children, and each
+    shown part of a `views.parts` holder."""
     main = document.tree.select_one("body > main")
     if main is None:
         return []
+    if has_page_layout(main):
+        return [main]
     boxes = [main, *shown_children(main)]
-    if not layout_names(main):
-        boxes += [
-            part
-            for holder in shown_children(main)
-            if is_parts_holder(holder.tag, registry)
-            for part in shown_children(holder)
-        ]
+    boxes += [
+        part
+        for holder in shown_children(main)
+        if is_parts_holder(holder.tag, registry)
+        for part in shown_children(holder)
+    ]
     return boxes
 
 

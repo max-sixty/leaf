@@ -2044,8 +2044,8 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     wait_for(
         lambda: playground.evaluate(
             """async root => {
-              const { controllerOf, readAtom } = await window.__lfCheckApi();
-              return controllerOf(root).readWith(readAtom).state.tune?.detail?.values?.retired;
+              const { readWidget, readAtom } = await window.__lfCheckApi();
+              return readWidget(root, readAtom).state.tune?.detail?.values?.retired;
             }"""
         ),
         lambda retired: retired == "kept",

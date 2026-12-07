@@ -20,7 +20,6 @@
  * `Shift+Tab`) reuses the same `matches` reference and moves only `active`. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
-import { batched } from "../base/batched.js";
 
 
 
@@ -92,5 +91,5 @@ export function publishPageSearch(
     current.matches === next.matches
   )
     return;
-  batched(() => registry.set(writablePageSearchAtom, next));
+  Atom.batch(() => registry.set(writablePageSearchAtom, next));
 }

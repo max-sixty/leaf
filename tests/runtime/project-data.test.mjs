@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -148,7 +149,7 @@ test("a draw reported after a newer value arrived keeps the revision it drew", a
         }),
       ).pipe(Effect.as(Component.noop)),
   );
-  defineWidget(
+  defineTestWidget(
     "lf-valued",
     Html.component({
       name: "Valued",
@@ -267,7 +268,7 @@ test("a value the widget holds keeps its revision however many newer ones arrive
           }),
         ).pipe(Effect.as(Component.noop)),
     );
-    defineWidget(
+    defineTestWidget(
       tag,
       Html.component({
         name: tag,

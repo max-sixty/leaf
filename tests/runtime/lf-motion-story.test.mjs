@@ -288,6 +288,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
     '<lf-motion id="multi-video-motion" aria-label="Multi-video study"><video id="v-short"></video><video id="v-long"></video></lf-motion>';
   const tree = mountTree(container, walkSource(tpl.content));
   try {
+    await new Promise((resolve) => setTimeout(resolve));
     await afterDraw(() => {});
     const el = /** @type {HTMLElement} */ (
       container.querySelector("#multi-video-motion")

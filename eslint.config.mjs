@@ -38,7 +38,6 @@ const runtimePrimitives = [
   "base/chrome.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
-  "base/batched.js",
   "dom/dom-children.js",
   "dom/dom-move.js",
   "dom/focus.js",
@@ -1884,6 +1883,7 @@ export default [
       "leaf-css/ring-placement": "error",
       "leaf-css/no-rounded-side-edge": "error",
       "leaf-css/reduced-motion-owner": "error",
+      "leaf-css/prefer-dvh": "error",
     },
   },
   {

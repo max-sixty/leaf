@@ -7,12 +7,15 @@ import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import {
+import AtlasPlanWidget, {
   AtlasPlan,
   ShowAtlasChildren,
 } from "../../examples/command-hub.page/widgets/lf-atlas-plan.js";
 import { AtlasWorker } from "../../examples/command-hub.page/widgets/lf-atlas-worker.js";
 import { AtlasTree } from "../../examples/command-hub.page/widgets/lf-atlas-tree.js";
+import { registerTestWidget } from "./test-widgets.mjs";
+
+registerTestWidget("lf-atlas-plan", AtlasPlanWidget);
 
 test("the worktree keeps the snapshot it can show while new evidence is held", () =>
   Effect.gen(function* () {

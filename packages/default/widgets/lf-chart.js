@@ -40,11 +40,11 @@ import {
   defineWidget,
   Contribute,
   Announce,
+  HoldPresentation,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import {
   layoutChanged,
@@ -115,6 +115,8 @@ const sameCrossing = Schema.toEquivalence(Targets.fields.crossing);
 const sameWalk = Schema.toEquivalence(Targets.fields.walk);
 const sameDismiss = Schema.toEquivalence(Targets.fields.dismiss);
 const Message = UiSchema.TaggedEnum({
+  StartedDrawing: {},
+  Settled: {},
   Drawn: { info: PlotInfo, points: Points },
   Pointed: { point: PointKey },
   PointerLeft: { showing: Schema.Boolean },
@@ -208,7 +210,6 @@ const ChartSurface = Mount.makeStream(
         const { signal } = controller;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding      (1);
-        const first = Promise.withResolvers      ();
         let shown = initial;
         let drawing                          ;
         let presented               = null;
@@ -227,8 +228,11 @@ const ChartSurface = Mount.makeStream(
         let asked = false;
         let declared                = null;
         let frame = 0;
+        let settled = false;
         const settle = () => {
-          first.resolve();
+          if (settled) return;
+          settled = true;
+          send(Message.Settled());
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
         const room = sizeObserver(([entry]) => {
@@ -263,8 +267,6 @@ const ChartSurface = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             controller.abort();
-            // The first draw this surface announced won't come, and nothing waits on it.
-            first.resolve();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);
@@ -273,7 +275,6 @@ const ChartSurface = Mount.makeStream(
             declared = null;
             keeps(host, "tabindex", null);
             if (asked && host.isConnected) layoutChanged(host);
-            first.resolve();
           }),
         );
 
@@ -460,14 +461,18 @@ const ChartSurface = Mount.makeStream(
           }),
         );
 
-        // Register drawing work before an offscreen sample can report arrival.
+        // Register drawing work before an offscreen sample can report arrival; if the
+        // chart is currently hidden, release the initial presentation hold until it shows.
         queueMicrotask(() => {
           if (signal.aborted) return;
+          let immediate = false;
           measure(host, () => {
+            immediate = true;
             if (signal.aborted) return;
-            host.dispatchEvent(new PendingTaskEvent(first.promise));
+            if (!settled) send(Message.StartedDrawing());
             room.observe(host);
           });
+          if (!immediate && !settled) send(Message.Settled());
         });
 
         let compiled                                                ;
@@ -529,6 +534,7 @@ const ChartSurface = Mount.makeStream(
 );
 
 const Model = Schema.Struct({
+  waiting: Schema.Boolean,
   ...Points.fields,
   info: Schema.NullOr(PlotInfo),
   by: By,
@@ -597,6 +603,7 @@ export const Chart = Html.component({
   message: Message,
 }).make({
   init: () => ({
+    waiting: true,
     at: null,
     place: null,
     away: null,
@@ -609,7 +616,10 @@ export const Chart = Html.component({
     walk: null,
     dismiss: null,
   }),
+  subscriptions: ({ model }) => (model.waiting ? [HoldPresentation("chart")] : []),
   update: {
+    StartedDrawing: ($) => ($.model.waiting ? $ : $.evolve({ waiting: true })),
+    Settled: ($) => ($.model.waiting ? $.evolve({ waiting: false }) : $),
     Drawn: ($, { info, points }) => $.evolve({ info, ...points }),
     Pointed: ($, { point }) =>
       !point || samePoint(point, $.model.away)

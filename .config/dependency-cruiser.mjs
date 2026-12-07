@@ -41,7 +41,6 @@ const applicationState = [
   "base/presentation.js",
   "base/effect-runtime.js",
   "base/state-atom.js",
-  "base/batched.js",
   "state/obligations/source.js",
   "state/pending/model.js",
   "state/projection/model.js",

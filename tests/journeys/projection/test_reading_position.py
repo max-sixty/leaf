@@ -118,10 +118,18 @@ def test_live_news_keeps_the_reading_draft_in_the_thread_being_written_in(
     answered = above_the_editor()
     assert answered < working - 100, (working, answered)
 
+    # The new context is a whole number of pixels tall. Chromium's scroll anchoring
+    # moves the page by how far its anchor's rounded position moved, and the scroll
+    # offset is a whole number at this scale, so growth of a fractional height leaves
+    # every node but the anchor up to a pixel off, which half a pixel can't hold.
     (serve.page_dir / "index.html").write_text(
         source.replace(
             "<title>seated question</title>", "<title>Jobs updated</title>"
-        ).replace('<h1 id="h">', '<p id="new-context">New context.</p><h1 id="h">')
+        ).replace(
+            '<h1 id="h">',
+            '<p id="new-context" style="height: 40px; margin: 0">New context.</p>'
+            '<h1 id="h">',
+        )
     )
     told(page)
     expect(page).to_have_title("Jobs updated")

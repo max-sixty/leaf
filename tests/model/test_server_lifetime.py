@@ -396,7 +396,7 @@ HOOKS_MOVE_AGAIN = {
 
 @pytest.mark.parametrize("copy", COPIES)
 def test_a_server_has_the_copy_its_session_runs_restart_it(
-    claimed, tmp_path, monkeypatch, copy
+    claimed, tmp_path, monkeypatch, installed_copy, copy
 ):
     """A server follows the copy the session holding its page runs. Claude Code
     installs an update at a new path without `.git`, which the session's hooks
@@ -439,7 +439,7 @@ def test_a_server_has_the_copy_its_session_runs_restart_it(
     sessions_model.record_hook_seen("s1", root)
     if copy == "codex, once the session ended":
         sessions_model.end_harness_instance("s1")
-    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", root.resolve())
+    installed_copy(root)
     attempts, replaced = [], []
     refusals = iter([StartRefused("the new copy could not build its environment")])
     passes = itertools.count()
@@ -542,8 +542,9 @@ def test_follow_copy_retries_in_place_rename_gap_and_abandons_vanished_foreign_c
             raise FileNotFoundError(str(target / "bin" / "leaf"))
         yield {}
 
+    serving(claimed, available_loopback_port(), "session")
     monkeypatch.setattr(lifetime_model, "starting_detached", starting)
-    lifetime_model._follow_copy(claimed, "fixture-server", target)
+    lifetime_model.follow_server(claimed, "fixture-server", target)
     assert calls == (2 if in_place else 1)
 
 
@@ -575,6 +576,137 @@ def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
     sessions_model.end_harness_instance("s1")
     assert follow(claimed, "fixture-server", asking).exit_code == 0
     assert restarted == [(claimed, holder)]
+
+
+@pytest.mark.parametrize("replaced_when", ["before restart", "during restart"])
+def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_service(
+    claimed, tmp_path, monkeypatch, installed_copy, replaced_when
+):
+    """Back-to-back in-place updates can replace the copy running `server _follow`
+    before it touches the old server or after it stops the old server and fails to
+    spawn its replacement from its deleted `.venv`. Either way, the displaced follow
+    hands the baton to the copy now at `PLUGIN_ROOT` instead of abandoning the page,
+    and that copy revives the enabled service matching `server_id` even when the old
+    server is already down."""
+    root = tmp_path / "leaf-copy"
+    (root / ".antigravity-plugin").mkdir(parents=True)
+    resolved = installed_copy(root)
+    monkeypatch.setattr(lifetime_model, "PLUGIN_ROOT", resolved)
+    monkeypatch.setattr(lifetime_model, "retry_delay", lambda _failures: 0)
+    monkeypatch.setattr(lifetime_model.time, "sleep", lambda _seconds: None)
+    serving(claimed, available_loopback_port(), "session")
+    claim = service_model.page_claim(claimed)
+    assert claim is not None
+    holder = harness_model.claim_harness(claim)
+
+    def swap_plugin_root():
+        root.rename(tmp_path / "leaf-copy-old")
+        (root / ".antigravity-plugin").mkdir(parents=True)
+
+    handed_over, restarted = [], []
+
+    @contextlib.contextmanager
+    def starting(arguments, *, harness, launcher, **_options):
+        handed_over.append((arguments, harness, launcher))
+        yield {}
+
+    @contextlib.contextmanager
+    def failing_restart(page_dir, harness):
+        restarted.append((page_dir, harness))
+        # Simulate `cmd_stop` having already stopped the old server while leaving
+        # `service.json` enabled with the old `server_id`, then `start_server` failing
+        # after the in-place update replaced this copy's `.venv`.
+        (page_dir / "server.lock").unlink(missing_ok=True)
+        swap_plugin_root()
+        raise Refused("the page's server did not start again: venv removed")
+
+    monkeypatch.setattr(lifetime_model, "starting_detached", starting)
+    if replaced_when == "before restart":
+        swap_plugin_root()
+        monkeypatch.setattr(
+            vendoring_model,
+            "restarting_server",
+            lambda *_a, **_kw: pytest.fail(
+                "a replaced follow stopped the live server instead of handing over"
+            ),
+        )
+    else:
+        monkeypatch.setattr(vendoring_model, "restarting_server", failing_restart)
+
+    vendoring_model.follow_copy(claimed, "fixture-server")
+
+    assert handed_over == [
+        (
+            ["server", "_follow", str(claimed), "--server-id", "fixture-server"],
+            None,
+            (root / "bin" / "leaf").resolve(),
+        )
+    ]
+    if replaced_when == "before restart":
+        assert restarted == []
+        return
+
+    # The successor follow arrives after the old server was already stopped
+    # (`running_server` is None), while `service.json` is still enabled with
+    # `fixture-server`: it revives the service instead of returning early.
+    assert server_model.running_server(claimed) is None
+    revived = []
+
+    @contextlib.contextmanager
+    def reviving_restart(page_dir, harness):
+        revived.append((page_dir, harness))
+        yield
+
+    # The successor process started after the swap, so its startup descriptor
+    # names the replacement directory.
+    installed_copy(root)
+    monkeypatch.setattr(vendoring_model, "restarting_server", reviving_restart)
+    assert follow(claimed, "fixture-server", {}).exit_code == 0
+    assert revived == [(claimed, holder)]
+
+
+def test_server_preloads_serving_modules_and_exit_needs_no_deleted_venv(page_dir):
+    """`LeafHTTPServer.__init__` loads uvicorn's HTTP protocol, event loop, and
+    lifespan modules before `commit()` advertises the server, and `exit_serving`
+    exits cleanly without importing `app_server` when no private App Server was
+    started."""
+    probe = """
+import os, sys
+from pathlib import Path
+from leaf.pages.hosting import LeafHTTPServer
+from leaf.serving import server_lifetime
+from leaf.serving.http import page_endpoint
+
+endpoint = page_endpoint(Path(sys.argv[1]), "test-token")
+httpd = LeafHTTPServer(("127.0.0.1", 0), endpoint)
+httpd.server_close()
+missing = [
+    name
+    for name in (
+        "h11",
+        "uvicorn.protocols.http.h11_impl",
+        "uvicorn.loops.asyncio",
+        "uvicorn.lifespan.off",
+    )
+    if name not in sys.modules
+]
+assert not missing, f"modules left unloaded after LeafHTTPServer.__init__: {missing}"
+
+# Block importing `app_server` (as happens when an in-place update replaces the copy)
+# and verify `exit_serving` still reaches `os._exit` without raising `ImportError`.
+sys.modules["leaf.agents.app_server"] = None
+exited = []
+os._exit = lambda code: exited.append(code)
+server_lifetime.exit_serving(0)
+assert exited == [0]
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", probe, str(page_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def follow(page_dir: Path, server_id: str, asking: dict):

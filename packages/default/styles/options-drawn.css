@@ -28,7 +28,7 @@
 @scope (lf-option) to ([data-lf-authored]) {
   /* An option's view. The obligation's action keys stand on the cells they bind: the
    * gutter reads status, badge, then prose. A card's digit takes the state seat at its
-   * opening edge; a row centres it. */
+   * opening edge; a row aligns it to the first line. */
   :scope .lf-key-badge {
     position: absolute;
     z-index: 1;
@@ -81,21 +81,22 @@
     }
   }
   /* A row's mark stands out of flow in the group's column, so the words open at one place
-   * on every row whatever the row holds, centred on the row. The height is stated because
-   * an absolute box with both offsets would stretch to fill them. The digit centres on
-   * the row too, level with the mark. */
+   * on every row whatever the row holds, centred on the first line of the option's words
+   * so wrapping siblings in an `across` row or multi-line rows never strand a shorter
+   * sibling's mark in empty space. The digit aligns to that same first line. */
   :scope [data-lf-form="row"] > .lf-pick {
     position: absolute;
     inset-inline-start: var(--lf-key-badge-col, 0px);
-    top: 0;
-    bottom: 0;
-    margin: auto 0;
-    height: 11px;
+    top: calc(
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
+    );
+    height: var(--lf-option-mark);
   }
   :scope [data-lf-form="row"] > .lf-key-badge {
-    top: 0;
-    bottom: 0;
-    margin: auto 0;
+    top: calc(
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
+        2
+    );
   }
   /* A row's digit stands in its own column, before the control it labels, where a card's
    * stands over its mark. While the digit shows, the control reaches back over that
@@ -104,10 +105,10 @@
    * mark; on the add field it puts the user in the field, as a press on the field's own
    * padding does. The digit takes no pointer (surfaces.css, `.lf-binding-seat`), and
    * without the reach the press would land on the row or the add form, neither of them a
-   * control. The mark's reach stands the mark's height, and at least the digit's, centred
+   * control. The mark's reach stands the mark's height, and at least the digit's, aligned
    * as both are. In a live group, where the row wears the mark's ring, the mark stands
-   * the row's height, its box drawn at the centre as at rest, so its reach covers the
-   * column from the row's top to its foot, and a press above or beside the digit on a row
+   * the row's height, its box drawn on the first line as at rest, so its reach covers the
+   * column from the row's top to its foot, and a press beside or below the digit on a row
    * of several lines is the mark's too. An opened settled group's mark wears its own ring,
    * which follows the mark's box, so there the box stays the 11px glyph and the reach the
    * digit's height. A box the row's height would stretch that ring past the row and under
@@ -125,8 +126,13 @@
     [data-lf-form="row"]:not([data-lf-settled])
     > .lf-key-badge[data-lf-binding-badge]
     ~ .lf-pick {
+    top: 0;
+    bottom: 0;
     height: auto;
-    margin: 0;
+    align-items: flex-start;
+    padding-block-start: calc(
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-option-mark)) / 2
+    );
   }
 }
 

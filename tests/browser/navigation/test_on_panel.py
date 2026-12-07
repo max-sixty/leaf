@@ -732,7 +732,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
             leaf_page(
                 "A tallied queue",
                 '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next>'
-                "</lf-tally></p></header>"
+                '</lf-tally> <lf-tally id="plain" for="queue"></lf-tally></p></header>'
                 '<lf-group id="outside-decision" label="Outside"><h2 id="outside-decision-h">Outside</h2>'
                 '<lf-options id="outside"><lf-option id="outside-a">Out</lf-option>'
                 "</lf-options></lf-group>"
@@ -752,6 +752,13 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     agent_color = token_colour(page, "--lf-accent")
     settled_color = token_colour(page, "--lf-ink-2")
     expect(count).to_have_css("color", user_color)
+    # Without `next`, a standalone tally sizes to its own words rather than reserving the
+    # widest label's width.
+    expect(page.locator("#plain .lf-tally-words")).to_have_text("2 left to answer")
+    assert (
+        page.locator("#plain .lf-tally-count").bounding_box()["width"]
+        < count.bounding_box()["width"]
+    )
     # Where the count chip stands on the page, which changing counts leave alone.
     tally_box = (
         "node => { const r = node.getBoundingClientRect();"

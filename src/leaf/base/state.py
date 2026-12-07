@@ -27,6 +27,25 @@ from typing import cast
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
+def _open_dir(path: Path) -> int | None:
+    with contextlib.suppress(FileNotFoundError):
+        return os.open(path, os.O_RDONLY)
+    return None
+
+
+def copy_descriptors(root: Path) -> tuple[int | None, int | None]:
+    """Open directory descriptors for `root` and (in a git clone) its `.venv`."""
+    return (
+        _open_dir(root),
+        _open_dir(root / ".venv") if (root / ".git").exists() else None,
+    )
+
+
+# Capture this copy's directory identity on first import, before later modules
+# load, so an in-place update landing during process startup is still detected.
+LOADED_COPY_FDS = copy_descriptors(PLUGIN_ROOT)
+
+
 def launcher() -> Path:
     """Path to this Leaf install's `bin/leaf` launcher, read from `PLUGIN_ROOT`."""
     return PLUGIN_ROOT / "bin" / "leaf"

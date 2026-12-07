@@ -196,7 +196,7 @@ lf-sample:has(
   inset: 0 0 auto;
   z-index: 1;
   white-space: normal;
-  background: var(--lf-paper);
+  background: var(--lf-ground);
   border-bottom: 1px solid var(--lf-border);
 }
 .lf-sample-frame {
@@ -206,7 +206,8 @@ lf-sample:has(
   height: 32rem;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
-  background: var(--lf-paper);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
  * one, and its gutter takes the focus ring's colour to say so, whether a press or a Tab
@@ -244,12 +245,14 @@ lf-sample[window] .lf-sample-frame {
     max(var(--lf-sp-3), env(safe-area-inset-right))
     max(var(--lf-sp-3), env(safe-area-inset-bottom))
     max(var(--lf-sp-3), env(safe-area-inset-left));
-  background: var(--lf-paper);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 .lf-sample-view:modal::backdrop {
-  background: var(--lf-paper);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
 }
 .lf-sample-view:modal > .lf-sample-controls {
   flex: none;

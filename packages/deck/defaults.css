@@ -317,7 +317,7 @@ lf-deck {
     top: var(--lf-deck-top);
     --lf-head-inset: 0px;
     z-index: 3;
-    background: var(--lf-paper);
+    background: var(--lf-ground);
   }
   html[data-lf-interactive] lf-deck > [data-lf-view],
   html[data-lf-interactive]

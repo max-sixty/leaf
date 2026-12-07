@@ -353,9 +353,7 @@ Weigh each addition against what it costs later changes and users, by the same b
 
 - **What it adds**: a mode, branch, special case, allowlist/tolerance member, wait,
   retry, timer, public option, speculative layout space, or reliance on dependency
-  internals. Because Effect is a core dependency, patching Effect or Effect UI
-  internals locally is an accepted cost when the fix has a plausible path upstream and
-  lets Leaf's own code stay strictly idiomatic Effect.
+  internals.
 - **What it repeats**: search across directories, languages and packages by the
   question a helper, constant, selector or check answers, not its name; export, move or
   generate rather than copy.
@@ -370,6 +368,10 @@ Weigh each addition against what it costs later changes and users, by the same b
 - **The cheaper change**: a platform/dependency primitive, fixing the owning layer,
   deleting a stale copy, or leaving the gap open with an issue filed. When `git log -L`
   shows repeated patches around one gap, ask whether the underlying primitive is wrong.
+  When every option keeps the same behavior, as a patch to a dependency and a
+  mechanism of Leaf's own around it often do, separate the result the user needs from
+  the design that makes keeping it costly. Before fixing the dependency or building
+  around it, weigh changing that design by what the user would see.
 
 Keep an addition when its benefit is concrete and no cheaper change buys the same;
 otherwise make the cheaper change, or ask for it in review. A review tests contract

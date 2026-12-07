@@ -1165,7 +1165,7 @@ export function createQueueController({
     const opening = getOpening();
     let draw = false;
     let refit = false;
-    let measured = false;
+    const known = opening.seatHeights.size;
     const cards = stage.querySelectorAll<HTMLElement>(
       ".lf-fp-on-item:is([data-lf-card], [data-lf-open])",
     );
@@ -1179,13 +1179,11 @@ export function createQueueController({
       } else {
         const key = card.getAttribute("data-lf-key");
         if (key === null) throw new Error("On Me card has no item key");
-        if (!opening.seatHeights.has(key)) {
+        if (!opening.seatHeights.has(key))
           opening.seatHeights.set(key, elementBorderFrame(card).height);
-          measured = true;
-        }
       }
     }
-    if (measured) void paint();
+    if (opening.seatHeights.size > known) void paint();
     // The drawing grows an open card after it was fitted, so that card is fitted again
     // once its drawing lands (`fitOpened`). Another card's drawing leaves the list where
     // the reader has it, though a card stands open elsewhere in it.

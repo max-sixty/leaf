@@ -425,6 +425,7 @@ export function createQueueController({
     toggleOpenItem(key);
     fitting = true;
     fitIntent = retainUserIntent();
+    return fitIntent;
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -435,15 +436,15 @@ export function createQueueController({
 
   // Escape folds the open card back to its line, where it leaves the user.
   function foldItem(key        ) {
-    toggleItem(key);
+    const intent = toggleItem(key);
     const targetOpening = getOpening();
-    const intent = retainUserIntent();
     void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
+      if (getOpening() !== targetOpening) return;
       const line = shownView()?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(key)}"] .lf-fp-on-line`,
       );
-      if (line) focusDestination(line, "return");
+      // The press keeps its intent across the focus it moves, for the fits after it.
+      if (line) intent.handoff(() => focusDestination(line, "return"));
     });
   }
 
@@ -1106,12 +1107,15 @@ export function createQueueController({
     const intent = retainUserIntent();
     fitIntent = intent;
     void whenCommitted().then(() => {
-      if (getOpening() !== targetOpening || !intent()) return;
+      if (getOpening() !== targetOpening) return;
       const view = shownView();
       const line = view?.querySelector(
         `.lf-fp-on-item[data-lf-key="${CSS.escape(todo)}"] .lf-fp-on-line`,
       );
-      if (view) focusDestination(byPress || !line ? view : line, "move");
+      // The press keeps its intent across the focus it moves into the panel, so the
+      // card's fit still brings it into view (`fitOpened`).
+      if (view)
+        intent.handoff(() => focusDestination(byPress || !line ? view : line, "move"));
     });
   }
 

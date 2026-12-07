@@ -951,6 +951,7 @@ export function unregisterMarginRow(row             ) {
   registered.delete(row);
   restyled.delete(row);
   seatings.delete(row);
+  standsBy.delete(row);
   anchors.delete(row);
   withheldRows.delete(row);
   pushes.delete(row);
@@ -1101,13 +1102,16 @@ function scheduleStirReading() {
         point?.getBoundingClientRect() ??
         words[0] ??
         targetBox(target).getBoundingClientRect();
-      if (!withheld && subjectMoved(row, subject)) {
+      const moved = subjectMoved(row, subject);
+      if (!withheld && moved) {
         scheduleMarginLayout();
         return;
       }
       // The row's own box is not read: a carried row's box is read a frame late
-      // after a scroll, which is not where it is painted.
-      const now = withheld ? null : standsNow(row);
+      // after a scroll, which is not where it is painted. A row withheld because its
+      // seat scrolled out while its target still overlaps the view keeps its `standsBy`
+      // reading, so scrolls past a tall target stay quiet until the seat returns.
+      const now = moved ? null : standsNow(row);
       const stands = now && (row.dataset.lfPlace === "pin" ? now : { top: now.top });
       const scroller = enclosingScroller(point ?? start ?? target);
       const extent = start
@@ -1421,6 +1425,7 @@ function writePostures(
 ) {
   for (const { row, target, shown, place } of reads) {
     if (keeping.has(row)) continue;
+    if (!shown) standsBy.delete(row);
     withhold(row, !shown, !shown && Boolean(target));
     if (!target) continue;
     if (row.dataset.lfPlace !== place) {

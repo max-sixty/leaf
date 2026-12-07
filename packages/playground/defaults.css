@@ -8,6 +8,13 @@
  * (layouts.css); here the playground only places the panes and draws them. */
 lf-playground {
   --lf-block-frame: 1;
+  /* An action row pairs symbol buttons (`.lf-icon-action`) with a word button
+   * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), so
+   * stacked or wrapped rows stand their two reaches apart. */
+  --lf-playground-action-row-gap: calc(
+    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 +
+      var(--lf-reach-room)
+  );
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--lf-sp-4);
@@ -388,7 +395,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
     grid-template-columns: 1fr auto auto;
     align-items: center;
     justify-items: end;
-    gap: 4px var(--lf-sp-1);
+    gap: max(4px, var(--lf-playground-action-row-gap)) var(--lf-sp-1);
   }
 
   &
@@ -468,7 +475,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
   }
 
   @container lf-playground (width < 34rem) {
@@ -495,7 +502,7 @@ lf-playground[controls="toolbar"] > * > .lf-playground-split {
       flex-wrap: wrap;
       justify-content: flex-end;
       align-items: center;
-      gap: var(--lf-sp-2);
+      gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
     }
   }
 
@@ -1197,7 +1204,7 @@ lf-playground-output output {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--lf-sp-2);
+  gap: max(var(--lf-sp-2), var(--lf-playground-action-row-gap)) var(--lf-sp-2);
 }
 
 .lf-playground-unavailable {

@@ -59,7 +59,7 @@ const placeScroll = (port         , at                               ) => {
 const theme = EditorView.theme({
   "&": { color: "var(--lf-ink)", backgroundColor: "var(--lf-card)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "24px" },
+  ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
   // Its wrapped rows' mark stands past this padding (`hangs`).
   ".cm-line": { padding: "0 .85rem", "--lf-pre-line-inset": ".85rem" },
@@ -72,7 +72,8 @@ const theme = EditorView.theme({
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },
   ".cm-line.lf-written-gap-below": { boxShadow: "inset 0 -2px var(--lf-accent)" },
   ".cm-gutters": {
-    backgroundColor: "var(--lf-paper)",
+    "--lf-ground": "var(--lf-paper)",
+    backgroundColor: "var(--lf-ground)",
     color: "var(--lf-muted)",
     borderRight: "1px solid var(--lf-rule)",
   },

@@ -84,21 +84,22 @@
 .lf-block-controls {
   display: contents;
 }
-/* The frames a block's sticky headers cut its control in take no presses of their own
-   and stack where the control would. A positioned box is the containing block of an
-   absolute one, which an anchor outside it cannot position (CSS Anchor Positioning,
-   "acceptable anchor element"), and a document control stands in two: Leaf's chrome
-   root (elements.css, `:root > .lf-chrome`) and, cut, its frame. So a document control is
-   fixed, with the window for its containing block, and its anchor carries it through
-   every scroll. A widget's control, standing in the widget's own tree with its block,
-   stays absolute. */
+/* The frames a block's sticky headers cut its control in take no presses of their own.
+   A positioned box is the containing block of an absolute one, which an anchor outside
+   it cannot position (CSS Anchor Positioning, "acceptable anchor element"), and a
+   document control stands in two: Leaf's chrome root (elements.css, `:root > .lf-chrome`)
+   and, cut, its frame. So a document control is fixed, with the window for its containing
+   block, and its anchor carries it through every scroll. Document controls stand first in
+   `.lf-chrome` (records/block-controls.js) at `z-index: auto`, so every margin row paints
+   over them without giving root-lane rows a stacking context. A widget's control, standing
+   in the widget's own tree with its block, stays absolute at `z-index: 1`. */
 .lf-block-control-cut {
   pointer-events: none;
-  z-index: 1;
 }
 .lf-chrome > .lf-block-controls > *,
 .lf-block-controls .lf-block-control-cut > * {
   position: fixed;
+  z-index: auto;
 }
 /* A document block's control stands in chrome, which marks it; a widget's stands
    inside the widget, so the widget's hover or focus shows it. */
@@ -132,12 +133,14 @@
 }
 /* The gutter's room is the box between the containing block's start and the heading.
    `--lf-heading-link-room` is what that box holds beyond the control, and where it is
-   negative the control stands one heading's width further on. The width alone decides,
-   so arithmetic chooses rather than `position-try-fallbacks`: a browser keeps the
-   fallback it last took until that overflows too (CSS Anchor Positioning, "last
-   successful position option"), so a window narrowed and widened again would leave
-   the control at the far end. The `right` inset carries it, since Firefox 155 left a
-   `left`-inset control where its heading had stood before the window widened. */
+   negative the control stands at the heading's far end, shifted inward by
+   `--lf-heading-link-end-offset` when a standing margin pin occupies that corner
+   (records/heading-links.js). The width alone decides, so arithmetic chooses rather than
+   `position-try-fallbacks`: a browser keeps the fallback it last took until that
+   overflows too (CSS Anchor Positioning, "last successful position option"), so a window
+   narrowed and widened again would leave the control at the far end. The `right` inset
+   carries it, since Firefox 155 left a `left`-inset control where its heading had stood
+   before the window widened. */
 .lf-heading-link {
   --lf-heading-link-room: calc(
     100% - anchor(left, 9999px) + var(--lf-block-control-dx, 0px) -
@@ -155,12 +158,14 @@
   right: calc(
     anchor(left, 9999px) - var(--lf-block-control-dx, 0px) +
       (1 - clamp(0, sign(var(--lf-heading-link-room)) + 1, 1)) *
-      (anchor(right, 9999px) - anchor(left, 9999px) - var(--lf-block-control-dw, 0px))
+      (
+        anchor(right, 9999px) - anchor(left, 9999px) - var(--lf-block-control-dw, 0px) +
+          var(--lf-heading-link-end-offset)
+      )
   );
   --lf-icon-action-face: var(--lf-heading-link-size);
   width: var(--lf-heading-link-size);
   height: var(--lf-heading-link-size);
-  z-index: 1;
   opacity: 0;
   pointer-events: none;
 }

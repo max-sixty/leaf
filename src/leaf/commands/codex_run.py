@@ -79,7 +79,6 @@ def run_adapter(codex_path: str, handshake: Handshake | None = None) -> int:
         raise Refused("the Codex adapter needs a Codex task identity")
     with ExitStack() as resources:
         copy = LoadedCopy()
-        resources.callback(copy.close)
         lease = take_lease(adapter_lease_path(harness.session))
         if lease is None:
             raise Refused("a Codex delivery adapter is already active")

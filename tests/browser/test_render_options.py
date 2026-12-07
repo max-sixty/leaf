@@ -2230,22 +2230,44 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     it picks the row and leaves the user on the row's mark, in the group whose digits
     they were reading; a press that landed on the row would take them out of the group,
     and its digits with them. On the add field's digit it puts the user in the field.
-    The press here stands above the digit of a row of several lines."""
+    The press here stands below the digit of a row of several lines, where the digit and
+    mark align to the first line rather than centring vertically in the stretched row."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
+    day = page.locator("#wh-day")
     night = page.locator("#wh-night")
     mark = night.locator(".lf-pick")
     digit = night.locator(".lf-key-badge")
 
+    # At rest, a multi-line row's mark aligns to its first line as a single-line row's does.
+    day_rest_row, day_rest_mark = (
+        day.bounding_box(),
+        day.locator(".lf-pick").bounding_box(),
+    )
+    night_rest_row, night_rest_mark = night.bounding_box(), mark.bounding_box()
+    assert (
+        abs(
+            (night_rest_mark["y"] - night_rest_row["y"])
+            - (day_rest_mark["y"] - day_rest_row["y"])
+        )
+        < 1
+    ), "a multi-line row's mark at rest should align to its first line"
+
     # The keyboard puts the user in the group, on the other row, and its digits show.
-    page.locator("#wh-day .lf-pick").focus()
+    day.locator(".lf-pick").focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
-    expect(page.locator("#wh-day .lf-pick")).to_be_focused()
+    expect(day.locator(".lf-pick")).to_be_focused()
     expect(digit).to_have_attribute("data-lf-binding-badge", "")
 
+    day_row, day_seat = day.bounding_box(), day.locator(".lf-key-badge").bounding_box()
     row, seat = night.bounding_box(), digit.bounding_box()
-    assert seat["y"] - row["y"] > seat["height"], "the row isn't several lines tall"
-    page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + 4)
+    assert abs((seat["y"] - row["y"]) - (day_seat["y"] - day_row["y"])) < 1, (
+        "a multi-line row's digit should align to its first line as a single-line row's does"
+    )
+    assert row["y"] + row["height"] - (seat["y"] + seat["height"]) > seat["height"], (
+        "the row isn't several lines tall"
+    )
+    page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + row["height"] - 4)
     expect(night).to_have_attribute("selected", re.compile(".*"))
     expect(mark).to_be_focused()
     expect(digit).to_have_attribute("data-lf-binding-badge", "")

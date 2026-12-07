@@ -2504,10 +2504,30 @@ def receipt_logged_without_its_through(page_dir: Path) -> None:
     )
 
 
+def replaced_logged_without_its_ranks(page_dir: Path) -> None:
+    """Leave `page_dir` as protocol 75's bump left a page an earlier Leaf wrote, at
+    the older protocol: its log holding an activation whose `replaced` has no
+    `ranks`. Every fold of the log reads them, the one renewal takes to check the
+    page's source under the new layer included."""
+    publish(page_dir)
+    events_model.append_event(
+        page_dir,
+        {
+            "kind": "activation",
+            "author": "page",
+            "revision": 1,
+            "replaced": {"asked": [], "ids": [], "bindings": {}},
+            "attention": False,
+        },
+    )
+    vendored_at_another_protocol(page_dir)
+
+
 @pytest.mark.parametrize(
     ("broken", "error"),
     [
         (logged_under_an_older_protocol, "TypeError"),
+        (replaced_logged_without_its_ranks, "KeyError"),
         (status_logged_without_its_state, "KeyError"),
         (receipt_logged_without_its_through, "KeyError"),
     ],

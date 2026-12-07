@@ -68,6 +68,7 @@ lf-options {
   margin: 14px 0;
   --lf-joined: 0;
   --lf-option-line: 1lh;
+  --lf-option-mark: 11px;
   --lf-option-pad-min: 5px;
   --lf-option-pad-block: var(--lf-option-pad-min);
   /* The width a row of its options needs, set only where the group lays them across,
@@ -372,11 +373,11 @@ lf-options:has(
     font-size: 0;
     gap: 0;
   }
-  /* An 11px box with a 1.5px border. */
+  /* An 11px box (`--lf-option-mark`) with a 1.5px border. */
   :scope [part~="mark"]::before {
     content: "";
-    width: 11px;
-    height: 11px;
+    width: var(--lf-option-mark);
+    height: var(--lf-option-mark);
     flex: none;
     border: 1.5px solid var(--lf-muted);
     display: block;
@@ -772,7 +773,7 @@ lf-options:has(
     }
   }
   /* `across` sets an lf-options' options in one row where each gets at least its minimum
-   * width (14rem for titled cards, 9.5rem for compact bare-label options), and stacks
+   * width (14rem for titled cards, 11rem for compact bare-label options), and stacks
    * them all where they don't, so no option is left alone on a second row; seven or more
    * always stack. It takes the holder's width rather than the reading column's.
    *
@@ -802,7 +803,7 @@ lf-options:has(
   @scope (lf-options) to ([data-lf-authored]) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
       --lf-option-count: 99;
-      --lf-options-cell-min: 9.5rem;
+      --lf-options-cell-min: 11rem;
       &:has(
         > lf-option:where([label]),
         > :where([data-lf-gen]) > :where([data-lf-form="card"])

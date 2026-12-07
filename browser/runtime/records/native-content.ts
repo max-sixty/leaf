@@ -86,6 +86,8 @@ const hidesFocus = (tree: HTMLDetailsElement) => {
     !renderedUnder(node, summary);
   const at = focused(readAtom);
   if (renderedUnder(at, tree)) return inside(at);
+  // A user standing elsewhere keeps their place there, whatever its key.
+  if (at && at !== document.body) return false;
   const datum = holdCurrentLocation()
     ?.node.closest("[data-lf-datum]")
     ?.getAttribute("data-lf-datum");

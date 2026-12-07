@@ -613,7 +613,10 @@ function stickLines(sticky: Element, style: CSSStyleDeclaration) {
   };
 }
 // Whether `sticky` stands where sticking holds it, in the scroller around it.
-function sticks(sticky: Element, style: CSSStyleDeclaration = getComputedStyle(sticky)) {
+function sticks(
+  sticky: Element,
+  style: CSSStyleDeclaration = getComputedStyle(sticky),
+) {
   const lines = stickLines(sticky, style);
   if (!lines) return false;
   const { scroller, band, padTop, padBottom, top: topLine, foot: footLine } = lines;

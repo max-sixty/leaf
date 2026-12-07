@@ -10,9 +10,9 @@
  * its modal left the top layer. The child's last Escape returns to the sample or
  * leaves Full view.
  *
- * `threadTarget` shows a thread once the child is ready. Assigning the current object
- * again does nothing. A fresh object repeats the request, and a replacement or null
- * cancels the pending one. Each new child document applies the current target.
+ * `showThread(id, { surface })` shows a thread once the child is ready. Each call repeats
+ * or replaces the request, and `showThread(null)` clears it. Each new child document,
+ * including one started by `reset()`, applies the current target.
  *
  * `restoreLocation` asks the child to return to its last focused control. A Mount
  * ignores the last signal it sent. Assign a different active signal to repeat the
@@ -27,7 +27,6 @@ import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -38,7 +37,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Members } from "/runtime/effect-widget.js";
+import { defineWidget, Members, MemberSets } from "/runtime/effect-widget.js";
 import {
   focusDestination,
   growthIsSeen,
@@ -57,11 +56,9 @@ const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
   surface: Schema.optional(Schema.Literals(["page", "panel"])),
-}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const requests = {
-  threadTarget: Schema.NullOr(Target),
-  restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
-};
+});
+
+
 
 
 
@@ -79,6 +76,7 @@ const Message = UiSchema.TaggedEnum({
   DepartedDocument: {},
   ReenteredDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
+  RequestedThread: { target: Schema.NullOr(Target) },
   ClickedReset: {},
   ClickedFullView: {},
   CancelledView: {},
@@ -97,7 +95,9 @@ const LivePage = Mount.makeStream(
     args: {
       template: Schema.String,
       asWindow: Schema.Boolean,
-      ...requests,
+      threadTarget: Schema.NullOr(Target),
+      threadSeq: Schema.Number,
+      restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
     },
   },
   (frame                   , initial, changes) =>
@@ -218,7 +218,7 @@ const LivePage = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            const changedTarget = next.threadTarget !== args.threadTarget;
+            const changedTarget = next.threadSeq !== args.threadSeq;
             args = next;
             setWindow();
             if (changedTarget) showTarget();
@@ -292,7 +292,7 @@ export const SampleComponent = Html.component({
     markup: Schema.NullOr(Schema.String),
     label: Schema.String,
     window: Schema.Boolean,
-    ...requests,
+    restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
   }),
   model: Schema.Struct({
     loadState: LoadState,
@@ -300,13 +300,19 @@ export const SampleComponent = Html.component({
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
     frame: Schema.Number,
+    threadTarget: Schema.NullOr(Target),
+    threadSeq: Schema.Number,
   }),
   message: Message,
   reads: {
     members: {
       owner: Members,
       optional: true,
-      report: ({ loadState, focusedContent }) => ({ loadState, focusedContent }),
+      report: ({ loadState, focusedContent, threadTarget }) => ({
+        loadState,
+        focusedContent,
+        threadTarget,
+      }),
     },
   },
 }).make({
@@ -316,6 +322,8 @@ export const SampleComponent = Html.component({
     expanded: false,
     focusedContent: false,
     frame: 0,
+    threadTarget: null,
+    threadSeq: 0,
   }),
   update: {
     StartedLoad: ($) =>
@@ -333,6 +341,8 @@ export const SampleComponent = Html.component({
         focusedContent: false,
       }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
+    RequestedThread: ($, { target }) =>
+      $.evolve({ threadTarget: target, threadSeq: $.model.threadSeq + 1 }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"
         ? $
@@ -357,8 +367,9 @@ export const SampleComponent = Html.component({
           )
         : $.run(ReturnToSample.make()),
   },
-  view: (h, { loadState, failure, expanded, frame }) => {
-    const { template, markup, label, window, threadTarget, restoreLocation } = h.props;
+  subscriptions: () => [MemberSets()],
+  view: (h, { loadState, failure, expanded, frame, threadTarget, threadSeq }) => {
+    const { template, markup, label, window, restoreLocation } = h.props;
     if (template === null) return h.span.attr("hidden", "");
     const loading = loadState === "loading";
     return h.dialog
@@ -411,6 +422,7 @@ export const SampleComponent = Html.component({
                 template,
                 asWindow: window || expanded,
                 threadTarget,
+                threadSeq,
                 restoreLocation,
               }),
             ),
@@ -419,15 +431,37 @@ export const SampleComponent = Html.component({
   },
 });
 
+const decodeTarget = Schema.decodeUnknownSync(Schema.NullOr(Target));
+
 defineWidget("lf-sample", SampleComponent, {
-  properties: ["threadTarget", "restoreLocation"],
+  properties: ["restoreLocation"],
   inputs: (host) => ({
     template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
     markup: host.querySelector(":scope > template[data-sample]")?.innerHTML ?? null,
     label: host.getAttribute("label") || "Leaf sample",
     window: host.hasAttribute("window"),
-    threadTarget: null,
     restoreLocation: null,
   }),
-  members: { loadState: {}, focusedContent: {} },
+  members: {
+    loadState: {},
+    focusedContent: {},
+    threadTarget: {},
+  },
+  methods: {
+    reset: () => Message.ClickedReset(),
+    showThread: (
+      id                ,
+      opts                                          ,
+    ) => {
+      const surface = opts?.surface;
+      const raw =
+        (id === undefined || id === null || id === "") && surface === undefined
+          ? null
+          : {
+              ...(id !== undefined && id !== null && id !== "" ? { id } : {}),
+              ...(surface !== undefined ? { surface } : {}),
+            };
+      return Message.RequestedThread({ target: decodeTarget(raw) });
+    },
+  },
 });

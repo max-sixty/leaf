@@ -2183,3 +2183,86 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
         "cutoff": "42rem",
         "design": "a",
     }
+
+
+def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(
+    browser, serve
+):
+    """A preset targeting both form fields and declared slices (with optional `editor`)
+    applies both in one Undo step, tracks `aria-pressed`, synthesizes `<lf-playground-output>`
+    when `instruction` is set from script, and lets `playground.values` read authored
+    defaults synchronously before first flush."""
+    url = serve(
+        leaf_page(
+            "Slice presets",
+            """
+<lf-group id="lab-ask" label="Choose a layout"><h1 id="lab-ask-h">Choose a layout</h1>
+<lf-playground id="lab">
+  <aside>
+    <fieldset id="tone">
+      <legend>Tone</legend>
+      <label><input type="radio" name="tone" value="calm" checked /> Calm</label>
+      <label><input type="radio" name="tone" value="bold" /> Bold</label>
+    </fieldset>
+  </aside>
+  <lf-playground-preset id="preset-calm" label="Calm grid">
+    <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="grid"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="preset-bold" label="Bold stack">
+    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="stack"></lf-playground-setting>
+  </lf-playground-preset>
+  <p id="stage">calm / grid</p>
+</lf-playground>
+</lf-group>
+""",
+            head='<script type="module" src="/page/lab.js"></script>',
+        ),
+        page_files={
+            "lab.js": """
+const lab = document.getElementById('lab');
+const stage = document.getElementById('stage');
+window.initialSyncValues = lab.values;
+const render = () => {
+  const tone = lab.values?.tone ?? 'calm';
+  const layout = lab.values?.layout ?? 'grid';
+  const summary = `${tone} / ${layout}`;
+  if (stage.textContent !== summary) stage.textContent = summary;
+  lab.instruction = `Use ${tone} tone with ${layout} layout.`;
+};
+lab.slices = {
+  layout: { default: 'grid' },
+};
+lab.addEventListener('change', render);
+render();
+"""
+        },
+    )
+    page = open_page(browser, url)
+    lab = page.locator("#lab")
+    assert page.evaluate("window.initialSyncValues") == {"tone": "calm"}
+
+    calm = lab.get_by_role("button", name="Calm grid", exact=True)
+    bold = lab.get_by_role("button", name="Bold stack", exact=True)
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+
+    bold.click()
+    expect(page.locator("#stage")).to_have_text("bold / stack")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use bold tone with stack layout."
+    )
+    expect(bold).to_have_attribute("aria-pressed", "true")
+    expect(calm).to_have_attribute("aria-pressed", "false")
+
+    undo(page)
+    expect(page.locator("#stage")).to_have_text("calm / grid")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")

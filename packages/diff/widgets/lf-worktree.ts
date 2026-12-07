@@ -1,8 +1,9 @@
 /* One native disclosure from delivery through live updates, drawn by an Effect UI
- * component (runtime/effect-widget.js) from the snapshot's attributes. The disclosure owns
- * its open state: the view writes `open` from the markup and never again while the
- * markup says the same, so the user's toggle stands. The author's evidence stands in the
- * disclosure's body, in the place the view holds it (`authored`). */
+ * component (runtime/effect-widget.js) from the snapshot's attributes and any child
+ * `<lf-diff>` summary. The disclosure owns its open state: the view writes `open` from
+ * the markup and never again while the markup says the same, so the user's toggle
+ * stands. The author's evidence stands in the disclosure's body, in the place the view
+ * holds it (`authored`). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   authored,
@@ -10,6 +11,59 @@ import {
   defineWidget,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import type { DiffSummary } from "./lf-diff.js";
+
+type DiffWithSummary = HTMLElement & { readonly summary?: DiffSummary | null };
+
+const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const;
+
+function worktreeDiffsOf(host: Element): DiffWithSummary[] {
+  return [...host.querySelectorAll<DiffWithSummary>("lf-diff")].filter(
+    (diff) => diff.closest("lf-worktree") === host,
+  );
+}
+
+/** Re-read when any child `<lf-diff>` inside `host` reports or updates its summary. */
+export function watchWorktreeDiffs(
+  host: Element,
+  reread: () => void,
+  signal: AbortSignal,
+) {
+  for (const diff of worktreeDiffsOf(host))
+    diff.addEventListener("change", reread, { signal });
+}
+
+/** Effective counts for an `<lf-worktree>`: null when `unavailable` or when `changed`
+ *  has neither count attributes nor a child `<lf-diff>`; otherwise explicit attributes
+ *  winning over child `<lf-diff>` totals (or `0` when `clean`). */
+export function worktreeCounts(host: Element): DiffSummary | null {
+  const status = host.getAttribute("status");
+  if (status === "unavailable") return null;
+  const derived = { files: 0, additions: 0, deletions: 0, binaryFiles: 0 };
+  if (status !== "clean") {
+    const diffs = worktreeDiffsOf(host);
+    if (!diffs.length && COUNT_ATTRS.every((attr) => !host.hasAttribute(attr)))
+      return null;
+    for (const diff of diffs) {
+      const summary = diff.summary;
+      if (!summary) continue;
+      derived.files += summary.files;
+      derived.additions += summary.additions;
+      derived.deletions += summary.deletions;
+      derived.binaryFiles += summary.binaryFiles;
+    }
+  }
+  const pick = (attr: string, fallback: number) => {
+    const raw = host.getAttribute(attr);
+    return raw === null ? fallback : Number(raw);
+  };
+  return {
+    files: pick("files", derived.files),
+    additions: pick("additions", derived.additions),
+    deletions: pick("deletions", derived.deletions),
+    binaryFiles: pick("binary-files", derived.binaryFiles),
+  };
+}
 
 const WorktreeProps = Schema.Struct({
   ...widgetProps,
@@ -85,20 +139,27 @@ const Worktree = Html.component({
 });
 
 defineWidget("lf-worktree", Worktree, {
-  inputs: (host) => {
+  inputs: (host, { reread, signal }) => {
+    watchWorktreeDiffs(host, reread, signal);
     const branch = host.getAttribute("branch");
     const head = host.getAttribute("head");
+    const status = host.getAttribute("status") ?? "";
+    const counts = worktreeCounts(host);
+    if (status === "changed" && counts === null)
+      throw new Error(
+        "A changed worktree without an <lf-diff> needs explicit count attributes",
+      );
     return {
       label: host.getAttribute("label") ?? "",
       path: host.getAttribute("path") ?? "",
       identity: [branch || (head ? "Detached HEAD" : null), head?.slice(0, 8)]
         .filter(Boolean)
         .join(" · "),
-      status: host.getAttribute("status") ?? "",
-      files: Number(host.getAttribute("files")),
-      binary: Number(host.getAttribute("binary-files")),
-      additions: host.getAttribute("additions") ?? "",
-      deletions: host.getAttribute("deletions") ?? "",
+      status,
+      files: counts?.files ?? 0,
+      binary: counts?.binaryFiles ?? 0,
+      additions: String(counts?.additions ?? 0),
+      deletions: String(counts?.deletions ?? 0),
       open: host.hasAttribute("open"),
     };
   },

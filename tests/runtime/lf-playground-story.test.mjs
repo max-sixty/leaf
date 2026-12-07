@@ -193,3 +193,52 @@ test("each edit a script sets holds, and setting the values held changes nothing
     s.send(Message.SetValues({ values: s.model.values }));
     assert.equal(s.model, before);
   }));
+
+test("a preset applies fields and declared slices in one tune step and refuses undeclared targets", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(verbs()),
+      output: null,
+      initialInstruction: "",
+      presets: [
+        {
+          place: 0,
+          label: "Errors",
+          settings: { tone: "bold", filters: { level: "error" } },
+        },
+      ],
+    });
+    // Before `filters` declares, pressing the preset refuses without mutating values.
+    s.send(Message.PressedPreset({ index: 0 }));
+    assert.equal(
+      command(s, "PlaygroundRefusal").args.words,
+      "preset Errors names no field or slice filters",
+    );
+    assert.equal(s.model.values.tone, "quiet");
+    settle(s);
+
+    // Declaring slices that still omit a preset's target refuses immediately on DeclaredSlices.
+    s.send(Message.DeclaredSlices({ slices: {} }));
+    assert.equal(
+      command(s, "PlaygroundRefusal").args.words,
+      "preset Errors names no field or slice filters",
+    );
+    settle(s);
+
+    // Declaring the slice with `editor: null` lets the preset apply field + slice in one tune.
+    s.send(
+      Message.DeclaredSlices({
+        slices: { filters: { default: { level: "info" }, editor: null } },
+      }),
+    );
+    s.send(Message.PressedPreset({ index: 0 }));
+    s.send(Message.Ended());
+    assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
+      values: {
+        title: "Field note",
+        tone: "bold",
+        filters: { level: "error" },
+      },
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

@@ -16,6 +16,7 @@ from browser.test_render_playwright_trace import (
     navigate_at,
     navigate_to_phase,
     stop_time,
+    trace_id,
 )
 from browser.threads import open_panel_thread
 from playwright.sync_api import expect
@@ -216,7 +217,8 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         if candidate["id"] == action["id"] and name == "after"
     )
     navigate_to_phase(
-        timeline, f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+        timeline,
+        trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after"),
     )
     # Each activation advances exactly once in the complete capture chronology.
     next_button = widget.get_by_role("button", name="Next capture", exact=True)
@@ -323,7 +325,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         expect(widget.locator(".lf-trace-position")).to_have_text(
             f"{((timestamp) - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
         )
-        coordinate = f"trace-{archive_id}-{kind}-{identity}"
+        coordinate = trace_id(archive_id, kind, identity)
         if kind == "phase":
             coordinate += f"-{name}"
         expect(widget.locator(f'[data-lf-datum="{coordinate}"]')).to_be_visible()
@@ -484,7 +486,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
         index
         for index, point in enumerate(points)
         if point[1] == "image"
-        and f"trace-{record['archive']['sha256']}-image-{point[2]}" != captured
+        and trace_id(record["archive"]["sha256"], "image", point[2]) != captured
     )
     navigate_at(timeline, other_index)
     expect(
@@ -549,7 +551,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
     expect(widget.locator(".lf-trace-caption")).to_contain_text("Captured frame")
     first_frame = min(frames, key=lambda frame: frame["timestamp"])
     expect(raster).to_have_attribute(
-        "data-lf-datum", f"trace-{archive_id}-image-{first_frame['id']}"
+        "data-lf-datum", trace_id(archive_id, "image", first_frame["id"])
     )
     expect(raster).to_have_js_property("naturalWidth", first_frame["width"])
     expect(raster).to_have_js_property("naturalHeight", first_frame["height"])
@@ -704,7 +706,7 @@ def test_trace_initial_selection_opens_evidence_and_keeps_earlier_empty_stops(
     ).to_be_visible()
     navigate_to_phase(
         widget.locator(".lf-trace-timeline"),
-        f"trace-{record['archive']['sha256']}-phase-{action['id']}-before",
+        trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-before"),
     )
     expect(widget.locator(".lf-trace-position")).to_have_text(
         f"{((before['timestamp']) - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
@@ -724,7 +726,8 @@ def test_trace_initial_selection_opens_evidence_and_keeps_earlier_empty_stops(
                 ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
             )
         ).to_have_attribute(
-            "data-lf-datum", f"trace-{record['archive']['sha256']}-image-{latest['id']}"
+            "data-lf-datum",
+            trace_id(record["archive"]["sha256"], "image", latest["id"]),
         )
     else:
         expect(widget.locator(".lf-trace-caption")).to_contain_text(
@@ -734,7 +737,7 @@ def test_trace_initial_selection_opens_evidence_and_keeps_earlier_empty_stops(
     before_height = widget.locator(".lf-trace-images").bounding_box()["height"]
     navigate_to_phase(
         widget.locator(".lf-trace-timeline"),
-        f"trace-{record['archive']['sha256']}-phase-{action['id']}-after",
+        trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after"),
     )
     expect(widget.locator(".lf-trace-position")).to_have_text(
         f"{((after['timestamp']) - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
@@ -911,7 +914,9 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
             continue
         expect_after_checkpoint(widget, elapsed)
         expect(widget.locator(".lf-trace-action")).to_have_text(action["title"])
-        coordinate = f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+        coordinate = trace_id(
+            record["archive"]["sha256"], "phase", f"{action['id']}-after"
+        )
         expect(widget.locator(f'[data-lf-datum="{coordinate}"]')).to_be_visible()
         expect(widget.locator(".lf-trace-image-viewport")).to_be_in_viewport(ratio=0.75)
         # A selected result must retain the controls needed to inspect it, not
@@ -926,7 +931,7 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
             ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
         )
     ).to_have_attribute(
-        "data-lf-datum", f"trace-{record['archive']['sha256']}-image-{frame['id']}"
+        "data-lf-datum", trace_id(record["archive"]["sha256"], "image", frame["id"])
     )
     # The native-resolution view opens the exact selected capture, preserving
     # the timeline cursor and its comment coordinate in the review page.
@@ -948,7 +953,7 @@ def test_trace_bookmarks_jump_to_exact_evidence_in_page_flow(browser, serve):
         "naturalHeight", frame["height"]
     )
     expect(raster).to_have_attribute(
-        "data-lf-datum", f"trace-{record['archive']['sha256']}-image-{frame['id']}"
+        "data-lf-datum", trace_id(record["archive"]["sha256"], "image", frame["id"])
     )
     expect(widget.locator(".lf-trace-position")).to_have_text(
         f"{((frame['timestamp']) - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
@@ -1510,14 +1515,14 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         )
         archive = record["archive"]["sha256"]
         actions = {
-            f"trace-{archive}-action-{action['id']}": action
+            trace_id(archive, "action", action["id"]): action
             for action in record["actions"]
         }
         assert all(
             sample["action"] in actions
             and sample["title"] == actions[sample["action"]]["title"]
             and sample["phase"].startswith(
-                f"trace-{archive}-phase-{actions[sample['action']]['id']}-"
+                f"{trace_id(archive, 'phase', actions[sample['action']]['id'])}-"
             )
             and not sample["runtimeOwned"]
             for sample in targets
@@ -1552,7 +1557,7 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         # saved trees explicitly so their layout comparison always runs.
         navigate_at(timeline, 0)
         for phase in ("before", "after"):
-            target = f"trace-{archive}-phase-{first['id']}-{phase}"
+            target = trace_id(archive, "phase", f"{first['id']}-{phase}")
             # The overview also contains browser setup calls. Walk the native
             # points until this saved tree, rather than assuming page-only indices.
             while (
@@ -1834,7 +1839,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     archive = record["archive"]["sha256"]
     page = record["pages"][0]
     checkpoints = [
-        (f"trace-{archive}-phase-{action['id']}-{name}", stop_time(record, phase))
+        (trace_id(archive, "phase", f"{action['id']}-{name}"), stop_time(record, phase))
         for action in record["actions"]
         for name, phase in action["phases"].items()
         if phase["pageId"] == page["id"]
@@ -1846,7 +1851,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
     ]
     assert checkpoints and frames
     last_frame = max(frames, key=lambda image: image["timestamp"])
-    frame_target = f"trace-{archive}-image-{last_frame['id']}"
+    frame_target = trace_id(archive, "image", last_frame["id"])
     labels = [
         f"Review condition {chr(65 + index)}: inspect the documentation and API evidence with a long explanatory label"
         for index in range(20)
@@ -1859,7 +1864,7 @@ def test_trace_dense_moments_keep_the_axis_usable_and_page_scoped(browser, serve
         for action in record["actions"]
         if action["pageId"] is None and not action["phases"]
     )
-    api_target = f"trace-{archive}-phase-{api['id']}-end"
+    api_target = trace_id(archive, "phase", f"{api['id']}-end")
     members = "".join(
         f'<lf-trace-bookmark label="{escape(label, quote=True)}" target="{target}"></lf-trace-bookmark>'
         for label, target in zip(labels, targets, strict=True)
@@ -2054,8 +2059,8 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         ],
     }
     clicks = [action for action in actions if "click" in action["title"]]
-    docs = f"trace-{archive}-phase-{clicks[0]['id']}-after"
-    api = f"trace-{archive}-phase-{clicks[1]['id']}-after"
+    docs = trace_id(archive, "phase", f"{clicks[0]['id']}-after")
+    api = trace_id(archive, "phase", f"{clicks[1]['id']}-after")
     labels = ["Inspect documentation", "Recheck that checkpoint", "Inspect the API"]
     members = "".join(
         f'<lf-trace-bookmark label="{label}" target="{target}"></lf-trace-bookmark>'
@@ -2099,7 +2104,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         f"{((first['startTime']) - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
     )
     expect(widget.locator(".lf-trace-phase")).to_have_text("Start")
-    coordinate = f"trace-{archive}-phase-{first['id']}-start"
+    coordinate = trace_id(archive, "phase", f"{first['id']}-start")
     expect(widget.locator(f'[data-lf-datum="{coordinate}"]')).to_be_visible()
     navigate_at(timeline, 0)
     expect(widget.locator(f'[data-lf-datum="{coordinate}"]')).to_be_visible()
@@ -2217,7 +2222,7 @@ def test_trace_numbered_moments_share_a_recording_zero_without_a_zero_stop(
         "images": [],
     }
     boundary_targets = [
-        f"trace-{archive}-phase-{action['id']}-start"
+        trace_id(archive, "phase", f"{action['id']}-start")
         for action in (setup, nearby, middle)
     ]
     boundary_members = "".join(
@@ -2300,7 +2305,8 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
         if action["input"]["point"] and action["input"]["viewport"]
     )
     navigate_to_phase(
-        timeline, f"trace-{record['archive']['sha256']}-phase-{pointer['id']}-after"
+        timeline,
+        trace_id(record["archive"]["sha256"], "phase", f"{pointer['id']}-after"),
     )
     # The After checkpoint names the input it follows rather than suggesting a
     # click is happening; the Input checkpoint precedes its dispatch.
@@ -2351,7 +2357,8 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
     expect(widget.locator(".lf-trace-input-badge")).to_have_text("after Click")
     expect(widget.locator(".lf-trace-input-point")).to_be_visible()
     navigate_to_phase(
-        timeline, f"trace-{record['archive']['sha256']}-phase-{pointer['id']}-action"
+        timeline,
+        trace_id(record["archive"]["sha256"], "phase", f"{pointer['id']}-action"),
     )
     expect(widget.locator(".lf-trace-input-badge")).to_have_text("next: Click")
     expect(widget.locator(".lf-trace-input-point")).to_be_visible()
@@ -2427,7 +2434,7 @@ def test_trace_frames_retain_saved_elements_and_disclosure_stays_closable(
             key=lambda action: action["phases"]["action"]["timestamp"],
         )
     )
-    phase_id = f"trace-{record['archive']['sha256']}-phase-{action['id']}-after"
+    phase_id = trace_id(record["archive"]["sha256"], "phase", f"{action['id']}-after")
     navigate_to_phase(timeline, phase_id)
     summary = widget.locator(".lf-trace-tree summary")
     details = widget.locator(".lf-trace-tree")
@@ -2662,7 +2669,7 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     with sending(user, "a comment on the original captured image"):
         user.keyboard.press("Enter")
     user.keyboard.press("Escape")
-    target = f"trace-{record['archive']['sha256']}-image-{last['id']}"
+    target = trace_id(record["archive"]["sha256"], "image", last["id"])
     assert before_id != target
     before_caption = widget.locator(".lf-trace-caption").inner_text()
     before_height = widget.locator(".lf-trace-images").bounding_box()["height"]

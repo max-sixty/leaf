@@ -188,11 +188,14 @@ type Evidence = { image: TraceImage | null } & (
 );
 type Bookmark = {
   readonly index: number;
-  readonly target: string;
+  readonly target: string | null;
+  readonly group?: string | null | undefined;
+  readonly phase?: Phase | null | undefined;
   readonly label: string | null;
   readonly key: string | null;
 };
-type AvailableMoment = Bookmark & {
+type AvailableMoment = Omit<Bookmark, "target"> & {
+  target: string;
   scope: string;
   stream: string;
   time: number;
@@ -383,8 +386,11 @@ function indexOf(trace: Recording): Index {
   return index;
 }
 
-const idOf = (index: Index, kind: string, value: string) =>
-  `trace-${index.trace.archive.sha256}-${kind}-${value}`;
+const idOf = (index: Index, kind: string, value: string) => {
+  const prefix = `trace-${index.trace.archive.sha256}-`;
+  const local = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  return `${prefix}${kind}-${local}`;
+};
 const phaseId = (index: Index, action: TraceAction, phase: Phase) =>
   idOf(index, "phase", `${action.id}-${phase}`);
 const nodeId = (index: Index, action: TraceAction, phase: Phase, node: SavedNode) =>
@@ -640,6 +646,26 @@ function destinationOf(index: Index, id: string | null | undefined) {
   return action && phase ? phaseId(index, action, phase) : null;
 }
 
+function resolveBookmarkTarget(index: Index, bookmark: Bookmark): string | null {
+  if (bookmark.target) return bookmark.target;
+  const group = bookmark.group;
+  if (!group) return null;
+  const members = index.trace.actions.filter((action) =>
+    action.groups?.includes(group),
+  );
+  const nonGroup = members.filter((action) => action.method !== "tracingGroup");
+  const pool = nonGroup.length ? nonGroup : members;
+  if (!pool.length) return null;
+  const successful = pool.filter((action) => action.error === null);
+  const candidates = successful.length ? successful : pool;
+  const wanted = bookmark.phase ?? "after";
+  const withWanted = candidates.findLast((action) => phasesOf(action).includes(wanted));
+  if (withWanted) return phaseId(index, withWanted, wanted);
+  if (bookmark.phase) return null;
+  const chosen = candidates.at(-1)!;
+  return phaseId(index, chosen, phasesOf(chosen).at(-1)!);
+}
+
 const moments = new WeakMap<Index, { key: string; moments: Moment[] }>();
 function momentsOf(index: Index, bookmarks: readonly Bookmark[]): Moment[] {
   const key = JSON.stringify(bookmarks);
@@ -654,13 +680,20 @@ function momentsOf(index: Index, bookmarks: readonly Bookmark[]): Moment[] {
   });
   const found = bookmarks
     .map((member): Unnumbered => {
-      const target = destinationOf(index, member.target)
-        ? index.targets.get(member.target)
-        : null;
-      if (!target)
-        return { ...member, scope: undefined, stream: undefined, time: null };
+      const resolved = resolveBookmarkTarget(index, member);
+      const target =
+        resolved && destinationOf(index, resolved) ? index.targets.get(resolved) : null;
+      if (!resolved || !target)
+        return {
+          ...member,
+          target: resolved,
+          scope: undefined,
+          stream: undefined,
+          time: null,
+        };
       return {
         ...member,
+        target: resolved,
         scope: target.scope,
         stream: target.action ? target.action.stream : target.image.stream,
         time: target.action
@@ -811,7 +844,11 @@ const Delivery = strictRef(
 );
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
-  target: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  group: Schema.optional(Schema.NullOr(Schema.String)),
+  phase: Schema.optional(
+    Schema.NullOr(Schema.Literals(["before", "action", "after", "start", "end"])),
+  ),
   label: Schema.NullOr(Schema.String),
   key: Schema.NullOr(Schema.String),
 });
@@ -1194,14 +1231,19 @@ function reveal(
 // The comparison pairs one declared result. Each recording resolves the key against
 // its own data, and keeps it until a delivery holds its target.
 const pairedBookmark = (ctx: Context, key: string) =>
-  ctx.props.bookmarks.find((moment) => moment.key === key);
+  ctx.moments.find((moment) => moment.key === key);
 const pairable = (ctx: Context, key: string) => {
   const match = pairedBookmark(ctx, key);
-  return !!match && !!ctx.index && destinationOf(ctx.index, match.target) !== null;
+  return (
+    !!match &&
+    match.target !== null &&
+    !!ctx.index &&
+    destinationOf(ctx.index, match.target) !== null
+  );
 };
 function revealMoment(ctx: Context, model: Model, key: string): Model {
   const match = pairedBookmark(ctx, key);
-  return match && pairable(ctx, key)
+  return match && match.target !== null && pairable(ctx, key)
     ? reveal(ctx, model, match.target, match.index)
     : model;
 }
@@ -2655,7 +2697,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
               target: "_blank",
               rel: "noopener noreferrer",
               href: trace?.viewerUrl,
-              hidden: trace ? undefined : "",
+              hidden: trace?.viewerUrl ? undefined : "",
             })
             .children("Open in Playwright"),
         ),
@@ -3508,7 +3550,10 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       const travel = model.travel?.bookmark ?? null;
       const next = { ...model, travel: null };
-      const target = travel === null ? undefined : $.props.bookmarks[travel]?.target;
+      const target =
+        travel === null
+          ? null
+          : (ctx.moments.find((moment) => moment.index === travel)?.target ?? null);
       if (!stands || travel === null || model.chosenBookmark !== travel || !target)
         return commit($, next);
       if (ctx.index?.targets.get(target)?.node)
@@ -3576,12 +3621,27 @@ defineWidget("lf-trace", Trace, {
     bookmarks: [...host.querySelectorAll(":scope > lf-trace-bookmark")].map(
       (member, index) => {
         const target = member.getAttribute("target");
-        if (!target) throw new Error("A recording bookmark needs its target");
+        const group = member.getAttribute("group");
+        if (!target && !group)
+          throw new Error("A recording bookmark needs its target or group");
+        const phase = member.getAttribute("phase");
+        const validPhase: Phase | null =
+          phase !== null && phase in PHASES ? (phase as Phase) : null;
         return {
           index,
-          target,
+          target: target ?? null,
+          group: group ?? null,
+          phase: validPhase,
           label: member.getAttribute("label"),
-          key: member.getAttribute("key"),
+          key:
+            member.getAttribute("key") ??
+            (target
+              ? null
+              : group
+                ? validPhase && validPhase !== "after"
+                  ? `${group}:${validPhase}`
+                  : group
+                : null),
         };
       },
     ),

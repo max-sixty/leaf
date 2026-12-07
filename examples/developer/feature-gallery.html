@@ -237,10 +237,7 @@
 
       const titleSample = document.querySelector("#bg-title-sheen-sample");
       document.querySelector("#bg-title-sheen-show").addEventListener("click", () => {
-        titleSample.threadTarget = {
-          id: "bg-title-sheen-question",
-          surface: "panel",
-        };
+        titleSample.showThread("bg-title-sheen-question", { surface: "panel" });
       });
 
       const sample = document.querySelector("#bg-panel-sample");
@@ -257,7 +254,7 @@
           summary: "9ee465bb3f9c1fa309ea9cb1767fa365",
           progress: "bg-progress-question",
         }[view];
-        sample.threadTarget = { id, surface: "panel" };
+        sample.showThread(id, { surface: "panel" });
       }
 
       for (const button of document.querySelectorAll("#bg-panel-presets button")) {
@@ -3171,9 +3168,8 @@ gallery/
                 This pair opens on the run list's first columns at the size they had in
                 the browser, its divider where the Status column begins:
                 <code>density="2"</code> says the captures were taken at 2×, and
-                <code>focus-x</code>, <code>focus-y</code>, <code>focus-width</code> and
-                <code>focus-height</code> give the region in CSS pixels. Turn on Full
-                frame in the … menu to see the rest of the run list.
+                <code>focus="0 92 264 168"</code> gives the region in CSS pixels. Turn
+                on Full frame in the … menu to see the rest of the run list.
               </p>
               <lf-shot
                 id="bg-shot-focus"
@@ -3181,10 +3177,7 @@ gallery/
                 before="/media/051bee487bfb5d13.png"
                 after="/media/a99a1b63048502d0.png"
                 density="2"
-                focus-x="0"
-                focus-y="92"
-                focus-width="264"
-                focus-height="168"
+                focus="0 92 264 168"
               ></lf-shot>
               <p id="bg-capture-table-guide">
                 Captures that differ by something other than a version, such as the

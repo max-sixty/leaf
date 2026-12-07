@@ -224,3 +224,112 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   assert.equal(overview.nextElementSibling, host);
   assert.equal(collection.shadowRoot, null);
 });
+
+test("worktree derives omitted counts from child lf-diff, defaults clean to 0, ignores unavailable, and honors explicit overrides", async () => {
+  await import("../../packages/diff/widgets/lf-diff.js");
+  document.body.innerHTML = "<main></main>";
+  const collection = document.createElement("lf-worktree-diffs");
+  collection.id = "derived-trees";
+  const changed = document.createElement("lf-worktree");
+  changed.id = "derived-changed";
+  changed.setAttribute("label", "Derived");
+  changed.setAttribute("path", "/repo/derived");
+  changed.setAttribute("status", "changed");
+  const diff = /** @type {HTMLElement & { value?: string; summary?: unknown }} */ (
+    document.createElement("lf-diff")
+  );
+  diff.id = "derived-diff";
+  changed.append(diff);
+
+  const overridden = document.createElement("lf-worktree");
+  overridden.id = "overridden-changed";
+  overridden.setAttribute("label", "Override");
+  overridden.setAttribute("path", "/repo/override");
+  overridden.setAttribute("status", "changed");
+  overridden.setAttribute("files", "9");
+  const overrideDiff = /** @type {HTMLElement & { value?: string }} */ (
+    document.createElement("lf-diff")
+  );
+  overrideDiff.id = "override-diff";
+  overridden.append(overrideDiff);
+
+  const clean = document.createElement("lf-worktree");
+  clean.id = "derived-clean";
+  clean.setAttribute("label", "Clean");
+  clean.setAttribute("path", "/repo/clean");
+  clean.setAttribute("status", "clean");
+
+  const unavailable = document.createElement("lf-worktree");
+  unavailable.id = "derived-unavailable";
+  unavailable.setAttribute("label", "Unavailable");
+  unavailable.setAttribute("path", "/repo/missing");
+  unavailable.setAttribute("status", "unavailable");
+  unavailable.setAttribute("files", "99");
+
+  collection.append(changed, overridden, clean, unavailable);
+  document.querySelector("main").append(collection);
+
+  const patch =
+    "diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1,2 +1,3 @@\n keep\n-old\n+new1\n+new2\n" +
+    "diff --git a/img.png b/img.png\nnew file mode 100644\nBinary files /dev/null and b/img.png differ\n";
+  diff.value = patch;
+  overrideDiff.value =
+    "diff --git a/b.js b/b.js\n--- a/b.js\n+++ b/b.js\n@@ -1 +1 @@\n-x\n+y\n";
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  assert.deepEqual(diff.summary, {
+    files: 2,
+    additions: 2,
+    deletions: 1,
+    binaryFiles: 1,
+  });
+  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /2 files/);
+  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /\+2/);
+  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /−1/);
+  assert.match(changed.querySelector(".lf-worktree-stats").textContent, /1 binary/);
+
+  // Explicit `files="9"` wins over child diff's 1 file, while omitted additions/deletions still derive.
+  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /9 files/);
+  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /\+1/);
+  assert.match(overridden.querySelector(".lf-worktree-stats").textContent, /−1/);
+
+  // Clean defaults omitted counts to 0; unavailable renders no stats and is excluded from totals.
+  assert.match(clean.querySelector(".lf-worktree-stats").textContent, /0 files/);
+  assert.equal(unavailable.querySelector(".lf-worktree-stats").textContent, "");
+
+  const overview = collection.firstElementChild;
+  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /11 files/);
+  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+3/);
+  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /−2/);
+  assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 binary/);
+  assert.match(
+    overview.querySelector(".lf-worktree-unavailable").textContent,
+    /1 unavailable/,
+  );
+
+  // Changed worktree with neither explicit count attrs nor child `<lf-diff>` returns null
+  // from `worktreeCounts` (so the collection keeps other rows) and fails on `<lf-worktree>`.
+  const { worktreeCounts } = await import("../../packages/diff/widgets/lf-worktree.js");
+  const bareChanged = document.createElement("lf-worktree");
+  bareChanged.id = "bare-changed";
+  bareChanged.setAttribute("label", "Bare");
+  bareChanged.setAttribute("path", "/repo/bare");
+  bareChanged.setAttribute("status", "changed");
+  assert.equal(worktreeCounts(bareChanged), null);
+  /** @type {unknown[]} */
+  const bareErrors = [];
+  bareChanged.addEventListener("error", (event) =>
+    bareErrors.push(/** @type {any} */ (event).error),
+  );
+  document.body.append(bareChanged);
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.ok(
+      bareErrors.some((err) =>
+        /changed worktree without an <lf-diff>/.test(String(err)),
+      ),
+    );
+  } finally {
+    bareChanged.remove();
+  }
+});

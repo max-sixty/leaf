@@ -82,3 +82,24 @@ lf-diagram svg {
     max-width: 100%;
   }
 }
+
+/* Unified tone styling: setting `color` on an edge or edge label styles its line,
+ * arrowhead and label text together without overriding Mermaid `linkStyle`; setting
+ * `--lf-diagram-fill` and `--lf-diagram-stroke` on `.pele-node` styles every node shape
+ * while keeping direct `.pele-*` selectors working. */
+lf-diagram .pele-edge {
+  color: var(--pele-line);
+  stroke: currentColor;
+}
+lf-diagram .pele-edge .pele-marker[fill="var(--_l)"] {
+  fill: currentColor;
+}
+lf-diagram .pele-edge-label text {
+  fill: currentColor;
+}
+:where(lf-diagram .pele-node) [fill="var(--_s)"] {
+  fill: var(--lf-diagram-fill, var(--pele-surface));
+}
+:where(lf-diagram .pele-node) [stroke="var(--_b)"] {
+  stroke: var(--lf-diagram-stroke, var(--pele-border));
+}

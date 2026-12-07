@@ -6,12 +6,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import {
-  Motion,
-  MotionMessage,
-  clockOf,
-  normalizeVideo,
-} from "../../packages/motion/widgets/lf-motion.js";
+
+// Verify pre-upgrade `el.renderFrame = ...` replay BEFORE importing `lf-motion.js`
+// defines the custom element (effect-widget.ts property replay).
+const preUpgradeElement =
+  /** @type {HTMLElement & { renderFrame?: (t: number) => void }} */ (
+    document.createElement("lf-motion")
+  );
+preUpgradeElement.id = "pre-upgrade-motion";
+preUpgradeElement.setAttribute("duration", "500");
+preUpgradeElement.setAttribute("aria-label", "Pre-upgrade study");
+/** @type {number[]} */
+const preUpgradeDrawn = [];
+preUpgradeElement.renderFrame = (t) => preUpgradeDrawn.push(t);
+const hadOwnBeforeUpgrade = Object.hasOwn(preUpgradeElement, "renderFrame");
+document.body.append(preUpgradeElement);
+
+const { Motion, MotionMessage, clockOf, normalizeVideo } =
+  await import("../../packages/motion/widgets/lf-motion.js");
 
 const props = {
   duration: 1000,
@@ -158,4 +170,63 @@ test("child video normalization enforces muted playsinline and strips conflictin
   assert.equal(video.hasAttribute("loop"), false);
   assert.equal(video.controls, false);
   assert.equal(video.hasAttribute("controls"), false);
+});
+
+test("omitted duration infers video duration while explicit duration overrides it", () => {
+  story(
+    (s) => {
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400 }));
+      s.send(MotionMessage.Sought({ time: 2000 }));
+      assert.equal(s.model.time, 2000);
+      s.send(MotionMessage.Sought({ time: 5000 }));
+      assert.equal(s.model.time, 2400);
+      s.send(MotionMessage.ClickedPlay());
+      s.send(MotionMessage.ReadVideos({ time: 2400, ended: true }));
+      assert.deepEqual([s.model.time, s.model.playing], [2400, false]);
+    },
+    { duration: null, renderFrame: undefined },
+  );
+  // Explicit `duration` overrides inferred video duration.
+  story(
+    (s) => {
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400 }));
+      s.send(MotionMessage.Sought({ time: 2000 }));
+      assert.equal(s.model.time, 1000);
+    },
+    { duration: 1000, renderFrame: undefined },
+  );
+});
+
+test("pre-upgrade renderFrame assignment replays through defineWidget on upgrade", async () => {
+  try {
+    assert.equal(hadOwnBeforeUpgrade, true);
+    assert.equal(Object.hasOwn(preUpgradeElement, "renderFrame"), false);
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.deepEqual(preUpgradeDrawn, [0]);
+  } finally {
+    preUpgradeElement.remove();
+  }
+});
+
+test("illustration with renderFrame but omitted duration reports a failure", async () => {
+  const el = /** @type {HTMLElement & { renderFrame?: (t: number) => void }} */ (
+    document.createElement("lf-motion")
+  );
+  el.id = "missing-duration-motion";
+  el.setAttribute("aria-label", "Missing duration");
+  el.innerHTML = "<svg></svg>";
+  /** @type {unknown[]} */
+  const errors = [];
+  el.addEventListener("error", (event) =>
+    errors.push(/** @type {any} */ (event).error),
+  );
+  el.renderFrame = () => {};
+  document.body.append(el);
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /Give duration/);
+    assert.ok(errors.some((err) => /Give duration/.test(String(err))));
+  } finally {
+    el.remove();
+  }
 });

@@ -8,9 +8,9 @@ test("sample Reset replaces the frame once and can retry after failure", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(SampleComponent, {
       template: "practice",
+      markup: "<p>Practice</p>",
       label: "Practice",
       window: false,
-      threadTarget: null,
       restoreLocation: null,
     });
 
@@ -32,4 +32,13 @@ test("sample Reset replaces the frame once and can retry after failure", () =>
     story.send({ _tag: "SucceededLoad" });
     assert.equal(story.model.loadState, "ready");
     story.expectNone();
+
+    story.send({ _tag: "RequestedThread", target: { id: "q1", surface: "panel" } });
+    assert.deepEqual(story.model.threadTarget, { id: "q1", surface: "panel" });
+    assert.equal(story.model.threadSeq, 1);
+    story.send({ _tag: "RequestedThread", target: { id: "q1", surface: "panel" } });
+    assert.equal(story.model.threadSeq, 2);
+    story.send({ _tag: "RequestedThread", target: null });
+    assert.equal(story.model.threadTarget, null);
+    assert.equal(story.model.threadSeq, 3);
   }).pipe(Effect.scoped, Effect.runSync));

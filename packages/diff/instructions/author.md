@@ -41,19 +41,18 @@ typing after a pause across whichever file a multi-file editor has open) or `bef
 text as a `text-document` source and rerun after a commit:
 
 ```bash
-git show HEAD:README.md | jq -Rs '{name: "README.md", text: .}' | leaf data set <page> readme-committed
+git show HEAD:README.md | leaf data set <page> readme-committed --raw --name README.md
 ```
 
 ## Worktree snapshots
 
 Give `lf-worktree-diffs` one `lf-worktree` per snapshot in review order (no limit on how
-many) and set `open` on the first useful snapshot. Get counts from the same Git
-comparison as the patch (such as `--numstat`), retaining Git's binary vs textual
-distinction, and name the comparison and inclusion scope (`merge-base..HEAD` vs working
-tree, and how untracked files are handled). `status="clean"` describes that comparison,
-not necessarily an uncommitted working tree; never count an unavailable snapshot as
-zero (omit counts and explain the problem in its body). Snapshots may come from
-different repositories; label illustrative evidence as such.
+many) and set `open` on the first useful snapshot. Set count attributes when the patch
+omits files (such as untracked or binary-only changes). Name the comparison and inclusion
+scope (`merge-base..HEAD` vs working tree, and how untracked files are handled).
+`status="clean"` describes that comparison, not necessarily an uncommitted working tree;
+explain an unavailable snapshot in its body. Snapshots may come from different
+repositories; label illustrative evidence as such.
 
 Inside each `lf-worktree`, open with a paragraph for the commit subject and working-tree
 state, an optional `<aside>` for commentable agent commentary (omit when the evidence

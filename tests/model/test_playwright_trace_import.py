@@ -173,6 +173,7 @@ def test_native_call_identity_connects_input_and_phase_captures(
     )
     assert value["archive"]["format"] == version
     assert action["title"] == "Review · Frame.click"
+    assert action["groups"] == ["Review"]
     assert action["endTime"] == 5
     assert action["pageId"] == value["pages"][0]["id"]
     assert action["input"] == {
@@ -231,8 +232,14 @@ def test_native_parent_graph_omits_missing_labels_and_refuses_cycles(
         "Review docs · Frame.click",
         "Review docs",
     ]
+    assert [action["groups"] for action in value["actions"]] == [
+        ["Review docs"],
+        ["Review docs"],
+    ]
     write({**child, "parentId": "outside-this-stream"})
-    assert imported(trace, media_page)["actions"][0]["title"] == "Frame.click"
+    detached = imported(trace, media_page)
+    assert detached["actions"][0]["title"] == "Frame.click"
+    assert detached["actions"][0]["groups"] == []
     write({**child, "title": "Review docs"}, group)
     assert imported(trace, media_page)["actions"][0]["title"] == "Review docs"
 
@@ -243,3 +250,49 @@ def test_native_parent_graph_omits_missing_labels_and_refuses_cycles(
     with pytest.raises(PRODUCER["TraceError"], match="parentId cycle"):
         imported(trace, media_page)
     assert not list((media_page / "media").glob("*"))
+
+
+def test_import_trace_omits_viewer_url_when_not_given(tmp_path):
+    """`--viewer-url` is optional; omitting it produces a valid trace payload with no
+    `viewerUrl` field."""
+    from leaf.records.page_data import cmd_data_set
+
+    page = tmp_path / "playwright-page"
+    result = CliRunner().invoke(
+        cli, ["page", "init", "--package", "playwright", str(page)]
+    )
+    assert result.exit_code == 0, result.output
+
+    trace = tmp_path / "no-viewer.zip"
+    events = [
+        {"type": "context-options", "version": 10, "origin": "library"},
+        {
+            "type": "action",
+            "callId": "step@click",
+            "class": "Frame",
+            "method": "click",
+            "startTime": 1,
+            "endTime": 2,
+        },
+    ]
+    with ZipFile(trace, "w") as archive:
+        archive.writestr("trace.trace", "\n".join(map(json.dumps, events)))
+
+    value = PRODUCER["import_trace"](trace, page=page, launcher=ROOT / "bin/leaf")
+    assert "viewerUrl" not in value
+    assert value["actions"][0]["groups"] == []
+    # Validating via the real data door proves the bundled playwright contract admits
+    # traces with omitted `viewerUrl` and emitted `groups`.
+    (page / "index.html").write_text(
+        "<!doctype html><html><head><title>Trace</title></head><body><main>"
+        '<h1 id="t">Trace</h1><lf-trace id="run" source="journey"></lf-trace>'
+        "</main></body></html>"
+    )
+    cmd_data_set(page, "journey", value)
+
+    cli_result = CliRunner().invoke(
+        PRODUCER["main"],
+        [str(trace), "--page", str(page), "--leaf", str(ROOT / "bin/leaf")],
+    )
+    assert cli_result.exit_code == 0, cli_result.output
+    assert "viewerUrl" not in json.loads(cli_result.output)

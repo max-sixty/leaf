@@ -229,7 +229,7 @@
     "example": "<lf-worktree-diffs id=\"review-worktrees\"><lf-worktree id=\"draft-worktree\" label=\"retain-drafts\" path=\"/workspace/leaf.retain-drafts\" branch=\"fix/retain-drafts\" head=\"c8ebd603f87d4c9db1ce17bf134b76567d8a409c\" status=\"changed\" files=\"1\" additions=\"1\" deletions=\"1\" open><p>Preserve a composer draft while switching threads.</p><lf-diff id=\"draft-patch\"><pre>\ndiff --git a/draft.js b/draft.js\n--- a/draft.js\n+++ b/draft.js\n@@ -1 +1 @@\n-clearDraft();\n+saveDraft();\n</pre></lf-diff></lf-worktree></lf-worktree-diffs>"
   },
   "lf-worktree": {
-    "description": "One worktree snapshot inside lf-worktree-diffs, an expandable row whose summary Leaf writes from its attributes and whose body holds the evidence authored directly inside it.",
+    "description": "One worktree snapshot inside lf-worktree-diffs, an expandable row whose summary Leaf writes from its attributes and child lf-diff and whose body holds the evidence authored directly inside it.",
     "attributes": {
       "properties": {
         "label": {
@@ -271,48 +271,10 @@
           "type": "boolean"
         }
       },
-      "required": ["id", "label", "path", "status"],
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "enum": ["changed", "clean"]
-              }
-            }
-          },
-          "then": {
-            "required": ["files", "additions", "deletions"]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "status": {
-                "const": "clean"
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "files": {
-                "const": "0"
-              },
-              "additions": {
-                "const": "0"
-              },
-              "deletions": {
-                "const": "0"
-              },
-              "binary-files": {
-                "const": "0"
-              }
-            }
-          }
-        }
-      ]
+      "required": ["id", "label", "path", "status"]
     },
-    "owners": ["lf-worktree-diffs"]
+    "owners": ["lf-worktree-diffs"],
+    "instructions": "Omitted count attributes derive from child `lf-diff` elements (0 on `clean`, ignored on `unavailable`); explicit attributes override."
   },
   "lf-diff-note": {
     "description": "An authored prose remark under an old or new source line of its lf-diff parent.",

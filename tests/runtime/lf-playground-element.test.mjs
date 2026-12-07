@@ -319,3 +319,90 @@ test("a playground reports an error when two radios repeat the same name and val
     host.remove();
   }
 });
+
+test("slice presets, optional editor, synthesized output, and synchronous values before first flush", async () => {
+  const host = document.createElement("lf-playground");
+  host.id = "ergonomics-playground";
+  host.innerHTML = `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="preset-errors" label="Error filter">
+      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
+      <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`;
+  // Synchronous values read before first flush (and before connecting) returns authored fields.
+  assert.deepEqual(host.values, { tone: "calm" });
+  document.body.append(host);
+  assert.deepEqual(host.values, { tone: "calm" });
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  try {
+    await settled();
+    // Optional `lf-playground-output`: no element until `instruction` is set from script,
+    // and the unavailable line explains why submission is disabled meanwhile.
+    assert.equal(host.querySelector("lf-playground-output"), null);
+    assert.match(
+      host.querySelector(".lf-playground-unavailable")?.textContent ?? "",
+      /no instruction text/,
+    );
+    host.instruction = "Apply urgent error filter.";
+    await settled();
+    assert.equal(host.querySelector(".lf-playground-unavailable"), null);
+    assert.equal(
+      host.querySelector(".lf-playground-instruction-body lf-playground-output")
+        ?.textContent,
+      "Apply urgent error filter.",
+    );
+
+    // Optional `editor` in `slices`, explicit `editor` preserved when given.
+    host.slices = {
+      filters: { default: { level: "info" } },
+      extra: { default: 1, editor: "extra-editor" },
+    };
+    await settled();
+    assert.deepEqual(host.slices, {
+      filters: { default: { level: "info" } },
+      extra: { default: 1, editor: "extra-editor" },
+    });
+
+    // Preset targeting both field + slice applies both and updates `aria-pressed`.
+    const presetButton = host.querySelector(".lf-playground-preset");
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+    presetButton?.click();
+    await settled();
+    assert.deepEqual(host.values, {
+      tone: "urgent",
+      filters: { level: "error" },
+      extra: 1,
+    });
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "true");
+
+    // Mutating the slice clears `aria-pressed`.
+    host.values = { filters: { level: "warn" } };
+    await settled();
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+  } finally {
+    host.remove();
+  }
+
+  // Malformed JSON object/array in a slice setting fails at read time rather than becoming a string.
+  const bad = document.createElement("lf-playground");
+  bad.id = "bad-slice-json";
+  bad.innerHTML = `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="bad-p" label="Bad">
+      <lf-playground-setting for="filters" value='{"level": error}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`;
+  /** @type {unknown[]} */
+  const badErrors = [];
+  const onBadError = (event) => badErrors.push(event.error);
+  bad.addEventListener("error", onBadError);
+  document.body.append(bad);
+  try {
+    await settled();
+    assert.ok(badErrors.some((err) => err instanceof SyntaxError));
+  } finally {
+    bad.removeEventListener("error", onBadError);
+    bad.remove();
+  }
+});

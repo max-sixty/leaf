@@ -115,6 +115,10 @@
      (state/tab-store.js). What a seat starts with, the report of its first draw, is not
      written. An element with no id keeps nothing.
 
+   `options.methods` defines methods on the element's prototype that forward each call's
+   returned message through `MemberSets()`, queuing while no seat stands just as a
+   writable member does.
+
    `options.statics` are the class's static members Leaf reads off a widget's class,
    such as `answered` (extending-leaf.md).
 
@@ -374,6 +378,7 @@ type WidgetOptions<Props, Msg> = {
     state?: never;
     exhibit?: never;
   };
+  methods?: Record<string, (...args: never[]) => Msg>;
 };
 
 // A widget leaves its options out, or `inputs` out of them, only where every prop is
@@ -1525,10 +1530,18 @@ export function defineWidget<Props extends object, Model, Msg>(
     unknown
   >,
   ...[
-    { arranges = false, statics, inputs, properties = [], members = {} } = {},
+    {
+      arranges = false,
+      statics,
+      inputs,
+      properties = [],
+      members = {},
+      methods = {},
+    } = {},
   ]: Options<Props, Msg>
 ) {
   const named = Object.entries(members);
+  const methodEntries = Object.entries(methods);
   // A widget with members stands the `Members` owner over its component, which reports
   // them there (Members, above).
   const reported = named.length > 0;
@@ -1543,9 +1556,14 @@ export function defineWidget<Props extends object, Model, Msg>(
     throw new TypeError(
       `defineWidget: ${tag} has members, so its component reads Members`,
     );
-  for (const [name] of named)
+  const seen = new Set<string>(properties);
+  for (const [name] of [...named, ...methodEntries]) {
     if (name in HTMLElement.prototype || (DECLARED as readonly string[]).includes(name))
       throw new TypeError(`defineWidget: every element has a property ${name}`);
+    if (seen.has(name))
+      throw new TypeError(`defineWidget: duplicate property ${name} on ${tag}`);
+    seen.add(name);
+  }
   // Whether the component draws the author's children itself (`authoredProps`).
   const places = definition.props?.fields?.authored === authoredProps.authored;
   const keptNames = named.flatMap(([name, { kept }]) => (kept ? [name] : []));
@@ -1893,22 +1911,21 @@ export function defineWidget<Props extends object, Model, Msg>(
         });
       for (const [name, { set }] of named)
         Object.defineProperty(this.prototype, name, {
+          configurable: true,
           get(this: InstanceType<typeof Widget>) {
             return this.#values.get(name);
           },
           ...(set && {
             set(this: InstanceType<typeof Widget>, value: unknown) {
-              const message = set(value);
-              if (this.#failed) return;
-              if (!this.#emit) this.#held.push(message);
-              else {
-                this.#emit(message);
-                // A message can redraw the view though its update keeps the Model, as
-                // a Command it starts does for a view that asks `isRunning`, or fail it.
-                this.#redraws();
-              }
+              this.#send(set(value));
             },
           }),
+        });
+      for (const [name, method] of methodEntries)
+        Object.defineProperty(this.prototype, name, {
+          value(this: InstanceType<typeof Widget>, ...args: never[]) {
+            this.#send(method(...args));
+          },
         });
     }
 
@@ -2285,6 +2302,19 @@ export function defineWidget<Props extends object, Model, Msg>(
         if (this.#seat === seat) this.dispatchEvent(new PendingTaskEvent(first));
       });
       return seat;
+    }
+
+    // Sends a message from a writable member or method through `MemberSets`, or holds
+    // it until `MemberSets` stands.
+    #send(message: Msg) {
+      if (this.#failed) return;
+      if (!this.#emit) this.#held.push(message);
+      else {
+        this.#emit(message);
+        // A message can redraw the view though its update keeps the Model, as
+        // a Command it starts does for a view that asks `isRunning`, or fail it.
+        this.#redraws();
+      }
     }
 
     // `MemberSets` standing, or gone.

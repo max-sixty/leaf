@@ -4,7 +4,7 @@
       "playwright-trace": {
         "description": "A review index derived from one immutable Playwright format-9 or format-10 trace archive. Times are native monotonic milliseconds within each stream; screenshots and saved accessibility trees have separate capture times.",
         "instructions": {
-          "producer": "Initialize the page with package playwright and bind an lf-trace widget to the source id. Import the native archive with: leaf package run playwright import_trace.py TRACE --page PAGE --leaf /absolute/path/to/bin/leaf --viewer-url URL | leaf data set PAGE SOURCE. The viewer URL must open the same unchanged trace.zip. Keep the original archive, since its SHA-256 scopes every imported action, image and saved-tree id, and import another recording under a new source id. Review the recording for credentials and personal data before sharing. The manifest keeps each action's title, timings, errors, method, selector, key and pointer coordinates in the native viewport's pixels; filled values, DOM, network, console, source and assertion details stay in the archive and its viewer."
+          "producer": "Initialize the page with package playwright and bind an lf-trace widget to the source id. Import the native archive with: leaf package run playwright import_trace.py TRACE --page PAGE --leaf /absolute/path/to/bin/leaf [--viewer-url URL] | leaf data set PAGE SOURCE. Pass --viewer-url only when a running Playwright viewer opens the same unchanged trace.zip; omitting it hides the viewer link. Keep the original archive, since its SHA-256 scopes every imported action, image and saved-tree id, and import another recording under a new source id. Review the recording for credentials and personal data before sharing. The manifest keeps each action's title, tracing groups, timings, errors, method, selector, key and pointer coordinates in the native viewport's pixels; filled values, DOM, network, console, source and assertion details stay in the archive and its viewer."
         },
         "schema": {
           "type": "object",
@@ -53,7 +53,7 @@
               }
             }
           },
-          "required": ["archive", "viewerUrl", "streams", "pages", "actions", "images"],
+          "required": ["archive", "streams", "pages", "actions", "images"],
           "additionalProperties": false,
           "$defs": {
             "box": {
@@ -227,6 +227,12 @@
                 },
                 "title": {
                   "type": "string"
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 },
                 "method": {
                   "type": "string",
@@ -436,17 +442,25 @@
           "type": "string",
           "pattern": "^trace-[a-f0-9]{64}-(image|phase)-[a-z0-9-]+$"
         },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "phase": {
+          "enum": ["before", "action", "after", "start", "end"]
+        },
         "key": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]*$"
         }
       },
-      "required": ["label", "target"]
+      "required": ["label"],
+      "anyOf": [{ "required": ["target"] }, { "required": ["group"] }]
     },
     "content": "empty",
     "owners": ["lf-trace"],
-    "instructions": "Set `target` to a capture in the trace: `trace-ARCHIVE_SHA256-image-IMAGE_ID` or `trace-ARCHIVE_SHA256-phase-ACTION_ID-PHASE`, where PHASE is before, action, after, start or end. Read the ids from the imported source. A target the recording lacks shows as unavailable. In an `lf-trace-compare`, give the bookmarks for the same result in each recording the same `key`; Leaf never pairs them by time or label.",
-    "example": "<lf-trace id=\"recorded-checkout\" source=\"checkout-trace\"><lf-trace-bookmark label=\"Popup closes\" target=\"trace-0000000000000000000000000000000000000000000000000000000000000000-image-demo\"></lf-trace-bookmark></lf-trace>"
+    "instructions": "Set `group` to a Playwright tracing group name (resolves to `phase`, default `after`, of its last successful action—falling back to the last action if none succeeded—and defaults `key` to `group`), or set `target` explicitly (`trace-ARCHIVE_SHA256-image-LOCAL_ID` or `trace-ARCHIVE_SHA256-phase-LOCAL_ID-PHASE`, without repeating `trace-ARCHIVE_SHA256-`; takes precedence over `group`). Missing targets show as unavailable. `lf-trace-compare` pairs bookmarks only by matching `key`.",
+    "example": "<lf-trace id=\"recorded-checkout\" source=\"checkout-trace\"><lf-trace-bookmark label=\"Popup closes\" group=\"close-popup\"></lf-trace-bookmark></lf-trace>"
   },
   "lf-trace-compare": {
     "description": "Several Playwright recordings inspected together, with their results paired by key.",

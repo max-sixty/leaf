@@ -359,6 +359,40 @@ test("a member set before the element connects reaches its root, and its draw re
   }
 });
 
+test("defineWidget methods forward messages through MemberSets and queue calls before connect", async () => {
+  const tag = `lf-effect-${++tags}`;
+  defineWidget(tag, Dial, {
+    members: dialMembers,
+    methods: {
+      jump: (/** @type {number} */ at) => DialMessage.Set({ at }),
+    },
+  });
+  const el = /** @type {HTMLElement & { at: number; jump: (at: number) => void }} */ (
+    document.createElement(tag)
+  );
+  el.jump(5);
+  document.body.append(el);
+  try {
+    await settled();
+    assert.equal(el.at, 5);
+    assert.equal(shown(el), "5");
+    el.jump(9);
+    await settled();
+    assert.equal(el.at, 9);
+    assert.equal(shown(el), "9");
+  } finally {
+    el.remove();
+  }
+  assert.throws(
+    () =>
+      defineWidget(`lf-effect-${++tags}`, Dial, {
+        members: dialMembers,
+        methods: { at: () => DialMessage.Set({ at: 0 }) },
+      }),
+    /duplicate property at/,
+  );
+});
+
 test("a set that changes no prop's value starts no draw and says none", async () => {
   const note = fact({ text: "same" });
   const el = widget({ inputs: (_element, { get }) => ({ note: get(note.atom).text }) });

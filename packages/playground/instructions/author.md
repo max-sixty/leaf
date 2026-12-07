@@ -114,7 +114,8 @@ From first paint (and mirrored onto `<lf-sample>` roots), Leaf reflects each fie
 ```
 
 `lf-playground-output` carries the task instruction sent on submit: name the target,
-where the change goes, and how to verify it afterward. After applying a submitted
+where the change goes, and how to verify it afterward. Omit it when a script supplies
+`playground.instruction`. After applying a submitted
 configuration, author each field at the chosen value so the playground stays open as a
 record beside what came of it, labeling any later change as working state while Reset
 returns to the record.
@@ -122,15 +123,15 @@ returns to the record.
 ## Stateful previews
 
 Write preview logic in an inline `<script type="module">` (`references/page-behavior.md`).
-`playground.values` returns the immutable record of fields and declared slices (or
-`undefined` before first draw). Declare structured slices via
-`playground.slices = { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } }`
-(keep visual candidates outside `editor` so their focus stays put, keep slice names
-distinct from field names, and leave `name` off slice editor controls). Write slices
-with `playground.values = { filters: next }` and set `playground.instruction` to plain
-text when generating the instruction in script. Wrap setup in `whileInterfaceConnected`
-so first paint waits (`references/extending-leaf.md`, "Connection and Effect lifetimes")
-and slices re-declare on reconnect:
+`playground.values` returns the immutable record of fields and declared slices.
+Declare structured slices via
+`playground.slices = { filters: { default: DEFAULT_FILTERS } }` (add `editor: "query-editor"`
+when a slice has an interactive editor whose focus should stay independent of visual
+candidates, and leave `name` off slice editor controls). Write slices with
+`playground.values = { filters: next }` and set `playground.instruction` to plain text
+when generating the instruction in script. Wrap setup in `whileInterfaceConnected` so
+first paint waits (`references/extending-leaf.md`, "Connection and Effect lifetimes") and
+slices re-declare on reconnect:
 
 ```html
 <script type="module">
@@ -143,7 +144,6 @@ and slices re-declare on reconnect:
   whileInterfaceConnected(playground, (signal) => {
     const draw = () => {
       const { values } = playground;
-      if (!values) return;
       keepsText(
         document.getElementById("alert-5xx-outcome"),
         `Would have fired ${FIRED[values["5xx-threshold"]]} times`,
@@ -156,10 +156,9 @@ and slices re-declare on reconnect:
 </script>
 ```
 
-Because `lf-playground-preset` sets only form fields, offer slice presets as buttons
-inside the slice editor that write the preset's whole value in one gesture (one Undo
-step) with `aria-pressed` on the matching button. For structured values, point `contract`
-on `lf-playground` at a `$data.contracts` entry in `page/registry.json`.
+`<lf-playground-preset>` targets declared slices alongside form fields. For structured
+values, point `contract` on `lf-playground` at a `$data.contracts` entry in
+`page/registry.json`.
 
 Store user-edited data (filter rows, graph nodes) as one view-independent slice with
 stable item keys, endpoint-keyed relations, and display-independent item decisions

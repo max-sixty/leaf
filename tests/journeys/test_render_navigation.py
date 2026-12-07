@@ -832,9 +832,9 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     summary.evaluate(
         """button => {
           button.addEventListener('click', () => {
-            document.querySelector('#bg-panel-sample').threadTarget = {
-              id: '72e031c5bf0d485ba9054628e09869d4', surface: 'panel',
-            };
+            document.querySelector('#bg-panel-sample').showThread(
+              '72e031c5bf0d485ba9054628e09869d4', {surface: 'panel'},
+            );
           }, {capture: true, once: true});
         }"""
     )

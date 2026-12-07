@@ -725,10 +725,10 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
 <script type="module">
   const sample = document.querySelector('#sample');
   document.querySelector('#show-thread').onclick = () => {
-    sample.threadTarget = {id: 'question', surface: 'panel'};
+    sample.showThread('question', {surface: 'panel'});
   };
   document.querySelector('#show-threads').onclick = () => {
-    sample.threadTarget = {surface: 'panel'};
+    sample.showThread(null, {surface: 'panel'});
   };
 </script>
     """,

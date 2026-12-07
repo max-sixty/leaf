@@ -5,6 +5,7 @@ an experiment while developing it, rather than maintaining regression matrices.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import click
+import psutil
 import pytest
 from click.testing import CliRunner
 
@@ -22,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import private_program
+from leaf_dev.sandbox import private_program, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -181,6 +183,78 @@ print("isolated")
         assert result.stdout.splitlines() == ["isolated", "isolated"]
         assert stale.read_text() == "unrelated sample"
         assert host_skill.read_text() == "other installed instructions"
+
+
+def test_scratch_stops_detached_writers_before_removing_workspace(tmp_path, capsys):
+    # A detached process running under an agent-overridden XDG_STATE_HOME inside
+    # the workspace (or tied only to the sample's external state home) must exit
+    # before TemporaryDirectory deletes the directory, while an unrelated process
+    # whose cwd/PWD sits there is left alone.
+    external_state = tmp_path / "sample-state"
+    external_state.mkdir()
+    procs: list[subprocess.Popen[str]] = []
+    writer = (
+        "import pathlib, sys, time\n"
+        "sessions = pathlib.Path(sys.argv[1])\n"
+        "sessions.mkdir(parents=True, exist_ok=True)\n"
+        "(sessions / 'sample.delivery.lock').touch()\n"
+        "print('ready', flush=True)\n"
+        "while True:\n"
+        "    sessions.mkdir(parents=True, exist_ok=True)\n"
+        "    (sessions / 'sample.delivery.lock').touch()\n"
+        "    time.sleep(0.005)\n"
+    )
+    sleeper = "import time; print('ready', flush=True); time.sleep(60)\n"
+
+    def spawn(
+        script: str, *args: str, env: dict[str, str], cwd: Path | None = None
+    ) -> subprocess.Popen[str]:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, *args],
+            cwd=cwd,
+            env={**os.environ, **env},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            start_new_session=True,
+        )
+        procs.append(proc)
+        assert proc.stdout is not None and proc.stdout.readline() == "ready\n"
+        proc.stdout.close()
+        return proc
+
+    try:
+        with scratch(state=external_state) as work:
+            scratch_root = work.parent
+            override_state = work / "tmp" / "state"
+            stopped = [
+                spawn(
+                    writer,
+                    str(override_state / "leaf" / "sessions"),
+                    env={"XDG_STATE_HOME": str(override_state)},
+                ),
+                spawn(
+                    sleeper,
+                    env={
+                        "HOME": str(tmp_path / "unrelated-home"),
+                        "XDG_STATE_HOME": str(external_state),
+                    },
+                ),
+            ]
+            bystander = spawn(sleeper, cwd=work, env={"PWD": str(work)})
+        err = capsys.readouterr().err
+        assert not scratch_root.exists()
+        assert not any(psutil.pid_exists(proc.pid) for proc in stopped)
+        assert bystander.poll() is None
+        assert "Stopped what the session left running:" in err
+        assert all(str(proc.pid) in err for proc in stopped)
+        assert str(bystander.pid) not in err
+    finally:
+        for proc in procs:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=5)
 
 
 def test_codex_trace_keeps_subagent_activity_without_inventing_tool_calls():

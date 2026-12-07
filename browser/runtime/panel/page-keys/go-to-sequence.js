@@ -111,7 +111,11 @@ import {
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
-import { DIRECT_PRESSES, TEXT_BOX } from "../../dom/control-selectors.js";
+import {
+  DIRECT_PRESSES,
+  MEDIA_ZOOM_IMAGE,
+  TEXT_BOX,
+} from "../../dom/control-selectors.js";
 import { beginReplyAt } from "../../records/thread/replies.js";
 import { syncInput, takesNoWords } from "../../annotations/composing/input.js";
 import { labelText } from "../../annotations/preview.js";
@@ -255,7 +259,7 @@ export function createGoToSequence({
   // line buttons (which stand for diff lines owned by the target picker, control-faces.js).
   const gutterClass = actionClass("gutter");
   const controls = ()                =>
-    pageQueryAll(`${DIRECT_PRESSES}, ${PRESSABLE}`).filter(
+    pageQueryAll(`${DIRECT_PRESSES}, ${PRESSABLE}, ${MEDIA_ZOOM_IMAGE}`).filter(
       (control)                         =>
         control instanceof HTMLElement &&
         !control.classList.contains(gutterClass) &&

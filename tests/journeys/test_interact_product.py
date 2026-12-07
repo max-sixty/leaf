@@ -214,7 +214,18 @@ def test_reply_validates_widget_markup(page_dir):
 
     bad = reply('<lf-diagram id="f">\n<pre>graph LR</pre><b>x</b></lf-diagram>')
     assert bad.exit_code != 0
-    assert "its body is one <pre> holding the text" in bad.output
+    assert (
+        'its body is one <pre> (escape < and >) or <script type="text/plain"> holding the text'
+        in json.loads(bad.output)["error"]
+    )
+    script_in_reply = reply(
+        '<lf-diagram id="f-raw">\n<script type="text/plain">\ngraph LR\n  A --> B\n</script></lf-diagram>'
+    )
+    assert script_in_reply.exit_code != 0
+    assert (
+        'a thread message can\'t hold a <script type="text/plain"> body'
+        in json.loads(script_in_reply.output)["error"]
+    )
     good = reply('<lf-diagram id="f">\n<pre>\ngraph LR\n  A --> B\n</pre></lf-diagram>')
     assert good.exit_code == 0, good.output
     event = events_model.read_events(page_dir)[-1]

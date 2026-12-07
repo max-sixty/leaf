@@ -201,9 +201,11 @@ page CSS in `<style>` and scripts in `<script>` (`page-behavior.md`), and close 
 ## Markup
 
 Widget attributes hold scalars and children hold prose. Compound-widget members carry
-their name in `label` and show their visible title as a leading `<strong>`. Data-bodied
-widgets (such as `lf-code`) hold HTML-escaped text in `<pre>` (escape `&`, then `<` and
-`>`). Format filenames and paths in `<code>`.
+their name in `label` and show their visible title as a leading `<strong>`. A widget whose
+body is data or Markdown (such as `lf-code`) holds its text in an inline
+`<script type="text/plain">`, unescaped, or in a `<pre>` with `&`, then `<` and `>`,
+escaped; use `<pre>` where the text contains `</script>` or inside a thread reply. One
+newline right after either opening tag is dropped. Format filenames and paths in `<code>`.
 
 Write LaTeX formulas in `<code class="language-math">` (escaping `&`, `<`, `>`): inline in
 prose, or inside `<pre id="…">` for display math. `page check --render` flags unreadable

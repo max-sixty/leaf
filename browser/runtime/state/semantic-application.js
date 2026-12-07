@@ -1621,7 +1621,7 @@ export function createSemanticApplication({
       )
         added.event.answered = word;
       publish({ unresolved });
-      return entry(event.attempt);
+      return added;
     },
     // The POST accepted `attempt` as the log's `accepted`.
     accept(attempt        , accepted       ) {
@@ -1699,12 +1699,10 @@ export function createSemanticApplication({
     // was drawn in. Returns the gesture to send, or null for an undo still naming a
     // gesture the log never took, since it would take back nothing the log knows.
     nameEvents(sent         ) {
-      const item = entry(sent.attempt);
-      if (!item) return sent;
-      const event = nameAdmitted(item.event, (pending) =>
+      const event = nameAdmitted(sent, (pending) =>
         admittedId(pending, ...ledgerAndLog()),
       );
-      if (event !== item.event)
+      if (event !== sent)
         update(sent.attempt, (item) => ({
           ...item,
           ...(event.parent !== item.event.parent &&

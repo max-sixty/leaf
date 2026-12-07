@@ -986,6 +986,60 @@ def test_an_arrival_leaves_the_card_read_while_a_done_card_stands_open(browser, 
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
+TWO_PARTS_PAGE = leaf_page(
+    "two parts with questions",
+    '<h1 id="title">Release plan</h1>'
+    '<section id="build"><h2>Build</h2>'
+    + "".join(_ask(f"build-{n}", "h3") for n in range(1, 4))
+    + '</section><section id="ship"><h2>Ship</h2>'
+    + "".join(_ask(f"ship-{n}", "h3") for n in range(1, 4))
+    + "</section>",
+)
+
+
+@pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
+def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
+    request, browser_fixture, serve
+):
+    """Scrolling past a group, the next band slides over the stuck one and covers it
+    whole, so none of the stuck band's words show above the incoming band, while lower
+    down the space above a band shows the rows it stands under."""
+    page = open_page(request.getfixturevalue(browser_fixture), serve(TWO_PARTS_PAGE))
+    resized(page, 1000, 420)
+    view = open_on_me(page)
+    bands = view.locator(".lf-fp-on-list > .lf-rows-head")
+    expect(bands).to_have_text([re.compile("Build"), re.compile("Ship")])
+    rendered(page)
+
+    def above_incoming(distance):
+        """What stands just above the second band, once it stands `distance` px below
+        the list's top: the band itself, the stuck band, or a row."""
+        return view.evaluate(
+            """async (view, distance) => {
+              const [stuck, incoming] = view.querySelectorAll(
+                '.lf-fp-on-list > .lf-rows-head');
+              view.scrollTop += incoming.getBoundingClientRect().top
+                - view.getBoundingClientRect().top - distance;
+              await new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)));
+              const box = incoming.getBoundingClientRect();
+              const viewTop = view.getBoundingClientRect().top;
+              // Halfway up to the list's top where the band slides over the stuck
+              // one, else just above the band.
+              const y = box.top - viewTop <= box.height
+                ? viewTop + (box.top - viewTop) / 2 : box.top - 6;
+              const at = document.elementFromPoint(box.left + 30, y);
+              const band = at?.closest('.lf-rows-head');
+              return band === incoming ? 'incoming' : band === stuck ? 'stuck' : 'row';
+            }""",
+            distance,
+        )
+
+    for distance in (6, 12, 20, 26):
+        assert above_incoming(distance) == "incoming", distance
+    assert above_incoming(80) == "row"
+
+
 # Card-shaped options as the registry lays them out: a label, tags, a title, the
 # sentence saying what choosing it gives, inline or as a paragraph, then a picture; one
 # recommended; and a compact option.

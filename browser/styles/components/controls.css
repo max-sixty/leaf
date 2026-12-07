@@ -2359,6 +2359,30 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head {
   margin-block-start: 10px;
 }
+/* A band sliding over the stuck one covers it whole: a cap of the band's ground, a
+   band tall, stands above it while the band is within a band's height of the slot,
+   which the cap's own view timeline tells (its `exit` range), so the stuck band's
+   words don't show above the incoming one. Lower down, the cap is hidden, since rows
+   stand above the band there. */
+.lf-rows-group > .lf-rows-head:not(:first-child)::before,
+.lf-rows-group > .lf-rows-group:not(:first-child) > .lf-rows-head::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  block-size: var(--lf-rows-band);
+  background: inherit;
+  visibility: hidden;
+  animation: lf-band-cap linear;
+  animation-timeline: view(block var(--lf-rows-slot) 0px);
+  animation-range: exit;
+}
+@keyframes lf-band-cap {
+  from,
+  to {
+    visibility: visible;
+  }
+}
 .lf-rows-group > .lf-rows-head {
   --lf-head-inset: 0px;
   grid-column: 1 / -1;

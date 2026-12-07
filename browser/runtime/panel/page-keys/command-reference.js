@@ -1121,7 +1121,7 @@ export const CommandReference = Html.component({
       h.div
         .ref(ResultsRef)
         .attr("id", "lf-command-reference-results")
-        .class("lf-command-reference-results")
+        .class("lf-command-reference-results lf-rows-group")
         .attr("role", "listbox")
         .attr("aria-label", "Command reference")
         .onMount(

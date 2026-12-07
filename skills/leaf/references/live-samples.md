@@ -98,20 +98,24 @@ both.
 ## Page-script controls
 
 The sample is a sandboxed document. The sandbox keeps each page's DOM, styles,
-functions and storage private. Configure live samples through attributes and listen for
-their lifecycle events:
+functions and storage private. Configure live samples through attributes and Invoker
+Commands, and listen for their lifecycle events:
 
 - Listen for the bubbling `lf-sample-ready` after each successful load, including
   Reset and reload. It carries `detail.sample`. A failed load fires the bubbling
   `lf-sample-failed` with `detail.sample` and `detail.failure`, the message explaining
-  what failed.
+  what failed. Read `sample.dataset.lfLoadState` (`idle`, `loading`, `ready`, or
+  `failed`) if a listener starts later.
 - Set the `thread-target` attribute on `<lf-sample>` to open a thread or the Threads
   list inside the sample on load (for example `thread-target="t1"`,
-  `thread-target="panel:t1"`, or `thread-target="panel"`). A declared page widget that
-  switches targets renders `<lf-sample>` with the active `thread-target` attribute (or
-  changes the component key to start a fresh sample).
+  `thread-target="panel:t1"`, or `thread-target="panel"`). A button anywhere on the page
+  can trigger `<lf-sample>` declaratively with HTML Invoker Commands
+  (`commandfor="sample-id" command="--show-thread" data-thread="t1" data-surface="panel"`
+  to switch or repeat a target, or `command="--reset"` to start a fresh child from the
+  template). A declared page widget can also render `<lf-sample>` with an updated
+  `thread-target` attribute or component key.
 
-These attributes and events apply to live samples with a direct template. The
+These attributes, Invoker Commands and events apply to live samples with a direct template. The
 template selects isolated mode even when `interactive` is present.
 
 An ordinary served Leaf page can also appear in a plain `<iframe src="…">`, with its own

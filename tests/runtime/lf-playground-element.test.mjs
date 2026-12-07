@@ -17,13 +17,20 @@ import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
+import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import {
   PlaygroundMessage,
   PlaygroundShare,
 } from "../../packages/playground/widgets/lf-playground.js";
 
-window.lfRootState ??= { wear() {} };
+window.lfRootState ??= {
+  wear() {},
+  setRuntimeRootAttribute(root, name, value) {
+    root.setAttribute(name, value);
+  },
+};
+markPagePresented();
 
 /** @type {Map<string, { values: any, instruction: any, send: (msg: any) => void }>} */
 const probes = new Map();
@@ -108,6 +115,8 @@ async function playground(id, markup, attrs = "") {
   adoptRegistry({
     "lf-playground": {},
     "lf-playground-output": {},
+    "lf-playground-preset": {},
+    "lf-playground-setting": {},
     "lf-pg-probe": {},
     "lf-sample": {},
     $modules: { "lf-playground": true, "lf-pg-probe": true },
@@ -437,5 +446,146 @@ test("a playground reports an error when two radios repeat the same name and val
   } finally {
     document.body.removeEventListener("error", onError);
     pg.close();
+  }
+});
+
+test("slice presets, optional editor, synthesized output, and settled setup refusals", async () => {
+  /** @type {unknown[]} */
+  const setupErrors = [];
+  const onSetupError = (event) => setupErrors.push(event.error);
+  document.body.addEventListener("error", onSetupError);
+  const pg = await playground(
+    "ergonomics-playground",
+    `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="preset-errors" label="Error filter">
+      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
+      <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`,
+  );
+  try {
+    // Optional `editor` in `slices`, explicit `editor` preserved when given.
+    pg.probe().send(
+      ProbeMsg.DeclaredSlices({
+        slices: {
+          filters: { default: { level: "info" } },
+          extra: { default: 1, editor: "extra-editor" },
+        },
+      }),
+    );
+    pg.probe().send(
+      ProbeMsg.SetInstruction({ text: "Apply urgent error filter." }),
+    );
+    await settled();
+    await whenArrived();
+    assert.deepEqual(pg.probe().values, {
+      tone: "calm",
+      filters: { level: "info" },
+      extra: 1,
+    });
+    assert.equal(pg.host.querySelector(".lf-playground-unavailable"), null);
+    assert.equal(
+      pg.host.querySelector(".lf-playground-instruction-body lf-playground-output")
+        ?.textContent,
+      "Apply urgent error filter.",
+    );
+
+    // Preset targeting both field + slice applies both and updates `aria-pressed`.
+    const presetButton = /** @type {HTMLButtonElement | null} */ (
+      pg.host.querySelector(".lf-playground-preset")
+    );
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+    presetButton?.click();
+    await settled();
+    assert.deepEqual(pg.probe().values, {
+      tone: "urgent",
+      filters: { level: "error" },
+      extra: 1,
+    });
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "true");
+
+    // Mutating the slice clears `aria-pressed`.
+    pg.probe().send(ProbeMsg.SetValues({ values: { filters: { level: "warn" } } }));
+    await settled();
+    assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
+  } finally {
+    document.body.removeEventListener("error", onSetupError);
+    pg.close();
+  }
+
+  // A field-only playground with an unknown preset `for` reports the failure via afterPresentation.
+  /** @type {unknown[]} */
+  const typoErrors = [];
+  const onTypoError = (event) => typoErrors.push(event.error);
+  document.body.addEventListener("error", onTypoError);
+  const typo = await playground(
+    "typo-preset-playground",
+    `
+    <aside><label>Threshold <input type="number" name="threshold" value="5"></label></aside>
+    <lf-playground-preset id="typo-p" label="Strict">
+      <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+    </lf-playground-preset>
+    <lf-playground-output>Threshold <output for="threshold"></output>.</lf-playground-output>`,
+  );
+  try {
+    await whenArrived();
+    assert.ok(
+      typoErrors.some((err) =>
+        /preset Strict names no field or slice cutoff/.test(String(err)),
+      ),
+      `expected unknown preset target error, got ${JSON.stringify(typoErrors.map(String))}`,
+    );
+  } finally {
+    document.body.removeEventListener("error", onTypoError);
+    typo.close();
+  }
+
+  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
+  /** @type {unknown[]} */
+  const missingErrors = [];
+  const onMissingError = (event) => missingErrors.push(event.error);
+  document.body.addEventListener("error", onMissingError);
+  const noOutput = await playground(
+    "missing-instruction-playground",
+    `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <p>Preview</p>`,
+  );
+  try {
+    await whenArrived();
+    assert.ok(
+      missingErrors.some((err) =>
+        /lf-playground needs an <lf-playground-output> or playground\.instruction/.test(
+          String(err),
+        ),
+      ),
+      `expected missing instruction error, got ${JSON.stringify(missingErrors.map(String))}`,
+    );
+  } finally {
+    document.body.removeEventListener("error", onMissingError);
+    noOutput.close();
+  }
+
+  // Malformed JSON object/array in a slice setting fails at read time rather than becoming a string.
+  /** @type {unknown[]} */
+  const badErrors = [];
+  const onBadError = (event) => badErrors.push(event.error);
+  document.body.addEventListener("error", onBadError);
+  const bad = await playground(
+    "bad-slice-json",
+    `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="bad-p" label="Bad">
+      <lf-playground-setting for="filters" value='{"level": error}'></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`,
+  );
+  try {
+    await settled();
+    assert.ok(badErrors.some((err) => err instanceof SyntaxError));
+  } finally {
+    document.body.removeEventListener("error", onBadError);
+    bad.close();
   }
 });

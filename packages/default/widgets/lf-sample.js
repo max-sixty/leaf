@@ -10,10 +10,10 @@
  * its modal left the top layer. The child's last Escape returns to the sample or
  * leaves Full view.
  *
- * `thread-target` (and buttons invoking `command="--show-thread"` with `value`) show a
- * thread once the child is ready: `"panel"`, `"page"`, `"panel:<id>"`, `"page:<id>"`,
- * or `"<id>"` (defaults to `"page"`). Each new child document applies the current
- * target, and each `--show-thread` invocation repeats the request.
+ * `thread-target` (and buttons invoking `command="--show-thread"` with `value`, or
+ * `command="--reset"`) control the live child once ready: `"panel"`, `"page"`,
+ * `"panel:<id>"`, `"page:<id>"`, or `"<id>"` (defaults to `"page"`). Each new child
+ * document applies the current target, and each `--show-thread` invocation repeats it.
  *
  * When nested inside a host that provides `SampleHostShare` (such as `lf-playground`),
  * `lf-sample` reports whether focus currently stands in the child page and honors
@@ -156,6 +156,10 @@ const HostCommands = Mount.makeStream(
           "command",
           (event) => {
             const { command, source: invoker } = event                ;
+            if (command === "--reset") {
+              Queue.offerUnsafe(out, Message.ClickedReset());
+              return;
+            }
             if (command !== "--show-thread") return;
             const raw =
               invoker instanceof HTMLButtonElement

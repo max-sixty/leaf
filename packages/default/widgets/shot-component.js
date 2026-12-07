@@ -1,7 +1,7 @@
 /* Compiled from shot-component.ts by build/typescript.mjs; edit that file. */ /* lf-shot owns screenshot inspection: paired frames, slider, pixel difference,
  * outlines, scale, crop and scrolling. Its attributes state the captures' facts:
- * `density`, their device pixel ratio, and `focus-x`, `focus-y`, `focus-width` and
- * `focus-height`, the region in their CSS pixels that every view opens cropped to.
+ * `density`, their device pixel ratio, and `focus="x y width height"`, the region in
+ * their CSS pixels that every view opens cropped to.
  * The maintainer chose to let markup state them, so a pair written in a page opens on
  * its change; a containing package states them as an author does, and allocates the
  * box. The region is the author's to state rather than
@@ -192,18 +192,27 @@ const Message = UiSchema.TaggedEnum({
 
 
 
-function readAttributes(
+function parseFocus(raw               ) {
+  if (raw === null) return undefined;
+  const parts = raw.trim().split(/\s+/);
+  if (parts.length !== 4) return undefined;
+  const [x = NaN, y = NaN, width = NaN, height = NaN] = parts.map(Number);
+  return Number.isFinite(x + y + width + height) &&
+    x >= 0 &&
+    y >= 0 &&
+    width > 0 &&
+    height > 0
+    ? { x, y, width, height }
+    : undefined;
+}
+
+export const watchedAttributes = ["alt", "before", "after", "density", "focus"];
+
+export function readAttributes(
   source                                                            ,
 )                             {
   const attr = (name        )                =>
     source instanceof Element ? source.getAttribute(name) : (source?.[name] ?? null);
-  const side = (name        ) => Number(attr(`focus-${name}`) ?? NaN);
-  const focus = {
-    x: side("x"),
-    y: side("y"),
-    width: side("width"),
-    height: side("height"),
-  };
   const density = Number(attr("density"));
   return {
     alt: attr("alt") ?? "",
@@ -213,10 +222,7 @@ function readAttributes(
     },
     metadata: {
       pixelRatio: density > 0 ? density : undefined,
-      focus:
-        focus.x >= 0 && focus.y >= 0 && focus.width > 0 && focus.height > 0
-          ? focus
-          : undefined,
+      focus: parseFocus(attr("focus")),
     },
   };
 }

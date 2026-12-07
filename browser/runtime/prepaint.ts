@@ -296,8 +296,10 @@
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`),
-  // so edits typed into a revealed startup-failure fallback survive recovery's reload.
+  // Prepaint is an inline classic `<script>` that runs before ES modules load — and
+  // specifically runs this handoff on startup failure when `records/carry.js` failed to
+  // load — so it cannot import `captureCarry`. Keep this fallback minimal (`{id, name,
+  // state}`) so edits typed into a revealed startup-failure fallback survive recovery.
   const changedState = (node: Element) => {
     const state = inputs.controlState(node);
     return { id: node.id, name: node.localName, ...(state && { state }) };

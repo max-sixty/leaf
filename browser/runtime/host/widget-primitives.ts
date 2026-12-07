@@ -75,6 +75,10 @@ const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
   (v): v is ((cause: unknown) => void) | undefined =>
     v === undefined || typeof v === "function",
 );
+const EmitFnRef = strictRef<((event: { readonly _tag: string }) => void) | undefined>(
+  (v): v is ((event: { readonly _tag: string }) => void) | undefined =>
+    v === undefined || typeof v === "function",
+);
 
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
@@ -84,6 +88,7 @@ const SeatedBoxProps = Schema.Struct({
   commitSeq: Schema.optional(Schema.Number),
   onSettled: Schema.optional(FnRef),
   onFailure: Schema.optional(FailureFnRef),
+  onEmit: Schema.optional(EmitFnRef),
 });
 
 const BoxMsg = UiSchema.TaggedEnum({
@@ -149,12 +154,14 @@ const callMountedComponent = (
   props: unknown,
   tag: string,
   authoredChildren: readonly SourceNode[],
+  onEmit?: (event: { readonly _tag: string }) => void,
 ): never => {
   const invoke: (
     h: Html.H<typeof BoxMsg.Type>,
     options: {
       key: string;
       props: unknown;
+      onEmit?: (event: { readonly _tag: string }) => undefined;
       onFailure: (failure: { cause: unknown }) => typeof BoxMsg.Type;
       fallback: (result: { cause?: unknown }) => unknown;
     },
@@ -162,6 +169,12 @@ const callMountedComponent = (
   return invoke(h, {
     key: "widget",
     props,
+    ...(onEmit && {
+      onEmit: (event) => {
+        onEmit(event);
+        return undefined;
+      },
+    }),
     onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
     fallback: (result) =>
       renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
@@ -218,6 +231,7 @@ export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
             h.props.innerProps,
             tag,
             h.props.authoredChildren ?? [],
+            h.props.onEmit,
           ),
         );
     },

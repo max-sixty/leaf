@@ -39,7 +39,6 @@ import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { failSoft, placesFailure, reportFailure } from "../lib/failure.js";
-import { controllerOf, takeDrawing } from "./widget-controller.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
@@ -107,6 +106,7 @@ import {
   WidgetOutput,
   wrapSeatedBox,
 } from "./widget-primitives.js";
+
 
 
 
@@ -274,6 +274,7 @@ const sameSeatHostState = (a               , b               )          =>
   a.softFailure === b.softFailure &&
   (a.recorded === b.recorded ||
     (a.recorded !== null && b.recorded !== null && sameFields(a.recorded, b.recorded)));
+
 
 
 
@@ -699,7 +700,10 @@ function createSeatController(initialNode               )                 {
       : attachApplicationPresentation(regionName);
     syncReadiness();
     if (hasInputs) {
-      leaveData = joinDataDelivery(regionName);
+      leaveData = joinDataDelivery(
+        regionName,
+        ...(namedWidget ? [`widget:${id}:preparation`] : []),
+      );
     }
     if (id && decl?.outputs) {
       producer ??= mountOutputProducer(scope, id, currentNode.tag);
@@ -709,16 +713,11 @@ function createSeatController(initialNode               )                 {
     activeHost.addEventListener(
       PENDING_TASK,
       (event) => {
-        // Direct host drawings (`origin === activeHost`) belong to this Seat's render
-        // region; descendant pending tasks belong to `widget-controller.ts`
-        // (`widget:${id}:preparation`). Forward detached descendant events here since
-        // they cannot bubble out to `document` until the island connects.
+        // Direct host drawings (`origin === activeHost`) hold this Seat's render ticket
+        // (`widget:${id}:render`) for data-version stamping, while still bubbling to
+        // `document` so `widget-controller.ts` holds `widget:${id}:preparation`.
         if (event.composedPath()[0] === activeHost) {
-          takeDrawing(event);
           holdPresentation((event                    ).complete);
-        } else if (!activeHost.isConnected) {
-          takeDrawing(event);
-          controllerOf(activeHost).prepare((event                    ).complete);
         }
       },
       { signal: drawnAbort.signal },
@@ -821,6 +820,15 @@ function createSeatController(initialNode               )                 {
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
+    onEmit(event) {
+      host?.dispatchEvent(
+        new CustomEvent(event._tag.toLowerCase(), {
+          bubbles: true,
+          composed: true,
+          detail: event,
+        }),
+      );
+    },
     replay() {
       documentRuntime.registry.set(replayAtom, ++replayTick);
       return afterDraw(() => {});
@@ -1028,6 +1036,7 @@ const SeatInner = Html.component({
             commitSeq: derived.commitSeq,
             onSettled: controller.onCommitted,
             onFailure: controller.onWaitingOrFailed,
+            onEmit: controller.onEmit,
           },
           fallback: (result) =>
             result._tag === "Failure"

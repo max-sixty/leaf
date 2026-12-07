@@ -24,7 +24,7 @@ import {
   descriptorStillMatches,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { PENDING_TASK } from "../lib/pending-task.js";
+import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { holdRendering } from "../base/rendering.js";
@@ -138,7 +138,7 @@ function createWidgetController(owner         ) {
       batch.completion = completion;
       preparation = { completion };
       holdPreparation(promise);
-      if (owner.isConnected) presentPreparation(prepared(), preparation);
+      presentPreparation(prepared(), preparation);
       const clear = () => {
         if (preparationBatch?.completion === completion) preparationBatch = null;
       };
@@ -214,26 +214,26 @@ function announceDrawing(element         , complete                      ) {
   Promise.resolve(complete).then(done, done);
 }
 
-// Drawing events a `Seat` already claimed directly on its host element (`origin === host`),
-// so document-level preparation never double-claims them.
-const drawingsTaken = new WeakSet       ();
-export const takeDrawing = (event       ) => {
-  drawingsTaken.add(event);
-};
+const handledTasks = new WeakSet       ();
 
 // Drawing announced from a widget Mount or undeclared custom element: the nearest
 // captured widget the event passed through holds its preparation on it (`prepare`).
 // Where it passed through none, the page holds a region of that element's on it, so the
-// page still reads as presented only once the drawing is in.
-document.addEventListener(PENDING_TASK, (event) => {
-  if (drawingsTaken.has(event)) return;
+// page still reads as presented only once the drawing is in. Also wired onto detached
+// message-island containers (`messages.ts`) so adopted thread widgets register
+// preparation before their island connects to `document`.
+export function handlePendingTask(event                  ) {
+  if (handledTasks.has(event)) return;
+  handledTasks.add(event);
   const owner = widgetOn(event);
   if (owner) return void controllerOf(owner).prepare(event.complete);
   const [origin] = event.composedPath();
   if (!(origin instanceof Element)) return;
   announceDrawing(origin, event.complete);
   ownRegion(origin)?.resolve(drawingOf(origin));
-});
+}
+
+document.addEventListener(PENDING_TASK, handlePendingTask);
 
 // An element's own region, attached while it stands and announces drawing.
 const ownRegions                                                         =

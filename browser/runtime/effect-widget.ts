@@ -715,6 +715,15 @@ export function defineWidget<C extends Component.Mountable.Any>(
             keeps(this, "data-lf-failed", "");
             reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
           },
+          onEmit: (event: { readonly _tag: string }) => {
+            this.dispatchEvent(
+              new CustomEvent(event._tag.toLowerCase(), {
+                bubbles: true,
+                composed: true,
+                detail: event,
+              }),
+            );
+          },
         };
       }
 

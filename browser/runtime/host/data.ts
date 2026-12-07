@@ -9,7 +9,7 @@
    provenance — zero DOM `MutationObserver`, zero synthetic `change` listeners, and
    zero `customElements.whenDefined` waits. */
 import { Atom } from "/vendor/effect-ui.js";
-import { invalidate, invalidation, type AtomRead } from "../base/state-atom.js";
+import { createStateAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { share } from "../base/snapshot.js";
 import { settledAway } from "../readings/passages.js";
@@ -51,16 +51,21 @@ export function acceptData(
 
 // The regions that hold the data version until they have drawn a delivery.
 const joined = new Set<string>();
-const deliveries = invalidation();
+// Single writer-owned atom for the last delivered data snapshot; both `deliveredSource`
+// and `deliveredDataRead` derive from it through `get`.
+const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
 
-export function joinDataDelivery(region: string) {
-  joined.add(region);
-  return () => joined.delete(region);
+export function joinDataDelivery(...regions: string[]) {
+  for (const region of regions) joined.add(region);
+  return () => {
+    for (const region of regions) joined.delete(region);
+  };
 }
 
 export async function notifyDataSubscribers() {
-  const version = runtime.data.version;
-  invalidate(deliveries);
+  const snapshot = runtime.data;
+  const version = snapshot.version;
+  deliveredData.set(snapshot);
   await whenApplicationRegionsPresented(
     [...joined],
     () => runtime.data.version === version,
@@ -76,30 +81,38 @@ const declaredInput = (tag: string, input: string) => {
   return declaration;
 };
 
-// The reading of one page data source, advancing only as state application delivers.
+const snapshotForSource = (
+  sources: Record<string, SourceReading>,
+  source: string,
+  declaration: InputDeclaration,
+  input: string,
+): DataSnapshot | null => {
+  const reading = Object.hasOwn(sources, source) ? sources[source] : null;
+  return reading
+    ? {
+        ...reading,
+        source,
+        origin: {
+          input,
+          source,
+          contract: declaration.contract,
+          revision: reading.revision,
+        },
+      }
+    : null;
+};
+
+// The reading of one page data source, advancing only as `notifyDataSubscribers()` writes
+// `deliveredData`.
 function deliveredSource(
   source: string,
   declaration: InputDeclaration,
   input: string,
   accepted: () => void,
 ): Atom.Atom<InputReading> {
-  const selected = applicationState.select((root): DataSnapshot | null => {
-    const reading = Object.hasOwn(root.data.sources, source)
-      ? root.data.sources[source]
-      : null;
-    return reading
-      ? {
-          ...reading,
-          source,
-          origin: {
-            input,
-            source,
-            contract: declaration.contract,
-            revision: reading.revision,
-          },
-        }
-      : null;
-  });
+  const selected = applicationState.select((root) =>
+    snapshotForSource(root.data.sources, source, declaration, input),
+  );
   let claims = 0;
   const watchAccepted = Atom.make((get) => {
     let seen = get.once(selected.atom);
@@ -115,10 +128,23 @@ function deliveredSource(
     );
   });
   type Delivered = Supplied & { readonly claims: number };
+  let lastReading: SourceReading | null = null;
+  let lastSnapshot: DataSnapshot | null = null;
   return Atom.make((get): Delivered => {
     get(watchAccepted);
-    get(deliveries);
-    return { ok: true, snapshot: get.once(selected.atom), claims };
+    const data = get(deliveredData.atom);
+    const reading = Object.hasOwn(data.sources, source)
+      ? (data.sources[source] ?? null)
+      : null;
+    if (reading !== lastReading) {
+      lastReading = reading;
+      lastSnapshot = snapshotForSource(data.sources, source, declaration, input);
+    }
+    return {
+      ok: true,
+      snapshot: lastSnapshot,
+      claims,
+    };
   }).pipe(
     Atom.withEquality(
       (a: Delivered, b: Delivered) =>
@@ -188,15 +214,9 @@ export const bindsInputAttrs = (
   bindingAttributes(declaration).some((attribute) => Boolean(attrs[attribute]));
 
 const pageOffline = applicationState.select((root) => root.phase === "offline");
-const dataVersion = applicationState.select((root) => root.data.version);
-// Gate `waitingData` on the exact `deliveries` boundary `deliveredSource` uses so a
-// data-bound widget never exits waitingData before `notifyDataSubscribers()` delivers
-// the accepted snapshot.
-const deliveredDataRead = Atom.make((get) => {
-  if (get(pageOffline.atom)) return true;
-  get(deliveries);
-  return get.once(dataVersion.atom) !== null;
-});
+const deliveredDataRead = Atom.make(
+  (get) => get(pageOffline.atom) || get(deliveredData.atom).version !== null,
+);
 
 /** Whether a widget with `tag` and `attrs` binds a page data source while the page has
  *  not yet read initial data. */

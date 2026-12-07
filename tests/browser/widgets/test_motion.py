@@ -555,3 +555,107 @@ export default defineWidget('lf-dot-sketch', DotSketch);
     expect(play).to_have_accessible_name("Pause")
     page.locator("#preview-action").click()
     expect(play).to_have_accessible_name("Play")
+
+
+def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve):
+    """Omitting `duration` infers the maximum finite `<video>` duration once metadata
+    loads (while explicit `duration` overrides), and a declared `MotionClock` drawing
+    widget draws frame 0 and tracks seeking."""
+    clip_bytes = (example_media() / "2930ad3df7819c50.mp4").read_bytes()
+    dot_decl = element_declaration("lf-dot-sketch", upgrade=True)
+    url = serve(
+        leaf_page(
+            "Inferred motion",
+            """<h1>Inferred motion</h1>
+<lf-motion id="inferred" aria-label="Inferred clip">
+  <figure><video muted playsinline width="320" height="180" aria-label="Clip"
+    src="/media/2930ad3df7819c50.mp4"></video></figure>
+</lf-motion>
+<lf-motion id="explicit" duration="500" aria-label="Explicit clip">
+  <figure><video muted playsinline width="320" height="180" aria-label="Clip"
+    src="/media/2930ad3df7819c50.mp4"></video></figure>
+</lf-motion>
+<lf-motion id="sketch" duration="1000" aria-label="Declared sketch">
+  <lf-dot-sketch id="dot-sketch">
+    <svg viewBox="0 0 300 80" role="img" aria-label="Travel">
+      <circle id="dot" cx="0" cy="40" r="10" />
+    </svg>
+  </lf-dot-sketch>
+</lf-motion>""",
+        ),
+        packages=("motion",),
+        media={"/media/2930ad3df7819c50.mp4": clip_bytes},
+        page_files={
+            "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
+            "widgets/lf-dot-sketch.js": """
+import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { keeps } from '/runtime/lib/keeps.js';
+import { MotionClock } from '/widgets/lf-motion.js';
+
+const SyncDot = Mount.make(
+  'test/InferredDotSync',
+  { args: { time: Schema.Number } },
+  (node, initial, changes) => {
+    const draw = (time) => keeps(node.querySelector('#dot'), 'cx', 20 + 260 * time / 1000);
+    return Effect.sync(() => draw(initial.time)).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ time }) => Effect.sync(() => draw(time))),
+      ),
+      Effect.as(Component.noop),
+    );
+  },
+);
+
+const DotSketch = Html.component({
+  name: 'InferredDotSketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    motion: {
+      owner: MotionClock,
+      optional: true,
+      report: () => ({ ready: true }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-dot-sketch', DotSketch);
+""",
+        },
+    )
+    page = open_page(browser, url)
+
+    # Inferred duration matches the video's loaded metadata duration in ms.
+    video_ms = page.locator("#inferred video").evaluate(
+        """v => new Promise(resolve => {
+          const read = () => resolve(Math.round(v.duration * 1000));
+          if (Number.isFinite(v.duration) && v.duration > 0) read();
+          else v.addEventListener('loadedmetadata', read, { once: true });
+        })"""
+    )
+    assert video_ms > 500
+    expect(
+        page.locator("#inferred").get_by_role("slider", name="Time", exact=True)
+    ).to_have_attribute("max", str(video_ms))
+    # Explicit `duration` overrides the video's duration.
+    expect(
+        page.locator("#explicit").get_by_role("slider", name="Time", exact=True)
+    ).to_have_attribute("max", "500")
+
+    # Declared sketch widget draws frame 0 and tracks seeking.
+    sketch_slider = page.locator("#sketch").get_by_role(
+        "slider", name="Time", exact=True
+    )
+    expect(page.locator("#dot")).to_have_attribute("cx", "20")
+    sketch_slider.press("End")
+    expect(page.locator("#dot")).to_have_attribute("cx", "280")

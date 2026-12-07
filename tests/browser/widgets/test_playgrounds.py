@@ -1,6 +1,7 @@
 """Playgrounds: first paint from authored defaults, the working state and contributor
 drafts, sending a choice, quoted playgrounds, and their layout in a workspace."""
 
+import json
 import re
 
 import pytest
@@ -2299,3 +2300,159 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
         "cutoff": "42rem",
         "design": "a",
     }
+
+
+def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(
+    browser, serve
+):
+    """A preset targeting both form fields and declared slices (with optional `editor`)
+    applies both in one Undo step, tracks `aria-pressed`, and synthesizes
+    `<lf-playground-output>` when `instruction` is set through `PlaygroundShare`."""
+    stage_decl = element_declaration("lf-lab-stage", upgrade=True)
+    url = serve(
+        leaf_page(
+            "Slice presets",
+            """
+<lf-group id="lab-ask" label="Choose a layout"><h1 id="lab-ask-h">Choose a layout</h1>
+<lf-playground id="lab">
+  <aside>
+    <fieldset id="tone">
+      <legend>Tone</legend>
+      <label><input type="radio" name="tone" value="calm" checked /> Calm</label>
+      <label><input type="radio" name="tone" value="bold" /> Bold</label>
+    </fieldset>
+  </aside>
+  <lf-playground-preset id="preset-calm" label="Calm grid">
+    <lf-playground-setting for="tone" value="calm"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="grid"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-playground-preset id="preset-bold" label="Bold stack">
+    <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
+    <lf-playground-setting for="layout" value="stack"></lf-playground-setting>
+  </lf-playground-preset>
+  <lf-lab-stage id="lab-stage"></lf-lab-stage>
+</lf-playground>
+</lf-group>
+""",
+        ),
+        page_files={
+            "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
+            "widgets/lf-lab-stage.js": """
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
+
+const StageMsg = UiSchema.TaggedEnum({
+  SetInstruction: { text: Schema.String },
+});
+
+const SyncInstruction = Mount.makeStream(
+  "test/SyncLabInstruction",
+  { args: { text: Schema.String } },
+  (_node, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        let last = initial.text;
+        Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text: last }));
+        yield* Stream.runForEach(changes, ({ text }) =>
+          Effect.sync(() => {
+            if (text === last) return;
+            last = text;
+            Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text }));
+          }),
+        );
+      }),
+    ),
+);
+
+const LabStage = Html.component({
+  name: "test/LabStage",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: StageMsg,
+  reads: {
+    playground: {
+      owner: PlaygroundShare,
+      report: () => ({ slices: { layout: { default: "grid" } } }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {
+    SetInstruction: ($, { text }) =>
+      $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
+  },
+  view: (h) => {
+    const values = h.reads.playground?.values ?? {};
+    const tone = values.tone ?? "calm";
+    const layout = values.layout ?? "grid";
+    const text = `Use ${tone} tone with ${layout} layout.`;
+    return h.p
+      .attr("id", "stage")
+      .onMount(SyncInstruction({ text }))
+      .children(`${tone} / ${layout}`);
+  },
+});
+
+export default defineWidget("lf-lab-stage", LabStage);
+""",
+        },
+    )
+    page = open_page(browser, url)
+    lab = page.locator("#lab")
+
+    calm = lab.get_by_role("button", name="Calm grid", exact=True)
+    bold = lab.get_by_role("button", name="Bold stack", exact=True)
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+
+    bold.click()
+    expect(page.locator("#stage")).to_have_text("bold / stack")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use bold tone with stack layout."
+    )
+    expect(bold).to_have_attribute("aria-pressed", "true")
+    expect(calm).to_have_attribute("aria-pressed", "false")
+
+    undo(page)
+    expect(page.locator("#stage")).to_have_text("calm / grid")
+    expect(lab.locator("lf-playground-output")).to_have_text(
+        "Use calm tone with grid layout."
+    )
+    expect(calm).to_have_attribute("aria-pressed", "true")
+    expect(bold).to_have_attribute("aria-pressed", "false")
+
+
+def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
+    browser, serve
+):
+    """After presentation, a field-only playground reports an unknown preset `for`
+    (such as a typo) and a playground missing both `<lf-playground-output>` and
+    `playground.instruction` reports that refusal through `reportFailure`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Broken playground setup",
+                """
+<lf-group id="broken-ask" label="Broken setup"><h1 id="broken-h">Broken setup</h1>
+<lf-playground id="broken-lab">
+  <aside><label>Threshold <input type="number" name="threshold" value="5" /></label></aside>
+  <lf-playground-preset id="preset-strict" label="Strict">
+    <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+  </lf-playground-preset>
+  <p>Preview</p>
+</lf-playground>
+</lf-group>
+""",
+            )
+        ),
+    )
+    consume_browser_errors(
+        page,
+        "preset Strict names no field or slice cutoff",
+        "lf-playground needs an <lf-playground-output> or playground.instruction",
+    )

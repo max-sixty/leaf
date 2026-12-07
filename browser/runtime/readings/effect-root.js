@@ -439,8 +439,10 @@ export const adoptNodes = (
   {
     release = (nodes) => takeOut(element, nodes),
     placing,
+    placed,
     failed,
   }
+
 
 
 
@@ -458,12 +460,18 @@ export const adoptNodes = (
       const next = new Map(nodes.map((node) => [node, placedBy(node)]         ));
       takeOut(
         element,
-        [...held].flatMap(([node, placed]) => (next.has(node) ? [] : placed)),
+        [...held].flatMap(([node, placedNodes]) => (next.has(node) ? [] : placedNodes)),
       );
       held = next;
-      if (!failed) return leadChildren(element, [...next.values()].flat());
+      const ordered = [...next.values()].flat();
+      if (!failed) {
+        leadChildren(element, ordered);
+        placed?.(ordered);
+        return;
+      }
       try {
-        leadChildren(element, [...next.values()].flat());
+        leadChildren(element, ordered);
+        placed?.(ordered);
       } catch (error) {
         failed(error);
       }

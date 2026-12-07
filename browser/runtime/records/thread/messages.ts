@@ -24,6 +24,8 @@ import {
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
+import { handlePendingTask } from "../../host/widget-controller.js";
+import { PENDING_TASK, type PendingTaskEvent } from "../../lib/pending-task.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import {
   deleted,
@@ -457,8 +459,11 @@ type PreparedAuthoredMessage = {
 const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>();
 /** Each message → the island the adopted reading draws its widgets from. */
 const adoptedIslands = new Map<string, PreparedAuthoredMessage>();
-/** Replaced islands still displayed in a held projection until detached. */
+/** Replaced islands still held by an active `IslandHost` Mount until its scope releases. */
 const retiredIslands = new Set<PreparedAuthoredMessage>();
+/** Live `IslandHost` Mounts holding each prepared island container (Effect scope owned). */
+const islandHolders = new Map<PreparedAuthoredMessage, number>();
+const islandByContainer = new WeakMap<Element, PreparedAuthoredMessage>();
 
 const closeIsland = (island: PreparedAuthoredMessage) => {
   if (island.indexToken) {
@@ -470,12 +475,31 @@ const closeIsland = (island: PreparedAuthoredMessage) => {
   island.container.replaceChildren();
 };
 
-export function retireDisconnectedIslands() {
-  for (const island of retiredIslands) {
-    if (island.container.isConnected) continue;
-    closeIsland(island);
-    retiredIslands.delete(island);
+/** Acquire a prepared message island inside an `IslandHost` Mount's Effect scope after
+ *  its container is connected into the slot; mounts the island's `AuthoredTree` live and
+ *  closes a retired island deterministically when its last holder releases. */
+export function acquireIsland(container: Element): () => void {
+  const island = islandByContainer.get(container);
+  if (!island) return () => {};
+  islandHolders.set(island, (islandHolders.get(island) ?? 0) + 1);
+  if (!island.tree) {
+    if (!island.indexToken)
+      island.indexToken = setSourceIndex(island.scope, island.sourceIndex);
+    island.tree = mountTree(island.container, island.sourceNodes);
+    void dressCode(island.container);
   }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const remaining = (islandHolders.get(island) ?? 1) - 1;
+    if (remaining > 0) {
+      islandHolders.set(island, remaining);
+      return;
+    }
+    islandHolders.delete(island);
+    if (retiredIslands.delete(island)) closeIsland(island);
+  };
 }
 // The markup a drawing that doesn't hold an authored message draws in its place
 // (`authoredHolders`): the message less what a second copy would duplicate, each id
@@ -538,18 +562,17 @@ export function islandChange(
   return {
     retired,
     commit() {
-      retireDisconnectedIslands();
       for (const [key, prior, prepared] of changed) {
         if (prior) {
           for (const id of prior.sourceIndex.keys())
             dropMessageElement(id, prior.container);
-          // Keep a held projection's visible wording intact until it detaches; close
-          // detached islands immediately.
-          if (prior.container.isConnected) {
+          // Keep a held projection's island open until its `IslandHost` scope releases;
+          // close unheld islands immediately.
+          if ((islandHolders.get(prior) ?? 0) > 0) {
             retiredIslands.add(prior);
           } else {
-            closeIsland(prior);
             retiredIslands.delete(prior);
+            closeIsland(prior);
           }
           if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
         }
@@ -559,10 +582,13 @@ export function islandChange(
         }
         retiredIslands.delete(prepared);
         adoptedIslands.set(key, prepared);
-        // Adoption owns the live AuthoredTree and its scope's Source index, so edits
-        // (`A -> B -> A`) and overtaken preparations never clobber or leak a live tree.
-        if (!prepared.tree) {
+        // Adoption registers the scope's Source index and mounts the live `AuthoredTree`
+        // so adopted message widgets are immediately addressable; `acquireIsland` tracks
+        // live `IslandHost` holders so retired islands close deterministically on release.
+        if (!prepared.indexToken) {
           prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
+        }
+        if (!prepared.tree) {
           prepared.tree = mountTree(prepared.container, prepared.sourceNodes);
           void dressCode(prepared.container);
         }
@@ -611,6 +637,9 @@ export async function prepareAuthoredMessage(
     const text = says(sourceBox);
     const container = document.createElement("div");
     container.className = "lf-msg-text";
+    container.addEventListener(PENDING_TASK, (event) =>
+      handlePendingTask(event as PendingTaskEvent),
+    );
     const scope: OutputScope = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,
@@ -632,6 +661,7 @@ export async function prepareAuthoredMessage(
       tree: null,
       indexToken: null,
     };
+    islandByContainer.set(container, prepared);
     islands.set(source, prepared);
   }
   for (const descriptor of prepared.descriptors.values())
@@ -748,7 +778,6 @@ function releaseAuthored(key: string, view: PresentedMessage) {
       leadChildren(slot, [island.container]);
     }
   }
-  queueMicrotask(retireDisconnectedIslands);
 }
 // Lets go of the widgets the drawings under `root` hold, as a card closing does.
 export function releaseAuthoredUnder(root: Element) {

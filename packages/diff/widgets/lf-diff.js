@@ -2971,6 +2971,51 @@ const filesOf = (model           , props           ) => {
     : null;
 };
 
+export const DiffSummarySchema = Schema.Struct({
+  files: Schema.Number,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+  binaryFiles: Schema.Number,
+});
+
+
+export const DiffSummaryReport = Schema.Struct({
+  summary: Schema.NullOr(DiffSummarySchema),
+});
+
+
+/** Optional Effect UI share provided by a host (such as `<lf-worktree>`) so nested
+ *  `<lf-diff>` widgets report parsed file/line/binary totals without DOM queries. */
+export const DiffSummaryShare = Component.sharedKey({
+  name: "DiffSummary",
+  schema: Schema.Null,
+  reports: DiffSummaryReport,
+});
+
+export function summaryOf(model           , props           )                     {
+  const derived = derive(props, model);
+  if (
+    refusalOf(props, derived) !== null ||
+    !derived.records ||
+    "error" in derived.records
+  )
+    return null;
+  let additions = 0;
+  let deletions = 0;
+  let binaryFiles = 0;
+  for (const { record } of derived.entries) {
+    additions += record.additions ?? 0;
+    deletions += record.deletions ?? 0;
+    if (record.binary) binaryFiles += 1;
+  }
+  return {
+    files: derived.entries.length,
+    additions,
+    deletions,
+    binaryFiles,
+  };
+}
+
 /** The diff's kept folds: each fold the Model holds that differs from how the source has
  *  its files, which is closed in a `collapsed` diff that lists them all and open in any
  *  other. A file drawn open says so as it arrives (`toggle`), which is no fold of the
@@ -3223,6 +3268,13 @@ export const Diff = Html.component({
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
         files: filesOf(model, props),
+      }),
+    },
+    summaryHost: {
+      owner: DiffSummaryShare,
+      optional: true,
+      report: (model, props) => ({
+        summary: summaryOf(model, props),
       }),
     },
   },

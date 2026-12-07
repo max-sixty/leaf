@@ -132,10 +132,10 @@ import { newsNoticeView, type NewsNotice } from "./held-news.js";
 import {
   DELETED,
   MessageHandle,
+  acquireIsland,
   arrivalTint,
   drawWords,
   editedWords,
-  retireDisconnectedIslands,
   settleDrawn,
 } from "./messages.js";
 import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
@@ -408,7 +408,9 @@ const MessageNode = Mount.makeStream(
 );
 
 // Dedicated slot for an authored message's adopted island container so Effect UI never
-// mixes `.children()` and `adoptNodes` on the same `.lf-msg-body` element.
+// mixes `.children()` and `adoptNodes` on the same `.lf-msg-body` element. Acquires each
+// island in this Mount's Effect scope after it connects to the slot and releases it on
+// replacement or unmount so retired islands close deterministically without polling.
 const IslandHost = Mount.make(
   "ThreadMessages.island",
   {
@@ -417,20 +419,26 @@ const IslandHost = Mount.make(
       take: Schema.Number,
     },
   },
-  (slot: HTMLElement, _args, changes) =>
-    adoptNodes(
+  (slot: HTMLElement, _args, changes) => {
+    let release: (() => void)[] = [];
+    const drop = () => {
+      for (const stop of release) stop();
+      release = [];
+    };
+    return adoptNodes(
       slot,
-      Stream.map(changes, ({ holds }) => {
-        queueMicrotask(retireDisconnectedIslands);
-        return { nodes: holds ?? [] };
-      }),
-    ).pipe(
-      Effect.ensuring(
-        Effect.sync(() => {
-          queueMicrotask(retireDisconnectedIslands);
-        }),
-      ),
-    ),
+      Stream.map(changes, ({ holds }) => ({ nodes: holds ?? [] })),
+      {
+        placed: (nodes) => {
+          const next = nodes.flatMap((node) =>
+            node instanceof Element ? [acquireIsland(node)] : [],
+          );
+          drop();
+          release = next;
+        },
+      },
+    ).pipe(Effect.ensuring(Effect.sync(drop)));
+  },
 );
 
 // A message's body reports its exposure to read tracking (read.js) as the version it
@@ -458,14 +466,12 @@ const MessageBody = Mount.make(
       body,
       Stream.map(changes, ({ observe, read, holds }) => {
         stop = observe(body, read as never);
-        queueMicrotask(retireDisconnectedIslands);
         return { nodes: holds ?? [] };
       }),
     ).pipe(
       Effect.ensuring(
         Effect.sync(() => {
           stop();
-          queueMicrotask(retireDisconnectedIslands);
         }),
       ),
     );

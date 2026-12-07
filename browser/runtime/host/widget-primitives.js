@@ -75,6 +75,10 @@ const FailureFnRef = strictRef                                        (
   (v)                                              =>
     v === undefined || typeof v === "function",
 );
+const EmitFnRef = strictRef                                                          (
+  (v)                                                                =>
+    v === undefined || typeof v === "function",
+);
 
 const SeatedBoxProps = Schema.Struct({
   innerProps: Schema.Any,
@@ -84,6 +88,7 @@ const SeatedBoxProps = Schema.Struct({
   commitSeq: Schema.optional(Schema.Number),
   onSettled: Schema.optional(FnRef),
   onFailure: Schema.optional(FailureFnRef),
+  onEmit: Schema.optional(EmitFnRef),
 });
 
 const BoxMsg = UiSchema.TaggedEnum({
@@ -149,8 +154,10 @@ const callMountedComponent = (
   props         ,
   tag        ,
   authoredChildren                       ,
+  onEmit                                             ,
 )        => {
   const invoke
+
 
 
 
@@ -162,6 +169,12 @@ const callMountedComponent = (
   return invoke(h, {
     key: "widget",
     props,
+    ...(onEmit && {
+      onEmit: (event) => {
+        onEmit(event);
+        return undefined;
+      },
+    }),
     onFailure: (failure) => BoxMsg.Failed({ cause: failure.cause }),
     fallback: (result) =>
       renderFailureWithAuthored(h, tag, result.cause, authoredChildren),
@@ -218,6 +231,7 @@ export function wrapSeatedBox(tag        , Inner                         ) {
             h.props.innerProps,
             tag,
             h.props.authoredChildren ?? [],
+            h.props.onEmit,
           ),
         );
     },

@@ -114,7 +114,9 @@ From first paint (and mirrored onto `<lf-sample>` roots), Leaf reflects each fie
 ```
 
 `lf-playground-output` carries the task instruction sent on submit: name the target,
-where the change goes, and how to verify it afterward. After applying a submitted
+where the change goes, and how to verify it afterward. Omit it when a child widget sets
+the instruction through `PlaygroundShare` (Leaf synthesizes the instruction popover from
+that text). After applying a submitted
 configuration, author each field at the chosen value so the playground stays open as a
 record beside what came of it, labeling any later change as working state while Reset
 returns to the record.
@@ -126,9 +128,10 @@ Write stateful preview logic as a declared page widget (`page/registry.json` +
 Import `PlaygroundShare` and `PlaygroundMessage` from `/widgets/lf-playground.js`:
 
 - Read `{ values, instruction }` reactively through `reads: { playground: PlaygroundShare }`.
-- Declare structured slices by reporting `{ slices: { filters: { default: DEFAULT_FILTERS, editor: "query-editor" } } }`
-  (keep visual candidates outside `editor` so their focus stays put, keep slice names
-  distinct from field names, and leave `name` off slice editor controls).
+- Declare structured slices by reporting `{ slices: { filters: { default: DEFAULT_FILTERS } } }`
+  (add `editor: "query-editor"` when a slice has an interactive editor whose focus should
+  stay independent of visual candidates, keep slice names distinct from field names, and
+  leave `name` off slice editor controls).
 - Update slices with `$.send(PlaygroundShare, PlaygroundMessage.SetValues({ values: { filters: next } }))`
   and set the submitted instruction with
   `$.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ instruction }))`.
@@ -159,10 +162,9 @@ const AlertOutcome = Html.component({
 export default defineWidget("lf-alert-outcome", AlertOutcome);
 ```
 
-Because `lf-playground-preset` sets only form fields, offer slice presets as buttons
-inside the slice editor that write the preset's whole value in one gesture (one Undo
-step) with `aria-pressed` on the matching button. For structured values, point `contract`
-on `lf-playground` at a `$data.contracts` entry in `page/registry.json`.
+`<lf-playground-preset>` targets declared slices alongside form fields. For structured
+values, point `contract` on `lf-playground` at a `$data.contracts` entry in
+`page/registry.json`.
 
 Store user-edited data (filter rows, graph nodes) as one view-independent slice with
 stable item keys, endpoint-keyed relations, and display-independent item decisions

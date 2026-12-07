@@ -529,8 +529,10 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
       const box = document.getElementById('compare') ?? document.querySelector('main');
       let shell = box.parentElement;
       let rail = 0;
-      if (getComputedStyle(shell).display === 'contents') {
+      while (shell && getComputedStyle(shell).display === 'contents') {
         shell = shell.parentElement;
+      }
+      if (shell && shell !== box.parentElement) {
         rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
       }
       const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;

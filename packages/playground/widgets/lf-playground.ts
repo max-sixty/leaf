@@ -8,15 +8,18 @@
  * Everything else the playground holds is its preview.
  *
  * Single-tree Effect UI architecture:
- * - Reads fields, presets, lenses, asides, stage, output, and page submit/reset buttons
- *   directly from `props.children` (`SourceNode[]`) and `props.attrs` — zero `inputs(element)`.
+ * - Reads fields, presets (for fields and slices), lenses, asides, stage, optional output,
+ *   and page submit/reset buttons directly from `props.children` (`SourceNode[]`) and
+ *   `props.attrs` — zero `inputs(element)`.
  * - Draws every region with `drawSource(h, ...)` inside `[data-lf-authored]` containers
  *   (including `<lf-playground-preset>` buttons, `<label>`/`<legend>` detail popover rows,
- *   and dynamic `<lf-playground-output>` instructions).
+ *   and `<lf-playground-output>` — authored or synthesized in the instruction popover when
+ *   only `instruction` is provided).
  * - Exposes `{ values, instruction }` to descendant widgets through `PlaygroundShare`
  *   (`shares` with `receives: ["SetValues", "SetInstruction", "DeclaredSlices"]` and
- *   `collects` for declarative slice registration). Child widgets read `h.reads.playground`
- *   and send updates via `$.send(PlaygroundShare, PlaygroundMessage.SetValues(...))`.
+ *   `collects` for declarative slice registration, with optional `editor` id per slice).
+ *   Child widgets read `h.reads.playground` and send updates via
+ *   `$.send(PlaygroundShare, PlaygroundMessage.SetValues(...))`.
  * - `Show` Mount syncs uncontrolled native field values, `<output for>` slots, reflected
  *   `--playground-NAME`/`data-playground-NAME`, and page-authored submit/reset buttons. */
 import {
@@ -47,6 +50,7 @@ import {
   type WidgetState,
 } from "/runtime/effect-widget.js";
 import {
+  afterPresentation,
   aimedAt,
   focusDestination,
   onCurrentLocation,
@@ -395,7 +399,7 @@ type ParsedForm = Readonly<{
   lenses: readonly SourceElement[];
   asides: readonly SourceElement[];
   stage: readonly SourceNode[];
-  output: SourceElement;
+  output: SourceElement | null;
   pageSubmit: boolean;
   pageReset: boolean;
   initialSubmitLabel: string;
@@ -406,6 +410,17 @@ const requiredSourceAttr = (node: SourceElement, name: string): string => {
   if (!Object.hasOwn(node.attrs, name)) throw new Error(`${node.tag} needs ${name}`);
   return node.attrs[name]!;
 };
+
+function parseSliceSetting(raw: string, label: string): Json {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("["))
+    return jsonSnapshot(JSON.parse(trimmed), label);
+  try {
+    return jsonSnapshot(JSON.parse(raw), label);
+  } catch {
+    return raw;
+  }
+}
 
 function parseFormFromSource(props: Props): ParsedForm {
   const attrs = props.attrs ?? {};
@@ -430,8 +445,7 @@ function parseFormFromSource(props: Props): ParsedForm {
   }
 
   const [output, extraOutput] = outputs;
-  if (!output || extraOutput)
-    throw new Error("playground needs one lf-playground-output");
+  if (extraOutput) throw new Error("playground takes at most one lf-playground-output");
 
   const controls = new Map<string, SourceElement[]>();
   let submitButton: SourceElement | null = null;
@@ -491,15 +505,19 @@ function parseFormFromSource(props: Props): ParsedForm {
       settings: Object.fromEntries(
         settingNodes.map((setting) => {
           const name = requiredSourceAttr(setting, "for");
-          const target = fields.find((field) => field.name === name);
-          if (!target) throw new Error(`preset ${label} names no field ${name}`);
+          if (!NAME.test(name))
+            throw new Error(`preset ${label} names invalid setting ${name}`);
           const raw = requiredSourceAttr(setting, "value");
-          const value = parseSetting(target, raw);
-          if (!holds(target, value))
-            throw new Error(
-              `preset ${label} sets ${name} to ${raw}, which it can't hold`,
-            );
-          return [name, value];
+          const target = fields.find((field) => field.name === name);
+          if (target) {
+            const value = parseSetting(target, raw);
+            if (!holds(target, value))
+              throw new Error(
+                `preset ${label} sets ${name} to ${raw}, which it can't hold`,
+              );
+            return [name, value];
+          }
+          return [name, parseSliceSetting(raw, `preset ${label} setting ${name}`)];
         }),
       ),
     };
@@ -519,11 +537,11 @@ function parseFormFromSource(props: Props): ParsedForm {
     lenses,
     asides,
     stage,
-    output,
+    output: output ?? null,
     pageSubmit: submitButton !== null,
     pageReset: resetButton !== null,
     initialSubmitLabel: submitWords || attrs["submit-label"] || "Use these settings",
-    initialInstruction: sourceText(output).replace(/\s+/g, " ").trim(),
+    initialInstruction: output ? sourceText(output).replace(/\s+/g, " ").trim() : "",
   };
 }
 
@@ -547,7 +565,10 @@ const Props = Schema.Struct({
 type Props = typeof Props.Type;
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
-const Slice = Schema.Struct({ default: Schema.Json, editor: Schema.String });
+const Slice = Schema.Struct({
+  default: Schema.Json,
+  editor: Schema.optional(Schema.NullOr(Schema.String)),
+});
 type Slice = typeof Slice.Type;
 
 const PlaygroundReport = Schema.Struct({
@@ -574,6 +595,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
   RestoreSampleFocus: {},
+  SettledSetup: {},
 });
 const Message = PlaygroundMessage;
 type Msg = typeof Message.Type;
@@ -664,7 +686,7 @@ const Model = Schema.Struct({
   values: Configuration,
   defaults: Configuration,
   pending: Configuration,
-  editors: Schema.Record(Schema.String, Schema.String),
+  editors: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
   collectedSlices: Schema.Record(Schema.String, Slice),
   sentSlices: Schema.Record(Schema.String, Slice),
   unsent: Schema.Array(Schema.String),
@@ -676,6 +698,8 @@ const Model = Schema.Struct({
   instruction: Schema.NullOr(Schema.String),
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
+  settled: Schema.Boolean,
+  slicesChecked: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -795,14 +819,16 @@ const adding = (names: readonly string[], name: string) =>
 function reconcileSlices(
   model: Model,
   fields: readonly Field[],
+  presets: readonly ParsedPreset[],
   collectedSlices: Readonly<Record<string, Slice>>,
   sentSlices: Readonly<Record<string, Slice>>,
+  checkPresets = false,
 ) {
   const slices: Record<string, Slice> = { ...collectedSlices, ...sentSlices };
   const values = { ...model.values };
   const defaults = { ...model.defaults };
   const pending = { ...model.pending };
-  const editors: Record<string, string> = {};
+  const editors: Record<string, string | null> = {};
   const refused: string[] = [];
 
   for (const name of Object.keys(model.editors))
@@ -818,8 +844,8 @@ function reconcileSlices(
       refused.push(`invalid slice name ${name}`);
       continue;
     }
-    if (!editor) {
-      refused.push(`slice ${name} needs the id of its editor`);
+    if (editor !== undefined && editor !== null && !editor) {
+      refused.push(`slice ${name} editor must be a non-empty element id`);
       continue;
     }
     if (fields.some((field) => field.name === name)) {
@@ -832,7 +858,15 @@ function reconcileSlices(
       delete pending[name];
     }
     defaults[name] = snapshot;
-    editors[name] = editor;
+    editors[name] = editor ?? null;
+  }
+
+  const checked = checkPresets || Object.keys(slices).length > 0;
+  if (checked) {
+    for (const preset of presets)
+      for (const name of Object.keys(preset.settings))
+        if (!Object.hasOwn(defaults, name))
+          refused.push(`preset ${preset.label} names no field or slice ${name}`);
   }
 
   return {
@@ -844,6 +878,7 @@ function reconcileSlices(
       editors,
       collectedSlices,
       sentSlices,
+      slicesChecked: model.slicesChecked || checked,
     },
     refused,
   };
@@ -1221,6 +1256,7 @@ const Show = Mount.makeStream(
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
+      settled: Schema.Boolean,
     },
   },
   (node: HTMLElement, args, changes) =>
@@ -1358,7 +1394,21 @@ const Show = Mount.makeStream(
           }),
           (release) => Effect.sync(release),
         );
-
+        const settled = Promise.withResolvers<void>();
+        let alive = true;
+        if (args.interactive) {
+          void afterPresentation(() => {
+            if (!alive) return;
+            Queue.offerUnsafe(queue, Message.SettledSetup());
+            return settled.promise;
+          });
+        }
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            alive = false;
+            settled.resolve();
+          }),
+        );
         let away = false;
         if (args.interactive)
           yield* Effect.acquireRelease(
@@ -1381,6 +1431,7 @@ const Show = Mount.makeStream(
         let said: string | null = null;
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
+            if (next.settled) settled.resolve();
             latest = next;
             unsentOf.set(
               host,
@@ -1797,6 +1848,8 @@ export const Playground = Html.component({
         instruction: null,
         focusedSample: false,
         restoreSampleFocus: 0,
+        settled: false,
+        slicesChecked: false,
       },
       parsed.fields,
       props.state,
@@ -1840,12 +1893,21 @@ export const Playground = Html.component({
         ? step.run(Pause.make())
         : step;
     },
-    // A preset's values are edits, recorded as the press ends (Ended) or, where the page
-    // can't record yet, once it can (ReadTune).
+    // A preset's values are edits (fields and declared slices together), recorded as
+    // the press ends (Ended) or, where the page can't record yet, once it can (ReadTune).
     PressedPreset: ($, { index }) => {
       const parsed = parseFormFromSource($.props);
       const preset = parsed.presets[index];
       if (!preset) return $;
+      const missing = Object.keys(preset.settings).find(
+        (name) => !Object.hasOwn($.model.defaults, name),
+      );
+      if (missing)
+        return $.run(
+          Refuse.make({
+            words: `preset ${preset.label} names no field or slice ${missing}`,
+          }),
+        );
       const names = Object.keys(preset.settings);
       return $.evolve({
         values: { ...$.model.values, ...preset.settings },
@@ -1871,7 +1933,7 @@ export const Playground = Html.component({
         return choose?.undoable
           ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
           : $;
-      if (!choose?.available) return $;
+      if (!choose?.available || !instruction) return $;
       const { unsent, commands } = commit(props.state, model);
       return $.evolve({ unsent }).run(
         ...commands,
@@ -1887,8 +1949,10 @@ export const Playground = Html.component({
       const { next, refused } = reconcileSlices(
         $.model,
         parsed.fields,
+        parsed.presets,
         $.model.collectedSlices,
         slices,
+        true,
       );
       return $.set(next).run(...refused.map((words) => Refuse.make({ words })));
     },
@@ -1901,6 +1965,7 @@ export const Playground = Html.component({
       const { next, refused } = reconcileSlices(
         $.model,
         parsed.fields,
+        parsed.presets,
         collectedSlices,
         $.model.sentSlices,
       );
@@ -1942,6 +2007,28 @@ export const Playground = Html.component({
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    // After page scripts finish initial setup, report any preset target that still
+    // matches no field or declared slice, and any playground missing both an authored
+    // `<lf-playground-output>` and a script-supplied `instruction`.
+    SettledSetup: ($) => {
+      const { props, model } = $;
+      if (model.settled) return $;
+      const parsed = parseFormFromSource(props);
+      const refused: string[] = [];
+      if (!model.slicesChecked)
+        for (const preset of parsed.presets)
+          for (const name of Object.keys(preset.settings))
+            if (!Object.hasOwn(model.defaults, name))
+              refused.push(`preset ${preset.label} names no field or slice ${name}`);
+      if (parsed.output === null && !instructionOf(model))
+        refused.push(
+          "lf-playground needs an <lf-playground-output> or playground.instruction",
+        );
+      const step = $.evolve({ settled: true });
+      return refused.length
+        ? step.run(...refused.map((words) => Refuse.make({ words })))
+        : step;
+    },
   },
   subscriptions: ({ props, model }) => [
     Subscription.make(
@@ -1975,7 +2062,9 @@ export const Playground = Html.component({
     const choose = verbOf(props.state, "choose");
     const chosen = isChosen(props.state, model, text);
     const submitWords = chosen ? UNDO_WORDS : model.submitLabel;
-    const choosable = chosen ? Boolean(choose?.undoable) : Boolean(choose?.available);
+    const choosable = chosen
+      ? Boolean(choose?.undoable)
+      : Boolean(choose?.available && text);
     const submitRoom = `${model.submitLabel}\n${UNDO_WORDS}`;
     const show = Show({
       interactive,
@@ -1993,6 +2082,7 @@ export const Playground = Html.component({
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
+      settled: model.settled,
     });
 
     if (!interactive) {
@@ -2039,8 +2129,10 @@ export const Playground = Html.component({
                       h,
                       preset,
                       index,
-                      Object.entries(preset.settings).every(([name, value]) =>
-                        same(model.values[name], value),
+                      Object.entries(preset.settings).every(
+                        ([name, value]) =>
+                          Object.hasOwn(model.defaults, name) &&
+                          same(model.values[name], value),
                       ),
                     ),
                   ),
@@ -2070,7 +2162,8 @@ export const Playground = Html.component({
     const controlsPane = toolbar ? controlsRegion : controlsRegion.onMount(Controls());
 
     const instructionId = `${id}-instruction`;
-    const unavailable = choose?.unavailable ?? null;
+    const unavailable =
+      choose?.unavailable ?? (model.settled && !text ? "no instruction text" : null);
     const instructionPane = h.div
       .class("lf-playground-instruction-region")
       .attrs({
@@ -2126,10 +2219,22 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                h.div
-                  .class("lf-playground-instruction-body")
-                  .attr("data-lf-authored", "")
-                  .children(drawOutput(h, output, instruction)),
+                output !== null
+                  ? h.div
+                      .class("lf-playground-instruction-body")
+                      .attr("data-lf-authored", "")
+                      .children(drawOutput(h, output, instruction))
+                  : h.div
+                      .class("lf-playground-instruction-body")
+                      .children(
+                        text
+                          ? h
+                              .el("lf-playground-output")
+                              .attr("data-lf-gen", "1")
+                              .attr("data-lf-said", "")
+                              .children(text)
+                          : null,
+                      ),
               ),
             unavailable
               ? h.span
@@ -2172,7 +2277,9 @@ export const Playground = Html.component({
       .onMount(
         Hear({
           fields,
-          editors: Object.values(model.editors),
+          editors: Object.values(model.editors).filter(
+            (id): id is string => id !== null,
+          ),
           focusedSample: model.focusedSample,
         }),
       )
@@ -2261,7 +2368,7 @@ export const Playground = Html.component({
                 : null,
             previewRegion,
             toolbar ? null : rail,
-            pageSubmit
+            pageSubmit && output !== null
               ? h.div
                   .attr("data-lf-authored", "")
                   .style({ display: "contents" })

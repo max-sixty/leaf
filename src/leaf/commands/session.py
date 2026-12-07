@@ -34,7 +34,13 @@ from leaf.base.locations import path_location, paths_same
 from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.server import read_service, running_server
-from leaf.base.sessions import SESSION, SESSION_SUFFIX, session_record, turn_closed
+from leaf.base.sessions import (
+    SESSION,
+    SESSION_SUFFIX,
+    session_live,
+    session_record,
+    turn_closed,
+)
 from leaf.base.state import session_file, still_named
 from leaf.log.event_log import write_json_line
 from leaf.log.file_changes import FileChanges, target_paths
@@ -797,7 +803,7 @@ class WatchGate:
     ) -> bool:
         """Whether wakeable events on a page, or a line queued for the session, may
         wake the session now, by the turn `claim` reads: a page's claim, or the
-        session's own record, whose turn every claim of the session carries."""
+        record of the live session, whose turn its claims carry."""
         if self.interrupted:
             return True
         if claim is not None and claim["turn"] != self.followed:
@@ -834,9 +840,9 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     owes, such as why Leaf held back or refused a renewal of one of its pages
     (`agent_queue.waking`), until a hook has printed it. Such a line belongs to no
     page, so the watch follows the queue's file itself (`Watch.told`) and reads the
-    turn from the session's record. The line wakes the session whether or not a
-    page it holds reads, and keeps the watch running while no page is left to
-    watch. Escape leaves the turn open, so after it both wait for the
+    turn from the session's record. Until the session ends, the line wakes it
+    whether or not a page it holds reads, and keeps the watch running while no
+    page is left to watch. Escape leaves the turn open, so after it both wait for the
     user's next prompt, as input the stopped turn confirmed does. The session lease
     and each page transaction retain ownership of delivery, revival and
     competing-watch decisions. The newest watch takes the lease from any holder, and
@@ -962,14 +968,18 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
                 ended = "superseded"
                 return None
             # A line Leaf queued to tell the session of work it now owes belongs to
-            # no page, so the session's record says whether its turn has closed, and
-            # the line keeps the watch running while no page is left to watch.
-            told = not interrupted and bool(waking(harness.session))
+            # no page, so the session's record says whether the session lives and
+            # its turn has closed, and the line keeps the watch running while no
+            # page is left to watch.
+            record = session_record(harness.session)
+            told = (
+                not interrupted
+                and session_live(record)
+                and bool(waking(harness.session))
+            )
             woke = reading.delivered
-            if woke is None and told:
-                record = session_record(harness.session)
-                if turn_closed(record) and may_wake(record):
-                    woke = TOLD_LINE
+            if woke is None and told and turn_closed(record) and may_wake(record):
+                woke = TOLD_LINE
             if woke is not None:
                 ended = "woke"
                 note_woken(harness.session)

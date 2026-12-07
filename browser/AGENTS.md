@@ -469,9 +469,9 @@ A patch or seam to Effect in `build/vendor.mjs`, and a Leaf mechanism that order
 repeats work Effect already does, such as a second `Component.lazy` or a readiness gate
 beside Effect's own mount order, each keeps a behavior that Effect's form for the job
 doesn't give. Before building either, name that behavior and put relaxing it, priced by
-what the reader would lose, beside them (root `AGENTS.md`, "A requirement that keeps
-code complicated"). A behavior the reader plainly needs, such as authored MathML
-drawing as math, keeps its local fix to Effect until upstream ships one.
+what the reader would lose, beside them (root `AGENTS.md`, "Weigh what a change adds").
+A behavior the reader plainly needs, such as authored MathML drawing as math, keeps its
+local fix to Effect until upstream ships one.
 
 The move spreads a layer of Effect, such as its renderer, its state primitive or its
 root, across more of Leaf's jobs only after one job converted end to end, from the

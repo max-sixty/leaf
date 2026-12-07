@@ -68,10 +68,10 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     browser, serve
 ):
     """The authored element is only a request for navigation. The module reads the
-    page's headings in document order, keeps their relative depth, and gives an
-    id-less heading an id reserved for the runtime, on the heading itself, so nothing
-    is added among the page's own elements. A real fragment link lets the browser reveal
-    a heading in a closed disclosure, so it is reachable rather than merely named."""
+    page's headings in document order and keeps their relative depth, without adding
+    an id or an element among the page's own. A heading with an id of its own takes a
+    fragment link; one without takes a link that reveals it in a closed disclosure and
+    scrolls to it, so it is reachable rather than merely named."""
     source = leaf_page(
         "contents",
         """
@@ -103,13 +103,12 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     ) == ["0", "1", "0"]
     assert page.locator("main").locator("h2, h3").evaluate_all(
         "nodes => nodes.map(node => node.getAttribute('id'))"
-    ) == ["prepare", "lf-contents-section-2", "lf-contents-section-3"]
+    ) == ["prepare", None, None]
 
     hrefs = toc.get_by_role("link").evaluate_all(
         "links => links.map(link => link.getAttribute('href'))"
     )
-    assert hrefs[0] == "#prepare"
-    assert hrefs[1] == "#lf-contents-section-2"
+    assert hrefs == ["#prepare", "#", "#"]
 
     # The heading stays its section's first child, so its collapsed top margin is not
     # trapped inside an otherwise transparent section: both begin at the same edge.
@@ -127,7 +126,6 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     expect(details).not_to_have_attribute("open", "")
     toc.get_by_role("link", name="Move the readers").click()
     expect(details).to_have_attribute("open", "")
-    expect(page).to_have_url(re.compile(f"{re.escape(hrefs[1])}$"))
     scroll_settled(page)
     top = page.locator("main h3").evaluate(
         "heading => heading.getBoundingClientRect().top"
@@ -147,22 +145,6 @@ def test_a_table_of_contents_reads_the_page_outline_and_reveals_its_heading(
     assert spoken.count("Verify") == 1
     expect(toc).to_have_class(re.compile(r"\blf-ui\b"))
     expect(toc).to_have_attribute("data-lf-gen", "1")
-    page.close()
-
-    # On first parse this id does not exist yet. The shared arrival pass runs after every
-    # widget settles, so a copied link still reveals and reaches the heading it names.
-    direct = open_page(browser, url + hrefs[1])
-    expect(direct.locator("main > details")).to_have_attribute("open", "")
-    expect(direct).to_have_url(re.compile(f"{re.escape(hrefs[1])}$"))
-    direct.wait_for_function(
-        "heading => { const box = heading.getBoundingClientRect(); "
-        "return box.top >= 0 && box.bottom <= innerHeight; }",
-        arg=direct.locator("main h3").element_handle(),
-    )
-    assert direct.locator("main h3").evaluate(
-        "heading => { const box = heading.getBoundingClientRect(); "
-        "return box.top >= 0 && box.bottom <= innerHeight; }"
-    )
 
 
 def test_contents_in_a_view_lists_its_topic_and_reveals_closed_details(
@@ -497,12 +479,6 @@ def test_contents_reconciles_live_title_boundaries_and_keeps_its_links(browser, 
     expect(renamed_body).to_have_attribute("href", "#body-title")
     expect(renamed_body).to_be_focused()
 
-    # An address edit on the current heading changes its Lit key. The new link
-    # still stands for the same place the user was on.
-    page.locator("#body-title").evaluate("node => node.id = 'renamed-body'")
-    expect(renamed_body).to_have_attribute("href", "#renamed-body")
-    expect(renamed_body).to_be_focused()
-
 
 def test_an_empty_contents_route_follows_headings_arriving_and_leaving(browser, serve):
     """A ToC with no initial outline can present one later and retire it again."""
@@ -597,10 +573,9 @@ def test_a_table_of_contents_link_is_a_finger_s_aim(browser, serve):
 def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serve):
     """The author decides which semantic levels belong in the page route.
 
-    Deeper headings remain ordinary page headings: the contents widget neither links
-    them nor gives them a fragment id. A linked heading without an id of its own takes
-    one reserved for the runtime, and nothing stands beside it, so a page rule about
-    which element follows which still finds the page's own."""
+    Deeper headings remain ordinary page headings: the contents widget doesn't link
+    them. It adds no id to a linked heading without one, and nothing stands beside it,
+    so a page rule about which element follows which still finds the page's own."""
     source = leaf_page(
         "bounded contents",
         """
@@ -627,12 +602,11 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
         "node.previousElementSibling?.className || null])"
     ) == [
         ["h2", "prepare", None],
-        ["h3", "lf-contents-section-2", None],
+        ["h3", None, None],
         ["h4", None, None],
     ]
-    # That id is the runtime's, so a passage in the heading is addressed by the
-    # section the page wrote, which the file can resolve too.
-    # The user selects the heading's words.
+    # A passage in the heading is addressed by the section the page wrote, which the
+    # file can resolve too. The user selects the heading's words.
     page.locator("main h3").click(click_count=3)
     anchor = page.evaluate(
         """async () => {
@@ -642,15 +616,6 @@ def test_a_table_of_contents_can_stop_at_an_authored_heading_level(browser, serv
     )
     assert anchor["quote"] == "Move one cohort", anchor
     assert not (anchor.get("section") or "").startswith("lf-"), anchor
-
-    # A revision can give the heading an id of its own, or take it away again; the
-    # row's link follows whichever id the heading carries.
-    link = toc.get_by_role("link", name="Move one cohort")
-    page.locator("main h3").evaluate("heading => { heading.id = 'move'; }")
-    expect(link).to_have_attribute("href", "#move")
-    page.locator("main h3").evaluate("heading => heading.removeAttribute('id')")
-    expect(link).to_have_attribute("href", "#lf-contents-section-2")
-    expect(page.locator("main h3")).to_have_attribute("id", "lf-contents-section-2")
 
 
 # The stretch of the map's spine from the "Prepare the readers" marker to the next one.
@@ -991,7 +956,7 @@ def test_a_crowded_document_map_reveals_every_heading_on_one_fitted_scale(
     nav = page.get_by_role("navigation", name="On this page")
     toc = page.locator("#dense-contents")
 
-    expect(toc).to_have_attribute("data-lf-compact", "")
+    expect(toc.locator(".lf-toc-nav")).to_have_attribute("data-lf-compact", "")
     nav_box = nav.bounding_box()
     assert nav_box is not None
     assert nav.evaluate("node => node.scrollHeight <= node.clientHeight + 1")

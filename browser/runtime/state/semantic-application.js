@@ -1243,15 +1243,7 @@ export function createSemanticApplication({
   }
 
   // The keys of `FoldInputs`, which a publication compares to decide whether to fold.
-  const FOLD_INPUTS = [
-    "document",
-    "authoritative",
-    "unresolved",
-    "settled",
-    "markingRead",
-    "phase",
-    "hostAvailable",
-  ]                                                 ;
+  const FOLD_INPUTS = Object.keys(inputs)                        ;
 
   function publish(changes                         ) {
     const prior = publisher.peek();

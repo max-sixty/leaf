@@ -133,8 +133,10 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 1);
       assert.ok(
-        readAtom(errorsAtom).some((error) =>
-          error.message.includes("Lost the connection"),
+        readAtom(errorsAtom).some(
+          (error) =>
+            error.message ===
+            "Lost the connection — keep this tab open so the comment saves",
         ),
       );
 
@@ -143,7 +145,9 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       yield* Effect.promise(() => setImmediate());
       assert.equal(calls, 2);
       assert.ok(
-        readAtom(errorsAtom).some((error) => error.message.includes("Not through yet")),
+        readAtom(errorsAtom).some(
+          (error) => error.message === "Comment not through yet — trying again…",
+        ),
       );
 
       // Advance TestClock through the second retry pause -> accepted.
@@ -160,12 +164,76 @@ test("transient network and 503 failures hold an error and retry on TestClock un
     readAtom(errorsAtom).some(
       (error) =>
         error.message.includes("Lost the connection") ||
-        error.message.includes("Not through yet"),
+        error.message.includes("not through yet"),
     ),
     false,
     "held retry error must clear once delivery settles",
   );
   assert.equal((await handle.answer).attempt, handle.event.attempt);
+});
+
+test("retry errors name a reaction and lost access, and an undo says it goes through", async (t) => {
+  const { ledger, delivery } = setupDelivery(t);
+  let calls = 0;
+  let first;
+  let second;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    assert.equal(path, "/api/event");
+    calls += 1;
+    if (calls === 1) throw new TypeError("Failed to fetch");
+    if (calls === 2) return new Response("{}", { status: 401 });
+    if (calls === 3) {
+      const accepted = admittedEvent(first.event.attempt);
+      return Response.json({
+        ok: true,
+        state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+      });
+    }
+    if (calls === 4) throw new TypeError("Failed to fetch");
+    const accepted = admittedEvent(second.event.attempt);
+    return Response.json({
+      ok: true,
+      state: servedState({ taken: ++seq, reading: `r-${seq}`, events: [accepted] }),
+    });
+  });
+
+  first = ledger.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(
+        readAtom(errorsAtom)[0]?.message,
+        "Lost the connection — keep this tab open so the reaction saves",
+      );
+
+      // Lose tab access before the next retry, and queue an undo behind the reaction.
+      second = ledger.enqueue({ kind: "undo", undoes: "ev-1" });
+      yield* TestClock.adjust(2000);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(
+        readAtom(errorsAtom)[0]?.message,
+        "Lost access — reopen the link in a new tab so the reaction saves",
+      );
+
+      // Reaction succeeds on call 3; undo fails offline on call 4.
+      yield* TestClock.adjust(2000);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(
+        readAtom(errorsAtom)[0]?.message,
+        "Lost the connection — keep this tab open so the undo goes through",
+      );
+
+      yield* TestClock.adjust(2000);
+      yield* Fiber.join(fiber);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  assert.equal((await first.answer).attempt, first.event.attempt);
+  assert.equal((await second.answer).attempt, second.event.attempt);
 });
 
 test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {
@@ -231,6 +299,11 @@ test("a final server refusal settles without retrying and reports the server's r
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].attempt, handle.event.attempt);
   assert.equal(await handle.answer, null);
+  await setImmediate();
+  assert.equal(
+    readAtom(errorsAtom)[0]?.message,
+    "Couldn't save the comment — section is locked",
+  );
 });
 
 test("an unexpected defect in delivery fails fast, clears held errors, and does not wedge the queue", async (t) => {

@@ -457,10 +457,27 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 ## Renderers
 
 Leaf draws every view with Effect UI, so every view is written, tested and maintained
-one way, and the work under way makes that code idiomatic: written as Effect's and
-Effect UI's own guidance writes it (`node_modules/effect/AGENTS.md`). Where code a change
-touches is awkward to work with, move it toward that form rather than working around it;
-root `AGENTS.md`, "Responsiveness", says how the move weighs against speed.
+one way, and the work under way makes that code idiomatic: written in the form Effect
+UI's own guides give for the same job (`node_modules/effect/ai-docs/src/90_ui/`, one
+guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier
+ports and Effect's source show how Leaf works now and how Effect is built, not how
+Effect's users write the job. Where code a change touches is awkward to work with, move
+it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
+says how the move weighs against speed.
+
+A patch or seam to Effect in `build/vendor.mjs`, and a Leaf mechanism that orders or
+repeats work Effect already does, such as a second `Component.lazy` or a readiness gate
+beside Effect's own mount order, each keeps a behavior that Effect's form for the job
+doesn't give. Before building either, name that behavior and put relaxing it, priced by
+what the reader would lose, beside them (root `AGENTS.md`, "A requirement that keeps
+code complicated"). A behavior the reader plainly needs, such as authored MathML
+drawing as math, keeps its local fix to Effect until upstream ships one.
+
+The move spreads a layer of Effect, such as its renderer, its state primitive or its
+root, across more of Leaf's jobs only after one job converted end to end, from the
+user's act through the state it changes to what it draws, has deleted that job's old
+owner. Spread before that, the layer leaves the old owners deciding behind an adapter
+that a later step has to remove.
 
 Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`

@@ -260,10 +260,12 @@ const signatureOf = (
  *  1. Compatible authored `id` + tag
  *  2. Unique identical unrooted markup signature (forms anchor boundaries)
  *  3. Within each interval bounded by monotonically increasing anchors: duplicate
- *     identical signatures, then same-`name` form controls, then positional same-tag
- *     pairing. Interval bounding ensures removing an earlier unnamed control never
- *     steals the DOM node (or typed words) of a later surviving control across unchanged
- *     siblings. */
+ *     identical signatures, first at the interval's two ends and then in order, then,
+ *     within the gaps those leave, same-`name`
+ *     form controls, then positional same-tag pairing. Interval bounding ensures
+ *     removing an earlier unnamed control never steals the DOM node (or typed words) of
+ *     a later surviving control across unchanged siblings, and that no pairing inside
+ *     an interval crosses another, which would move nodes whose order never changed. */
 function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],
@@ -349,54 +351,92 @@ function matchSourceElements(
     }
     if (!segPrev.length || !segNext.length) return;
 
-    // 3a. Identical unrooted signature within segment.
-    const bySig = new Map<string, SourceElement[]>();
-    for (const el of segPrev) {
+    // 3a. Identical unrooted signature within segment. The identical siblings at the
+    // segment's two ends pair first, as a text diff trims its common ends, so an edit
+    // to one of several identical siblings leaves the others on their own nodes.
+    const sameAt = (p: number, n: number) =>
+      prevSig.get(segPrev[p]!) === nextSig.get(segNext[n]!);
+    let lead = 0;
+    while (lead < segPrev.length && lead < segNext.length && sameAt(lead, lead)) lead++;
+    let trail = 0;
+    while (
+      trail < Math.min(segPrev.length, segNext.length) - lead &&
+      sameAt(segPrev.length - 1 - trail, segNext.length - 1 - trail)
+    )
+      trail++;
+    const pair = (p: number, n: number) => {
+      matched.set(segNext[n]!, segPrev[p]!);
+      used.add(segPrev[p]!);
+    };
+    for (let i = 0; i < lead; i++) pair(i, i);
+    for (let i = 1; i <= trail; i++) pair(segPrev.length - i, segNext.length - i);
+    const midPrev = segPrev.slice(lead, segPrev.length - trail);
+    const midNext = segNext.slice(lead, segNext.length - trail);
+
+    // Between the ends, in order: each incoming element takes the first identical one
+    // after the last taken, and the pairs bound the gaps 3b and 3c pair within.
+    const atBySig = new Map<string, { at: number[]; taken: number }>();
+    midPrev.forEach((el, i) => {
       const sig = prevSig.get(el)!;
-      let bucket = bySig.get(sig);
-      if (!bucket) bySig.set(sig, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      const prior = bySig.get(nextSig.get(el)!)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+      let same = atBySig.get(sig);
+      if (!same) atBySig.set(sig, (same = { at: [], taken: 0 }));
+      same.at.push(i);
+    });
+    const gaps: [prev: SourceElement[], next: SourceElement[]][] = [];
+    let prevAt = 0;
+    let gapNext: SourceElement[] = [];
+    for (const el of midNext) {
+      const same = atBySig.get(nextSig.get(el)!);
+      while (same && same.taken < same.at.length && same.at[same.taken]! < prevAt)
+        same.taken++;
+      const found = same?.at[same.taken++];
+      if (found === undefined) {
+        gapNext.push(el);
+        continue;
       }
+      gaps.push([midPrev.slice(prevAt, found), gapNext]);
+      matched.set(el, midPrev[found]!);
+      used.add(midPrev[found]!);
+      prevAt = found + 1;
+      gapNext = [];
     }
+    gaps.push([midPrev.slice(prevAt), gapNext]);
 
-    // 3b. Same tag + `name` attribute within segment (named form controls without `id`).
-    const byName = new Map<string, SourceElement[]>();
-    for (const el of segPrev) {
-      if (used.has(el) || !el.attrs.name) continue;
-      const key = `${el.tag}\0${el.attrs.name}`;
-      let bucket = byName.get(key);
-      if (!bucket) byName.set(key, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el) || !el.attrs.name) continue;
-      const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+    for (const [gapPrev, next] of gaps) {
+      if (!gapPrev.length || !next.length) continue;
+      // 3b. Same tag + `name` attribute (named form controls without `id`).
+      const byName = new Map<string, SourceElement[]>();
+      for (const el of gapPrev) {
+        if (!el.attrs.name) continue;
+        const key = `${el.tag}\0${el.attrs.name}`;
+        let bucket = byName.get(key);
+        if (!bucket) byName.set(key, (bucket = []));
+        bucket.push(el);
       }
-    }
+      for (const el of next) {
+        if (!el.attrs.name) continue;
+        const prior = byName.get(`${el.tag}\0${el.attrs.name}`)?.shift();
+        if (prior) {
+          matched.set(el, prior);
+          used.add(prior);
+        }
+      }
 
-    // 3c. Positional same-tag pairing within segment.
-    const byTag = new Map<string, SourceElement[]>();
-    for (const el of segPrev) {
-      if (used.has(el)) continue;
-      let bucket = byTag.get(el.tag);
-      if (!bucket) byTag.set(el.tag, (bucket = []));
-      bucket.push(el);
-    }
-    for (const el of segNext) {
-      if (matched.has(el)) continue;
-      const prior = byTag.get(el.tag)?.shift();
-      if (prior && !used.has(prior)) {
-        matched.set(el, prior);
-        used.add(prior);
+      // 3c. Positional same-tag pairing.
+      const byTag = new Map<string, SourceElement[]>();
+      for (const el of gapPrev) {
+        if (used.has(el)) continue;
+        let bucket = byTag.get(el.tag);
+        if (!bucket) byTag.set(el.tag, (bucket = []));
+        bucket.push(el);
+      }
+      for (const el of next) {
+        if (matched.has(el)) continue;
+        const prior = byTag.get(el.tag)?.shift();
+        if (prior) {
+          matched.set(el, prior);
+          used.add(prior);
+        }
       }
     }
   };

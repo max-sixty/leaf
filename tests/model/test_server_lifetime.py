@@ -22,6 +22,7 @@ import pytest
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
+    HELD_LEASES,
     STATED_TIMEOUT,
     append_carried_log_record,
     available_loopback_port,
@@ -160,6 +161,41 @@ def test_a_stop_during_a_restart_keeps_the_service_stopped(
     else:
         assert not service["enabled"]
         assert starts == []
+
+
+@pytest.mark.parametrize("record", ["this shape", "another shape"])
+def test_a_restart_leaves_a_server_another_start_put_in_place_while_it_waits(
+    page_dir, monkeypatch, record
+):
+    """A restart, such as `page init`'s, stops the server it finds as it begins and
+    waits for that server to exit, and another start can commit its own server in
+    that wait. The stop compares the server it found on every pass, under the lock
+    that disables the service, so the other server keeps serving and the restart is
+    refused before its block runs. A server whose record a Leaf of another `SERVICE`
+    shape wrote is the one its lease names."""
+    port = available_loopback_port()
+    serving(page_dir, port, "persistent")
+    if record == "another shape":
+        server_model.SERVICE.remove(page_dir / "service.json")
+        cleanup_model.write_json(older_service(page_dir), {"format": "leaf-service/0"})
+    pending = [True]
+
+    def between_passes(_seconds) -> None:
+        if not pending.pop():
+            pytest.fail("the restart stopped the server another start put in place")
+        pending.append(False)
+        # The server the stop disabled exits, and another start commits its own.
+        leases_model.release_lease(HELD_LEASES.pop())
+        another_start(page_dir, port)
+
+    monkeypatch.setattr(hosting_model.time, "sleep", between_passes)
+    with (
+        pytest.raises(hosting_model.ServerReplaced),
+        hosting_model.restarting_server(page_dir, None),
+    ):
+        pytest.fail("the restart ran its block")
+    running = server_model.running_server(page_dir)
+    assert running is not None and running["server_id"] == "another-server"
 
 
 def test_a_restart_leaves_the_service_of_a_session_that_took_the_page_meanwhile(
@@ -550,11 +586,10 @@ def test_follow_copy_retries_in_place_rename_gap_and_abandons_vanished_foreign_c
 
 def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
     """`server _follow` from the copy that replaced a server's own answers as soon
-    as it runs, then restarts that server under itself, at its address and for the
-    session holding the page (`vendoring.follow_copy`). A server another start put in
-    its place, such as one a checkout started, keeps running, and so does one whose
-    session has ended, which retires after its grace; neither is a failure of the
-    follow."""
+    as it runs, then restarts that server, and only that one, under itself, at its
+    address and for the session holding the page (`vendoring.follow_copy`). A server
+    whose session has ended keeps running and retires after its grace, which is no
+    failure of the follow."""
     serving(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
@@ -562,20 +597,18 @@ def test_a_new_copy_restarts_only_the_server_that_asked(claimed, monkeypatch):
     restarted, asking = [], {}
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, server_id):
         heard, _, _ = select.select([asking["server"]], [], [], 0)
         assert heard, "the restart began before the server had its answer"
-        restarted.append((page_dir, harness))
+        restarted.append((page_dir, harness, server_id))
         yield
 
     monkeypatch.setattr(vendoring_model, "restarting_server", restarting)
-    assert follow(claimed, "a-checkout-s-server", asking).exit_code == 0
-    assert restarted == []
     assert follow(claimed, "fixture-server", asking).exit_code == 0
-    assert restarted == [(claimed, holder)]
+    assert restarted == [(claimed, holder, "fixture-server")]
     sessions_model.end_harness_instance("s1")
     assert follow(claimed, "fixture-server", asking).exit_code == 0
-    assert restarted == [(claimed, holder)]
+    assert restarted == [(claimed, holder, "fixture-server")]
 
 
 @pytest.mark.parametrize("replaced_when", ["before restart", "during restart"])
@@ -611,7 +644,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
         yield {}
 
     @contextlib.contextmanager
-    def failing_restart(page_dir, harness):
+    def failing_restart(page_dir, harness, server_id):
         restarted.append((page_dir, harness))
         # Simulate `cmd_stop` having already stopped the old server while leaving
         # `service.json` enabled with the old `server_id`, then `start_server` failing
@@ -653,7 +686,7 @@ def test_follow_copy_hands_over_when_replaced_in_place_and_revives_stopped_servi
     revived = []
 
     @contextlib.contextmanager
-    def reviving_restart(page_dir, harness):
+    def reviving_restart(page_dir, harness, server_id):
         revived.append((page_dir, harness))
         yield
 
@@ -742,7 +775,7 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
         if hooks_run == "another Leaf"
         else cleanup_model.PLUGIN_ROOT,
     )
-    serving(claimed, available_loopback_port(), "session")
+    fixture_service(claimed, available_loopback_port(), "session")
     claim = service_model.page_claim(claimed)
     assert claim is not None
     held_back = Finding(
@@ -750,55 +783,102 @@ def test_a_new_copy_renews_a_page_left_at_an_older_protocol_first(
     )
     renewals = []
 
-    def renew(page_dir, harness, still):
-        assert still(), "the server that asked is the one serving the page"
+    def renew(page_dir, harness, server_id):
+        assert server_id == "fixture-server", "the renewal doesn't name its server"
         renewals.append((page_dir, harness))
         service = server_model.read_service(page_dir)
         assert service is not None
         server_model.write_service(page_dir, {**service, "server_id": "renewed"})
         return held_back
 
-    restarted = []
-
-    @contextlib.contextmanager
-    def restarting(page_dir, harness):
-        restarted.append(page_dir)
-        yield
-
+    starts = []
     monkeypatch.setattr(vendoring_model, "renew_layer", renew)
-    monkeypatch.setattr(vendoring_model, "restarting_server", restarting)
+    monkeypatch.setattr(
+        hosting_model, "start_server", lambda page, **_kwargs: starts.append(page)
+    )
     assert follow(claimed, "fixture-server", {}).exit_code == 0
     if hooks_run == "another Leaf":
         assert renewals == []
         assert agent_queue_model.waking("s1") == []
         return
     assert renewals == [(claimed, harness_model.claim_harness(claim))]
-    assert restarted == [], "the follow restarted the renewed server again"
+    assert starts == [], "the follow restarted the renewed server again"
     assert agent_queue_model.waking("s1") == [str(held_back)]
 
 
 def test_a_stale_follow_leaves_the_server_that_took_its_place(page_dir, monkeypatch):
     """A server can ask the new copy to follow it, and another start can put its own
     server in place on the page before the follow runs. Where the page is at an
-    older page protocol, the follow's renewal restarts the page's server, so it
-    asks, under the renewal's locks, whether the server in place is still the one
-    that asked, and renews and restarts nothing where another took its place: that
-    server keeps running, as it does on a page that needs no renewal."""
+    older page protocol, the follow's renewal restarts the page's server, and its
+    stop finds, under the lock that would disable the service, that the server in
+    place is not the one that asked: that server keeps running and the page keeps
+    its protocol, as a page that needs no renewal keeps its server."""
     serving(page_dir, available_loopback_port(), "session")
-    vendored_at_another_protocol(page_dir)
-    restarted = []
-
-    @contextlib.contextmanager
-    def restarting(directory, harness):
-        restarted.append(directory)
-        yield
-
-    monkeypatch.setattr(vendoring_model, "restarting_server", restarting)
+    foreign = vendored_at_another_protocol(page_dir)
+    monkeypatch.setattr(
+        hosting_model.time,
+        "sleep",
+        lambda _seconds: pytest.fail(
+            "the stale follow stopped the server in its place"
+        ),
+    )
+    monkeypatch.setattr(
+        hosting_model,
+        "start_server",
+        lambda *_args, **_kwargs: pytest.fail("the stale follow restarted the page"),
+    )
     follow(page_dir, "the-server-that-asked", {})
-    assert restarted == [], "the stale follow restarted the server in its place"
-    service = server_model.read_service(page_dir)
-    assert service is not None
-    assert service["enabled"] and service["server_id"] == "fixture-server"
+    running = server_model.running_server(page_dir)
+    assert running is not None and running["server_id"] == "fixture-server"
+    layer = json.loads((page_dir / schema_model.LAYER_FILE).read_text())
+    assert layer["format"] == f"leaf-layer/{foreign}"
+
+
+def test_a_follow_leaves_the_server_another_start_put_in_place(claimed, monkeypatch):
+    """A follow decides to restart the server that asked, and a revival, or another
+    start that leaves the page's claim as it was, can put its own server on the page
+    before the follow's restart reads the service. The follow's stop compares the
+    server that asked under the lock that disables the service, so the other server
+    keeps serving and the follow restarts nothing."""
+    port = available_loopback_port()
+    serving(claimed, port, "session")
+    restart = vendoring_model.restarting_server
+
+    def replaced_first(*args, **kwargs):
+        # The server that asked has died, and a start revives the page.
+        leases_model.release_lease(HELD_LEASES.pop())
+        another_start(claimed, port)
+        return restart(*args, **kwargs)
+
+    monkeypatch.setattr(vendoring_model, "restarting_server", replaced_first)
+    monkeypatch.setattr(
+        hosting_model.time,
+        "sleep",
+        lambda _seconds: pytest.fail("the follow stopped the server in its place"),
+    )
+    starts = []
+    monkeypatch.setattr(
+        hosting_model, "start_server", lambda page, **_kwargs: starts.append(page)
+    )
+
+    vendoring_model.follow_copy(claimed, "fixture-server")
+
+    running = server_model.running_server(claimed)
+    assert running is not None and running["server_id"] == "another-server"
+    assert "restart" not in running
+    assert starts == []
+
+
+def another_start(page_dir: Path, port: int) -> None:
+    """Commit a server another start put on the page while no other holds its lease:
+    the lease naming it, and this shape's service record naming it, as `cmd_serve`
+    commits one."""
+    lease = hosting_model._take_server_lease(page_dir)
+    lease.write(b"another-server")
+    lease.flush()
+    HELD_LEASES.append(lease)
+    service = fixture_service(page_dir, port, "persistent")
+    write_record(page_dir / "service.json", {**service, "server_id": "another-server"})
 
 
 def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):

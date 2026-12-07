@@ -381,8 +381,12 @@ temporary serves prepare no delivery.
 
 A serving producer holds the page's transition lock from bind through acceptance, so a
 second start or a stop waits for it and never adopts an uncommitted listener. A
-refusal or cancellation before acceptance leaves the previous claim, service and
-preview watcher as they were. The lock order is page, then session
+restart (`page init`, a renewal, a server following another copy) disables the
+service only while the server it finds is the one the restart set out to stop,
+read under that lock on each pass of the stop: a server another start committed
+meanwhile keeps serving, and the restart is refused there
+(`hosting.restarting_server`). A refusal or cancellation before acceptance leaves
+the previous claim, service and preview watcher as they were. The lock order is page, then session
 (`transaction.PageTransaction.publishing_claim`): the commit publishes the service and
 then the claim, and does no harness or network work while it holds them. Each acquisition has its own id,
 so a rollback compares claim publications rather than lifecycle fields or timestamps.

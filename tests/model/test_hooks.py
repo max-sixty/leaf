@@ -2814,7 +2814,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
         return acquire(held, path, deadline)
 
     @contextlib.contextmanager
-    def restarting(page_dir, harness):
+    def restarting(page_dir, harness, server_id):
         restarts.append(threading.current_thread() is second)
         if threading.current_thread() is second:
             turned.set()
@@ -2822,7 +2822,7 @@ def test_two_renewals_of_a_page_take_turns(claimed, monkeypatch):
             # The second sets out while the first is stopping the server.
             second.start()
             assert turned.wait(STATED_TIMEOUT)
-        with restart(page_dir, harness):
+        with restart(page_dir, harness, server_id=server_id):
             yield
 
     monkeypatch.setattr(cleanup_model, "acquire", taking_turns)

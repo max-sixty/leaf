@@ -337,7 +337,12 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
   a[A] --> b[B]
   linkStyle 0 stroke:#008060</pre></lf-diagram>
 <lf-diagram id="classes"><pre>classDiagram
-  Animal &lt;|-- Dog</pre></lf-diagram>""",
+  Animal &lt;|-- Dog</pre></lf-diagram>
+<lf-diagram id="dark-group"><pre>flowchart LR
+  subgraph G[Dark]
+    x[X] --> y[Y]
+  end
+  style G fill:#111</pre></lf-diagram>""",
                 head="""<style>
 #flow .pele-edge, #flow .pele-edge-label { color: rgb(220, 38, 38); }
 #flow .pele-node[data-id="alpha"] {
@@ -352,6 +357,7 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
     expect(page.locator("#flow.lf-rendered svg")).to_be_visible()
     expect(page.locator("#styled.lf-rendered svg")).to_be_visible()
     expect(page.locator("#classes.lf-rendered svg")).to_be_visible()
+    expect(page.locator("#dark-group.lf-rendered svg")).to_be_visible()
 
     styles = page.evaluate("""() => {
       const flow = document.getElementById('flow');
@@ -363,6 +369,9 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
       const linkPath = styled.querySelector('.pele-edge path:not(.pele-marker)');
       const linkMarker = styled.querySelector('.pele-edge .pele-marker');
       const clsMarker = document.querySelector('#classes .pele-edge .pele-marker');
+      const dark = document.getElementById('dark-group');
+      const darkPath = dark.querySelector('.pele-edge path:not(.pele-marker)');
+      const darkMarker = dark.querySelector('.pele-edge .pele-marker');
       return {
         edgeStroke: getComputedStyle(edgePath).stroke,
         markerFill: getComputedStyle(edgeMarker).fill,
@@ -373,6 +382,8 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
         linkMarkerFill: getComputedStyle(linkMarker).fill,
         hollowMarkerFill: getComputedStyle(clsMarker).fill,
         hollowMarkerStroke: getComputedStyle(clsMarker).stroke,
+        darkStroke: getComputedStyle(darkPath).stroke,
+        darkMarkerFill: getComputedStyle(darkMarker).fill,
       };
     }""")
     assert styles["edgeStroke"] == "rgb(220, 38, 38)", styles
@@ -384,6 +395,8 @@ def test_diagram_unifies_edge_tone_node_vars_and_dispatches_node_click(browser, 
     assert styles["linkMarkerFill"] == "rgb(0, 128, 96)", styles
     assert styles["hollowMarkerStroke"] == "rgb(220, 38, 38)", styles
     assert styles["hollowMarkerFill"] != "rgb(220, 38, 38)", styles
+    assert styles["darkStroke"] == "rgb(255, 255, 255)", styles
+    assert styles["darkMarkerFill"] == "rgb(255, 255, 255)", styles
 
     page.evaluate("""() => {
       window.clickedNodes = [];

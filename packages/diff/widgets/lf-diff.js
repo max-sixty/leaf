@@ -2958,7 +2958,8 @@ const filesOf = (model           , props           ) => {
 
 function summaryOf(model           , props           )                     {
   const derived = derive(props, model);
-  if (!derived.records || "error" in derived.records) return null;
+  if (props.refusal !== null || !derived.records || "error" in derived.records)
+    return null;
   let additions = 0;
   let deletions = 0;
   let binaryFiles = 0;

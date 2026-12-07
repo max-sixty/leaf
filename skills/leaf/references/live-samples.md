@@ -114,6 +114,9 @@ events on the element.
   started by Reset or a reload, shows the current target.
 - Call `sample.reset()` to start a fresh child from the authored template (the same
   action as pressing Reset).
+- Set `sample.restoreLocation` to the `AbortSignal` for a gesture temporarily borrowing
+  focus from the sample. A fresh active signal asks the child to return to its last
+  focused control. The child checks that its document has focus when it acts.
 
 These methods, properties and events apply to live samples with a direct template. The
 template selects isolated mode even when `interactive` is present.

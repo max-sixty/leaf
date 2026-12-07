@@ -333,3 +333,108 @@ test("worktree derives omitted counts from child lf-diff, defaults clean to 0, i
     bareChanged.remove();
   }
 });
+
+test("worktree stays unavailable while a child lf-diff is pending or refused rather than reporting zero", async () => {
+  await import("../../packages/diff/widgets/lf-diff.js");
+  const { worktreeCounts } = await import("../../packages/diff/widgets/lf-worktree.js");
+  document.body.innerHTML = "<main></main>";
+  const collection = document.createElement("lf-worktree-diffs");
+  collection.id = "pending-refused-trees";
+
+  const pendingRow = document.createElement("lf-worktree");
+  pendingRow.id = "pending-row";
+  pendingRow.setAttribute("label", "Pending");
+  pendingRow.setAttribute("path", "/repo/pending");
+  pendingRow.setAttribute("status", "changed");
+  const pendingDiff =
+    /** @type {HTMLElement & { value?: string | null; summary?: unknown }} */ (
+      document.createElement("lf-diff")
+    );
+  pendingDiff.id = "pending-diff";
+  pendingDiff.setAttribute("source", "pending-patch");
+  pendingRow.append(pendingDiff);
+
+  const refusedRow = document.createElement("lf-worktree");
+  refusedRow.id = "refused-row";
+  refusedRow.setAttribute("label", "Refused");
+  refusedRow.setAttribute("path", "/repo/refused");
+  refusedRow.setAttribute("status", "changed");
+  const refusedDiff =
+    /** @type {HTMLElement & { value?: string; summary?: unknown }} */ (
+      document.createElement("lf-diff")
+    );
+  refusedDiff.id = "refused-diff";
+  refusedDiff.innerHTML = `<pre>diff --git a/a.js b/a.js
+--- a/a.js
++++ b/a.js
+@@ -1 +1 @@
+-a
++b
+diff --git a/a.js b/a.js
+--- a/a.js
++++ b/a.js
+@@ -1 +1 @@
+-b
++c
+</pre>`;
+  refusedRow.append(refusedDiff);
+
+  const cleanRow = document.createElement("lf-worktree");
+  cleanRow.id = "clean-row";
+  cleanRow.setAttribute("label", "Clean");
+  cleanRow.setAttribute("path", "/repo/clean");
+  cleanRow.setAttribute("status", "clean");
+
+  /** @type {unknown[]} */
+  const rowErrors = [];
+  const onError = (event) => {
+    if (event.target === pendingRow || event.target === refusedRow)
+      rowErrors.push(event.error);
+  };
+  collection.addEventListener("error", onError);
+  collection.append(pendingRow, refusedRow, cleanRow);
+  document.querySelector("main").append(collection);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  try {
+    assert.equal(pendingDiff.summary, null);
+    assert.equal(refusedDiff.summary, null);
+    assert.equal(worktreeCounts(pendingRow), null);
+    assert.equal(worktreeCounts(refusedRow), null);
+    assert.deepEqual(worktreeCounts(cleanRow), {
+      files: 0,
+      additions: 0,
+      deletions: 0,
+      binaryFiles: 0,
+    });
+    assert.equal(pendingRow.querySelector(".lf-worktree-stats").textContent, "");
+    assert.equal(refusedRow.querySelector(".lf-worktree-stats").textContent, "");
+    assert.match(cleanRow.querySelector(".lf-worktree-stats").textContent, /0 files/);
+    const overview = collection.firstElementChild;
+    assert.match(
+      overview.querySelector(".lf-worktree-unavailable").textContent,
+      /2 unavailable/,
+    );
+    assert.deepEqual(rowErrors, []);
+
+    // Once the bound diff arrives, the pending row transitions to known with real totals.
+    pendingDiff.value =
+      "diff --git a/p.js b/p.js\n--- a/p.js\n+++ b/p.js\n@@ -1 +1,2 @@\n-x\n+y\n+z\n";
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(worktreeCounts(pendingRow), {
+      files: 1,
+      additions: 2,
+      deletions: 1,
+      binaryFiles: 0,
+    });
+    assert.match(pendingRow.querySelector(".lf-worktree-stats").textContent, /1 file/);
+    assert.match(
+      overview.querySelector(".lf-worktree-unavailable").textContent,
+      /1 unavailable/,
+    );
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /1 file/);
+    assert.match(overview.querySelector(".lf-worktree-stats").textContent, /\+2/);
+  } finally {
+    collection.removeEventListener("error", onError);
+  }
+});

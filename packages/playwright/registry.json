@@ -447,7 +447,7 @@
           "minLength": 1
         },
         "phase": {
-          "enum": ["before", "action", "after", "start", "end"]
+          "enum": ["before", "action", "after"]
         },
         "key": {
           "type": "string",
@@ -459,7 +459,7 @@
     },
     "content": "empty",
     "owners": ["lf-trace"],
-    "instructions": "Set `group` to a Playwright tracing group name (resolves to `phase`, default `after`, of its last successful action—falling back to the last action if none succeeded—and defaults `key` to `group`), or set `target` explicitly (`trace-ARCHIVE_SHA256-image-LOCAL_ID` or `trace-ARCHIVE_SHA256-phase-LOCAL_ID-PHASE`, without repeating `trace-ARCHIVE_SHA256-`; takes precedence over `group`). Missing targets show as unavailable. `lf-trace-compare` pairs bookmarks only by matching `key`.",
+    "instructions": "Set `group` to a Playwright tracing group name (resolves to `phase`, default `after`, of its last successful action—falling back to the last action if none succeeded—and defaults `key` to `group`, or `group:phase` when `phase` is `before` or `action`), or set `target` explicitly (`trace-ARCHIVE_SHA256-image-LOCAL_ID` or `trace-ARCHIVE_SHA256-phase-LOCAL_ID-PHASE`, without repeating `trace-ARCHIVE_SHA256-`; takes precedence over `group`). Missing targets show as unavailable. `lf-trace-compare` pairs bookmarks only by matching `key`; pass an explicit `key` to pair across different phases.",
     "example": "<lf-trace id=\"recorded-checkout\" source=\"checkout-trace\"><lf-trace-bookmark label=\"Popup closes\" group=\"close-popup\"></lf-trace-bookmark></lf-trace>"
   },
   "lf-trace-compare": {

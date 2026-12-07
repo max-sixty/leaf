@@ -87,7 +87,7 @@ test("the user's own input pauses playback and keeps where it stopped", () =>
 test("seeking pauses, clamps to the duration and clears a failed playback", () =>
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true }));
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }));
       s.send(MotionMessage.ClickedPlay());
       s.send(MotionMessage.FailedPlayback());
       assert.deepEqual(kept(s), { time: 0, rate: 1 });
@@ -102,7 +102,7 @@ test("seeking pauses, clamps to the duration and clears a failed playback", () =
 test("recordings keep the time while they play, and their end stops the clock", () =>
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true }));
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 0, complete: true }));
       s.send(MotionMessage.ClickedPlay());
       // The recordings' clock, not the frame's, moves the time.
       s.send(MotionMessage.TickedFrame({ delta: 400 }));
@@ -175,7 +175,7 @@ test("child video normalization enforces muted playsinline and strips conflictin
 test("omitted duration infers video duration while explicit duration overrides it", () => {
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400 }));
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }));
       s.send(MotionMessage.Sought({ time: 2000 }));
       assert.equal(s.model.time, 2000);
       s.send(MotionMessage.Sought({ time: 5000 }));
@@ -189,7 +189,7 @@ test("omitted duration infers video duration while explicit duration overrides i
   // Explicit `duration` overrides inferred video duration.
   story(
     (s) => {
-      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400 }));
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }));
       s.send(MotionMessage.Sought({ time: 2000 }));
       assert.equal(s.model.time, 1000);
     },
@@ -226,6 +226,75 @@ test("illustration with renderFrame but omitted duration reports a failure", asy
     await new Promise((resolve) => setTimeout(resolve));
     assert.match(el.querySelector(".lf-error")?.textContent ?? "", /Give duration/);
     assert.ok(errors.some((err) => /Give duration/.test(String(err))));
+  } finally {
+    el.remove();
+  }
+});
+
+test("shorter video metadata arriving before a longer video preserves restored time until all videos load", async () => {
+  // Story-level check: 2 s arrives first (`complete: false`), 5 s arrives second (`complete: true`).
+  story(
+    (s) => {
+      assert.equal(s.model.time, 4000);
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }));
+      assert.deepEqual([s.model.time, s.model.inferredDuration], [4000, 2000]);
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }));
+      assert.deepEqual([s.model.time, s.model.inferredDuration], [4000, 5000]);
+    },
+    {
+      duration: null,
+      renderFrame: undefined,
+      kept: { clock: { time: 4000, rate: 1 } },
+    },
+  );
+  // Once all videos have reported and the longest is shorter than the restored time, clamp then.
+  story(
+    (s) => {
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }));
+      assert.equal(s.model.time, 4000);
+      s.send(MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }));
+      assert.deepEqual([s.model.time, s.model.inferredDuration], [3000, 3000]);
+    },
+    {
+      duration: null,
+      renderFrame: undefined,
+      kept: { clock: { time: 4000, rate: 1 } },
+    },
+  );
+
+  // Element-level check through DriveStudy with two <video> elements loading out of order.
+  const el = /** @type {HTMLElement & { currentTime?: number }} */ (
+    document.createElement("lf-motion")
+  );
+  el.id = "multi-video-motion";
+  el.setAttribute("aria-label", "Multi-video study");
+  const shortVideo = document.createElement("video");
+  const longVideo = document.createElement("video");
+  let shortDur = Number.NaN;
+  let longDur = Number.NaN;
+  Object.defineProperty(shortVideo, "duration", { get: () => shortDur });
+  Object.defineProperty(longVideo, "duration", { get: () => longDur });
+  el.append(shortVideo, longVideo);
+  el.currentTime = 4000;
+  document.body.append(el);
+  try {
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(el.currentTime, 4000);
+    // 2 s video loads first while 5 s video is still NaN.
+    shortDur = 2;
+    shortVideo.dispatchEvent(new Event("loadedmetadata"));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(el.currentTime, 4000);
+    // 5 s video loads second -> max becomes 5000 ms and 4000 ms survives intact.
+    longDur = 5;
+    longVideo.dispatchEvent(new Event("loadedmetadata"));
+    await new Promise((resolve) => setTimeout(resolve));
+    assert.equal(el.currentTime, 4000);
+    const range = /** @type {HTMLInputElement} */ (
+      el.querySelector('input[type="range"]')
+    );
+    assert.equal(range.max, "5000");
+    assert.equal(range.value, "4000");
   } finally {
     el.remove();
   }

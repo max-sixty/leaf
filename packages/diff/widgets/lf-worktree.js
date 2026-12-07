@@ -33,9 +33,10 @@ export function watchWorktreeDiffs(
     diff.addEventListener("change", reread, { signal });
 }
 
-/** Effective counts for an `<lf-worktree>`: null when `unavailable` or when `changed`
- *  has neither count attributes nor a child `<lf-diff>`; otherwise explicit attributes
- *  winning over child `<lf-diff>` totals (or `0` when `clean`). */
+/** Effective counts for an `<lf-worktree>`: null when `unavailable`, when `changed`
+ *  has neither count attributes nor a child `<lf-diff>`, or when `changed` relies on a
+ *  child `<lf-diff>` whose summary is still pending or refused; otherwise explicit
+ *  attributes winning over child `<lf-diff>` totals (or `0` when `clean`). */
 export function worktreeCounts(host         )                     {
   const status = host.getAttribute("status");
   if (status === "unavailable") return null;
@@ -44,9 +45,15 @@ export function worktreeCounts(host         )                     {
     const diffs = worktreeDiffsOf(host);
     if (!diffs.length && COUNT_ATTRS.every((attr) => !host.hasAttribute(attr)))
       return null;
+    const needsDerived = ["files", "additions", "deletions"].some(
+      (attr) => !host.hasAttribute(attr),
+    );
     for (const diff of diffs) {
       const summary = diff.summary;
-      if (!summary) continue;
+      if (!summary) {
+        if (needsDerived) return null;
+        continue;
+      }
       derived.files += summary.files;
       derived.additions += summary.additions;
       derived.deletions += summary.deletions;
@@ -72,6 +79,7 @@ const WorktreeProps = Schema.Struct({
   path: Schema.String,
   identity: Schema.String,
   status: Schema.String,
+  known: Schema.Boolean,
   files: Schema.Number,
   binary: Schema.Number,
   additions: Schema.String,
@@ -88,8 +96,17 @@ const Worktree = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { label, path, identity, status, files, binary, additions, deletions } =
-      h.props;
+    const {
+      label,
+      path,
+      identity,
+      status,
+      known,
+      files,
+      binary,
+      additions,
+      deletions,
+    } = h.props;
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
@@ -114,7 +131,7 @@ const Worktree = Html.component({
             h.span
               .class("lf-worktree-stats")
               .children(
-                status === "unavailable"
+                !known
                   ? []
                   : [
                       h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
@@ -145,7 +162,7 @@ defineWidget("lf-worktree", Worktree, {
     const head = host.getAttribute("head");
     const status = host.getAttribute("status") ?? "";
     const counts = worktreeCounts(host);
-    if (status === "changed" && counts === null)
+    if (status === "changed" && counts === null && !worktreeDiffsOf(host).length)
       throw new Error(
         "A changed worktree without an <lf-diff> needs explicit count attributes",
       );
@@ -156,6 +173,7 @@ defineWidget("lf-worktree", Worktree, {
         .filter(Boolean)
         .join(" · "),
       status,
+      known: counts !== null,
       files: counts?.files ?? 0,
       binary: counts?.binaryFiles ?? 0,
       additions: String(counts?.additions ?? 0),

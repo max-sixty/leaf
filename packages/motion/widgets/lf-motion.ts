@@ -112,7 +112,11 @@ export const MotionMessage = UiSchema.TaggedEnum({
   Interrupted: {},
   TickedFrame: { delta: Schema.Number },
   ReadVideos: { time: Schema.Number, ended: Schema.Boolean },
-  FoundVideos: { any: Schema.Boolean, duration: Schema.Number },
+  FoundVideos: {
+    any: Schema.Boolean,
+    duration: Schema.Number,
+    complete: Schema.Boolean,
+  },
   FailedPlayback: {},
   FailedDraw: { message: Schema.String },
   Drew: {},
@@ -196,10 +200,12 @@ const DriveStudy = Mount.makeStream(
         let failed = false;
         let found: boolean | undefined;
         let lastDuration: number | undefined;
+        let lastComplete: boolean | undefined;
 
         const report = () => {
           const list = videos();
           let maxDuration = 0;
+          let complete = true;
           for (const video of list) {
             normalizeVideo(video);
             if (!last?.playing && !video.paused) video.pause();
@@ -208,12 +214,18 @@ const DriveStudy = Mount.makeStream(
                 maxDuration,
                 Math.max(1, Math.round(video.duration * 1000)),
               );
+            else complete = false;
           }
           const any = list.length > 0;
-          if (any !== found || maxDuration !== lastDuration)
-            send(MotionMessage.FoundVideos({ any, duration: maxDuration }));
+          if (
+            any !== found ||
+            maxDuration !== lastDuration ||
+            complete !== lastComplete
+          )
+            send(MotionMessage.FoundVideos({ any, duration: maxDuration, complete }));
           found = any;
           lastDuration = maxDuration;
+          lastComplete = complete;
         };
         // Every video is sought once any is off the time: a seek lands on the media's
         // own precision (Chromium truncates to whole microseconds), so a video left
@@ -444,12 +456,15 @@ export const Motion = Html.component({
       const at = ended ? duration : Math.min(duration, time);
       return $.evolve({ time: at, playing: $.model.playing && at < duration });
     },
-    FoundVideos: ($, { any, duration }) => {
+    FoundVideos: ($, { any, duration = 0, complete = true }) => {
       const effective = $.props.duration ?? duration;
+      const shouldClamp = $.props.duration !== null || complete;
       return $.evolve({
         videos: any,
         inferredDuration: duration,
-        ...(effective > 0 && $.model.time > effective ? { time: effective } : {}),
+        ...(shouldClamp && effective > 0 && $.model.time > effective
+          ? { time: effective }
+          : {}),
       });
     },
     FailedPlayback: ($) => $.evolve({ failure: "Failed", playing: false }),
@@ -463,6 +478,7 @@ export const Motion = Html.component({
   view: (h, model) => {
     const { label } = h.props;
     const duration = durationOf(h.props, model);
+    const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     return h.div
       .class("lf-motion-study")
@@ -502,7 +518,7 @@ export const Motion = Html.component({
               .attr("step", "1")
               .attr("aria-label", "Time")
               .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
-              .value(String(model.time))
+              .value(String(shownTime))
               .on("input", ({ value }) =>
                 MotionMessage.Sought({ time: Number(value) }),
               ),

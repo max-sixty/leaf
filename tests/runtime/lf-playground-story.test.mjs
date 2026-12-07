@@ -242,3 +242,22 @@ test("a preset applies fields and declared slices in one tune step and refuses u
     });
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("SettledSetup refuses unknown preset targets on field-only playgrounds and missing instructions", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(verbs()),
+      output: null,
+      initialInstruction: "",
+      presets: [{ place: 0, label: "Typo", settings: { cutoff: 10 } }],
+    });
+    s.send(Message.SettledSetup());
+    const refusals = s.pending
+      .filter(({ command }) => command.name === "PlaygroundRefusal")
+      .map(({ command }) => command.args.words);
+    assert.deepEqual(refusals, [
+      "preset Typo names no field or slice cutoff",
+      "lf-playground needs an <lf-playground-output> or playground.instruction",
+    ]);
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

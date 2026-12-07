@@ -2225,8 +2225,7 @@ const lab = document.getElementById('lab');
 const stage = document.getElementById('stage');
 window.initialSyncValues = lab.values;
 const render = () => {
-  const tone = lab.values?.tone ?? 'calm';
-  const layout = lab.values?.layout ?? 'grid';
+  const { tone, layout } = lab.values;
   const summary = `${tone} / ${layout}`;
   if (stage.textContent !== summary) stage.textContent = summary;
   lab.instruction = `Use ${tone} tone with ${layout} layout.`;
@@ -2234,6 +2233,7 @@ const render = () => {
 lab.slices = {
   layout: { default: 'grid' },
 };
+window.syncValuesAfterSlices = lab.values;
 lab.addEventListener('change', render);
 render();
 """
@@ -2242,6 +2242,10 @@ render();
     page = open_page(browser, url)
     lab = page.locator("#lab")
     assert page.evaluate("window.initialSyncValues") == {"tone": "calm"}
+    assert page.evaluate("window.syncValuesAfterSlices") == {
+        "tone": "calm",
+        "layout": "grid",
+    }
 
     calm = lab.get_by_role("button", name="Calm grid", exact=True)
     bold = lab.get_by_role("button", name="Bold stack", exact=True)
@@ -2266,3 +2270,35 @@ render();
     )
     expect(calm).to_have_attribute("aria-pressed", "true")
     expect(bold).to_have_attribute("aria-pressed", "false")
+
+
+def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
+    browser, serve
+):
+    """After presentation, a field-only playground reports an unknown preset `for`
+    (such as a typo) and a playground missing both `<lf-playground-output>` and
+    `playground.instruction` reports that refusal through `reportFailure`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Broken playground setup",
+                """
+<lf-group id="broken-ask" label="Broken setup"><h1 id="broken-h">Broken setup</h1>
+<lf-playground id="broken-lab">
+  <aside><label>Threshold <input type="number" name="threshold" value="5" /></label></aside>
+  <lf-playground-preset id="preset-strict" label="Strict">
+    <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
+  </lf-playground-preset>
+  <p>Preview</p>
+</lf-playground>
+</lf-group>
+""",
+            )
+        ),
+    )
+    consume_browser_errors(
+        page,
+        "preset Strict names no field or slice cutoff",
+        "lf-playground needs an <lf-playground-output> or playground.instruction",
+    )

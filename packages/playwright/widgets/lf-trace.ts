@@ -3626,7 +3626,7 @@ defineWidget("lf-trace", Trace, {
           throw new Error("A recording bookmark needs its target or group");
         const phase = member.getAttribute("phase");
         const validPhase: Phase | null =
-          phase !== null && phase in PHASES ? (phase as Phase) : null;
+          phase === "before" || phase === "action" || phase === "after" ? phase : null;
         return {
           index,
           target: target ?? null,

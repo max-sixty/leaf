@@ -101,7 +101,8 @@
  *
  * A page's script reads and adds to the configuration through the element. `values`
  * reads the working configuration, an immutable record of every field and slice
- * (falling back to reading authored field values synchronously before the first draw).
+ * (falling back to reading authored field values and declared slice defaults
+ * synchronously before the first flush).
  * `slices` declares named structured slices, each with its authored `default` and an
  * optional `editor` id of the element holding the controls that edit it; a slice the
  * log holds
@@ -181,6 +182,7 @@ import {
   TakeBack,
 } from "/runtime/effect-widget.js";
 import {
+  afterPresentation,
   aimedAt,
   focusDestination,
   move,
@@ -558,6 +560,10 @@ const Model = Schema.Struct({
   controlsHeight: Schema.NullOr(Schema.Number),
   // The instruction a page's script set, which takes the authored one's place.
   instruction: Schema.NullOr(Schema.String),
+  // Whether initial page setup (including page scripts) has settled, and whether
+  // `slices` was already declared and checked against presets.
+  settled: Schema.Boolean,
+  slicesChecked: Schema.Boolean,
 });
 type Model = typeof Model.Type;
 
@@ -577,6 +583,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   ReadInstruction: { text: Schema.String },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
   MeasuredControls: { height: Schema.Number },
+  SettledSetup: {},
 });
 const Message = PlaygroundMessage;
 type Msg = typeof Message.Type;
@@ -1200,8 +1207,27 @@ const Show = Mount.makeStream(
           output.toggleAttribute("data-lf-said", false);
           output.replaceChildren(...children);
         };
+        let alive = true;
+        if (interactive) {
+          if (document.querySelector("script[data-lf-entry]")) {
+            void afterPresentation(
+              () =>
+                new Promise<void>((resolve) => {
+                  if (!alive) return resolve();
+                  Queue.offerUnsafe(queue, Message.SettledSetup());
+                  setTimeout(resolve, 0);
+                }),
+            );
+          } else {
+            queueMicrotask(() => {
+              if (alive) Queue.offerUnsafe(queue, Message.SettledSetup());
+            });
+          }
+        }
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            alive = false;
+            pendingSlices.delete(host);
             restoreOutput();
           }),
         );
@@ -1605,6 +1631,8 @@ export const Playground = Html.component({
         submitLabel: props.initialSubmitLabel,
         controlsHeight: null,
         instruction: null,
+        settled: false,
+        slicesChecked: false,
       },
       props,
     );
@@ -1734,9 +1762,14 @@ export const Playground = Html.component({
         for (const name of Object.keys(preset.settings))
           if (!Object.hasOwn(defaults, name))
             refused.push(`preset ${preset.label} names no field or slice ${name}`);
-      return $.set({ ...model, values, defaults, pending, editors }).run(
-        ...refused.map((words) => Refuse.make({ words })),
-      );
+      return $.set({
+        ...model,
+        values,
+        defaults,
+        pending,
+        editors,
+        slicesChecked: true,
+      }).run(...refused.map((words) => Refuse.make({ words })));
     },
     // A script sets the fields and slices it names, as the user's edit; a value equal to
     // the one held changes nothing, so setting `values` to itself does nothing.
@@ -1774,6 +1807,27 @@ export const Playground = Html.component({
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
+    // After page scripts finish initial setup, report any preset target that still
+    // matches no field or declared slice, and any playground missing both an authored
+    // `<lf-playground-output>` and a script-supplied `instruction`.
+    SettledSetup: ($) => {
+      const { props, model } = $;
+      if (model.settled) return $;
+      const refused: string[] = [];
+      if (!model.slicesChecked)
+        for (const preset of props.presets)
+          for (const name of Object.keys(preset.settings))
+            if (!Object.hasOwn(model.defaults, name))
+              refused.push(`preset ${preset.label} names no field or slice ${name}`);
+      if (props.output === null && !instructionOf(model))
+        refused.push(
+          "lf-playground needs an <lf-playground-output> or playground.instruction",
+        );
+      const step = $.evolve({ settled: true });
+      return refused.length
+        ? step.run(...refused.map((words) => Refuse.make({ words })))
+        : step;
+    },
   },
   subscriptions: ({ props, model }) => [
     MemberSets(),
@@ -1885,7 +1939,8 @@ export const Playground = Html.component({
       ? controlsRegion
       : controlsRegion.onMount(Controls());
     const instructionId = `${id}-instruction`;
-    const unavailable = choose?.unavailable ?? (!text ? "no instruction text" : null);
+    const unavailable =
+      choose?.unavailable ?? (model.settled && !text ? "no instruction text" : null);
     const instructionPane = h.div
       .class("lf-playground-instruction-region")
       .attrs({
@@ -2370,18 +2425,47 @@ defineWidget("lf-playground", Playground, {
   inputs: (host, { get }) => readForm(get, host),
 });
 
-// Before the first draw reports `values`, read authored field values synchronously so
-// scripts running at upgrade time don't need an `if (!values) return` guard.
+// Before the first flush reports `values` (and right after a script assigns `slices`),
+// include authored field values and declared slice defaults synchronously so setup code
+// doesn't need an `if (!values)` guard or fallback defaults.
+const pendingSlices = new WeakMap<HTMLElement, Record<string, Json>>();
 const PlaygroundElement = customElements.get("lf-playground");
 const valuesDescriptor =
   PlaygroundElement &&
   Object.getOwnPropertyDescriptor(PlaygroundElement.prototype, "values");
+const slicesDescriptor =
+  PlaygroundElement &&
+  Object.getOwnPropertyDescriptor(PlaygroundElement.prototype, "slices");
+if (PlaygroundElement && slicesDescriptor?.set) {
+  const setSlices = slicesDescriptor.set;
+  Object.defineProperty(PlaygroundElement.prototype, "slices", {
+    ...slicesDescriptor,
+    set(this: HTMLElement, value: unknown) {
+      setSlices.call(this, value);
+      const defaults: Record<string, Json> = {};
+      if (isRecord(value))
+        for (const [name, slice] of Object.entries(value))
+          if (isRecord(slice) && Object.hasOwn(slice, "default"))
+            defaults[name] = jsonSnapshot(slice.default, `slice ${name}`);
+      pendingSlices.set(this, defaults);
+    },
+  });
+}
 if (PlaygroundElement && valuesDescriptor?.get) {
   const reported = valuesDescriptor.get;
   Object.defineProperty(PlaygroundElement.prototype, "values", {
     ...valuesDescriptor,
     get(this: HTMLElement) {
-      return reported.call(this) ?? readAuthoredValues(this);
+      const base = reported.call(this) ?? readAuthoredValues(this);
+      const slices = pendingSlices.get(this);
+      if (!slices) return base;
+      let merged: Record<string, Json> | null = null;
+      for (const [name, initial] of Object.entries(slices)) {
+        if (Object.hasOwn(base, name)) continue;
+        const target = (merged ??= { ...base });
+        target[name] = initial;
+      }
+      return merged ? Object.freeze(merged) : base;
     },
   });
 }

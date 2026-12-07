@@ -24,7 +24,9 @@ apart two controls with the same name.
 To compare recordings, import each under its own source and put their viewers inside one
 `lf-trace-compare`, with a `label` on each. Each direct child is one recording view:
 a viewer or a wrapper holding it and its caption. Put a shared introduction beside the comparison. Give `target` bookmarks for
-corresponding steps the same `key` (`group` bookmarks default `key` to `group`). An input
+corresponding steps the same `key`. A `group` bookmark defaults `key` to `group` (or
+`group:phase` when `phase` is `before` or `action`), so pass an explicit `key` when
+pairing across different phases. An input
 can produce different results across versions, so name its identity separately from the
 outcome the reader should inspect.
 

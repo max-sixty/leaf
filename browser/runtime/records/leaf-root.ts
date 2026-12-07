@@ -574,12 +574,43 @@ export function mountPage(nodes: readonly SourceNode[]) {
   page = { tree, nodes };
 }
 
-/** Reconcile the live page tree with incoming `nextNodes` and resolve once Effect UI
- *  commits and `document:revision` presents. */
-export async function revisePage(nextNodes: readonly SourceNode[], roots: Roots) {
+/** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
+ *  page shows now. Effect UI keeps an element whose source node keeps its key, and the
+ *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
+ *  only beneath kept ancestors. */
+export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
+  if (!page) throw new Error("leaf: the page's root stands nowhere");
+  const nodes = reviseSource(page.nodes, nextNodes, roots);
+  const kept = new Set<SourceElement>();
+  const keys = new Set<unknown>();
+  const visit = (list: readonly SourceNode[]) => {
+    for (const node of list) {
+      if (typeof node === "string") continue;
+      kept.add(node);
+      keys.add(node.key);
+      visit(node.children);
+    }
+  };
+  visit(nodes);
+  const keeps = (element: Element) => {
+    for (
+      let at: Node | null = element;
+      at;
+      at = at instanceof ShadowRoot ? at.host : at.parentNode
+    ) {
+      const src = (at as Element).lfSourceNode as SourceElement | undefined;
+      if (src) return at === element ? keys.has(src.key) : kept.has(src);
+    }
+    return false;
+  };
+  return { nodes, keeps };
+}
+
+/** Draw a planned revision's tree on the live page and resolve once Effect UI commits
+ *  and `document:revision` presents. */
+export async function revisePage(nodes: readonly SourceNode[]) {
   if (!page) throw new Error("leaf: the page's root stands nowhere");
   const current = page;
-  const nodes = reviseSource(current.nodes, nextNodes, roots);
   const region = attachApplicationPresentation("document:revision");
   try {
     const ticket = region.present();

@@ -1,99 +1,279 @@
 --- a/node_modules/effect/dist/reactivity/AtomRegistry.js
 +++ b/node_modules/effect/dist/reactivity/AtomRegistry.js
-@@ -457,12 +457,17 @@
+@@ -286,7 +286,7 @@
+       try {
+         node.value();
+       } catch (error) {
+-        if ((node.state & NodeFlags.waitingForValue) === 0) throw error;
++        if (error !== node.error) throw error;
+       }
+     }
+     const remove = node.subscribe(function () {
+@@ -457,7 +457,10 @@
    // 1 << 0
    initialized: 2,
    // 1 << 1,
 -  waitingForValue: 4 // 1 << 2
 +  waitingForValue: 4,
 +  // 1 << 2
-+  // an atom it reads, directly or further up, has changed
++  // an atom it read may have changed since
 +  check: 8 // 1 << 3
  };
  const NodeState = {
    uninitialized: NodeFlags.alive | NodeFlags.waitingForValue,
-   stale: NodeFlags.alive | NodeFlags.initialized | NodeFlags.waitingForValue,
-   valid: NodeFlags.alive | NodeFlags.initialized,
-+  // the value may be stale: it is current once every atom it read is
-+  check: NodeFlags.alive | NodeFlags.initialized | NodeFlags.check,
-   removed: 0
- };
- class NodeImpl {
-@@ -496,6 +501,7 @@
-       case NodeState.uninitialized:
-         return "uninitialized";
-       case NodeState.stale:
-+      case NodeState.check:
-         return "stale";
-       case NodeState.valid:
-         return "valid";
-@@ -509,12 +515,17 @@
+@@ -481,8 +484,11 @@
+   // the parents, and their lifetimes, of a build that kept the seed without
+   // reaching the effect, such as one waiting for a runtime
+   keptParents;
+-  invalidatedDuringBuild = false;
+-  failed = false;
++  // what the last build threw, which a read rethrows in place of the value
++  error = noFailure;
++  // Counts the changes to what a read returns. A build records the version of
++  // each atom it reads, and its result stands while every one still holds.
++  version = 0;
+   writing = 0;
+   // Every parent that holds this node as a child. A stale node keeps the
+   // parents of its last build, so they are not released and their next change
+@@ -492,28 +498,29 @@
+   listeners = /*#__PURE__*/new Set();
+   observedChildren = 0;
+   currentState() {
+-    switch (this.state) {
+-      case NodeState.uninitialized:
+-        return "uninitialized";
+-      case NodeState.stale:
+-        return "stale";
+-      case NodeState.valid:
+-        return "valid";
+-      default:
+-        return "removed";
+-    }
++    if ((this.state & NodeFlags.alive) === 0) return "removed";
++    if ((this.state & NodeFlags.initialized) === 0) return "uninitialized";
++    return this.current ? "valid" : "stale";
+   }
+   get canBeRemoved() {
+     return !this.atom.keepAlive && this.listeners.size === 0 && this.children.size === 0 && this.state !== 0;
+   }
    get building() {
-     return this.lifetime !== undefined && this.lifetime.reads !== undefined;
+-    return this.lifetime !== undefined && this.lifetime.reads !== undefined;
++    return this.lifetime !== undefined && this.lifetime.building;
    }
 -  // An observed node is rebuilt as soon as it goes stale, because something
 -  // waits for its value without reading it. The count spares walking the
 -  // children on every invalidation.
-+  // Something waits for this node's value, directly or through an atom that
-+  // reads it. The count spares walking the children on every invalidation.
-   get isObserved() {
-     return !this.atom.lazy || this.listeners.size > 0 || this.observedChildren > 0;
-   }
++  // Whether what a read returns stands without building or checking
++  get current() {
++    return (this.state & (NodeFlags.waitingForValue | NodeFlags.check)) === 0;
++  }
 +  // Something outside the graph waits for this node's value without reading
-+  // it, so a change brings it current at once; the atoms it reads are brought
-+  // current as it reads them.
++  // it, so a batch brings it current as it ends.
 +  get isEager() {
 +    return !this.atom.lazy || this.listeners.size > 0;
 +  }
++  // Something waits for this node's value, directly or through an atom that
++  // reads it. The count spares walking the children on every change.
+   get isObserved() {
+-    return !this.atom.lazy || this.listeners.size > 0 || this.observedChildren > 0;
++    return this.isEager || this.observedChildren > 0;
+   }
    childObserved(delta) {
      const observed = this.isObserved;
-     this.observedChildren += delta;
-@@ -529,11 +540,13 @@
+@@ -529,65 +536,50 @@
    }
    _value = undefined;
    value() {
-+    const failure = this.state === NodeState.check ? resolve(this) : noFailure;
-     // a build can be superseded by a nested one, and that one staled again
-     // before the outer read returns
-     while ((this.state & NodeFlags.waitingForValue) !== 0) {
-       this.build();
-     }
-+    if (failure !== noFailure) throw failure;
+-    // a build can be superseded by a nested one, and that one staled again
+-    // before the outer read returns
+-    while ((this.state & NodeFlags.waitingForValue) !== 0) {
+-      this.build();
+-    }
++    if (!this.current) batch(() => bringCurrent(this));
++    if (this.error !== noFailure) throw this.error;
      return this._value;
    }
    build() {
-@@ -557,9 +570,17 @@
-       lifetime.reads = undefined;
-       if (this.lifetime === lifetime) {
-         this.dropUnread(reads);
-+        // the parents in the order this build read them, which `resolve` follows
-+        this.parents = reads;
-         if (!read) this.fail();
-       }
+     const lifetime = makeLifetime(this);
+-    // release a failed or superseded build; its finalizers run only once, so
+-    // their failure is rethrown once this build commits
+-    try {
+-      this.disposeLifetime();
+-    } catch (error) {
+-      lifetime.failure = error;
++    const previous = this.lifetime;
++    if (previous !== undefined) {
++      this.lifetime = undefined;
++      release([previous]);
      }
-+    if (this.lifetime === lifetime && this.invalidatedDuringBuild) {
-+      // an atom it read changed while it built: `value` builds it again
-+      this.invalidatedDuringBuild = false;
-+      if (lifetime.failure !== noFailure) throw lifetime.failure;
-+      return;
+-    this.invalidatedDuringBuild = false;
++    lifetime.epoch = batchState.changes;
+     this.lifetime = lifetime;
+-    let value;
+-    let read = false;
++    let value = undefined;
++    let error = noFailure;
+     try {
+       value = this.atom.read(lifetime);
+-      read = true;
+-    } finally {
+-      const reads = lifetime.reads;
+-      lifetime.reads = undefined;
+-      if (this.lifetime === lifetime) {
+-        this.dropUnread(reads);
+-        if (!read) this.fail();
+-      }
++    } catch (thrown) {
++      error = thrown;
+     }
+-    if (this.lifetime === lifetime && (this.state & NodeFlags.waitingForValue) !== 0) {
+-      if (this.skipInitialRun && Result.isAsyncResult(this._value) && this._value.waiting && Result.isAsyncResult(value) && Result.isFailure(value)) {
+-        // Runtime acquisition can fail before the effect consumes its seed.
+-        this.preserveInitialValueOnBuild = false;
+-        this.skipInitialRun = false;
+-      }
+-      if (this.preserveInitialValueOnBuild) {
+-        this.preserveInitialValueOnBuild = false;
+-        if (this.skipInitialRun) {
+-          this.keptParents = Array.from(this.parents, parent => [parent, parent.lifetime]);
+-        }
+-        this.failed = false;
+-        this.state = NodeState.valid;
+-      } else {
+-        this.setValue(value);
+-      }
++    lifetime.building = false;
++    if (this.lifetime !== lifetime) return;
++    this.dropUnread(lifetime.reads);
++    if (lifetime.epoch !== batchState.changes && !readsHold(undefined, lifetime.reads)) {
++      // an atom it read has changed since: the result is dropped, and the
++      // reader builds it again
++      return this.discard(lifetime);
+     }
+-    if (lifetime.failure !== noFailure) throw lifetime.failure;
+-  }
+-  // A build that threw leaves its dependents holding, or reading, a value
+-  // this node no longer stands behind, so they go stale and rebuild when
+-  // pulled or observed. The read's error is the one reported.
+-  fail() {
+-    this.failed = true;
+-    try {
+-      this.invalidateChildren();
+-    } catch {
+-      // an observed dependent rebuilt and met the same failure
++    // a `setSelf` during the build published its value
++    if ((this.state & NodeFlags.waitingForValue) === 0) return;
++    if (error !== noFailure) return this.setError(error);
++    if (this.skipInitialRun && Result.isAsyncResult(this._value) && this._value.waiting && Result.isAsyncResult(value) && Result.isFailure(value)) {
++      // Runtime acquisition can fail before the effect consumes its seed.
++      this.preserveInitialValueOnBuild = false;
++      this.skipInitialRun = false;
 +    }
-     if (this.lifetime === lifetime && (this.state & NodeFlags.waitingForValue) !== 0) {
-       if (this.skipInitialRun && Result.isAsyncResult(this._value) && this._value.waiting && Result.isAsyncResult(value) && Result.isFailure(value)) {
-         // Runtime acquisition can fail before the effect consumes its seed.
-@@ -657,7 +678,9 @@
-     const recovered = this.failed;
-     this.failed = false;
-     const initialized = (this.state & NodeFlags.initialized) !== 0;
--    this.state = NodeState.valid;
-+    // a value set while an atom it reads may have changed, as by a request that
-+    // change outdated, is checked when next read
-+    if (this.state !== NodeState.check) this.state = NodeState.valid;
-     if (initialized && this.atom.equals(this._value, value)) {
-       if (recovered) this.invalidateChildren();
-       return;
-@@ -689,47 +712,14 @@
++    if (this.preserveInitialValueOnBuild) {
++      this.preserveInitialValueOnBuild = false;
++      if (this.skipInitialRun) {
++        this.keptParents = Array.from(this.parents, parent => [parent, parent.lifetime]);
++      }
++      this.state = NodeState.valid;
++    } else {
++      this.setValue(value);
      }
    }
+   readTracked(atom, lifetime) {
+@@ -602,21 +594,14 @@
+         parent.childObserved(1);
+       }
+     }
+-    try {
+-      return parent.value();
+-    } catch (error) {
+-      // the parent may have got its value and failed only to update another
+-      // dependent: this build still takes the value, and rethrows once it is done
+-      if (lifetime.reads === undefined || parent.state !== NodeState.valid) throw error;
+-      if (lifetime.failure === noFailure) lifetime.failure = error;
+-      return parent._value;
+-    } finally {
+-      // read once the parent has answered: its commit while it is being
+-      // pulled is the value this build is about to receive
+-      if (lifetime.reads !== undefined && !lifetime.disposed) {
+-        lifetime.reads.add(parent);
+-      }
++    bringCurrent(parent);
++    // the first version read: a later read that differs means the build saw
++    // the parent change, and is dropped as it returns
++    if (lifetime.building && !lifetime.disposed && !lifetime.reads.has(parent)) {
++      lifetime.reads.set(parent, parent.version);
+     }
++    if (parent.error !== noFailure) throw parent.error;
++    return parent._value;
+   }
+   dropUnread(reads) {
+     if (reads.size === this.parents.size) return;
+@@ -646,108 +631,53 @@
+       this.state = NodeState.stale;
+       this._value = value;
+       if (this.listeners.size > 0) {
+-        this.announce();
++        batch(() => batchState.notify.add(this));
+       }
+       return;
+     }
+     this.setValue(value);
+   }
+   setValue(value) {
+-    // dependents that failed along with this node get another try
+-    const recovered = this.failed;
+-    this.failed = false;
++    if (batchState.depth === 0) return batch(() => this.setValue(value));
+     const initialized = (this.state & NodeFlags.initialized) !== 0;
++    // dependents that read the failure read again even when the value is unchanged
++    const recovered = this.error !== noFailure;
+     this.state = NodeState.valid;
++    this.error = noFailure;
+     if (initialized && this.atom.equals(this._value, value)) {
+-      if (recovered) this.invalidateChildren();
+-      return;
+-    }
+-    this._value = value;
+-    let failure = noFailure;
+-    try {
+-      // A first value cannot replace one held by a dependent. Recovery still
+-      // retries dependents whose reads failed before this node had a value.
+-      if (initialized || recovered) this.invalidateChildren();
+-    } catch (error) {
+-      failure = error;
+-    }
+-    // the value is committed, so its listeners hear of it even when a dependent failed
+-    if (this.listeners.size > 0) {
+-      try {
+-        this.announce();
+-      } catch (error) {
+-        if (failure === noFailure) failure = error;
+-      }
+-    }
+-    if (failure !== noFailure) throw failure;
+-  }
+-  announce() {
+-    if (batchState.phase === BatchPhase.collect) {
+-      batchState.notify.add(this);
++      if (!recovered) return;
+     } else {
+-      this.notify();
++      this._value = value;
++      if (this.listeners.size > 0) batchState.notify.add(this);
+     }
++    this.version++;
++    markChildren(this);
+   }
++  // A build that threw holds the error as its result until an atom it read
++  // changes, so every dependent reads the same failure.
++  setError(error) {
++    this.state &= NodeFlags.alive | NodeFlags.initialized;
++    if (this.error === error) return;
++    this.error = error;
++    this.version++;
++    markChildren(this);
++  }
    invalidate() {
 -    if (this.state === NodeState.valid) {
 -      this.state = NodeState.stale;
@@ -107,8 +287,15 @@
 -      this.build();
 -    } else {
 -      this.propagate();
--    }
-+    markStale([this]);
++    if (batchState.depth === 0) return batch(() => this.invalidate());
++    const lifetime = this.lifetime;
++    this.lifetime = undefined;
++    if ((this.state & NodeFlags.alive) !== 0) {
++      this.state = this.state & ~NodeFlags.check | NodeFlags.waitingForValue;
+     }
++    batchState.stale.push(this);
++    markChildren(this);
++    if (lifetime !== undefined) release([lifetime]);
    }
 -  propagate() {
 -    if (batchState.phase === BatchPhase.collect) {
@@ -122,12 +309,12 @@
 -      this.invalidateChildren();
 -    }
 -  }
-   invalidateChildren() {
-     if (this.children.size === 0) {
-       return;
-     }
+-  invalidateChildren() {
+-    if (this.children.size === 0) {
+-      return;
+-    }
 -    let failure = noFailure;
-     // a snapshot: a rebuild adds and drops children
+-    // a snapshot: a rebuild adds and drops children
 -    for (const child of Array.from(this.children)) {
 -      if (!child.affectedBy(this)) continue;
 -      try {
@@ -137,128 +324,284 @@
 -      }
 -    }
 -    if (failure !== noFailure) throw failure;
-+    markStale(Array.from(this.children).filter(child => child.affectedBy(this)));
++  // Drops a build, or a request, made from atoms that have changed since: its
++  // lifetime is released, and the atom builds again when read or settled.
++  discard(lifetime) {
++    if (this.lifetime === lifetime) this.invalidate();
    }
-   // Whether a change of the parent reaches this node: it holds the parent's
-   // value, or a running build has already read it. A stale node is stale
-@@ -737,7 +727,7 @@
-   // value. The exception is an observed node that is still stale: its rebuild
-   // failed, and a parent that has a value again is its chance to recover.
-   affectedBy(parent) {
+-  // Whether a change of the parent reaches this node: it holds the parent's
+-  // value, or a running build has already read it. A stale node is stale
+-  // already, and a build that has not read the parent yet will read the new
+-  // value. The exception is an observed node that is still stale: its rebuild
+-  // failed, and a parent that has a value again is its chance to recover.
+-  affectedBy(parent) {
 -    if (this.state === NodeState.valid) return true;
-+    if (this.state === NodeState.valid || this.state === NodeState.check) return true;
-     const reads = this.lifetime?.reads;
-     if (reads !== undefined) return reads.has(parent);
-     return this.isObserved && parent.state === NodeState.valid;
-@@ -1049,19 +1039,101 @@
-   batchState.phase = previousPhase;
+-    const reads = this.lifetime?.reads;
+-    if (reads !== undefined) return reads.has(parent);
+-    return this.isObserved && parent.state === NodeState.valid;
+-  }
+-  notify() {
+-    if (batchState.phase === BatchPhase.commit) {
+-      batchState.notify.delete(this);
+-    }
+-    runAll(this.listeners, invoke);
+-  }
+   disposeLifetime() {
+     const lifetime = this.lifetime;
+     if (lifetime !== undefined) {
+@@ -917,9 +847,22 @@
+     if (this.disposed) return;
+     this.addFinalizer(this.node.registry.subscribe(atom, f, options));
+   },
++  // A value from atoms that have changed since the build read them is
++  // dropped, and the atom builds again.
+   setSelf(a) {
+     if (this.disposed) return;
+-    this.node.setValue(a);
++    if (batchState.depth === 0) return batch(() => this.setSelf(a));
++    const node = this.node;
++    if (this.building) {
++      if (this.epoch !== batchState.changes) {
++        if (!readsHold(undefined, this.reads)) return node.discard(this);
++        this.epoch = batchState.changes;
++      }
++    } else if (!node.current) {
++      if ((node.state & NodeFlags.check) === 0 || !readsHold(node, this.reads)) return node.discard(this);
++    }
++    if (this.disposed) return;
++    node.setValue(a);
+   },
+   set(atom, value) {
+     if (this.disposed) return;
+@@ -958,8 +901,9 @@
+   get.disposed = false;
+   get.finalizers = undefined;
+   get.node = node;
+-  get.reads = new Set();
+-  get.failure = noFailure;
++  get.reads = new Map();
++  get.building = true;
++  get.epoch = 0;
+   return get;
+ };
+ class WriteContextImpl {
+@@ -988,18 +932,16 @@
+ /**
+  * @internal
+  */
+-export const BatchPhase = {
+-  disabled: 0,
+-  collect: 1,
+-  commit: 2
+-};
+-/**
+- * @internal
+- */
+ export const batchState = {
+-  phase: BatchPhase.disabled,
+   depth: 0,
++  // counts the markings; a build that began at the current count read no atom
++  // that has changed since
++  changes: 0,
++  // the first failure raised outside the batch's callback, such as a finalizer's
++  failure: noFailure,
++  // the atoms the batch's changes reached, each queued as it was marked
+   stale: [],
++  // the atoms whose listeners hear of a change once the batch ends
+   notify: /*#__PURE__*/new Set(),
+   written: /*#__PURE__*/new Set()
+ };
+@@ -1007,8 +949,6 @@
+  * @internal
+  */
+ export function batch(f) {
+-  const previousPhase = batchState.phase;
+-  batchState.phase = BatchPhase.collect;
+   batchState.depth++;
+   let failure = noFailure;
+   try {
+@@ -1017,51 +957,145 @@
+     failure = error;
+   }
+   if (batchState.depth === 1) {
+-    // what `f` changed before it failed is committed, so it is still rebuilt and heard
++    // what `f` changed before it failed is still settled and heard
++    settle();
++    if (failure === noFailure) failure = batchState.failure;
++    batchState.failure = noFailure;
++  }
++  batchState.depth--;
++  if (batchState.depth === 0) {
++    // Listeners run once the batch has ended. A write one makes is settled and
++    // heard before it returns, and a listener still waiting hears the value
++    // that write left.
+     const {
+-      notify,
+-      stale
++      notify
+     } = batchState;
+-    let i = 0;
+-    do {
+-      batchState.phase = BatchPhase.collect;
+-      for (; i < stale.length; i++) {
+-        try {
+-          batchRebuildNode(stale[i]);
+-        } catch (error) {
+-          if (failure === noFailure) failure = error;
+-        }
++    for (const node of notify) {
++      notify.delete(node);
++      try {
++        runAll(node.listeners, invoke);
++      } catch (error) {
++        if (failure === noFailure) failure = error;
+       }
+-      batchState.phase = BatchPhase.commit;
+-      for (const node of notify) {
+-        try {
+-          node.notify();
+-        } catch (error) {
+-          if (failure === noFailure) failure = error;
+-        }
+-      }
+-    } while (i < stale.length);
+-    batchState.stale = [];
+-    notify.clear();
+-    batchState.written.clear();
++    }
+   }
+-  batchState.depth--;
+-  batchState.phase = previousPhase;
    if (failure !== noFailure) throw failure;
  }
-+// Services a marked node at the batch commit. One that something waits for is
-+// brought current. One that nothing reads from below, and that nothing brought
-+// current during the batch, goes stale and releases what it holds, as a change
-+// does to the atoms it reaches directly. A running build takes the change as it
-+// returns (`build`).
- function batchRebuildNode(node) {
+-function batchRebuildNode(node) {
 -  if (node.state === NodeState.valid) {
 -    if (!node.invalidatedDuringBuild) {
 -      return;
 -    }
 -    node.invalidatedDuringBuild = false;
-+  if (node.building) return;
-+  if (node.isEager || node.writing > 0 || batchState.written.has(node)) {
-+    node.value();
-+  } else if (node.state === NodeState.check && !node.isObserved) {
-     node.state = NodeState.stale;
-     node.disposeLifetime();
+-    node.state = NodeState.stale;
+-    node.disposeLifetime();
++// Brings current the atoms the batch's changes reached that something waits
++// for: one with a listener, one that is not lazy, or one being written, as a
++// call to an `Atom.fn` is. The atoms those read are brought current as they are
++// read. Once they have settled, a reached atom that nothing reads any more
++// goes stale and releases what it holds, as it would outside a batch.
++function settle() {
++  const queue = batchState.stale;
++  let settled = 0;
++  let released = 0;
++  while (settled < queue.length) {
++    for (; settled < queue.length; settled++) {
++      const node = queue[settled];
++      if (node.building || !(node.isEager || node.writing > 0 || batchState.written.has(node))) continue;
++      try {
++        bringCurrent(node);
++        if (node.error !== noFailure) report(node.error);
++      } catch (error) {
++        report(error);
++      }
++    }
++    const lifetimes = [];
++    for (; released < queue.length; released++) {
++      const node = queue[released];
++      if (node.current || node.isObserved || node.building) continue;
++      node.state = node.state & ~NodeFlags.check | NodeFlags.waitingForValue;
++      if (node.lifetime !== undefined) lifetimes.push(node.lifetime);
++      node.lifetime = undefined;
++    }
++    release(lifetimes);
    }
 -  if (node.isObserved || node.writing > 0 || batchState.written.has(node)) {
 -    node.value();
 -  } else {
 -    node.invalidateChildren();
++  batchState.stale = [];
++  batchState.written.clear();
 +}
-+// Marks what a change reaches before anything rebuilds. Each of `nodes` no
-+// longer holds a current value, and every atom below them may not (`check`). A
-+// running build that has read a marked atom builds again as it returns. The
-+// nodes, and the atoms below them that something waits for or nothing reads
-+// from, join the batch queue, whose commit services them (`batchRebuildNode`);
-+// outside a batch, a change is a batch of its own. An atom below that is stale
-+// or checked already was marked by an earlier change, and joins the queue again
-+// so that one whose rebuild failed gets another try. What `nodes` held is
-+// released once marking ends, so a finalizer reads a graph the whole change has
-+// reached.
-+function markStale(nodes) {
-+  if (batchState.phase !== BatchPhase.collect) return batch(() => markStale(nodes));
-+  const released = [];
-+  for (const node of nodes) {
-+    if (node.state === NodeState.valid || node.state === NodeState.check) {
-+      node.state = NodeState.stale;
-+      if (node.lifetime !== undefined) released.push(node.lifetime);
-+      node.lifetime = undefined;
-+    } else if (node.building) {
-+      node.invalidatedDuringBuild = true;
-+    }
-+    batchState.stale.push(node);
-   }
-+  const below = nodes.slice();
++// Marks every atom below `node` as possibly stale (`check`), and queues each
++// for the batch's end. An atom marked already is passed over with everything
++// below it, which were marked with it; a running build checks what it read as
++// it returns.
++function markChildren(node) {
++  batchState.changes++;
++  const below = [node];
 +  for (let parent = below.pop(); parent !== undefined; parent = below.pop()) {
 +    for (const child of parent.children) {
-+      if (child.state === NodeState.valid) {
-+        child.state = NodeState.check;
-+        below.push(child);
-+        if (!child.isObserved) batchState.stale.push(child);
-+      } else if (child.building) {
-+        if (child.lifetime.reads.has(parent)) child.invalidatedDuringBuild = true;
++      if (!child.current) continue;
++      child.state |= NodeFlags.check;
++      batchState.stale.push(child);
++      below.push(child);
++    }
+   }
+ }
++// Brings `node` current: an atom that may be stale is current once what its
++// last build read holds, and builds otherwise.
++function bringCurrent(node) {
++  if ((node.state & NodeFlags.check) !== 0) {
++    if (node.lifetime !== undefined) readsHold(node, node.lifetime.reads);else node.state = node.state & ~NodeFlags.check | NodeFlags.waitingForValue;
++  }
++  // a build can be superseded by a nested one, and that one staled again
++  // before the outer read returns
++  while ((node.state & NodeFlags.waitingForValue) !== 0) {
++    node.build();
++  }
++}
++// Whether every atom in `reads`, which `node`'s build read, still returns the
++// version read, bringing each current first in the order it was read. A checked
++// `node` becomes current if they hold and stale otherwise, and so does each
++// checked atom met on the way, without recursing up its reads. Bringing an atom
++// current can change one checked before it, as a build that writes does, or
++// build the atom being checked again, so a check holds only for the build that
++// made it, and its versions are compared again whenever anything changed meanwhile.
++function readsHold(node, reads) {
++  const frames = [makeFrame(node, reads)];
++  for (;;) {
++    const frame = frames[frames.length - 1];
++    let holds = false;
++    if (frame.node !== undefined && (frame.node.state & NodeFlags.check) === 0) {
++      // settled by another path meanwhile
++      holds = frame.node.current;
++    } else if (frame.next < frame.reads.length) {
++      const [parent, version] = frame.reads[frame.next];
++      if ((parent.state & NodeFlags.check) !== 0 && parent.lifetime !== undefined) {
++        frames.push(makeFrame(parent, parent.lifetime.reads));
 +        continue;
 +      }
-+      if (child.isEager) batchState.stale.push(child);
-+    }
-+  }
-+  runAll(released, lifetime => lifetime.dispose());
- }
-+// Brings `start`, which may be stale, current without recursing. Each atom it
-+// read is brought current first, in the order its last build read them; one
-+// whose value changes makes it stale, and its build reads the new value. Its
-+// value stands only once every atom it read is current at the end of a pass,
-+// since a later atom's build can change an earlier one, as by writing to it.
-+// Returns the first failure an atom raised after committing its value, for the
-+// reader to rethrow once `start` is current; an atom left without a value makes
-+// what read it stale, and that build reports the failure.
-+function resolve(start) {
-+  let failure = noFailure;
-+  const pending = [{
-+    node: start,
-+    parents: Array.from(start.parents),
-+    next: 0
-+  }];
-+  while (pending.length > 0) {
-+    const frame = pending[pending.length - 1];
-+    if (frame.node.state !== NodeState.check) {
-+      pending.pop();
-+    } else if (frame.next < frame.parents.length) {
-+      const parent = frame.parents[frame.next++];
-+      if (parent.state === NodeState.check) {
-+        pending.push({
-+          node: parent,
-+          parents: Array.from(parent.parents),
-+          next: 0
-+        });
-+      } else if ((parent.state & NodeFlags.waitingForValue) !== 0) {
-+        try {
-+          parent.value();
-+        } catch (error) {
-+          if (parent.state !== NodeState.valid) frame.node.state = NodeState.stale;else if (failure === noFailure) failure = error;
-+        }
-+      }
-+    } else if (frame.parents.every(isSettled)) {
-+      frame.node.state = NodeState.valid;
-+      pending.pop();
++      bringCurrent(parent);
++      frame.next++;
++      if (parent.version === version) continue;
 +    } else {
-+      frame.next = 0;
++      holds = (frame.node === undefined || frame.node.lifetime?.reads === frame.source) && (frame.changes === batchState.changes || frame.reads.every(readHolds));
 +    }
++    frames.pop();
++    if (frame.node !== undefined && (frame.node.state & NodeFlags.check) !== 0) {
++      frame.node.state = holds ? frame.node.state & ~NodeFlags.check : frame.node.state & ~NodeFlags.check | NodeFlags.waitingForValue;
++    }
++    if (frames.length === 0) return holds;
 +  }
-+  return failure;
 +}
-+const isSettled = node => (node.state & (NodeFlags.waitingForValue | NodeFlags.check)) === 0;
++const makeFrame = (node, reads) => ({
++  node,
++  source: reads,
++  reads: Array.from(reads),
++  next: 0,
++  changes: batchState.changes
++});
++const readHolds = ([parent, version]) => parent.current && parent.version === version;
++// Releases lifetimes detached from their atoms. Every one stops publishing
++// before the first finalizer runs, so no finalizer can revive another.
++function release(lifetimes) {
++  for (const lifetime of lifetimes) lifetime.disposed = true;
++  try {
++    runAll(lifetimes, lifetime => lifetime.dispose());
++  } catch (error) {
++    report(error);
++  }
++}
++function report(error) {
++  if (batchState.depth === 0) throw error;
++  if (batchState.failure === noFailure) batchState.failure = error;
++}
  //# sourceMappingURL=AtomRegistry.js.map
 \ No newline at end of file

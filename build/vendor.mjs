@@ -293,11 +293,12 @@ const bundles = {
   // 3. `effect-ui-atom-batch.patch`: verbatim backport of Effect-TS/effect#11585 so
   //    `Atom.batch` leaves unobserved lazy atoms stale until read while still rebuilding
   //    observed atoms and atoms written during the batch (`Atom.fn` / `Atom.fnSync`).
-  // 4. `effect-ui-atom-glitch-free.patch`, on top of it: a change marks every atom below
-  //    it before any rebuilds, and an atom marked possibly stale brings its parents up
-  //    to date when read, so no atom rebuilds against a parent the change has not
-  //    reached, and a read inside `Atom.batch` sees the batch's writes however far down.
-  //    Built on #11585's branch, not yet proposed upstream.
+  // 4. `effect-ui-atom-glitch-free.patch`, on top of it: each atom counts the changes
+  //    to its value, and a build records the count of each atom it reads. An atom is
+  //    current while every count its build read still holds, so no atom keeps a value
+  //    built against a parent a change has not reached, and a read inside `Atom.batch`
+  //    sees the batch's writes however far down. Built on #11585's branch, not yet
+  //    proposed upstream.
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],

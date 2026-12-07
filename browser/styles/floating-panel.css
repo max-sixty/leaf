@@ -1410,7 +1410,7 @@
   }
   /* A page in All pages: its leaf in its agent's tone, its title, and what its agent is
      doing, which gives way to the title and is cut where the row ends; then the mark
-     every link opening a tab of its own wears (records/declared-words.js), in a column of its
+     every link opening a tab of its own wears (base/links.js), in a column of its
      own at the row's end. The title and what the agent is doing stand on one baseline,
      as a row's name and end do (controls.css, `.lf-row`); centred each in its own
      box, the smaller words stood higher. Their line stands centred in the row, and the

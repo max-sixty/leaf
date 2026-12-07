@@ -477,11 +477,6 @@ const DriveStudy = Mount.makeStream(
     ),
 );
 
-/** The clock's time and speed at rest, which the tab keeps (`Kept`), and nothing
- *  while it plays, so the tab keeps where the clock last came to rest. */
-export const clockOf = ({ time, rate, playing }: MotionModel) =>
-  playing ? undefined : { time, rate };
-
 export const Motion = Html.component({
   name: "Motion",
   props: MotionProps,

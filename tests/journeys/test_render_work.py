@@ -150,7 +150,7 @@ def test_work_status_is_a_generated_browser_passage(browser, serve, owner):
         expect(line).to_have_text(status)
         assert page.locator("#goal").aria_snapshot().count(status) == 1
         # The quiet word stands before the author's children, in the outlet a view
-        # holds them in where it has one (records/declared-words.js, `quietWord`).
+        # holds them in where it has one (records/native-content.js, `quietWord`).
         if reported:
             assert status not in page.locator("#goal .lf-quiet").inner_text()
         else:

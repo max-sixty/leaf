@@ -169,7 +169,9 @@ away or moves them out of reach.
   breaks, and adds only what editing needs, in room the display already has; where it
   lacks room, the display keeps that room at rest. Checks:
   `test_a_rewrite_keeps_the_message_as_it_stood`, `test_a_draft_edits_where_it_reads`.
-  Owners: `records/thread/message-edit.js`, `annotations/composing/text-field.js`.
+  Owners: `records/thread/message-edit.js`, `annotations/composing/text-field.js`, and
+  for a draft, which its editor draws as the same elements as its prose,
+  `packages/default/widgets/draft-editor.js`.
 
 ### A gesture shows its result at once
 

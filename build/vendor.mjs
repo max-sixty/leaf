@@ -722,6 +722,33 @@ const bundles = {
     adapt: codemirrorAdaptations,
   }),
 
+  // ProseMirror for a draft's editor (default package, draft-editor.js), which edits
+  // the draft as the same elements its prose is drawn as. The draft reads Markdown
+  // with Leaf's own markdown-it (lib/markdown.js, `makeMarkdown`), so the copy
+  // prosemirror-markdown imports for its unused default parser is replaced by a
+  // stand-in that is never called to parse.
+  prosemirror: () => ({
+    out: `${packageVendor("default")}/prosemirror.esm.js`,
+    entryPoints: [input("entries/prosemirror/entry.mjs")],
+    banner: {
+      js: `/*! ProseMirror ${version("prosemirror-view")} — MIT — https://prosemirror.net */`,
+    },
+    plugins: [
+      {
+        name: "leaf-markdown-stand-in",
+        setup(builder) {
+          builder.onResolve({ filter: /^markdown-it$/ }, () => ({
+            path: "markdown-it",
+            namespace: "leaf-stand-in",
+          }));
+          builder.onLoad({ filter: /.*/, namespace: "leaf-stand-in" }, () => ({
+            contents: "export default () => ({});",
+          }));
+        },
+      },
+    ],
+  }),
+
   // The file editor's own CodeMirror: the core the runtime's bundle holds, with the
   // merge view and autocomplete, which only this package uses. A package brings the
   // libraries its widgets draw with, so the file editor doesn't import the runtime's

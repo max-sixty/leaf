@@ -10,13 +10,12 @@
  *   innermost first: a heading's `#` (a setext heading's underline), a task's box, an
  *   item's marker, a quote's `>` with the rest of its first paragraph's, which leaves
  *   the quote whole (`unwrap`). With no marker left it joins the block to the one
- *   before, after taking one at a time the blank lines the field draws as lines.
+ *   before, after taking one at a time the blank lines before it.
  *   Delete at the end of a block's words does the same to the block after it, the
  *   blank lines first. On a blank line between blocks, either key takes the line where
  *   the blocks around it read the same without it (`keeps`).
  * - Inside a block, a line break goes with the markup carrying it: a hard break's
- *   marker and the next line's markers, or a file's soft break with the joint that
- *   stands for it (`joints`). If a leading escape breaks the joined words, the escape
+ *   marker and the next line's markers. If a leading escape breaks the joined words, the escape
  *   can go with the break. A hard break left with no words after it goes too, since it
  *   would show as `\`.
  * - Code, a rule, a table and an HTML block are never joined to another block, and a
@@ -25,8 +24,7 @@
  * These rules propose each key's edits; the edit made is the first the draft reads as
  * before under (`keeps`), and where none does the key changes nothing.
  *
- * Rejected: making hidden markup one of CodeMirror's atomic ranges, as a file's joints
- * are. The preview shows a heading's `# ` and a hard break's `\` dimmed while the caret
+ * Rejected: making hidden markup one of CodeMirror's atomic ranges. The preview shows a heading's `# ` and a hard break's `\` dimmed while the caret
  * stands beside them, so no range hidden there would hold them, and CodeMirror's motion
  * skips an atomic range, so the caret could no longer reach an item's marker to change
  * it.
@@ -53,14 +51,12 @@ import {
 
 
 
-
 const whole = (c           ) =>
   c.token.type !== "paragraph_open" && c.token.type !== "heading_open";
 
 /** Build the Backspace and Delete edge-deletion handler (`deleteAtEdge`). */
 export function createFieldDeletion(
-  { message, reading, lineParts, hardBreakBefore, nextHolding, keeps }              ,
-  jointBefore                             ,
+  { reading, lineParts, hardBreakBefore, nextHolding, keeps }              ,
 ) {
   // A block's opening marker goes: a heading's `#` with its closing marks, and a quote's
   // `>` with those of each line of the block's first paragraph and of the blank line
@@ -120,7 +116,7 @@ export function createFieldDeletion(
       { from: above.end, to: above.line.to, insert: mark },
     ]).find((edits) => {
       const made = state.changes(edits);
-      const read = readSource(made.apply(state.doc).toString(), state.facet(message));
+      const read = readSource(made.apply(state.doc).toString());
       return breaksAt(read, made.mapPos(above.line.to, 1)) && keeps(state, made);
     });
     return broken ? [broken, ...apart] : apart;
@@ -157,11 +153,6 @@ export function createFieldDeletion(
       );
     return escaped ? [[join], [join, { from: at, to: at + 1 }]] : [[join]];
   }
-
-  // How many blank lines between two blocks the field draws as the gap between them
-  // rather than as lines: one in a file, where the gap stands for it, and none in a
-  // message, which shows each.
-  const gapLines = (state             ) => (state.facet(message) ? 0 : 1);
 
   // Takes a line holding nothing past its markers by `change`, which removes it whole,
   // or, where the blocks beside it would then read as one, as a paragraph and the `---`
@@ -222,11 +213,6 @@ export function createFieldDeletion(
         to: line.to,
       });
     const { block, own, words } = parts;
-    // A blank line of a file goes whole where the blocks around it read as they did
-    // without it, and otherwise stays, as between a paragraph and the `---` that would
-    // make it a heading.
-    if (!block && !line.text.trim() && !state.facet(message) && line.number > 1)
-      return [[{ from: line.from - 1, to: line.to }]];
     if (!block) return false;
     if (!parts.first) {
       const hard = hardBreakBefore(state, line);
@@ -241,16 +227,16 @@ export function createFieldDeletion(
       // edit as characters.
       if (whole(block)) return false;
       if (hard) return joinHardBreak(state, hard.from, parts);
-      return [[jointBefore(state, line) ?? { from: line.from - 1, to: parts.markers }]];
+      return [[{ from: line.from - 1, to: parts.markers }]];
     }
     if (at > words) return false;
     if (own) return unwrap(state, { ...parts, own });
     if (whole(block)) return true;
     const { held, between } = nextHolding(state, line, false);
     if (!held) return false;
-    // The blank line above goes, from the end of the block before, which it joins in a
-    // message, which shows each blank line.
-    if (between > gapLines(state)) {
+    // The blank line above goes, from the end of the block before, which it joins, as a
+    // message shows each blank line.
+    if (between > 0) {
       const blank = state.doc.line(line.number - 1);
       return [
         [{ from: held.to, to: line.from, insert: state.sliceDoc(held.to, blank.from) }],
@@ -270,14 +256,14 @@ export function createFieldDeletion(
     const { block, end } = parts;
     // A blank line goes whole, as Backspace takes it, so the line below keeps its start
     // rather than taking the blank line's spaces, which can make it code, or keep a `#`
-    // from opening a heading. A message shows each line, so there it goes even where the
+    // from opening a heading. A message shows each line, so it goes even where the
     // blocks beside it then join, and the edit runs from the end of the block above, so
     // the check sees the blocks it joins.
     if (!block && below && !line.text.trim()) {
       const { held } = nextHolding(state, line, false);
       return [
         [
-          state.facet(message) && held
+          held
             ? {
                 from: held.to,
                 to: below.from,
@@ -307,12 +293,12 @@ export function createFieldDeletion(
       if (next.marks) return true;
       const breaks = hardBreakBefore(state, below);
       if (breaks) return joinHardBreak(state, breaks.from, next);
-      return [[jointBefore(state, below) ?? { from: line.to, to: next.markers }]];
+      return [[{ from: line.to, to: next.markers }]];
     }
     if (parts.marks) return true;
     const { held, between } = nextHolding(state, line, true);
     if (!held) return false;
-    if (between > gapLines(state))
+    if (between > 0)
       return [
         [{ from: line.to, to: held.from, insert: state.sliceDoc(below.to, held.from) }],
       ];

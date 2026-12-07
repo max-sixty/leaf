@@ -37,21 +37,6 @@ lf-draft > .lf-markdown-body > :first-child {
 lf-draft > .lf-markdown-body > :last-child {
   margin-bottom: 0;
 }
-/* In a draft its field can open, a list item's bullet takes no height in its line, as
-   in a message the field rewrites (rendered.css): it can come from another font than
-   the words, and Firefox then grows its line by a fraction of a pixel, which the
-   field, typing the `-` as a word, doesn't, so each item below would move as the
-   draft opened. Its paragraphs and headings break their lines where the field does,
-   as the user's own message does (rendered.css, `text-wrap-style`). An exhibit, which
-   no field opens, keeps the reading face. */
-lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
-  & li::marker {
-    line-height: 0;
-  }
-  & :is(p, h1, h2, h3, h4, h5, h6) {
-    text-wrap-style: auto;
-  }
-}
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
 /* The component's boxes draw nothing of their own: the editor and toolbar inside them
@@ -70,20 +55,20 @@ lf-draft > pre {
   font: inherit;
   overflow: visible;
 }
-.lf-draft-edit.lf-ui {
-  display: block;
-  width: auto;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  min-height: 0;
-  max-height: none;
-  overflow: hidden;
-}
-.lf-draft-edit.lf-ui[data-lf-focus-visible] {
+/* The editor is the prose's own box and elements (draft-editor.js), so it adds only
+   what editing needs: typed spaces kept, as ProseMirror asks, and no ring of its own,
+   since the frame wears it. ProseMirror's own few rules follow. */
+.lf-draft-body.lf-draft-edit {
+  white-space: pre-wrap;
   outline: none;
-  box-shadow: none;
+}
+.lf-draft-edit img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+}
+.lf-draft-edit .ProseMirror-selectednode {
+  outline: 2px solid var(--lf-accent);
 }
 @media not screen {
   .lf-draft-tools {
@@ -115,7 +100,7 @@ lf-draft > pre {
     outline: var(--lf-focus-ring);
     --lf-wears-ring: 1;
   }
-  lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
+  lf-draft:has(.lf-draft-edit) .lf-draft-body:not(.lf-draft-edit) {
     display: none;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat a

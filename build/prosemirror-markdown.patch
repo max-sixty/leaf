@@ -1,0 +1,22 @@
+diff --git a/dist/index.d.cts b/dist/index.d.cts
+index a37013cd5c30e923a9f320db6b67f6638a75f242..d782a615becb69393093b0bf79fc4c783c07a58d 100644
+--- a/dist/index.d.cts
++++ b/dist/index.d.cts
+@@ -1,5 +1,5 @@
+ import { Schema, Attrs, Node, Mark } from 'prosemirror-model';
+-import MarkdownIt, { Token } from 'markdown-it';
++import type { MarkdownIt, Token } from 'markdown-it';
+ 
+ /**
+ Document schema for the data model used by CommonMark.
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index a37013cd5c30e923a9f320db6b67f6638a75f242..d782a615becb69393093b0bf79fc4c783c07a58d 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,5 +1,5 @@
+ import { Schema, Attrs, Node, Mark } from 'prosemirror-model';
+-import MarkdownIt, { Token } from 'markdown-it';
++import type { MarkdownIt, Token } from 'markdown-it';
+ 
+ /**
+ Document schema for the data model used by CommonMark.

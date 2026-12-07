@@ -29,3 +29,4 @@ patchedDependencies:
   "@observablehq/plot": build/@observablehq__plot.patch
   pele: build/pele.patch
   "@pierre/diffs": build/@pierre__diffs.patch
+  prosemirror-markdown: build/prosemirror-markdown.patch

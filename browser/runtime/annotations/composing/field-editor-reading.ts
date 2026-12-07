@@ -1,12 +1,12 @@
 /* Markdown reading of a field's draft, its block/list/container structure, and the
  * edit-preservation check (`keeps`, `escapedWhere`).
  *
- * A draft is read by the same renderer that will draw the sent message or edited body
- * (`lib/markdown.js`). A last line holding nothing past its quotes' `>`, its items'
+ * A draft is read by the same renderer that will draw the sent message
+ * (`lib/markdown.js`), in a message's reading. A last line holding nothing past its quotes' `>`, its items'
  * markers and a task's box (`BARE`) is read holding a word so it stands in whichever
  * block the next typed words will join; nothing is placed in the word itself. Both the
  * live preview and the editing commands share this reading through CodeMirror's
- * `reading` StateField and `message` Facet.
+ * `reading` StateField.
  */
 import {
   markdownReady,
@@ -69,41 +69,33 @@ export const touches = (state: EditorState, from: number, to: number) =>
 // the draft it would leave, to choose its edit, and the field reading the draft the key
 // leaves parse it once.
 const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
-const lastRead: { source: string | null; message: boolean; placed: PlacedTokens } = {
+const lastRead: { source: string | null; placed: PlacedTokens } = {
   source: null,
-  message: false,
   placed: [],
 };
-/** @param message the reading (lib/markdown.js, `renderMarkdown`) */
-export const readSource = (source: string, message: boolean) => {
-  if (lastRead.source === source && lastRead.message === message)
-    return lastRead.placed;
+export const readSource = (source: string) => {
+  if (lastRead.source === source) return lastRead.placed;
   const placed = BARE.test(source.slice(source.lastIndexOf("\n") + 1))
-    ? placedMarkdownTokens(`${source}x`, message).filter(
+    ? placedMarkdownTokens(`${source}x`, true).filter(
         ({ token, to }) => token.block || to <= source.length,
       )
-    : placedMarkdownTokens(source, message);
-  if (placed.length) Object.assign(lastRead, { source, message, placed });
+    : placedMarkdownTokens(source, true);
+  if (placed.length) Object.assign(lastRead, { source, placed });
   return placed;
 };
-const read = (state: EditorState, message: boolean) =>
-  readSource(state.doc.toString(), message);
+const read = (state: EditorState) => readSource(state.doc.toString());
 
 // The characters a draft shows, whitespace aside, each with how often, in the reading
 // `read` takes: a bare last line holds a word nothing shows yet. The last few drafts'
 // are kept, as a key weighs each of its candidate edits against the draft before it,
 // and the edit it makes is the draft the next key starts from.
-const recentlyShown: {
-  source: string;
-  message: boolean;
-  shown: Map<string, number>;
-}[] = [];
-const shownCharacters = (source: string, message: boolean) => {
-  const kept = recentlyShown.find((r) => r.source === source && r.message === message);
+const recentlyShown: { source: string; shown: Map<string, number> }[] = [];
+const shownCharacters = (source: string) => {
+  const kept = recentlyShown.find((r) => r.source === source);
   if (kept) return kept.shown;
   const word = BARE.test(source.slice(source.lastIndexOf("\n") + 1)) ? "\u2063" : "";
-  const shown = counted(markdownWords(source + word, message).replace(/\u2063/g, ""));
-  recentlyShown.unshift({ source, message, shown });
+  const shown = counted(markdownWords(source + word, true).replace(/\u2063/g, ""));
+  recentlyShown.unshift({ source, shown });
   recentlyShown.length = Math.min(recentlyShown.length, 4);
   return shown;
 };
@@ -395,19 +387,15 @@ function codeLine(
 /** CodeMirror state for the draft's Markdown reading, line/block queries, and the
  * `keeps`/`escapedWhere` edit-preservation check. */
 export function createFieldReading({
-  Facet,
   StateField,
   ChangeSet: CmChangeSet,
 }: typeof CodeMirror) {
-  // Whether the field's words read as a message (`field.message()`), or as the Markdown
-  // file a field editing a body in place shows (text-field.js, `facesOf`).
-  const message = Facet.define({ combine: (values) => values.every(Boolean) });
   // The words as the renderer that will draw them reads them (`read`), in the field's
   // reading. Taken again when the words change or the renderer arrives. The preview,
-  // Shift+Enter and the joints read it from the state, where CodeMirror takes a
+  // and Shift+Enter read it from the state, where CodeMirror takes a
   // replacement across a line break.
   const readField = (state: EditorState) => ({
-    placed: read(state, state.facet(message)),
+    placed: read(state),
     judged: markdownReady(),
   });
   const reading = StateField.define({
@@ -562,7 +550,6 @@ export function createFieldReading({
   function keeps(state: EditorState, changes: ChangeSet, typed: string = "") {
     const doc = changes.apply(state.doc);
     const source = doc.toString();
-    const inMessage = state.facet(message);
     let [startA, endA, startB, endB] = [Infinity, -1, Infinity, -1];
     let [taken, put] = ["", ""];
     changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
@@ -604,7 +591,7 @@ export function createFieldReading({
     const was = beside(state.field(reading).placed, state.doc, startA, endA, (at) =>
       at > endA ? changes.mapPos(at) : at,
     );
-    const is = beside(readSource(source, inMessage), doc, startB, endB, (at) => at);
+    const is = beside(readSource(source), doc, startB, endB, (at) => at);
     if (was.above !== is.above) return false;
     const take = (list: string[], entry: string) => {
       const at = list.indexOf(entry);
@@ -619,12 +606,12 @@ export function createFieldReading({
         return false;
     for (const entry of is.ends) if (!take(was.ends, entry)) return false;
     if (was.below.length || was.ends.length) return false;
-    const before = shownCharacters(state.doc.toString(), inMessage);
-    const after = shownCharacters(source, inMessage);
+    const before = shownCharacters(state.doc.toString());
+    const after = shownCharacters(source);
     // The characters of source text and those it shows, as `©` for `&copy;`.
     const spelled = (text: string) => {
       const counts = counted(text);
-      for (const [ch, n] of counted(markdownWords(text, inMessage)))
+      for (const [ch, n] of counted(markdownWords(text, true)))
         counts.set(ch, Math.max(n, counts.get(ch) ?? 0));
       return counts;
     };
@@ -657,7 +644,7 @@ export function createFieldReading({
     means: (placed: Placement[], changes: ChangeSet) => boolean = () => true,
   ): { changes: ChangeSet; escape: number | null } | null {
     const holds = (c: ChangeSet) =>
-      means(readSource(c.apply(state.doc).toString(), state.facet(message)), c) &&
+      means(readSource(c.apply(state.doc).toString()), c) &&
       keeps(state, c, typed);
     if (holds(changes)) return { changes, escape: null };
     const doc = changes.apply(state.doc);
@@ -670,7 +657,6 @@ export function createFieldReading({
   }
 
   return {
-    message,
     reading,
     lineParts,
     hardBreakBefore,

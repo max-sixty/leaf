@@ -15,7 +15,8 @@
  * publishes its `text` output via `WidgetOutput`, declares its keyboard commands via
  * `Contribute` (with `escape: "inner"` while editing — zero `lfCommands` writes), draws
  * the Markdown body inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">`
- * via `PaintBody`, and owns the live CodeMirror editor (`leaf-text`) inside `EditDraft`. */
+ * via `PaintBody`, and owns the live editor (draft-editor.js), which draws the draft as
+ * the same elements as its prose, inside `EditDraft`. */
 import {
   Command,
   Component,
@@ -53,20 +54,19 @@ import {
   type WidgetState,
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
-import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import {
-  paintMarkdown,
-  markdownSourceOffset,
-  markdownWords,
-} from "/runtime/lib/markdown.js";
+import { paintMarkdown, markdownWords } from "/runtime/lib/markdown.js";
+import { draftEditor, loadDraftEditor, type DraftProse } from "./draft-editor.js";
 
-type Editor = HTMLElementTagNameMap["leaf-text"];
-type Caret = [number, number];
+type Editor = DraftProse;
+// Where a press on the prose landed, which the editor, drawn as the same boxes, puts
+// its caret at.
+type Point = { x: number; y: number };
 type Tool = "edit" | "save" | "cancel";
 
 // How long typing in the editor rests before the `text` output takes its words, in ms,
@@ -131,15 +131,6 @@ const keepFor = (instanceKey: string): (() => void) => {
   }
   return cb;
 };
-
-// Carry a rendered caret into source; a padding press has no caret to transfer.
-function caretAt(body: HTMLElement, x: number, y: number): Caret | null {
-  const pos = document.caretPositionFromPoint(x, y);
-  const source = body.dataset.lfSourceWords;
-  if (!pos || source === undefined) return null;
-  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
-  return offset === null ? null : [offset, offset];
-}
 
 // The saved source in the authored body, and its code and formulas dressed before the
 // drawing counts as done (`pending-task`).
@@ -210,6 +201,7 @@ class DraftEditing {
     // The unsent edit. Deleting every character is an unsent edit too, so only a
     // missing record means none is pending.
     this.#edit = draft(args.draft);
+    void loadDraftEditor();
     this.#arming = restArming(() => this.#tools, {
       point: () => send(DraftMessage.PointedAtTools()),
       arm: () => this.#keepTools(),
@@ -303,7 +295,7 @@ class DraftEditing {
         if (!this.#args.available) return;
         event.preventDefault();
         if (this.#waitsForSave()) return;
-        this.#open(undefined, caretAt(this.#body, event.clientX, event.clientY));
+        this.#open(undefined, { x: event.clientX, y: event.clientY });
       },
       { signal },
     );
@@ -354,23 +346,29 @@ class DraftEditing {
     return true;
   }
 
-  #open(seed?: string, at?: Caret | null, arrive = true) {
+  #open(seed?: string, at?: Point | null, arrive = true) {
     this.#returnMotion?.cancel();
     this.#returnMotion = null;
     if (this.#editor) return;
-    const editor = offer("leaf-text", "lf-draft-edit");
-    editor.dataset.lfRuntime = "";
-    // It stands where the prose did, so it reads in the prose's faces.
-    editor.facesOf = this.#body;
+    // The editor's module loads as the draft first draws; a press before then opens it
+    // once it has.
+    const kit = draftEditor();
+    if (!kit) {
+      void loadDraftEditor().then(() => this.#open(seed, at, arrive));
+      return;
+    }
     const saved = this.#args.saved;
-    editor.value = seed ?? this.#edit.read()?.text ?? saved;
-    editor.readOnly = !this.#args.available;
-    editor.setAttribute("aria-label", `Edit ${this.#named()}`);
-    editor.addEventListener("input", () => {
-      this.#arming.reset();
-      this.#edit.save(editor.value);
-      this.#restText();
-      this.#send(DraftMessage.TypedInEditor());
+    const editor: Editor = kit.open({
+      source: seed ?? this.#edit.read()?.text ?? saved,
+      links: pageLinks,
+      label: `Edit ${this.#named()}`,
+      readOnly: !this.#args.available,
+      onEdit: () => {
+        this.#arming.reset();
+        this.#edit.save(editor.value);
+        this.#restText();
+        this.#send(DraftMessage.TypedInEditor());
+      },
     });
     this.#editor = editor;
     openSaves.set(this.#args.instanceKey, () => this.#save());
@@ -382,7 +380,7 @@ class DraftEditing {
       (path) => !path.includes(this.#host),
       () => this.#save(),
     );
-    if (at && editor.value === saved) editor.setSelectionRange(at[0], at[1]);
+    if (at && editor.value === saved) editor.caretAt(at.x, at.y);
     if (arrive) {
       focusDestination(editor, "move");
       if (at === undefined) scrollIntoView(editor, { block: "nearest" });
@@ -445,6 +443,7 @@ class DraftEditing {
     this.#stopPressAway?.();
     this.#stopPressAway = null;
     const focused = this.#host.contains(document.activeElement);
+    editor.destroy();
     editor.remove();
     this.#editor = null;
     if (before !== null && this.#returnMotion && !native) {
@@ -477,7 +476,7 @@ class DraftEditing {
     const editor = this.#editor;
     if (!editor || !this.#args.available) return;
     const { saved } = this.#args;
-    const text = editor.value === saved ? saved : editor.valueToSave;
+    const text = editor.value;
     if (text === saved) return this.#close(true);
     this.#send(DraftMessage.StartedSave({ text, named: this.#named() }));
     this.#close(false);

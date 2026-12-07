@@ -1,112 +1,21 @@
 /* Compiled from field-editor-settling.ts by build/typescript.mjs; edit that file. */ /* Input settling for typed and pasted text in a field's editor: keeping pasted lines in
- * their containers, parting words typed on blank lines from adjacent blocks (`gapAround`),
- * keeping fence marks as marks (`fenceBreak`), and routing words typed after a hard
- * break's backslash before the break.
+ * their containers, keeping fence marks as marks (`fenceBreak`), and routing words typed
+ * after a hard break's backslash before the break.
  *
  * Rejected for fence closing: a closing fence the message's reading finds at a line's
  * end, which leaves the next words in the code and misreads an agent's code whose line
  * ends in marks; and closing only as the caret leaves the line, which shows nothing at
  * the closing backtick.
  */
-import { placedMarkdownTokens } from "../../lib/markdown.js";
-import {
-  LEAF,
-  carriedLine,
-  firstMark,
-  isCode,
-  item,
-
-
-} from "./field-editor-reading.js";
+import { carriedLine, isCode, item,                   } from "./field-editor-reading.js";
 
 
 
 /** Build the input-settling transaction filter for typed and pasted text. */
 export function createFieldSettling(
   { ChangeSet, EditorState, isolateHistory }                   ,
-  { message, reading, lineParts, hardBreakBefore, codeAt, escapedWhere }              ,
+  { reading, lineParts, codeAt }              ,
 ) {
-  // Where words put at `at`, on a line of a body that held none past its markers, need a
-  // line break before or after them to stand as blocks of their own, as Return on a
-  // blank line leaves them (`newLine`): the parser would otherwise read them into a
-  // block beside them, above or below, as a paragraph's words, a heading's underline or
-  // an item's lazy line. On a line a hard break opens they continue its paragraph
-  // instead, with where in them a backslash goes to keep them in it, as Return keeps
-  // words after its break. No edits where they need none of these, or the field reads as a
-  // message, whose lines stand alone.
-  /** @param doc the draft with the text and its continuation prefixes inserted */
-  function gapAround(
-    state             ,
-    { line, block, markers, words }           ,
-    put        ,
-    doc      ,
-    { from: at, to: end }                              ,
-    begin        ,
-  )               {
-    if (state.facet(message)) return [];
-    // Words on a line a hard break opens continue its paragraph, the first mark of the
-    // line's words escaped where it would open a block there, as a space after `1.`
-    // would. A table's head row aside, a line opens a block by the marks, digits and
-    // spaces it starts with, so only text put among them, or just after them, can make
-    // it open one, and a line of words starting with no mark opens none.
-    const broken = hardBreakBefore(state, line);
-    if (broken) {
-      const start = Math.min(words, at);
-      const shown = doc.sliceString(start, doc.lineAt(start).to);
-      const lead = shown.length - shown.replace(/^[ \t\d!-/:-@[-`{-~]+/, "").length;
-      if (!put.includes("\n") && (at > start + lead || firstMark(shown) === null))
-        return [];
-      const made = escapedWhere(
-        state,
-        state.changes({ from: at, insert: doc.sliceString(at, end) }),
-        start,
-        put,
-        (read) =>
-          read.some(
-            ({ token, from: p, to: q }) =>
-              token.type === "paragraph_open" && p < line.from && at < q,
-          ),
-      );
-      if (made)
-        return made.escape === null ? [] : [{ from: made.escape, insert: "\\" }];
-    }
-    if (state.sliceDoc(markers, line.to).trim() || !/\S/.test(put)) return [];
-    const leaves = (source        ) =>
-      placedMarkdownTokens(source, false).filter(({ token }) => LEAF.test(token.type));
-    const read = broken ? [] : leaves(doc.toString());
-    // On a blank line inside code they are the code's while it holds them, as indented
-    // code doesn't once they stand left of its indent, and what follows them still parts
-    // from them. Otherwise a block above reaching into them, as a paragraph they continue,
-    // a heading whose underline they make or a table whose row they make, and then, with
-    // them parted from it, a block from them reaching past their last line.
-    const above =
-      broken !== undefined ||
-      read.some(
-        ({ from, to, token }) =>
-          from < line.from &&
-          to > at &&
-          !(block && isCode(block.token) && isCode(token)),
-      );
-    // A paste that opens a block ends the preceding paragraph. Its break's
-    // backslash would become visible at that paragraph's end.
-    const slash =
-      broken && state.sliceDoc(broken.from, broken.from + 1) === "\\"
-        ? { from: broken.from, to: broken.from + 1 }
-        : null;
-    const changes               = slash ? [slash] : [];
-    if (above) changes.push({ from: at, insert: begin });
-    const apart = ChangeSet.of(changes, doc.length);
-    const parted = apart.apply(doc);
-    const past = apart.mapPos(end, 1);
-    const startOfLine = apart.mapPos(line.from, -1);
-    const endOfPasteLine = parted.lineAt(past).to;
-    const below = (above ? leaves(parted.toString()) : read).some(
-      ({ from, to }) => startOfLine <= from && from < past && to > endOfPasteLine + 1,
-    );
-    if (below) changes.push({ from: end, insert: begin.replace(/[ \t]+$/, "") });
-    return changes;
-  }
-
   // Where a line break goes so that text put at the caret leaves a fence's marks as
   // marks, or null where it needs none. Words after closing marks start the line below,
   // as words after a code span's closing backtick stand outside it. A paste after
@@ -138,8 +47,7 @@ export function createFieldSettling(
   // as a line begun with Shift+Enter does: code's, which don't continue them lazily, and
   // prose's, whose second paragraph would leave them. In a list item a pasted line of
   // prose that opens an item opens the next of its list, so a pasted item stays the item
-  // it was. Words put on a line that held none stand apart (`gapAround`), and marks put
-  // at a fence's line stay marks (`fenceBreak`).
+  // it was. Marks put at a fence's line stay marks (`fenceBreak`).
   function settled(
     state             ,
     put        ,
@@ -147,7 +55,7 @@ export function createFieldSettling(
     at        ,
     doc      ,
   ) {
-    const { from: start, empty } = state.selection.main;
+    const { from: start } = state.selection.main;
     const line = lineParts(state, state.doc.lineAt(start));
     const { block, containers, markers } = line;
     const begin = start < markers ? null : carriedLine(containers);
@@ -172,26 +80,9 @@ export function createFieldSettling(
       }
     }
     const lines = ChangeSet.of(prefixes, doc.length);
-    const gap =
-      empty && begin
-        ? gapAround(
-            state,
-            line,
-            put,
-            lines.apply(doc),
-            {
-              from: at,
-              to: lines.mapPos(at + put.length, 1),
-            },
-            begin,
-          )
-        : [];
     const from = fenceBreak(state, put, pasted);
     return lines.compose(
-      ChangeSet.of(
-        [...gap, ...(from === null ? [] : [{ from, insert: begin ?? "\n" }])],
-        lines.newLength,
-      ),
+      ChangeSet.of(from === null ? [] : [{ from, insert: begin ?? "\n" }], lines.newLength),
     );
   }
 

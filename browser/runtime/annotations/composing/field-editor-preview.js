@@ -1,9 +1,9 @@
-/* Compiled from field-editor-preview.ts by build/typescript.mjs; edit that file. */ /* Live Markdown preview decorations, block wrappers, replacement widgets, and
- * file-mode soft-break joints for a field's editor.
+/* Compiled from field-editor-preview.ts by build/typescript.mjs; edit that file. */ /* Live Markdown preview decorations, block wrappers and replacement widgets for a
+ * field's editor.
  *
  * The draft is read by the renderer that will send it (`field-editor-reading.js`), so
  * the preview styles the exact constructs, links, tables, quotes, list items, and code
- * blocks the message or body draws, revealing syntax as the selection touches it.
+ * blocks the message draws, revealing syntax as the selection touches it.
  *
  * Rejected: a class on each line for quotes and list items, which CodeMirror merges so
  * every level of a nested quote drew one rule at one inset and a code block's frame
@@ -22,7 +22,6 @@ import {
   indentation,
   isCode,
   lastLine,
-  opened,
   readLists,
   shownSpan,
   touches,
@@ -32,7 +31,6 @@ import {
 
 
 } from "./field-editor-reading.js";
-import { standBlocks } from "./field-editor-faces.js";
 
 
 
@@ -71,18 +69,17 @@ export const DRAWN = new Set([
   "tr_open",
 ]);
 
-/** Build the live preview ViewPlugin and file-mode soft-break `joints` StateField. */
+/** Build the live preview ViewPlugin. */
 export function createFieldPreview(
   {
     EditorView,
     EditorState,
-    StateField,
     WidgetType,
     Decoration,
     BlockWrapper,
     ViewPlugin,
   }                   ,
-  { message, reading }              ,
+  { reading }              ,
 ) {
   const hide = Decoration.replace({});
   const dim = Decoration.mark({ class: "lf-md-mark" });
@@ -672,77 +669,11 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    standBlocks(
-      state,
-      placed,
-      out,
-      Decoration.line,
-      (each) => jointBefore(state, each) !== null,
-    );
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),
       boxes: BlockWrapper.set(boxes, true),
     };
-  }
-
-  // A field that edits a Markdown body in place reads its words as the body does, as a
-  // file (lib/markdown.js, `paintMarkdown`), where a line break among a paragraph's words,
-  // in a code span or a link's destination as anywhere else, is a space, and only a
-  // hard break's is a line. Each such break, with the spaces ending its line and the
-  // next line's markers and indent, stands as one space the caret steps over, and
-  // deleting it joins the words, so a paragraph wrapped for a wider editor wraps to the
-  // field as it does in the body. It is never revealed, since revealing it would rewrap
-  // the paragraph under the caret.
-  const joint = Decoration.replace({ widget: new Spelled(" ") });
-  const jointsOf = (state             ) => {
-    if (state.facet(message)) return Decoration.none;
-    const { placed } = state.field(reading);
-    const inline = placed.filter(({ token }) => !token.block);
-    const hard = inline.filter(({ token }) => token.type === "hardbreak");
-    const containers = placed.filter(container);
-    const breaks = new Set        ();
-    for (const { from, to } of inline) {
-      const text = state.sliceDoc(from, to);
-      for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
-        breaks.add(from + at);
-    }
-    const out = [];
-    for (const at of [...breaks].sort((a, b) => a - b)) {
-      if (hard.some(({ from, to }) => from <= at && at < to)) continue;
-      const line = state.doc.lineAt(at);
-      const next = state.doc.line(line.number + 1);
-      const words = opened(next, containers);
-      out.push(
-        joint.range(
-          at - trailingIndentation(line.text),
-          words + indentation(state.sliceDoc(words, next.to)),
-        ),
-      );
-    }
-    return Decoration.set(out);
-  };
-  const joints = StateField.define({
-    create: jointsOf,
-    update: (set, tr) =>
-      tr.state.field(reading) === tr.startState.field(reading) &&
-      tr.state.facet(message) === tr.startState.facet(message)
-        ? set
-        : jointsOf(tr.state),
-    provide: (field) => [
-      EditorView.decorations.from(field),
-      EditorView.atomicRanges.of((view) => view.state.field(field)),
-    ],
-  });
-
-  // The joint, in a file's reading, that stands for the line break before `line`
-  // (`joints`), whose space a key takes whole; null in a message's.
-  function jointBefore(state             , line      ) {
-    let found = null                                       ;
-    state.field(joints).between(line.from - 1, line.from, (from, to) => {
-      if (from < line.from && to >= line.from) found = { from, to };
-    });
-    return found;
   }
 
   // The draft is read by the renderer that will send it, so the preview styles exactly what
@@ -795,5 +726,5 @@ export function createFieldPreview(
     },
   );
 
-  return { joints, jointBefore, livePreview };
+  return { livePreview };
 }

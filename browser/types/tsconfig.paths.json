@@ -22,6 +22,9 @@
       "/vendor/codemirror.esm.js": [
         "../../build/entries/codemirror/entry.mjs"
       ],
+      "/vendor/prosemirror.esm.js": [
+        "../../build/entries/prosemirror/entry.mjs"
+      ],
       "/vendor/file-editor.esm.js": [
         "../../build/entries/file-editor/entry.mjs"
       ],

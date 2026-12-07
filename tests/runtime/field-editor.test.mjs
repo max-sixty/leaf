@@ -1,7 +1,7 @@
-/* The field's own keys, whether its Markdown reads as a message or as the Markdown file
-   a body displays: Return keeps code's indentation and native editability, keys at the
-   edge of a line's shown words act on the blocks the field shows, and a seeded fuzzer
-   holds every key to what the field promises over generated drafts. */
+/* The field's own keys over its Markdown, read as a message: Return keeps code's
+   indentation and native editability, keys at the edge of a line's shown words act on
+   the blocks the field shows, and a seeded fuzzer holds every key to what the field
+   promises over generated drafts. */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -20,7 +20,7 @@ import { random } from "./seeded.mjs";
 
 /** Press Enter with the caret after `code` in `source`, returning the press's result
  * and the words after it. */
-async function enterAfterCode(source, { message, readOnly = false }) {
+async function enterAfterCode(source, { readOnly = false }) {
   const { fieldState } = await loadFieldEditor();
   const caret = source.indexOf("code") + "code".length;
   const state = fieldState(
@@ -29,7 +29,6 @@ async function enterAfterCode(source, { message, readOnly = false }) {
       typed: (_native, insert) => insert(),
       returned: () => true,
       oneLine: () => false,
-      message: () => message,
       revealed: () => {},
       focused: () => {},
       readOnly,
@@ -54,37 +53,18 @@ async function enterAfterCode(source, { message, readOnly = false }) {
   return { handled, words: view.state.doc.toString() };
 }
 
-for (const message of [true, false]) {
-  for (const readOnly of [false, true]) {
-    test(`Enter ${readOnly ? "refuses a read-only" : "keeps indentation in an editable"} ${message ? "draft" : "file"} code fence`, async () => {
-      const source = "```\n    code\n```";
-      const { handled, words } = await enterAfterCode(source, {
-        message,
-        readOnly,
-      });
-      assert.equal(handled, !readOnly);
-      assert.equal(words, readOnly ? source : "```\n    code\n    \n```");
-    });
-  }
-}
-
-test("Enter continues the indented code a Markdown body reads, as a file does", async () => {
-  // The field reads its words as the body it edits does, where four spaces after a
-  // blank line open code, so Return writes the code's next line rather than a break.
-  assert.equal(await loadMarkdown(), true);
-  const source = "Run:\n\n    code";
-  assert.deepEqual(await enterAfterCode(source, { message: false }), {
-    handled: true,
-    words: "Run:\n\n    code\n    ",
+for (const readOnly of [false, true]) {
+  test(`Enter ${readOnly ? "refuses a read-only" : "keeps indentation in an editable"} code fence`, async () => {
+    const source = "```\n    code\n```";
+    const { handled, words } = await enterAfterCode(source, { readOnly });
+    assert.equal(handled, !readOnly);
+    assert.equal(words, readOnly ? source : "```\n    code\n    \n```");
   });
-});
+}
 
 test("read-only fields keep paragraph and list words when Return is pressed", async () => {
   const { fieldState } = await loadFieldEditor();
-  for (const [source, message] of [
-    ["hello world", false],
-    ["- hello", true],
-  ]) {
+  for (const source of ["hello world", "- hello"]) {
     for (const key of ["Enter", "Shift-Enter"]) {
       const state = fieldState(
         {
@@ -98,7 +78,6 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
           typed: (_native, insert) => insert(),
           returned: () => true,
           oneLine: () => false,
-          message: () => message,
           revealed: () => {},
           focused: () => {},
           readOnly: true,
@@ -122,7 +101,7 @@ test("read-only fields keep paragraph and list words when Return is pressed", as
  * and pastes as CodeMirror dispatches them, in a view that knows no layout: a vertical
  * step keeps the column on the line beside, carrying it as CodeMirror carries its goal,
  * and stays put at the draft's ends. */
-async function draftField(source, caret = source.length, message = true) {
+async function draftField(source, caret = source.length) {
   const { fieldState } = await loadFieldEditor();
   const { EditorSelection } = await import("/vendor/codemirror.esm.js");
   const view = {
@@ -132,7 +111,6 @@ async function draftField(source, caret = source.length, message = true) {
         typed: (_native, insert) => insert(),
         returned: () => true,
         oneLine: () => false,
-        message: () => message,
         revealed: () => {},
         focused: () => {},
         readOnly: false,
@@ -234,20 +212,6 @@ test("a fence is left by typing its marks, or by Down from the draft's last line
   ]) {
     const field = await draftField("");
     assert.equal(field.type(keys), expected, name);
-  }
-});
-
-test("Down leaves the indented code a body reads", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const [source, expected] of [
-    ["Run:\n\n    code", "Run:\n\n    code\n\nafter"],
-    ["> Run:\n>\n>     code\n>     ", "> Run:\n>\n>     code\n> \n> after"],
-    // Code of only spaces, as Shift+Enter and four spaces leave it.
-    ["Run:\n\n    ", "Run:\n\nafter"],
-    ["    ", "    \n\nafter"],
-  ]) {
-    const field = await draftField(source, undefined, false);
-    assert.equal(field.type("↓after"), expected, source);
   }
 });
 
@@ -400,596 +364,14 @@ test("what a draft's keys meant is what its message holds", async () => {
   }
 });
 
-/** The words a draft's field saves (`oneLinePerGap`), its Markdown read as a file. */
-async function savedWords(source) {
-  const { fieldState, oneLinePerGap } = await loadFieldEditor();
-  return oneLinePerGap(
-    fieldState(
-      { base: source, text: source, anchor: 0, head: 0, steps: [] },
-      {
-        typed: (_native, insert) => insert(),
-        returned: () => true,
-        oneLine: () => false,
-        message: () => false,
-        revealed: () => {},
-        focused: () => {},
-        readOnly: false,
-        attributes: {},
-      },
-    ),
-  );
-}
-
-// What a draft's body shows.
-/** @param {string} source */
-const shown = (source) => renderMarkdown(source, {}, false);
-
-test("a draft saves each run of blank lines between blocks as one", async () => {
+test("a message's blank line takes words typed on it and goes with Backspace or Delete", async () => {
   assert.equal(await loadMarkdown(), true);
-  for (const [source, saved] of [
-    ["Alpha\n\n\n\nBravo", "Alpha\n\nBravo"],
-    ["# Head\n\n\nText", "# Head\n\nText"],
-    ["- Alpha\n\n\n\n- Bravo", "- Alpha\n\n- Bravo"],
-    ["- a\n\n\n  b", "- a\n\n  b"],
-    ["> a\n>\n>\n> b", "> a\n>\n> b"],
-    ["> a\n>\n\nB", "> a\n\nB"],
-    ["| a |\n| - |\n| 1 |\n\n\n\nB", "| a |\n| - |\n| 1 |\n\nB"],
-    ["```\none\n\n\ntwo\n```\n\n\nB", "```\none\n\n\ntwo\n```\n\nB"],
-  ])
-    assert.equal(await savedWords(source), saved, source);
-  // A line the parser holds, as a link's definition, an empty quote, a space that
-  // isn't one or code, stays, and so do the blank lines at the draft's ends.
-  for (const source of [
-    "Read [here][ref].\n\n[ref]: /guide\n\nAfter.",
-    "    cmd\n    >\n\nGo",
-    "A\n\n>\n\nB",
-    "A\n\n \n\nB",
-    "> ```\n> foo\n>\n>\n\nNext",
-    '[ref]: /u "a\n    >\n    >\nb"\n\nUse [ref].',
-    "\n\n\nA",
-    "A\n\n\n\n",
-  ])
-    assert.equal(await savedWords(source), source, source);
-});
-
-test("what a draft saves shows as its words did, and saves again unchanged", async () => {
-  assert.equal(await loadMarkdown(), true);
-  const lines = [
-    ...["", "", "", " ", "\t", " ", ">", "> ", ">>", "  "],
-    ...["Alpha", "Bravo **bold**", "Use [ref].", "[ref]: /x", "# Head", "---"],
-    ...["Setext", "===", "> quote", "> > deep", "> - quoted item", "> ```"],
-    ...["- item", "  continued", "  - nested", "1. one", "-", "    code", "```"],
-    ...["~~~", "| a | b |", "| - | - |"],
-  ];
-  const next = random(7);
-  for (let draft = 0; draft < 1500; draft++) {
-    const length = 2 + Math.floor(next() * 10);
-    const source = Array.from(
-      { length },
-      () => lines[Math.floor(next() * lines.length)],
-    ).join("\n");
-    const saved = await savedWords(source);
-    assert.equal(shown(saved), shown(source), JSON.stringify(source));
-    assert.equal(await savedWords(saved), saved, JSON.stringify(source));
-  }
-});
-
-/** Press Return in `field`, as the draft's Enter binding takes it. */
-const pressReturn = (field) =>
-  field.view.state
-    .facet(keymap)
-    .flat()
-    .filter((binding) => binding.key === "Enter")
-    .some((binding) => binding.run?.(field.view));
-
-test("Return beside a formatted paragraph's words keeps its markup with them", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const [source, caret, typed] of [
-    // Before the first word, a paragraph opens above, the caret in it.
-    ["Alpha\n\n**Bravo**", 9, "Alpha\n\nX\n\n**Bravo**"],
-    ["Alpha\n\n[Bravo](/b)", 8, "Alpha\n\nX\n\n[Bravo](/b)"],
-    ["Alpha\n\n`Bravo`", 8, "Alpha\n\nX\n\n`Bravo`"],
-    // After the last word, one opens below.
-    ["**Alpha**\n\nBravo", 7, "**Alpha**\n\nX\n\nBravo"],
-    // A link with no words has no side to act past.
-    ["[](/url)", 0, "X\n\n[](/url)"],
-  ]) {
-    const field = await draftField(source, caret, false);
-    assert.ok(pressReturn(field), source);
-    assert.equal(field.type("X"), typed, source);
-    // Undo puts the caret back where it stood, inside the markup.
-    const undone = await draftField(source, caret, false);
-    pressReturn(undone);
-    assert.equal(undone.type("↶"), source, source);
-    assert.equal(undone.view.state.selection.main.head, caret, source);
-  }
-  // A selection's words go, and the markup around them stays whole across the break.
-  const field = await draftField("[abcdef](/x)", 7, false);
-  field.view.dispatch({ selection: { anchor: 4, head: 7 } });
-  assert.ok(pressReturn(field));
-  assert.equal(field.type("X"), "[abc\\\nX](/x)");
-});
-
-function marked(source) {
-  return {
-    text: source.replace("▏", ""),
-    caret: source.indexOf("▏"),
-  };
-}
-
-// Compare the body the user will save and the editing position. The reference
-// uses ordinary Markdown blocks with the intended contents and caret.
-async function checkDraftEdit(source, action, expected, label = "") {
-  const { text, caret } = marked(source);
-  const field = await draftField(text, caret, false);
-  if (typeof action === "string") field.paste(action);
-  else action(field);
-  const { doc, selection } = field.view.state;
-  const result = marked(expected);
-  const at = selection.main.head;
-  assert.deepEqual(
-    {
-      body: shown(doc.toString()),
-      beforeCaret: doc.sliceString(doc.lineAt(at).from, at),
-      afterCaret: doc.sliceString(at),
-      selected: !selection.main.empty,
-    },
-    {
-      body: shown(result.text),
-      beforeCaret: result.text.slice(
-        result.text.lastIndexOf("\n", result.caret - 1) + 1,
-        result.caret,
-      ),
-      afterCaret: result.text.slice(result.caret),
-      selected: false,
-    },
-    `${label} ${JSON.stringify(source)}`.trimStart(),
-  );
-  return field;
-}
-
-const returnAndBackspace = (field) => {
-  const before = field.view.state;
-  const tail = before.sliceDoc(before.selection.main.head);
-  assert.ok(field.press("Enter"));
-  const broken = field.view.state;
-  assert.match(shown(broken.doc.toString()), /<br>/);
-  const moved = broken.sliceDoc(broken.selection.main.head);
-  assert.ok(moved === tail || moved === `\\${tail}`, moved);
-  assert.ok(field.press("Backspace"));
-  assert.equal(field.view.state.doc.toString(), before.doc.toString());
-};
-
-for (const [inside, whole] of [
-  ["[a&amp;▏bcde](u)", "[a&amp;bcde](u)"],
-  ["[a&▏bcde](u)", "[a&bcde](u)"],
-  ["![link▏](u)", "![link](u)"],
-  ["![link▏](/long-target)", "![link](/long-target)"],
-]) {
-  test(`Return splits a heading after ${inside}`, async () => {
-    assert.equal(await loadMarkdown(), true);
-    await checkDraftEdit(`# A ${inside} B`, pressReturn, `# A ${whole}\n▏B`);
-  });
-}
-
-for (const delimiter of ["\\", "  "]) {
-  test(`pasting a heading after a ${JSON.stringify(delimiter)} hard break`, async () => {
-    assert.equal(await loadMarkdown(), true);
-    await checkDraftEdit(`A${delimiter}\n▏`, "word\n---", "A\n\nword\n---▏");
-  });
-}
-
-test("pasting two lines into quoted indented code keeps the following code", async () => {
-  assert.equal(await loadMarkdown(), true);
-  await checkDraftEdit(
-    ">     A\n>     ▏\n>     B",
-    "x\nout",
-    ">     A\n>     x\n>     out▏\n>     B",
-  );
-  const field = await checkDraftEdit(
-    ">     A\n>     ▏replace tail\n>     B",
-    (field) => {
-      const { head } = field.view.state.selection.main;
-      field.view.dispatch({ selection: { anchor: head + "replace".length, head } });
-      field.paste("x\nout");
-    },
-    ">     A\n>     x\n>     out▏ tail\n>     B",
-  );
-  field.press("Mod-z");
-  assert.equal(field.view.state.doc.toString(), ">     A\n>     replace tail\n>     B");
-  const { anchor, head } = field.view.state.selection.main;
-  assert.deepEqual([anchor, head], [21, 14]);
-});
-
-test("pasting in an item's code preserves the pasted indentation and following line", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const [start, indent, original = indent, extra = "  "] of [
-    ["- a\n\n", "      "],
-    ["10. a\n\n", "        "],
-    ["> - a\n>\n", ">       "],
-    ["- a\n\n", "      ", "\t  ", "\t"],
-    ["> A quote.\n>\n", ">     ", "> \t  "],
-  ]) {
-    const source = `${start}${indent}A\n${original}▏\n${indent}B`;
-    await checkDraftEdit(
-      source,
-      `x\n${extra}out`,
-      `${start}${indent}A\n${original}x\n${indent}${extra}out▏\n${indent}B`,
-    );
-  }
-});
-
-test("Backspace after Return inside a bare URL restores the link and caret", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const source of [
-    "https://example.org/a▏/b",
-    "https://example.org/▏---",
-    "https://example.org/a▏_part_",
-    "- https://foo.net/a▏/b tail",
-    "10. https://foo.net/a▏_part_  tail",
-    "> - https://foo.net/a▏/b tail",
-    "- https://foo.net/a  ▏tail",
-  ])
-    await checkDraftEdit(source, returnAndBackspace, source);
-});
-
-test("Backspace over a hard break keeps the surrounding source when it still reads", async () => {
-  assert.equal(await loadMarkdown(), true);
-  for (const [source, expected] of [
-    ["A \\\n▏B", "A ▏B"],
-    ["A\\\n▏\\_part_", "A▏\\_part_"],
-    ["- A\\\n  ▏  B", "- A▏  B"],
-    ["- A\\\n  ▏\tB", "- A▏\tB"],
-  ])
-    await checkDraftEdit(source, (field) => field.press("Backspace"), expected);
-  await checkDraftEdit("- A▏\\\n    B", (field) => field.press("Delete"), "- A▏  B");
-});
-
-test("keys at the edge of a line's shown words act on its block, not its markup", async () => {
-  assert.equal(await loadMarkdown(), true);
-  const LIST = "Intro.\n\n- first item\n- second item\n- third item";
-  const SECOND = LIST.indexOf(" item\n- third") + 5;
-  const CODE = "Before.\n\n```py\nx = 1\n```";
-  for (const [name, source, caret, keys, expected] of [
-    // Return, then Backspace, gives the words back as they stood.
-    [
-      "Return before a space, then Backspace",
-      "Alpha one two.",
-      5,
-      "⏎⌫",
-      "Alpha one two.",
-    ],
-    [
-      "Return after a space, then Backspace",
-      "Alpha one two.",
-      6,
-      "⏎⌫",
-      "Alpha one two.",
-    ],
-    ["Return at a joint, then Backspace", "Alpha\none two.", 5, "⏎⌫", "Alpha one two."],
-    ["a typed line, then Backspace", "", 0, "Alpha⏎one⌫⌫⌫⌫", "Alpha"],
-    // Backspace takes a block's marker, then joins it to the block before.
-    ["a heading's marker", "Para.\n\n# Title", 9, "⌫", "Para.\n\nTitle"],
-    ["then the gap", "Para.\n\n# Title", 9, "⌫⌫", "Para.Title"],
-    ["from the line's start", "Para.\n\n# Title", 7, "⌫", "Para.\n\nTitle"],
-    // An item's line stays in the item above, on a line of its own.
-    [
-      "an item's marker",
-      LIST,
-      LIST.indexOf("second"),
-      "⌫",
-      "Intro.\n\n- first item\\\nsecond item\n- third item",
-    ],
-    [
-      "then the break",
-      LIST,
-      LIST.indexOf("second"),
-      "⌫⌫",
-      "Intro.\n\n- first itemsecond item\n- third item",
-    ],
-    [
-      "a numbered item's",
-      "1. one\n2. two\n3. three",
-      10,
-      "⌫",
-      "1. one\\\ntwo\n3. three",
-    ],
-    ["a heading's below a paragraph", "Para.\n# Title", 8, "⌫", "Para.\n\nTitle"],
-    ["then typing joins its words", "Para.\n# Title", 8, "⌫Q", "Para.\n\nQTitle"],
-    ["after a backslash that shows", "- A\\\n- B", 7, "⌫", "- A\\\\\\\nB"],
-    ["then joins it", "- A\\\n- B", 7, "⌫⌫", "- A\\\\B"],
-    [
-      "after a link's address",
-      "- https://x.io/a\n- B",
-      19,
-      "⌫",
-      "- https://x.io/a  \nB",
-    ],
-    [
-      "after words that read alone as a heading",
-      "- [ ] # H\\\n- B",
-      13,
-      "⌫",
-      "- [ ] # H\\\\\\\nB",
-    ],
-    ["not where the words would read as a rule", "- a\n- ___", 6, "⌫", "- a\n- ___"],
-    ["a heading's closing marks with it", "# Title #", 2, "⌫", "Title"],
-    [
-      "a quote's, with its first paragraph's",
-      "Before.\n\n> Quoted\n> words.\n>\n> More.",
-      11,
-      "⌫",
-      "Before.\n\nQuoted\nwords.\n\n> More.",
-    ],
-    [
-      "then the gap, into the paragraph above",
-      "Before.\n\n> Quoted",
-      11,
-      "⌫⌫",
-      "Before.Quoted",
-    ],
-    ["the innermost marker first", "> - item", 4, "⌫", "> item"],
-    ["a task's box", "- [ ] task", 6, "⌫", "- task"],
-    ["an item's above a paragraph", "- B\n\nC", 2, "⌫", "B\n\nC"],
-    ["a paragraph in a quote joins the one before", "> a\n>\n> b", 8, "⌫", "> ab"],
-    ["a blank line the field draws goes first", "a\n\n\n\nb", 5, "⌫", "a\n\n\nb"],
-    ["a new item goes whole", "- second\n- ", 11, "⌫", "- second"],
-    ["an empty item above goes whole", "- \n\nWords", 4, "⌫", "Words"],
-    ["a draft's only, empty item goes whole", "- ", 2, "⌫", ""],
-    ["Delete on an empty quote line", "> \nTitle\n===", 2, "⌦", "Title\n==="],
-    ["Delete before an empty quote above a rule", "A\n>\n---", 1, "⌦", "A\n\n---"],
-    [
-      "a line after a hard break goes with its last letter",
-      "Alpha\\\nb",
-      8,
-      "⌫",
-      "Alpha",
-    ],
-    ["keeping the break after it", "A\\\nB\\\nC", 4, "⌫", "A\\\nC"],
-    ["Return on the empty line after a hard break", "Alpha\\\n", 7, "⏎X", "Alpha\n\nX"],
-    ["Delete after a paragraph's last hard break", "Alpha\\\n", 6, "⌦", "Alpha"],
-    // Delete does the same to the block after.
-    [
-      "Delete takes the next item's marker",
-      LIST,
-      SECOND,
-      "⌦",
-      "Intro.\n\n- first item\n- second item\\\nthird item",
-    ],
-    [
-      "then joins it",
-      LIST,
-      SECOND,
-      "⌦⌦",
-      "Intro.\n\n- first item\n- second itemthird item",
-    ],
-    [
-      "Delete lifts the quote below",
-      "Before.\n\n> Quoted",
-      7,
-      "⌦",
-      "Before.\n\nQuoted",
-    ],
-    ["then joins it", "Before.\n\n> Quoted", 7, "⌦⌦", "Before.Quoted"],
-    ["Delete at a hard break", "Alpha\\\none", 5, "⌦", "Alphaone"],
-    ["Delete before a new item", "- A\n- \n- C", 3, "⌦", "- A\n- C"],
-    ["Delete on a first, empty item", "- \n- B", 2, "⌦", "- B"],
-    ["Delete on an empty item above a space", "- \n ", 2, "⌦", " "],
-    ["not where two lists would join", "1. a\n> \n1. b", 7, "⌦", "1. a\n> \n1. b"],
-    [
-      "Delete joins a paragraph's first line to a heading",
-      "# A\nB\nC",
-      3,
-      "⌦",
-      "# AB\nC",
-    ],
-    ["Backspace at a quoted item below an item", "- A\n> - B", 8, "⌫", "- A\n> B"],
-    // Code, its fence and a rule stay whole.
-    ["Backspace at code's first line", CODE, CODE.indexOf("x = 1"), "⌫", CODE],
-    [
-      "Delete at code's last line",
-      "```\nx\n```\n\nAfter.",
-      5,
-      "⌦",
-      "```\nx\n```\n\nAfter.",
-    ],
-    ["Backspace after code", "```\nx\n```\n\nAfter.", 11, "⌫", "```\nx\n```\n\nAfter."],
-    ["Backspace at a fence's line", "```\nx\n```", 6, "⌫", "```\nx\n```"],
-    ["Delete at a rule's end", "---\nText", 3, "⌦", "---\nText"],
-    // A table's rows show their source at the caret, which keys edit as characters.
-    ["Delete before a row's spaces", "| a |  \n| - |", 5, "⌦", "| a | \n| - |"],
-    [
-      "Backspace at an indented row",
-      "| a |\n| - |\n  | 1 |",
-      14,
-      "⌫",
-      "| a |\n| - |\n| 1 |",
-    ],
-    // A gap goes where the blocks around it read the same without it.
-    ["Backspace on a gap above a rule", "Para\n\n---", 5, "⌫", "Para\n\n---"],
-    ["Delete on a gap above a heading", "Para\n\n# Title", 5, "⌦", "Para\n# Title"],
-    ["Backspace on a gap above a heading", "Para\n\n# Title", 5, "⌫", "Para\n# Title"],
-    ["Backspace on one of two gaps", "A\n\n\nB", 2, "⌫", "A\n\nB"],
-    [
-      "Backspace below a setext heading",
-      "Title\n===\n\nBody",
-      11,
-      "⌫",
-      "Title\n===\n\nBody",
-    ],
-    [
-      "a line of code in a quote joins the one above",
-      "> ```\n> a\n> b\n> ```",
-      12,
-      "⌫",
-      "> ```\n> ab\n> ```",
-    ],
-    // Return.
-    ["Return at a heading's first word", "# Title", 2, "⏎X", "X\n\n# Title"],
-    [
-      "Return at a heading's bold first word",
-      "# **Title**",
-      4,
-      "⏎X",
-      "X\n\n# **Title**",
-    ],
-    ["Return before a heading's bold word", "# A **Title**", 6, "⏎", "# A \n**Title**"],
-    [
-      "Return in an item's heading",
-      "- # Abcd\n  tail",
-      6,
-      "⏎",
-      "- # Ab\n  cd\n\n  tail",
-    ],
-    ["Return in a quote's heading", "> # Abcd", 6, "⏎", "> # Ab\n> cd"],
-    ["Return in an underlined heading", "Ab    cd\n---", 2, "⏎", "Ab\n---\ncd"],
-    [
-      "Return in an item's underlined heading",
-      "- A B\n  ---\n- C",
-      4,
-      "⏎",
-      "- A \n  ---\n  B\n- C",
-    ],
-    [
-      "Return inside a heading's bold words",
-      "# A **Title**",
-      9,
-      "⏎",
-      "# A **Title**\n",
-    ],
-    [
-      "Return at the end of a heading's link words",
-      "# A [link](/long-target) B",
-      9,
-      "⏎",
-      "# A [link](/long-target)\nB",
-    ],
-    [
-      "Return after a link's address",
-      "See https://x.io/a text",
-      18,
-      "⏎",
-      "See https://x.io/a  \n text",
-    ],
-    ["Return before a heading's spaces", "- # Ab    cd", 6, "⏎", "- # Ab\n  cd"],
-    ["Return at a quoted heading's", "> # Title", 4, "⏎X", "> X\n>\n> # Title"],
-    ["Return at a rule's start", "Para.\n\n---", 7, "⏎X", "Para.\n\nX\n\n---"],
-    ["Return among a rule's marks", "---", 1, "⏎X", "---\nX"],
-    [
-      "Return before a padded code span's first letter",
-      "Use ` Alpha ` now.",
-      6,
-      "⏎",
-      "Use \\\n` Alpha ` now.",
-    ],
-    ["Return inside a code span", "Use `Alpha` now.", 7, "⏎", "Use \\\n`Alpha` now."],
-    [
-      "Return before an escaped character",
-      "Say **\\*Hi** now.",
-      7,
-      "⏎",
-      "Say \\\n**\\*Hi** now.",
-    ],
-    ["Return inside an entity", "Fish &amp; chips", 7, "⏎", "Fish &amp;\\\n chips"],
-    ["Return among a task's markers", "- [ ] task", 3, "⏎", "- \n- [ ] task"],
-    ["Return before a heading's closing marks", "# Hello #", 7, "⏎", "# Hello #\n"],
-    [
-      "Return among the words of a heading that closes",
-      "# Hello #",
-      4,
-      "⏎",
-      "# He #\nllo",
-    ],
-    ["Return before marks the words show", "foo_bar_", 3, "⏎", "foo\\\n\\_bar_"],
-    [
-      "not where the heading's words would read as a table's header",
-      "| xa | b |\n---",
-      3,
-      "⏎",
-      "| xa | b |\n---",
-    ],
-    [
-      "Return before a mark on a nested item's second line",
-      "  - nested\n    q - x",
-      16,
-      "⏎",
-      "  - nested\n    q\\\n     \\- x",
-    ],
-    [
-      "Return before a mark on a paragraph's indented line",
-      "a\n    # q - b",
-      9,
-      "⏎",
-      "a\n    # q\\\n \\- b",
-    ],
-    // Words typed on a gap stand as a paragraph of their own.
-    ["typing on a gap", "Alpha.\n\nBravo.", 7, "Zed", "Alpha.\n\nZed\n\nBravo."],
-    ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>\n> Z\n>\n> b"],
-    ["typing an item on a gap", "A\n\nB", 2, "- item", "A\n\n- item\n\nB"],
-    ["typing a heading's underline", "A\n\nB", 2, "=", "A\n\n=\n\nB"],
-    ["typing an underline below the last paragraph", "A\n", 2, "=", "A\n\n="],
-    [
-      "typing left of indented code's indent",
-      "    A\n\n    B",
-      6,
-      "x",
-      "    A\nx\n\n    B",
-    ],
-    [
-      "typing on a blank line in code",
-      "    A\n    \n    B",
-      10,
-      "x",
-      "    A\n    x\n    B",
-    ],
-    ["typing on a first, empty line", "\n", 0, "x", "x\n"],
-    ["typing after a hard break at the draft's end", "A\\\n", 3, "x", "A\\\nx"],
-    ["typing a heading's mark after it", "A\\\n", 3, "=", "A\\\n\\="],
-    ["typing an item's marker after it", "A\\\n", 3, "1. hi", "A\\\n1\\. hi"],
-    ["typing a link after it", "A\\\n", 3, "[a](u)", "A\\\n[a](u)"],
-  ]) {
-    const field = await draftField(source, caret, false);
-    assert.equal(field.type(keys), expected, name);
-    if ([...keys].length === 1)
-      assert.equal(field.type("↶"), source, `${name}, undone`);
-  }
   // A message shows each line, so words typed on one stay there, and Backspace or
   // Delete beside a blank line takes it, joining the paragraphs around it.
-  assert.equal((await draftField("a\n\nb", 2, true)).type("Z"), "a\nZ\nb");
-  assert.equal((await draftField("a\n\nb", 3, true)).type("⌫"), "a\nb");
-  assert.equal((await draftField("a\n\nb", 1, true)).type("⌦"), "a\nb");
-  assert.equal((await draftField("a\n    \n# H", 6, true)).type("⌦"), "a\n# H");
-  // Pasted paragraphs stand apart from those beside the gap, as does a pasted heading
-  // from a paragraph a hard break ends, and a pasted item after a hard break stays its
-  // list's.
-  assert.equal(
-    (await draftField("A\n\nB", 2, false)).paste("one\n\ntwo"),
-    "A\n\none\n\ntwo\n\nB",
-  );
-  assert.equal(
-    (await draftField("A  \n", 4, false)).paste("word\n---"),
-    "A  \n\nword\n---",
-  );
-  assert.equal(
-    (await draftField("A\\\n", 3, false)).paste("B\n&copy;"),
-    "A\\\nB\n&copy;",
-  );
-  assert.equal(
-    (await draftField("- first\\\n  Next", 8, false)).paste("one\n- two"),
-    "- firstone\n- two\\\n  Next",
-  );
-  // Return with a task's first words selected takes them, and its box stays with the
-  // words after,
-  const task = await draftField("- [x] Foo Bar", 6, false);
-  task.view.dispatch({ selection: { anchor: 6, head: 9 } });
-  assert.equal(task.type("⏎"), "- \n- [x]  Bar");
-  // and with an entity selected takes the character it shows.
-  const entity = await draftField("A&copy;B", 1, false);
-  entity.view.dispatch({ selection: { anchor: 1, head: 7 } });
-  assert.equal(entity.type("⏎"), "A\\\nB");
-  // A list after a paragraph takes a blank line before the empty item opened above.
-  const under = await draftField("Para\n- [x] Foo", 11, false);
-  assert.equal(under.type("⏎"), "Para\n\n- \n- [x] Foo");
+  assert.equal((await draftField("a\n\nb", 2)).type("Z"), "a\nZ\nb");
+  assert.equal((await draftField("a\n\nb", 3)).type("⌫"), "a\nb");
+  assert.equal((await draftField("a\n\nb", 1)).type("⌦"), "a\nb");
+  assert.equal((await draftField("a\n    \n# H", 6)).type("⌦"), "a\n# H");
 });
 
 // The field redraws what an edit replaces, so Backspace and Delete on a message's
@@ -1000,7 +382,7 @@ test("a key taking a message's blank line replaces only that line", async () => 
     [14, "⌫", [[13, 14, ""]]],
     [11, "⌦", [[11, 12, ""]]],
   ]) {
-    const field = await draftField("First line\n\n\n\n", caret, true);
+    const field = await draftField("First line\n\n\n\n", caret);
     /** @type {[number, number, string][]} */
     const replaced = [];
     const { dispatch } = field.view;
@@ -1018,7 +400,7 @@ test("a key taking a message's blank line replaces only that line", async () => 
 
 // A seeded fuzzer over generated drafts and the keys a user presses in them. Each key
 // keeps what the field promises: it throws nothing, one Undo gives back the words
-// before it, and a body's saved words show as the field's did and save again unchanged.
+// before it.
 // Where the caret stands beside no markup the field shows at it, which a key edits as
 // the characters it is (`revealed`), the check counts the characters the draft shows,
 // whitespace and order aside: a key that types nothing adds none, Backspace or Delete
@@ -1046,65 +428,6 @@ const FUZZ_KEYS = [
   "paste:p\n\nq",
   "paste:word\n---",
 ];
-
-/** Generate edits where the surrounding blocks give an exact rendering and caret oracle. */
-async function checkGeneratedEdit(n, next, label) {
-  const word = () => `w${next().toString(36).slice(2, 8)}`;
-  const [a, b, c] = [word(), word(), word()];
-  const quote = "> ".repeat(Math.floor(next() * 3));
-  const before = next() < 0.5 ? "" : "Before **words**.\n\n";
-  const after = next() < 0.5 ? "" : "\n\nAfter `words`.";
-  switch (n % 4) {
-    case 0: {
-      const image = next() < 0.5 ? "!" : "";
-      const amp = next() < 0.5 ? "&" : "&amp;";
-      const url = next() < 0.5 ? "/u" : `/${a}/${b}/${c}`;
-      const style = next() < 0.5 ? "" : "**";
-      const heading = quote + "#".repeat(1 + Math.floor(next() * 6));
-      const labelAt = next() < 0.5 ? `a${amp}▏${b}` : `${a}${amp}▏b`;
-      const span = `${style}${image}[${labelAt}](${url})${style}`;
-      await checkDraftEdit(
-        `${before}${heading} Start ${span} ${c}${after}`,
-        pressReturn,
-        `${before}${heading} Start ${marked(span).text}\n${quote}▏${c}${after}`,
-        label,
-      );
-      break;
-    }
-    case 1: {
-      const delimiter = next() < 0.5 ? "\\" : "  ";
-      const underline = "-".repeat(3 + Math.floor(next() * 8));
-      await checkDraftEdit(
-        `${before}${quote}${a}${delimiter}\n${quote}▏`,
-        `${b}\n${underline}`,
-        `${before}${quote}${a}\n${quote.trimEnd()}\n${quote}${b}\n${quote}${underline}▏`,
-        label,
-      );
-      break;
-    }
-    case 2: {
-      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
-      const start = marker ? `${quote}${marker}Item\n${quote.trimEnd()}\n` : "";
-      const indent = quote + " ".repeat(marker.length + 4);
-      const code = next() < 0.5 ? b : `  ${b}`;
-      await checkDraftEdit(
-        `${before}${start}${indent}${a}\n${indent}▏\n${indent}${c}${after}`,
-        `${b}\n${code}`,
-        `${before}${start}${indent}${a}\n${indent}${b}\n${indent}${code}▏\n${indent}${c}${after}`,
-        label,
-      );
-      break;
-    }
-    case 3: {
-      const tails = [`/${b}?word=${c}`, `_${b}_`, "---"];
-      const tail = tails[Math.floor(next() * tails.length)];
-      const marker = ["", "- ", "10. "][Math.floor(next() * 3)];
-      const source = `${before}${quote}${marker}https://example.org/${a}▏${tail}${after}`;
-      await checkDraftEdit(source, returnAndBackspace, source, label);
-      break;
-    }
-  }
-}
 
 // Whether the caret at `at` stands beside markup the field shows while the caret is
 // there, as the source it is: an inline construct's, ends included, an escape's or an
@@ -1165,7 +488,6 @@ test("the field's keys keep their promises over generated drafts", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const start = Number(process.env.LEAF_FUZZ_SEED ?? 11);
   const next = random(start);
-  const nextStructured = random(start);
   /** @template T @param {T[]} list */
   const pick = (list) => list[Math.floor(next() * list.length)];
   const drafts = Number(process.env.LEAF_FUZZ_DRAFTS ?? 1500);
@@ -1181,17 +503,15 @@ test("the field's keys keep their promises over generated drafts", async () => {
     shownMarkup.set(kind, seen);
   };
   for (let n = 0; n < drafts; n++) {
-    if (n % 16 === 0)
-      await checkGeneratedEdit(n / 16, nextStructured, `seed ${start} draft ${n}`);
-    const message = next() < 0.25;
+    const message = true;
     const length = 1 + Math.floor(next() * 7);
     const source = Array.from({ length }, () => pick(FUZZ_LINES)).join("\n");
     const caret = Math.floor(next() * (source.length + 1));
-    const field = await draftField(source, caret, message);
+    const field = await draftField(source, caret);
     const { view } = field;
     const keys = [`@${caret}`];
     const named = () =>
-      `seed ${start} draft ${n}, ${message ? "message" : "file"} ${JSON.stringify(source)}, ` +
+      `seed ${start} draft ${n}, ${JSON.stringify(source)}, ` +
       `keys ${JSON.stringify(keys)}`;
     for (let step = 0, steps = 1 + Math.floor(next() * 4); step < steps; step++) {
       if (step > 0 && next() < 0.3) {
@@ -1283,11 +603,6 @@ test("the field's keys keep their promises over generated drafts", async () => {
       if (deletion) expect([...lost].length <= 1, `${key} took words`, shows);
       else if (!key.includes(":")) expect(lost === "", `${key} took words`, shows);
     }
-    if (message) continue;
-    const now = view.state.doc.toString();
-    const saved = await savedWords(now);
-    assert.equal(shown(saved), shown(now), `saving, ${named()}`);
-    assert.equal(await savedWords(saved), saved, `saving again, ${named()}`);
   }
   assert.deepEqual(
     [...shownMarkup].map(

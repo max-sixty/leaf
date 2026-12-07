@@ -3,7 +3,6 @@
  * leaving a trailing code block (`leaveCode`).
  */
 import type { FieldReading } from "./field-editor-reading.js";
-import type { FieldPreview } from "./field-editor-preview.js";
 import type { SelectionRange } from "@codemirror/state";
 import type { BlockInfo, EditorView } from "@codemirror/view";
 import type * as CodeMirror from "/vendor/codemirror.esm.js";
@@ -12,7 +11,6 @@ import type * as CodeMirror from "/vendor/codemirror.esm.js";
 export function createFieldMotion(
   { EditorSelection, Direction, isolateHistory }: typeof CodeMirror,
   { lineParts, codeAt }: FieldReading,
-  jointBefore: FieldPreview["jointBefore"],
 ) {
   // `range` with its head moved where a motion put a caret, as CodeMirror's own Shift
   // motions extend one. Where a line wraps, one offset ends a row and starts the next;
@@ -29,8 +27,7 @@ export function createFieldMotion(
 
   // Up and Down step to the next line, however short the preview draws it. CodeMirror's
   // vertical motion aims half a line of text past the caret's line, so it passes over a
-  // line shorter than that, as a blank line can be where it stands as the gap a field
-  // that edits in place draws between two blocks (`standBlocks`). Where its step
+  // line shorter than that. Where its step
   // passes over the line beside the caret's, the caret goes to that line instead, at
   // the goal column CodeMirror aimed for, found in its own map of line heights.
   // Without Shift, a selection collapses to its end that way, as CodeMirror's own step
@@ -110,8 +107,7 @@ export function createFieldMotion(
   // own bindings, after these, would go on to the ends of a wrapped line. On a line's
   // first row, a press toward the start stops at the first word the line shows, past
   // its markers and a heading's `#`, and the next press goes to the line's start, where
-  // they show. A line a file's soft break joins to the one above (`joints`) shows no
-  // markers to stop at, and its words may start mid-row.
+  // they show.
   const rowEdge =
     (
       edge: "start" | "end" | "left" | "right",
@@ -128,7 +124,7 @@ export function createFieldMotion(
           if (!forward) {
             const line = state.doc.lineAt(range.head);
             const { words } = lineParts(state, line);
-            if (moved.head <= words && !jointBefore(state, line))
+            if (moved.head <= words)
               moved = EditorSelection.cursor(range.head > words ? words : line.from, 1);
           }
           return extend ? headTo(range, moved) : moved;

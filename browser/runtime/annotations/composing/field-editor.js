@@ -20,14 +20,11 @@
 import { leafEditorView } from "../editor-view.js";
 import { loadMarkdown } from "../../lib/markdown.js";
 import { createFieldReading, differing } from "./field-editor-reading.js";
-import { oneLinePerGap as collapseBlankGaps } from "./field-editor-faces.js";
 import { createFieldPreview } from "./field-editor-preview.js";
 import { createFieldDeletion } from "./field-editor-deletion.js";
 import { createFieldBlocks } from "./field-editor-blocks.js";
 import { createFieldMotion } from "./field-editor-motion.js";
 import { createFieldSettling } from "./field-editor-settling.js";
-
-
 
 
 
@@ -88,15 +85,11 @@ function fieldEditor(
     StateEffect.define();
 
   const readingCtx = createFieldReading(cm);
-  const { message, reading } = readingCtx;
-  const { joints, jointBefore, livePreview } = createFieldPreview(cm, readingCtx);
-  const { deleteAtEdge } = createFieldDeletion(readingCtx, jointBefore);
-  const { newLine, continueBlocks, nest } = createFieldBlocks(cm, readingCtx, joints);
-  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(
-    cm,
-    readingCtx,
-    jointBefore,
-  );
+  const { reading } = readingCtx;
+  const { livePreview } = createFieldPreview(cm, readingCtx);
+  const { deleteAtEdge } = createFieldDeletion(readingCtx);
+  const { newLine, continueBlocks, nest } = createFieldBlocks(cm, readingCtx);
+  const { lineSteps, rowEdge, leaveCode } = createFieldMotion(cm, readingCtx);
   const settling = createFieldSettling(cm, readingCtx);
 
   const editable = new Compartment();
@@ -110,9 +103,7 @@ function fieldEditor(
    * `head` are its selection. `field.typed(native, insert)` runs text input the editor
    * takes, saying whether the DOM has already changed, `field.returned()` says
    * whether Return may insert a line, `field.oneLine()` whether the field holds one
-   * line, `field.message()` whether its words read as a message or, where it edits a
-   * Markdown body in place, as a file, which joins a paragraph's lines (`joints`),
-   * `field.revealed(view, pos)` shows the row holding `pos` in the field's
+   * line, `field.revealed(view, pos)` shows the row holding `pos` in the field's
    * host, and `field.focused()` hears the editor take or lose focus. */
   function fieldState(words            , field                    ) {
     // The run of words that differs between `base` and `text`: where the user typed.
@@ -254,10 +245,6 @@ function fieldEditor(
             run: (view) => field.oneLine() || view.state.readOnly,
           },
           { key: "Enter", run: (view) => field.returned() && newLine(view) },
-          {
-            key: "Shift-Enter",
-            run: (view) => !view.state.facet(message) && newLine(view),
-          },
           { key: "Shift-Enter", run: (view) => continueBlocks(view) },
           // Tab in a list item nests it (`nestItems`), and stays in the field where
           // the item has nowhere to nest; Shift+Tab takes items out, and where none
@@ -310,8 +297,6 @@ function fieldEditor(
           ...historyKeymap,
         ]),
         reading,
-        message.of(field.message()),
-        joints,
         livePreview,
         Prec.high(keymap.of(lineSteps)),
         EditorView.lineWrapping,
@@ -332,7 +317,6 @@ function fieldEditor(
     return state;
   }
 
-  const oneLinePerGap = (state             ) => collapseBlankGaps(state, message);
   const readOnly = (on         ) => ({
     effects: editable.reconfigure(EditorState.readOnly.of(on)),
   });
@@ -360,7 +344,6 @@ function fieldEditor(
   return {
     LeafEditorView,
     fieldState,
-    oneLinePerGap,
     readOnly,
     contentAttributes,
     record,

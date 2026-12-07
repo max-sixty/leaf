@@ -34,12 +34,7 @@ export function tally(
 
 // The count's words, or that none is open.
 export function tallyWords(
-  {
-    onUser,
-    onAgent,
-    open,
-    total,
-  }: { [K in keyof ReturnType<typeof tally>]: number | string },
+  { onUser, onAgent, open, total }: ReturnType<typeof tally>,
   agent: string,
 ) {
   if (onUser && onAgent) return `${onUser} left to answer · ${onAgent} on ${agent}`;

@@ -2102,10 +2102,10 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     )
     page = open_page(browser, live_url(url))
     tabs = page.locator("#queue .lf-tab-btn")
-    tally_words = page.locator("#queue-tally .lf-tally-words")
+    tally_count = page.locator("#queue-tally .lf-tally-count")
     next_on_me = page.locator("#queue-tally .lf-tally-next")
 
-    expect(tally_words).to_have_text("2 left to answer")
+    expect(tally_count).to_have_text("2 left to answer")
     expect(next_on_me).to_be_enabled()
 
     expect(tabs.nth(0).locator(".lf-tab-on-me")).to_be_visible()
@@ -2148,7 +2148,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     told(page)
     expect(tabs.nth(0).locator(".lf-tab-on-me")).to_have_count(0)
     expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
-    expect(tally_words).to_have_text("1 left to answer")
+    expect(tally_count).to_have_text("1 left to answer")
 
     append_command(
         serve.page_dir,
@@ -2165,7 +2165,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_hidden()
     expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
     expect(tabs.nth(1)).to_have_accessible_description("Answered")
-    expect(tally_words).to_have_text("Answered")
+    expect(tally_count).to_have_text("Answered")
     expect(next_on_me).to_have_count(0)
 
 

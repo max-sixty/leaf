@@ -112,18 +112,12 @@ When input arrives:
 
 ## Page availability and handoff
 
-Reconcile both On lists ("The On lists") before handing over, then call `leaf page open`
-to leave the page available and clear active starts (keeping open to-dos):
-
-```bash
-leaf page open <page>
-```
-
-Page availability creates no user obligation. Tell the user what they can do on the page
-per your harness contract: from the first handoff on, every turn's final response includes
-the exact page URL (progress messages omit it; exports give their file URL; harnesses with
-an embedded panel use their handoff link). When finished with the page, call
-`leaf page close <page>` (`page-checkpoints.md`, "Ending").
+Reconcile both On lists ("The On lists") before handing over. Page availability creates no
+user obligation. Tell the user what they can do on the page per your harness contract: from
+the first handoff on, every turn's final response includes the exact page URL (progress
+messages omit it; exports give their file URL; harnesses with an embedded panel use their
+handoff link). When finished with the page, call `leaf page close <page>`
+(`page-checkpoints.md`, "Ending").
 
 End a to-do's start with `leaf task status <page> <todo> done|failed|dropped` or
 `leaf page stamp <page> --text "…" --completes <widget-id>` (`--completes` names your own

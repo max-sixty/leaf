@@ -34,7 +34,6 @@ from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
-from leaf.commands.session import cmd_waiting
 from leaf.commands.tasks import cmd_status
 from leaf.log.interaction_log import read_interactions
 from leaf.log.projection import AuthoredOrders, folded_positions
@@ -401,7 +400,6 @@ def record(
     )
     (page_dir / "index.html").write_text(demo_page(2), encoding="utf-8")
     cmd_stamp(page_dir, "Backfill stays online; rehearsal progress is now 3 of 4")
-    cmd_waiting(page_dir)
     page.wait_for_function(
         "() => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
         "?.content === '2'"
@@ -458,15 +456,14 @@ def shoot_stills(browser, url: str, page_dir: Path, into: Path) -> None:
     """The README's session stills and the site's card, off the scene `record`
     has just left, written into `into` beside the GIF.
 
-    Write the saved board arrangement into the document and stamp it before
-    `waiting`, so the stills show the revised plan. The comment watcher remains
+    Write the saved board arrangement into the document and stamp it, so the
+    stills show the revised plan. The comment watcher remains
     armed and the floating panel's field invites input. Each shot is a fresh context: viewport and
     color scheme are context settings, and the diagram palette is read once at load."""
     (page_dir / "index.html").write_text(
         demo_page(2, folded_board(page_dir)), encoding="utf-8"
     )
     cmd_stamp(page_dir, "On-call staffing moved into During, as the board now reads")
-    cmd_waiting(page_dir)
 
     client = PageClient(url)
     for name, window, scheme in STILLS:
@@ -533,7 +530,6 @@ def record_demo(output: Path | None) -> None:
         cmd_init(page_dir, ("reading",))
         (page_dir / "index.html").write_text(demo_page(1), encoding="utf-8")
         cmd_stamp(page_dir, "Migration rehearsal started; 2 of 4 checks complete")
-        cmd_waiting(page_dir)
         with claim_and_start(page_dir) as started:
             pass
         url = started.url

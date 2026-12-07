@@ -1008,28 +1008,23 @@ def interactions(
 @page.command(short_help="Connect a page to this session.")
 # Renew after claiming so taking over an older-protocol page renews it too.
 @page_argument(renew=False)
-@click.option(
-    "--manual-delivery",
-    is_flag=True,
-    help="claim for an explicit leaf wait watcher instead of preparing harness delivery",
-)
-def claim(page_dir: Path, manual_delivery: bool) -> dict:
+def claim(page_dir: Path) -> dict:
     """Connect PAGE's updates to this session without starting or stopping its server.
 
     Delivery is ready before ownership moves; renewing an older page protocol
-    still restarts a running server under this Leaf. A watch another session runs
-    on PAGE stops watching it. --manual-delivery leaves delivery to your explicit
-    leaf wait.
+    still restarts a running server under this Leaf. Also activates saved source,
+    reopens a closed page, and reports `on_user`, `on_agent`, and `source_error`.
+    A watch another session runs on PAGE stops watching it.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
-    from leaf.pages.hosting import cmd_claim
+    from leaf.pages.hosting import cmd_claim, handoff_page
     from leaf.pages.vendoring import renew_layer
 
-    result = cmd_claim(page_dir, manual_delivery=manual_delivery)
+    result = cmd_claim(page_dir)
     if unready := renew_layer(page_dir, session_harness()):
         note(unready)
-    return result
+    return {**result, **handoff_page(page_dir)}
 
 
 @cli.group(short_help="Read a delivery by its id, or confirm one explicitly.")
@@ -1359,19 +1354,24 @@ def start(page_dir: Path, host: str | None, lifetime: str) -> dict:
     besides. A page already served reconnects delivery and prints that server's
     URL, restarting it in place where another Leaf started it or `--host` or
     `--lifetime persistent` changes how it serves. A persistent server claims
-    no page and prepares no agent delivery. Beside the URL
-    it prints the server's lifetime, the page's layer and the Leaf serving it.
+    no page, reopens nothing, and prepares no agent delivery. Beside the URL
+    it prints the server's lifetime and the Leaf serving it; a session server
+    also activates saved source, reopens a closed page, and prints `on_user`,
+    `on_agent`, and `source_error`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
-    from leaf.pages.hosting import start_page, started_server
+    from leaf.pages.hosting import handoff_page, start_page, started_server
     from leaf.pages.vendoring import renew_for_serve
 
     harness = session_harness()
     if unready := renew_for_serve(page_dir, harness, host=host, lifetime=lifetime):
         note(unready)
     started = start_page(page_dir, host, lifetime == "persistent")
-    return started_server(page_dir, started.url, harness=harness)
+    result = started_server(page_dir, started.url, harness=harness)
+    if harness is not None and lifetime != "persistent":
+        result |= handoff_page(page_dir)
+    return result
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
@@ -1481,20 +1481,6 @@ def stop(page_dir: Path) -> dict:
     from leaf.pages.hosting import cmd_stop
 
     return {"stopped": cmd_stop(page_dir)}
-
-
-@page.command("open", short_help="Keep a page available for feedback.")
-@page_argument(renew=True)
-def page_open(page_dir: Path) -> dict:
-    """Keep PAGE available for feedback and put down current work.
-
-    This clears every task start; to-dos and unanswered updates stay owed.
-    To request an answer, send a thread message with --obligation so the
-    question appears in On Me. Opening a page creates no obligation.
-    """
-    from leaf.commands.session import cmd_waiting
-
-    return cmd_waiting(page_dir)
 
 
 @page.command("close", short_help="Finish a page and stop watching for feedback.")

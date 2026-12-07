@@ -2574,11 +2574,13 @@ _TEXT = {
             "pass a widget obligation id (`widget:<id>`) from `leaf page state`"
         ),
     ),
-    # What other commands note beside their result (`note`). `page open` over
-    # updates it still owes an answer, each named by the command that answers it:
+    # What other commands note beside their result (`note`). `server start` or
+    # `page claim` over updates the page still owes an answer, each named by the
+    # command that answers it:
     "page-open-owes": lambda at, v: (
         f"{len(v['answers'])} user update{'s' if len(v['answers']) != 1 else ''} with"
-        f" no answer ({'; '.join(v['answers'])}); opening the page does not answer them"
+        f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
+        " answer them"
     ),
     # `delivery read` (single/final part without `--no-ack`) or `delivery ack`
     # confirming receipt of a delivery (`delivery_ack.confirm_delivery`):

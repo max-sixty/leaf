@@ -284,8 +284,7 @@ def execute_scenario(
     shutil.copy(ROOT / "evals" / scenario["page"], source)
     (source.parent / "layer.json").write_text('["reading"]')
     build_source(payload, work / "state", source, page)
-    # After the build, whose closing `page open` writes a status event that would
-    # end a start in the log (`todos.item_starts`).
+    # Admit scenario events after the fixture build's own stamps.
     if scenario.get("log"):
         leaf.python(ADMIT, str(page), "0", "1", stdin=json.dumps(scenario["log"]))
     leaf.run(

@@ -369,7 +369,7 @@ conversations:
         handle the comments I leave on it.
     - tool: Bash
       input:
-        command: leaf server start {page} && leaf page open {page}
+        command: leaf server start {page}
         description: Start the Leaf server and open the page
       result: '{"url": "http://127.0.0.1:57477/?t=8YBmQvVWW-rx16WNmxen0Q", "page": "{page}"}'
     - assistant: >-

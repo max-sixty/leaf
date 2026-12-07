@@ -23,8 +23,8 @@ from leaf.base import leases as leases_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.commands import delivery_ack as delivery_ack_model
-from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
+from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 
 
@@ -126,8 +126,8 @@ def test_ack_rearm_keeps_the_other_pages_when_its_batch_page_transfers(
     serving(other, 2)
     codex_loop(page_dir)
     codex_loop(other)
-    session_model.cmd_waiting(page_dir)
-    session_model.cmd_waiting(other)
+    hosting_model.handoff_page(page_dir)
+    hosting_model.handoff_page(other)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "one"},

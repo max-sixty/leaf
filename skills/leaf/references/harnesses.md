@@ -2,12 +2,13 @@
 
 ## Shared contract
 
-Serve a page with `leaf server start <page>`: it connects delivery for this session, prints
-JSON with the page's keyed `url`, and returns. Do not run `leaf server run` in an agent
-turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`, "Page
-availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys, and
-lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did not
-serve.
+Serve a page with `leaf server start <page>`: it activates saved source, reopens a closed
+page, connects delivery for this session, prints JSON with the keyed `url` and queue counts
+(`on_user`, `on_agent`, `source_error`), and returns. Do not run `leaf server run` in an
+agent turn, as it blocks ending the turn. Hand over the URL per `conversation-loop.md`,
+"Page availability and handoff" (`serving-pages.md` covers unreachable URLs, `--host`, keys,
+and lifetimes). Run `leaf page claim <page>` to take ownership of a page this session did
+not serve.
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
 every page this session holds and delivers input mid-turn or by waking an idle session.
@@ -68,9 +69,8 @@ In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's
 directory in Codex's writable roots ("Agent sandboxes" in `README.md`; if missing, pass the
 config line from the tool's first result to the user).
 
-Without the adapter: run `leaf wait` in unified exec (polled with `write_stdin`, acking with
-`leaf delivery ack <id> && leaf wait`), or — only when the user explicitly authorizes a
-visible watcher task — follow `codex-watcher.md`.
+Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
+then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
 
 ## Antigravity
 

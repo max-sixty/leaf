@@ -188,8 +188,8 @@ class Harness:
 
     @classmethod
     def run_ack(cls, command: str) -> str:
-        """How the reader of this session's printed delivery runs `command`, which
-        confirms it and goes on waiting: the verb phrase the delivery's
+        """How the reader of this session's printed delivery runs `command`, the
+        next wait after handling a batch: the verb phrase the delivery's
         `acknowledge` ends with. A wait held in a background task is the
         default."""
         return f"start `{command}` as the next background task"

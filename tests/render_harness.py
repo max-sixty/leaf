@@ -635,7 +635,6 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                 leaf_in_process,
                 initialize=False,
                 seed_log=seed_log,
-                final_status=None,
                 current_note="t",
                 earlier_note="t",
             )

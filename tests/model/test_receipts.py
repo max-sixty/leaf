@@ -196,7 +196,6 @@ delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
 def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_loop):
     serving(page_dir, 1)
     codex_loop(page_dir)
-    session_model.cmd_waiting(page_dir)
     first = append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "one"}
     )
@@ -213,9 +212,13 @@ def test_the_wait_after_an_ack_delivers_only_later_input(page_dir, spawn, codex_
     lease_path = leases_model.waiter_lease_path(page_dir, harness.session)
     assert lease_path is not None
     wait_for(
-        lambda: (leases_model.lock_is_held(lease_path), waiting.poll()),
+        lambda: (
+            leases_model.lock_is_held(lease_path)
+            and page_state(page_dir)["status"].get("ts") is not None,
+            waiting.poll(),
+        ),
         lambda reading: reading[0] or reading[1] is not None,
-        failure="the wait neither took its lease nor exited",
+        failure="the wait neither took its lease and declared open nor exited",
     )
 
     assert acknowledged_through(page_dir) == first["seq"]
@@ -317,7 +320,6 @@ def test_ack_rearm_reports_when_its_only_page_transfers_after_selection(
     """
     serving(page_dir, 1)
     transaction_model.claim_page(page_dir)
-    session_model.cmd_waiting(page_dir)
     first = append_carried_log_record(
         page_dir,
         {"kind": "comment", "id": "first", "author": "user", "text": "one"},
@@ -518,12 +520,10 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
     else:
         assert reading["receipt"] == "required"
         assert "findings" not in reading
-        expected_ack = (
-            f"leaf delivery ack {payload['id']}"
-            if transport == "pointer-no-ack"
-            else f"leaf delivery ack {payload['id']} && leaf wait {claimed}"
-        )
-        assert expected_ack in reading["acknowledge"]
+        # A reader with no harness session names the page its wait watched again.
+        assert f"leaf delivery ack {payload['id']}" in reading["acknowledge"]
+        if transport != "pointer-no-ack":
+            assert f"`leaf wait {claimed}`" in reading["acknowledge"]
         assert acknowledged_through(claimed) == 0
         acked = CliRunner().invoke(cli_model.cli, ["delivery", "ack", payload["id"]])
         assert acked.exit_code == 0, acked.output
@@ -536,7 +536,8 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
 def test_a_standalone_wait_names_a_page_path_with_spaces_as_one_argument(tmp_path):
     page_dir = tmp_path / "leaf page"
     acknowledge = session_model.wait_acknowledgement(None, page_dir)("d1")
-    assert f"leaf delivery ack d1 && leaf wait '{page_dir}'" in acknowledge
+    assert "leaf delivery ack d1" in acknowledge
+    assert f"`leaf wait '{page_dir}'`" in acknowledge
 
 
 @pytest.mark.parametrize("harness_name", ["claude-code", "codex"])

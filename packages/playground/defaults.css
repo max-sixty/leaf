@@ -12,8 +12,7 @@ lf-playground {
    * (`.lf-btn`). Under a finger each hangs a reach past its face (surfaces.css), so
    * stacked or wrapped rows stand their two reaches apart. */
   --lf-playground-action-row-gap: calc(
-    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 +
-      var(--lf-reach-room)
+    (var(--lf-icon-action-hit) - var(--lf-icon-action-face)) / 2 + var(--lf-reach-room)
   );
   display: grid;
   grid-template-columns: minmax(0, 1fr);

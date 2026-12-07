@@ -277,7 +277,7 @@ def test_compact_options_marked_across_lay_in_one_row_and_stack_when_narrow(
     browser, serve
 ):
     """Compact bare-label options (no `label` attribute) with `across` sit side by side
-    in one segmented row when each gets at least 9.5rem, and stack when narrower."""
+    in one segmented row when each gets at least 11rem, and stack when narrower."""
     source = leaf_page(
         "compact options across",
         '<lf-group id="compact" label="Disposition">'

@@ -26,7 +26,7 @@ lf-worktree {
   max-width: 100%;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-paper);
+  background: var(--lf-ground);
   color: var(--lf-ink);
   font: var(--lf-font-widget);
 }
@@ -123,7 +123,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
 
 @media (hover: hover) {
   .lf-worktree-summary:hover {
-    background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-paper));
+    background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-ground));
   }
 }
 
@@ -219,7 +219,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
     border-inline-start: 1px solid var(--lf-accent);
-    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-paper));
+    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
   }
 
   :where(lf-worktree):scope > aside > :first-child,

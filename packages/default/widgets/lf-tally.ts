@@ -20,9 +20,10 @@
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
- * the same nodes each time. Its room holds the widest words, both sides two digits
- * wide and the agent called "the agent", so the words change without moving the control
- * beside them or what follows. A longer count or agent name widens the room once. */
+ * the same nodes each time. With `next`, its room holds the widest words, both sides two
+ * digits wide and the agent called "the agent", so the words change without moving the
+ * Next On Me control beside them; a longer count or agent name widens the room once.
+ * Without `next`, the chip sizes to its own words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
@@ -113,6 +114,8 @@ export const Tally = Html.component({
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
     const { ready, generic, named, words, onUser, onAgent } = h.reads.reading;
     const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
+    const room = (label: string) =>
+      h.span.class("lf-tally-room").attr("aria-hidden", "true").children(label);
     return h.span
       .class("lf-tally-face")
       .attr("data-lf-gen", "1")
@@ -122,8 +125,7 @@ export const Tally = Html.component({
           .class("lf-tally-count lf-chip")
           .attr("data-lf-tone", tone)
           .children(
-            h.span.class("lf-tally-room").attr("aria-hidden", "true").children(generic),
-            h.span.class("lf-tally-room").attr("aria-hidden", "true").children(named),
+            next ? [room(generic), room(named)] : null,
             h.span.class("lf-tally-words").children(words),
           ),
         next && (!ready || onUser > 0)

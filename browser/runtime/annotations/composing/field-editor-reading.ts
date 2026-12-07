@@ -124,7 +124,7 @@ export const columns = (text: string) => {
 
 const ITEM = "list_item_open";
 export const LIST = /^(bullet|ordered)_list_open$/;
-export const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
+const CONTAINER = /^(blockquote|bullet_list|ordered_list|list_item)_open$/;
 export const LEAF =
   /^(?:paragraph_open|heading_open|fence|code_block|hr|table_open|html_block)$/;
 
@@ -255,7 +255,7 @@ export function differing(
 // tabs and the `>` of the quotes around it, no block opens on it, and no paragraph,
 // heading, table or code block covers it. So a blank line inside code is not blank, nor
 // a `>` that code shows, nor a link's definition, which the parser keeps for itself.
-export function blankLines(doc: Text, placed: PlacedTokens) {
+function blankLines(doc: Text, placed: PlacedTokens) {
   const taken = new Set<number>();
   const quotes = new Map<number, number>();
   for (const { token, from, to } of placed) {

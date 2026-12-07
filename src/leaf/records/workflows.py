@@ -83,6 +83,7 @@ from leaf.log.events import (
     exchange,
     is_answer,
     owed_turns,
+    retractions,
     settle,
     turn_message,
     widget_messages,
@@ -168,6 +169,133 @@ def agent_inputs(work) -> set[str]:
         if item["obligation"] is None
         or records[item["obligation"]]["next_actor"] != "user"
     }
+
+
+def _page_action_clocks(
+    events: list, by_id: dict[str, dict]
+) -> tuple[dict[tuple[str, str, str], int], dict[str, int]]:
+    """For page actions: latest seq each coordinate changed (action or undo of one)
+    and latest `task_status` `done` seq settling a page action on each widget."""
+    coord_seq: dict[tuple[str, str, str], int] = {}
+    settled_widget_seq: dict[str, int] = {}
+    for event in events:
+        kind = event["kind"]
+        if (
+            kind == "action"
+            and event["author"] == "user"
+            and event["meaning"]["scope"] == "page"
+        ):
+            coord = (event["widget"], event["meaning"]["unit"], event["action"])
+            coord_seq[coord] = event["seq"]
+        elif kind == "undo":
+            gone = by_id.get(event["undoes"])
+            if (
+                gone is not None
+                and gone["kind"] == "action"
+                and gone["author"] == "user"
+                and gone["meaning"]["scope"] == "page"
+            ):
+                coord = (gone["widget"], gone["meaning"]["unit"], gone["action"])
+                coord_seq[coord] = event["seq"]
+        elif kind == "task_status" and event["state"] == "done":
+            target = by_id.get(event["item"])
+            if (
+                target is not None
+                and target["kind"] == "action"
+                and target["meaning"]["scope"] == "page"
+            ):
+                settled_widget_seq[target["widget"]] = event["seq"]
+    return coord_seq, settled_widget_seq
+
+
+def _page_action_unsettled(
+    coordinate: tuple[str, str, str],
+    source: dict,
+    coord_seq: dict[tuple[str, str, str], int],
+    settled_widget_seq: dict[str, int],
+) -> bool:
+    """Whether an owed page action at `coordinate` has changed since its widget's
+    latest `task_status` `done`."""
+    return coord_seq.get(coordinate, source["seq"]) > settled_widget_seq.get(
+        coordinate[0], 0
+    )
+
+
+def _removed_page_action_unsettled(
+    events: list, withdrawn: set, live_widgets, item: str
+) -> bool:
+    """Whether `item` names an answered page action whose widget a revision removed
+    and that stays unsettled under `_page_action_unsettled` (not withdrawn, restated,
+    reopened, superseded by a newer answering action on the widget, or settled)."""
+    by_id = {event["id"]: event for event in events}
+    action = by_id.get(item)
+    if (
+        action is None
+        or action["kind"] != "action"
+        or action["author"] != "user"
+        or action["meaning"]["scope"] != "page"
+        or "answer" not in action["meaning"]
+        or item in withdrawn
+        or action["widget"] in live_widgets
+    ):
+        return False
+    widget = action["widget"]
+    ret = retractions(events)
+    if any(
+        ret.get(dep, 0) > action["revision"]
+        for dep in (widget, *action["meaning"]["depends"])
+    ):
+        return False
+    for logged in events:
+        if logged["seq"] <= action["seq"] or logged["id"] in withdrawn:
+            continue
+        if (
+            logged["kind"] == "action"
+            and logged["author"] == "user"
+            and logged["widget"] == widget
+            and ("answer" in logged["meaning"] or logged.get("answered") is False)
+        ):
+            return False
+        if (
+            logged["kind"] == "undo"
+            and logged.get("answered") is False
+            and (gone := by_id.get(logged["undoes"])) is not None
+            and gone.get("widget") == widget
+        ):
+            return False
+    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
+    coordinate = (widget, action["meaning"]["unit"], action["action"])
+    return _page_action_unsettled(coordinate, action, coord_seq, settled_widget_seq)
+
+
+def page_action_batches(work, *, done_item: str | None = None) -> dict[str, str]:
+    """Input id -> batch-head id for each open or handed-back page action batch in
+    `work`. When `done_item` names an unsettled answered page action whose widget a
+    revision removed, maps `done_item` to itself so a late `done` is still admitted."""
+    page_records = {
+        record["id"]: record["source"]["id"]
+        for record in work.updates["all"]
+        if record["thread"] is None
+    }
+    batches = {
+        wf["id"]: page_records[wf["obligation"]]
+        for wf in work.workflows
+        if wf["obligation"] in page_records
+    }
+    for settle_id in page_records.values():
+        batches.setdefault(settle_id, settle_id)
+    if (
+        done_item is not None
+        and done_item not in batches
+        and _removed_page_action_unsettled(
+            work.events,
+            work.log.withdrawn,
+            work.page.document.by_id if work.page is not None else {},
+            done_item,
+        )
+    ):
+        batches[done_item] = done_item
+    return batches
 
 
 class _Walk(NamedTuple):
@@ -397,37 +525,7 @@ def handed_over(
         later = bisect_right(note_seqs, source["seq"])
         return later < len(note_seqs) and newest_after[later] > source["revision"]
 
-    # Latest seq each page coordinate changed (an action, or an undo of one) and the
-    # latest `task_status` `done` seq settling a page action on each widget.
-    coord_seq: dict[tuple[str, str, str], int] = {}
-    settled_widget_seq: dict[str, int] = {}
-    for event in events:
-        kind = event["kind"]
-        if (
-            kind == "action"
-            and event["author"] == "user"
-            and event["meaning"]["scope"] == "page"
-        ):
-            coord = (event["widget"], event["meaning"]["unit"], event["action"])
-            coord_seq[coord] = event["seq"]
-        elif kind == "undo":
-            gone = by_id.get(event["undoes"])
-            if (
-                gone is not None
-                and gone["kind"] == "action"
-                and gone["author"] == "user"
-                and gone["meaning"]["scope"] == "page"
-            ):
-                coord = (gone["widget"], gone["meaning"]["unit"], gone["action"])
-                coord_seq[coord] = event["seq"]
-        elif kind == "task_status" and event["state"] == "done":
-            target = by_id.get(event["item"])
-            if (
-                target is not None
-                and target["kind"] == "action"
-                and target["meaning"]["scope"] == "page"
-            ):
-                settled_widget_seq[target["widget"]] = event["seq"]
+    coord_seq, settled_widget_seq = _page_action_clocks(events, by_id)
 
     def page_action(coordinate: tuple, source: dict, spec: dict, owed: bool) -> bool:
         assert page is not None
@@ -436,8 +534,8 @@ def handed_over(
         if owed:
             if spec.get("creates") and unit not in byid:
                 return False
-            return coord_seq.get(coordinate, source["seq"]) > settled_widget_seq.get(
-                widget, 0
+            return _page_action_unsettled(
+                coordinate, source, coord_seq, settled_widget_seq
             )
         if widget not in byid or (
             (spec.get("record") or spec.get("creates")) and unit not in byid

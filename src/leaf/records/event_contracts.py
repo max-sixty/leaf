@@ -23,7 +23,6 @@ from leaf.log.event_log import (
 )
 from leaf.log.events import (
     build_threads,
-    retractions,
     spoken_turns,
     taken_back,
     undo_error,
@@ -47,7 +46,11 @@ from leaf.records.plans import plan_error
 from leaf.records.read_state import read_contract_error
 from leaf.records.todos import start_reading, todo_error
 from leaf.records.work import widget_seat_error
-from leaf.records.workflows import agent_inputs, attention_reading
+from leaf.records.workflows import (
+    agent_inputs,
+    attention_reading,
+    page_action_batches,
+)
 from leaf.source.registry.contract import (
     created_child,
     detail_schema,
@@ -796,45 +799,6 @@ def _plan_error(event: dict, readings) -> Finding | None:
     return plan_error(event, readings.log.todos, readings.work.plan_ids)
 
 
-def _removed_settleable(events: list, withdrawn: set, live_widgets, item: str) -> bool:
-    """Whether `item` names an answered page action whose widget a revision removed
-    and that no later answering action, widget restatement, or `task_status` `done`
-    has already superseded or settled."""
-    action = next(
-        (
-            logged
-            for logged in events
-            if logged["id"] == item
-            and logged["kind"] == "action"
-            and logged["author"] == "user"
-            and logged["meaning"]["scope"] == "page"
-            and "answer" in logged["meaning"]
-        ),
-        None,
-    )
-    if action is None or item in withdrawn or action["widget"] in live_widgets:
-        return False
-    widget = action["widget"]
-    if retractions(events).get(widget, 0) > action["revision"]:
-        return False
-    for logged in events:
-        if logged["seq"] <= action["seq"]:
-            continue
-        if (
-            logged["kind"] == "action"
-            and logged["author"] == "user"
-            and logged["widget"] == widget
-            and "answer" in logged["meaning"]
-            and logged["id"] not in withdrawn
-        ) or (
-            logged["kind"] == "task_status"
-            and logged["state"] == "done"
-            and logged["item"] == item
-        ):
-            return False
-    return True
-
-
 def _todo_error(view, event: dict, readings) -> Finding | None:
     """A `todo` event stands on a thread, a declared widget, an element, or the page;
     `gates` on a `todo`, `task_status`, or `reply` names widget obligations;
@@ -863,33 +827,14 @@ def _todo_error(view, event: dict, readings) -> Finding | None:
     owed = (
         agent_inputs(readings.work) if event["kind"] not in {"todo", "reply"} else set()
     )
-    page_batches: dict[str, str] = {}
-    if event["kind"] == "task_status":
-        page_records = {
-            record["id"]: record["source"]["id"]
-            for record in readings.work.updates["all"]
-            if record["thread"] is None
-        }
-        page_batches = {
-            wf["id"]: page_records[wf["obligation"]]
-            for wf in readings.work.workflows
-            if wf["obligation"] in page_records
-        }
-        for settle_id in page_records.values():
-            page_batches.setdefault(settle_id, settle_id)
-        if (
-            event["state"] == "done"
-            and event["item"] not in page_batches
-            and _removed_settleable(
-                readings.log.events,
-                readings.log.withdrawn,
-                readings.page(view.revisions[-1]).document.by_id
-                if view.revisions
-                else {},
-                event["item"],
-            )
-        ):
-            page_batches[event["item"]] = event["item"]
+    page_batches = (
+        page_action_batches(
+            readings.work,
+            done_item=event["item"] if event["state"] == "done" else None,
+        )
+        if event["kind"] == "task_status"
+        else {}
+    )
     return todo_error(
         event,
         readings.log,

@@ -215,7 +215,7 @@ export const BandedGroups = <Msg, T>(
   options?: { readonly listbox?: boolean },
 ) => {
   const listbox = Boolean(options?.listbox);
-  return groups.flatMap((group) => {
+  return groups.flatMap<View.Content<Msg>>((group) => {
     const count = group.count ?? group.items.length;
     const folds = Boolean(group.folds);
     const isOpen = Boolean(group.open);

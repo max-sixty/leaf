@@ -1672,14 +1672,15 @@
   }
   /* On Me's card reads as the thread it belongs to, its words in a thread's face, and
      the answers it takes, answered here. What it is and its question's heading set
-     cards apart, with the space between them, so no rule runs between them. */
+     cards apart, with the space between them, so no rule runs between them. Every
+     card takes the same padding wherever it stands, so a card arriving above another
+     changes no style of the card it pushes down: a padding changed on the box holding
+     the browser's scroll anchor suppresses the anchoring that keeps the card being
+     read in place. */
   .lf-fp-on-item[data-lf-card] {
     display: flex;
     flex-direction: column;
     padding: 8px 8px 10px;
-  }
-  .lf-rows-head + .lf-fp-on-item[data-lf-card] {
-    padding-top: 6px;
   }
   /* The message a card quotes from its thread stands as a quote, a stripe in the
      ring's ink down its start edge, so its author's line reads as part of the card

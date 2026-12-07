@@ -849,41 +849,92 @@ SPLIT_PAGE = leaf_page(
 )
 
 
+# A first question with many options, whose card stands taller than the window, below
+# a paragraph above every question.
+LONG_FIRST_PAGE = WALKED_PAGE.replace(
+    '<lf-group id="ask-1"', '<p id="intro">Preparation.</p><lf-group id="ask-1"'
+).replace(
+    '<lf-option id="yes-1">',
+    "".join(
+        f'<lf-option id="extra-{n}">Choose the complete deployment configuration for'
+        f" environment number {n}</lf-option>"
+        for n in range(10)
+    )
+    + '<lf-option id="yes-1">',
+)
+
+
 @pytest.mark.parametrize(
-    ("source", "asked_on", "asked_at", "count", "read_key"),
+    ("source", "asked_on", "asked_at", "count", "read_key", "read_at"),
     [
-        pytest.param(WALKED_PAGE, "title", 0, 8, "widget:pick-7", id="in-its-band"),
+        pytest.param(
+            WALKED_PAGE, "title", 0, 8, "widget:pick-7", None, id="in-its-band"
+        ),
         pytest.param(
             RETURNED_TO_PAGE,
             "opening",
             0,
             7,
             "widget:after-6-q",
+            None,
             id="heading-a-band",
         ),
         pytest.param(
-            SPLIT_PAGE, "inner", 2, 8, "widget:after-5-q", id="splitting-its-band"
+            SPLIT_PAGE,
+            "inner",
+            2,
+            8,
+            "widget:after-5-q",
+            None,
+            id="splitting-its-band",
+        ),
+        pytest.param(
+            LONG_FIRST_PAGE,
+            "intro",
+            0,
+            8,
+            "widget:pick-2",
+            205,
+            id="above-its-band-s-first-card",
         ),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
 def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
-    request, browser_fixture, serve, source, asked_on, asked_at, count, read_key
+    request,
+    browser_fixture,
+    serve,
+    source,
+    asked_on,
+    asked_at,
+    count,
+    read_key,
+    read_at,
 ):
     """An item that joins On Me while it is open takes its place in the walk's order,
-    the place `m` reaches it in. The list scrolled to a later card keeps that card
-    where it stood on screen: each engine's scroll anchoring holds it as the new card
-    grows the list above, whether the new card joins the band over it, heads a band
-    of its own that By place names after the same heading as the band of the card
-    read, as a part the page returns to does, or splits the band of the card read in
-    two."""
+    the place `m` reaches it in. The list scrolled to a later card, to its end or to
+    put the card `read_at` px below the list's top, keeps that card where it stood on
+    screen: each engine's scroll anchoring holds it as the new card grows the list
+    above the screen, whether the new card joins the band over it, heads a band of its
+    own that By place names after the same heading as the band of the card read, as
+    a part the page returns to does, splits the band of the card read in two, or
+    stands above a card that crosses the list's top, which was its band's first."""
     page = open_page(request.getfixturevalue(browser_fixture), serve(source))
     resized(page, 1000, 560)
     view = open_on_me(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(count)
-    view.evaluate("view => { view.scrollTop = view.scrollHeight; }")
     read = on_card(page, read_key)
+    if read_at is None:
+        view.evaluate("view => { view.scrollTop = view.scrollHeight; }")
+    else:
+        view.evaluate(
+            """(view, [card, at]) => {
+              view.scrollTop += card.getBoundingClientRect().top
+                - view.getBoundingClientRect().top - at;
+            }""",
+            [read.element_handle(), read_at],
+        )
     before = read.bounding_box()
     ask_in_thread(serve.page_dir, asked_on, "Can you check this part?")
     told(page)

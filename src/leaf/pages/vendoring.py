@@ -81,6 +81,7 @@ from leaf.source.layer import (
     named_package,
     package_files,
 )
+from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
     IncompatibleLayer,
     layer_packages,
@@ -493,6 +494,17 @@ def _init_page(
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
+        # Every reading skips an event of a type this Leaf doesn't know, as one an
+        # update renamed or dropped, so the page is refused rather than read wrong.
+        # It keeps its record, so each later renewal refuses it again.
+        if (
+            unknown := {event["kind"] for event in page.events}
+            - kernel_event_kinds().keys()
+        ):
+            raise PageUnreadable(
+                f"its log holds events of types this Leaf doesn't know: "
+                f"{', '.join(sorted(unknown))}"
+            )
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:

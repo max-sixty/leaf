@@ -293,6 +293,9 @@ imports. The host serves `/runtime/` and `/vendor/` from `leaf --root` and links
 wrapper whose host is `<tag>` and mounts the component's inner view into it. There
 `state` is `undefined`, Commands no-op and Leaf's stores keep nothing, so a widget that
 needs what only Leaf keeps, such as the user's recorded pick, shows its failure box.
+Its `outputs` reach no host there. Each event it sends with `$.emit` arrives on its
+element as a DOM event named for the event's tag in lower case, with the event as
+`detail`.
 
 A widget meant for such hosts reads authored words from `h.props.attrs`,
 `h.props.children`, or `h.props.value`, wires buttons with `click` + `aria-disabled`,

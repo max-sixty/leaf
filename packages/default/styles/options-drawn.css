@@ -92,7 +92,8 @@
   }
   :scope [data-lf-form="row"] > .lf-key-badge {
     top: calc(
-      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) / 2
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
+        2
     );
   }
   /* A row's digit stands in its own column, before the control it labels, where a card's

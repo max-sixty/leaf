@@ -465,10 +465,15 @@ Effect's users write the job. Where code a change touches is awkward to work wit
 it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
 says how the move weighs against speed.
 
-A port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect
-already does, such as a second `Component.lazy` or a readiness gate beside Effect's own
-mount order, is the choice root `AGENTS.md`, "Weigh what a change adds", describes under
-"The cheaper change".
+The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
+UI app, and a port that falls short of that form isn't finished, whatever it saves. A
+port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect already
+does, such as a second `Component.lazy` or a readiness gate beside Effect's own mount
+order, falls short: Leaf is asking Effect for something its own form doesn't give. Don't
+land such a port as a step toward idiomatic code. Name the Leaf behavior that needs it,
+then change the design behind that behavior or put dropping the behavior to the
+maintainer. Patch Effect only when users need what the patch buys and no design of
+Leaf's gets it without one.
 
 Before a port is repeated across views, or a layer of Effect, such as its renderer, its
 state primitive or its root, is spread across more of Leaf's jobs, carry one interaction

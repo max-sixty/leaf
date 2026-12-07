@@ -3432,7 +3432,8 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     if track:
         source = source.replace(
             "</head>",
-            f"<style>lf-diagram::-webkit-scrollbar {{ height:{track}px }}</style></head>",
+            "<style>.lf-diagram-drawing::-webkit-scrollbar "
+            f"{{ height:{track}px }}</style></head>",
         )
     page = request.getfixturevalue(browser_fixture).new_page(
         viewport={"width": 678, "height": 900}
@@ -3443,12 +3444,13 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
         const following = document.querySelector('#security-counterexample');
         if(box && following) {
           const svg=box.querySelector('svg');
+          const scroller=box.querySelector('.lf-diagram-drawing') ?? box;
           const ink=svg?.getBBox({stroke:true});
           const bottom=ink && new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
           window.diagramFrames.push({drawn:!!svg,visible:box.checkVisibility({visibilityProperty:true}),
             height:box.getBoundingClientRect().height,
             following:following.getBoundingClientRect().top,
-            track:box.offsetHeight-box.clientHeight,
+            track:scroller.offsetHeight-scroller.clientHeight,
             clear:svg ? box.getBoundingClientRect().bottom-bottom : null});
         }
         if(!window.diagramFramesDone) requestAnimationFrame(read);
@@ -3471,12 +3473,17 @@ def test_a_diagrams_reserved_box_includes_its_scrollbar_clearance(
     assert {frame["height"] for frame in frames} == {240}, frames
     assert len({frame["following"] for frame in frames}) == 1, frames
     # A missing or underestimated reservation must not sacrifice content to the bar;
-    # extra reserved room must not stretch the drawing into it.
+    # extra reserved room must not stretch the drawing into it. The drawing carries the
+    # authored `data-height` as `--lf-diagram-reserved` (lf-diagram.js), so each reading
+    # sets that in its place.
     reservations = page.locator("#security-before-flow").evaluate("""box => {
       const svg=box.querySelector('svg');
+      const drawing=box.querySelector('.lf-diagram-drawing');
+      drawing.style.removeProperty('--lf-diagram-reserved');
       const natural=svg.getBoundingClientRect().height;
-      return ['', String(natural - 16), String(natural + 100)].map(height=>{
-        box.setAttribute('data-lf-height',height);
+      return [null, natural - 16, natural + 100].map(height=>{
+        if (height === null) drawing.style.removeProperty('--lf-diagram-reserved');
+        else drawing.style.setProperty('--lf-diagram-reserved', `${height}px`);
         const bounds=box.getBoundingClientRect(), ink=svg.getBBox({stroke:true});
         const bottom=new DOMPoint(ink.x,ink.y+ink.height).matrixTransform(svg.getScreenCTM()).y;
         return {height:bounds.height,svg:svg.getBoundingClientRect().height,

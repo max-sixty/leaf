@@ -30,6 +30,8 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents import wake as wake_model
+from leaf.base import harness as harness_model
+from leaf.base import leases as leases_model
 from leaf.base import sessions as sessions_model
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
@@ -177,6 +179,48 @@ def test_a_turn_reads_once_however_often_it_saved(pass_page):
     sessions_model.close_session_turn("s1")
     pass_page.passes.look()
     assert len(pass_page.reads) == 2
+
+
+def test_an_explicit_wait_hands_over_mid_turn_while_a_hook_watch_does_not(pass_page):
+    """A harness's mid-turn hook watch holds the session wait lease without handing
+    saves over, whereas an explicit `leaf wait` (Codex watcher or manual wait loop)
+    marks its lease explicit and hands over after `QUIET_S` while the watcher's turn
+    remains open and with no log write."""
+    save(pass_page.dir, "mid-turn edit")
+    harness = harness_model.session_harness()
+    assert harness is not None
+
+    hook_watch = session_model.Watch(harness)
+    assert hook_watch.acquire(supersede=True)
+    try:
+        assert leases_model.wait_is_live(pass_page.dir, harness.session)
+        assert not leases_model.explicit_wait_is_live(pass_page.dir, harness.session)
+        pass_page.passes.look()
+        assert pass_page.reads == []
+    finally:
+        hook_watch.release()
+
+    events_before = read_events(pass_page.dir)
+    explicit_wait = session_model.Watch(harness)
+    assert explicit_wait.acquire(explicit=True)
+    try:
+        assert leases_model.wait_is_live(pass_page.dir, harness.session)
+        assert leases_model.explicit_wait_is_live(pass_page.dir, harness.session)
+        pass_page.passes.look()
+        assert len(pass_page.reads) == 1
+        assert read_events(pass_page.dir) == events_before
+
+        # A hook watch superseding the explicit wait clears the explicit marker.
+        superseded = session_model.Watch(harness)
+        assert superseded.acquire(supersede=True)
+        try:
+            assert not leases_model.explicit_wait_is_live(
+                pass_page.dir, harness.session
+            )
+        finally:
+            superseded.release()
+    finally:
+        explicit_wait.release()
 
 
 def test_work_in_hand_waits_and_a_page_declared_open_is_read_in_its_turn(pass_page):

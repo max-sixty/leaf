@@ -6,13 +6,17 @@ quick edit can hand the page over without it. So the server reads the version it
 and the agent hears what it found at its next delivery.
 
 **What starts a reading.** A live claimant has handed the page over
-(`activity.source_handed_over`, the same handover boundary the served state uses to
-surface a failing save's `source_error`), no file its version
-is built from has been written for `QUIET_S` (`version_written`), and its live version
-is not the one the latest reading read. A handover is the turn's end, as the activity
-fold reads it (`presence.claimant_reading`), or an open `status` declaration
-after its last save, whichever its harness records first: a
-turn record can close only as the session ends, if at all. The declaration keeps its time to
+(`presence.page_handed_over` / `activity.source_handed_over`, the same handover
+boundary the served state uses to surface a failing save's `source_error`), no
+file its version is built from has been written for `QUIET_S`
+(`version_written`), and its live version is not the one the latest reading read.
+A handover is the turn's end, as the activity fold reads it
+(`presence.claimant_reading`), an explicit `leaf wait` lease
+(`leases.explicit_wait_is_live`, as in Codex watcher or manual wait loops, not a
+harness's mid-turn hook watch), or an open `status` declaration after its last
+save (such as reopening a closed page or the website harness ending a turn),
+whichever its harness records first: a turn record can close only as the session
+ends, if at all. The declaration keeps its time to
 the millisecond, so one made in the millisecond of the save counts as after it. Saves
 inside a turn coalesce into the one reading at its handover, and `QUIET_S` coalesces
 saves that keep landing after it, such as a build the agent left running. The server
@@ -72,13 +76,12 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.agents.presence import claimant_reading
+from leaf.agents.presence import claimant_reading, page_handed_over
 from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
 from leaf.base.harness import detached_environment
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import note
-from leaf.records.activity import source_handed_over
 from leaf.records.event_contracts import append_admitted
 from leaf.records.render_reading import read_reading, write_reading
 from leaf.records.revisioning import activate_source
@@ -300,7 +303,7 @@ class HandoverPass:
         if present["session_alive"] and present["status"]["state"] != "closed":
             saved = version_written(page_dir)
             if (
-                not source_handed_over(present, turn, saved)
+                not page_handed_over(page_dir, present, turn, saved)
                 or time.time() - saved / 1e9 < QUIET_S
             ):
                 return

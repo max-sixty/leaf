@@ -486,18 +486,23 @@ def turn_runs(written: dict, present: dict, turn: Turn) -> bool:
     return turn.busy or turn.ended is None
 
 
-def source_handed_over(present: dict, turn: Turn, saved: int) -> bool:
+def source_handed_over(
+    present: dict, turn: Turn, saved: int, *, explicit_wait: bool = False
+) -> bool:
     """Whether the claimant has handed over a source saved at `saved`, in nanoseconds
     since the epoch: its turn is not running (closed, interrupted, quiet, dead, or no
-    claimant), or it declared the page open (`present["status"]["ts"]`) in that save's
-    millisecond or later, since the declaration keeps its time only to the millisecond.
+    claimant), an explicit `leaf wait` lease is live (`explicit_wait`, as in Codex
+    watcher or manual wait loops, not a harness's mid-turn hook watch), or it
+    declared the page open (`present["status"]["ts"]`) in that save's millisecond or
+    later, since the declaration keeps its time only to the millisecond.
 
-    Both post-change tasks on a served page read this one decision: the served state
-    surfaces a failing save's `source_error` to the browser once handed over
-    (`served_state.service.LivePage`), and the server's render check waits for
-    handover before reading (`handover_pass.HandoverPass`, which also waits `QUIET_S`
-    to coalesce post-handover writes before starting Chrome)."""
-    if not turn.running:
+    Both post-change tasks on a served page read this one decision via
+    `presence.page_handed_over`: the served state surfaces a failing save's
+    `source_error` to the browser once handed over (`served_state.service.LivePage`),
+    and the server's render check waits for handover before reading
+    (`handover_pass.HandoverPass`, which also waits `QUIET_S` to coalesce
+    post-handover writes before starting Chrome)."""
+    if not turn.running or explicit_wait:
         return True
     declared = _moment(present["status"].get("ts"))
     return (

@@ -231,13 +231,14 @@ class Watch:
         self.changes = None
         self.change_pages = None
 
-    def acquire(self, *, supersede: bool = False) -> bool:
+    def acquire(self, *, supersede: bool = False, explicit: bool = False) -> bool:
         """Hold the session lease, or every explicitly watched standalone page,
-        taking it from a live holder where `supersede` says to."""
+        taking it from a live holder where `supersede` says to. `explicit` marks an
+        explicit `leaf wait` lease (`leases.explicit_wait_is_live`)."""
         if self.leases:
             return True
         for path in self.lease_paths:
-            lease = take_wait_lease(path, supersede=supersede)
+            lease = take_wait_lease(path, supersede=supersede, explicit=explicit)
             if lease is None:
                 self.release()
                 return False
@@ -668,7 +669,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
     harness = session_harness()
     explicit = (page_dir,) if page_dir else ()
     watch = Watch(harness, pages=explicit)
-    if not watch.acquire():
+    if not watch.acquire(explicit=True):
         target = "this session" if harness else ", ".join(map(str, explicit))
         note(Finding("wait-active", values={"target": target}))
         return 2

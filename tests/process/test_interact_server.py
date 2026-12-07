@@ -1496,6 +1496,32 @@ def test_a_mid_turn_watch_lease_keeps_a_failing_save_suppressed_until_turn_end(
         leases_model.release_lease(lease)
 
 
+def test_an_explicit_wait_hands_over_a_failing_save_mid_turn(server, claimed):
+    """An explicit `leaf wait` lease (Codex watcher or manual wait loop) hands a
+    failing save over immediately while the watcher's turn stays open, moving
+    `/api/news` and surfacing `source_error` without waiting out `WORKING_GRACE`."""
+    sessions_model.prompt_turn("s1")
+    assert json.loads(fetch(f"{server}/api/state")[1])["active"]["revision"] == 1
+
+    (claimed / "index.html").write_text(PAGE.replace("</section>", ""))
+    suppressed = json.loads(fetch(f"{server}/api/state")[1])
+    assert suppressed["source_error"] is None
+    before_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+
+    lease_path = leases_model.waiter_lease_path(claimed, "s1")
+    assert lease_path is not None
+    lease = leases_model.take_wait_lease(lease_path, explicit=True)
+    assert lease
+    try:
+        after_news = json.loads(fetch(f"{server}/api/news")[1])["reading"]
+        assert after_news != before_news
+        handed_over = json.loads(fetch(f"{server}/api/state")[1])
+        assert handed_over["active"]["revision"] == 1
+        assert handed_over["source_error"]
+    finally:
+        leases_model.release_lease(lease)
+
+
 def test_state_validation_follows_css_edits_and_recovers_cached_readings(
     server, page_dir, monkeypatch
 ):

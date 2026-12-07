@@ -18,9 +18,10 @@
    moves. Rejected: showing the mark while the user is on the address, which put one
    beside every decision `m` landed on, where the user had come to answer. The control
    stands in the gutter before the heading's first line; where the gutter has no room
-   for it, as on a phone, it stands at the heading's far end instead. It takes no room,
-   since room made for it would move the page's content. Its height is the first
-   line's, which the script reads (`firstLine`), since an anchor offers only the
+   for it, as on a phone or narrow window, it stands right after the heading's last line
+   of words instead, leaving the top-right corner free for standing margin pins.
+   It takes no room, since room made for it would move the page's content. Its height is
+   that line's, which the script reads (`headingLine`), since an anchor offers only the
    heading's box.
 
    A control is made when its heading first shows it and released when the heading
@@ -56,6 +57,8 @@ import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
+import { nextRender } from "../lib/frame-pass.js";
+import { hasArea, union } from "../lib/rect.js";
 import { pageScope } from "../dom/keyboard/register.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -152,7 +155,7 @@ function makeLink(heading         )              {
   const near = watchNear(control, heading);
   const stand = readStand(heading);
   const insets = readInsets(heading);
-  const line = firstLine(heading);
+  const line = headingLine(heading);
   keepsHidden(control, !near);
   writeInsets(control, insets);
   standInChrome(control, heading, stand, false);
@@ -160,26 +163,47 @@ function makeLink(heading         )              {
   return link;
 }
 
-// Where the heading's first line of words stands in its box, so the control centers on
-// it. An anchor offers the box's edges and no line in it, and a heading that wraps
-// would otherwise center the control between its lines.
-function firstLine(heading         ) {
+// Where the link's line of words stands in `heading`'s box: its first line when the left
+// gutter has room for the control, or its last line with its trailing room when narrow so
+// the link stands right after the heading's words instead of sharing the corner pins use.
+function headingLine(heading         ) {
   const box = heading.getBoundingClientRect();
-  const [line] = contentsRects(heading);
-  return line
-    ? { top: line.top - box.top, height: line.height }
-    : { top: 0, height: box.height };
+  const rects = contentsRects(heading).filter(hasArea);
+  const size = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--lf-heading-link-size",
+    ),
+  );
+  const end = box.left < size;
+  const anchor = end ? rects.at(-1) : rects[0];
+  if (!anchor) return { top: 0, height: box.height, end, endGap: 0 };
+  // Inline elements on the last line (`<code>`, `<a>`) can split it into several rects.
+  const line = end
+    ? (union(
+        rects.filter((rect) => {
+          const middle = (rect.top + rect.bottom) / 2;
+          return middle > anchor.top && middle < anchor.bottom;
+        }),
+      ) ?? anchor)
+    : anchor;
+  return {
+    top: line.top - box.top,
+    height: line.height,
+    end,
+    endGap: box.right - line.right,
+  };
 }
 function writeLine(
   control             ,
-  { top, height }                                 ,
+  { top, height, end, endGap }                                ,
 ) {
+  control.classList.toggle("lf-heading-link-end", end);
   for (const [property, length] of Object.entries({
     "--lf-heading-link-top": top,
     "--lf-heading-link-line": height,
-  })) {
+    "--lf-heading-link-end-gap": endGap,
+  }))
     control.style.setProperty(property, layoutPx(length));
-  }
 }
 
 // Take a link out once its heading leaves, or loses its address to a revision.
@@ -238,8 +262,9 @@ function show(heading         , reason        , force         ) {
   }
   if (force && !link) link = makeLink(heading);
   else if (force && link) {
+    const line = headingLine(heading);
     revealControl(link.control, heading);
-    writeLine(link.control, firstLine(heading));
+    writeLine(link.control, line);
   }
   if (!link) return null;
   link.shown[force ? "add" : "delete"](reason);
@@ -305,6 +330,16 @@ export function watchHeadingLinks() {
       );
     }),
   );
+  let resizing = 0;
+  addEventListener("resize", () => {
+    resizing ||= nextRender(() => {
+      resizing = 0;
+      const measured = [...links.values()]
+        .filter((link) => link.shown.size > 0)
+        .map((link) => ({ link, line: headingLine(link.heading) }));
+      for (const { link, line } of measured) writeLine(link.control, line);
+    });
+  });
   pageScope("heading", {
     title: "On a section heading",
     root: (get) => focused(get),

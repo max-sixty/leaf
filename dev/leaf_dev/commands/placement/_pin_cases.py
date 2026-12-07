@@ -267,6 +267,15 @@ CASES = (
         ({"section": "board-now-0"},),
     ),
     Case(
+        "player",
+        "A player's controls at the right edge, right over a section with no line short"
+        " of the edge.",
+        '<div style="display:flex;justify-content:flex-end"><audio controls></audio></div>'
+        '<p id="player-p" style="text-align:justify;text-align-last:justify;margin:0">'
+        f"{WORDS} {MORE}</p>",
+        ({"section": "player-p"},),
+    ),
+    Case(
         "form-field",
         "A full-width labelled input.",
         '<label id="form-field-l" style="display:block">Release name '
@@ -448,7 +457,8 @@ READING = """async (anchors) => {
     box: edges(box.getBoundingClientRect()),
     words,
     // A box the keyboard reaches only to scroll it takes no press a pin could miss.
-    controls: all('button, a[href], input, select, textarea, summary, [role=button]'),
+    controls: all('button, a[href], input, select, textarea, summary, [role=button], ' +
+      'audio[controls]'),
     media: all('img, svg:not(svg svg), video, canvas, iframe'),
     targets,
     pins,

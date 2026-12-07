@@ -48,10 +48,10 @@ reads the page's state, the registry or anything else Leaf composes is not libra
 code; it stays in its owner behind `widget-api.js`, which gains a name only as
 `../../packages/AGENTS.md`, "A widget's need of Leaf", says.
 
-- A library module imports only `/vendor/` bundles and the modules beside it, so it
-  loads in a document Leaf didn't compose; a stateless runtime helper it needs moves
-  into the library. The runtime imports a library module by relative path and never
-  re-exports one (lint, `../../eslint.config.mjs`).
+- A library module imports only `/vendor/` bundles and the modules beside it, so a
+  page without Leaf that imports it fetches none of Leaf's runtime; a stateless runtime
+  helper it needs moves into the library. The runtime imports a library module by
+  relative path and never re-exports one (lint, `../../eslint.config.mjs`).
 - A prepared installation compiles the library into the chunk every page loads
   (`portableHomes` in `../../build/runtime-bundle.mjs`), so a library module imports
   lazily any `/vendor/` bundle the page's boot doesn't already load.

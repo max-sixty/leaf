@@ -206,6 +206,59 @@ def test_automatic_read_refusal_keeps_message_unread(browser, serve):
     ]
 
 
+def test_offline_automatic_read_waits_for_reconnect_without_looping(browser, serve):
+    """When the server is unreachable, exposure stops sending `kind: "read"` instead of
+    spinning on every animation frame, and marks the visible message read automatically
+    once the server comes back."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(
+        serve.page_dir, "A short answer while offline.", author="agent"
+    )
+    page = open_page(browser, url)
+    read_posts = []
+
+    def fail_api(route):
+        if route.request.url.endswith("/api/event"):
+            body = route.request.post_data_json
+            if body and body.get("kind") == "read":
+                read_posts.append(body)
+        route.abort("connectionrefused")
+
+    page.route("**/api/**", fail_api)
+    page.evaluate("async () => { window.__lfTestApi = await window.__lfCheckApi(); }")
+    try:
+        # Opening the thread while the server is down may fire at most one read
+        # attempt before reach flips unreachable, and must not spin across frames.
+        open_panel_thread(page, root)
+        page.wait_for_function(
+            '() => window.__lfTestApi.readApplication().reach.reach === "unreachable"'
+        )
+        page.evaluate("""() => new Promise(resolve => {
+          let left = 8;
+          const step = () => (--left ? requestAnimationFrame(step) : resolve());
+          requestAnimationFrame(step);
+        })""")
+        assert len(read_posts) <= 1, f"offline read looped: {len(read_posts)} POSTs"
+        assert _read_events(serve.page_dir) == []
+    finally:
+        page.unroute("**/api/**")
+        take_browser_errors(page)
+
+    # Once the server answers again, the visible unread message is marked read
+    # automatically without another scroll or focus change.
+    page.wait_for_function(
+        '() => window.__lfTestApi.readApplication().reach.reach === "reached"'
+    )
+    round_trip(page)
+    expect(
+        page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"] .lf-new')
+    ).to_have_count(0)
+    assert _read_events(serve.page_dir)[-1]["messages"] == [
+        {"message": root, "version": root}
+    ]
+    take_browser_errors(page)
+
+
 def test_modal_blocks_exposure_until_user_returns_to_threads(browser, serve):
     # The modal blocks exposure whatever the panel covers.
     width = 1200

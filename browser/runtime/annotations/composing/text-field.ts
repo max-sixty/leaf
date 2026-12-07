@@ -273,7 +273,7 @@ sheet.replaceSync(`
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
-    background: var(--lf-chip); border-radius: var(--lf-r-s);
+    background: var(--lf-code-inline-bg); border-radius: var(--lf-r-s);
     padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
   /* A file field's heading stands at its level's size and a table at the table's, as

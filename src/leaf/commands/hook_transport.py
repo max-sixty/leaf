@@ -294,7 +294,13 @@ def read_plans(session_id: str) -> tuple[list[PagePlan], list[str]]:
     plans = []
     unreadable = []
     for page_dir in owned_pages(session_id):
-        unready = renew_held(page_dir, session_id)
+        try:
+            unready = renew_held(page_dir, session_id)
+        except FileNotFoundError:
+            continue
+        except PageUnreadable as refused:
+            unreadable.append(unreadable_line(page_dir, refused))
+            continue
         try:
             with reading_page(), PageTransaction(page_dir) as page:
                 claim = page.active_claim
@@ -378,13 +384,12 @@ def read_plans(session_id: str) -> tuple[list[PagePlan], list[str]]:
 
 
 def unreadable_line(page_dir: Path, refused: PageUnreadable) -> str:
-    """What the agent is told of a page at this Leaf's protocol that it can't read,
-    and how to go on."""
+    """What the agent is told of a page this Leaf can't read, and how to go on."""
     return (
         f"{page_dir}: {refused}. `leaf page events {page_dir}` still prints its log. "
         "If an earlier Leaf wrote the events this one can't read, write the page into "
-        "a new directory, hand over that page's URL, and move this directory aside so "
-        "the session stops holding it."
+        "a new directory, restating what its log leaves open, hand over that page's "
+        "URL, and move this directory aside so the session stops holding it."
     )
 
 

@@ -177,6 +177,13 @@ def test_a_root_workspace_bounds_independent_regions_and_flows_when_it_cannot_fi
 
     pane_scroll_behavior(page, queue_pane, "bounded")
     fills_the_window(page, workspace, True)
+    pad = workspace.evaluate(
+        """el => {
+          const s = getComputedStyle(el);
+          return { top: parseFloat(s.paddingTop), bottom: parseFloat(s.paddingBottom) };
+        }"""
+    )
+    assert pad["top"] > 0 and pad["top"] == pad["bottom"] and pad["bottom"] <= 16, pad
     own = page.evaluate(frame)
     assert own[0] < wide[0] and own[1] > wide[1], (own, wide)
     header = page.evaluate(

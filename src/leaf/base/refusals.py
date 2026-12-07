@@ -46,21 +46,15 @@ class Refused(Exception):
 
 
 class PageUnreadable(Refused):
-    """A page whose reading failed, raised from the error it met (`reading_page`):
-    one log line of a shape this Leaf doesn't expect, as an update that changed how
-    an event is logged leaves on a page an earlier Leaf wrote, would otherwise fail
-    every reader of the page. A reader of all the session's pages skips this one, so
-    the hooks, the watch and the pages follower keep running for the others, and
-    the prompt hook names it to the agent."""
+    """A page this Leaf can't read, as an update that changed how an event is logged
+    leaves one an earlier Leaf wrote: a log line of a shape this Leaf doesn't
+    expect, which fails the reading (`reading_page`), or of a type it doesn't know,
+    which renewal finds (`vendoring._init_page`). A reader of all the session's
+    pages skips this one, so the hooks, the watch and the pages follower keep
+    running for the others, and the prompt hook names it to the agent."""
 
-    def __init__(self, error: Exception):
-        frames = traceback.extract_tb(error.__traceback__)
-        at = (
-            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
-        )
-        super().__init__(
-            f"Leaf can't read the page: {type(error).__name__}: {error}{at}"
-        )
+    def __init__(self, reason: str):
+        super().__init__(f"Leaf can't read the page: {reason}")
 
 
 @contextmanager
@@ -74,4 +68,8 @@ def reading_page() -> Generator[None]:
     except (Refused, FileNotFoundError):
         raise
     except Exception as error:
-        raise PageUnreadable(error) from error
+        frames = traceback.extract_tb(error.__traceback__)
+        at = (
+            f" ({Path(frames[-1].filename).name}:{frames[-1].lineno})" if frames else ""
+        )
+        raise PageUnreadable(f"{type(error).__name__}: {error}{at}") from error

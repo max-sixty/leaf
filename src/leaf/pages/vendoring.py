@@ -32,18 +32,21 @@ import os
 import re
 import secrets
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
 from leaf.agents.agent_queue import queue
+from leaf.base import state
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import lock_is_held, page_locked
+from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import (
     HTML_NAME,
     INIT_LOCK,
@@ -52,7 +55,7 @@ from leaf.base.schema import (
     PAGE_OWNED_FILES,
     SERVER_LOCK,
 )
-from leaf.base.server import page_access, running_server
+from leaf.base.server import page_access, read_service, running_server
 from leaf.base.service import (
     claim_is_active,
     held_elsewhere,
@@ -69,6 +72,7 @@ from leaf.pages.hosting import (
     restarting_server,
 )
 from leaf.records.transaction import PageTransaction
+from leaf.serving.server_lifetime import follow_server
 from leaf.source.layer import (
     checked_layer_inputs,
     compose_layer,
@@ -77,6 +81,7 @@ from leaf.source.layer import (
     named_package,
     package_files,
 )
+from leaf.source.registry.kernel import kernel_event_kinds
 from leaf.source.registry.storage import (
     IncompatibleLayer,
     layer_packages,
@@ -188,7 +193,10 @@ def renew_layer(
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
+    `refusals.PageUnreadable` instead: the page is refused rather than the
+    renewal, so a command naming the page stops, and a reader of all the
+    session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is taken again under the
     page lock and transaction the renewal holds, since another Leaf, newer or
     older, may re-initialize the page or another session take it in between."""
@@ -200,6 +208,8 @@ def renew_layer(
         return None
     try:
         errors, _ = _reinit(page_dir, None, harness, renewable)
+    except PageUnreadable:
+        raise
     except Refused as error:
         return Finding(
             "renewal-refused", values={"page": str(page_dir), "error": str(error)}
@@ -303,14 +313,23 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     Otherwise the restart (`hosting.restarting_server`) follows, for the session
     holding the page, unless the page changed since the server asked: a page this
     Leaf still can't serve, as one whose renewal was refused, stays with the server
-    serving it (`hosting.check_servable`); a server another start put in place, such
-    as a checkout's or a renewal's, keeps running; and a session service whose
-    session has ended retires after its grace, as it would have on the old copy.
-    These checks come last, so that little time passes between them and the stop,
-    and run with the restart under the page's init lock, so the restart takes turns
-    with a `page init` of the page as renewals do (`_reinit`): one that ran first
-    leaves another server in place, which the follow keeps, and one that comes
-    second restarts the server the follow put there."""
+    serving it (`hosting.check_servable`); a disabled service stays stopped; a server
+    another start put in place, such as a checkout's or a renewal's, keeps running;
+    and a session service whose session has ended retires after its grace, as it
+    would have on the old copy. The follow restarts any enabled service whose record
+    still names `server_id`, even when no server is running, so a successor revives
+    a service whose old server a displaced follow stopped before its own restart
+    failed. If another in-place update replaces this copy before or during the
+    restart, the follow hands over to the copy now at `state.PLUGIN_ROOT`
+    (`server_lifetime.follow_server`). These checks come last, so that little time
+    passes between them and the stop, and run with the restart under the page's init
+    lock, so the restart takes turns with a `page init` of the page as renewals do
+    (`_reinit`): one that ran first leaves another server in place, which the follow
+    keeps, and one that comes second restarts the server the follow put there."""
+    loaded = LoadedCopy(follow_hooks=False)
+
+    def displaced() -> bool:
+        return loaded.replaced() or not Path(sys.executable).exists()
 
     def no_other_server() -> bool:
         # The renewal's own restart stops the server that asked before its last
@@ -318,22 +337,48 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
         running = running_server(page_dir)
         return running is None or running["server_id"] == server_id
 
-    held = page_claim(page_dir)
-    if held is None or not claim_is_active(held):
-        renew_layer(page_dir, None, no_other_server)
-    elif unready := renew_held(page_dir, held["id"], no_other_server):
-        queue(held["id"], [str(unready)], wake=True)
-    with flocked(page_dir / INIT_LOCK):
-        check_servable(page_dir)
-        running = running_server(page_dir)
-        held = page_claim(page_dir)
-        live = claim_is_active(held)
-        if running is None or running["server_id"] != server_id:
-            return
-        if running["lifetime"] == "session" and not live:
-            return
-        with restarting_server(page_dir, claim_harness(held) if live else None):
-            pass
+    hand_over = False
+    try:
+        if displaced():
+            hand_over = True
+        else:
+            held = page_claim(page_dir)
+            try:
+                if held is None or not claim_is_active(held):
+                    renew_layer(page_dir, None, no_other_server)
+                elif unready := renew_held(page_dir, held["id"], no_other_server):
+                    queue(held["id"], [str(unready)], wake=True)
+            except PageUnreadable as unreadable:
+                # The session holding the page hears why its server stopped.
+                if held is not None and claim_is_active(held):
+                    queue(held["id"], [f"{page_dir}: {unreadable}"], wake=True)
+                return
+            with flocked(page_dir / INIT_LOCK):
+                if displaced():
+                    hand_over = True
+                else:
+                    check_servable(page_dir)
+                    service = read_service(page_dir)
+                    held = page_claim(page_dir)
+                    live = claim_is_active(held)
+                    if (
+                        service is None
+                        or not service["enabled"]
+                        or service["server_id"] != server_id
+                    ):
+                        return
+                    if service["lifetime"] == "session" and not live:
+                        return
+                    with restarting_server(
+                        page_dir, claim_harness(held) if live else None
+                    ):
+                        pass
+    except Exception:
+        if not displaced():
+            raise
+        hand_over = True
+    if hand_over:
+        follow_server(page_dir, server_id, state.PLUGIN_ROOT)
 
 
 def _reinit(
@@ -443,12 +488,23 @@ def _init_page(
     # page also has its ordinary transaction, which gives the record one order
     # against every browser append. No path takes the page transaction and then
     # the page lock, so this order cannot invert.
-    with PageTransaction(page_dir) as page:
+    with reading_page(), PageTransaction(page_dir) as page:
         if not still():
             return [], None
         plan = _plan_page(page_dir, selected, fresh=False)
         if not plan.changed:
             return [], plan
+        # Every reading skips an event of a type this Leaf doesn't know, as one an
+        # update renamed or dropped, so the page is refused rather than read wrong.
+        # It keeps its record, so each later renewal refuses it again.
+        if (
+            unknown := {event["kind"] for event in page.events}
+            - kernel_event_kinds().keys()
+        ):
+            raise PageUnreadable(
+                f"its log holds events of types this Leaf doesn't know: "
+                f"{', '.join(sorted(unknown))}"
+            )
         _write_record(page_dir, plan)
         checked = check_source(page_dir, page.events)
         if checked.revision.active:

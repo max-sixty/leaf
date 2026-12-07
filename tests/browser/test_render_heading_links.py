@@ -4,7 +4,14 @@ import re
 
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_harness import leaf_page, open_page, select_words, told
+from render_harness import (
+    leaf_page,
+    margins_laid_out,
+    open_page,
+    resized,
+    select_words,
+    told,
+)
 
 LINK = ".lf-chrome .lf-heading-link"
 SOURCE = leaf_page(
@@ -237,3 +244,156 @@ def test_a_headings_link_takes_its_headings_scheme_from_its_first_showing(
     assert shown(page) == 1
     scheme = page.locator(LINK).evaluate("node => getComputedStyle(node).colorScheme")
     assert scheme == "dark", f"the first link drew in the {scheme!r} scheme"
+
+
+def test_a_headings_link_follows_the_last_line_when_narrow_and_stacks_below_pins(
+    browser, serve
+):
+    """When the left gutter is too narrow for a heading's link, the link stands right
+    after the heading's last line of words (leaving the top-right corner free for
+    standing margin pins) and stacks below root-lane margin clusters so a pin always
+    wins pointer hits when they overlap."""
+    source = leaf_page(
+        "Narrow group with pin",
+        '<lf-group id="q-narrow">'
+        '<h3 style="line-height: 1">How should a failed network fetch for a bundled widget module behave? (F9)</h3>'
+        "<p>Fallback content stays readable beside the error.</p>"
+        '<lf-options id="q-narrow-choice">'
+        '<lf-option id="opt-a">Isolate in Seat</lf-option>'
+        '<lf-option id="opt-b">Retry startup</lf-option>'
+        "</lf-options>"
+        "</lf-group>"
+        '<p style="margin: 0">Directly above the tight heading.</p>'
+        '<div style="display: flex">'
+        '<h3 id="tight" style="width: 48px; flex: none; margin: 0">Hi</h3>'
+        '<div style="flex: 1">Neighbour content beside the narrow heading.</div>'
+        "</div>"
+        '<p style="margin: 0">Directly below the tight heading.</p>',
+    )
+    events = [
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c-narrow",
+            "text": "Which is simpler?",
+            "anchor": {"section": "q-narrow"},
+        },
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "id": "c-tight",
+            "text": "Note on tight section",
+            "anchor": {"section": "tight"},
+        },
+    ]
+    url = live_url(serve(source, events=events))
+    context = browser.new_context(viewport={"width": 680, "height": 800})
+    page = open_page(browser, url, context=context)
+    margins_laid_out(page)
+
+    pin_cluster = page.locator('.lf-margin-cluster[data-lf-margin-for="q-narrow"]')
+    pin_marker = pin_cluster.locator(".lf-margin-marker")
+    expect(pin_cluster).to_have_attribute("data-lf-place", "pin")
+
+    def last_line(selector):
+        return page.evaluate(
+            """(sel) => {
+                const h = document.querySelector(sel);
+                const r = document.createRange();
+                r.selectNodeContents(h);
+                const rects = [...r.getClientRects()].filter(b => b.width && b.height);
+                const last = rects.at(-1);
+                return { top: last.top, bottom: last.bottom, right: last.right };
+            }""",
+            selector,
+        )
+
+    # Hovering the wrapped narrow heading places the link right after its last line,
+    # clear of both the words and the top-right pin.
+    heading = page.locator("#q-narrow > h3")
+    heading.hover(position={"x": 20, "y": 12})
+    link = page.locator(f"{LINK}.lf-heading-link-shown")
+    expect(link).to_have_count(1)
+    link_box = link.bounding_box()
+    pin_box = pin_marker.bounding_box()
+    line_narrow = last_line("#q-narrow > h3")
+    assert 3.5 <= link_box["x"] - line_narrow["right"] < 8, (link_box, line_narrow)
+    assert link_box["x"] + link_box["width"] <= pin_box["x"] - 3.5, (
+        link_box,
+        pin_box,
+    )
+    link_mid_y = link_box["y"] + link_box["height"] / 2
+    line_mid_y = (line_narrow["top"] + line_narrow["bottom"]) / 2
+    assert abs(link_mid_y - line_mid_y) <= 2, (link_box, line_narrow)
+
+    # A heading focused at desktop width stands in the left gutter; narrowing the window
+    # re-measures that already-shown link after the wrapped last line.
+    page.mouse.move(2, 2)
+    expect(link).to_have_count(0)
+    resized(page, 1280, 800)
+    page.evaluate(
+        "const h = document.querySelector('#q-narrow > h3'); h.tabIndex = -1; h.focus()"
+    )
+    expect(link).to_have_count(1)
+    h3_wide = heading.bounding_box()
+    link_wide = link.bounding_box()
+    assert link_wide["x"] + link_wide["width"] <= h3_wide["x"] + 0.5, (
+        link_wide,
+        h3_wide,
+    )
+    resized(page, 680, 800)
+    link_narrow = link.bounding_box()
+    line_after_resize = last_line("#q-narrow > h3")
+    assert 3.5 <= link_narrow["x"] - line_after_resize["right"] < 8, (
+        link_narrow,
+        line_after_resize,
+    )
+    resized_mid_y = link_narrow["y"] + link_narrow["height"] / 2
+    resized_line_mid_y = (line_after_resize["top"] + line_after_resize["bottom"]) / 2
+    assert abs(resized_mid_y - resized_line_mid_y) <= 2, (
+        link_narrow,
+        line_after_resize,
+    )
+
+    # Even when a very narrow heading leaves no room beside its pin and the two overlap,
+    # the root-lane margin pin stacks above the heading link and wins pointer hits.
+    page.keyboard.press("Escape")
+    expect(link).to_have_count(0)
+    tight_h3 = page.locator("#tight")
+    tight_h3.scroll_into_view_if_needed()
+    tight_h3.evaluate("h => { h.tabIndex = -1; h.focus(); }")
+    expect(link).to_have_count(1)
+    tight_pin = page.locator(
+        '.lf-margin-cluster[data-lf-margin-for="tight"] .lf-margin-marker'
+    )
+    tight_box = tight_pin.bounding_box()
+    tight_link_box = link.bounding_box()
+    overlap_left = max(tight_box["x"], tight_link_box["x"])
+    overlap_right = min(
+        tight_box["x"] + tight_box["width"],
+        tight_link_box["x"] + tight_link_box["width"],
+    )
+    overlap_top = max(tight_box["y"], tight_link_box["y"])
+    overlap_bottom = min(
+        tight_box["y"] + tight_box["height"],
+        tight_link_box["y"] + tight_link_box["height"],
+    )
+    assert overlap_left < overlap_right and overlap_top < overlap_bottom, (
+        tight_box,
+        tight_link_box,
+    )
+    overlap_x = (overlap_left + overlap_right) / 2
+    overlap_y = (overlap_top + overlap_bottom) / 2
+    hit = page.evaluate(
+        """([x, y]) => {
+            const stack = document.elementsFromPoint(x, y);
+            const pinIndex = stack.findIndex(e => e.closest?.('.lf-margin-cluster'));
+            const linkIndex = stack.findIndex(e => e.closest?.('.lf-heading-link'));
+            return { pinIndex, linkIndex };
+        }""",
+        [overlap_x, overlap_y],
+    )
+    assert hit["pinIndex"] >= 0 and hit["linkIndex"] >= 0, hit
+    assert hit["pinIndex"] < hit["linkIndex"], hit

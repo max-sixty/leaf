@@ -520,7 +520,7 @@ addEventListener("beforeunload", (event) => {
   if (takeLeafUnload()) return;
   const stranded = [...draftCache].some(
     ([ctx, { durable }]) =>
-      !durable && !writing.has(ctx) && holdsWork(activeDraftRecord(ctx)),
+      !durable && !writing.has(ctx) && holdsWork(unsettledDraftRecord(ctx)),
   );
   if (stranded) event.preventDefault();
 });

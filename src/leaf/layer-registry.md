@@ -76,12 +76,12 @@ change the build refuses below, or wherever a Leaf at the current number would m
 an event or persisted record that another Leaf at that number wrote, such as a logged
 value given a new meaning. A change to what the serving Leaf supplies keeps the number,
 even where it alters how a logged message draws or how a comment's quote resolves.
-Bumps are rare (perhaps one in five hundred commits), and once Leaf is released only a
-bump may break an existing page. While Leaf is in alpha, a page's own code and
-installed packages' modules may face public package API changes without a bump
-(`page check --render` and `package check --render` report broken modules). A page's
-protocol is the number in its layer record's `format`, `leaf-layer/<protocol>`, which
-`page init` writes at the protocol of the Leaf running it.
+Once Leaf is released, only a bump may break an existing page. While Leaf is in alpha,
+a page's own code and installed packages' modules may face public package API changes
+without a bump (`page check --render` and `package check --render` report broken
+modules). A page's protocol is the number in its layer record's `format`,
+`leaf-layer/<protocol>`, which `page init` writes at the protocol of the Leaf running
+it.
 
 Every reader of the layer record decides by that number before it reads a field
 (`registry.storage.layer_record`). At any number but this Leaf's, every page server
@@ -92,10 +92,12 @@ session holding a page at a lower number renews it at its first command that wri
 the page or hook that reads its pages (`vendoring.renew_layer` says which do); a
 command that only reads the page leaves it and its server alone. Renewal keeps the
 page's log, so after a bump that changed how a kind is logged, this Leaf may fail to
-read it; such a reading refuses the page as unreadable (`refusals.PageUnreadable`)
-rather than ending the reader, and the agent moves the page to a new directory. A session's hooks and
-watch run the copy of Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs
-a session", says what another Leaf may do to the pages the session holds.
+read it, or find a kind the bump renamed or dropped, which every reading would skip.
+Renewal then refuses the page as unreadable (`refusals.PageUnreadable`), the
+session's hooks, watch and pages follower skip it and name it to the agent, and the
+agent moves the page to a new directory. A session's hooks and watch run the copy of
+Leaf its harness loaded; `session-lifetime.md`, "Which Leaf runs a session", says what
+another Leaf may do to the pages the session holds.
 
 A change to the layer record's shape keeps `packages` as the page's selection, with the
 same meaning. It is the one field a Leaf reads from another Leaf's record, so that

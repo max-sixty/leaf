@@ -29,10 +29,11 @@ def exit_serving(status: int) -> NoReturn:
     can release the lease while a handler thread still owns an accepted connection.
 
     That exit runs no exit handler, so the App Servers the process started, each in
-    a session of its own, are stopped first (`app_server.stop_private_app_servers`)."""
-    from leaf.agents.app_server import stop_private_app_servers
-
-    stop_private_app_servers()
+    a session of its own, are stopped first (`app_server.stop_private_app_servers`).
+    A server that never loaded `app_server` started none, and avoids importing it
+    from a copy an in-place update may have replaced."""
+    if (app_server := sys.modules.get("leaf.agents.app_server")) is not None:
+        app_server.stop_private_app_servers()
     os._exit(status)
 
 
@@ -72,7 +73,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
     modules it holds, and the browser would load the new copy's runtime from it. So
     each pass, while the service is persistent or a live session holds the page,
     asks which copy should run the server now (`loaded_copy.LoadedCopy.successor`), and
-    has the copy it names restart it (`_follow_copy`). It asks again only once it
+    has the copy it names restart it (`follow_server`). It asks again only once it
     names another copy, so a copy that declines, as one that can't serve the page
     does, isn't asked on every pass. A server whose session has ended retires on
     its copy after its grace, which leaves its service enabled for a resumed
@@ -95,7 +96,7 @@ def stop_when_service_ends(page_dir: Path) -> None:
             if root is not None and root != asked:
                 asked = root
                 threading.Thread(
-                    target=_follow_copy,
+                    target=follow_server,
                     args=(page_dir, service["server_id"], root),
                     daemon=True,
                 ).start()
@@ -129,20 +130,27 @@ def stop_when_service_ends(page_dir: Path) -> None:
         time.sleep(min(2.0, ORPHAN_GRACE_SECS))
 
 
-def _follow_copy(page_dir: Path, server_id: str, root: Path) -> None:
-    """Hand the restart of this server to the copy at `root`
-    (`vendoring.follow_copy`), and return once that copy runs and has taken it on.
+def follow_server(page_dir: Path, server_id: str, root: Path) -> None:
+    """Hand the restart of the server `server_id` names to the copy at `root`
+    (`vendoring.follow_copy`), and return once that copy runs and has taken it on, or
+    once the service is disabled or another server has replaced `server_id`.
 
     It runs through that copy's launcher, since this process's environment may have
-    gone with its own copy, in a thread of its own, so the lifetime check goes on
-    while the launcher builds the new copy's environment. A launch that fails, as
-    one that can't build the environment does, is tried again on the retry ladder
-    (`detached.retry_delay`) for as long as this server serves.
+    gone with its own copy. A launch that fails, as one that can't build the
+    environment does, is tried again on the retry ladder (`detached.retry_delay`)
+    while the service still names `server_id`.
 
     The child's environment names no session, as a server a hook starts runs; it
     reads the session from the page's claim."""
     failures = 0
     while True:
+        service = read_service(page_dir)
+        if (
+            service is None
+            or not service["enabled"]
+            or service["server_id"] != server_id
+        ):
+            return
         try:
             with starting_detached(
                 [

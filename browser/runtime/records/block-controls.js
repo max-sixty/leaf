@@ -108,7 +108,7 @@ export function standInChrome(
   );
   cuts.set(control, frames);
   placed.set(control, block);
-  if (home.parentNode !== chromeRoot) move(chromeRoot, home, null);
+  if (home.parentNode !== chromeRoot) move(chromeRoot, home, chromeRoot.firstChild);
   const outer = frames[0]?.frame;
   if (outer && outer.parentNode !== home) move(home, outer, null);
   const frame = frames.at(-1)?.frame ?? home;

@@ -743,21 +743,14 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
             )
         ),
     )
-    words = page.locator("#left .lf-tally-words")
+    count = page.locator("#left .lf-tally-count")
     button = page.locator("#left").get_by_role("button", name="Next On Me")
     first, second = page.locator("#first-decision"), page.locator("#second-decision")
-    expect(words).to_have_text("2 left to answer")
-    count = page.locator("#left .lf-tally-count")
+    expect(count).to_have_text("2 left to answer")
     user_color = token_colour(page, "--lf-ok-ink")
     agent_color = token_colour(page, "--lf-accent")
     settled_color = token_colour(page, "--lf-ink-2")
     expect(count).to_have_css("color", user_color)
-    # Where the count chip stands on the page, which changing counts leave alone.
-    tally_box = (
-        "node => { const r = node.getBoundingClientRect();"
-        " return [r.x, r.y + scrollY, r.width, r.height]; }"
-    )
-    box = count.evaluate(tally_box)
 
     # The row opens the obligation the user reads. Enter its obligation before deciding: the
     # strip itself precedes every panel in DOM order, but is not the walk's origin.
@@ -770,7 +763,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     with sending(page, "the second item's answer by digit"):
         page.keyboard.press("1")
     round_trip(page)
-    expect(words).to_have_text("1 left to answer")
+    expect(count).to_have_text("1 left to answer")
     answer = next(
         event
         for event in reversed(events_model.read_events(serve.page_dir))
@@ -785,7 +778,7 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
         page.keyboard.press("ControlOrMeta+z")
     round_trip(page)
     expect(page.locator("#second")).to_be_focused()
-    expect(words).to_have_text("2 left to answer")
+    expect(count).to_have_text("2 left to answer")
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == answer["id"]
     # Leave the next press at the region's start, as on initial arrival.
     page.get_by_role("tab", name="First", exact=True).click()
@@ -815,30 +808,65 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     with sending(page, "the answer to the second decision"):
         page.locator("#second-decision .lf-pick").first.click()
     round_trip(page)
-    expect(words).to_have_text("1 left to answer")
+    expect(count).to_have_text("1 left to answer")
     button.click()
     expect(first).to_be_focused()
     with sending(page, "the answer to the first decision"):
         page.locator("#first-decision .lf-pick").first.click()
     round_trip(page)
-    expect(words).to_have_text("All 2 answered")
+    expect(count).to_have_text("All 2 answered")
     expect(count).to_have_css("color", settled_color)
     expect(button).to_have_count(0)
     with sending(page, "undo the first decision's answer"):
         page.keyboard.press("ControlOrMeta+z")
     round_trip(page)
-    expect(words).to_have_text("1 left to answer")
+    expect(count).to_have_text("1 left to answer")
     expect(count).to_have_css("color", user_color)
     expect(button).to_be_enabled()
     # A comment on the open obligation hands it to the agent until a reply: the tally and
     # the item's row say so rather than calling it the user's to answer, and Next On Me
     # hides while nothing waits on the user.
     panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
-    expect(words).to_have_text("1 on Claude")
+    expect(count).to_have_text("1 on Claude")
     expect(count).to_have_css("color", agent_color)
     expect(page.locator("#queue .lf-tab-answer").first).to_have_text("On Claude")
     expect(button).to_have_count(0)
-    assert count.evaluate(tally_box) == box
+
+
+def test_a_tally_s_widening_count_leaves_next_on_me_in_place(browser, serve):
+    """Next On Me leads its tally, so a count whose words widen while it shows, as when a
+    comment passes one obligation to the agent, leaves it under the pointer. A tally
+    without `next` shows the count alone."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A tallied queue",
+                '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next>'
+                '</lf-tally></p><p><lf-tally id="plain" for="queue"></lf-tally></p>'
+                "</header>"
+                '<section id="queue">'
+                + "".join(
+                    f'<lf-group id="{key}-decision" label="Pick the {key}">'
+                    f'<h2 id="{key}-decision-h">Pick the {key}</h2><lf-options id="{key}">'
+                    f'<lf-option id="{key}-a">Alpha</lf-option></lf-options></lf-group>'
+                    for key in ("first", "second")
+                )
+                + "</section>",
+            )
+        ),
+    )
+    count = page.locator("#left .lf-tally-count")
+    button = page.locator("#left").get_by_role("button", name="Next On Me")
+    expect(count).to_have_text("2 left to answer")
+    expect(page.locator("#plain .lf-tally-count")).to_have_text("2 left to answer")
+    expect(page.locator("#plain").get_by_role("button")).to_have_count(0)
+    before, width = button.bounding_box(), count.bounding_box()["width"]
+
+    panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
+    expect(count).to_have_text("1 left to answer · 1 on Claude")
+    assert count.bounding_box()["width"] > width
+    assert button.bounding_box() == before
 
 
 @pytest.mark.parametrize("idle_setup", ["at_rest", "layout_clamp"])

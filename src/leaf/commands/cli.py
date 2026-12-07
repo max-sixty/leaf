@@ -1248,11 +1248,6 @@ def data() -> None:
     is_flag=True,
     help="store the text as given instead of parsing it as JSON",
 )
-@click.option(
-    "--name",
-    metavar="NAME",
-    help='with --raw: wrap the text as {"name": NAME, "text": ...} for text-document',
-)
 def data_set(
     page_dir: Path,
     source: str,
@@ -1260,20 +1255,17 @@ def data_set(
     body_file,
     contract: str | None,
     raw: bool,
-    name: str | None,
 ) -> dict:
     """Validate and replace SOURCE with one complete value."""
     from leaf.records.page_data import cmd_data_set
 
-    if name is not None and not raw:
-        raise click.UsageError("--name requires --raw")
     if raw:
         body = read_body(text, body_file)
         if body is None:
             from leaf.base.piped_input import NO_BODY
 
             raise click.ClickException(f"no text given ({NO_BODY})")
-        value = {"name": name, "text": body} if name is not None else body
+        value = body
     else:
         value = json_body(text, body_file)
     return cmd_data_set(page_dir, source, value, contract=contract)
@@ -1450,16 +1442,15 @@ def _serve(
 def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
     """Private child a page server starts through the launcher of the copy that
     replaced its own (`server_lifetime.stop_when_service_ends`), to restart it under
-    this copy (`vendoring.follow_copy`). The answer through `handshake` says only that
-    this copy runs, since only a failed launch is worth the server's trying again, so
-    it goes before the follow loads."""
+    this copy (`vendoring.follow_copy`). Loading `follow_copy` before `announce()`
+    ensures a half-deleted copy fails the handshake for the caller to retry rather
+    than announcing takeover and crashing on import."""
     from leaf.base.detached import Handshake
+    from leaf.pages.vendoring import follow_copy
 
     with Handshake(handshake) as answer:
         if not answer.announce():
             return
-        from leaf.pages.vendoring import follow_copy
-
         follow_copy(page_dir, server_id)
 
 

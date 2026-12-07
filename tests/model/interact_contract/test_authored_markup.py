@@ -266,13 +266,13 @@ def test_the_root_names_the_layouts_of_a_page_of_parts():
     }
     parts = structure_model.SourceDocument(
         '<main><header><h1>Review</h1></header><lf-parts id="parts">'
-        '<lf-part id="try" label="Try"><div class="layout-workspace"></div></lf-part>'
-        '<lf-part id="read" label="Read"><article class="layout-column"></article>'
-        "</lf-part></lf-parts></main>"
+        '<lf-part id="try" label="Try" class="layout-workspace"></lf-part>'
+        '<lf-part id="read" label="Read" class="layout-column"></lf-part>'
+        "</lf-parts></main>"
     )
     tabs = structure_model.SourceDocument(
-        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One">'
-        '<div class="layout-workspace"></div></lf-tab></lf-tabs></main>'
+        '<main><lf-tabs id="tabs"><lf-tab id="one" label="One" class="layout-workspace">'
+        "</lf-tab></lf-tabs></main>"
     )
     assert structure_model.page_layout(parts, registry) == "workspace column"
     assert structure_model.page_layout(tabs, registry) is None

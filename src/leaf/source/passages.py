@@ -3,6 +3,7 @@
 
 import re
 import weakref
+from collections.abc import Mapping
 from functools import lru_cache
 from html import escape
 from typing import NamedTuple
@@ -17,7 +18,7 @@ from leaf.source.registry.contract import (
     upgraded,
 )
 from leaf.source.registry.kernel import kernel_passages
-from leaf.source.structure import VOID_TAGS, SourceDocument, pre_body
+from leaf.source.structure import VOID_TAGS, SourceDocument, element_attrs, pre_body
 
 # ---------- passages: the page's words as a reader reads them ----------
 # The browser alone finds an anchor's words, in the page it draws. This reading of the
@@ -695,54 +696,91 @@ HEADINGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 SECTIONS = frozenset({"section", "article"})
 
 
+def _is_element(node) -> bool:
+    return isinstance(node, (dict, turbohtml.Element))
+
+
+def _node_tag(node) -> str:
+    return node.tag if isinstance(node, turbohtml.Element) else node["tag"]
+
+
+def _node_attrs(node) -> Mapping:
+    return element_attrs(node) if isinstance(node, turbohtml.Element) else node["attrs"]
+
+
+def _node_children(node):
+    if isinstance(node, turbohtml.Element):
+        return node.children
+    return node.get("content", ())
+
+
 def _text(node, root: bool = True) -> str:
     """A node's words as a name reads them: a popover's below it, such as a gloss's
     explanation, stand apart until shown and name nothing (readings/passages.js, `named`)."""
     if isinstance(node, str):
         return node
-    if not root and "popover" in node["attrs"]:
+    if isinstance(node, turbohtml.Text):
+        return node.data
+    if not _is_element(node):
         return ""
-    return "".join(_text(child, root=False) for child in node["content"])
+    if not root and "popover" in _node_attrs(node):
+        return ""
+    return "".join(_text(child, root=False) for child in _node_children(node))
 
 
-def _registered(node: dict, registry: dict) -> bool:
-    return is_element_name(node["tag"]) and node["tag"] in registry
+def _registered(node, registry: Mapping) -> bool:
+    tag = _node_tag(node)
+    return is_element_name(tag) and tag in registry
 
 
-def caption_node(node: dict) -> dict | None:
-    """The caption that names plain markup: a disclosure's first <summary>, an
-    <hgroup>'s heading, or the heading a section or article opens with, alone or in an
-    <hgroup>. No other element is named by a heading inside it, and a <strong> names
-    nothing."""
-    elements = [child for child in node["content"] if not isinstance(child, str)]
-    if node["tag"] == "details":
-        return next((child for child in elements if child["tag"] == "summary"), None)
-    if node["tag"] == "hgroup":
-        return next((child for child in elements if child["tag"] in HEADINGS), None)
-    if node["tag"] not in SECTIONS:
+def caption_node(node, *, group: bool = False):
+    """The caption that names plain markup, or a `reading-role: group` element when
+    `group` is true: a disclosure's first <summary>, an <hgroup>'s heading, or the
+    heading a section, article, or group opens with, alone or in an <hgroup>. No other
+    element is named by a heading inside it, and a <strong> names nothing."""
+    tag = _node_tag(node)
+    children = _node_children(node)
+    elements = [child for child in children if _is_element(child)]
+    if tag == "details":
+        return next(
+            (child for child in elements if _node_tag(child) == "summary"), None
+        )
+    if tag == "hgroup":
+        return next((child for child in elements if _node_tag(child) in HEADINGS), None)
+    if not group and tag not in SECTIONS:
         return None
-    first = next((child for child in node["content"] if not _blank(child)), None)
-    if first is None or isinstance(first, str):
+    first = next((child for child in children if not _blank(child)), None)
+    if first is None or not _is_element(first):
         return None
-    if first["tag"] == "hgroup":
+    if _node_tag(first) == "hgroup":
         return caption_node(first)
-    return first if first["tag"] in HEADINGS else None
+    return first if _node_tag(first) in HEADINGS else None
 
 
 def _blank(node) -> bool:
-    return isinstance(node, str) and not node.strip()
+    if isinstance(node, str):
+        return not node.strip()
+    if isinstance(node, turbohtml.Text):
+        return not node.data.strip()
+    return not _is_element(node)
 
 
-def element_name(node: dict, registry: dict) -> str:
+def element_name(node, registry: Mapping) -> str:
     """What the authoring contract calls an element away from itself, in the words the
-    author wrote: a widget's `label` attribute (`contract.NAME_ATTRIBUTE`), else plain
-    markup's caption. A widget takes no name from its markup. The browser's
+    author wrote: a widget's `label` attribute (`contract.NAME_ATTRIBUTE`), falling back
+    to its opening heading or `<hgroup>` for `reading-role: group`, else plain markup's
+    caption. Other widgets take no name from their markup. The browser's
     `addressableName` reads the same rule off the live page; `tests/name_cases.json`
     holds both to the same cases."""
     if _registered(node, registry):
-        return (node["attrs"].get(NAME_ATTRIBUTE) or "").strip()
+        if label := (_node_attrs(node).get(NAME_ATTRIBUTE) or "").strip():
+            return label
+        if registry[_node_tag(node)].get("reading-role") != "group":
+            return ""
+        caption = caption_node(node, group=True)
+        return collapse(_text(caption)) if caption is not None else ""
     caption = caption_node(node)
-    return collapse(_text(caption)) if caption else ""
+    return collapse(_text(caption)) if caption is not None else ""
 
 
 def enclosing_of(spk: dict) -> dict:

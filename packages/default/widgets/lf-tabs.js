@@ -62,7 +62,7 @@
  *
  * A page's parts (`lf-parts`, lf-parts.js) are this component under their own tag, with
  * `lf-part` members. They stand directly in a `main` that carries no Layout (`page
- * check` refuses one that carries one), and each part's child carries a Layout of its
+ * check` advises against one that carries one), and each part carries a Layout of its
  * own (layouts.css, "A page of parts"). They are the page's own flow: each part has a
  * place of its own, and its id is the URL fragment, as a page tab's is. From 44rem up,
  * their list runs down the window's left edge, under the page's title, walked up and down

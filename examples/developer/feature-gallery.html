@@ -2833,27 +2833,29 @@ gallery/
                 <template id="bg-parts-page" data-sample class="bg-parts-sample">
                   <header><h1>Trail planner</h1></header>
                   <lf-parts id="bg-parts-list">
-                    <lf-part id="bg-part-try" label="Try" summary="Pick a route">
-                      <div class="layout-workspace">
-                        <header><h2>Routes</h2></header>
-                        <div>
-                          <p>Ridge loop, eleven kilometres, three hours of climbing.</p>
-                        </div>
+                    <lf-part
+                      id="bg-part-try"
+                      label="Try"
+                      summary="Pick a route"
+                      class="layout-workspace"
+                    >
+                      <header><h2>Routes</h2></header>
+                      <div>
+                        <p>Ridge loop, eleven kilometres, three hours of climbing.</p>
                       </div>
                     </lf-part>
                     <lf-part
                       id="bg-part-notes"
                       label="Notes"
                       summary="Why these routes"
+                      class="layout-column"
                     >
-                      <article class="layout-column">
-                        <h2>Notes</h2>
-                        <p>
-                          The ridge loop keeps to the trail the rangers reopened in May.
-                        </p>
-                        <p>The valley route stays below the snow line all year.</p>
-                        <p>Both start at the shelter and end at the covered terrace.</p>
-                      </article>
+                      <h2>Notes</h2>
+                      <p>
+                        The ridge loop keeps to the trail the rangers reopened in May.
+                      </p>
+                      <p>The valley route stays below the snow line all year.</p>
+                      <p>Both start at the shelter and end at the covered terrace.</p>
                     </lf-part>
                   </lf-parts>
                 </template>

@@ -1,16 +1,14 @@
 /* Compiled from lf-options-addition.ts by build/typescript.mjs; edit that file. */ /* The option the author did not list: its draft, the `add` and `choose` bound to that
- * draft generation, and the option nodes each `add` in force puts in the group.
+ * draft generation, and the inline-Markdown markup of each `add` in force.
  *
  * The field is an editor Leaf hosts (`wireInput`, `draft`), which builds its own nodes
  * around the box, so a Mount builds it inside the cell the group's view draws
  * (`AddField`), and records the add and its pick through `RecordAction` itself: the
  * draft hears how the send went, and gives the words back to the box if the log
- * refuses it. The options an `add` creates are the group's record, so the group draws
- * them among its own children, after the author's (`addedOption`). */
+ * refuses it. */
 import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { draft, pageLinks, whileConnected, wireInput } from "/runtime/widget-api.js";
-import { RecordAction,            } from "/runtime/effect-widget.js";
-
+import { RecordAction } from "/runtime/effect-widget.js";
 import { offer } from "/runtime/lib/controls.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
 
@@ -30,8 +28,8 @@ const ANOTHER = "Another option";
 
 
 
-const available = (host         , verb        ) =>
-  Boolean((host                           ).state?.[verb]?.available);
+
+
 
 class OptionAddition {
   host             ;
@@ -73,7 +71,7 @@ class OptionAddition {
       sends: "add and select option",
       action: "add",
       allowsMedia: () => "Images can be added to comments, not options",
-      busy: () => !available(host, "choose"),
+      busy: () => !this.args.canChoose,
       hasContent: (raw) => Boolean(raw.trim()),
       save: () => this.remember(),
       send: (text, _raw, owns) => this.#submit(text, owns),
@@ -127,16 +125,7 @@ class OptionAddition {
     )
       return [...this.args.picked];
     return payload.value.filter(
-      (id) => this.args.added.includes(id) || this.#authored(id),
-    );
-  }
-
-  #authored(id        ) {
-    const option = document.getElementById(id);
-    return (
-      option !== null &&
-      option.parentElement?.closest("lf-options") === this.host &&
-      !option.hasAttribute("data-lf-added")
+      (id) => this.args.added.includes(id) || this.args.authoredIds.includes(id),
     );
   }
 
@@ -148,7 +137,7 @@ class OptionAddition {
   async #submit(text        , owns               ) {
     await this.draft.send(owns, (attempt, payload) => {
       const { host } = this;
-      if (!available(host, "add") || !available(host, "choose")) return null;
+      if (!this.args.canAdd || !this.args.canChoose) return null;
       const option = `${host.id}-option-${attempt}`;
       const picked = new Set(this.args.multiple ? this.#draftChoice(payload) : []);
       picked.add(option);
@@ -185,12 +174,15 @@ export const AddField = Mount.make(
       picked: Schema.Array(Schema.String),
       chose: Schema.NullOr(Schema.Array(Schema.String)),
       added: Schema.Array(Schema.String),
+      authoredIds: Schema.Array(Schema.String),
       multiple: Schema.Boolean,
+      canChoose: Schema.Boolean,
+      canAdd: Schema.Boolean,
     },
   },
   (form                 , args, changes) =>
     Effect.gen(function* () {
-      const record = (yield* RecordAction)                             ;
+      const record = (yield* RecordAction)                  ;
       const host = form.closest("lf-options")               ;
       const addition = new OptionAddition(host, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
@@ -201,22 +193,10 @@ export const AddField = Mount.make(
     }),
 );
 
-/** The option an `add` in force creates, which the group draws after the author's
- *  (`authored`, `more`), keyed by its id so it stays the node it was. Its words are the
- *  user's inline Markdown, drawn as typed until the renderer has loaded (`markdown`). */
-export const addedOption = (id        , text        , markdown         )        => ({
-  tag: "lf-option",
-  key: `added:${id}`,
-  attrs: { id, "data-lf-added": "" },
-  children: [
-    {
-      tag: "span",
-      key: `added:${id}:words`,
-      attrs: { class: "lf-option-words", "data-lf-markdown-words": "" },
-      markup: markdown ? renderInlineMarkdown(text, pageLinks) : escaped(text),
-    },
-  ],
-});
+/** Inline Markdown (or escaped plain text until the Markdown renderer loads) for one
+ *  user-added option's words. */
+export const addedWordsHtml = (text        , markdown         )         =>
+  markdown ? renderInlineMarkdown(text, pageLinks) : escaped(text);
 
 const escaped = (text        ) => {
   const span = document.createElement("span");

@@ -11,20 +11,18 @@ lf-atlas-task {
   padding-inline-start: 1rem;
   border-inline-start: 1px solid var(--lf-rule);
 }
-section > lf-atlas-plan > lf-atlas-task:last-child {
+section > lf-atlas-plan > lf-atlas-task:last-child,
+section
+  > lf-atlas-plan
+  .atlas-plan-group
+  > [data-lf-authored]
+  > lf-atlas-task:last-child {
   margin-block-end: 0;
 }
 /* A task's title, where the author wrote it and where its row's view holds it. */
 lf-atlas-task > strong,
 .atlas-task-row > [data-lf-authored] > strong {
   font-size: 1.06em;
-}
-lf-atlas-task:not(:defined)::before {
-  content: attr(status);
-  display: block;
-  min-block-size: 1.4em;
-  margin-bottom: 0.3rem;
-  font: 500 0.8rem/1.4 var(--lf-sans);
 }
 /* The status stands in small muted type above the task's own children, and the row's
    conversations a gap under them, the box holding no room while it is empty. */
@@ -45,22 +43,10 @@ lf-atlas-worker {
 lf-atlas-worker .atlas-worker-frame {
   display: contents;
 }
-/* Reserve the closed row while the interactive page upgrades. An offline
-   document shows the remit in full. */
-html[data-lf-interactive] lf-atlas-worker:not(:defined) {
-  padding-block: 8px;
-}
-html[data-lf-interactive] lf-atlas-worker:not(:defined) > :not([slot="name"]) {
-  display: none;
-}
-html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"],
 lf-atlas-worker .atlas-worker-summary {
   min-block-size: 44px;
   display: list-item;
   align-content: center;
-}
-html[data-lf-interactive] lf-atlas-worker:not(:defined) > [slot="name"] {
-  list-style: disclosure-closed inside;
 }
 lf-atlas-worker .atlas-worker-state {
   display: inline-block;

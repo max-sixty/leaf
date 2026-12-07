@@ -17,6 +17,7 @@ import {
   OpenPanel,
   PageStrip,
   ShowTab,
+  TabFacts,
   TabSearch,
   TabSet,
   TabsMessage,
@@ -38,20 +39,41 @@ const panel = (id, more = {}) => ({
   ...more,
 });
 
-const props = {
-  panels: ["one", "two", "three"].map((id) => panel(id)),
-  element: document.createElement("lf-tabs"),
-  panelScope: 1,
-  side: false,
-  parts: false,
-  root: false,
-  flow: false,
-  back: "ArrowLeft",
-  ahead: "ArrowRight",
-  label: "Views",
-  agent: "Claude",
-  initialOpen: "one",
+const defaultPanels = ["one", "two", "three"].map((id) => panel(id));
+
+/** @param {any[]} panels @param {boolean} parts */
+const memberNodes = (panels, parts = false) =>
+  panels.map((p) => ({
+    tag: parts ? "lf-part" : "lf-tab",
+    key: p.id,
+    attrs: { id: p.id, label: p.label, ...(p.group ? { group: p.group } : {}) },
+    children: [],
+  }));
+
+/** @param {object} given */
+const buildStoryInputs = (given = {}) => {
+  const panels = given.panels ?? defaultPanels;
+  const parts = given.parts ?? false;
+  const side = given.side ?? false;
+  const widgetProps = {
+    id: "tabs",
+    attrs: {
+      id: "tabs",
+      ...(side ? { list: "side" } : {}),
+    },
+    children: memberNodes(panels, parts),
+    activeView: given.initialOpen ?? "one",
+  };
+  const facts = {
+    panels,
+    root: given.root ?? false,
+    flow: given.flow ?? false,
+    label: given.label ?? "Views",
+    agent: given.agent ?? "Claude",
+  };
+  return { widgetProps, facts };
 };
+
 /** Resolve the opening the story's last message asked for, after checking which panel
  * it opens, which it leaves and how, each by its panel's id. @param {any} s
  * @param {object} expected */
@@ -69,7 +91,9 @@ const opened = (s, expected) => {
  * @param {(s: any) => void} story @param {object} [given] */
 const tell = (story, given = {}) =>
   Effect.gen(function* () {
-    const s = yield* Story.make(TabSet, { ...props, ...given });
+    const { widgetProps, facts } = buildStoryInputs(given);
+    const s = yield* Story.make(TabSet, widgetProps);
+    s.shared(TabFacts, facts);
     s.shared(TabSearch, EMPTY_TAB_SEARCH);
     s.resolve(OpenPanel, Component.noop);
     story(s);
@@ -77,7 +101,9 @@ const tell = (story, given = {}) =>
 
 test("the set opens on the panel the runtime chose for it, and dresses its panels", () =>
   Effect.gen(function* () {
-    const s = yield* Story.make(TabSet, { ...props, initialOpen: "two" });
+    const { widgetProps, facts } = buildStoryInputs({ initialOpen: "two" });
+    const s = yield* Story.make(TabSet, widgetProps);
+    s.shared(TabFacts, facts);
     s.shared(TabSearch, EMPTY_TAB_SEARCH);
     assert.equal(s.model.open, "two");
     opened(s, { open: "two", how: "arrival" });
@@ -188,6 +214,7 @@ test("a resized strip draws its measure, ends the travel and keeps its open tab 
         vertical: true,
         holds: true,
         thin: false,
+        rtl: false,
       }),
     )
       .expectExact(ShowTab.make({ id: "two" }))
@@ -233,6 +260,7 @@ test("a thin side list's popover drawer opens, steps, and closes on Tab or widen
           vertical: true,
           holds: true,
           thin: false,
+          rtl: false,
         }),
       );
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "two" }))
@@ -253,6 +281,7 @@ test("a root page of parts closes its thin drawer when widened back to a side ra
           vertical: true,
           holds: true,
           thin: false,
+          rtl: false,
         }),
       );
       s.expectExact(HideDrawer.make(), ShowTab.make({ id: "one" }))
@@ -354,16 +383,16 @@ function pick({ answer, waiting, description }) {
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>
   Effect.gen(function* () {
-    const sideProps = {
-      ...props,
+    const { widgetProps, facts } = buildStoryInputs({
       side: true,
       panels: [
         panel("one", { group: "Alpha" }),
         panel("two", { group: "Alpha" }),
         panel("three", { group: "Beta" }),
       ],
-    };
-    const scene = yield* HtmlScene.make(TabSet, sideProps);
+    });
+    const scene = yield* HtmlScene.make(TabSet, widgetProps);
+    scene.shared(TabFacts, facts);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
@@ -515,13 +544,12 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  // Each set's panels as `inputs` keeps them, which compare as themselves.
+  // Each set's panel ids as `searchScopeFor` keeps them, compared by reference.
   /** @param {HTMLElement} host @param {string} selector */
   const scope = (host, selector) =>
     Equal.byReferenceUnsafe({
-      host,
-      panels: [...host.querySelectorAll(selector)],
-      serial: 1,
+      holderId: host.id,
+      panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
     });
   const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-part"));
   const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));

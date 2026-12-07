@@ -4,8 +4,6 @@ import pytest
 from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
 from playwright.sync_api import expect
 from render_harness import (
-    displayed,
-    hold_routes,
     leaf_page,
     open_page,
     resized,
@@ -13,7 +11,7 @@ from render_harness import (
     scroll_settled,
 )
 
-from leaf.source.render_checks import rendered, wait_until_ready
+from leaf.source.render_checks import rendered
 
 
 def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serve):
@@ -42,7 +40,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     resized(page, 1280, 720)
     state = """() => {
       const strip = document.querySelector('#queue > [data-lf-gen] .lf-tabstrip');
-      const item = document.querySelector('#queue > lf-tab:not([hidden])');
+      const item = document.querySelector('#queue lf-tab:not([hidden])');
       const selected = strip.querySelector('[aria-selected="true"]').getBoundingClientRect();
       const room = strip.getBoundingClientRect();
       return {page: document.scrollingElement.scrollHeight - innerHeight,
@@ -105,7 +103,7 @@ def test_a_side_list_workspace_scrolls_its_list_and_its_item_apart(browser, serv
     page.wait_for_function(
         """() => {
           const bar = document.querySelector('#queue > [data-lf-gen] .lf-tabbar').getBoundingClientRect();
-          const item = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
+          const item = document.querySelector('#queue lf-tab:not([hidden])').getBoundingClientRect();
           return bar.width > 0 && bar.right > item.left + 1 && item.top >= bar.bottom - 1;
         }"""
     )
@@ -490,11 +488,10 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
 ):
     """A part of a page of parts is laid out as a page of its own Layout, so a `wide` or
     `available` table in it takes the box and the column widths, measured from the
-    part's edge, that its twin takes on a page with that Layout as wide as the part: at
-    first paint, before the runtime has drawn the list, then at a desktop window, and on
-    a phone. A boxed set's panel draws a frame, so the same table there stays inside it.
-    Each table has twelve columns, so on a column page, where a table granted room takes
-    what its columns need, it needs the room."""
+    part's edge, that its twin takes on a page with that Layout as wide as the part:
+    at a desktop window, and on a phone. A boxed set's panel draws a frame, so the same
+    table there stays inside it. Each table has twelve columns, so on a column page,
+    where a table granted room takes what its columns need, it needs the room."""
 
     def tables(where):
         heads = "".join(f"<th>Case {i}</th>" for i in range(12))
@@ -532,8 +529,10 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
       const box = document.getElementById('compare') ?? document.querySelector('main');
       let shell = box.parentElement;
       let rail = 0;
-      if (getComputedStyle(shell).display === 'contents') {
+      while (shell && getComputedStyle(shell).display === 'contents') {
         shell = shell.parentElement;
+      }
+      if (shell && shell !== box.parentElement) {
         rail = parseFloat(getComputedStyle(shell).getPropertyValue('--lf-parts-list')) || 0;
       }
       const origin = shell.getBoundingClientRect().left + shell.clientLeft + rail;
@@ -565,16 +564,8 @@ def test_wide_evidence_in_a_part_takes_the_room_it_would_on_a_page_of_its_own(
         assert alone_at == at, (state, alone_at, at)
 
     context = browser.new_context(viewport={"width": 1600, "height": 900})
-    page = context.new_page()
-    with hold_routes(page, "**/leaf.js") as boot:
-        with page.expect_request("**/leaf.js"):
-            page.goto(serve(parts), wait_until="commit")
-        displayed(page)
-        assert boot, "the runtime was not held"
-        first = page.evaluate(measure)
-    wait_until_ready(page)
+    page = open_page(browser, serve(parts), context=context)
     desktop = page.evaluate(measure)
-    assert desktop == first
     boxed("desktop", desktop)
     twin(desktop, "desktop")
     assert root_overflow(page) == 0

@@ -10,6 +10,10 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
@@ -247,42 +251,61 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
     { collapsed: true, value: patch("a.py", 3) + patch("b.py", 3) },
   ));
 
-/** Let the element mount and Effect UI's draws and Mounts settle. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Let the Seat mount and Effect UI's draws and Mounts settle. */
+const settled = async () => {
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await afterDraw(() => {});
+};
+
+/** @param {string} id @param {string} diffText */
+const mountDiff = (id, diffText) => {
+  adoptRegistry({
+    "lf-diff": { content: "data" },
+    $modules: { "lf-diff": true },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tpl = document.createElement("template");
+  const diffEl = document.createElement("lf-diff");
+  diffEl.id = id;
+  diffEl.setAttribute("collapsed", "");
+  const pre = document.createElement("pre");
+  pre.textContent = diffText;
+  diffEl.append(pre);
+  tpl.content.append(diffEl);
+  const tree = mountTree(host, walkSource(tpl.content));
+  return {
+    host,
+    tree,
+    element: () => /** @type {HTMLElement} */ (host.querySelector("lf-diff")),
+  };
+};
 
 test("a diff draws no thread outlets off Leaf, where no threads or composer stand", async () => {
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-diff")
-  );
-  el.id = "patch";
-  el.setAttribute("collapsed", "");
   // One file, so the diff draws no filter field, whose form internals happy-dom lacks.
-  el.value = patch("b.py");
-  document.body.append(el);
+  const mounted = mountDiff("patch", patch("b.py"));
   try {
     await settled();
+    const el = mounted.element();
     const head = el.querySelector('[data-lf-datum=\'["b.py","file"]\']');
     assert.ok(head);
     assert.deepEqual([...el.querySelectorAll("[data-lf-thread-datum]")], []);
   } finally {
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
   }
 });
 
 test("a diff taken out and put back in a later task keeps its filter and folds", async () => {
-  const el = /** @type {HTMLElement & {value: unknown}} */ (
-    document.createElement("lf-diff")
-  );
-  el.id = "kept-view";
-  el.setAttribute("collapsed", "");
-  el.value = patch("a.py") + patch("b.py");
+  const diffText = patch("a.py") + patch("b.py");
+  let mounted = mountDiff("kept-view", diffText);
   const file = (/** @type {string} */ path) =>
-    el.querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
+    mounted.element().querySelector(`.lf-diff-file[data-lf-path="${path}"]`);
   const field = () =>
     /** @type {HTMLInputElement | null | undefined} */ (
-      el.querySelector(".lf-diff-search input")
+      mounted.element().querySelector(".lf-diff-search input")
     );
-  document.body.append(el);
   try {
     await settled();
     const fold = /** @type {HTMLDetailsElement} */ (
@@ -297,15 +320,17 @@ test("a diff taken out and put back in a later task keeps its filter and folds",
     await settled();
     // Away past a microtask, the root closes, as a thread view that closes takes its
     // message's widgets out until it opens again.
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
     await settled();
-    document.body.append(el);
+    mounted = mountDiff("kept-view", diffText);
     await settled();
     assert.equal(field()?.value, "a.py");
     assert.equal(file("a.py")?.querySelector("details")?.open, true);
     assert.equal(file("b.py")?.getAttribute("hidden"), "until-found");
   } finally {
-    el.remove();
+    mounted.tree.close();
+    mounted.host.remove();
     sessionStorage.clear();
   }
 });

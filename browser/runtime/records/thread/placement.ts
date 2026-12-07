@@ -29,6 +29,8 @@ import {
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
+import { readPageSourceIndex } from "../../state/widget-output.js";
+import { sourceParentsOf, type SourceElement } from "../../readings/authored-tree.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
@@ -191,6 +193,106 @@ export const draftPlace = (
   );
 };
 
+export type RegionFiling<T> = Readonly<{
+  byNode: ReadonlyMap<Node, readonly T[]>;
+  bySource: ReadonlyMap<SourceElement, readonly T[]>;
+  byId: ReadonlyMap<string, readonly T[]>;
+}>;
+
+/** File `items` once under every ancestor DOM `Node`, `SourceElement`, and `id` above
+ *  each item's resolved place (climbing `composedParentNode` and any unmounted `Source`
+ *  parents), so regional queries by `Node`, `SourceElement`, or id are O(1). */
+export function filedForRegions<T>(
+  items: readonly T[],
+  atDom: (item: T) => Node | null,
+  atSource?: (item: T) => SourceElement | null,
+  sourceParents?: ReadonlyMap<SourceElement, SourceElement>,
+): RegionFiling<T> {
+  const byNode = new Map<Node, T[]>();
+  const bySource = new Map<SourceElement, T[]>();
+  const byId = new Map<string, T[]>();
+  const push = <K>(map: Map<K, T[]>, key: K, item: T) => {
+    const held = map.get(key);
+    if (held) held.push(item);
+    else map.set(key, [item]);
+  };
+  for (const item of items) {
+    const seenSource = new Set<SourceElement>();
+    const seenId = new Set<string>();
+    const climbSource = (start: SourceElement | null | undefined) => {
+      for (
+        let cur: SourceElement | undefined = start ?? undefined;
+        cur && !seenSource.has(cur);
+        cur = sourceParents?.get(cur)
+      ) {
+        seenSource.add(cur);
+        push(bySource, cur, item);
+        const id = cur.attrs.id;
+        if (id && !seenId.has(id)) {
+          seenId.add(id);
+          push(byId, id, item);
+        }
+      }
+    };
+    const dom = atDom(item);
+    if (dom) {
+      for (let node: Node | null = dom; node; node = composedParentNode(node)) {
+        push(byNode, node, item);
+        if (node instanceof Element) {
+          const src = node.lfSourceNode as SourceElement | undefined;
+          if (src && !seenSource.has(src)) {
+            seenSource.add(src);
+            push(bySource, src, item);
+          }
+          if (node.id && !seenId.has(node.id)) {
+            seenId.add(node.id);
+            push(byId, node.id, item);
+          }
+        }
+      }
+      if (sourceParents) {
+        for (const src of [...seenSource]) {
+          const parent = sourceParents.get(src);
+          if (parent && !seenSource.has(parent)) climbSource(parent);
+        }
+      }
+    } else if (atSource) {
+      climbSource(atSource(item));
+    }
+  }
+  for (const list of byNode.values()) Object.freeze(list);
+  for (const list of bySource.values()) Object.freeze(list);
+  for (const list of byId.values()) Object.freeze(list);
+  return { byNode, bySource, byId };
+}
+
+export function lookupRegion<T>(
+  filing: RegionFiling<T>,
+  region: ThreadRegion,
+  empty: readonly T[],
+): readonly T[] {
+  if (typeof region === "string") return filing.byId.get(region) ?? empty;
+  if ("tag" in region) return filing.bySource.get(region) ?? empty;
+  return filing.byNode.get(region) ?? empty;
+}
+
+export function hasRegion<T>(filing: RegionFiling<T>, region: ThreadRegion): boolean {
+  if (typeof region === "string") return filing.byId.has(region);
+  if ("tag" in region) return filing.bySource.has(region);
+  return filing.byNode.has(region);
+}
+
+export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
+  if (!node) return false;
+  if (typeof region !== "string" && !("tag" in region)) return under(node, region);
+  for (let cur: Node | null = node; cur; cur = composedParentNode(cur)) {
+    if (!(cur instanceof Element)) continue;
+    if (typeof region === "string" ? cur.id === region : cur.lfSourceNode === region)
+      return true;
+  }
+  return false;
+}
+
 // `items` filed under each node above where each stands (`at`), in their order: each
 // climbs once to the top of the page, shadow trees included.
 export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null) {
@@ -219,10 +321,12 @@ type PageThreads = ThreadCollection;
 type RegionThreads = PageThreads & {
   readonly places: ReadonlyMap<string, Element>;
 };
+export type ThreadRegion = Node | string | SourceElement;
 const NO_THREADS: readonly Thread[] = Object.freeze([]);
+const NO_PLACES: ReadonlyMap<string, Element> = new Map();
 
-// Every placed thread filed once under each ancestor of its resolved element, with one
-// page-wide `places` map (O(items) map entries).
+// Every placed thread filed once under each ancestor of its resolved element (by DOM
+// Node, SourceElement, and id), with one page-wide `places` map (O(items) entries).
 const filedThreads = pageFiling((get) => {
   const places = new Map<string, Element>();
   const placed: Thread[] = [];
@@ -232,9 +336,14 @@ const filedThreads = pageFiling((get) => {
     places.set(thread.id, place);
     placed.push(thread);
   }
-  const byRegion = filedAbove(placed, (thread) => places.get(thread.id) ?? null);
-  for (const list of byRegion.values()) Object.freeze(list);
-  return { byRegion, places };
+  const sourceParents = sourceParentsOf(readPageSourceIndex(get));
+  const regions = filedForRegions(
+    placed,
+    (thread) => places.get(thread.id) ?? null,
+    undefined,
+    sourceParents,
+  );
+  return { regions, places };
 });
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
@@ -244,22 +353,25 @@ export const threadsInSection = (get: AtomRead, section: string): readonly Threa
   section ? (get(threadsBySection.atom).get(section) ?? NO_THREADS) : NO_THREADS;
 
 export function readThreads(get: AtomRead): PageThreads;
-export function readThreads(get: AtomRead, region: Node): RegionThreads;
+export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreads;
 /** The page's threads, or those whose resolved anchor stands inside `region`, with each
- *  thread's resolved element in `places`, read through `get`. A region's follow the
- *  threads' placement and the page as it is presented (`presentDocument`). */
-export function readThreads(get: AtomRead, region?: Node): PageThreads | RegionThreads {
+ *  thread's resolved element in `places`, read through `get`. Accepts a live DOM `Node`,
+ *  a `SourceElement`, or a region id string; all three read the same filed placement. */
+export function readThreads(
+  get: AtomRead,
+  region?: ThreadRegion,
+): PageThreads | RegionThreads {
   const page = get(threadCollectionAtom);
   if (region === undefined) return page;
-  const { byRegion, places: pagePlaces } = get(filedThreads);
-  const threads = byRegion.get(region) ?? NO_THREADS;
+  const { regions, places: pagePlaces } = get(filedThreads);
+  const threads = lookupRegion(regions, region, NO_THREADS);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
     threads,
     get places() {
       if (places) return places;
-      if (!threads.length) return (places = new Map<string, Element>());
+      if (!threads.length) return (places = NO_PLACES);
       const scoped = new Map<string, Element>();
       for (const thread of threads) {
         const at = pagePlaces.get(thread.id);

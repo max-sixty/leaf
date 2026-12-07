@@ -1,34 +1,17 @@
 /* Compiled from widget-events.ts by build/typescript.mjs; edit that file. */ /* The events with which a widget tells its host what Leaf needs to hear, by name.
 
-   Leaf reads each event from outside, and a plain page may ignore it. That the widget
-   has connected and wants what its host sets on it is `lf-connect` (`CONNECT`), and the
-   user's hold on something in it is `lf-hold` (`HOLD`). A failure is an `error` event
-   (failure.js), and drawing still under way a `pending-task` event
-   (pending-task.js). A rearrangement inside an unchanged box is `lf-layout`
-   (`LAYOUT`), which the readers that measure what a widget holds hear. And the keys an
-   element binds are data on it, `lfCommands`, which the widget says it set or changed
-   with `lf-commands` (`COMMANDS`): Leaf reads them then and binds them
-   (dom/keyboard/scopes.js), and a plain page, reading nothing, binds no key and advertises
-   none. Words for a listener are `lf-announce` on the window, which a
-   Leaf page says in its live region (transport/notifications.js) and a plain page leaves unsaid.
-   Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`), which a Leaf
-   page's panel says (records/walk-position.js).
-   Words telling the user that something they did has not taken are `lf-error` on the
-   window, which a Leaf page keeps in its Errors list (transport/errors.js).
-   What pointing at an element reads is data on it too, `lfPreview`, and the widget says
-   when that changes with `lf-preview`, as the user's aim moves from
-   one of a chart's points to the next, or a grip's words stop being true once its card
-   is grabbed: Leaf reads it again (annotations/preview.js). Leaf says at the element when that
-   preview has gone (`lf-preview-ended`), so a mark the widget drew for it comes off. */
-
-// That an element has connected and wants what its host sets on it now: a bubbling,
-// composed event the element dispatches from `connectedCallback`. A Leaf page answers
-// before `dispatchEvent` returns (host/element-integration.js): it dresses the element's open
-// shadow root and makes the sets it can, each bound input and then `state`. It
-// cancels the event where it will set `state`, at once or once it has everything the
-// element draws from. Without the event Leaf makes the same sets once it sees the
-// element arrive, a microtask later.
-export const CONNECT = "lf-connect";
+   Leaf reads each event from outside, and a plain page may ignore it. The user's hold on
+   something in an element is `lf-hold` (`HOLD`). A failure is an `error` event
+   (failure.js), and drawing still under way a `pending-task` event (pending-task.js). A
+   rearrangement inside an unchanged box is `lf-layout` (`LAYOUT`), which the readers that
+   measure what a widget holds hear. Words for a listener are `lf-announce` on the window,
+   which a Leaf page says in its live region (transport/notifications.js) and a plain page
+   leaves unsaid. Where a step of a walk of the widget's own landed is `lf-walk` (`WALK`),
+   which a Leaf page's panel says (records/walk-position.js). Words telling the user that
+   something they did has not taken are `lf-error` on the window, which a Leaf page keeps
+   in its Errors list (transport/errors.js). What pointing at an element reads is data on
+   it, `lfPreview`, and the widget says when that changes with `lf-preview`; Leaf says at
+   the element when that preview has gone (`lf-preview-ended`). */
 
 // A hold the user has on something in an element, as through a drag, a keyboard grab or
 // a scrub: a bubbling, composed event the element dispatches as the hold starts, whose
@@ -70,11 +53,6 @@ export const PREVIEW = "lf-preview";
 // reading that ended (annotations/preview.js): a mark the widget drew for that reading, as a chart's
 // ring on its point, comes off then, and one for a reading declared since stays.
 export const PREVIEW_ENDED = "lf-preview-ended";
-// That an element's `lfCommands`, or anything its rows read, changed: a bubbling,
-// composed CustomEvent the element dispatches on itself while it stands in the page,
-// since nothing hears one from an element out of it, and it speaks for the element's
-// own rows alone. Leaf reads the element the event began at (dom/keyboard/scopes.js).
-export const COMMANDS = "lf-commands";
 // Words a listener should hear now, such as where a step put the reader: a widget
 // dispatches an `lf-announce` CustomEvent on the window carrying them as its `detail`.
 // Leaf says them in the page's live region; a page without Leaf hears nothing unless it
@@ -88,19 +66,3 @@ export const ANNOUNCE = "lf-announce";
 // stepping, as a chart's pointer takes its reader to another point, and Leaf's panel
 // stops saying the place.
 export const WALK = "lf-walk";
-
-// A gesture an element records (`lf-action`) or takes back (`lf-undo`): dispatched on
-// the element, it returns the `delivery` a Leaf page sets on the event, a promise of the
-// event the server admitted or of `null` where the server refused it, and `null` where
-// nothing recorded it (extending-leaf.md, "Widgets that also run off Leaf").
-export function sendGesture(
-  element         ,
-  type                         ,
-  detail                         ,
-)                          {
-  const event = new CustomEvent(type, { detail })
-
-   ;
-  element.dispatchEvent(event);
-  return event.delivery ?? null;
-}

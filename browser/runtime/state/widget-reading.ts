@@ -41,7 +41,7 @@ export const undoCandidates = (
 // Leaf has one to give (`unavailable`), and whether `lf-undo` would take back the action
 // in force (`undoable`), which a verb holding a state for each unit says on each unit. A
 // verb the agent writes reads as one the user may neither act on nor take back.
-export const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
+const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
   immutable(
     Object.fromEntries(
       Object.entries(state).map(([verb, held]) => {

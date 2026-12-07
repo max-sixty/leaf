@@ -1,56 +1,35 @@
-/* A plain-element worker draws its reported state and the report's note from its own
+/* A worker fixture draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
-import { setChildLists } from "/runtime/widget-api.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
-import { CONNECT } from "/runtime/lib/widget-events.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
 
-customElements.define(
-  "lf-test-worker",
-  class extends HTMLElement {
-    #state = null;
-    #stateSpan = null;
-    #doingSpan = null;
-    #gap = null;
-
-    get state() {
-      return this.#state?.value;
-    }
-    set state(value) {
-      this.#state = { value };
-      this.#draw();
-    }
-
-    connectedCallback() {
-      if (!this._init) {
-        this._init = true;
-        this.line = document.createElement("div");
-        keeps(this.line, "data-lf-gen", "1");
-        this.#stateSpan = document.createElement("span");
-        this.#stateSpan.className = "lf-state";
-        this.#doingSpan = document.createElement("span");
-        this.#doingSpan.className = "lf-doing";
-        this.#gap = document.createTextNode(" ");
-        this.append(this.line);
-      }
-      this.#draw();
-      this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
+const TestWorker = Html.component({
+  name: "TestWorker",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const verb = /** @type {any} */ (h.props.state)?.state;
+    const stateWord =
+      typeof verb?.value === "string" ? verb.value : (h.props.attrs?.state ?? "");
+    const note = typeof verb?.detail?.text === "string" ? verb.detail.text : "";
+    return h.div
+      .style({ display: "contents" })
+      .attr("data-state", stateWord || undefined)
+      .children(
+        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+        h.div
+          .key("line")
+          .attr("data-lf-gen", "1")
+          .children(
+            h.span.class("lf-state").children(stateWord),
+            note ? [" ", h.span.class("lf-doing").children(note)] : null,
+          ),
       );
-    }
-
-    #draw() {
-      if (!this.isConnected || !this.line) return;
-      const reading = this.#state?.value;
-      if (!reading) return;
-      const { value: state, detail } = reading.state;
-      keeps(this, "state", state);
-      keepsText(this.#stateSpan, state ?? "");
-      const children = [this.#stateSpan];
-      if (detail?.text) {
-        keepsText(this.#doingSpan, detail.text);
-        children.push(this.#gap, this.#doingSpan);
-      }
-      setChildLists([[this.line, children]]);
-    }
   },
-);
+});
+
+export default defineWidget("lf-test-worker", TestWorker);

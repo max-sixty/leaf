@@ -49,6 +49,39 @@ export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The delivery declares a child page's private user scope. Bootstrap reads the
 // same fact before this module loads; neither derives it from the viewed revision.
 export const userStore = window.lfStorage.userStore;
+
+// The floating panel's resting size (`row` or `mark`), kept across pages in `userStore`.
+// A workspace starts folded to the leaf so the panel clears full-viewport panes, while
+// document layouts start as the row.
+const CHROME_REST_KEY = "lf-chrome-rest";
+const CHROME_REST_VALUES = ["row", "mark"] as const;
+let currentChromeRest: string | null = null;
+const readChromeRest = () => {
+  if (currentChromeRest === null) {
+    const storedRest = userStore.get(CHROME_REST_KEY);
+    const layout = (document.documentElement.getAttribute("data-lf-layout") ?? "")
+      .trim()
+      .split(/\s+/);
+    const defaultRest = layout.includes("workspace") ? "mark" : "row";
+    currentChromeRest =
+      CHROME_REST_VALUES.find((value) => value === storedRest) ?? defaultRest;
+  }
+  return currentChromeRest;
+};
+export const chromeRest = {
+  get rest() {
+    return readChromeRest();
+  },
+  setRest(value: string) {
+    if (
+      !CHROME_REST_VALUES.includes(value as (typeof CHROME_REST_VALUES)[number]) ||
+      readChromeRest() === value
+    )
+      return;
+    currentChromeRest = value;
+    userStore.set(CHROME_REST_KEY, value);
+  },
+};
 // Which of a view's arrangements the user chose, such as On Me's grouping, kept for
 // every page as the chrome they arrange is: the stored value while it is one of
 // `values`, else null, as a store that refuses reads, so the caller's default stands.

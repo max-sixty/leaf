@@ -27,6 +27,7 @@ from interact_support import (
 )
 from model.test_user_views import report as user_view_report
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_layout import (
     SHOT_PAGE,
     SHOT_SRC,
@@ -481,13 +482,17 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
             "film.js": "export const paint = (el, step) =>\n"
             "  (el.textContent = (step.cmp ?? []).map(String).join());\n",
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            "customElements.define('lf-film', class extends HTMLElement {\n"
-            "  connectedCallback() { paint(this, { cmp: 3 }); }\n"
-            "});\n",
-            "widgets/lf-loader.js": "customElements.define('lf-loader', class extends HTMLElement {\n"
-            "  connectedCallback() { this.load(); }\n"
-            "  async load() { await null; throw new Error('the trace never loaded'); }\n"
-            "});\n",
+            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node, { cmp: 3 }); return Component.noop; }));\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-loader.js": 'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "async function load() { await null; throw new Error('the trace never loaded'); }\n"
+            "const Load = Mount.make('Load', {}, () => Effect.sync(() => { void load(); return Component.noop; }));\n"
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Load()) });\n"
+            "export default defineWidget('lf-loader', Loader);\n",
         },
     )
     d = serve.page_dir
@@ -509,9 +514,7 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
     (d / "index.html").write_text(FILM_PAGE)
     broken = check(1, LEAF_BROWSER_EXECUTABLE=headless_shell)
     errors = [f["text"] for f in broken["findings"] if f["severity"] == "error"]
-    # A widget module that defines a plain custom element upgrades the body as served,
-    # and the element the root then draws in its place connects again, so a throw on
-    # connecting is reported from each connection, under its own stack: two failures.
+    # Both failing widgets report their own error: one synchronous in `paint`, one async.
     assert len({error.splitlines()[0] for error in errors}) == 2, broken
     errors = "\n".join(errors)
     assert "map is not a function" in errors
@@ -534,9 +537,10 @@ def test_plain_check_runs_the_code_a_page_authored(serve, tmp_path, headless_she
         "  (el.textContent = [step.cmp].flat().map(String).join());\n"
     )
     (d / "page" / "widgets" / "lf-loader.js").write_text(
-        "customElements.define('lf-loader', class extends HTMLElement {\n"
-        "  connectedCallback() { this.textContent = 'loaded'; }\n"
-        "});\n"
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+        "export default defineWidget('lf-loader', Loader);\n"
     )
     clean = check(0, LEAF_BROWSER_EXECUTABLE=headless_shell)
     assert clean["browser"]["ran"] == ["page code"]
@@ -939,7 +943,8 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     media = {SHOT_SRC[n]: data for n, data in SHOTS.items()}
     page = open_page(
-        browser, serve(source, media=media | dict(zip(large_src, large, strict=True)))
+        browser,
+        live_url(serve(source, media=media | dict(zip(large_src, large, strict=True)))),
     )
     shot = page.locator("#replaced")
     slider = shot.get_by_role("radio", name="Slider", exact=True)
@@ -956,7 +961,12 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     first_image = shot.locator(".lf-shotframe img").first.element_handle()
     actual = shot.get_by_role("button", name="100%", exact=True, include_hidden=True)
 
-    restate(shot, {"before": SHOT_SRC["after"], "after": SHOT_SRC["before"]})
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
+        {"before": SHOT_SRC["after"], "after": SHOT_SRC["before"]},
+    )
     expect(shot.locator('.lf-shotframe[data-lf-state="before"] img')).to_have_attribute(
         "src", re.compile(re.escape(SHOT_SRC["after"]) + "$")
     )
@@ -980,13 +990,15 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
         "data-lf-position", "1"
     )
 
-    restate(shot, {"after": large_src[1]})
+    source = restate(serve.page_dir, page, source, {"after": large_src[1]})
     error = "before is 600px wide and after is 1200px — a pair has to be shot at one viewport"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     expect(slider).to_be_focused()
-    restate(
-        shot,
+    source = restate(
+        serve.page_dir,
+        page,
+        source,
         {
             "before": large_src[0],
             "density": "2",
@@ -995,6 +1007,14 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     )
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(slider).to_be_focused()
+    # Wait for HoldPresentation and async image decoding after recovery from refusal.
+    render_checks_model.rendered(page)
+    expect(shot.locator(".lf-shotframe img").first).to_have_js_property(
+        "naturalWidth", 1200
+    )
+    expect(shot.locator(".lf-shotframe img").last).to_have_js_property(
+        "naturalWidth", 1200
+    )
     # At 100% the 1200 px captures taken at 2× stand 600 CSS px wide.
     assert shot.locator(".lf-shotframe img").evaluate_all(
         """images => images.map(image =>
@@ -1026,7 +1046,7 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
           };
         }"""
     )
-    restate(shot, {"after": large_src[0]}, read=False)
+    source = restate(serve.page_dir, page, source, {"after": large_src[0]}, wait=False)
     page.wait_for_function("window.heldShotMasks.length === 1")
     # The old mask leaves with the old frames rather than stand over the new ones.
     replaced = shot.evaluate(painted)
@@ -1034,14 +1054,16 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
     assert replaced["mask"] == ""
     # A focus arriving while that pair's mask encodes asks for a pair of its own,
     # which is refused, and the shot draws no frames beside the refusal.
-    restate(shot, {"focus": "900 200 200 200"}, read=False)
+    source = restate(
+        serve.page_dir, page, source, {"focus": "900 200 200 200"}, wait=False
+    )
     error = "focus 900,200 200×200 CSS px falls outside its captured images"
     expect(shot.locator(".lf-error")).to_contain_text(error)
     reported_browser_errors(page, error)
     assert shot.evaluate(painted) == {"ground": "", "mask": ""}
     page.evaluate("window.releaseShotMasks()")
     # Correcting the focus alone recovers.
-    restate(shot, {"focus": "300 200 200 200"})
+    source = restate(serve.page_dir, page, source, {"focus": "300 200 200 200"})
     expect(shot.locator(".lf-error")).to_have_count(0)
     expect(pixels).to_be_focused()
     expect(pixels).to_have_attribute("aria-checked", "true")
@@ -1066,12 +1088,15 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
             "export const paint = el => (el.textContent = label);\n",
             "helper.js": 'export const label = "loaded";\n',
             "widgets/lf-film.js": 'import { paint } from "../film.js";\n'
-            "customElements.define('lf-film', class extends HTMLElement {\n"
-            "  connectedCallback() { paint(this); }\n"
-            "});\n",
-            "widgets/lf-loader.js": "customElements.define('lf-loader', class extends HTMLElement {\n"
-            "  connectedCallback() { this.textContent = 'loaded'; }\n"
-            "});\n",
+            'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Paint = Mount.make('PaintFilm', {}, (node) => Effect.sync(() => { paint(node); return Component.noop; }));\n"
+            "const Film = Html.component({ name: 'lf-film', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.onMount(Paint()) });\n"
+            "export default defineWidget('lf-film', Film);\n",
+            "widgets/lf-loader.js": 'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+            "const Loader = Html.component({ name: 'lf-loader', props: Schema.Struct(widgetProps), model: Schema.Null, message: Schema.Never }).make({ init: () => null, update: {}, view: (h) => h.span.children('loaded') });\n"
+            "export default defineWidget('lf-loader', Loader);\n",
         },
         media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},
     )
@@ -1102,12 +1127,9 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     for report in failed:
         by_code.setdefault(report.code, []).append(report.values)
     assert any(
-        report["text"].startswith("page failed to start:")
-        and "TypeError" in report["text"]
+        "<lf-film" in report["text"] and "TypeError" in report["text"]
         for report in by_code["page-report"]
     ), failed
-    assert by_code["not-ready"][0]["stage"] == "refused", failed
-    assert by_code["not-ready"][0]["error"].startswith("the runtime could not start:")
     assert any(
         report["kind"] == "script"
         and report["error"] == "net::ERR_FAILED"

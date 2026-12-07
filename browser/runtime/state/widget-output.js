@@ -1,0 +1,199 @@
+/* Compiled from widget-output.ts by build/typescript.mjs; edit that file. */ /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
+   (`answerWords`, `answered`, `kept`), and canonical `Source` index by id.
+
+   Every widget producer `Seat` mounts its own `Output` atom for its lifetime and
+   unmounts/clears it on departure, so late consumers see live outputs and departing
+   producers leave no stale output. Consumers resolve references message-first, then
+   page-second, matching `readings/references.ts`. */
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+
+
+
+
+
+
+
+export const PAGE_OUTPUT_SCOPE              = Object.freeze({ kind: "page" });
+
+export const scopeKeyOf = (scope             )         =>
+  scope.kind === "page" ? "page" : `msg:${scope.thread}:${scope.message}`;
+
+const scopedOutputKey = (scope             , id        )         =>
+  `${scopeKeyOf(scope)}:${id}`;
+
+
+
+
+
+
+
+
+const outputAtom = Atom.family((_key        ) =>
+  Atom.make                        (null),
+);
+const outputObservers = new Set                                      ();
+
+/** Observe every `WidgetOutput` publication (used by render checks installed before
+ *  entry execution to validate declared output contracts across page and samples). */
+export function observePublishedOutputs(
+  listener                                      ,
+)             {
+  outputObservers.add(listener);
+  return () => {
+    outputObservers.delete(listener);
+  };
+}
+
+/** Mount one producer's `Output` atom for its `Seat` lifetime. */
+export function mountOutputProducer(scope             , id        , tag        ) {
+  const key = scopedOutputKey(scope, id);
+  const atom = outputAtom(key);
+  const token = Symbol(key);
+  const unmount = documentRuntime.registry.mount(atom);
+  let released = false;
+  return {
+    publish(outputs                                          ) {
+      if (released) return;
+      const next = outputs ? Object.freeze({ widget: id, tag, outputs, token }) : null;
+      documentRuntime.registry.set(atom, next);
+      if (next) {
+        for (const listener of outputObservers) listener(next);
+      }
+    },
+    release() {
+      if (released) return;
+      released = true;
+      const current = documentRuntime.registry.get(atom);
+      if (current?.token === token) documentRuntime.registry.set(atom, null);
+      unmount();
+    },
+  };
+}
+
+/** Read a producer's published outputs by id: message-local first, then page-level.
+ *  When `scope` is a message whose authored `Source` defines `producerId`, wait for
+ *  the message-local producer rather than leaking a same-id page producer before it
+ *  publishes. */
+export function readWidgetOutput(
+  get          ,
+  scope             ,
+  producerId        ,
+)                         {
+  if (!producerId) return null;
+  if (scope.kind === "message") {
+    const localIndex = readScopeIndex(get, scopeKeyOf(scope));
+    if (localIndex.has(producerId))
+      return get(outputAtom(scopedOutputKey(scope, producerId)));
+    const local = get(outputAtom(scopedOutputKey(scope, producerId)));
+    if (local) return local;
+  }
+  return get(outputAtom(scopedOutputKey(PAGE_OUTPUT_SCOPE, producerId)));
+}
+
+/** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
+ *  obligation wording and completion checks over `(source, state)`. */
+
+
+
+
+
+
+const widgetMetaTable = new Map                    ();
+const widgetComponentTable = new Map                 ();
+
+export const registerWidgetMeta = (tag        , meta            )       => {
+  widgetMetaTable.set(tag, Object.freeze({ ...meta }));
+};
+
+export const widgetMeta = (tag        )                         =>
+  widgetMetaTable.get(tag);
+
+export const registerWidgetComponent = (tag        , component         )       => {
+  widgetComponentTable.set(tag, component);
+};
+
+export const widgetComponent = (tag        )                      =>
+  widgetComponentTable.get(tag);
+
+// Canonical SourceElement index per scope as stable `Atom.family` atoms (`page` and
+// each active thread message) so adding or retiring one message never invalidates
+// readers in unrelated scopes. Ownership tokens prevent stale retirement from clearing
+// a newer adopted index under the same scope.
+const EMPTY_INDEX                               = new Map();
+const scopeIndexAtom = Atom.family((_key        ) =>
+  Atom.make                              (EMPTY_INDEX),
+);
+const scopeMounts = new Map                                                ();
+const activeMessageScopesAtom = Atom.make                   ([]).pipe(Atom.keepAlive);
+
+const readScopeIndex = (get          , key        )                               =>
+  get(scopeIndexAtom(key));
+
+/** Read the active page `SourceElement` index map through `get`. */
+export const readPageSourceIndex = (get          )                               =>
+  readScopeIndex(get, "page");
+
+export const setSourceIndex = (
+  scope             ,
+  byId                              ,
+  token         = Symbol(scopeKeyOf(scope)),
+)         => {
+  const key = scopeKeyOf(scope);
+  const atom = scopeIndexAtom(key);
+  const existing = scopeMounts.get(key);
+  const unmount = existing?.unmount ?? documentRuntime.registry.mount(atom);
+  scopeMounts.set(key, { unmount, token });
+  documentRuntime.registry.set(atom, byId);
+  if (scope.kind === "message") {
+    const active = documentRuntime.registry.get(activeMessageScopesAtom);
+    if (!active.includes(key))
+      documentRuntime.registry.set(activeMessageScopesAtom, [...active, key]);
+  }
+  return token;
+};
+
+export const dropSourceIndex = (scope             , token         )       => {
+  const key = scopeKeyOf(scope);
+  const entry = scopeMounts.get(key);
+  if (!entry) return;
+  if (token !== undefined && entry.token !== token) return;
+  documentRuntime.registry.set(scopeIndexAtom(key), EMPTY_INDEX);
+  entry.unmount();
+  scopeMounts.delete(key);
+  if (scope.kind === "message") {
+    const active = documentRuntime.registry.get(activeMessageScopesAtom);
+    if (active.includes(key))
+      documentRuntime.registry.set(
+        activeMessageScopesAtom,
+        active.filter((item) => item !== key),
+      );
+  }
+};
+
+/** Read a canonical `SourceElement` by id through `get`, message-local first when
+ *  `scope` is a message (`OutputScope` or its `scopeKeyOf` string), then page-level.
+ *  When `scope` is omitted (e.g. a page-wide obligation reader resolving a widget from a
+ *  thread message), checks page first and active message scopes second. */
+export const sourceNodeById = (
+  get          ,
+  id        ,
+  scope                       ,
+)                      => {
+  if (!id) return undefined;
+  const scopeKey =
+    typeof scope === "string" ? scope : scope ? scopeKeyOf(scope) : undefined;
+  if (scopeKey && scopeKey !== "page") {
+    const local = readScopeIndex(get, scopeKey).get(id);
+    if (local !== undefined) return local;
+  }
+  const pageNode = readScopeIndex(get, "page").get(id);
+  if (pageNode !== undefined) return pageNode;
+  if (!scopeKey) {
+    for (const key of get(activeMessageScopesAtom)) {
+      const found = readScopeIndex(get, key).get(id);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+};

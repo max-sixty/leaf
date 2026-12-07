@@ -1,18 +1,18 @@
-// Hold a document as the `document` member, an output; the reader that names this
-// element owns its views.
+// Hold a document as the `document` output; the reader that names this element owns
+// its views.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, Members } from "/runtime/effect-widget.js";
+import { defineWidget, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Updated: {} });
 
 export const DocumentGallery = Html.component({
   name: "DocumentGallery",
-  props: Schema.Struct({}),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({ edition: Schema.Number }),
   message: Message,
   reads: {
-    members: {
-      owner: Members,
+    output: {
+      owner: WidgetOutput,
       optional: true,
       report: ({ edition }) => ({
         document: `# Release note ${edition}\n\nThe library opens on **Sunday**.\n`,
@@ -31,6 +31,4 @@ export const DocumentGallery = Html.component({
       .children("Update document"),
 });
 
-defineWidget("lf-document-gallery", DocumentGallery, {
-  members: { document: {} },
-});
+export default defineWidget("lf-document-gallery", DocumentGallery);

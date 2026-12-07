@@ -17,8 +17,9 @@ picked up, or that the harness gave up on, records no opened pickup, and an open
 pickup a Claude Code hook handed over is not yet a receipt. The envelope's
 `acknowledge` says who confirms receipt: the hooks confirm their inline input, while
 the agent confirms Codex hook input and a pointer it read with `leaf delivery ack`.
-A hook hands its inline input over in the context `inline_context` writes, which
-`inline_delivery` reads back from a harness's record of the model's context.
+Every route hands a delivery over in one of two texts: inline, as `inline_context`
+writes it, or by pointer, as `pointer_context` writes it. `inline_delivery` reads an
+inline delivery back from a harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
 the receipt as it hands the delivery over. Claude Code reads a hook's output only
@@ -487,14 +488,20 @@ def delivery_pointer_xml(delivery_id: str) -> str:
     return f"```xml\n{pointer}\n```"
 
 
-def delivery_pointer_prompt(delivery_id: str) -> str:
-    """The immutable input pointer for a single delivery, with its read and
-    acknowledgement instruction."""
-    return (
-        f"{delivery_pointer_xml(delivery_id)}\n"
-        f"Run `leaf delivery read {delivery_id}`, follow any `next` command, "
-        "and confirm receipt with its `acknowledge` command."
+def pointer_context(delivery: dict) -> str:
+    """The context that hands `delivery` over by pointer: an opening line saying
+    how many updates the pointer holds and from which pages (since a pointer shows
+    none of its input and would otherwise read as one more line of context), a
+    blank line, and its `<leaf-delivery>` block (`delivery_pointer_xml`)."""
+    count = sum(len(batch["events"]) for batch in delivery["batches"])
+    pages = ", ".join(batch["page"] for batch in delivery["batches"])
+    updates = "1 update" if count == 1 else f"{count} updates"
+    opening = (
+        f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
+        f"`leaf delivery read {delivery['id']}`, follow any `next` command, and "
+        "confirm receipt with its `acknowledge` command before answering."
     )
+    return "\n\n".join([opening, delivery_pointer_xml(delivery["id"])])
 
 
 # The words that open a delivery's context inline.
@@ -511,7 +518,7 @@ def inline_context(delivery: dict) -> str:
 
 
 def inline_delivery(context: str) -> tuple[dict, str] | None:
-    """The delivery a hook's `context` handed over inline (`inline_context`) and the
+    """The delivery a context handed over inline (`inline_context`) and the
     lines after its block, or None where it handed none over: a pointer, a reminder,
     or a context cut short."""
     opening, _, rest = context.partition("\n\n")

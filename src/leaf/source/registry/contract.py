@@ -17,7 +17,6 @@ from leaf.base.schema import (
     DATA_SOURCE_NAME,
     ELEMENT_ID,
     INPUT_BINDINGS,
-    RECORD_BINDING,
     WIDGET_NAME,
 )
 from leaf.source.registry.kernel import kernel_marks, verb_writers
@@ -554,16 +553,10 @@ def state_specs(entry: dict, *, writer: str | None = None):
 
 
 def recorded(spec: dict) -> dict | None:
-    """Where a verb's state reads in markup: its `record` without the members that
-    bind it to the element in the browser (`schema.RECORD_BINDING`), or None for a
-    verb with no record. An admitted event stores this, so a declaration that names
-    another property or event keeps every decision recorded before it, and a state
-    in `leaf page state` shows it as its construction. The browser's `sameRecord`
-    (`runtime/state/registry.js`) compares two records the same way."""
-    record = spec.get("record")
-    return record and {
-        key: value for key, value in record.items() if key not in RECORD_BINDING
-    }
+    """Where a verb's state reads in markup: its `record`, or None for a verb with no
+    record. The browser's `sameRecord` (`runtime/state/registry.js`) compares two
+    records the same way."""
+    return spec.get("record")
 
 
 def _semantic_schema(schema):
@@ -872,7 +865,7 @@ def require_module(tag: str, entry: dict, registry: dict, path) -> None:
         )
         if entry.get(key)
     ] + (["visual"] if isinstance(entry.get("visual"), dict) else [])
-    # Leaf sets an input's `property` only on an element whose class is defined.
+    # Seat passes an input's `property` as a prop to the widget's component.
     if any(spec.get("property") for spec in entry.get("inputs", {}).values()):
         needs_module.append("inputs")
     if needs_module and MODULES in registry and not upgraded(registry, tag):

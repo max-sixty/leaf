@@ -756,40 +756,84 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
-import { keeps, keepsText } from '/runtime/lib/keeps.js';
-import { CONNECT } from '/runtime/lib/widget-events.js';
-customElements.define('lf-draft-subject', class extends HTMLElement {
-  #datum = null;
-  words = 'Original datum words.';
-  key = 'datum';
-  connectedCallback() {
-    this.dispatchEvent(new Event(CONNECT, {bubbles: true, composed: true, cancelable: true}));
-    if (this._init) return; this._init = true;
-    const p = document.createElement('p');
-    p.setAttribute('data-lf-datum-label', 'Datum');
-    IDENTITY
-    const other = document.createElement('p');
-    other.textContent = 'Other words in the same widget.';
-    this.#datum = p;
-    this.replaceChildren(p, other);
-    this.#draw();
-  }
-  show(words, key = 'datum') {
-    this.words = words;
-    this.key = key;
-    this.#draw();
-  }
-  #draw() {
-    if (!this.#datum) return;
-    keeps(this.#datum, 'data-lf-datum', this.key);
-    keepsText(this.#datum, this.words);
-    this.dispatchEvent(new CustomEvent('drawn', {detail: {value: this.words}}));
-  }
+import { Component, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const Message = UiSchema.TaggedEnum({
+  Show: { words: Schema.String, key: Schema.String },
 });
+
+const AttachShow = Mount.makeStream('test/DraftSubjectShow', {}, (node) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const host = node.closest('lf-draft-subject');
+        if (host) {
+          host.show = (words, key = 'datum') =>
+            Queue.offerUnsafe(queue, Message.Show({ words, key }));
+        }
+        return host;
+      }),
+      (host) =>
+        Effect.sync(() => {
+          if (host) delete host.show;
+        }),
+    ),
+  ),
+);
+
+const ReportDrawn = Mount.make(
+  'test/DraftSubjectDrawn',
+  { args: { words: Schema.String, key: Schema.String } },
+  (node, initial, changes) =>
+    Effect.sync(() => {
+      node.closest('lf-draft-subject')?.dispatchEvent(
+        new CustomEvent('drawn', { detail: { value: initial.words } }),
+      );
+    }).pipe(
+      Effect.andThen(
+        Stream.runForEach(Stream.drop(changes, 1), ({ words }) =>
+          Effect.sync(() => {
+            node.closest('lf-draft-subject')?.dispatchEvent(
+              new CustomEvent('drawn', { detail: { value: words } }),
+            );
+          }),
+        ),
+      ),
+      Effect.as(Component.noop),
+    ),
+);
+
+const DraftSubject = Html.component({
+  name: 'DraftSubject',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ words: Schema.String, key: Schema.String }),
+  message: Message,
+}).make({
+  init: () => ({ words: 'Original datum words.', key: 'datum' }),
+  update: {
+    Show: ($, { words, key }) => $.evolve({ words, key }),
+  },
+  view: (h, model) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachShow())
+      .onMount(ReportDrawn({ words: model.words, key: model.key }))
+      .children(
+        h.p
+          .attr('data-lf-datum-label', 'Datum')
+          .attr('data-lf-datum', model.key)
+          .attr('data-lf-identity', IDENTITY)
+          .children(model.words),
+        h.p.children('Other words in the same widget.'),
+      ),
+});
+
+export default defineWidget('lf-draft-subject', DraftSubject);
 """
     module = module.replace(
         "IDENTITY",
-        "p.setAttribute('data-lf-identity', 'subject');" if identified else "",
+        "'subject'" if identified else "undefined",
     )
     return serve(
         leaf_page("Datum draft", '<lf-draft-subject id="subject"></lf-draft-subject>'),

@@ -210,7 +210,7 @@ import { reloadDocument } from "../transport/layer-client.js";
 
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
-import type { FocusKey } from "./carry.js";
+import type { CarryRecord, FocusKey } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
@@ -246,6 +246,7 @@ type EntryRecord = {
   selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
+  controls?: readonly CarryRecord[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -367,6 +368,39 @@ function readRecord(): EntryRecord {
     selection: anchoringIsReady() ? unnamed(readSelection(), open) : null,
     thread: open && reading ? { ...reading, reader: open.reader } : null,
     list: listShown?.() ?? null,
+  };
+}
+
+/** Capture the current non-collapsed page selection before an in-place revision and
+ *  return a restorer that re-applies it if the revision collapsed or detached the
+ *  native selection while its words survive. */
+export function keepSelectionAcross(): () => void {
+  if (!anchoringIsReady()) return () => {};
+  const native = getSelection();
+  if (!native || native.isCollapsed || !native.rangeCount) return () => {};
+  const open = threadParts?.open() ?? null;
+  const saved = readSelection();
+  if (!saved) return () => {};
+  const range = native.getRangeAt(0);
+  const startNode = range.startContainer;
+  const endNode = range.endContainer;
+  const beforeText = range.toString();
+  return () => {
+    const after = getSelection();
+    if (
+      after &&
+      !after.isCollapsed &&
+      after.rangeCount > 0 &&
+      startNode.isConnected &&
+      endNode.isConnected &&
+      after.getRangeAt(0).toString() === beforeText
+    )
+      return;
+    const ends =
+      "message" in saved
+        ? messageEnds(saved, saved.thread ?? open?.id ?? null)
+        : passageEnds(saved);
+    if (ends) returnSelection(ends);
   };
 }
 
@@ -764,6 +798,7 @@ let draftReturn:
       intent: ReturnType<typeof retainUserIntent>,
     ) => unknown)
   | null = null;
+let readControls: (() => readonly CarryRecord[] | null) | null = null;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -904,6 +939,7 @@ export function mountHistory({
   thread,
   list,
   draft,
+  controls,
 }: {
   followFragment: (url: URL) => TraversalHandler | null | undefined | false;
   returnToFragment: (
@@ -925,6 +961,7 @@ export function mountHistory({
     key: NonNullable<ReturnType<typeof draftFocus>>,
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
+  controls?: () => readonly CarryRecord[] | null;
 }) {
   if (mounted) return;
   mounted = true;
@@ -934,14 +971,21 @@ export function mountHistory({
   threadClaim = thread.claim;
   listShown = list;
   draftReturn = draft;
+  readControls = controls ?? null;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
   if (!window.navigation.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header).
+  // Capture edited authored controls only on departure (never during ordinary same-
+  // document navigation, where live controls stay mounted).
   const keep = () => {
-    if (anchoringIsReady())
-      window.navigation.updateCurrentEntry({ state: readRecord() });
+    if (!anchoringIsReady()) return;
+    const record = readRecord();
+    const controls = readControls?.();
+    window.navigation.updateCurrentEntry({
+      state: controls?.length ? { ...record, controls } : record,
+    });
   };
   addEventListener("beforeunload", keep);
   document.addEventListener("visibilitychange", () => {

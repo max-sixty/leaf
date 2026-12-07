@@ -122,6 +122,6 @@ def _bound_diff(browser, serve, patch=MULTI_HUNK_PATCH):
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, url)
     page.wait_for_function(
-        "() => document.querySelector('lf-diff.lf-rendered') !== null"
+        "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
     return page

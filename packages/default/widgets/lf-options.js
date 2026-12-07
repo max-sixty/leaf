@@ -6,144 +6,20 @@
  * an option with a `label` argues its own case and is a card on a row of its own, and a
  * group whose options are bare labels is an obligation *about* the page, drawn as
  * compact rows. A card's `label` is its name and nothing draws it: the card shows the
- * title its author writes in it, as a group shows the heading written in it. Max chose
- * this over drawing the label as the card's title, since a name Leaf reads is data
- * apart from the title the page shows; it costs the name written twice, and On Me
- * shows a card's name alone, since no rule may pick a sentence out of the author's
- * markup.
- * The difference this module sees is only what a row adds — `for`, the id of the block
- * the row names, rendered as a reference the user can follow where the group's rows
- * name different blocks. Rows that all name one block draw none, since that block
- * usually stands just above the question and its name on every row repeats a place the
- * reader already has. It points and never speaks: the label stays written in the
- * markup, so the file's reading of the page holds every word the page shows.
+ * title its author writes in it, as a group shows the heading written in it.
  *
- * A group takes the user's pick, with no attribute to say so; only an exhibit shows
- * one that takes none (below). Rejected: an attribute that makes a group take picks
- * (`required` or `choose`), since nearly every group would carry it, and one written
- * without it draws cards nobody can press while `page check` passes. Every option
- * carries one mark that is both the keyboard path and the state — a toggle reading
- * "choose one" or "choose any" as the group takes one option or several. Once picked,
- * the same mark becomes a check while the option's cell takes a quiet tint. Cards and
- * rows mark a pick alike, tint plus check: the user chose this over a "✓ selected" chip
- * in a live titled card's corner, a word only cards wore, crowding the author's own
- * chips. The checkbox state carries the same fact for a user listening. In an exhibit
- * the mark renders as an image, so authored state keeps the check and an accessible
- * name without pretending it can be pressed.
- *
- * The pick is a set, whatever the group allows. `multiple` lets it hold more than one
- * and clicking toggles each option in or out; without it a click makes that option the
- * only pick and clicking it again empties the set. One shape either way — the action
- * states the whole set, absolutely, so replaying this tab's own pick is a no-op and a
- * second tab converges rather than drifting. A click the whole option takes is one
- * nothing in the option wanted: a drag that ended here is that selection's, and a press
- * on the evidence an option argues from — a shot to flip, a disclosure to open, a link
- * to follow — belongs to what it landed on (`aimedAt`).
- *
- * The last cell of a page's group is the option the user writes. Submitting it sends an
- * `add` naming the new option and its words, then selects it through the same `choose`
- * action as every other pick (`OptionAddition`, lf-options-addition.js). The option
- * stands on the `add`'s own coordinate, so a later pick leaves it in the group and only
- * undoing the `add` takes it away. It is not a thread: if the agent needs clarification
- * after carrying the option into the page, it can open a separate thread anchored to
- * that option.
- *
- * The keyboard walk stops at options. This widget assigns 1–9 to authored options,
- * then its add field and Done; generated options receive the remaining numbers. Each of
- * them wears its digit in the group's one badge column, Done included: an obligation
- * whose last step showed no key could not be finished by a user reading the keys.
- * Removing or disabling a choice leaves the other bindings intact. Tab remains the
- * platform's path through every control and into that field. There it follows Leaf's
- * shared text-box contract: Shift+Enter writes a newline and Enter adds the option. A
- * generated option joins the walk on replay just like an authored one.
- *
- * In a thread the existing reply box already owns those words, so Enter from a mark
- * continues into that box. Every `multiple` group grows a Done press: each toggle
- * reaches the agent as it lands, so the press is the one statement that the set is
- * whole, posted as an `answer` action, and the group says its question is answered
- * while that answer stands (`static answered`). Answered is paint on the press, never a
- * wider word. A second press withdraws that answer through the widget's exact undo,
- * reopening the obligation; the set can still change after either press, and each
- * toggle reaches the agent.
- *
- * That paint goes on the press and nowhere else, which is a rule rather than a
- * preference. A module writes an attribute in the author's namespace only where the
- * registry declares it as a verb's record form — `selected` is one, so a version can
- * carry a pick and `page check` can hold the markup against the log's fold — and the
- * attributes the entry's schema names are the whole of what else may stand there.
- * Neither the answered paint nor the disclosure's state is such a record: the `answer`
- * verb declares no record form, so no version carries it, and which way this tab left
- * the disclosure is view state no version carries at all. Each is stated once, on the
- * control that carries it — Done's `aria-pressed`, the settled row's `aria-expanded` —
- * and the theme keys on those, leaving the group's own attributes to the author. A
- * copy on the group would also mislead `shallowSigs`, which excludes exactly what no
- * version can assert and so reads any other attribute as state a version wrote.
- *
- * The keyboard path: every mark is a checkbox, so Tab reaches it and Space toggles.
- * From a mark, the runtime's row walk moves among the options: ↑/↓ clamp at the ends,
- * and Home and End land on them. This widget owns 1–9; the obligation view forwards
- * those declarations across the whole obligation. The column is held whether or not a
- * key is in it, which is the theme's half of this. The rows are declared per mark, on
- * the mark rather than on the group — the group holds the option's own argument too,
- * and a scope over the whole subtree would promise to work an option with focus on a
- * link inside one. An armed `g` sequence keeps its own digits without this module
- * asking: its scopes suspend every scope inside them.
- *
- * `settled` retires the decision once it has been made and acted on: the group
- * collapses to one line naming the chosen option, with every option — the chosen one
- * included — behind a disclosure. Nothing is deleted, so the ids, the anchors on them,
- * and check's id-survival rule are all untouched; what's reclaimed is the height. Open
- * or closed is view state for this user, kept in the browser tab (`members`)
- * like a lf-tabs tab: opening a settled group is reading, not editing, so it sends no
- * action and no version carries it. Collapsed options wear hidden="until-found", so
- * find-in-page and the runtime's reveal() (a click on a comment's quote) both open the
- * group rather than jumping to an option nobody can see, and while the version diff is
- * on the row wears a Δ count so a change can't hide behind the collapse. A settled
- * group still takes a pick once opened — settling is a sweep, not a lock, and the
- * summary line follows whatever is chosen, including back to a bare "Settled" when the
- * user clears it.
- *
- * Inside an exhibit the group is quoted — exhibited, not offered: the mark is an image,
- * the click is never a pick, there is no cell for an option of the user's own, and an
- * example decision can't be answered. `settled` still collapses there, because quoting
- * gates the action channel and not presentation.
- *
- * Only this module records the pick. Another widget that shows it, as a board card
- * does, reads the group's `choice` output and asks for a pick with the invoker command
- * `--choose` (the registry's `choice` contract). Each option answers with its `value`,
- * or its id where it has none, as an `<option>` answers with its text. The group
- * records the asked pick under the words the sending button says, so Undo names the
- * gesture the user made, and refuses a value two options carry, since that would pick
- * one of them for the user. An exhibit takes no pick, so it refuses every request.
- *
- * How it is drawn: a decorating widget, in the page's own tree.
- *
- * - The author's children are the page's record. The group's view holds them in one
- *   place among its cells (`authored`), in the order they were written, and states
- *   there only its record: `selected` on each picked option (the `choose` verb's
- *   record form), `hidden="until-found"` on what a closed disclosure hides, and the
- *   option nodes each `add` in force creates (`creates`), after the author's. The
- *   view also gives each option its face (the `face` property, which the option's
- *   widget declares, as a host sets `state`).
- * - The group's view draws the settled row, the add field and Done around them. Each
- *   option is a small widget of its own, `lf-option` (lf-option.js), whose view holds
- *   its key badge, its mark and its § reference around the option's own words, since
- *   a mark stands inside its option's box.
- * - The theme styles those controls by their `part` attribute: `mark`, `key` and `ref`
- *   on an option; `cell` on each of the group's own cells, with `settled`, `another`
- *   or `done` naming which (options.css).
- * - The group's component holds what the user is doing (the disclosure), its `update`
- *   turns gestures into Leaf's services (`RecordAction`, `TakeBack`), and one Mount
- *   around the options (`ShowChoice`) does what only a host's own code can: it draws
- *   the options the user added and hears the host's events — a click on an option's
- *   own words, an invoker command, `beforematch` — as messages. The group's `choice`
- *   output is a member of its element (`members`). The add field is an editor Leaf
- *   hosts, so a Mount of its own builds it (lf-options-addition.js).
- * - The props are data, the group and its options named by id. The group's keys name
- *   each option's mark and badge, the add field and the badges beside it by selector
- *   under the group's view (`groupKeys`), and the key for another option finds the
- *   field in the form the view drew (`ReachAnother`). */
+ * How it is drawn (single-tree Effect UI):
+ * - The group draws every authored child from `props.children` inside a
+ *   `[data-lf-authored]` wrapper, decorating each `<lf-option>` via `OptionItem`
+ *   (`option-face.ts`) with `selected`, `hidden="until-found"`, key badge, mark
+ *   (`OptionMark`), and § reference, and appending user-added options (`AddedOptionItem`)
+ *   after the authored ones.
+ * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
+ *   and `settledOpen` is kept in `Kept`.
+ * - `ShowChoice` listens on the host `<lf-options>` for clicks on option bodies,
+ *   `--choose` invoker commands, and `beforematch` reveals on collapsed options. */
 import {
+  Atom,
   Command,
   Effect,
   Html,
@@ -153,63 +29,51 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   aimedAt,
   comparisonChanges,
-  elementById,
   focusDestination,
   named,
   nameOf,
   readAtom,
   scrollIntoView,
+  sourceById,
 } from "/runtime/widget-api.js";
 import {
   Contribute,
-  authored,
-  authoredProps,
   defineWidget,
-  Members,
+  drawSource,
+  Kept,
+  RecordAction,
+  TakeBack,
+  WidgetOutput,
   widgetProps,
 
 
 
-  RecordAction,
-  TakeBack,
+
+
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { loadMarkdown, markdownReady, markdownWords } from "/runtime/lib/markdown.js";
-import { closestAcross } from "/runtime/lib/shadow-tree.js";
-import { AddField, addedOption } from "./lf-options-addition.js";
+import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
+  AddedOptionItem,
   drawn,
-  KeyBadge,
-  SECTION,
   groupOf,
+  KeyBadge,
   markOf,
-  optionsOf,
+  OptionItem,
+  SECTION,
 
-} from "./lf-option.js";
+} from "./option-face.js";
 import { SettledRow } from "./lf-options-settled.js";
 
-// What an option is called, in either form: a card's `label`, and a compact option's
-// own words, which are all it has. `named` rather than `says`, because a picked option's
-// mark is the page speaking and belongs to what the user can point at — not to the
-// option's name, which is what every caller here wants. A settled title's answer to an
-// option with neither is to say "Settled" rather than name an id nobody wrote.
-const label = (get                 , option         ) =>
-  option.getAttribute("label")?.trim() || named(get, option);
-
-// The value an option answers with in the group's `choice`: its `value`, else its id.
-const optionValue = (option         ) => option.getAttribute("value") || option.id;
-
-// The offer, and how many of the group it takes. A group's prose stays deliberately silent,
-// while the control states arity in the two registers it has: corner shape for the eye and
-// this word in the aria-label below. The open word stays visually silent in every form. A
-// user who hears "choose any" knows the next press adds where "choose one" would have
-// replaced, and knows it while the obligation is still open rather than after answering it.
+// The offer, and how many of the group it takes.
 const OPEN = { one: "choose one", any: "choose any" };
 const SELECTED = "selected";
 
@@ -241,7 +105,7 @@ function isAnswered(state                         )          {
 
 const available = (
   state                         ,
-  verb                     ,
+  verb                             ,
 )          => Boolean(state?.[verb]?.available);
 
 const doneAvailable = (state                         )          => {
@@ -251,40 +115,70 @@ const doneAvailable = (state                         )          => {
     : Boolean(answer?.available);
 };
 
-/** The options the author wrote, as the group's `inputs` reads them. */
-const Authored = Schema.Struct({
-  id: Schema.String,
-  label: Schema.String,
-  value: Schema.String,
-  recommended: Schema.Boolean,
-  selected: Schema.Boolean,
-  ref: Schema.NullOr(Schema.Struct({ target: Schema.String, text: Schema.String })),
-});
+const isSourceOption = (node            )                        =>
+  typeof node !== "string" &&
+  node.tag === "lf-option" &&
+  !Object.hasOwn(node.attrs, "data-lf-added");
+
+const authoredOptionsOf = (
+  children                                   ,
+)                  => (children ?? []).filter(isSourceOption);
+
+const optionLabel = (get                 , option               )         =>
+  option.attrs.label?.trim() || named(get, option);
+
+const optionValue = (option               )         =>
+  option.attrs.value || option.attrs.id || "";
+
+
+
+
+
+
+const EMPTY_REFS                                     = Object.freeze({});
+const EMPTY_FACTS             = Object.freeze({ changes: 0, refs: EMPTY_REFS });
+const EMPTY_FACTS_ATOM = Atom.make            (EMPTY_FACTS);
+
+// Reactive page facts needed only when a group is `settled` (comparison change count) or
+// has options pointing at >1 distinct `for="..."` target blocks. Returns a shared zero-
+// subscription constant atom for ordinary groups.
+const GroupPageFacts = UiAtom.family(
+  (key        ) => {
+    if (!key) return EMPTY_FACTS_ATOM;
+    const [id = "", settledFlag = "0", targetsKey = ""] = key.split("\0");
+    return Atom.make((get)             => {
+      const changes = settledFlag === "1" && id ? comparisonChanges(get, id).length : 0;
+      if (!targetsKey) return { changes, refs: EMPTY_REFS };
+      const refs                           = {};
+      for (const target of targetsKey.split(",")) {
+        if (!target || refs[target]) continue;
+        const block = sourceById(get, target)                             ;
+        refs[target] = {
+          target,
+          text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+        };
+      }
+      return { changes, refs };
+    });
+  },
+  { name: "Options.pageFacts" },
+);
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
-  ...authoredProps,
-  // The group's id, under which its keys name the add field and the badges beside it.
-  id: Schema.String,
-  multiple: Schema.Boolean,
-  settled: Schema.Boolean,
-  offered: Schema.Boolean,
-  card: Schema.Boolean,
-  options: Schema.Array(Authored),
-  changes: Schema.Number,
 });
 
 
 const OptionsModel = Schema.Struct({
-  // Whether a settled group stands open, which the tab keeps (`members`).
+  // Whether a settled group stands open, persisted in `Kept`.
   open: Schema.Boolean,
+  // The user's own last pick in this tab, remembered beside an in-progress Add draft.
   chose: Schema.NullOr(Schema.Array(Schema.String)),
   numbered: Schema.Array(Schema.String),
   // Whether the Markdown renderer had loaded as the view last drew the user's added
   // options, which draw their words as typed until it has.
   markdown: Schema.Boolean,
 });
-
 
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
@@ -298,15 +192,77 @@ const OptionsMessage = UiSchema.TaggedEnum({
 });
 
 
-/** Every option the group holds, the author's in their order and then the user's in the
- *  order they added them, each with its name and the value it answers with. */
-const allOptions = (props              ) => [
-  ...props.options.map((option) => ({
-    ...option,
-    name: option.label || option.id,
-  })),
-  ...additions(props.state)
-    .filter(({ id }) => !props.options.some((o) => o.id === id))
+
+
+
+
+
+
+
+
+
+
+
+const groupConfig = (props              )              => {
+  const attrs = props.attrs ?? {};
+  const id = props.id ?? attrs.id ?? "";
+  const authored = authoredOptionsOf(props.children);
+  const choosable = !props.exhibit;
+  const settled = Object.hasOwn(attrs, "settled");
+  const forSet = new Set(authored.map((option) => option.attrs.for ?? null));
+  const forTargets =
+    forSet.size > 1
+      ? [...forSet].filter((target)                   => Boolean(target))
+      : [];
+  return {
+    id,
+    multiple: Object.hasOwn(attrs, "multiple"),
+    settled,
+    choosable,
+    offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "closed"),
+    card: authored.some((option) => Object.hasOwn(option.attrs, "label")),
+    authored,
+    forTargets,
+  };
+};
+
+const factsKeyFor = (props              )         => {
+  const config = groupConfig(props);
+  if (!config.settled && !config.forTargets.length) return "";
+  return `${config.id}\0${config.settled ? "1" : "0"}\0${config.forTargets.join(",")}`;
+};
+
+
+
+
+
+
+
+
+
+
+
+const allOptions = (
+  props              ,
+  refs                                     = EMPTY_REFS,
+)                => {
+  const { authored } = groupConfig(props);
+  const authoredEntries                = authored.map((option) => {
+    const id = option.attrs.id ?? "";
+    const text = optionLabel(readAtom, option);
+    const target = option.attrs.for;
+    return {
+      id,
+      label: text,
+      name: text || id,
+      value: optionValue(option),
+      recommended: Object.hasOwn(option.attrs, "recommended"),
+      selected: Object.hasOwn(option.attrs, "selected"),
+      ref: target ? (refs[target] ?? null) : null,
+    };
+  });
+  const addedEntries                = additions(props.state)
+    .filter(({ id }) => !authoredEntries.some((o) => o.id === id))
     .map(({ id, text }) => ({
       id,
       label: markdownWords(text),
@@ -315,22 +271,19 @@ const allOptions = (props              ) => [
       recommended: false,
       selected: false,
       ref: null,
-    })),
-];
+    }));
+  return [...authoredEntries, ...addedEntries];
+};
 
-/** The pick in force: the reading's whole choice where it has one, and the markup's
- *  `selected` where a settled group has no choose projection. */
-const pickedIds = (props              )           => [
+const pickedIds = (props              , options                        )           => [
   ...choiceIds(
     props.state?.choose?.detail?.value ??
-      props.options.filter((option) => option.selected).map((option) => option.id),
+      options.filter((option) => option.selected).map((option) => option.id),
   ),
 ];
 
-// The group's `choice` output: the one value its pick holds, or none where it holds
-// none or several, and every option it can answer with.
 const choiceOutput = (
-  options                               ,
+  options                        ,
   picked             ,
   choosing         ,
 ) => {
@@ -345,26 +298,17 @@ const choiceOutput = (
 };
 
 
-// Digits name identities, not places in the visible order: the author's choices and
-// the auxiliary actions take theirs first, and a command that appears later, an option
-// the user adds or Done, takes the next, while a withdrawn option keeps its own, so undo
-// never changes another action's digit. The Model keeps the identities numbered so far
-// (`numbered`), and one not yet numbered takes the next digit after them until the
-// slot's mount numbers it.
-const identitiesOf = (props              , options                   ) =>
-  !props.exhibit
+const identitiesOf = (config             , optionIds                   ) =>
+  config.choosable
     ? [
-        ...options.map((id) => `choose:${id}`),
-        ...(props.offered ? ["write"] : []),
-        ...(props.multiple ? ["done"] : []),
+        ...optionIds.map((id) => `choose:${id}`),
+        ...(config.offered ? ["write"] : []),
+        ...(config.multiple ? ["done"] : []),
       ]
     : [];
 
-// The add field's form, which the group's view draws.
 const AnotherForm = Html.ref("Options.another", "form");
 
-// The key for another option puts the user in the add field, which its own mount builds
-// (`AddField`) in the form the view drew, so Leaf's functions focus and reveal it.
 export const ReachAnother = Command.make("ReachAnother", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -376,41 +320,39 @@ export const ReachAnother = Command.make("ReachAnother", {}, () =>
   }),
 );
 
-// The group's keys (`lfCommands`): one `option.choose` capability row whose routes bind
-// digits 1–9 to each option, another option, and Done, and which the obligation view
-// forwards. The command reference collapses it to one `1–9 Choose an option` row
+// The group's keys: one `option.choose` capability row whose routes bind digits 1–9 to
+// each option, another option, and Done, and which the obligation view forwards. The
+// command reference collapses it to one `1–9 Choose an option` row
 // (`runFromCommandReference: false`) so several option groups on a page never accrue
 // per-option rows. Each mark and key badge stands in its option's own view, and the add
 // field, Done and their badges in the group's, so each route names its control and badge
-// by selector there. The keys stand on the group's view, which holds the options and any
-// group nested in them, so each selector names its widget by id and stops at that
-// widget's outlet (`drawn`).
+// by selector there.
 const groupKeys = (
-  props              ,
+  config             ,
+  state                         ,
   identities                   ,
   faces                                                                ,
 )                            => {
-  const { state, offered, multiple } = props;
-  const group = `#${CSS.escape(props.id)}`;
+  const { id, offered, multiple, choosable } = config;
+  const group = `#${CSS.escape(id)}`;
   const numbers = new Map(identities.map((identity, index) => [identity, index + 1]));
   const digit = (identity        ) => {
     const number = numbers.get(identity) ?? 0;
     return number > 0 && number <= 9 ? [String(number)] : [];
   };
   const choosing = available(state, "choose");
-  // An exhibited group takes no pick, so it answers no key.
-  if (props.exhibit) return { title: SECTION, rows: [] };
+  if (!choosable) return { title: SECTION, rows: [] };
   const routes                               = [
-    ...faces.map(({ id, title, recommended }) => ({
-      id: `option.choose-${id}`,
-      contextKeys: digit(`choose:${id}`),
-      control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(id)}`),
+    ...faces.map(({ id: optId, title, recommended }) => ({
+      id: `option.choose-${optId}`,
+      contextKeys: digit(`choose:${optId}`),
+      control: drawn(".lf-pick[role=checkbox]", `#${CSS.escape(optId)}`),
       decision: true,
-      bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(id)}`),
+      bindingBadge: drawn(".lf-key-badge", `#${CSS.escape(optId)}`),
       title,
       recommended,
       when: choosing,
-      message: OptionsMessage.Picked({ id }),
+      message: OptionsMessage.Picked({ id: optId }),
     })),
     ...(offered
       ? [
@@ -486,37 +428,82 @@ const choose = (next          , says        ) =>
 
 
 
+const renderGroupChildren = (
+  h                        ,
+  children                       ,
+  added                                         ,
+  markdown         ,
+  groupId        ,
+  offered         ,
+  faceById                           ,
+  collapsed         ,
+) => [
+  ...children.map((child) => {
+    if (typeof child === "string") return child;
+    if (isSourceOption(child)) {
+      const face = faceById.get(child.attrs.id ?? "");
+      if (face)
+        return OptionItem(h, {
+          node: child,
+          groupId,
+          offered,
+          face,
+          collapsed,
+        });
+    }
+    return drawSource(h, child);
+  }),
+  ...added.flatMap(({ id, text }) => {
+    const face = faceById.get(id);
+    if (!face) return [];
+    return [
+      AddedOptionItem(h, {
+        id,
+        wordsHtml: addedWordsHtml(text, markdown),
+        groupId,
+        offered,
+        face,
+        collapsed,
+      }),
+    ];
+  }),
+];
+
 export const Options = Html.component({
   name: "Options",
   props: OptionsProps,
-  // `chose` is the user's own last pick in this tab, which the add field's words
-  // remember beside them.
   model: OptionsModel,
   message: OptionsMessage,
   reads: {
-    members: {
-      owner: Members,
+    output: {
+      owner: WidgetOutput,
       optional: true,
-      report: ({ open }, props) => ({
-        choice: choiceOutput(
-          allOptions(props),
-          new Set(pickedIds(props)),
-          available(props.state, "choose"),
-        ),
-        settledOpen: open,
-      }),
+      report: (_model, props) => {
+        const options = allOptions(props);
+        const picked = new Set(pickedIds(props, options));
+        return {
+          choice: choiceOutput(options, picked, available(props.state, "choose")),
+        };
+      },
+    },
+    facts: {
+      owner: GroupPageFacts,
+      select: (_model, props) => factsKeyFor(props),
     },
   },
 }).make({
-  init: ($) => ({
-    open: $.props.kept?.settledOpen === true,
-    markdown: markdownReady(),
-    chose: null,
-    numbered: identitiesOf(
-      $.props,
-      $.props.options.map((option) => option.id),
-    ),
-  }),
+  init: ($) => {
+    const config = groupConfig($.props);
+    return {
+      open: $.props.kept?.settledOpen === true,
+      markdown: markdownReady(),
+      chose: null,
+      numbered: identitiesOf(
+        config,
+        config.authored.map((option) => option.attrs.id ?? ""),
+      ),
+    };
+  },
   update: {
     LoadedMarkdown: ($) => $.evolve({ markdown: true }),
     ReachedAnother: ($) =>
@@ -529,16 +516,14 @@ export const Options = Html.component({
         ? $.evolve({ numbered: [...$.model.numbered, ...fresh] })
         : $.model;
     },
-    // Toggling is one gesture both ways, so a user who picked by mistake needn't pick
-    // something else to get out of it. Without `multiple` the set the toggle starts
-    // from is empty, which is what makes a pick replace rather than join.
     Picked: ($, { id }) => {
-      const props = $.props;
-      if (props.exhibit || !available(props.state, "choose")) return $.model;
-      const option = allOptions(props).find((o) => o.id === id);
+      const config = groupConfig($.props);
+      if (!config.choosable || !available($.props.state, "choose")) return $.model;
+      const options = allOptions($.props);
+      const option = options.find((o) => o.id === id);
       if (!option) return $.model;
-      const was = pickedIds(props);
-      const next = props.multiple ? was.filter((picked) => picked !== id) : [];
+      const was = pickedIds($.props, options);
+      const next = config.multiple ? was.filter((picked) => picked !== id) : [];
       const dropped = was.includes(id);
       if (!dropped) next.push(id);
       const says = !next.length
@@ -548,12 +533,10 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       return $.evolve({ chose: next }).run(choose(next, says));
     },
-    // A `--choose` the group's mount has already matched to one option, or to none for
-    // the empty value, recorded under the words the sending button says.
     Asked: ($, { value, words }) => {
-      const props = $.props;
-      if (props.exhibit || !available(props.state, "choose")) return $.model;
-      const ids = allOptions(props)
+      const config = groupConfig($.props);
+      if (!config.choosable || !available($.props.state, "choose")) return $.model;
+      const ids = allOptions($.props)
         .filter((option) => option.value === value)
         .map((option) => option.id);
       return $.run(choose(ids, words));
@@ -571,19 +554,42 @@ export const Options = Html.component({
             }).pipe(Command.asNoop),
           );
     },
-    ToggledSettled: ($) => $.evolve({ open: !$.model.open }),
-    Revealed: ($) => ($.model.open ? $.model : $.evolve({ open: true })),
+    ToggledSettled: ($) => {
+      const open = !$.model.open;
+      const id = groupConfig($.props).id;
+      return $.evolve({ open }).run(
+        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, open),
+      );
+    },
+    Revealed: ($) => {
+      if ($.model.open) return $.model;
+      const id = groupConfig($.props).id;
+      return $.evolve({ open: true }).run(
+        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, true),
+      );
+    },
   },
   view: (h, model) => {
     const props = h.props;
-    const { state, multiple, settled, card } = props;
-    const choosable = !props.exhibit;
-    const offered = choosable && props.offered;
-    const options = allOptions(props);
-    const picked = new Set(pickedIds(props));
+    const config = groupConfig(props);
+    const { state } = props;
+    const {
+      id: groupId,
+      multiple,
+      settled,
+      choosable,
+      offered,
+      card,
+      authored,
+    } = config;
+    const { changes, refs } = h.reads.facts;
+    const options = allOptions(props, refs);
+    const picked = new Set(pickedIds(props, options));
     const { open } = model;
     const collapsed = settled && !open;
     const answered = isAnswered(state);
+    const canChoose = available(state, "choose");
+    const canAdd = available(state, "add");
     const form = card ? "card" : "row";
     const faces                = options.map((option, index) => {
       const checked = picked.has(option.id);
@@ -599,72 +605,65 @@ export const Options = Html.component({
           name: choosable
             ? `${word}: ${option.name}, ${index + 1} of ${options.length}`
             : `${SELECTED}: ${option.name}`,
-          available: available(state, "choose"),
+          available: canChoose,
           ref: option.ref,
           form,
           settled,
         },
       };
     });
-    const choice = choiceOutput(options, picked, available(state, "choose"));
+    const faceById = new Map(faces.map((entry) => [entry.id, entry.face]));
+    const choice = choiceOutput(options, picked, canChoose);
     const numbered = new Set(model.numbered);
     const fresh = identitiesOf(
-      props,
+      config,
       faces.map(({ id }) => id),
     ).filter((identity) => !numbered.has(identity));
     const identities = [...model.numbered, ...fresh];
-    // A view has one root, and this one takes no box, so the group's cells stand in
-    // its grid as its light children do.
+    const added = additions(state);
+    const authoredIds = authored.map((option) => option.attrs.id ?? "").filter(Boolean);
+    const showArgs           = {
+      added,
+      markdown: model.markdown,
+      collapsed,
+      numbered: choosable,
+      canChoose,
+      fresh,
+      choice,
+    };
+
     return h.div
       .style({ display: "contents" })
       .attr("data-lf-form", form)
-      .onMount(Contribute({ keys: groupKeys(props, identities, faces) }))
+      .onMount(Contribute({ keys: groupKeys(config, state, identities, faces) }))
       .children(
         settled
           ? SettledRow(h, {
               open,
-              // A settled row controls every option the group holds, the user's added
-              // ones too.
               controls: options.map((option) => option.id),
               names: options
                 .filter((option) => picked.has(option.id))
                 .map((option) => option.label)
                 .filter(Boolean),
-              changes: props.changes,
+              changes,
               toggled: OptionsMessage.ToggledSettled(),
             })
           : null,
         h.div
+          .attr("data-lf-authored", "")
           .style({ display: "contents" })
-          .onMount(
-            ShowChoice({
-              show: {
-                added: additions(state),
-                markdown: model.markdown,
-                collapsed,
-                numbered: choosable,
-                fresh,
-                choice,
-              }                   ,
-            }),
-          )
+          .onMount(ShowChoice({ show: showArgs }))
           .children(
-            authored(h, {
-              // The options the user added, after the author's.
-              more: additions(state).map(({ id, text }) =>
-                addedOption(id, text, model.markdown),
-              ),
-              attrs: Object.fromEntries(
-                faces.map(({ id, face }) => [
-                  id,
-                  {
-                    selected: face.checked ? "" : undefined,
-                    hidden: collapsed ? "until-found" : undefined,
-                  },
-                ]),
-              ),
-              props: Object.fromEntries(faces.map(({ id, face }) => [id, { face }])),
-            }),
+            renderGroupChildren(
+              h,
+              props.children ?? [],
+              added,
+              model.markdown,
+              groupId,
+              offered,
+              faceById,
+              collapsed,
+            ),
           ),
         offered
           ? h.form
@@ -677,18 +676,14 @@ export const Options = Html.component({
                 AddField({
                   picked: [...picked],
                   chose: model.chose,
-                  added: additions(state).map(({ id }) => id),
+                  added: added.map(({ id }) => id),
+                  authoredIds,
                   multiple,
+                  canChoose,
+                  canAdd,
                 }),
               )
           : null,
-        // The one statement a live channel can't derive: the set is whole. Done is a
-        // reversible gesture; its pressed state is the answer action in force. It
-        // records the user's answer, so it wears the commit face, which the user chose
-        // over the quiet word face every other worded press wears. Its digit is
-        // inside the button, as an option's is inside the option, so a press on it is
-        // a press on Done; the seat is out of flow, so it moves neither label nor
-        // edges. The group's key for Done presses it.
         choosable && multiple
           ? h
               .el("lf-options-done")
@@ -738,40 +733,25 @@ class GroupLight {
 
   show(args          ) {
     this.args = args;
-    // An added option's words are the user's inline Markdown, which draw as typed until
-    // the renderer has loaded, whoever loaded it, and again as its Markdown once it has.
     if (args.added.length && !args.markdown)
       void loadMarkdown().then((loaded) => {
         if (loaded) this.send(OptionsMessage.LoadedMarkdown());
       });
-    // A command the view numbered after the rest, now drawn, keeps its digit.
     if (args.fresh.length) this.send(OptionsMessage.Numbered({ ids: args.fresh }));
   }
 
-  // A click ending a drag-select belongs to the selection rather than the option. A
-  // click something in the option has a use for is not a pick: the user was working
-  // the case — flipping a shot, opening a disclosure, following a link — rather than
-  // choosing between the options. `aimedAt` is the whole of that question, but for the
-  // option's mark, the control a pick is made with. The digit takes no pointer, and the
-  // mark stands under it on a card and reaches over it on a row (options.css), so a
-  // press on the digit lands on the mark.
   #click = (event            ) => {
     const target = event.target;
-    if (!this.args?.numbered || !(target instanceof Element)) return;
+    if (!this.args?.numbered || !this.args.canChoose || !(target instanceof Element))
+      return;
     const option = target.closest("lf-option");
     if (!option || groupOf(option) !== this.host) return;
     const aimed = aimedAt(event, option);
     if (aimed !== option && aimed !== markOf(option)) return;
-    if (!available((this.host                           ).state, "choose")) return;
     event.preventDefault();
     this.send(OptionsMessage.Picked({ id: option.id }));
   };
 
-  // Record the pick a `--choose` asks for: the one option whose value the sending
-  // button's `value` names, or the empty pick for the empty string, named by the words
-  // the button says. Refused where the group takes no such pick. It matches the
-  // options of the latest draw, which `update` picks among, rather than the `choice`
-  // output, which follows them once that draw commits.
   #command = (event       ) => {
     const { command, source } = event                ;
     if (command !== "--choose") return;
@@ -818,76 +798,44 @@ const ShowChoice = Mount.makeStream(
     ),
 );
 
-// The block an option names, in the words its reference says.
-const reference = (get                 , option         , host         ) => {
-  const target = option.getAttribute("for");
-  if (!target) return null;
-  const block = elementById(get, target, host);
-  return {
-    target,
-    text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
-  };
-};
+const isSourceElement = (value         )                         =>
+  typeof value === "object" &&
+  value !== null &&
+  "attrs" in value &&
+  "children" in value;
 
-defineWidget("lf-options", Options, {
-  statics: {
-    // What the obligation was answered with: the picked options' names, the group's own
-    // in its order and then the user's in the order they added them. An option the user
-    // added is named by the words its `add` carries in `state`, and an authored one by
-    // its markup. A pick the group can't name gives no words, so the answer reads a
-    // bare Answered rather than a wrong name.
-    answerWords(value         , group         , state             ) {
-      const picked = new Set(choiceIds(value));
-      const added = additions(state);
-      const authored = optionsOf(group).filter(
-        (option) =>
-          picked.has(option.id) && !added.some((record) => record.id === option.id),
-      );
-      const words = added.filter(({ id }) => picked.has(id));
-      if (authored.length + words.length < picked.size) return "";
-      return (
-        [
-          ...authored.map((option) => label(readAtom, option) || option.id),
-          ...words.map(({ text }) => markdownWords(text)),
-        ].join(", ") || "No options selected"
-      );
-    },
-    // Whether the group's question is answered, which Leaf asks after each of its
-    // gestures (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"): Done pressed where the
-    // group takes several options, otherwise a pick the user made. Each reads only the
-    // user's acts in force, never a selection only the markup holds, so a pick the
-    // version writes in answers nothing, as the server reads it.
-    answered(state             , group         ) {
-      if (group.hasAttribute("multiple")) return isAnswered(state);
-      const choose = state.choose;
-      return Boolean(
-        choose && "action" in choose && choose.action && choiceIds(choose.value).length,
-      );
-    },
-  },
-  members: { choice: {}, settledOpen: { kept: true } },
-  inputs: (host, { get }) => {
-    const authored = optionsOf(host).filter(
-      (option) => !option.hasAttribute("data-lf-added"),
+export default defineWidget("lf-options", Options, {
+  kept: ["settledOpen"],
+  // What the obligation was answered with: the picked options' names, the group's own
+  // in its order and then the user's in the order they added them.
+  answerWords(value         , source         , state             ) {
+    if (!isSourceElement(source)) return "";
+    const picked = new Set(choiceIds(value));
+    const added = additions(state);
+    const authored = authoredOptionsOf(source.children).filter(
+      (option) =>
+        picked.has(option.attrs.id ?? "") &&
+        !added.some((record) => record.id === option.attrs.id),
     );
-    const named = new Set(authored.map((option) => option.getAttribute("for")));
-    const settled = host.hasAttribute("settled");
-    return {
-      id: host.id,
-      multiple: host.hasAttribute("multiple"),
-      settled,
-      // `closed` answers only from the listed options.
-      offered: !closestAcross(host, ".lf-chrome") && !host.hasAttribute("closed"),
-      card: authored.some((option) => option.hasAttribute("label")),
-      options: authored.map((option) => ({
-        id: option.id,
-        label: label(get, option),
-        value: optionValue(option),
-        recommended: option.hasAttribute("recommended"),
-        selected: option.hasAttribute("selected"),
-        ref: named.size > 1 ? reference(get, option, host) : null,
-      })),
-      changes: settled ? comparisonChanges(get, host).length : 0,
-    };
+    const words = added.filter(({ id }) => picked.has(id));
+    if (authored.length + words.length < picked.size) return "";
+    return (
+      [
+        ...authored.map(
+          (option) => optionLabel(readAtom, option) || (option.attrs.id ?? ""),
+        ),
+        ...words.map(({ text }) => markdownWords(text)),
+      ].join(", ") || "No options selected"
+    );
+  },
+  // Whether the group's question is answered: Done pressed where the group takes several
+  // options, otherwise a pick the user made.
+  answered(state             , source         ) {
+    if (!isSourceElement(source)) return false;
+    if (Object.hasOwn(source.attrs, "multiple")) return isAnswered(state);
+    const choose = state.choose;
+    return Boolean(
+      choose && "action" in choose && choose.action && choiceIds(choose.value).length,
+    );
   },
 });

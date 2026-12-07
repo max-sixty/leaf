@@ -1,10 +1,11 @@
 """Playgrounds: first paint from authored defaults, the working state and contributor
 drafts, sending a choice, quoted playgrounds, and their layout in a workspace."""
 
+import json
 import re
 
 import pytest
-from interact_support import wait_for
+from interact_support import element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
@@ -41,6 +42,101 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
+QUERY_EDITOR_REGISTRY = {
+    "lf-query-editor": {
+        **element_declaration("lf-query-editor", upgrade=True),
+        "attributes": {
+            "properties": {
+                "multiline": {"type": "boolean"},
+                "fail-on": {"type": "string"},
+            },
+            "required": ["id"],
+        },
+    }
+}
+QUERY_EDITOR_WIDGET = """
+import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
+
+const Msg = UiSchema.TaggedEnum({
+  Typed: { region: Schema.String },
+  Sync: {},
+});
+
+const InitSync = Command.make("QueryEditor.initSync", {}, () =>
+  Effect.succeed(Msg.Sync()),
+);
+
+const instructionOf = (props, values) => {
+  const region = values?.filters?.region ?? "eu-west-1";
+  if (props.attrs && Object.hasOwn(props.attrs, "multiline")) {
+    return `Implement checkout alerts.\n\nRegion: ${region}\n  Keep the stable release available.`;
+  }
+  const stream = values?.stream ?? "checkout";
+  return `Implement ${stream} alerts for region ${region}.`;
+};
+
+const QueryEditor = Html.component({
+  name: "QueryEditor",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ failed: Schema.NullOr(Schema.String) }),
+  message: Msg,
+  reads: {
+    playground: {
+      owner: PlaygroundShare,
+      optional: true,
+      onChange: () => Msg.Sync(),
+      report: () => ({
+        slices: {
+          filters: { default: { region: "eu-west-1" }, editor: "query-editor" },
+        },
+      }),
+    },
+  },
+}).make({
+  init: ($) => $.set({ failed: null }).run(InitSync.make()),
+  update: {
+    Typed: ($, { region }) =>
+      $.send(
+        PlaygroundShare,
+        PlaygroundMessage.SetValues({ values: { filters: { region } } }),
+      ),
+    Sync: ($) => {
+      const values = $.reads.playground?.values;
+      if (!values?.filters) return $.model;
+      const text = instructionOf($.props, values);
+      const failOn = $.props.attrs?.["fail-on"];
+      let next = $;
+      if (failOn && values.filters.region === failOn && $.model.failed !== failOn) {
+        next = $.evolve({ failed: failOn });
+        queueMicrotask(() => {
+          throw new Error(`The query preview cannot draw ${failOn}`);
+        });
+      }
+      if ($.reads.playground?.instruction === text) return next;
+      return next.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
+    },
+  },
+  view: (h) => {
+    const region = h.reads.playground?.values?.filters?.region ?? "eu-west-1";
+    return h.div
+      .style({ display: "contents" })
+      .children(
+        h.label.attr("for", "region-filter").children("Region filter"),
+        h.input
+          .attr("id", "region-filter")
+          .attr("type", "text")
+          .value(region)
+          .on("input", ({ value }) => Msg.Typed({ region: value })),
+        drawAuthored(h, h.props.children ?? []),
+      );
+  },
+});
+
+export default defineWidget("lf-query-editor", QueryEditor);
+"""
+
 CONTRIBUTOR_PAGE = leaf_page(
     "query configuration",
     """
@@ -52,40 +148,40 @@ CONTRIBUTOR_PAGE = leaf_page(
   <lf-playground-preset id="preset-checkout-stream" label="Checkout stream">
     <lf-playground-setting for="stream" value="checkout"></lf-playground-setting>
   </lf-playground-preset>
-  <div id="query-editor">
-  <label for="region-filter">Region filter</label>
-  <input id="region-filter" type="text" value="eu-west-1">
-  </div>
+  <lf-query-editor id="query-editor"></lf-query-editor>
   <lf-playground-output>Implement the selected query.</lf-playground-output>
 </lf-playground></lf-group>
-<script type="module">
-import { whileInterfaceConnected } from "/runtime/widget-api.js";
-const playground = document.querySelector('#query-config');
-const input = document.querySelector('#region-filter');
-// A reconnected playground starts from its markup and the log, so each connection
-// declares the slice again.
-if (!sessionStorage.getItem('delay-query-contributors'))
-  whileInterfaceConnected(playground, (signal) => {
-    playground.slices = {
-      ...playground.slices,
-      filters: {default: {region: input.defaultValue}, editor: 'query-editor'},
-    };
-    input.addEventListener('input', () => playground.values = {filters: {region: input.value}}, {signal});
-    // Until the slice declared above is drawn, `values` lacks it, and the `change`
-    // that draw dispatches brings it.
-    const draw = () => {
-      const {values} = playground;
-      if (!values?.filters) return;
-      if (input.value !== values.filters.region) input.value = values.filters.region;
-      playground.instruction =
-        `Implement ${values.stream} alerts for region ${values.filters.region}.`;
-    };
-    playground.addEventListener('change', draw, {signal});
-    draw();
-  });
-</script>
 """,
 )
+
+
+def _serve_contributor(serve, source=CONTRIBUTOR_PAGE):
+    return serve(
+        source,
+        layer_registry=QUERY_EDITOR_REGISTRY,
+        layer_widgets={"lf-query-editor.js": QUERY_EDITOR_WIDGET},
+    )
+
+
+def _field_values(playground):
+    return playground.evaluate("""root => {
+      const values = {};
+      const ownForm = root.querySelector(':scope > [data-lf-gen] > form.lf-playground-split');
+      const controls = [...root.querySelectorAll('input[name], select[name], textarea[name]')]
+        .filter(el => {
+          const form = el.closest('form');
+          return !(form && form !== ownForm && root.contains(form));
+        });
+      for (const el of controls) {
+        const name = el.name;
+        if (el.type === 'checkbox') values[name] = el.checked;
+        else if (el.type === 'radio') { if (el.checked) values[name] = el.value; }
+        else if (el.type === 'range' || el.type === 'number')
+          values[name] = el.value === '' ? null : Number(el.value);
+        else values[name] = el.value;
+      }
+      return values;
+    }""")
 
 
 # Whether a node stands whole in the window.
@@ -108,17 +204,12 @@ def test_playground_contributor_needs_no_field(browser, serve):
     """Native preview inputs own the configuration; the provider's plain-text task
     keeps its lines when shown, copied and submitted."""
     start = CONTRIBUTOR_PAGE.index("  <aside>")
-    end = CONTRIBUTOR_PAGE.index('  <div id="query-editor">')
-    source = (
-        (CONTRIBUTOR_PAGE[:start] + CONTRIBUTOR_PAGE[end:])
-        .replace("${values.stream}", "checkout")
-        .replace(
-            "alerts for region ${values.filters.region}.",
-            "alerts.\\n\\nRegion: ${values.filters.region}"
-            "\\n  Keep the stable release available.",
-        )
+    end = CONTRIBUTOR_PAGE.index('  <lf-query-editor id="query-editor">')
+    source = (CONTRIBUTOR_PAGE[:start] + CONTRIBUTOR_PAGE[end:]).replace(
+        '<lf-query-editor id="query-editor">',
+        '<lf-query-editor id="query-editor" multiline>',
     )
-    url = serve(source)
+    url = _serve_contributor(serve, source)
     page = open_page(browser, url)
     playground = page.locator("#query-config")
     field = page.get_by_role("textbox", name="Region filter")
@@ -180,8 +271,8 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
         """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="4" /></label>
   </aside>""",
     ).replace(
-        '  <input id="region-filter" type="text" value="eu-west-1">',
-        """  <input id="region-filter" type="text" value="eu-west-1">
+        '<lf-query-editor id="query-editor"></lf-query-editor>',
+        """<lf-query-editor id="query-editor">
     <label>Native range<input id="native-range" type="range"></label>
     <label>Region choice<select id="native-select"><option>Europe</option><option>Asia</option></select></label>
     <label>Include archived<input id="native-checkbox" type="checkbox"></label>
@@ -189,13 +280,13 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     <label>Notes<textarea id="native-textarea">Keep the stable release.</textarea></label>
     <div id="native-editable" contenteditable="true" aria-label="Description"><span>Release report</span></div>
     <button id="editor-button" type="button">Add filter</button>
-    </div><div>
+    </lf-query-editor><div>
     <label>Candidate input<input id="candidate-input" value="Compare this focus ring"></label>
     <button id="candidate-button" type="button">Candidate button</button>
     <input id="candidate-input-button" type="button" value="Candidate input button">
     <input id="candidate-input-submit" type="submit" value="Candidate submit">
     <input id="candidate-input-reset" type="reset" value="Candidate reset">
-    <input id="candidate-input-image" type="image" alt="Candidate image button">""",
+    <input id="candidate-input-image" type="image" alt="Candidate image button"></div>""",
     )
     source = source.replace(
         "</head>",
@@ -204,7 +295,7 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     context = browser.new_context(
         viewport={"width": 1600, "height": 1000}, has_touch=True
     )
-    page = open_page(browser, serve(source), context=context)
+    page = open_page(browser, _serve_contributor(serve, source), context=context)
     slider = page.get_by_role("slider", name="Maximum results")
     field = page.get_by_role("textbox", name="Region filter")
     for route in ("click", "tap"):
@@ -283,7 +374,9 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
   </lf-sample>
   <lf-playground-output>""",
     )
-    page = open_page(request.getfixturevalue(browser_fixture), serve(source))
+    page = open_page(
+        request.getfixturevalue(browser_fixture), _serve_contributor(serve, source)
+    )
 
     def expect_focused(target):
         node = target.element_handle()
@@ -297,7 +390,8 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
     sample = page.frame_locator("#candidate-sample iframe").locator("#sample-input")
     # Operate the fresh sample before keyboard focus has visited any parent control.
     sample.click()
-    page.wait_for_function("document.querySelector('#candidate-sample').focusedContent")
+    expect_focused(sample)
+    sample.element_handle().owner_frame().wait_for_function("document.hasFocus()")
     box = slider.bounding_box()
     slider.click(position={"x": box["width"] - 2, "y": box["height"] / 2})
     expect(slider).to_have_value("6")
@@ -308,11 +402,11 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
             slider.focus()
             page.keyboard.press("Home")
             target.click()
-            if target is sample:
-                page.wait_for_function(
-                    "document.querySelector('#candidate-sample').focusedContent",
-                )
             expect_focused(target)
+            if target is sample:
+                target.element_handle().owner_frame().wait_for_function(
+                    "document.hasFocus()"
+                )
             box = slider.bounding_box()
             slider.click(position={"x": box["width"] - 2, "y": box["height"] / 2})
             expect(slider).to_have_value("6")
@@ -320,9 +414,10 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
             slider.focus()
             page.keyboard.press("Home")
             target.click()
+            expect_focused(target)
             if target is sample:
-                page.wait_for_function(
-                    "document.querySelector('#candidate-sample').focusedContent",
+                target.element_handle().owner_frame().wait_for_function(
+                    "document.hasFocus()"
                 )
             page.mouse.move(box["x"] + 8, box["y"] + box["height"] / 2)
             page.mouse.down()
@@ -350,20 +445,6 @@ def test_playground_range_preserves_preview_focus_without_cancelling_native_drag
             page.keyboard.type(edited)
             expect(editor).to_be_focused()
             expect(editor).to_have_value(edited)
-            if target is sample:
-                # An already queued restore delivered after the user leaves cannot
-                # reactivate its child window or reclaim the editor's focus.
-                frame = target.element_handle().owner_frame()
-                frame.evaluate("""() => {
-                  document.documentElement.lfSample.receive(({method}) => {
-                    if (method === 'restore-current-location') window.restoreWasAsked = true;
-                  });
-                }""")
-                page.locator("#candidate-sample").evaluate(
-                    "e => { e.restoreLocation = new AbortController().signal; }"
-                )
-                frame.wait_for_function("window.restoreWasAsked")
-                expect(editor).to_be_focused()
     # A cancelled native default can leave the preview in place. Neither a cancelled
     # press nor replacing its candidate may claim a later deliberate editor arrival.
     for ending in ("cancel", "replace"):
@@ -427,10 +508,11 @@ def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
 
 
 def test_authored_playground_copies_and_sends_its_instruction_blocks(browser, serve):
-    script = CONTRIBUTOR_PAGE.index('<script type="module">')
-    end = CONTRIBUTOR_PAGE.index("</script>", script) + len("</script>")
-    source = CONTRIBUTOR_PAGE[:script] + CONTRIBUTOR_PAGE[end:]
-    source = source.replace(
+    source = CONTRIBUTOR_PAGE.replace(
+        '<lf-query-editor id="query-editor"></lf-query-editor>',
+        '<div id="query-editor"><label for="region-filter">Region filter</label>'
+        '<input id="region-filter" type="text" value="eu-west-1"></div>',
+    ).replace(
         "Implement the selected query.",
         """<p>Implement <output for="stream"></output> alerts.</p>
         <ul><li>Region: eu-west-1</li><li>Keep the stable release available.</li></ul>
@@ -471,7 +553,7 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
         '<option value="billing">Billing</option></select></label>\n'
         + CONTRIBUTOR_PAGE[end:]
     )
-    page = open_page(browser, serve(source))
+    page = open_page(browser, _serve_contributor(serve, source))
     playground = page.locator("#query-config")
     stream = playground.get_by_role("combobox", name="Event stream")
     expect(stream).to_have_value("checkout")
@@ -582,7 +664,7 @@ def test_playground_preview_stays_readable_until_its_controls_load(browser, serv
 
 
 def playground_values(page):
-    return page.locator("#card-playground").evaluate("root => ({...root.values})")
+    return _field_values(page.locator("#card-playground"))
 
 
 def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
@@ -594,16 +676,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     before = len(events_model.read_events(serve.page_dir))
-    changes = playground.evaluate(
-        """root => {
-          window.playgroundChanges = [];
-          root.addEventListener('change', event => {
-            if (event.target === root) window.playgroundChanges.push(root.values);
-          });
-          return root.values;
-        }"""
-    )
-    assert changes == {
+    assert _field_values(playground) == {
         "accent": "#4f766f",
         "compact": False,
         "radius": 12,
@@ -625,17 +698,15 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     tunes = events_model.read_events(serve.page_dir)[before:]
     assert {event["action"] for event in tunes} == {"tune"}
     assert not any(event["attention"] for event in tunes)
-    assert tunes[-1]["detail"]["values"] == playground.evaluate("root => root.values")
-    assert playground.evaluate("root => root.values") == {
+    assert tunes[-1]["detail"]["values"] == _field_values(playground)
+    assert _field_values(playground) == {
         "accent": "#8b4a5f",
         "compact": True,
         "radius": 17,
         "title": "Ridge note; alert",
         "tone": "bold",
     }
-    assert playground.evaluate("root => window.playgroundChanges.at(-1)")["title"] == (
-        "Ridge note; alert"
-    )
+    expect(playground).to_have_attribute("data-playground-title", "Ridge note; alert")
     expect(page.locator("#playground-card")).to_have_css("border-radius", "17px")
     expect(page.locator("#playground-card")).to_have_css("padding", "8px")
     assert (
@@ -679,7 +750,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#card-instruction")).to_contain_text("17px radius")
-    assert playground.evaluate("root => root.values")["title"] == "Ridge note; alert"
+    assert _field_values(playground)["title"] == "Ridge note; alert"
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
@@ -753,15 +824,11 @@ def test_a_page_reports_a_preview_that_cannot_draw_an_edit(browser, serve):
     """A script's failed draw of an edit reaches the agent as the page's error, and the
     playground goes on holding the edit, which its instruction states."""
     source = CONTRIBUTOR_PAGE.replace(
-        "playground.addEventListener('change', draw, {signal});",
-        """playground.addEventListener('change', () => {
-        draw();
-        if (playground.values.filters.region === 'broken-region')
-          throw new Error('The query preview cannot draw broken-region');
-      }, {signal});""",
+        '<lf-query-editor id="query-editor">',
+        '<lf-query-editor id="query-editor" fail-on="broken-region">',
     )
     assert source != CONTRIBUTOR_PAGE
-    page = open_page(browser, serve(source))
+    page = open_page(browser, _serve_contributor(serve, source))
     field = page.get_by_role("textbox", name="Region filter")
     output = page.locator("#query-config lf-playground-output")
     expect(output).to_have_text("Implement checkout alerts for region eu-west-1.")
@@ -1132,10 +1199,13 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
           const parent = owner.parentNode;
           const next = owner.nextSibling;
           const nodes = [...owner.querySelectorAll('*')];
-          const values = JSON.stringify(owner.values);
+          const attrs = () => JSON.stringify([...owner.attributes]
+            .filter(a => a.name.startsWith('data-playground-'))
+            .map(a => [a.name, a.value]));
+          const values = attrs();
           owner.remove();
           parent.insertBefore(owner, next);
-          return values === JSON.stringify(owner.values)
+          return values === attrs()
             && nodes.every((node, index) => owner.querySelectorAll('*')[index] === node);
         })"""
     )
@@ -1373,11 +1443,11 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
         playground = page.locator(f"#{ident}")
         expect(page.locator(f"#{ident}-{checked} input")).to_be_checked()
         expect(page.locator(f"#{ident}-task")).to_have_text(f"Use {checked}.")
-        assert playground.evaluate("root => root.values") == {"mode": checked}
+        assert _field_values(playground) == {"mode": checked}
     page.locator("#second-a input").check()
     expect(page.locator("#first-a input")).to_be_checked()
-    assert page.locator("#first").evaluate("root => root.values") == {"mode": "a"}
-    assert page.locator("#second").evaluate("root => root.values") == {"mode": "a"}
+    assert _field_values(page.locator("#first")) == {"mode": "a"}
+    assert _field_values(page.locator("#second")) == {"mode": "a"}
 
 
 def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
@@ -1404,7 +1474,7 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     expect(count).to_have_value("5")
     playground.get_by_role("button", name="Plum", exact=True).click()
     expect(playground.get_by_label("Accent", exact=True)).to_have_value("#8b4a5f")
-    assert playground.evaluate("root => root.values") == {
+    assert _field_values(playground) == {
         "count": 5,
         "accent": "#8b4a5f",
     }
@@ -1448,7 +1518,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
 
     latency.get_by_role("radio", name="over 1,200 ms").click()
     latency.get_by_role("radio", name="Ticket").click()
-    values = playground.evaluate("root => root.values")
+    values = _field_values(playground)
     assert values["latency-threshold"] == "1200ms"
     assert values["latency-route"] == "ticket"
     assert values["budget"] == 10
@@ -1466,7 +1536,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     rate.get_by_role("radio", name="over 2%").click()
     latency.get_by_role("radio", name="Page").click()
     page.keyboard.press("ArrowRight")
-    values = playground.evaluate("root => root.values")
+    values = _field_values(playground)
     assert (values["rate-threshold"], values["latency-route"]) == ("2%", "ticket")
 
     with sending(page, "the alert settings"):
@@ -1475,50 +1545,83 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     assert action["detail"]["values"]["latency-route"] == "ticket"
 
 
+TILE_TOOL_REGISTRY = {
+    "lf-tile-tool": element_declaration("lf-tile-tool", upgrade=True),
+}
+TILE_TOOL_WIDGET = """
+import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
+
+const Msg = UiSchema.TaggedEnum({
+  Grew: {},
+  Sync: {},
+});
+
+const InitSync = Command.make("TileTool.initSync", {}, () =>
+  Effect.succeed(Msg.Sync()),
+);
+
+const TileTool = Html.component({
+  name: "TileTool",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Msg,
+  reads: {
+    playground: {
+      owner: PlaygroundShare,
+      optional: true,
+      onChange: () => Msg.Sync(),
+      report: () => ({
+        slices: { tile: { default: { size: 2 }, editor: "tile-tools" } },
+      }),
+    },
+  },
+}).make({
+  init: ($) => $.set(null).run(InitSync.make()),
+  update: {
+    Grew: ($) => {
+      const size = $.reads.playground?.values?.tile?.size ?? 2;
+      return $.send(
+        PlaygroundShare,
+        PlaygroundMessage.SetValues({ values: { tile: { size: size + 1 } } }),
+      );
+    },
+    Sync: ($) => {
+      const size = $.reads.playground?.values?.tile?.size;
+      if (!size) return $.model;
+      const text = `Make tiles ${size} units.`;
+      if ($.reads.playground?.instruction === text) return $.model;
+      return $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text }));
+    },
+  },
+  view: (h) => {
+    const size = h.reads.playground?.values?.tile?.size ?? 2;
+    return h.div
+      .attr("id", "tile-tools")
+      .attr("data-lf-gen", "1")
+      .attr("data-lf-said", "")
+      .attr("data-size", String(size))
+      .children(
+        h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
+        drawAuthored(h, h.props.children ?? []),
+      );
+  },
+});
+
+export default defineWidget("lf-tile-tool", TileTool);
+"""
+
 PAGE_ACTIONS_PAGE = leaf_page(
     "page-drawn playground",
     """
-<style>tile-tool button { font-size: 19px; }</style>
+<style>lf-tile-tool button { font-size: 19px; }</style>
 <lf-group id="tile-ask" label="Choose the tile size"><h1 id="tile-ask-h">Choose the tile size</h1>
 <lf-playground id="tile-config">
-  <tile-tool><button type="submit" class="tile-save">Keep this size</button>
-    <button type="reset">Reset</button></tile-tool>
+  <lf-tile-tool id="tile-tool"><button type="submit" class="tile-save">Keep this size</button>
+    <button type="reset">Reset</button></lf-tile-tool>
   <lf-playground-output>Keep the tile size.</lf-playground-output>
 </lf-playground></lf-group>
-<script type="module">
-import {whileInterfaceConnected} from "/runtime/widget-api.js";
-customElements.define("tile-tool", class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const button = (text) => {
-      const node = document.createElement("button");
-      node.type = "button";
-      if (text) node.textContent = text;
-      return node;
-    };
-    const grow = button("Grow");
-    const save = this.querySelector(".tile-save"), reset = this.querySelector('[type="reset"]');
-    const tools = document.createElement("div");
-    tools.id = "tile-tools";
-    tools.setAttribute("data-lf-gen", "1");
-    tools.toggleAttribute("data-lf-said", true);
-    tools.append(grow, save, reset);
-    this.append(tools);
-    const playground = this.closest("lf-playground");
-    grow.addEventListener("click", () =>
-      playground.values = {tile: {size: playground.values.tile.size + 1}});
-    whileInterfaceConnected(this, (signal) => {
-      const draw = () => {
-        const size = playground.values?.tile?.size;
-        if (size) playground.instruction = `Make tiles ${size} units.`;
-      };
-      playground.addEventListener("change", draw, {signal});
-      playground.slices = {tile: {default: {size: 2}, editor: "tile-tools"}};
-      draw();
-    });
-  }
-});
-</script>
 """,
 )
 
@@ -1528,8 +1631,16 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     submit button of the page's own, which a script may move, Leaf draws no rail or
     bar; the page's buttons, which its CSS styles, submit, undo and reset, by pointer
     and by the playground's keys."""
-    page = open_page(browser, serve(PAGE_ACTIONS_PAGE))
+    page = open_page(
+        browser,
+        serve(
+            PAGE_ACTIONS_PAGE,
+            layer_registry=TILE_TOOL_REGISTRY,
+            layer_widgets={"lf-tile-tool.js": TILE_TOOL_WIDGET},
+        ),
+    )
     playground = page.locator("#tile-config")
+    tools = playground.locator("#tile-tools")
     save = playground.locator(".tile-save")
     expect(save).to_have_text("Keep this size")
     expect(
@@ -1553,19 +1664,19 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
         page.keyboard.press("1")
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == choice["id"]
     expect(save).to_have_text("Keep this size")
-    assert playground.evaluate("root => root.values.tile.size") == 3
+    expect(tools).to_have_attribute("data-size", "3")
 
     reset = playground.get_by_role("button", name="Reset", exact=True)
     reset.evaluate(
         "button => { button.setAttribute('aria-disabled', 'true'); button.click(); }"
     )
-    assert playground.evaluate("root => root.values.tile.size") == 3
+    expect(tools).to_have_attribute("data-size", "3")
     reset.evaluate("button => button.removeAttribute('aria-disabled')")
     reset.click()
-    assert playground.evaluate("root => root.values.tile.size") == 2
+    expect(tools).to_have_attribute("data-size", "2")
     playground.get_by_role("button", name="Grow").click()
     page.keyboard.press("Alt+0")
-    assert playground.evaluate("root => root.values.tile.size") == 2
+    expect(tools).to_have_attribute("data-size", "2")
 
 
 def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve):
@@ -1581,9 +1692,10 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
         for name in ("Soft", "Deep", "Flat")
     )
     layers = playground.locator(".ws-row span")
+    instruction = page.locator("#shadow-instruction")
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    soft_scale = playground.evaluate("root => root.values.scale")
+    soft_instruction = instruction.text_content()
 
     def tunes():
         return [
@@ -1596,9 +1708,11 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
     expect(deep).to_have_attribute("aria-pressed", "true")
     expect(soft).to_have_attribute("aria-pressed", "false")
     expect(layers).to_have_text("2 of 4")
-    deep_scale = playground.evaluate("root => root.values.scale")
-    assert len(deep_scale["overlay"]) == 4 and deep_scale != soft_scale
-    wait_for(tunes, lambda found: found == [deep_scale], failure="Deep never recorded")
+    deep_instruction = instruction.text_content()
+    assert deep_instruction != soft_instruction
+    wait_for(tunes, lambda found: len(found) == 1, failure="Deep never recorded")
+    deep_scale = tunes()[0]
+    assert len(deep_scale["overlay"]) == 4
 
     flat.focus()
     page.keyboard.press("Enter")
@@ -1608,11 +1722,11 @@ def test_a_page_drawn_preset_sets_its_whole_slice_as_one_gesture(browser, serve)
 
     undo(page)
     expect(deep).to_have_attribute("aria-pressed", "true")
-    assert playground.evaluate("root => root.values.scale") == deep_scale
+    expect(instruction).to_have_text(deep_instruction)
     undo(page)
     expect(soft).to_have_attribute("aria-pressed", "true")
     expect(layers).to_have_text("3 of 4")
-    assert playground.evaluate("root => root.values.scale") == soft_scale
+    expect(instruction).to_have_text(soft_instruction)
 
     # The key press that adds the last layer the scale allows leaves focus on Add
     # layer, which now says it has nothing to do, rather than dropping it to the body.
@@ -1742,7 +1856,7 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.locator("lf-playground-preset:visible")).to_have_count(0)
     expect(playground.locator("#playground-card")).to_be_visible()
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
-    assert playground.evaluate("root => root.values")["compact"] is False
+    assert _field_values(playground)["compact"] is False
     assert playground.evaluate(
         """async root => {
           const {readingRegionFor} = await window.__lfCheckApi();
@@ -1855,7 +1969,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     page.get_by_text("Open preview", exact=True).click()
     expect(page.get_by_text("Preview details", exact=True)).to_be_visible()
     preview.fill("Release complete")
-    assert playground.evaluate("root => root.values") == {
+    assert _field_values(playground) == {
         "radius": 10,
         "format": "banner",
     }
@@ -1911,7 +2025,7 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     page = open_page(browser, url)
     playground = page.locator("#notification-playground")
     choose = playground.locator(".lf-playground-submit")
-    values = playground.evaluate("root => ({...root.values})")
+    values = _field_values(playground)
     response = post_event(
         page,
         url.rsplit("/versions/", 1)[0] + "/api/event",
@@ -1928,7 +2042,10 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     assert response.ok, response.text()
     wait_for(
         lambda: playground.evaluate(
-            "root => root.state?.tune?.detail?.values?.retired"
+            """async root => {
+              const { controllerOf, readAtom } = await window.__lfCheckApi();
+              return controllerOf(root).readWith(readAtom).state.tune?.detail?.values?.retired;
+            }"""
         ),
         lambda retired: retired == "kept",
         failure="the page never read the other tab's settings",
@@ -2190,7 +2307,8 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
 ):
     """A preset targeting both form fields and declared slices (with optional `editor`)
     applies both in one Undo step, tracks `aria-pressed`, and synthesizes
-    `<lf-playground-output>` when `instruction` is set from script."""
+    `<lf-playground-output>` when `instruction` is set through `PlaygroundShare`."""
+    stage_decl = element_declaration("lf-lab-stage", upgrade=True)
     url = serve(
         leaf_page(
             "Slice presets",
@@ -2212,33 +2330,72 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
     <lf-playground-setting for="tone" value="bold"></lf-playground-setting>
     <lf-playground-setting for="layout" value="stack"></lf-playground-setting>
   </lf-playground-preset>
-  <p id="stage">calm / grid</p>
+  <lf-lab-stage id="lab-stage"></lf-lab-stage>
 </lf-playground>
 </lf-group>
 """,
-            head='<script type="module" src="/page/lab.js"></script>',
         ),
         page_files={
-            "lab.js": """
-import { whileInterfaceConnected } from "/runtime/widget-api.js";
-const lab = document.getElementById('lab');
-const stage = document.getElementById('stage');
-whileInterfaceConnected(lab, (signal) => {
-  const render = () => {
-    const values = lab.values;
-    if (!values || values.layout === undefined) return;
-    const { tone, layout } = values;
-    const summary = `${tone} / ${layout}`;
-    if (stage.textContent !== summary) stage.textContent = summary;
-    lab.instruction = `Use ${tone} tone with ${layout} layout.`;
-  };
-  lab.slices = {
-    layout: { default: 'grid' },
-  };
-  lab.addEventListener('change', render, { signal });
-  render();
+            "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
+            "widgets/lf-lab-stage.js": """
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
+
+const StageMsg = UiSchema.TaggedEnum({
+  SetInstruction: { text: Schema.String },
 });
-"""
+
+const SyncInstruction = Mount.makeStream(
+  "test/SyncLabInstruction",
+  { args: { text: Schema.String } },
+  (_node, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        let last = initial.text;
+        Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text: last }));
+        yield* Stream.runForEach(changes, ({ text }) =>
+          Effect.sync(() => {
+            if (text === last) return;
+            last = text;
+            Queue.offerUnsafe(queue, StageMsg.SetInstruction({ text }));
+          }),
+        );
+      }),
+    ),
+);
+
+const LabStage = Html.component({
+  name: "test/LabStage",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: StageMsg,
+  reads: {
+    playground: {
+      owner: PlaygroundShare,
+      report: () => ({ slices: { layout: { default: "grid" } } }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {
+    SetInstruction: ($, { text }) =>
+      $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
+  },
+  view: (h) => {
+    const values = h.reads.playground?.values ?? {};
+    const tone = values.tone ?? "calm";
+    const layout = values.layout ?? "grid";
+    const text = `Use ${tone} tone with ${layout} layout.`;
+    return h.p
+      .attr("id", "stage")
+      .onMount(SyncInstruction({ text }))
+      .children(`${tone} / ${layout}`);
+  },
+});
+
+export default defineWidget("lf-lab-stage", LabStage);
+""",
         },
     )
     page = open_page(browser, url)

@@ -138,14 +138,40 @@ export function arrangedBoxes(open, { shown = false } = {}) {
   const opens = new Set(open);
   /** @type {[Element, string][]} */
   const boxes = [];
+  const authoredIn = (/** @type {Element} */ el) =>
+    el.querySelector(
+      ":scope > [data-lf-seat] > [data-lf-authored], :scope > [data-lf-seat] > * > [data-lf-authored]",
+    ) ?? el.querySelector(":scope > [data-lf-authored]");
+  const pathBetween = (
+    /** @type {Element} */ ancestor,
+    /** @type {Element} */ descendant,
+    /** @type {string} */ basePath,
+  ) => {
+    const steps = [];
+    for (
+      let at = /** @type {Element | null} */ (descendant);
+      at && at !== ancestor;
+      at = at.parentElement
+    ) {
+      const parent = at.parentElement;
+      if (!parent) return basePath;
+      const idx = [...parent.children].indexOf(at);
+      if (idx < 0) return basePath;
+      steps.push(` > :nth-child(${idx + 1})`);
+    }
+    return basePath + steps.reverse().join("");
+  };
   const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
     if (!inPage(el) || el.matches(".lf-ui, [data-lf-gen]") || (shown && skipped(el)))
       return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
     if (!widget) boxes.push([el, path]);
-    [...el.children].forEach((child, i) =>
-      walk(child, `${path} > :nth-child(${i + 1})`),
+    const authored = widget ? authoredIn(el) : null;
+    const container = authored ?? el;
+    const basePath = authored ? pathBetween(el, authored, path) : path;
+    [...container.children].forEach((child, i) =>
+      walk(child, `${basePath} > :nth-child(${i + 1})`),
     );
   };
   walk(page, "body");

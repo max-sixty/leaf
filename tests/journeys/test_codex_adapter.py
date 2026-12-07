@@ -77,6 +77,13 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
 
+def _pointer_element(prompt: str) -> ElementTree.Element:
+    """Parse the `<leaf-delivery .../>` element from a `pointer_context` message."""
+    opening, sep, fenced = prompt.partition("\n\n")
+    assert sep and opening.startswith("Leaf has "), prompt
+    return ElementTree.fromstring(fenced.splitlines()[1])
+
+
 def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     codex_claimed_page, under_codex, codex_env, tmp_path, capsys
 ):
@@ -174,8 +181,8 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for line in log.read_text().splitlines()
             if "--thread" in line
         )
-        pointer = ElementTree.fromstring(
-            queued_pointer[queued_pointer.index("--message") + 1].splitlines()[1]
+        pointer = _pointer_element(
+            queued_pointer[queued_pointer.index("--message") + 1]
         )
         with pytest.MonkeyPatch.context() as within_task:
             for name in CLAUDE_IDENTITY:
@@ -233,7 +240,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         assert len(prompts) == len(unique_prompts) + 1
         payloads = []
         for prompt in unique_prompts:
-            delivery = ElementTree.fromstring(prompt.splitlines()[1])
+            delivery = _pointer_element(prompt)
             assert delivery.tag == "leaf-delivery"
             assert delivery.attrib["operation"] == "delivery read"
             assert set(delivery.attrib) == {"operation", "id"}
@@ -242,6 +249,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             )
             assert payload_path.exists()
             payload = files_model.read_json(payload_path)
+            assert prompt == delivery_model.pointer_context(payload)
             assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
                 set(batch)
@@ -934,7 +942,7 @@ start_server(live, harness=session_harness())
         [queued] = [call for call in calls if "--thread" in call]
         assert queued[queued.index("--thread") + 1] == "codex-thread"
         prompt = queued[queued.index("--message") + 1]
-        delivery = ElementTree.fromstring(prompt.splitlines()[1])
+        delivery = _pointer_element(prompt)
         payload = files_model.read_json(
             delivery_model.DELIVERY.file(
                 delivery_model.delivery_path(delivery.attrib["id"])

@@ -35,6 +35,9 @@ own source, and the build refuses a page missing either. The rest of the card co
 `site_metadata` in `leaf_website.server` (`worker/`). Each page's card image is named in
 the manifest: the demo's `session-card.png` for a product page and the catalog preview
 for an example.
+
+TODO(2026-12-06): Decide whether `site build` should emit build-time static HTML / SSR
+for `leaf.page` and `docs/` to restore non-JS readability on published URLs.
 """
 
 import hashlib

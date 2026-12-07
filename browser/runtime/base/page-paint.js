@@ -95,6 +95,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   markHover: "data-lf-mark-hover",
   markHere: "data-lf-mark-here",
   insBlock: "data-lf-ins-block",
+  // Seat arrival and failure marks set on declared widget host elements (host/widget-seat.ts).
+  rendered: "data-lf-rendered",
+  failed: "data-lf-failed",
 });
 
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({

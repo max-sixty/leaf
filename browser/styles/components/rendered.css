@@ -207,7 +207,7 @@ leaf-text.lf-fab-input,
   display: block;
   margin: 14px 0;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not(.lf-rendered)) {
+:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
@@ -215,7 +215,7 @@ leaf-text.lf-fab-input,
   color: var(--lf-code-muted);
   overflow-x: auto;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not(.lf-rendered)) > pre {
+:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) > pre {
   background: none;
   border: 0;
   border-radius: 0;

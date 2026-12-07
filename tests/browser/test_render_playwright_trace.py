@@ -972,7 +972,7 @@ def test_trace_comparison_shows_each_wrapped_recording_in_one_place(browser, ser
 
     def shown():
         return workspace.evaluate("""node => {
-            const view = node.querySelector(':scope > figure:not([hidden])');
+            const view = node.querySelector('figure[data-lf-view]:not([hidden])');
             const box = view.getBoundingClientRect();
             return {top: box.top, foot: box.bottom, end: node.getBoundingClientRect().bottom};
         }""")

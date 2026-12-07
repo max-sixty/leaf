@@ -43,4 +43,4 @@ const Verdict = Html.component({
   },
 });
 
-defineWidget("lf-verdict", Verdict);
+export default defineWidget("lf-verdict", Verdict);

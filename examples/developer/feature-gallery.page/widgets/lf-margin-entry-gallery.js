@@ -349,7 +349,7 @@ function sampleView(h, id, open, { sample, at }) {
 
 const Gallery = Html.component({
   name: "MarginEntryGallery",
-  props: Schema.Struct({ ...widgetProps, id: Schema.String }),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({
     open: Schema.Array(Schema.String),
     inspecting: Schema.Boolean,
@@ -369,7 +369,7 @@ const Gallery = Html.component({
     Inspected: ($) => $.evolve({ inspecting: (inspecting) => !inspecting }),
   },
   view: (h, model) => {
-    const { id } = h.props;
+    const id = h.props.id ?? h.props.attrs?.id ?? "";
     const result = `${id}-projection-result`;
     return h.div
       .style({ display: "contents" })
@@ -444,6 +444,4 @@ const Gallery = Html.component({
   },
 });
 
-defineWidget("lf-margin-entry-gallery", Gallery, {
-  inputs: (element) => ({ id: element.id }),
-});
+export default defineWidget("lf-margin-entry-gallery", Gallery);

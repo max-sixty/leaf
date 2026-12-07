@@ -33,12 +33,12 @@ test("sample Reset replaces the frame once and can retry after failure", () =>
     assert.equal(story.model.loadState, "ready");
     story.expectNone();
 
-    story.send({ _tag: "RequestedThread", target: { id: "q1", surface: "panel" } });
-    assert.deepEqual(story.model.threadTarget, { id: "q1", surface: "panel" });
-    assert.equal(story.model.threadSeq, 1);
-    story.send({ _tag: "RequestedThread", target: { id: "q1", surface: "panel" } });
-    assert.equal(story.model.threadSeq, 2);
+    story.send({ _tag: "RequestedThread", target: "panel:q1" });
+    assert.equal(story.model.commandTarget, "panel:q1");
+    assert.equal(story.model.threadTargetSeq, 1);
+    story.send({ _tag: "RequestedThread", target: "panel:q1" });
+    assert.equal(story.model.threadTargetSeq, 2);
     story.send({ _tag: "RequestedThread", target: null });
-    assert.equal(story.model.threadTarget, null);
-    assert.equal(story.model.threadSeq, 3);
+    assert.equal(story.model.commandTarget, null);
+    assert.equal(story.model.threadTargetSeq, 3);
   }).pipe(Effect.scoped, Effect.runSync));

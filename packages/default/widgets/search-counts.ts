@@ -93,6 +93,7 @@ type IndexedSearch = {
   readonly hasAny: boolean;
   readonly counted: number;
   readonly first: StaticRange;
+  readonly rev: unknown;
 };
 
 /** Derive a `UiAtom.family` mapping each stable widget scope handle to its per-slot
@@ -101,10 +102,12 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
   name,
   ready,
   build,
+  revision,
 }: {
   readonly name: Name;
   readonly ready: (scope: Scope) => boolean;
   readonly build: (scope: Scope) => SearchIndex;
+  readonly revision?: (get: <A>(atom: Atom.Atom<A>) => A) => unknown;
 }): UiAtom.Family<Name, Scope, SearchCountsState> {
   const atoms = new WeakMap<Scope, Atom.Atom<SearchCountsState>>();
   return UiAtom.family(
@@ -117,11 +120,13 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
           return search.open ? search.matches : EMPTY_SEARCH_RANGES;
         });
         const indexedAtom = Atom.make((get): IndexedSearch | null => {
+          const rev = revision?.(get);
           const matches = get(matchesAtom);
           if (!matches.length) return null;
           const previous = Option.getOrUndefined(get.self<IndexedSearch | null>());
           if (
             previous &&
+            Object.is(previous.rev, rev) &&
             matches.length >= previous.counted &&
             matches[0] === previous.first
           ) {
@@ -137,6 +142,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
               hasAny: previous.hasAny || counts !== previous.counts,
               counted: matches.length,
               first: previous.first,
+              rev,
             };
           }
           const index = build(scope);
@@ -147,6 +153,7 @@ export function createSearchCountsFamily<Name extends string, Scope extends obje
             hasAny: counts.some((n) => n > 0),
             counted: matches.length,
             first: matches[0]!,
+            rev,
           };
         });
         atom = Atom.make((get): SearchCountsState => {

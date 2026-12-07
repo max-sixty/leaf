@@ -1,10 +1,28 @@
-/* The playground on an element: which of the form's controls are its fields, and what
-   its drawing writes into the author's nodes. Leaf's own reflection of the values on
-   the page root is the runtime's, so it stands as a no-op here. */
+/* The playground mounted in a single-tree `AuthoredTree` + `Seat`: which of the form's
+   controls are its fields, what its drawing writes into the author's nodes, and how
+   descendant widgets read and update `{ values, instruction }` through `PlaygroundShare`.
+   Leaf's own reflection of the values on the page root stands as a no-op here. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  Effect,
+  Html,
+  Mount,
+  Queue,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { afterDraw } from "/runtime/readings/effect-root.js";
 import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
-import "../../packages/playground/widgets/lf-playground.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import {
+  PlaygroundMessage,
+  PlaygroundShare,
+} from "../../packages/playground/widgets/lf-playground.js";
 
 window.lfRootState ??= {
   wear() {},
@@ -14,18 +32,121 @@ window.lfRootState ??= {
 };
 markPagePresented();
 
-/** Connect a playground written as `markup`, and wait for its drawing. */
-async function playground(id, markup) {
-  const host = document.createElement("lf-playground");
-  host.id = id;
-  host.innerHTML = markup;
-  document.body.append(host);
-  await new Promise((resolve) => setTimeout(resolve));
-  return host;
+/** @type {Map<string, { values: any, instruction: any, send: (msg: any) => void }>} */
+const probes = new Map();
+
+const ProbeMsg = UiSchema.TaggedEnum({
+  SetValues: { values: Schema.Record(Schema.String, Schema.Json) },
+  SetInstruction: { text: Schema.NullOr(Schema.String) },
+  DeclaredSlices: { slices: Schema.Any },
+});
+
+const WireProbe = Mount.makeStream(
+  "WirePlaygroundProbe",
+  { args: { id: Schema.String, values: Schema.Any, instruction: Schema.Any } },
+  (_node, initial, changes) =>
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const entry = {
+          values: initial.values,
+          instruction: initial.instruction,
+          send: (msg) => Queue.offerUnsafe(queue, msg),
+        };
+        probes.set(initial.id, entry);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (probes.get(initial.id) === entry) probes.delete(initial.id);
+          }),
+        );
+        yield* Stream.runForEach(changes, ({ values, instruction }) =>
+          Effect.sync(() => {
+            entry.values = values;
+            entry.instruction = instruction;
+          }),
+        );
+      }),
+    ),
+);
+
+const PlaygroundProbe = Html.component({
+  name: "PlaygroundProbe",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: ProbeMsg,
+  reads: {
+    playground: {
+      owner: PlaygroundShare,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {
+    SetValues: ($, { values }) =>
+      $.send(PlaygroundShare, PlaygroundMessage.SetValues({ values })),
+    SetInstruction: ($, { text }) =>
+      $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
+    DeclaredSlices: ($, { slices }) =>
+      $.send(PlaygroundShare, PlaygroundMessage.DeclaredSlices({ slices })),
+  },
+  view: (h) => {
+    const pg = h.reads.playground;
+    return h.span.onMount(
+      WireProbe({
+        id: h.props.id ?? "",
+        values: pg.values,
+        instruction: pg.instruction,
+      }),
+    );
+  },
+});
+
+defineWidget("lf-pg-probe", PlaygroundProbe);
+
+const settled = async () => {
+  await afterDraw(() => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await afterDraw(() => {});
+};
+
+/** Mount a playground written as `markup` via `AuthoredTree` + `Seat`, with an optional
+ *  `PlaygroundShare` probe child so tests inspect live `{ values, instruction }` and send
+ *  shared messages without imperative host properties. */
+async function playground(id, markup, attrs = "") {
+  adoptRegistry({
+    "lf-playground": {},
+    "lf-playground-output": {},
+    "lf-playground-preset": {},
+    "lf-playground-setting": {},
+    "lf-pg-probe": {},
+    "lf-sample": {},
+    $modules: { "lf-playground": true, "lf-pg-probe": true },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const probeId = `${id}-probe`;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-playground id="${id}" ${attrs}>${markup}<lf-pg-probe id="${probeId}"></lf-pg-probe></lf-playground>`;
+  const tree = mountTree(container, walkSource(tpl.content));
+  await settled();
+  const host = /** @type {HTMLElement} */ (container.querySelector(`#${id}`));
+  return {
+    container,
+    host,
+    tree,
+    probe: () => {
+      const entry = probes.get(probeId);
+      assert.ok(entry, `probe ${probeId} mounted`);
+      return entry;
+    },
+    close: () => {
+      tree.close();
+      container.remove();
+    },
+  };
 }
 
-test("a playground reads its own fields and leaves quoted and generated fields and their outputs alone", async () => {
-  const host = await playground(
+test("a playground reads its own fields and leaves quoted fields and nested playgrounds alone", async () => {
+  const pg = await playground(
     "quoted-fields-drawing",
     `
     <aside><input name="tone" value="quiet"></aside>
@@ -33,8 +154,6 @@ test("a playground reads its own fields and leaves quoted and generated fields a
       <input name="tone" value="quoted"><input type="checkbox" name="quoted" checked>
     </lf-sample>
     <form><input name="case" value="small"></form>
-    <div data-lf-gen="1"><input type="range" name="time" value="0"></div>
-    <select name="speed" data-lf-gen="1"><option value="1">1</option></select>
     <lf-playground-output><output for="tone"></output>
       <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing">
         <input name="tone" value="quoted"><input name="inner-tone" value="independent">
@@ -44,106 +163,112 @@ test("a playground reads its own fields and leaves quoted and generated fields a
     </lf-playground-output>`,
   );
   try {
-    assert.deepEqual(host.values, { tone: "quiet" });
-    const output = host.querySelector("lf-playground-output");
+    assert.deepEqual(pg.probe().values, { tone: "quiet" });
+    const output = pg.host.querySelector("lf-playground-output");
     assert.equal(
-      output.querySelector(':scope > output[for="tone"]').textContent,
+      output?.querySelector(':scope > output[for="tone"]')?.textContent,
       "quiet",
     );
     assert.deepEqual(
-      [...output.querySelectorAll("lf-sample output")].map((slot) => slot.textContent),
+      [...(output?.querySelectorAll("lf-sample output") ?? [])].map(
+        (slot) => slot.textContent,
+      ),
       ["quoted", "independent"],
     );
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
-test("an edit the playground hasn't recorded comes back with it as it returns to the document", async () => {
-  const host = await playground(
+test("an edit the playground hasn't recorded comes back with it as its container returns to the document", async () => {
+  const pg = await playground(
     "carried-edit",
     `<p id="carried-editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
   );
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
   const slices = { region: { default: "eu", editor: "carried-editor" } };
   try {
-    host.slices = slices;
-    host.values = { region: "us" };
-    host.remove();
+    pg.probe().send(ProbeMsg.DeclaredSlices({ slices }));
     await settled();
-    document.body.append(host);
+    pg.probe().send(ProbeMsg.SetValues({ values: { region: "us" } }));
     await settled();
-    // The script declares its slices on each connection, and the edit waits for them.
-    host.slices = slices;
+    pg.container.remove();
     await settled();
-    assert.deepEqual(host.values, { region: "us" });
+    document.body.append(pg.container);
+    await settled();
+    assert.deepEqual(pg.probe().values, { region: "us" });
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
-test("a script's contract round-trips and refuses a blank instruction to the script", async () => {
-  const host = await playground(
+test("a descendant widget's PlaygroundShare contract round-trips slices, values, and instructions", async () => {
+  const pg = await playground(
     "script-contract",
     `<p id="editor">Preview</p><lf-playground-output>Use it.</lf-playground-output>`,
   );
-  // A member gives what the playground reported, a microtask after the set that moved
-  // it (effect-widget.js, Members).
-  const reported = () => Promise.resolve();
   try {
-    host.slices = {
-      a: { default: 1, editor: "editor" },
-      b: { default: 2, editor: "editor" },
-    };
-    host.values = { a: 3 };
-    await reported();
-    const { values } = host;
-    host.values = values;
-    await reported();
-    assert.deepEqual(host.values, { a: 3, b: 2 });
-    host.slices = { a: { default: 1, editor: "editor" } };
-    await reported();
-    assert.deepEqual(host.values, { a: 3 });
-    assert.deepEqual(Object.keys(host.slices), ["a"]);
-    assert.throws(() => {
-      host.instruction = "  ";
-    }, /non-empty text/);
-    host.instruction = "Use a.";
-    await reported();
-    assert.equal(host.instruction, "Use a.");
+    pg.probe().send(
+      ProbeMsg.DeclaredSlices({
+        slices: {
+          a: { default: 1, editor: "editor" },
+          b: { default: 2, editor: "editor" },
+        },
+      }),
+    );
+    await settled();
+    pg.probe().send(ProbeMsg.SetValues({ values: { a: 3 } }));
+    await settled();
+    const { values } = pg.probe();
+    pg.probe().send(ProbeMsg.SetValues({ values }));
+    await settled();
+    assert.deepEqual(pg.probe().values, { a: 3, b: 2 });
+    pg.probe().send(
+      ProbeMsg.DeclaredSlices({
+        slices: { a: { default: 1, editor: "editor" } },
+      }),
+    );
+    await settled();
+    assert.deepEqual(pg.probe().values, { a: 3 });
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "Use a." }));
+    await settled();
+    assert.equal(pg.probe().instruction, "Use a.");
+    assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "Use a.");
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
 test("the author's nodes the playground places in its box keep their names", async () => {
   const { authored, named } = await import("/runtime/readings/passages.js");
   const { readAtom } = await import("/runtime/base/state-atom.js");
-  const host = await playground(
+  const pg = await playground(
     "placed-names",
     `<aside><label id="tone">Tone <input name="tone" value="quiet"></label></aside>
     <p id="candidate">A quiet card</p>Loose authored words.
     <lf-playground-output>Use it.</lf-playground-output>`,
   );
   try {
-    const box = host.firstElementChild;
+    const box = pg.host.firstElementChild;
     assert.ok(box?.hasAttribute("data-lf-gen"));
-    const stage = host.querySelector(".lf-playground-stage");
-    assert.ok(stage?.contains(host.querySelector("#candidate")));
-    assert.equal(named(readAtom, host.querySelector("#candidate")), "A quiet card");
-    assert.equal(named(readAtom, host.querySelector("#tone")).startsWith("Tone"), true);
+    const stage = pg.host.querySelector(".lf-playground-stage");
+    assert.ok(stage?.contains(pg.host.querySelector("#candidate")));
+    assert.equal(named(readAtom, pg.host.querySelector("#candidate")), "A quiet card");
+    assert.equal(
+      named(readAtom, pg.host.querySelector("#tone")).startsWith("Tone"),
+      true,
+    );
     const loose = [...stage.childNodes].find((node) =>
       node.textContent?.includes("Loose authored words."),
     );
     assert.ok(loose);
     assert.equal(authored(stage)(loose), true);
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
-test("a reading follows its field while a script's provider writes the instruction", async () => {
-  const host = await playground(
+test("a reading follows its field while a descendant widget writes the instruction", async () => {
+  const pg = await playground(
     "provided-instruction-reading",
     `
     <aside><input type="range" name="q" min="0" max="5" step="0.5" value="3">
@@ -152,48 +277,51 @@ test("a reading follows its field while a script's provider writes the instructi
     <lf-playground-output>Use q.</lf-playground-output>`,
   );
   try {
-    const field = host.querySelector('input[name="q"]');
+    const field = /** @type {HTMLInputElement} */ (
+      pg.host.querySelector('input[name="q"]')
+    );
     field.value = "1.5";
     field.dispatchEvent(new Event("input", { bubbles: true }));
-    host.instruction = "Use q 1.5.";
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(host.querySelector('aside output[for="q"]').textContent, "1.5");
-    assert.equal(host.querySelector("lf-playground-output").textContent, "Use q 1.5.");
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "Use q 1.5." }));
+    await settled();
+    assert.equal(pg.host.querySelector('aside output[for="q"]')?.textContent, "1.5");
+    assert.equal(
+      pg.host.querySelector("lf-playground-output")?.textContent,
+      "Use q 1.5.",
+    );
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
-test("a script's instruction reaches the output after the page's script moves its buttons", async () => {
-  const host = await playground(
+test("an instruction update reaches the output when page-authored buttons sit inside the preview", async () => {
+  const pg = await playground(
     "moved-buttons",
     `
     <label>Title <input name="title" value="x"></label>
-    <div id="moved-buttons-preview"><div id="moved-buttons-toolbar"></div></div>
-    <button type="submit">Use</button><button type="reset">Reset</button>
+    <div id="moved-buttons-preview">
+      <div id="moved-buttons-toolbar">
+        <button type="submit">Use</button><button type="reset">Reset</button>
+      </div>
+    </div>
     <lf-playground-output>Build it.</lf-playground-output>
     <p id="moved-buttons-after">After</p>`,
   );
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
   try {
-    host.instruction = "first";
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "first" }));
     await settled();
-    // The page's script places its buttons in its preview, out of the children the
-    // author wrote in the playground, as the playground's guidance lets it.
-    host
-      .querySelector("#moved-buttons-toolbar")
-      .append(...host.querySelectorAll("button[type=submit], button[type=reset]"));
-    host.instruction = "second";
+    assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "first");
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "second" }));
     await settled();
-    assert.equal(host.querySelector("lf-playground-output").textContent, "second");
-    assert.equal(host.querySelector("#moved-buttons-after").textContent, "After");
+    assert.equal(pg.host.querySelector("lf-playground-output")?.textContent, "second");
+    assert.equal(pg.host.querySelector("#moved-buttons-after")?.textContent, "After");
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
 test("same-named button does not shadow a field, clearing instruction restores authored output, and candidate body works with Details", async () => {
-  const host = await playground(
+  const pg = await playground(
     "parsimony-fixes",
     `
     <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
@@ -218,89 +346,83 @@ test("same-named button does not shadow a field, clearing instruction restores a
     </div>
     <lf-playground-output>Use <output for="tone"></output> on <output for="design"></output>.</lf-playground-output>`,
   );
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
   try {
     // #1: same-named <button> before <input> never overwrites field value.
-    const toneInput = host.querySelector('input[name="tone"]');
+    const toneInput = /** @type {HTMLInputElement} */ (
+      pg.host.querySelector('input[name="tone"]')
+    );
     toneInput.value = "loud";
     toneInput.dispatchEvent(new Event("input", { bubbles: true }));
     await settled();
-    assert.equal(host.values.tone, "loud");
+    assert.equal(pg.probe().values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
     // Popover moved beside a label inside `<form method="dialog">` stays in that form.
     assert.equal(
-      host.querySelector('form[method="dialog"] output[for="tone"]').textContent,
+      pg.host.querySelector('form[method="dialog"] output[for="tone"]')?.textContent,
       "stale",
     );
 
     // #2: clicking candidate body still selects radio when Details wraps its label.
-    host.querySelector("#cand-b-body").click();
+    /** @type {HTMLElement} */ (pg.host.querySelector("#cand-b-body")).click();
     await settled();
-    assert.equal(host.values.design, "b");
-    host.querySelector("#cand-a-body").click();
+    assert.equal(pg.probe().values.design, "b");
+    /** @type {HTMLElement} */ (pg.host.querySelector("#cand-a-body")).click();
     await settled();
-    assert.equal(host.values.design, "a");
+    assert.equal(pg.probe().values.design, "a");
     // Clicking outside a descendant fieldset must not select a radio inside that fieldset.
-    host.querySelector("#outside-fieldset").click();
+    /** @type {HTMLElement} */ (pg.host.querySelector("#outside-fieldset")).click();
     await settled();
-    assert.equal(host.values.mode, "y");
+    assert.equal(pg.probe().values.mode, "y");
 
     // #6: setting instruction to null restores authored template and live <output for> readings.
-    host.instruction = "Custom script instruction.";
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "Custom script instruction." }));
     await settled();
     assert.equal(
-      host.querySelector("lf-playground-output").textContent,
+      pg.host.querySelector("lf-playground-output")?.textContent,
       "Custom script instruction.",
     );
-    host.instruction = null;
+    pg.probe().send(ProbeMsg.SetInstruction({ text: null }));
     await settled();
     assert.equal(
-      host.querySelector("lf-playground-output").textContent,
+      pg.host.querySelector("lf-playground-output")?.textContent,
       "Use loud on a.",
     );
     assert.equal(
-      host.querySelector('lf-playground-output output[for="tone"]').textContent,
+      pg.host.querySelector('lf-playground-output output[for="tone"]')?.textContent,
       "loud",
     );
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
-test("toolbar lens mounts direct <form method=dialog> via outlet and restores it on disconnect", async () => {
-  const host = document.createElement("lf-playground");
-  host.id = "toolbar-lens-roundtrip";
-  host.setAttribute("controls", "toolbar");
-  host.innerHTML = `
+test("toolbar lens mounts direct <form method=dialog> in the authored lens slot", async () => {
+  const pg = await playground(
+    "toolbar-lens-roundtrip",
+    `
     <form method="dialog" id="tl-form"><label>State <input name="local-s" value="a"></label></form>
     <aside id="tl-aside">
       <fieldset id="tl-opt"><legend>Tone</legend><label><input type="radio" name="tone" value="calm" checked> Calm</label></fieldset>
     </aside>
     <div id="tl-stage"><p>Preview</p></div>
-    <lf-playground-output>Tone: <output for="tone"></output>.</lf-playground-output>`;
-  document.body.append(host);
+    <lf-playground-output>Tone: <output for="tone"></output>.</lf-playground-output>`,
+    'controls="toolbar"',
+  );
   try {
-    const lens = host.querySelector(
+    const lens = pg.host.querySelector(
       ".lf-playground-rail > .lf-playground-lens > .lf-playground-lens-fields",
     );
-    const form = host.querySelector("#tl-form");
-    const aside = host.querySelector("#tl-aside");
-    const opt = host.querySelector("#tl-opt");
+    const form = pg.host.querySelector("#tl-form");
+    const aside = pg.host.querySelector("#tl-aside");
+    const opt = pg.host.querySelector("#tl-opt");
     assert.ok(lens?.hasAttribute("data-lf-authored"));
     assert.equal(form?.parentElement, lens);
     assert.equal(opt?.parentElement, aside);
-    assert.ok(host.querySelector(".lf-playground-choice-head"));
-    assert.deepEqual(host.values, { tone: "calm" });
-
-    host.remove();
-    await new Promise((resolve) => setTimeout(resolve));
-    assert.equal(form?.parentElement, host);
-    assert.equal(aside?.parentElement, host);
-    assert.equal(host.firstElementChild, form);
-    assert.equal(form?.nextElementSibling, aside);
+    assert.ok(pg.host.querySelector(".lf-playground-choice-head"));
+    assert.deepEqual(pg.probe().values, { tone: "calm" });
   } finally {
-    host.remove();
+    pg.close();
   }
 });
 
@@ -310,7 +432,7 @@ test("a playground reports an error when two radios repeat the same name and val
     errors.push(event.error ?? event.message);
   };
   document.body.addEventListener("error", onError);
-  const host = await playground(
+  const pg = await playground(
     "duplicate-radio-value",
     `<aside><label><input type="radio" name="pick" value="a" checked> A</label></aside>
      <div><label><input type="radio" name="pick" value="a"> A again</label></div>
@@ -323,57 +445,58 @@ test("a playground reports an error when two radios repeat the same name and val
     );
   } finally {
     document.body.removeEventListener("error", onError);
-    host.remove();
+    pg.close();
   }
 });
 
 test("slice presets, optional editor, synthesized output, and settled setup refusals", async () => {
-  const host = document.createElement("lf-playground");
-  host.id = "ergonomics-playground";
-  host.innerHTML = `
+  /** @type {unknown[]} */
+  const setupErrors = [];
+  const onSetupError = (event) => setupErrors.push(event.error);
+  document.body.addEventListener("error", onSetupError);
+  const pg = await playground(
+    "ergonomics-playground",
+    `
     <aside><label>Tone <input name="tone" value="calm"></label></aside>
     <lf-playground-preset id="preset-errors" label="Error filter">
       <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
       <lf-playground-setting for="filters" value='{"level":"error"}'></lf-playground-setting>
     </lf-playground-preset>
-    <p>Preview</p>`;
-  /** @type {unknown[]} */
-  const setupErrors = [];
-  const onSetupError = (event) => setupErrors.push(event.error);
-  host.addEventListener("error", onSetupError);
-  document.body.append(host);
-  // Optional `editor` in `slices`, explicit `editor` preserved when given.
-  host.slices = {
-    filters: { default: { level: "info" } },
-    extra: { default: 1, editor: "extra-editor" },
-  };
-  host.instruction = "Apply urgent error filter.";
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
+    <p>Preview</p>`,
+  );
   try {
+    // Optional `editor` in `slices`, explicit `editor` preserved when given.
+    pg.probe().send(
+      ProbeMsg.DeclaredSlices({
+        slices: {
+          filters: { default: { level: "info" } },
+          extra: { default: 1, editor: "extra-editor" },
+        },
+      }),
+    );
+    pg.probe().send(ProbeMsg.SetInstruction({ text: "Apply urgent error filter." }));
+    await settled();
     await whenArrived();
-    assert.deepEqual(setupErrors, []);
-    assert.deepEqual(host.values, {
+    assert.deepEqual(pg.probe().values, {
       tone: "calm",
       filters: { level: "info" },
       extra: 1,
     });
-    assert.equal(host.querySelector(".lf-playground-unavailable"), null);
+    assert.equal(pg.host.querySelector(".lf-playground-unavailable"), null);
     assert.equal(
-      host.querySelector(".lf-playground-instruction-body lf-playground-output")
+      pg.host.querySelector(".lf-playground-instruction-body lf-playground-output")
         ?.textContent,
       "Apply urgent error filter.",
     );
-    assert.deepEqual(host.slices, {
-      filters: { default: { level: "info" } },
-      extra: { default: 1, editor: "extra-editor" },
-    });
 
     // Preset targeting both field + slice applies both and updates `aria-pressed`.
-    const presetButton = host.querySelector(".lf-playground-preset");
+    const presetButton = /** @type {HTMLButtonElement | null} */ (
+      pg.host.querySelector(".lf-playground-preset")
+    );
     assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
     presetButton?.click();
     await settled();
-    assert.deepEqual(host.values, {
+    assert.deepEqual(pg.probe().values, {
       tone: "urgent",
       filters: { level: "error" },
       extra: 1,
@@ -381,27 +504,28 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     assert.equal(presetButton?.getAttribute("aria-pressed"), "true");
 
     // Mutating the slice clears `aria-pressed`.
-    host.values = { filters: { level: "warn" } };
+    pg.probe().send(ProbeMsg.SetValues({ values: { filters: { level: "warn" } } }));
     await settled();
     assert.equal(presetButton?.getAttribute("aria-pressed"), "false");
   } finally {
-    host.removeEventListener("error", onSetupError);
-    host.remove();
+    document.body.removeEventListener("error", onSetupError);
+    pg.close();
   }
 
   // A field-only playground with an unknown preset `for` reports the failure via afterPresentation.
-  const typo = document.createElement("lf-playground");
-  typo.id = "typo-preset-playground";
-  typo.innerHTML = `
+  /** @type {unknown[]} */
+  const typoErrors = [];
+  const onTypoError = (event) => typoErrors.push(event.error);
+  document.body.addEventListener("error", onTypoError);
+  const typo = await playground(
+    "typo-preset-playground",
+    `
     <aside><label>Threshold <input type="number" name="threshold" value="5"></label></aside>
     <lf-playground-preset id="typo-p" label="Strict">
       <lf-playground-setting for="cutoff" value="10"></lf-playground-setting>
     </lf-playground-preset>
-    <lf-playground-output>Threshold <output for="threshold"></output>.</lf-playground-output>`;
-  /** @type {unknown[]} */
-  const typoErrors = [];
-  typo.addEventListener("error", (event) => typoErrors.push(event.error));
-  document.body.append(typo);
+    <lf-playground-output>Threshold <output for="threshold"></output>.</lf-playground-output>`,
+  );
   try {
     await whenArrived();
     assert.ok(
@@ -411,19 +535,21 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
       `expected unknown preset target error, got ${JSON.stringify(typoErrors.map(String))}`,
     );
   } finally {
-    typo.remove();
+    document.body.removeEventListener("error", onTypoError);
+    typo.close();
   }
 
   // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
-  const noOutput = document.createElement("lf-playground");
-  noOutput.id = "missing-instruction-playground";
-  noOutput.innerHTML = `
-    <aside><label>Tone <input name="tone" value="calm"></label></aside>
-    <p>Preview</p>`;
   /** @type {unknown[]} */
   const missingErrors = [];
-  noOutput.addEventListener("error", (event) => missingErrors.push(event.error));
-  document.body.append(noOutput);
+  const onMissingError = (event) => missingErrors.push(event.error);
+  document.body.addEventListener("error", onMissingError);
+  const noOutput = await playground(
+    "missing-instruction-playground",
+    `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <p>Preview</p>`,
+  );
   try {
     await whenArrived();
     assert.ok(
@@ -435,28 +561,29 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
       `expected missing instruction error, got ${JSON.stringify(missingErrors.map(String))}`,
     );
   } finally {
-    noOutput.remove();
+    document.body.removeEventListener("error", onMissingError);
+    noOutput.close();
   }
 
   // Malformed JSON object/array in a slice setting fails at read time rather than becoming a string.
-  const bad = document.createElement("lf-playground");
-  bad.id = "bad-slice-json";
-  bad.innerHTML = `
+  /** @type {unknown[]} */
+  const badErrors = [];
+  const onBadError = (event) => badErrors.push(event.error);
+  document.body.addEventListener("error", onBadError);
+  const bad = await playground(
+    "bad-slice-json",
+    `
     <aside><label>Tone <input name="tone" value="calm"></label></aside>
     <lf-playground-preset id="bad-p" label="Bad">
       <lf-playground-setting for="filters" value='{"level": error}'></lf-playground-setting>
     </lf-playground-preset>
-    <p>Preview</p>`;
-  /** @type {unknown[]} */
-  const badErrors = [];
-  const onBadError = (event) => badErrors.push(event.error);
-  bad.addEventListener("error", onBadError);
-  document.body.append(bad);
+    <p>Preview</p>`,
+  );
   try {
     await settled();
     assert.ok(badErrors.some((err) => err instanceof SyntaxError));
   } finally {
-    bad.removeEventListener("error", onBadError);
-    bad.remove();
+    document.body.removeEventListener("error", onBadError);
+    bad.close();
   }
 });

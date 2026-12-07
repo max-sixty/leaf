@@ -20,9 +20,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { declare, defineWidget } from "/runtime/effect-widget.js";
+import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/portable-api.js";
-import { bodyText } from "/runtime/lib/data-body.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { labelWords } from "/runtime/lib/words.js";
@@ -170,7 +169,6 @@ const rooms = (node: HTMLElement, host: HTMLElement) =>
 
 function installDrawing(
   node: HTMLElement,
-  host: HTMLElement,
   type: string,
   { svg: markup, height }: { svg: string; height: number },
 ) {
@@ -179,10 +177,9 @@ function installDrawing(
   if (!svg) throw new Error("Pele returned no SVG");
   nameWithoutTooltip(svg);
 
-  host.style.setProperty("--lf-diagram-height", `${height}px`);
-  host.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
-  host.classList.toggle("lf-rendered", true);
-  host.toggleAttribute("data-lf-scroll", true);
+  node.style.setProperty("--lf-diagram-height", `${height}px`);
+  node.style.setProperty("--lf-diagram-padding", `${drawingPadding}px`);
+  node.toggleAttribute("data-lf-scroll", true);
 
   // A class or an entity says its members too, so its name is its label.
   const named = type === "class" || type === "er";
@@ -227,8 +224,7 @@ const Paint = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             node.removeEventListener("click", onClick);
-            host.classList.toggle("lf-rendered", false);
-            host.toggleAttribute("data-lf-scroll", false);
+            node.toggleAttribute("data-lf-scroll", false);
             first.resolve();
           }),
         );
@@ -266,8 +262,7 @@ const Paint = Mount.makeStream(
                     if (narrower.width < drawing.width) drawing = narrower;
                   }
                   drawn = { room: width, width: drawing.width };
-                  if (drawing.svg !== shown)
-                    installDrawing(node, host, normal.type, drawing);
+                  if (drawing.svg !== shown) installDrawing(node, normal.type, drawing);
                   shown = drawing.svg;
                   first.resolve();
                 };
@@ -286,9 +281,15 @@ const Paint = Mount.makeStream(
     ),
 );
 
+const sourceOf = (value: string | null | undefined) =>
+  (value ?? "").replace(/^\n+/, "").trimEnd();
+
 export const Diagram = Html.component({
   name: "Diagram",
-  props: Schema.Struct({ source: Schema.String }),
+  props: Schema.Struct({
+    ...widgetProps,
+    value: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
   model: Schema.Struct({}),
   message: DiagramMessage,
   events: DiagramEvent,
@@ -297,10 +298,13 @@ export const Diagram = Html.component({
   update: {
     ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
   },
-  view: (h) =>
-    h.div.class("lf-diagram-drawing").onMount(Paint({ source: h.props.source })),
+  view: (h) => {
+    const reserved = Number(h.props.attrs?.["data-height"]);
+    return h.div
+      .class("lf-diagram-drawing")
+      .style(reserved > 0 ? { "--lf-diagram-reserved": `${reserved}px` } : {})
+      .onMount(Paint({ source: sourceOf(h.props.value) }));
+  },
 });
 
-defineWidget("lf-diagram", Diagram, {
-  inputs: (host) => ({ source: bodyText(host) }),
-});
+export default defineWidget("lf-diagram", Diagram);

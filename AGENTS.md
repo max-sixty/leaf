@@ -353,9 +353,7 @@ Weigh each addition against what it costs later changes and users, by the same b
 
 - **What it adds**: a mode, branch, special case, allowlist/tolerance member, wait,
   retry, timer, public option, speculative layout space, or reliance on dependency
-  internals. Because Effect is a core dependency, patching Effect or Effect UI
-  internals locally is an accepted cost when the fix has a plausible path upstream and
-  lets Leaf's own code stay strictly idiomatic Effect.
+  internals.
 - **What it repeats**: search across directories, languages and packages by the
   question a helper, constant, selector or check answers, not its name; export, move or
   generate rather than copy.

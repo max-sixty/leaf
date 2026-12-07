@@ -204,25 +204,84 @@ def test_a_section_that_carries_a_layout_keeps_its_blocks_in_its_arrangement(
 
 
 def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
-    """A workspace states no measure, so a width written on a block in a question means
-    nothing there, as it means nothing on a block beside the question."""
+    """A workspace caps prose and stacked options at the reading measure while ignoring
+    `data-width` so wide blocks and across options fill their region; text in its header
+    keeps no measure."""
     source = leaf_page(
         "Question in a workspace",
-        """<header><h1>Question in a workspace</h1></header>
+        """<header><h1>Question in a workspace</h1>
+          <p id="head-bar" style="white-space: nowrap">"""
+        + ("status-token " * 14)
+        + """</p></header>
         <div id="region"><lf-group id="asked" label="Ship it?"><h2 id="asked-h">Ship it?</h2>
+          <p id="prose">Prose inside a wide workspace region stays within the reading measure.</p>
           <div id="wide-evidence" data-width="wide">Evidence.</div>
           <lf-options id="choice"><lf-option id="yes">Yes</lf-option></lf-options>
+          <lf-options id="choice-across" across>
+            <lf-option id="a">Option A</lf-option>
+            <lf-option id="b">Option B</lf-option>
+          </lf-options>
         </lf-group></div>""",
         layout="workspace",
     )
     page = open_page(browser, serve(source))
     resized(page, 1728, 900)
-    width = page.evaluate(
-        """id => document.getElementById(id).getBoundingClientRect().width""", "region"
+    width, measure = page.evaluate(
+        """() => [
+          document.getElementById("region").getBoundingClientRect().width,
+          parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--lf-col")),
+        ]"""
     )
-    for block in ("asked", "wide-evidence"):
+    for block in ("asked", "wide-evidence", "choice-across"):
         box = page.locator(f"#{block}").bounding_box()
         assert box["width"] == pytest.approx(width, abs=1), block
+    for capped in ("prose", "choice"):
+        box = page.locator(f"#{capped}").bounding_box()
+        assert box["width"] == pytest.approx(measure, abs=1), capped
+    assert page.locator("#head-bar").bounding_box()["width"] > measure
+
+
+def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):
+    """`.lf-scroll` lets direct-child media keep its drawn width and scroll sideways,
+    while images nested inside a scrolling table keep `max-width: 100%` and fit their
+    columns."""
+    img_uri = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+        "width='1200' height='900'%3E%3Crect width='1200' height='900'/%3E%3C/svg%3E"
+    )
+    source = leaf_page(
+        "Scroll media scoping",
+        f"""<h1>Scroll media</h1>
+        <div id="direct" class="lf-scroll">
+          <svg id="wide-svg" width="1600" height="80" role="img" aria-label="Wide timeline"></svg>
+        </div>
+        <div id="table-scroll" class="lf-scroll">
+          <table><tbody><tr>
+            <td><img id="cell-before" src="{img_uri}" alt="Before" /></td>
+            <td><img id="cell-after" src="{img_uri}" alt="After" /></td>
+          </tr></tbody></table>
+        </div>""",
+    )
+    page = open_page(browser, serve(source, packages=("ui",), reading=False))
+    resized(page, 1280, 900)
+    readings = page.evaluate(
+        """() => {
+          const direct = document.getElementById("direct");
+          const tableScroll = document.getElementById("table-scroll");
+          return {
+            directScrollW: direct.scrollWidth,
+            directClientW: direct.clientWidth,
+            svgW: Math.round(document.getElementById("wide-svg").getBoundingClientRect().width),
+            tableScrollW: tableScroll.scrollWidth,
+            tableClientW: tableScroll.clientWidth,
+            imgW: Math.round(document.getElementById("cell-before").getBoundingClientRect().width),
+          };
+        }"""
+    )
+    assert readings["svgW"] == 1600, readings
+    assert readings["directScrollW"] > readings["directClientW"], readings
+    assert readings["tableScrollW"] <= readings["tableClientW"] + 1, readings
+    assert readings["imgW"] < readings["tableClientW"] / 2, readings
 
 
 def test_growth_above_the_window_moves_nothing_read_in_a_sidebar_body(browser, serve):

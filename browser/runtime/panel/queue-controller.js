@@ -12,7 +12,7 @@ import { moveScrollerBy } from "../dom/scrolling.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 
 
-import { capitalized, excerptWords } from "../lib/words.js";
+import { capitalized, counted, excerptWords } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { standsAt } from "../readings/user-place.js";
 import { obligationEndingWith } from "../records/obligations/answer.js";
@@ -24,6 +24,7 @@ import {
   threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
+import { newsCount } from "../records/thread/held-news.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -67,6 +68,8 @@ import {
   ON_ME_GROUPINGS,
   queueStop,
 } from "./queue-walk.js";
+
+
 
 
 
@@ -270,6 +273,7 @@ const walkedStop = (get           = readAtom) => {
 
 
 
+
 export function createQueueController({
   controls,
   stage,
@@ -298,6 +302,7 @@ export function createQueueController({
   extendViewMotion,
   paint,
   whenCommitted,
+  takeInJoined,
 }                        ) {
   // On Me holds a card per item standing open, its answers on it, under the groups the
   // `m` walk steps through in the same order (queue-walk.js, `groupsOf`), with what
@@ -764,10 +769,12 @@ export function createQueueController({
   }
 
   // The items On Me seats: those it showed, still in the reading wherever they now
-  // stand, so an answered one stays, and any that joined the list since. They stand in
-  // the walk's groups and order, one joining included, so `m` reaches them down the
-  // list; one joining above the card being read moves nothing on screen, since the
-  // view's scroll anchoring holds that card where it was.
+  // stand, so an answered one stays. One that joins the list while it stands would move
+  // the cards below its place, the card being read among them, so it waits behind the
+  // notice in the view's head, as a row joining Threads does (threads-controller.ts,
+  // `threadsListing`), until the user presses the notice (`admitting`) or comes back to
+  // the list; it then stands in the walk's groups and order, so `m` reaches it down the
+  // list.
   // A card carries the records it carried when the view opened or since (`also`) until
   // the view closes, so where answering a decision leaves a thread's answer about it on
   // a row of its own, the answer stays on the card the user pressed, which offers its
@@ -779,7 +786,9 @@ export function createQueueController({
     lists                               ,
     prevSeated                                  ,
     prevCarrying                                        ,
+    admit         ,
   )
+
 
 
     {
@@ -808,20 +817,36 @@ export function createQueueController({
       return current ? [current] : [];
     });
     const retainedKeys = new Set(retained.map((item) => item.id));
-    const items = [
-      ...retained,
-      ...lists.you.filter(
-        (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
-      ),
-    ];
-    return { items, carrying: nextCarrying };
+    const fresh = lists.you.filter(
+      (item) => !retainedKeys.has(item.id) && !carried.has(item.id),
+    );
+    const seats = prevSeated === null || admit;
+    return {
+      items: seats ? [...retained, ...fresh] : retained,
+      carrying: nextCarrying,
+      joined: seats ? [] : fresh,
+    };
+  }
+
+  // The notice's press: On Me seats what it held (`computeOnMeSeat`) and lands on the
+  // first of them (`takeInJoined`, floating-panel.ts).
+  let admitting = false;
+  function showJoined() {
+    const { joined } = computeOnMeSeat(queueLists(), seated, carrying, false);
+    return takeInJoined(new Set(joined.map((item) => item.id)), () => {
+      admitting = true;
+    });
   }
 
   function onMeProps(
     lists                               ,
     get          ,
   )               {
-    const { items, carrying: nextCarrying } = computeOnMeSeat(lists, seated, carrying);
+    const {
+      items,
+      carrying: nextCarrying,
+      joined,
+    } = computeOnMeSeat(lists, seated, carrying, admitting);
     const seatedKeys = new Set(items.map((item) => item.id));
     const drawing = new Set        ();
     const listOf = (item                )                 =>
@@ -898,6 +923,13 @@ export function createQueueController({
       },
       seated: { items, carrying: nextCarrying },
       clearOpenItem: getOpenItem() !== null && activeOpen === null,
+      joined: joined.length
+        ? {
+            text: newsCount(joined.length),
+            label: counted(joined.length, "new waiting on me", "new waiting on me"),
+            open: showJoined,
+          }
+        : null,
     };
   }
 
@@ -937,6 +969,7 @@ export function createQueueController({
         },
         seated: null,
         clearOpenItem: getOpenItem() !== null,
+        joined: null,
       };
     }
     const goals = get(planAtom)?.steps ?? [];
@@ -987,6 +1020,7 @@ export function createQueueController({
       },
       seated: null,
       clearOpenItem: getOpenItem() !== null && activeOpen === null,
+      joined: null,
     };
   }
 
@@ -1127,6 +1161,7 @@ export function createQueueController({
     if (reading.seated) {
       seated = reading.seated.items;
       carrying = reading.seated.carrying;
+      admitting = false;
     }
     if (reading.clearOpenItem) setOpenItem(null);
   }
@@ -1137,6 +1172,9 @@ export function createQueueController({
     trail                       ,
   ) {
     if (after?.view !== "queue") seated = null;
+    // A list the user comes back to seats what joined it while they were away, as
+    // Threads draws whole on its next opening.
+    if (after?.view === "queue" && before?.view !== "queue") admitting = true;
     // On Me, put away under a view opened over it, seats again what still waits on the
     // user (`computeOnMeSeat`); left for another list, it seats afresh when it opens again.
     if (
@@ -1144,7 +1182,7 @@ export function createQueueController({
       trail.at(-2) === before &&
       getQueueTab() === "you"
     ) {
-      const next = computeOnMeSeat(queueLists(), seated, carrying);
+      const next = computeOnMeSeat(queueLists(), seated, carrying, false);
       seated = next.items;
       carrying = next.carrying;
     }

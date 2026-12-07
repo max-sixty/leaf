@@ -1024,9 +1024,8 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
      * parts or a `main` that carries a Layout holds them (`page check` advises against
      * it, `parts-in-layout`), the list is a strip's row over the open part.
      *
-     * The holder asks its `main` whether it carries a Layout (`--lf-layout-box`, which
-     * doesn't inherit), and tells what it holds by `--lf-parts-column`, this sheet's own,
-     * since a style query asks only an element's parent. So no rule here names a Layout.
+     * Delivery marks a `main` holding parts without a Layout of its own as
+     * `data-lf-layout-shell="parts"`, so no rule here names a Layout.
      *
      * A part is a section of the page, not a box on it: like `main`, it trims its edges
      * and draws nothing, and its Layout sets its padding. Its focus ring is a tab
@@ -1059,81 +1058,74 @@ lf-tabs[data-lf-views] > [data-lf-gen] > .lf-tabs-view > [data-lf-authored] > lf
       > lf-part:not([hidden]) {
       --lf-block-frame: trim;
     }
-    @scope (body > main > lf-parts) {
-      @container not style(--lf-layout-box: 1) {
-        :scope:is(lf-parts)[data-lf-views] {
-          --lf-parts-column: 1;
-        }
-        @container lf-shell (width < 44rem) {
-          :scope:is(lf-parts) {
-            --lf-tabs-top-outer: var(--lf-top);
-          }
+    @scope (body > main[data-lf-layout-shell="parts"] > lf-parts) {
+      @container lf-shell (width < 44rem) {
+        :scope:is(lf-parts) {
+          --lf-tabs-top-outer: var(--lf-top);
         }
       }
-      @container style(--lf-parts-column: 1) {
+      :scope:is(lf-parts)[data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > .lf-tabstrip {
+        --lf-tabstrip-flow: column;
+        gap: 0;
+        scroll-padding-inline: 0;
+        scroll-padding-block: var(--lf-tab-row-h);
+      }
+      :scope:is(lf-parts)[data-lf-views]
+        > [data-lf-gen]
+        > .lf-tabs-view
+        > .lf-tabstrip
+        > .lf-tabstrip-scroll {
+        display: none;
+      }
+      @container lf-shell (width >= 44rem) {
+        :scope:is(lf-parts)[data-lf-views]::before {
+          content: none;
+        }
         :scope:is(lf-parts)[data-lf-views]
           > [data-lf-gen]
           > .lf-tabs-view
           > .lf-tabstrip {
-          --lf-tabstrip-flow: column;
-          gap: 0;
-          scroll-padding-inline: 0;
-          scroll-padding-block: var(--lf-tab-row-h);
+          /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
+          padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
+          border-bottom: 0;
+          border-radius: 0;
+          --lf-tabstrip-bg: var(--lf-ground);
+        }
+      }
+      @container lf-shell (width < 44rem) {
+        :scope:is(lf-parts) > lf-part,
+        :scope:is(lf-parts) > [data-lf-authored] > lf-part,
+        :scope:is(lf-parts)
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > [data-lf-authored]
+          > lf-part {
+          --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
         }
         :scope:is(lf-parts)[data-lf-views]
           > [data-lf-gen]
           > .lf-tabs-view
-          > .lf-tabstrip
-          > .lf-tabstrip-scroll {
+          > .lf-tabbar {
+          display: flex;
+          position: sticky;
+          top: var(--lf-top);
+          --lf-head-inset: 0px;
+          border-block-start: 1px solid var(--lf-border);
+        }
+        :scope:is(lf-parts)[data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabstrip[popover]:not(:popover-open) {
           display: none;
         }
-        @container lf-shell (width >= 44rem) {
-          :scope:is(lf-parts)[data-lf-views]::before {
-            content: none;
-          }
-          :scope:is(lf-parts)[data-lf-views]
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > .lf-tabstrip {
-            /* Room for a focus ring at the header's foot, where it scrolls (layouts.css). */
-            padding: calc(var(--lf-sp-4) - var(--lf-focus-ring-room)) 8px var(--lf-sp-4);
-            border-bottom: 0;
-            border-radius: 0;
-            --lf-tabstrip-bg: var(--lf-ground);
-          }
-        }
-        @container lf-shell (width < 44rem) {
-          :scope:is(lf-parts) > lf-part,
-          :scope:is(lf-parts) > [data-lf-authored] > lf-part,
-          :scope:is(lf-parts)
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > [data-lf-authored]
-            > lf-part {
-            --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
-          }
-          :scope:is(lf-parts)[data-lf-views]
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > .lf-tabbar {
-            display: flex;
-            position: sticky;
-            top: var(--lf-top);
-            --lf-head-inset: 0px;
-            border-block-start: 1px solid var(--lf-border);
-          }
-          :scope:is(lf-parts)[data-lf-views]
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > .lf-tabstrip[popover]:not(:popover-open) {
-            display: none;
-          }
-          :scope:is(lf-parts)[data-lf-views]
-            > [data-lf-gen]
-            > .lf-tabs-view
-            > .lf-tabstrip[popover]:popover-open {
-            margin-inline: 6px;
-          }
+        :scope:is(lf-parts)[data-lf-views]
+          > [data-lf-gen]
+          > .lf-tabs-view
+          > .lf-tabstrip[popover]:popover-open {
+          margin-inline: 6px;
         }
       }
     }

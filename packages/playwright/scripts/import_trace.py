@@ -7,8 +7,9 @@
 
 The archive remains the evidence owner. This producer reads entries in memory,
 never extracts archive paths, and imports original raster bytes through the
-chosen Leaf launcher's page-media command. Stdout is the complete manifest for
-`leaf data set`; diagnostics use stderr. The page must already bind its source.
+chosen Leaf launcher's page-media command (`--leaf`, defaulting to `LEAF_BIN`
+from `leaf package run`). Stdout is the complete manifest for `leaf data set`;
+diagnostics use stderr.
 Native methods and input events retain selector, key, pointer coordinates and the
 input snapshot's viewport for interaction review. Other API parameters remain in the archive and viewer, since
 a manifest reaches every page user and should not duplicate URLs or filled values.
@@ -384,8 +385,11 @@ def import_trace(trace: Path, *, page: Path, launcher: Path, viewer_url: str) ->
 @click.option(
     "--leaf",
     "launcher",
+    envvar="LEAF_BIN",
+    show_envvar=True,
     required=True,
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Leaf launcher, which `leaf package run` sets.",
 )
 @click.option(
     "--viewer-url",

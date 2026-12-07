@@ -31,6 +31,7 @@ node-checks = "pnpm run check"
 # Refresh the local Antigravity `leaf` plugin from `main` after landing (`wt landed`
 # or `wt merge`), since `agy plugin` has no `update` subcommand and does not
 # auto-update URL installs. No-op where Antigravity or its `leaf` plugin isn't installed.
+# TODO(2026-12-06): rate-limit to hourly if per-merge refreshes become disruptive.
 [[post-merge]]
 agy-plugin = 'if command -v agy >/dev/null 2>&1 && [ -d "$HOME/.gemini/config/plugins/leaf" ]; then agy plugin install https://github.com/max-sixty/leaf; fi'
 

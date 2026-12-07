@@ -255,6 +255,13 @@ export function whileConnected(
   });
 }
 
+// The owner of each paint `frameFor` has queued and not yet run, by its callback's id.
+const askedPaints = new Map                 ();
+/** The owners of the paints `frameFor` has queued and not yet run, each once. A reader
+ * outside the page whose wait for the rendering to settle ran out names them, as the
+ * widgets still asking for a paint. */
+export const paintsAsked = () => [...new Set(askedPaints.values())];
+
 /** One coalesced nextRender callback while the owner stands. A departure cancels
  * pending work; the callback also checks connection before the arrival batch runs.
  * A return permits fresh scheduling, without replaying the cancelled callback. */
@@ -263,15 +270,18 @@ export function frameFor(owner         , run            ) {
   watchOwner(owner, {
     disconnect() {
       cancelRender(frame);
+      askedPaints.delete(frame);
       frame = 0;
     },
   });
   return () => {
     if (frame || !owner.isConnected) return;
     frame = nextRender(() => {
+      askedPaints.delete(frame);
       frame = 0;
       if (owner.isConnected) run();
     });
+    askedPaints.set(frame, owner);
   };
 }
 

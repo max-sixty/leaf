@@ -80,7 +80,7 @@ class RenderReading:
 
 def _projection_was_applied(failed_stage: str | None) -> bool:
     """Whether the readiness failure happened after authoritative presentation."""
-    return failed_stage in (None, "arrived", "rendering", "pageSettled")
+    return failed_stage in (None, "arrived", "pageSettled")
 
 
 def _render_page(
@@ -246,6 +246,10 @@ def _render_page(
         page_code.extend(code.findings(page, unready))
         if page_code:
             return ended([], complete=True)
+    if unready is not None and unready.stage == "rendering":
+        # Every reading below waits for the page's rendering to settle (`rendered`),
+        # which this page's never does, so it is read no further.
+        return ended([*errors, unready_finding(unready)])
     if unready is not None:
         failed_stage = unready.stage
         unsettled = [unready_finding(unready)]

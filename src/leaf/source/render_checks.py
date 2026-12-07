@@ -384,6 +384,13 @@ UNREADY = {
 }
 # How long a page that has missed its deadline gets to say which stage it is at.
 _STAGE_READ_MS = 5_000
+# The elements whose paints the page still owes (`paintsAsked`, runtime/dom/arrivals.js),
+# in the words a finding names an element by: a widget whose paint schedules another
+# keeps its rendering from settling, and its author needs to know which one it is.
+_PAINTS_ASKED = """() => {
+  const asked = document.querySelector('script[data-lf-entry]')?.lfPaintsAsked?.();
+  return (asked ?? []).map((el) => `<${el.localName}${el.id ? ' id=' + el.id : ''}>`);
+}"""
 
 
 class PageNotReady(TimeoutError):
@@ -512,7 +519,24 @@ def wait_until_ready(
     if stage == "ready":
         return
     words = UNREADY[stage].format_map(asked["held"] or {})
-    raise PageNotReady(stage, f"{words}: no progress in {timeout_ms}ms")
+    message = f"{words}: no progress in {timeout_ms}ms"
+    if stage == "rendering" and (painting := _paints_asked(page)):
+        were = "was" if len(painting) == 1 else "were"
+        message += f", and {', '.join(painting)} {were} still asking for a paint"
+    raise PageNotReady(stage, message)
+
+
+def _paints_asked(page) -> list[str]:
+    """The elements whose paints the page still owes, read through a bounded wait as the
+    stage is, or none where the page doesn't answer in time."""
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
+    try:
+        return page.wait_for_function(
+            _PAINTS_ASKED, timeout=_STAGE_READ_MS
+        ).json_value()
+    except PlaywrightTimeout:
+        return []
 
 
 # The words of Playwright's error for a call whose document went away under it.

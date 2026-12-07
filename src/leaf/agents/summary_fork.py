@@ -6,8 +6,8 @@ where the line fork does.
 Leaf suggests a range of a long thread to summarize (`thread_context.summary_hint`).
 The user chose to have a fork write it, rather than leave it to the turn that answers
 the user, which often skips it, and to make it at the line fork's moment rather than
-at the turn's end with the clerk (`clerk.py`): the user has just written in the
-thread, which is changing anyway, and the summary usually lands before the session's
+at the turn's end with the turn-end check (`turn_end_check.py`): the user has just
+written in the thread, which is changing anyway, and the summary usually lands before the session's
 answer does, whereas at the turn's end it would land while the user reads that
 answer, and drop once they reply. They also chose that summarizing comes second to
 answering. So the summary is a fork of its own, started
@@ -47,23 +47,24 @@ in full the question a kept answer replies to.
 
 The fork writes the prose from the whole thread (`forks._thread_data`): the original
 messages under any summary the range takes in, which the new summary replaces. It
-follows the agent's guidance for what a summary holds (`GUIDANCE`), as the clerk
-follows the agent's guidance for what it writes, so a change to either is made once,
-in the reference.
+follows the agent's guidance for what a summary holds (`GUIDANCE`), as the turn-end
+check follows the agent's guidance for what it writes, so a change to either is made
+once, in the reference.
 
 Leaf writes the summary as the agent's (`thread.cmd_summarize`), and the user never
 meets the fork. It writes nothing once the page is no longer the session's, or where
 the summary, had it been written as the fork was asked, would no longer be in force
 (`_fence`), as when a summary written in the thread since replaced it
-(`events.active_summaries`). The agent hears what Leaf wrote at its next step,
-with its id, range and words, as its own (`clerk.queue`), and replaces it as it would
-a summary it wrote. The page's diagnostics note each outcome (`summary_fork`), with
-the fork's usage, time and what it resent, as `forks` notes the line fork's.
+(`events.active_summaries`). The agent hears what Leaf wrote, with its id, range and
+words, as `agent_queue.py` says. The page's diagnostics note each outcome
+(`summary_fork`), with the fork's usage, time and what it resent, as `forks` notes the
+line fork's.
 """
 
 from pathlib import Path
 
-from leaf.agents.clerk import queue, read_answer, reference_paragraph
+from leaf.agents.agent_queue import queue
+from leaf.agents.carrier import WORDS, read_answer, reference_paragraph, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns
@@ -88,7 +89,7 @@ ANSWER = {
             "properties": {
                 "from": {"type": "string", "minLength": 1},
                 "through": {"type": "string", "minLength": 1},
-                "text": {"type": "string", "minLength": 1, "pattern": r"\S"},
+                "text": WORDS,
             },
             "required": ["from", "through", "text"],
             "additionalProperties": False,
@@ -109,7 +110,8 @@ _WEIGHED = "summary-fork"
 def due(page: PageTransaction, basis: dict) -> dict | None:
     """The basis of the fork to make beside the line fork for the round `basis`
     names on `page`, where Leaf suggests a range of its thread to summarize (`from`,
-    `through`); else None."""
+    `through`); else None. Its `kind` sends the fork's report to `take_answer`
+    (`hooks.cmd_fork`)."""
     threads = build_threads(page.events, active_enclosing(page.page_dir))
     thread = threads.get(basis["thread"])
     if thread is None:
@@ -119,7 +121,7 @@ def due(page: PageTransaction, basis: dict) -> dict | None:
     if hint is None:
         return None
     return {
-        "duty": "summary",
+        "kind": "summary",
         "page": basis["page"],
         "thread": basis["thread"],
         "from": hint["from"],
@@ -158,20 +160,17 @@ Reply with this JSON alone: {{"from": "<the range's first message id>", "through
 </leaf-summary-fork>"""
 
 
-def take_answer(
-    session_id: str,
-    basis: dict,
-    *,
-    answer: str | None,
-    failed: str | None,
-    run: dict | None = None,
-) -> dict:
-    """Write the fork's summary as the agent's over the range it chose, and tell the
-    agent; or nothing, where the fork folds nothing or `_fence` stops it; or tell the
-    agent the range `basis` suggested, where the fork failed, its answer doesn't fit
+def take_answer(session_id: str, payload: dict) -> dict:
+    """Leaf's answer to the module's report of the fork (`hooks.cmd_fork`): its
+    `answer`, or why there is none (`failed`), with the basis `due` gave it. Write
+    the fork's summary as the agent's over the range it chose, and tell the agent;
+    or nothing, where the fork folds nothing or `_fence` stops it; or tell the agent
+    the range the basis suggested, where the fork failed, its answer doesn't fit
     `ANSWER`, or Leaf can't take its range (`_fence`, admission). What came of it is
-    noted in the page's diagnostics, with what `carrier.run_facts` read of the fork's
-    run (`run`)."""
+    noted in the page's diagnostics, with what `carrier.run_facts` read of the
+    fork's run, and returned with a line for the module's debug log."""
+    basis = payload["basis"]
+    answer, failed = payload.get("answer"), payload.get("failed")
     page_dir = Path(basis["page"])
     outcome: dict
     chosen: dict = {}
@@ -209,10 +208,11 @@ def take_answer(
             "suggested": {"from": basis["from"], "through": basis["through"]},
             **{key: chosen[key] for key in ("from", "through") if key in chosen},
             **outcome,
-            **(run or {}),
+            **run_facts(payload),
         },
     )
-    return outcome
+    log = f"the summary fork for thread {basis['thread']}: {outcome['outcome']}"
+    return {**outcome, "log": log}
 
 
 def _fence(page: PageTransaction, session_id: str, basis: dict, chosen: dict) -> bool:

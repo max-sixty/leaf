@@ -4,9 +4,9 @@
    - Renders the outer `<tag>` once on first render (with authored attributes, declared
      registry marks, `.prop("lfSourceNode", node)`, and lazy host-backed services —
      no two-phase rebuild of nested children).
-   - Loads `/widgets/<tag>.js` once per tag, rendering bare authored children while
-     loading (preserving user edits made during slow loads via seat-scoped
-     `FallbackCarry`) and Leaf's failure box beside authored children on failure.
+   - Lazily loads `/widgets/<tag>.js` via Effect UI `Component.lazy` (rendering `inert`
+     authored children while waiting for the module or initial page data, and Leaf's
+     failure box beside authored children on load, input, or render failure).
    - Reads ONE pure per-seat derived props atom combining `WidgetState` (reusing
      `widgetStateWith`), declared `Kept` keys (scoped to page or message), dynamic
      `source=` data readings (`joinDataDelivery`), producer-scoped `Output(scopedId)`,
@@ -38,9 +38,10 @@ import { holdRendering } from "../base/rendering.js";
 import { sameFields, share } from "../base/snapshot.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { failSoft, placesFailure, reportFailure } from "../lib/failure.js";
+import { failSoft, placesFailure, reportFailure, showFailure } from "../lib/failure.js";
 import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
+import { watchOwner } from "../dom/arrivals.js";
 import {
   drawNodes,
   drawSource,
@@ -50,10 +51,8 @@ import {
   SourceElementRef,
 
 
-
 } from "../readings/authored-tree.js";
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
-import { beginScopedCarry } from "../records/carry.js";
 import { projectMarked } from "../records/projection/data.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import {
@@ -62,10 +61,9 @@ import {
   readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
-import {
-  hasImportedWidgetModule,
-  importWidgetModule,
-} from "../records/widget-loader.js";
+import { lazyWidgetFor } from "../records/widget-loader.js";
+import { setMessagePendingTaskHandler } from "../records/thread/messages.js";
+import { widgetDescriptor } from "../records/widget-descriptors.js";
 import {
   bindingAttributes,
   registry,
@@ -75,13 +73,13 @@ import {
   attachApplicationPresentation,
   attachWidgetPresentation,
   presentDocument,
+  reportPresentationError,
 } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
   mountOutputProducer,
   PAGE_OUTPUT_SCOPE,
   scopeKeyOf,
-  widgetComponent,
   widgetMeta,
 
 } from "../state/widget-output.js";
@@ -105,67 +103,9 @@ import {
   renderFailureWithAuthored,
   unregisterCommitted,
   WidgetOutput,
-  wrapSeatedBox,
-} from "./widget-primitives.js";
+} from "../readings/widget-primitives.js";
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
-// mount-order seam in `build/vendor.mjs` so async mounts run post-commit on connected DOM
-// nodes), with a direct WeakMap cache for widgets already registered synchronously.
-const readyWidgets = new WeakMap                                        ();
-const lazyWidgets = new Map                       ();
-
-const lazyWidgetFor = (tag        )                => {
-  // Once a module import has started for `tag` (via `warmWidgetModules` or `Component.lazy`),
-  // keep the fulfilled `import()` module default authoritative so a module that calls
-  // `defineWidget(...)` and then throws (or omits `export default`) still fails cleanly
-  // in its Seat instead of bypassing the error via `widgetComponent(tag)`.
-  if (!hasImportedWidgetModule(tag) && !lazyWidgets.has(tag)) {
-    const registered = widgetComponent(tag)                                       ;
-    if (registered) {
-      let wrapped = readyWidgets.get(registered);
-      if (!wrapped) {
-        wrapped = wrapSeatedBox(tag, registered)         ;
-        readyWidgets.set(registered, wrapped);
-      }
-      return wrapped;
-    }
-  }
-  let lazy = lazyWidgets.get(tag);
-  if (!lazy) {
-    lazy = Component.lazy(tag, async () => {
-      const mod = await importWidgetModule(tag);
-      const Inner = mod?.default                                       ;
-      if (!Inner) {
-        throw new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-      }
-      return wrapSeatedBox(tag, Inner)         ;
-    })         ;
-    lazyWidgets.set(tag, lazy);
-  }
-  return lazy;
-};
 
 // Live Seat controllers keyed by their rendered `<tag>` host element (for render-gate
 // replay idempotence checks).
@@ -333,6 +273,7 @@ function createSeatController(initialNode               )                 {
 
   let currentNode = initialNode;
   let host                 = null;
+  let ownerConnected = false;
   let disposed = false;
   let renderRegion                                                     = null;
   let activeTicket
@@ -400,22 +341,46 @@ function createSeatController(initialNode               )                 {
     return next;
   };
 
+  const regionNameOf = ()         => {
+    const id = currentNode.attrs.id ?? "";
+    return !currentNode.inExhibit && Boolean(id)
+      ? `widget:${id}:render`
+      : `seat:${currentNode.tag}:${++seatRegions}`;
+  };
+  let assignedRegionName                = null;
+  const attachRegion = ()         => {
+    const id = currentNode.attrs.id ?? "";
+    const namedWidget = !currentNode.inExhibit && Boolean(id);
+    const regionName = (assignedRegionName ??= regionNameOf());
+    renderRegion ??= namedWidget
+      ? attachWidgetPresentation(id)
+      : attachApplicationPresentation(regionName);
+    return regionName;
+  };
+
   const stageRenderTicket = () => {
     if (!renderRegion || activeTicket) return;
     activeTicket = renderRegion.present();
   };
 
-  // Single state-driven readiness gate: a mounted Seat holds `holdRendering()` and its
+  // Single state-driven readiness gate: a connected Seat holds `holdRendering()` and its
   // presentation region ticket whenever it has not yet committed its latest external
-  // state or a child `HoldPresentation()` subscription is still open.
+  // state or a child `HoldPresentation()` / `PendingTaskEvent` hold is still open.
   const syncReadiness = () => {
     if (!host) return;
     if (!committed || openHolds.size > 0) {
-      readyHold ??= holdRendering();
-      stageRenderTicket();
+      if (ownerConnected) {
+        readyHold ??= holdRendering();
+        stageRenderTicket();
+      }
       return;
     }
-    if (boxCommitted && reportedError === null) setStatus("rendered");
+    if (
+      boxCommitted &&
+      reportedError === null &&
+      documentRuntime.registry.get(softFailureAtom) === null
+    )
+      setStatus("rendered");
     const ticket = activeTicket;
     activeTicket = null;
     ticket?.resolve(undefined);
@@ -432,6 +397,27 @@ function createSeatController(initialNode               )                 {
       syncReadiness();
     };
     Promise.resolve(complete).then(release, release);
+  };
+
+  const holdPendingTask = (complete                      ) => {
+    if (openHolds.has(complete)) return;
+    const seq = commitSeq;
+    openHolds.add(complete);
+    syncReadiness();
+    Promise.resolve(complete).then(
+      () => {
+        if (!openHolds.delete(complete)) return;
+        syncReadiness();
+      },
+      (reason) => {
+        if (!openHolds.delete(complete)) return;
+        if (host) {
+          if (seq === commitSeq) showFailure(host, reason);
+          reportPresentationError(reason);
+        }
+        syncReadiness();
+      },
+    );
   };
 
   const recordPrimitiveSnapshots = (
@@ -703,42 +689,38 @@ function createSeatController(initialNode               )                 {
     keeper = nextKeeper;
     registerCommitted(activeHost, () => nextKeeper.committed());
 
-    // Every mounted Seat attaches a presentation region so `whenApplicationPresented()`
-    // and thread-scoped `whenWidgetsPresented()` wait for lazy widget imports and any
-    // `HoldPresentation()` holds, using the canonical `widget:${id}:render` region for
-    // every named non-exhibit widget (page and message scopes alike).
-    const namedWidget = !currentNode.inExhibit && Boolean(id);
-    const regionName = namedWidget
-      ? `widget:${id}:render`
-      : `seat:${currentNode.tag}:${++seatRegions}`;
-    renderRegion = namedWidget
-      ? attachWidgetPresentation(id, "render")
-      : attachApplicationPresentation(regionName);
-    syncReadiness();
-    if (hasInputs) {
-      leaveData = joinDataDelivery(
-        regionName,
-        ...(namedWidget ? [`widget:${id}:preparation`] : []),
-      );
-    }
+    // Every connected Seat attaches one presentation region (`widget:${id}:render` for
+    // named non-exhibit widgets, `seat:${tag}:${n}` otherwise) so `whenApplicationPresented()`
+    // and thread-scoped `whenWidgetsPresented()` wait for initial draw, `HoldPresentation()`,
+    // and any bubbling `PendingTaskEvent` through one path. `watchOwner` pauses the region
+    // and cancels active holds while a script imperatively detaches the host from DOM, and
+    // re-holds any unresolved `openHolds` on reconnect.
+    const regionName = (assignedRegionName ??= regionNameOf());
+    const stopOwner = watchOwner(activeHost, {
+      connect() {
+        ownerConnected = true;
+        attachRegion();
+        stageRenderTicket();
+        syncReadiness();
+      },
+      disconnect() {
+        ownerConnected = false;
+        const ticket = activeTicket;
+        activeTicket = null;
+        ticket?.resolve(undefined);
+        renderRegion?.disconnect();
+        renderRegion = null;
+        readyHold?.("cancel");
+        readyHold = null;
+      },
+    });
+    if (hasInputs) leaveData = joinDataDelivery(regionName);
     if (id && decl?.outputs) {
       producer ??= mountOutputProducer(scope, id, currentNode.tag);
     }
 
-    const drawnAbort = new AbortController();
-    activeHost.addEventListener(
-      PENDING_TASK,
-      (event) => {
-        // Direct host drawings (`origin === activeHost`) hold this Seat's render ticket
-        // (`widget:${id}:render`) for data-version stamping, while still bubbling to
-        // `document` so `widget-controller.ts` holds `widget:${id}:preparation`.
-        if (event.composedPath()[0] === activeHost) {
-          holdPresentation((event                    ).complete);
-        }
-      },
-      { signal: drawnAbort.signal },
-    );
-    if (hasInputs) {
+    const drawnAbort = hasInputs ? new AbortController() : null;
+    if (drawnAbort) {
       activeHost.addEventListener(
         "drawn",
         (event) => {
@@ -787,7 +769,7 @@ function createSeatController(initialNode               )                 {
       setSoftFailure(null);
       seatControllers.delete(activeHost);
       unsubscribeExternal();
-      drawnAbort.abort();
+      drawnAbort?.abort();
       nextKeeper.cancel();
       if (keeper === nextKeeper) keeper = null;
       unregisterCommitted(activeHost);
@@ -795,15 +777,9 @@ function createSeatController(initialNode               )                 {
       openHolds.clear();
       leaveData?.();
       leaveData = null;
-      const ticket = activeTicket;
-      activeTicket = null;
-      ticket?.resolve(undefined);
-      renderRegion?.disconnect();
-      renderRegion = null;
       producer?.release();
       producer = null;
-      readyHold?.("cancel");
-      readyHold = null;
+      stopOwner();
       unmountReplay();
       unmountSoftFailure();
       unmountStatus();
@@ -812,17 +788,8 @@ function createSeatController(initialNode               )                 {
   };
 
   const controller                 = {
-    get node() {
-      return currentNode;
-    },
-    set node(value               ) {
-      currentNode = value;
-    },
     get host() {
       return host;
-    },
-    set host(value                ) {
-      host = value;
     },
     derivedAtom,
     hostStateAtom,
@@ -833,6 +800,7 @@ function createSeatController(initialNode               )                 {
     },
     mountHost,
     holdPresentation,
+    holdPendingTask,
     publishOutputs,
     onCommitted,
     onWaitingOrFailed,
@@ -874,37 +842,6 @@ const SeatMsg = UiSchema.TaggedEnum({
   Outputs: { reports: Schema.Array(Schema.Any) },
 });
 
-// Mount attached to the `Initial` fallback inside `<tag>` delegating fallback control
-// carry to the canonical carry module (`records/carry.ts`, `beginScopedCarry`) and
-// settling readiness once `settledWaiting` becomes true.
-const FallbackCarry = Mount.make(
-  "leaf/FallbackCarry",
-  {
-    args: {
-      controller: ControllerRef,
-      settledWaiting: Schema.Boolean,
-      commitSeq: Schema.Number,
-    },
-  },
-  (anchor         , { controller }, changes) =>
-    Effect.gen(function* () {
-      const restore = beginScopedCarry(anchor);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          restore(controller.host, (run) => {
-            void afterDraw(run);
-          });
-        }),
-      );
-      yield* Stream.runForEach(changes, ({ controller: next, settledWaiting }) =>
-        Effect.sync(() => {
-          if (settledWaiting) next.onWaitingOrFailed(null);
-        }),
-      );
-      return Component.noop;
-    }),
-);
-
 // Mount that notifies the controller when a Seat renders a failure or waiting-data state
 // (keeps `view` 100% pure with zero side effects during render).
 const SeatStatusMount = Mount.make(
@@ -941,7 +878,7 @@ const SeatHostMount = Mount.make(
     }),
 );
 
-const drawFallbackCarry = (
+const drawInertAuthored = (
   h                             ,
   controller                ,
   node               ,
@@ -968,12 +905,16 @@ const drawFallbackCarry = (
           });
         })
       : drawNodes(h, node.children);
-  return h.span
+  const span = h.span
     .attr("data-lf-authored", "")
     .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
-    .style({ display: "contents" })
-    .onMount(FallbackCarry({ controller, settledWaiting, commitSeq })         )
-    .children(children);
+    .attr("inert", "")
+    .style({ display: "contents" });
+  return (
+    settledWaiting
+      ? span.onMount(SeatStatusMount({ controller, error: null, commitSeq })         )
+      : span
+  ).children(children);
 };
 
 const drawSeatFailure = (
@@ -1026,47 +967,49 @@ const SeatInner = Html.component({
       );
     }
     const Target = lazyWidgetFor(node.tag);
+    const drawBody = () => {
+      if (derived.waitingData) {
+        void Target.preload().catch(() => {});
+        return drawInertAuthored(
+          h,
+          controller,
+          node,
+          true,
+          derived.commitSeq,
+          derived.activeView,
+        );
+      }
+      return Target(h, {
+        key: node.tag,
+        props: {
+          innerProps: derived.props,
+          quietWords: derived.quietWords,
+          flow: isFlowNode(node),
+          authoredChildren: node.children,
+          commitSeq: derived.commitSeq,
+          onSettled: controller.onCommitted,
+          onFailure: controller.onWaitingOrFailed,
+          onEmit: controller.onEmit,
+        },
+        fallback: (result) =>
+          result._tag === "Failure"
+            ? drawSeatFailure(h, controller, node, result.cause, derived.commitSeq)
+            : drawInertAuthored(
+                h,
+                controller,
+                node,
+                false,
+                derived.commitSeq,
+                derived.activeView,
+              ),
+      });
+    };
+    if (!registry[node.tag]?.outputs) return drawBody();
     return WidgetOutput(h, {
       onEmit: {
         Reported: ({ reports }) => SeatMsg.Outputs({ reports }),
       },
-      view: () => {
-        if (derived.waitingData) {
-          void Target.preload?.();
-          return drawFallbackCarry(
-            h,
-            controller,
-            node,
-            true,
-            derived.commitSeq,
-            derived.activeView,
-          );
-        }
-        return Target(h, {
-          key: node.tag,
-          props: {
-            innerProps: derived.props,
-            quietWords: derived.quietWords,
-            flow: isFlowNode(node),
-            authoredChildren: node.children,
-            commitSeq: derived.commitSeq,
-            onSettled: controller.onCommitted,
-            onFailure: controller.onWaitingOrFailed,
-            onEmit: controller.onEmit,
-          },
-          fallback: (result) =>
-            result._tag === "Failure"
-              ? drawSeatFailure(h, controller, node, result.cause, derived.commitSeq)
-              : drawFallbackCarry(
-                  h,
-                  controller,
-                  node,
-                  false,
-                  derived.commitSeq,
-                  derived.activeView,
-                ),
-        });
-      },
+      view: drawBody,
     });
   },
 });
@@ -1174,3 +1117,97 @@ export function installWidgetSeats() {
 }
 
 installWidgetSeats();
+
+// Document-level adapter for the Web Components `pending-task` protocol: routes events
+// bubbling from inside a mounted `Seat` into that Seat's single `widget:${id}:render`
+// readiness gate, and holds an element-scoped region for undeclared custom elements,
+// non-module widgets, and `lf-sample` frames outside a Seat.
+const unseatedTasks = new WeakMap
+
+
+
+
+
+
+ ();
+let unseatedRegions = 0;
+
+function handlePendingTask(event                  ) {
+  const path = event.composedPath();
+  for (const node of path) {
+    if (node instanceof Element) {
+      const seat = seatControllers.get(node);
+      if (seat) {
+        seat.holdPendingTask(event.complete);
+        return;
+      }
+    }
+  }
+  // Walk the composed path for an enclosing declared widget (e.g., a page-script widget
+  // with no module whose child button dispatches `PendingTaskEvent`), falling back to the
+  // dispatching element for undeclared custom elements and `lf-sample` frames.
+  const owner =
+    path.find(
+      (node)                  =>
+        node instanceof Element && Boolean(widgetDescriptor(node)),
+    ) ?? (path[0] instanceof Element ? path[0] : null);
+  if (!owner) return;
+  let state = unseatedTasks.get(owner);
+  if (!state) {
+    const descriptor = widgetDescriptor(owner);
+    const regionName =
+      descriptor && !owner.matches("[data-lf-exhibit] *")
+        ? `widget:${descriptor.id}:render`
+        : `element:${owner.localName}:drawing:${++unseatedRegions}`;
+    const entry
+
+
+
+
+
+
+      = (state = {
+      holds: new Map(),
+      handle: null,
+      regionName,
+    });
+    unseatedTasks.set(owner, entry);
+    watchOwner(owner, {
+      connect() {
+        for (const [promise, release] of entry.holds)
+          if (!release) entry.holds.set(promise, holdRendering());
+        if (entry.holds.size && !entry.handle) {
+          entry.handle = attachApplicationPresentation(entry.regionName);
+          entry.handle
+            .present((reason) => showFailure(owner, reason))
+            .resolve(Promise.all(entry.holds.keys()));
+        }
+      },
+      disconnect() {
+        entry.handle?.disconnect();
+        entry.handle = null;
+        for (const [promise, release] of entry.holds) {
+          release?.("cancel");
+          entry.holds.set(promise, null);
+        }
+      },
+    });
+  }
+  const entry = state;
+  if (entry.holds.has(event.complete)) return;
+  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
+  const done = () => {
+    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
+    entry.holds.delete(event.complete);
+  };
+  Promise.resolve(event.complete).then(done, done);
+  if (owner.isConnected) {
+    entry.handle ??= attachApplicationPresentation(entry.regionName);
+    entry.handle
+      .present((reason) => showFailure(owner, reason))
+      .resolve(Promise.all(entry.holds.keys()));
+  }
+}
+
+document.addEventListener(PENDING_TASK, handlePendingTask);
+setMessagePendingTaskHandler(handlePendingTask);

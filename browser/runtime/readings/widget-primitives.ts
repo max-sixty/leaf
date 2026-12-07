@@ -1,4 +1,4 @@
-/* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Portable widget primitives shared by `effect-widget.ts` (public API + plain-page
+/* Portable widget primitives shared by `effect-widget.ts` (public API + plain-page
    wrapper) and `host/widget-seat.ts` (Leaf page `Seat`).
 
    Stays 100% portable (imports nothing that reads `window.lfStorage` or Leaf-only
@@ -19,14 +19,9 @@ import {
 import { invalidate, invalidation } from "../base/state-atom.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { describeFailure } from "../lib/exception.js";
-import {
-  Contents,
-  drawNodes,
-  SourceNodes,
+import { Contents, drawNodes, SourceNodes, type SourceNode } from "./authored-tree.js";
 
-} from "../readings/authored-tree.js";
-
-export const FRAME_CLAIMS                                   = {
+export const FRAME_CLAIMS: Readonly<Record<string, string>> = {
   display: "contents",
   "--lf-full-height": "inherit",
   "--lf-block-frame": "inherit",
@@ -63,20 +58,20 @@ export const WidgetOutput = Html.component({
   parts: () => ({}),
 });
 
-export class PresentationHost extends UiCommand.Service                  ()(
+export class PresentationHost extends UiCommand.Service<PresentationHost>()(
   "leaf/PresentationHost",
   { args: { complete: Schema.Any } },
 ) {}
 
-const FnRef = strictRef                          (
-  (v)                                => v === undefined || typeof v === "function",
+const FnRef = strictRef<(() => void) | undefined>(
+  (v): v is (() => void) | undefined => v === undefined || typeof v === "function",
 );
-const FailureFnRef = strictRef                                        (
-  (v)                                              =>
+const FailureFnRef = strictRef<((cause: unknown) => void) | undefined>(
+  (v): v is ((cause: unknown) => void) | undefined =>
     v === undefined || typeof v === "function",
 );
-const EmitFnRef = strictRef                                                          (
-  (v)                                                                =>
+const EmitFnRef = strictRef<((event: { readonly _tag: string }) => void) | undefined>(
+  (v): v is ((event: { readonly _tag: string }) => void) | undefined =>
     v === undefined || typeof v === "function",
 );
 
@@ -106,27 +101,27 @@ const BoxModel = Schema.Struct({
 
 /** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
  *  load, input, or runtime failure never hides authored content. */
-export const renderFailureWithAuthored =      (
-  h             ,
-  tag        ,
-  cause         ,
-  authoredChildren                        = [],
-  mount                                    ,
-)        => {
+export const renderFailureWithAuthored = <Msg>(
+  h: Html.H<Msg>,
+  tag: string,
+  cause: unknown,
+  authoredChildren: readonly SourceNode[] = [],
+  mount?: Mount.Issued<Msg, never, Element>,
+): never => {
   const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
   const baseBox = h.div
     .class("lf-error")
     .attr("data-lf-gen", "1")
     .attr("role", "alert");
   const errorBox = mount ? baseBox.onMount(mount) : baseBox;
-  return Contents(h         , {
+  return Contents(h as never, {
     slots: {
       content: [
-        ...(drawNodes(h, authoredChildren)             ),
+        ...(drawNodes(h, authoredChildren) as unknown[]),
         errorBox.children(`<${tag}> failed: ${describeFailure(reason)}`),
-      ]         ,
+      ] as never,
     },
-  })         ;
+  }) as never;
 };
 
 // Mount attached inside `wrapSeatedBox` so `Seat` runs post-commit focus restoration,
@@ -140,7 +135,7 @@ const SettledMount = Mount.make(
       commitSeq: Schema.Number,
     },
   },
-  (_node         , _initial, changes) =>
+  (_node: Element, _initial, changes) =>
     Stream.runForEach(changes, ({ onSettled }) =>
       Effect.sync(() => {
         onSettled?.();
@@ -149,23 +144,23 @@ const SettledMount = Mount.make(
 );
 
 const callMountedComponent = (
-  Inner                         ,
-  h                            ,
-  props         ,
-  tag        ,
-  authoredChildren                       ,
-  onEmit                                             ,
-)        => {
-  const invoke
-
-
-
-
-
-
-
-
-             = Inner         ;
+  Inner: Component.Mountable.Any,
+  h: Html.H<typeof BoxMsg.Type>,
+  props: unknown,
+  tag: string,
+  authoredChildren: readonly SourceNode[],
+  onEmit?: (event: { readonly _tag: string }) => void,
+): never => {
+  const invoke: (
+    h: Html.H<typeof BoxMsg.Type>,
+    options: {
+      key: string;
+      props: unknown;
+      onEmit?: (event: { readonly _tag: string }) => undefined;
+      onFailure: (failure: { cause: unknown }) => typeof BoxMsg.Type;
+      fallback: (result: { cause?: unknown }) => unknown;
+    },
+  ) => never = Inner as never;
   return invoke(h, {
     key: "widget",
     props,
@@ -184,7 +179,7 @@ const callMountedComponent = (
 /** Wrap a widget's `Component` in `<div data-lf-gen="1" data-lf-seat style="display: contents; ...">`
  *  beside its provenance quiet span, firing `onSettled` strictly after each commit and
  *  preserving authored children directly beside Leaf's error box if the inner component fails. */
-export function wrapSeatedBox(tag        , Inner                         ) {
+export function wrapSeatedBox(tag: string, Inner: Component.Mountable.Any) {
   return Html.component({
     name: `${tag}:box`,
     props: SeatedBoxProps,
@@ -238,9 +233,9 @@ export function wrapSeatedBox(tag        , Inner                         ) {
   });
 }
 
-const metaVersions = Atom.family((_tag        ) => invalidation());
-export const metaVersion = (tag        ) => metaVersions(tag);
-export const invalidateMetaVersion = (tag        ) => invalidate(metaVersions(tag));
+const metaVersions = Atom.family((_tag: string) => invalidation());
+export const metaVersion = (tag: string) => metaVersions(tag);
+export const invalidateMetaVersion = (tag: string) => invalidate(metaVersions(tag));
 
 export {
   committedFor,

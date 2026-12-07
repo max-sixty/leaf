@@ -1,11 +1,13 @@
 /* Registry loading, dynamic widget imports, and initial single-tree page mount +
    presentation. */
+import { Component, type Html } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
-import type { ExtractedScript } from "../readings/authored-tree.js";
+import type { ExtractedScript, SourceNode } from "../readings/authored-tree.js";
 import { dressCode } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
+import { wrapSeatedBox } from "../readings/widget-primitives.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -44,19 +46,53 @@ export async function loadWidgetDependencies(scope: Scope) {
   ]);
 }
 
-const importedWidgetModules = new Set<string>();
+export type LazySeatedBox = ((
+  h: Html.H<any>,
+  options: {
+    key: string;
+    props: {
+      innerProps: Readonly<Record<string, unknown>>;
+      quietWords: string;
+      flow: boolean;
+      authoredChildren: readonly SourceNode[];
+      commitSeq: number;
+      onSettled: () => void;
+      onFailure: (cause: unknown) => void;
+      onEmit?: (event: { readonly _tag: string }) => void;
+    };
+    fallback: (result: { _tag: string; cause?: unknown }) => unknown;
+  },
+) => never) & { preload: () => Promise<void> };
 
-export const hasImportedWidgetModule = (tag: string): boolean =>
-  importedWidgetModules.has(tag);
+// Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
+// mount-order fix in `build/vendor.mjs` so async mounts run post-commit on connected DOM
+// nodes). The fulfilled ES module's `export default` is the sole component authority.
+const lazyWidgets = new Map<string, LazySeatedBox>();
 
-export const importWidgetModule = (tag: string): Promise<Record<string, unknown>> => {
-  importedWidgetModules.add(tag);
-  return import(widgetUrl(tag));
+export const lazyWidgetFor = (tag: string): LazySeatedBox => {
+  let lazy = lazyWidgets.get(tag);
+  if (!lazy) {
+    lazy = Component.lazy(tag, async () => {
+      const mod = await import(widgetUrl(tag));
+      const Inner = mod?.default as Component.Mountable.Any | undefined;
+      if (!Inner) {
+        throw new Error(
+          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
+        );
+      }
+      return wrapSeatedBox(tag, Inner) as never;
+    }) as never;
+    lazyWidgets.set(tag, lazy);
+  }
+  return lazy;
 };
 
+/** Begin downloading declared widget modules for `scope` without awaiting them. */
 export function warmWidgetModules(scope: Scope) {
-  const required = widgetImports(scope, registry);
-  for (const tag of required.modules) void importWidgetModule(tag).catch(() => {});
+  for (const tag of widgetImports(scope, registry).modules)
+    void lazyWidgetFor(tag)
+      .preload()
+      .catch(() => {});
 }
 
 export type InitialSource = {
@@ -90,7 +126,7 @@ export async function prepareDocument(captured: InitialSource) {
   return true;
 }
 
-/** Remove `<template id="lf-source">`, start widget module downloads in parallel, and
+/** Remove `<template id="lf-source">`, warm declared widget modules in parallel, and
  *  mount the single `AuthoredTree` directly into `document.body`. */
 export async function mountInitialDocument(captured: InitialSource) {
   warmWidgetModules(captured.fragment);

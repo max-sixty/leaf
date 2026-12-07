@@ -209,23 +209,9 @@ async function baseReading(
 // The longest run of `after` that keeps the order `before` gave the same units:
 // the units that did not move.
 function inOrder(before                   , after                   ) {
-  const width = after.length;
-  const lengths = new Uint32Array(before.length * width);
-  const at = (i        , j        ) => (j >= width ? 0 : (lengths[i * width + j] ?? 0));
-  for (let i = before.length - 1; i >= 0; i--)
-    for (let j = after.length - 1; j >= 0; j--)
-      lengths[i * width + j] =
-        before[i] === after[j]
-          ? at(i + 1, j + 1) + 1
-          : Math.max(at(i + 1, j), at(i, j + 1));
-  const kept = new Set();
-  for (let i = 0, j = 0; i < before.length && j < after.length;)
-    if (before[i] === after[j]) {
-      kept.add(before[i]);
-      i++;
-      j++;
-    } else if (at(i + 1, j) >= at(i, j + 1)) i++;
-    else j++;
+  const kept = new Set        ();
+  for (const part of diffArrays(before            , after            ))
+    if (!part.added && !part.removed) for (const unit of part.value) kept.add(unit);
   return kept;
 }
 

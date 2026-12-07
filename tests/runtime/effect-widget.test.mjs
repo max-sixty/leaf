@@ -38,9 +38,10 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
-import { PresentationHost } from "/runtime/host/widget-primitives.js";
+import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import {
   markInputNodes,
   mountChrome,
@@ -139,7 +140,7 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
     );
   }
   adoptRegistry(snapshotRegistry());
-  defineWidget(tag, component, options);
+  defineTestWidget(tag, component, options);
   return tag;
 }
 
@@ -784,9 +785,10 @@ test("a seated widget waiting on initial data shows its authored children until 
   try {
     await settled();
     const el = mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, Seat renders FallbackCarry with authored children.
+    // While waiting for initial page data, Seat renders inert authored children.
     assert.equal(shown(el), undefined);
     assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(el.querySelector("[data-lf-authored]")?.hasAttribute("inert"), true);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
 
     await pushData({ deferred: "arrived" });

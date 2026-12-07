@@ -1180,6 +1180,43 @@ def test_a_version_that_leaves_the_column_alone_keeps_the_users_order(page_dir):
     assert _todo_order(page_dir) == ["b", "c", "a"]
 
 
+def test_a_column_a_version_drops_and_restores_keeps_its_moves(page_dir):
+    """The user dropped x right after a. A version that removes the column and the
+    next that restores it as it was show x right after a again: a version without
+    the column has no order to move x by."""
+    _drop_x_between_a_and_b(page_dir)
+    cards = "".join(
+        f'<lf-card id="{c}" label="{c.upper()}"><strong>{c.upper()}</strong></lf-card>'
+        for c in "abcx"
+    )
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</main>",
+            f'<lf-board id="b1"><lf-column id="c-done" label="Done">{cards}'
+            "</lf-column></lf-board></main>",
+        )
+    )
+    publish(page_dir)
+    _write_board(page_dir, "abc", "x")
+    publish(page_dir)
+    assert _todo_order(page_dir) == ["a", "x", "b", "c"]
+
+
+def test_a_drop_made_before_its_column_was_translated_is_refused(page_dir):
+    """The user dropped x right after a on r1; r2 adds n above and r3 removes it, so
+    r3 authors the column as r1 did, but x now stands at a rank r1 never showed. A
+    drop an old tab makes on r1, between a and x there, would land after x, so the
+    door refuses it."""
+    _drop_x_between_a_and_b(page_dir)
+    _write_board(page_dir, "nabc")
+    publish(page_dir)
+    _write_board(page_dir, "abc")
+    publish(page_dir)
+    with pytest.raises(events_model.EventRefused) as refused:
+        _move(page_dir, "c", "c-todo", "19")
+    assert refused_on(refused.value).code == "stale-move"
+
+
 def test_a_version_that_copies_the_board_shows_it_unchanged(page_dir):
     """The user moved a between b and c, then b to the end, so the board reads
     a c b. A version that writes exactly that shows it unchanged."""

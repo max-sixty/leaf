@@ -562,7 +562,7 @@ class AuthoredOrders:
 
 def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str, str]:
     """Move id → the rank each standing page move takes in `current`, the revision
-    replacing `previous`, for each container `current` authors in another order.
+    replacing `previous`, for each container both author, `current` in another order.
 
     A moved unit keeps its place right after the nearest unit before it in
     `previous`'s fold that `current` still authors in the container and that no
@@ -570,14 +570,19 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
     the same unit keep their order, right after it in `current`, ahead of any unit
     `current` puts there. Each rank is read on `previous` as `previous.projection`
     places it, and every standing move takes one, the ones a winner hides included,
-    so an undo that reveals a move finds it in `current`'s ranks too."""
+    so an undo that reveals a move finds it in `current`'s ranks too. A container
+    `previous` lacks has no order to translate from, so moves into it keep theirs."""
     projection = previous.projection
     then, now = AuthoredOrders.read(previous.reading), AuthoredOrders.read(current)
-    # (widget, verb) → the units a move in force places, and → its standing moves.
-    moved, standing = {}, {}
-    for (owner, unit, verb), (_event, spec) in projection.actions.items():
-        if (spec.get("record") or {}).get("kind") == "position":
-            moved.setdefault((owner, verb), set()).add(unit)
+    # (widget, verb) → the units a move in force places, as `folded_positions` places
+    # them (into a container the markup authors), and → its standing moves.
+    placed, standing = {}, {}
+    for (owner, unit, verb), (event, spec) in projection.actions.items():
+        record = spec.get("record") or {}
+        if record.get("kind") == "position" and event["detail"]["value"] in then.of(
+            owner, record
+        ):
+            placed.setdefault((owner, verb), set()).add(unit)
     for identity in projection.in_force:
         _coordinate, (event, spec) = projection.classified[identity]
         if (spec.get("record") or {}).get("kind") == "position":
@@ -585,43 +590,41 @@ def translated_ranks(previous: PageReading, current: SourceReading) -> dict[str,
                 1
             ].append(event)
 
-    def key(event: dict) -> tuple[str, str]:
-        rank = projection.ranks.get(event["id"], event["detail"]["rank"])
-        return rank, event["meaning"]["unit"]
-
     ranks = {}
     for (owner, verb), (spec, events) in standing.items():
         before, after = then.of(owner, spec["record"]), now.of(owner, spec["record"])
-        placed = moved.get((owner, verb), set())
+        moved = placed.get((owner, verb), set())
         for container, units in after.items():
-            if before.get(container) == units:
+            if before.get(container, units) == units:
                 continue
-            anchors = [
-                ((authored_rank(index), unit), unit)
-                for index, unit in enumerate(before.get(container, []))
-                if unit not in placed
-            ]
             kept = {
-                unit: index for index, unit in enumerate(units) if unit not in placed
+                unit: index for index, unit in enumerate(units) if unit not in moved
             }
-            gaps = {}
-            for event in sorted(
-                (event for event in events if event["detail"]["value"] == container),
-                key=lambda event: (key(event), event["seq"]),
-            ):
-                behind = next(
+            # The units that anchor a move: unmoved in `previous`, kept by `current`,
+            # by their rank in `previous`.
+            anchors = [
+                (authored_rank(index), unit)
+                for index, unit in enumerate(before[container])
+                if unit in kept
+            ]
+            at, behind, count = 0, None, 0
+            for key, _seq, identity in sorted(
+                (
                     (
-                        unit
-                        for anchor, unit in reversed(anchors)
-                        if anchor < key(event) and unit in kept
+                        projection.ranks.get(event["id"], event["detail"]["rank"]),
+                        event["meaning"]["unit"],
                     ),
-                    None,
+                    event["seq"],
+                    event["id"],
                 )
-                gaps.setdefault(behind, []).append(event["id"])
-            for behind, identities in gaps.items():
+                for event in events
+                if event["detail"]["value"] == container
+            ):
+                while at < len(anchors) and anchors[at] < key:
+                    behind, count, at = anchors[at][1], 0, at + 1
                 floor = "" if behind is None else authored_rank(kept[behind])
-                for index, identity in enumerate(identities):
-                    ranks[identity] = floor + "0" + authored_rank(index)
+                ranks[identity] = floor + "0" + authored_rank(count)
+                count += 1
     return ranks
 
 

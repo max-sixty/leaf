@@ -18,7 +18,7 @@
  * It imports only what loads in any document, so a plain HTML page that maps
  * `/runtime/` and `/vendor/` draws it too, and steps it by its buttons, rows and marks,
  * which are the widget's own presses, by pointer or by Enter and Space. What Leaf adds
- * it reads from outside: the keys as `lfCommands`, which the view draws with the step
+ * it reads from outside: the keys via `Contribute`, which the view draws with the step
  * they read (`timelineKeys`), the step a key reached as words for a listener, and the
  * events as visual parts (`lfParts`), which the chart declares once it is in the
  * document, and again after each draw that moves the layout (`DeclareTimeline`).
@@ -41,8 +41,10 @@ import {
   Contribute,
   declare,
   defineWidget,
-  Members,
+  Kept,
   widgetProps,
+
+
 
   Announce,
 } from "/runtime/effect-widget.js";
@@ -105,30 +107,71 @@ const TimelineReading = Schema.Struct({
 const time = (value               ) =>
   value == null || value === "" ? null : Number(value);
 
-/** Authored runs, lanes and events become the timeline's one ordered reading. Every
- * run shares the one axis, scaled to the longest, and the one playhead, so a moment
- * lines up down all of them. A timeline holds either runs or bare lanes: a bare lane
- * beside runs would draw as part of the run above it, so it is reported.
- *
- * Compared runs live in one timeline rather than in separate timelines linked to a
- * shared axis: one widget shares the axis and the playhead by construction, where
- * linked widgets would need code to agree on an axis as each appeared or changed,
- * and would each keep a playhead of their own. */
-export function readTimeline(host         )                  {
+
+
+
+
+
+
+
+const fromDom = (el         )             => ({
+  tag: el.localName,
+  id: el.id,
+  attr: (name) => el.getAttribute(name),
+  get children() {
+    return [...el.children].map(fromDom);
+  },
+});
+
+const fromSourceElement = (node               )             => ({
+  tag: node.tag,
+  id: node.attrs.id ?? "",
+  attr: (name) => (Object.hasOwn(node.attrs, name) ? node.attrs[name]  : null),
+  get children() {
+    return node.children
+      .filter((child)                         => typeof child !== "string")
+      .map(fromSourceElement);
+  },
+});
+
+/** Authored runs, lanes and events become the timeline's one ordered reading. Accepts
+ *  either a DOM host element or single-tree `{ attrs, children }` props. */
+export function readTimeline(
+  source
+
+
+
+
+       ,
+)                  {
+  const root             =
+    source instanceof Element
+      ? fromDom(source)
+      : {
+          tag: "lf-timeline",
+          id: source.attrs?.id ?? "",
+          attr: (name) =>
+            source.attrs && Object.hasOwn(source.attrs, name)
+              ? source.attrs[name]
+              : null,
+          children: (source.children ?? [])
+            .filter((child)                         => typeof child !== "string")
+            .map(fromSourceElement),
+        };
   const problems           = [];
   const runs                = [];
   const lanes                 = [];
   const events                                                     = [];
   // Grid row 1 holds the ruler; a run's name takes the row above its lanes.
   let row = 1;
-  const readLane = (lane         , run               ) => {
+  const readLane = (lane            , run               ) => {
     const index = lanes.length;
-    const label = lane.getAttribute("label") ?? "";
+    const label = lane.attr("label") ?? "";
     const held           = [];
     for (const event of lane.children) {
-      if (event.localName !== "lf-event") continue;
-      const at = time(event.getAttribute("at")) ?? 0;
-      let end = time(event.getAttribute("end"));
+      if (event.tag !== "lf-event") continue;
+      const at = time(event.attr("at")) ?? 0;
+      let end = time(event.attr("end"));
       if (end !== null && end < at) {
         problems.push(`lf-event #${event.id} ends (${end}) before it starts (${at})`);
         end = null;
@@ -136,7 +179,7 @@ export function readTimeline(host         )                  {
       held.push(events.length);
       events.push({
         id: event.id,
-        label: event.getAttribute("label") ?? "",
+        label: event.attr("label") ?? "",
         lane: index,
         at,
         end: end === at ? null : end,
@@ -145,35 +188,34 @@ export function readTimeline(host         )                  {
     }
     lanes.push({
       label,
-      abbr: lane.getAttribute("abbr"),
+      abbr: lane.attr("abbr"),
       run,
       name: run === null ? label : `${runs[run]?.label} · ${label}`,
       row: ++row,
       events: held,
     });
   };
-  let bare                 = null;
-  for (const child of host.children) {
-    if (child.localName === "lf-lane") {
+  let bare                    = null;
+  for (const child of root.children) {
+    if (child.tag === "lf-lane") {
       readLane(child, null);
       bare ??= child;
     }
-    if (child.localName !== "lf-run") continue;
+    if (child.tag !== "lf-run") continue;
     const run = runs.length;
     runs.push({
-      label: child.getAttribute("label") ?? "",
-      abbr: child.getAttribute("abbr"),
+      label: child.attr("label") ?? "",
+      abbr: child.attr("abbr"),
       row: ++row,
     });
-    for (const lane of child.children)
-      if (lane.localName === "lf-lane") readLane(lane, run);
+    for (const lane of child.children) if (lane.tag === "lf-lane") readLane(lane, run);
   }
   if (runs.length && bare)
     problems.push(
-      `lf-lane "${bare.getAttribute("label")}" stands beside lf-run elements; put it in a run`,
+      `lf-lane "${bare.attr("label")}" stands beside lf-run elements; put it in a run`,
     );
   // A start off the calendar is reported, and the timeline reads elapsed time.
-  let start = host.getAttribute("start");
+  let start = root.attr("start");
   if (start !== null && !onCalendar(start)) {
     problems.push(
       `lf-timeline start "${start}" is not a date and time on the calendar`,
@@ -290,27 +332,50 @@ const stepPreview = (reading                 , step              ) => {
       : false;
 };
 
-const TimelineProps = Schema.Struct({
-  ...widgetProps,
-  label: Schema.String,
-  reading: TimelineReading,
-});
+const TimelineProps = Schema.Struct(widgetProps);
+
 const TimelineModel = Schema.Struct({
   current: Schema.Number,
   focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
 
+const readingCache = new WeakMap
+
+
+ ();
+function readingOf(props               )                  {
+  const children = props.children;
+  const start = props.attrs?.start;
+  if (children) {
+    let byStart = readingCache.get(children);
+    if (!byStart) {
+      byStart = new Map();
+      readingCache.set(children, byStart);
+    }
+    let cached = byStart.get(start);
+    if (!cached) {
+      cached = readTimeline(props);
+      byStart.set(start, cached);
+    }
+    return cached;
+  }
+  return readTimeline(props);
+}
+
 const PreviousButton = Html.ref("Timeline.previous", "button");
 const NextButton = Html.ref("Timeline.next", "button");
 const StepRow = Html.ref("Timeline.step", "span");
 
-/** The time of the step the timeline stands at, which the tab keeps (`members`), and
- * nothing while it has no step. */
+/** The time of the step the timeline stands at, which the tab keeps (`kept: ["time"]`),
+ *  and nothing while it has no step. */
 export const timeOf = (
   { current }                           ,
-  { reading }                           ,
-) => reading.steps[clamp(current, reading)]?.time;
+  props               ,
+) => {
+  const reading = readingOf(props);
+  return reading.steps[clamp(current, reading)]?.time;
+};
 
 // Previous, Next, Home and End are the presses whose step is said aloud; a row or a
 // mark is pressed where the reader already sees the step, and Leaf following a
@@ -351,8 +416,8 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node             ) =>
   }),
 );
 
-/** The timeline's keys at the step `current` (`lfCommands`), which the view draws.
- * Previous and Next are the widget's own buttons: each row names its button by
+/** The timeline's keys at the step `current` (contributed via `Contribute`), which the
+ * view draws. Previous and Next are the widget's own buttons: each row names its button by
  * `Html.Ref` and has no run (dom/keyboard/bindings.js), and the view marks a button
  * `aria-disabled` at its end, which is the availability Leaf reads. Home and End send
  * the step their press goes to; stepping while focused on a step row moves focus to the
@@ -450,6 +515,7 @@ const DeclareTimeline = Mount.makeStream(
         };
         const host = node.closest             ("lf-timeline") ;
         let reported                         = null;
+        let undeclare                      = null;
         const apply = (reading                 ) => {
           if (reading !== reported) {
             reported = reading;
@@ -464,10 +530,18 @@ const DeclareTimeline = Mount.makeStream(
                 }),
               );
           }
-          declare(node, { lfParts });
+          const prev = undeclare;
+          undeclare = declare(node, { lfParts });
+          prev?.();
         };
         apply(initial);
-        yield* Stream.runForEach(changes, ({ reading }) =>
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            undeclare?.();
+            undeclare = null;
+          }),
+        );
+        yield* Stream.runForEach(Stream.drop(changes, 1), ({ reading }) =>
           Effect.sync(() => apply(reading)),
         ).pipe(Effect.forkScoped);
       }),
@@ -482,11 +556,16 @@ const DeclareTimeline = Mount.makeStream(
 
 
 function selectStep($                , target        , announce         ) {
-  const { reading } = $.props;
+  const reading = readingOf($.props);
   const current = clamp(target, reading);
   const selected = reading.steps[current];
   if (current === $.model.current || !selected) return $.model;
-  const step = $.evolve({ current });
+  const step = $.evolve({ current }).run(
+    Kept.set(
+      { id: $.props.id ?? "", name: "time", scope: $.props.scope },
+      selected.time,
+    ),
+  );
   if (!announce) return step;
   const events = selected.events
     .map((index) => describe(reading, reading.events[index] ))
@@ -506,23 +585,19 @@ export const Timeline = Html.component({
   props: TimelineProps,
   model: TimelineModel,
   message: TimelineMessage,
-  reads: {
-    members: {
-      owner: Members,
-      optional: true,
-      report: (model, props) => ({ time: timeOf(model, props) }),
-    },
-  },
 }).make({
   // The timeline opens at the step whose time the tab kept, or at its first.
-  init: ({ props: { reading, kept } }) => ({
-    current: Math.max(
-      0,
-      reading.steps.findIndex((step) => step.time === kept?.time),
-    ),
-    focusedStep: null,
-    ruler: null,
-  }),
+  init: ({ props }) => {
+    const reading = readingOf(props);
+    return {
+      current: Math.max(
+        0,
+        reading.steps.findIndex((step) => step.time === props.kept?.time),
+      ),
+      focusedStep: null,
+      ruler: null,
+    };
+  },
   update: {
     MeasuredRuler: ($, { width, font }) => {
       const ruler = $.model.ruler;
@@ -539,7 +614,8 @@ export const Timeline = Html.component({
     RevealedEvent: ($, { step }) => selectStep($, step, false),
   },
   view: (h, model) => {
-    const { reading, label } = h.props;
+    const reading = readingOf(h.props);
+    const label = h.props.attrs?.["aria-label"] ?? "Timeline";
     const current = clamp(model.current, reading);
     const now = reading.steps[current]?.time ?? 0;
     const along = (ms        ) => String(ms / reading.duration);
@@ -768,10 +844,4 @@ export const Timeline = Html.component({
   },
 });
 
-defineWidget("lf-timeline", Timeline, {
-  members: { time: { kept: true } },
-  inputs: (element) => ({
-    label: element.getAttribute("aria-label") ?? "Timeline",
-    reading: readTimeline(element),
-  }),
-});
+export default defineWidget("lf-timeline", Timeline, { kept: ["time"] });

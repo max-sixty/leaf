@@ -2,24 +2,16 @@
 
    Leaf captures identity and declarations before upgrade. This controller exposes only
    immutable publisher selections and commands validated against the newest selection;
-   the owner DOM is never a semantic store. A widget draws as a custom element Leaf
-   sets its `state` on (element-integration.js), which owns the widget's render
-   region; the controller owns its asynchronous preparation region (`prepare`), which
-   removal pauses and reconnection restores. Registered preparation also holds full
-   rendering readiness until completion or removal. Only Leaf's runtime holds a
-   controller (`controllerOf`). A widget reads the controller's reading as its `state`,
-   and reaches `dispatch` and `prepare` only through the events below.
+   the owner DOM is never a semantic store. A widget's Seat owns its render region; the
+   controller owns its asynchronous preparation region (`prepare`), which removal pauses
+   and reconnection restores. Registered preparation also holds full rendering readiness
+   until completion or removal. Only Leaf's runtime holds a controller (`controllerOf`).
 
-   A widget's element tells the controller of its drawing through events Leaf hears
-   at the document. It says it has drawing under way with `pending-task`
-   (lib/pending-task.js). One an element Leaf drives dispatches on itself is that
-   element's own drawing and holds its render claim (element-integration.js). Any
-   other reaches the preparation region of the nearest widget the event passed
-   through, or, where it passed through none, a region of the dispatching element's.
-   Either way it holds full rendering readiness until it is in.
-
-   It records with `lf-action` and `lf-undo`, which Leaf hears on the element itself
-   (`hearRecords`) and which reach `dispatch`. */
+   A widget's Mount or undeclared custom element announces drawing under way through
+   `pending-task` (lib/pending-task.js), heard at the document. It reaches the
+   preparation region of the nearest captured widget the event passed through, or, where
+   it passed through none, a region of the dispatching element's. Either way it holds
+   full rendering readiness until it settles. */
 import { readAtom,               } from "../base/state-atom.js";
 import {
   applicationState,
@@ -27,12 +19,13 @@ import {
   attachWidgetPresentation,
 } from "../state/semantic-state.js";
 import { immutable, undoCandidates } from "../state/widget-reading.js";
-import { mounted, requireMounted } from "./mounted.js";
+import { requireMounted } from "./mounted.js";
 import {
   descriptorStillMatches,
   widgetDescriptor,
 } from "../records/widget-descriptors.js";
-import { PENDING_TASK } from "../lib/pending-task.js";
+import { setMessagePendingTaskHandler } from "../records/thread/messages.js";
+import { PENDING_TASK,                       } from "../lib/pending-task.js";
 import { showFailure } from "../lib/failure.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { holdRendering } from "../base/rendering.js";
@@ -44,15 +37,6 @@ import { holdRendering } from "../base/rendering.js";
 
 
 
-
-// A widget Leaf drives has drawn the first sets of an arrival (element-integration.js).
-// It can first appear when thread presentation mounts message markup after the global
-// projection pass, so coordinate and provenance work runs again now that it and its
-// units exist; state application coalesces the request. Pre-mount calls are harmless:
-// no document-wide presenter exists yet, and each presents once boot mounts it.
-export function widgetMounted() {
-  mounted()?.invalidateDom();
-}
 
 const unavailable = (reading               ) =>
   immutable({
@@ -200,12 +184,10 @@ const underWay
 
   = new WeakMap();
 /** The drawing `element` has under way. */
-export const drawingOf = (element         ) =>
+const drawingOf = (element         ) =>
   Promise.all(underWay.get(element)?.keys() ?? []);
-/** Whether `element` has drawing under way. */
-export const isDrawing = (element         ) => Boolean(underWay.get(element)?.size);
 /** Count a drawing `element` announced on itself. */
-export function announceDrawing(element         , complete                      ) {
+function announceDrawing(element         , complete                      ) {
   let drawings = underWay.get(element);
   if (!drawings) {
     const all = (drawings = new Map());
@@ -233,25 +215,27 @@ export function announceDrawing(element         , complete                      
   Promise.resolve(complete).then(done, done);
 }
 
-// The `pending-task` events an element Leaf drives has already counted as its own
-// drawing (element-integration.js), which owns that element's render region.
-const drawingsTaken = new WeakSet       ();
-export const takeDrawing = (event       ) => drawingsTaken.add(event);
+const handledTasks = new WeakSet       ();
 
-// Drawing announced anywhere else: the nearest widget the event passed through on its
-// way out holds its preparation on it (`prepare`). Where it passed through none, as
-// from an element with no id or one of Leaf's own surfaces, the page holds a region of
-// that element's on it, so the page still reads as presented only once the drawing is
-// in.
-document.addEventListener(PENDING_TASK, (event) => {
-  if (drawingsTaken.has(event)) return;
+// Drawing announced from a widget Mount or undeclared custom element: the nearest
+// captured widget the event passed through holds its preparation on it (`prepare`).
+// Where it passed through none, the page holds a region of that element's on it, so the
+// page still reads as presented only once the drawing is in. Also wired onto detached
+// message-island containers (`messages.ts`) so adopted thread widgets register
+// preparation before their island connects to `document`.
+function handlePendingTask(event                  ) {
+  if (handledTasks.has(event)) return;
+  handledTasks.add(event);
   const owner = widgetOn(event);
   if (owner) return void controllerOf(owner).prepare(event.complete);
   const [origin] = event.composedPath();
   if (!(origin instanceof Element)) return;
   announceDrawing(origin, event.complete);
   ownRegion(origin)?.resolve(drawingOf(origin));
-});
+}
+
+document.addEventListener(PENDING_TASK, handlePendingTask);
+setMessagePendingTaskHandler(handlePendingTask);
 
 // An element's own region, attached while it stands and announces drawing.
 const ownRegions                                                         =
@@ -276,66 +260,51 @@ function ownRegion(origin         ) {
   return region.handle.present((reason) => showFailure(origin, reason));
 }
 
-// What a widget records and takes back, heard on the element Leaf drives
-// (element-integration.js): an `lf-action` event whose detail is `{verb, detail, says?,
-// attempt?}`, or `lf-undo` whose detail is `{verb, unit?}`, naming the unit where the
-// verb holds a state for each. Leaf listens on the element, where it also sets `state`,
-// so an event the element dispatches on itself needs no options and is heard wherever
-// the element stands, in a thread message or another widget's shadow tree as on the
-// page. An event that bubbles to the element from a node inside it is heard too, as
-// any listener hears one. It belongs to the nearest widget declaring `verbs` that it
-// passed through, so the element records none that came up from such a widget inside
-// it. It records none once it has left the page.
-//
-// `detail` is the action's own detail, under the name the verb's declaration and the
-// log give it. It stays a member of its own: its fields are the package's to name, and
-// a field beside `verb`, `says` and `attempt` could take one of their names. `attempt`
-// is the id a draft minted for the words the action sends (`sendDraft`, records/draft-delivery.js), so
-// a refusal gives them back to that draft.
-//
-// The widget's reading holds the result before `dispatchEvent` returns. Leaf sets
-// `delivery` on an event it sends, which resolves to the event the server admitted, or
-// null once it refuses; an event Leaf sends nothing for, as while the action is
-// unavailable or no action in force can be taken back, has none.
-/** @param owner A widget whose tag declares `verbs`. */
-export function hearRecords(owner         ) {
-  const controller = controllerOf(owner);
-  const record = (
-    event                                          ,
-    command                                                              ,
-  ) => {
-    if (!owner.isConnected) return;
-    if (widgetOn(event, ({ declaration }) => declaration.verbs) !== owner) return;
-    const sent = command(controller.readWith(readAtom));
-    const delivery = sent && controller.dispatch(sent)?.delivery;
-    if (delivery) event.delivery = delivery;
-  };
-  owner.addEventListener("lf-action", (event) =>
-    record(event, () => {
-      const { verb, detail, says, attempt } = event.detail;
-      return {
-        kind: "action",
-        verb,
-        ...(detail && { detail }),
-        ...(says && { says }),
-        ...(attempt && { attempt }),
-      };
-    }),
+// Record a widget's verb action (`{verb, detail?, says?, attempt?}`) for `owner`, returning
+// a delivery handle whose promise resolves to the admitted event or null on refusal.
+export function recordWidgetAction(
+  owner         ,
+  action
+
+
+
+
+   ,
+) {
+  if (!owner.isConnected) return null;
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor?.declaration.verbs) return null;
+  return (
+    controllerOf(owner).dispatch({
+      kind: "action",
+      verb: action.verb,
+      ...(action.detail && { detail: action.detail }),
+      ...(action.says && { says: action.says }),
+      ...(action.attempt && { attempt: action.attempt }),
+    })?.delivery ?? null
   );
-  owner.addEventListener("lf-undo", (event) =>
-    record(event, ({ state, actions }) => {
-      const { verb, unit } = event.detail;
-      const units = undoCandidates(actions[verb]);
-      const candidate =
-        state[verb] && "units" in state[verb]
-          ? units.get(unit ?? "")
-          : units.values().next().value;
-      return (
-        candidate && {
-          kind: "undo",
-          target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
-        }
-      );
-    }),
+}
+
+export function takeBackWidgetAction(
+  owner         ,
+  args                                 ,
+) {
+  if (!owner.isConnected) return null;
+  const descriptor = widgetDescriptor(owner);
+  if (!descriptor?.declaration.verbs) return null;
+  const controller = controllerOf(owner);
+  const { state, actions } = controller.readWith(readAtom);
+  const units = undoCandidates(actions[args.verb]);
+  const verbState = state[args.verb];
+  const candidate =
+    verbState && "units" in verbState
+      ? units.get(args.unit ?? "")
+      : units.values().next().value;
+  if (!candidate) return null;
+  return (
+    controller.dispatch({
+      kind: "undo",
+      target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
+    })?.delivery ?? null
   );
 }

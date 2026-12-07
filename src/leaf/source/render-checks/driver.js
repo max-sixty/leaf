@@ -21,7 +21,7 @@
   const undrawn = new Map();
   const shownUndrawn = new ResizeObserver((entries) => {
     for (const { target, borderBoxSize } of entries) {
-      if (!target.classList.contains("lf-rendered")) {
+      if (!target.hasAttribute("data-lf-rendered")) {
         if (!target.checkVisibility()) continue;
         undrawn.set(target, borderBoxSize[0]?.blockSize ?? 0);
       }

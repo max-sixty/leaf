@@ -4,7 +4,12 @@
    Importing this module is inert. leaf.js supplies the initial document snapshot and
    optional dynamically imported annotation overlay once, mounts the application before
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
-   and the public widget facade reach the mounted application through host/mounted.js. */
+   and the public widget facade reach the mounted application through host/mounted.js.
+
+   TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
+   (`LeafText`, `MarginClusterView`, `FloatingPanel`) into one chrome root, and retire
+   `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
+   and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { documentRuntime } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
@@ -25,6 +30,7 @@ import { createObligationView } from "./records/obligations/view.js";
 import { watchPendingTraffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import { widgetAnswered } from "./host/widget-state.js";
+import { recordWidgetAction, takeBackWidgetAction } from "./host/widget-controller.js";
 import { setMounted } from "./host/mounted.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { viewsHost } from "./records/views.js";
@@ -60,10 +66,12 @@ import {
 import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
 import { threadList } from "./records/thread/state.js";
 import {
+  nodeInRegion,
   pendingPlacement,
   placedThread,
   readThreads as readPlacementThreads,
   threadsInSection,
+
 } from "./records/thread/placement.js";
 import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
@@ -78,6 +86,10 @@ import {
   registerContribution,
   watchContributions,
 } from "./features/contributions.js";
+import {
+  refreshContributedCommands,
+  setContributedCommands,
+} from "./dom/keyboard/scopes.js";
 import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
@@ -121,7 +133,8 @@ import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
-import { under } from "./lib/shadow-tree.js";
+import { readPageSourceIndex } from "./state/widget-output.js";
+import { sourceParentsOf,                    } from "./readings/authored-tree.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
 import { reflectFirstScopes, reflectKeys } from "./dom/keyboard/scopes.js";
@@ -251,7 +264,6 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  // A widget's drawn marks reach it through `projectMarked` (element-data.js).
   createDataProjection({ invalidateDom });
 
   const presentThread = () => threadPresenter.present();
@@ -777,9 +789,34 @@ function createApplication({
     )                                       ;
   // The open comment box a widget's reading names (`composing`), read through `get`: the
   // box's state and where placement puts it.
+  const sourceSectionInRegion = (
+    get          ,
+    section                           ,
+    region              ,
+  )          => {
+    if (!section) return false;
+    if (typeof region === "string") {
+      if (section === region) return true;
+    } else if ("tag" in region) {
+      if (region.attrs.id === section) return true;
+    } else {
+      return region instanceof Element && region.id === section;
+    }
+    const index = readPageSourceIndex(get);
+    const parents = sourceParentsOf(index);
+    for (
+      let cur = index.get(section)                             ;
+      cur;
+      cur = parents.get(cur)
+    ) {
+      if (typeof region === "string" ? cur.attrs.id === region : cur === region)
+        return true;
+    }
+    return false;
+  };
   const readActiveComposition = (
     get          ,
-    region       ,
+    region               ,
   )                                                       => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
@@ -795,14 +832,12 @@ function createApplication({
       });
     }
     const matchesRegion =
-      (region instanceof Element &&
-        Boolean(region.id) &&
-        anchor.section === region.id) ||
-      Boolean(pending?.place && under(pending.place, region));
+      sourceSectionInRegion(get, anchor.section, region) ||
+      Boolean(pending?.place && nodeInRegion(pending.place, region));
     if (!matchesRegion) return null;
     return Object.freeze({
       anchor: freezeAnchor(anchor),
-      seated: Boolean(outlet && outlet !== home && under(outlet, region)),
+      seated: Boolean(outlet && outlet !== home && nodeInRegion(outlet, region)),
       exact,
     });
   };
@@ -815,7 +850,13 @@ function createApplication({
 
 
    ();
-  const regionReadings = new WeakMap
+
+
+
+
+
+  const regionReadings = new WeakMap                                                ();
+  const regionIdReadings = new WeakMap                                            ();
 
 
 
@@ -823,17 +864,7 @@ function createApplication({
 
 
 
-
-
-   ();
-
-
-
-
-
-
-
-  function readThreadsWithComposing(get          , region       ) {
+  function readThreadsWithComposing(get          , region               ) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
       const cached = pageReadings.get(get);
@@ -852,12 +883,22 @@ function createApplication({
       return reading;
     }
     const scoped = readPlacementThreads(get, region);
-    let regions = regionReadings.get(get);
-    if (!regions) regionReadings.set(get, (regions = new WeakMap()));
-    const cached = regions.get(region);
+    let cached                                 ;
+    if (typeof region === "string") {
+      cached = regionIdReadings.get(get)?.get(region);
+    } else {
+      cached = regionReadings.get(get)?.get(region);
+    }
     if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
       return cached.reading;
-    const regionId = region instanceof Element ? region.id : "";
+    const regionId =
+      typeof region === "string"
+        ? region
+        : "tag" in region
+          ? (region.attrs.id ?? "")
+          : region instanceof Element
+            ? region.id
+            : "";
     const reading                                                   = Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
@@ -878,11 +919,20 @@ function createApplication({
         return !offlineInteractive && Boolean(regionId);
       },
     });
-    regions.set(region, {
+    const entry                      = {
       phase: scoped.phase,
       threads: scoped.threads,
       reading,
-    });
+    };
+    if (typeof region === "string") {
+      let byId = regionIdReadings.get(get);
+      if (!byId) regionIdReadings.set(get, (byId = new Map()));
+      byId.set(region, entry);
+    } else {
+      let regions = regionReadings.get(get);
+      if (!regions) regionReadings.set(get, (regions = new WeakMap()));
+      regions.set(region, entry);
+    }
     return reading;
   }
   const composeThread = (owner         , datum         ) =>
@@ -1113,6 +1163,8 @@ function createApplication({
     registerThreadSeat,
     releaseThreadSeats,
     dispatchWidget: commandDispatch.dispatchWidget,
+    recordWidgetAction,
+    takeBackWidgetAction,
     invalidateDom,
     flushMarginLayout: overlay?.flushLayout,
     registerThreadPresentation: threadPresenter.registerThreadPresentation,
@@ -1127,6 +1179,9 @@ function createApplication({
     deferredArrival,
     views: viewsHost,
     registerContribution,
+    setContributedCommands,
+    refreshContributedCommands,
+    reportPageError,
   });
 
   return {

@@ -110,11 +110,11 @@ import {
   declare,
   defineWidget,
   Contribute,
-  Members,
-  MemberSets,
+  Kept,
   widgetProps,
   type DrawnKeys,
   type DrawnRow,
+  type SourceNode,
 } from "/runtime/effect-widget.js";
 import {
   alreadyShown,
@@ -188,11 +188,14 @@ type Evidence = { image: TraceImage | null } & (
 );
 type Bookmark = {
   readonly index: number;
-  readonly target: string;
+  readonly target: string | null;
+  readonly group?: string | null | undefined;
+  readonly phase?: Phase | null | undefined;
   readonly label: string | null;
   readonly key: string | null;
 };
-type AvailableMoment = Bookmark & {
+type AvailableMoment = Omit<Bookmark, "target"> & {
+  target: string;
   scope: string;
   stream: string;
   time: number;
@@ -212,13 +215,8 @@ type TraceTarget = { label: string; scope: string; pageId: string | null } & (
   | { image: TraceImage; action?: never; phase?: never; node?: never }
 );
 
-/** What a page script reads and sets on the element: whether it plays, the image
- *  view of the scope shown, and the moment a comparison paired (lf-trace-compare.ts). */
-export interface TraceElement extends HTMLElement {
-  playing: boolean;
-  inspectionView: InspectionView | null;
-  pairedMoment: string | null;
-}
+/** Kept for `browser/types/widgets.d.ts` ambient typing. */
+export interface TraceElement extends HTMLElement {}
 
 const PHASES = {
   before: "Before",
@@ -383,8 +381,11 @@ function indexOf(trace: Recording): Index {
   return index;
 }
 
-const idOf = (index: Index, kind: string, value: string) =>
-  `trace-${index.trace.archive.sha256}-${kind}-${value}`;
+const idOf = (index: Index, kind: string, value: string) => {
+  const prefix = `trace-${index.trace.archive.sha256}-`;
+  const local = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  return `${prefix}${kind}-${local}`;
+};
 const phaseId = (index: Index, action: TraceAction, phase: Phase) =>
   idOf(index, "phase", `${action.id}-${phase}`);
 const nodeId = (index: Index, action: TraceAction, phase: Phase, node: SavedNode) =>
@@ -640,6 +641,26 @@ function destinationOf(index: Index, id: string | null | undefined) {
   return action && phase ? phaseId(index, action, phase) : null;
 }
 
+function resolveBookmarkTarget(index: Index, bookmark: Bookmark): string | null {
+  if (bookmark.target) return bookmark.target;
+  const group = bookmark.group;
+  if (!group) return null;
+  const members = index.trace.actions.filter((action) =>
+    action.groups?.includes(group),
+  );
+  const nonGroup = members.filter((action) => action.method !== "tracingGroup");
+  const pool = nonGroup.length ? nonGroup : members;
+  if (!pool.length) return null;
+  const successful = pool.filter((action) => action.error === null);
+  const candidates = successful.length ? successful : pool;
+  const wanted = bookmark.phase ?? "after";
+  const withWanted = candidates.findLast((action) => phasesOf(action).includes(wanted));
+  if (withWanted) return phaseId(index, withWanted, wanted);
+  if (bookmark.phase) return null;
+  const chosen = candidates.at(-1)!;
+  return phaseId(index, chosen, phasesOf(chosen).at(-1)!);
+}
+
 const moments = new WeakMap<Index, { key: string; moments: Moment[] }>();
 function momentsOf(index: Index, bookmarks: readonly Bookmark[]): Moment[] {
   const key = JSON.stringify(bookmarks);
@@ -654,13 +675,20 @@ function momentsOf(index: Index, bookmarks: readonly Bookmark[]): Moment[] {
   });
   const found = bookmarks
     .map((member): Unnumbered => {
-      const target = destinationOf(index, member.target)
-        ? index.targets.get(member.target)
-        : null;
-      if (!target)
-        return { ...member, scope: undefined, stream: undefined, time: null };
+      const resolved = resolveBookmarkTarget(index, member);
+      const target =
+        resolved && destinationOf(index, resolved) ? index.targets.get(resolved) : null;
+      if (!resolved || !target)
+        return {
+          ...member,
+          target: resolved,
+          scope: undefined,
+          stream: undefined,
+          time: null,
+        };
       return {
         ...member,
+        target: resolved,
         scope: target.scope,
         stream: target.action ? target.action.stream : target.image.stream,
         time: target.action
@@ -729,7 +757,7 @@ const lastAtOrBefore = (items: readonly TracePoint[], time: number) =>
 
 // The model -------------------------------------------------------------------------
 
-const ImageView = Schema.Struct({
+export const ImageView = Schema.Struct({
   width: Schema.Number,
   x: Schema.Number,
   y: Schema.Number,
@@ -737,6 +765,45 @@ const ImageView = Schema.Struct({
 /** An image's inspected view, as fractions of its canvas's width, so it holds across
  *  capture encodings of different native sizes, empty points and resizes. */
 export type InspectionView = typeof ImageView.Type;
+
+export const TraceComparePaired = Schema.Struct({
+  sourceId: Schema.String,
+  key: Schema.String,
+  seq: Schema.Number,
+});
+export const TraceCompareInspection = Schema.Struct({
+  targetId: Schema.String,
+  view: Schema.NullOr(ImageView),
+  seq: Schema.Number,
+});
+export const TraceCompareState = Schema.Struct({
+  activeId: Schema.NullOr(Schema.String),
+  paired: Schema.NullOr(TraceComparePaired),
+  inspection: Schema.NullOr(TraceCompareInspection),
+});
+export type TraceCompareState = typeof TraceCompareState.Type;
+
+export const TraceCompareReport = Schema.Struct({
+  id: Schema.String,
+  inspectionView: Schema.NullOr(ImageView),
+});
+export type TraceCompareReport = typeof TraceCompareReport.Type;
+
+export const TraceCompareMessage = UiSchema.TaggedEnum({
+  ChoseMoment: { id: Schema.String, key: Schema.String },
+});
+
+/** Shared key provided by `<lf-trace-compare>` to synchronize sibling `<lf-trace>`
+ *  recordings without imperative DOM properties: active recording (pausing hidden
+ *  traces), paired bookmark keys, and image inspection transfer across switches. */
+export const TraceCompareShare = Component.sharedKey({
+  name: "TraceCompare",
+  schema: TraceCompareState,
+  message: TraceCompareMessage,
+  receives: ["ChoseMoment"],
+  reports: TraceCompareReport,
+});
+
 // How the user looks at one scope: the point the playhead stands on and, between
 // captures, its time, the image's inspected view, and the timeline's window.
 const ScopeView = Schema.Struct({
@@ -751,18 +818,18 @@ const Pace = Schema.Literals(["recorded", "review"]);
 const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
 
 // How the user looks at the recording, which the tab keeps.
-const Kept = Schema.Struct({
+const KeptView = Schema.Struct({
   archive: Schema.NullOr(Schema.String),
   scope: Schema.NullOr(Schema.String),
   chosenBookmark: Schema.NullOr(Schema.Number),
   views: Schema.Record(Schema.String, ScopeView),
   pace: Pace,
 });
-type Kept = typeof Kept.Type;
-const readKept = Schema.decodeUnknownOption(Kept);
+type KeptView = typeof KeptView.Type;
+const readKept = Schema.decodeUnknownOption(KeptView);
 
 const Model = Schema.Struct({
-  ...Kept.fields,
+  ...KeptView.fields,
   // Whether the saved elements show, as the browser's last `toggle` said, or as an
   // explicit destination opens them (`OpenTree`).
   treeOpen: Schema.Boolean,
@@ -793,6 +860,8 @@ const Model = Schema.Struct({
   compared: Schema.NullOr(Schema.String),
   pairing: Schema.NullOr(Schema.String),
   pendingInspection: Schema.NullOr(Schema.Struct({ view: Schema.NullOr(ImageView) })),
+  appliedPairSeq: Schema.Number,
+  appliedInspectionSeq: Schema.Number,
   // A moment the Moments list chose, whose evidence comes into view once it stands,
   // with the visit that chose it, so a later visit replaces it.
   travel: Schema.NullOr(
@@ -811,7 +880,11 @@ const Delivery = strictRef(
 );
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
-  target: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  group: Schema.optional(Schema.NullOr(Schema.String)),
+  phase: Schema.optional(
+    Schema.NullOr(Schema.Literals(["before", "action", "after", "start", "end"])),
+  ),
   label: Schema.NullOr(Schema.String),
   key: Schema.NullOr(Schema.String),
 });
@@ -821,10 +894,48 @@ const Props = Schema.Struct({
   // The recording, set by whoever hosts the widget: Leaf from the bound source (the
   // registry's `inputs.trace.property`), or null while that source has none.
   value: Schema.optional(Schema.NullOr(Delivery)),
-  id: Schema.String,
-  bookmarks: Schema.Array(BookmarkSchema),
+  bookmarks: Schema.optional(Schema.Array(BookmarkSchema)),
 });
 type Props = typeof Props.Type;
+
+const parsedBookmarks = new WeakMap<readonly SourceNode[], readonly Bookmark[]>();
+function bookmarksOf(props: Props): readonly Bookmark[] {
+  if (props.bookmarks !== undefined) return props.bookmarks;
+  const children = props.children;
+  if (!children?.length) return [];
+  const hit = parsedBookmarks.get(children);
+  if (hit) return hit;
+  const found: Bookmark[] = [];
+  for (const child of children) {
+    if (typeof child === "string" || child.tag !== "lf-trace-bookmark") continue;
+    const target = child.attrs.target ?? null;
+    const group = child.attrs.group ?? null;
+    if (!target && !group)
+      throw new Error("A recording bookmark needs its target or group");
+    const phase = child.attrs.phase ?? null;
+    const validPhase: Phase | null =
+      phase === "before" || phase === "action" || phase === "after" ? phase : null;
+    found.push({
+      index: found.length,
+      target,
+      group,
+      phase: validPhase,
+      label: child.attrs.label ?? null,
+      key:
+        child.attrs.key ??
+        (target
+          ? null
+          : group
+            ? validPhase && validPhase !== "after"
+              ? `${group}:${validPhase}`
+              : group
+            : null),
+    });
+  }
+  parsedBookmarks.set(children, found);
+  return found;
+}
+const traceIdOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
 
 const Message = UiSchema.TaggedEnum({
   ...TIMELINE_EVENTS,
@@ -863,12 +974,10 @@ const Message = UiSchema.TaggedEnum({
   Revealed: { id: Schema.String },
   Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
+  SyncedComparison: { shared: TraceCompareState },
   ReachedMoment: { stands: Schema.Boolean, shown: Schema.Boolean },
 });
 type Msg = typeof Message.Type;
-
-const TraceEvent = UiSchema.TaggedEnum({ "lf-trace-moment": { key: Schema.String } });
-type TraceEvent = typeof TraceEvent.Type;
 
 const scopeKey = (scope: string | null) => scope ?? "";
 const NO_VIEW: ScopeView = {
@@ -890,11 +999,13 @@ const withHere = (model: Model, view: Partial<ScopeView>): Model => ({
 type Context = {
   readonly props: Props;
   readonly index: Index | null;
+  readonly bookmarks: readonly Bookmark[];
   readonly moments: readonly Moment[];
 };
 const contextOf = (props: Props): Context => {
   const index = props.value ? indexOf(props.value) : null;
-  return { props, index, moments: index ? momentsOf(index, props.bookmarks) : [] };
+  const bookmarks = bookmarksOf(props);
+  return { props, index, bookmarks, moments: index ? momentsOf(index, bookmarks) : [] };
 };
 
 const frameOf = (model: Model): TimelineFrame => ({
@@ -1194,14 +1305,19 @@ function reveal(
 // The comparison pairs one declared result. Each recording resolves the key against
 // its own data, and keeps it until a delivery holds its target.
 const pairedBookmark = (ctx: Context, key: string) =>
-  ctx.props.bookmarks.find((moment) => moment.key === key);
+  ctx.moments.find((moment) => moment.key === key);
 const pairable = (ctx: Context, key: string) => {
   const match = pairedBookmark(ctx, key);
-  return !!match && !!ctx.index && destinationOf(ctx.index, match.target) !== null;
+  return (
+    !!match &&
+    match.target !== null &&
+    !!ctx.index &&
+    destinationOf(ctx.index, match.target) !== null
+  );
 };
 function revealMoment(ctx: Context, model: Model, key: string): Model {
   const match = pairedBookmark(ctx, key);
-  return match && pairable(ctx, key)
+  return match && match.target !== null && pairable(ctx, key)
     ? reveal(ctx, model, match.target, match.index)
     : model;
 }
@@ -1370,7 +1486,7 @@ const actualSize = (ratio: number) => Math.abs(ratio - 1) < 1e-6;
 /** What the tab keeps (`members`): how the user looks at the recording where nothing
  *  plays. While it plays the tab keeps what it holds, since playback in flight starts
  *  over, and where it stops is the user's place. */
-export const keptOf = (model: Model): Kept | undefined =>
+export const keptOf = (model: Model): KeptView | undefined =>
   model.playing
     ? undefined
     : {
@@ -1380,6 +1496,16 @@ export const keptOf = (model: Model): Kept | undefined =>
         views: model.views,
         pace: model.pace,
       };
+
+const sameKept = (a: KeptView | undefined, b: KeptView | undefined) =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.archive === b.archive &&
+    a.scope === b.scope &&
+    a.chosenBookmark === b.chosenBookmark &&
+    a.pace === b.pace &&
+    a.views === b.views);
 
 // Commands --------------------------------------------------------------------------
 
@@ -1394,7 +1520,13 @@ const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
 const ImageToolsRef = Html.ref("Trace.image-tools", "div");
 const MetadataRef = Html.ref("Trace.metadata", "div");
 
-type Update = Component.Update<Model, Msg, TraceEvent, Props>;
+type TraceReads = {
+  readonly compare: {
+    readonly owner: typeof TraceCompareShare;
+    readonly optional: true;
+  };
+};
+type Update = Component.Update<Model, Msg, never, Props, {}, Msg, TraceReads>;
 type Issued = Command.Command<Msg | Component.Noop>;
 
 // An explicit destination opens the saved elements' disclosure, which the browser
@@ -1408,11 +1540,22 @@ const OpenTree = Command.make("OpenTraceTree", {}, () =>
   }),
 );
 
-// The update and its draw: the next Model, and the saved tree opened where the next
-// Model opens it.
+// The update and its draw: the next Model, tab persistence, and the saved tree opened
+// where the next Model opens it.
 function commit($: Update, next: Model, ...commands: Issued[]) {
   const opened = next.treeOpen && !$.model.treeOpen ? [OpenTree.make()] : [];
-  return $.set(next).run(...commands, ...opened);
+  const id = traceIdOf($.props);
+  const nextKept = keptOf(next);
+  const persist =
+    id && nextKept !== undefined && !sameKept(keptOf($.model), nextKept)
+      ? [
+          Kept.set(
+            { id, name: "view", tag: "lf-trace", scope: $.props.scope },
+            nextKept,
+          ),
+        ]
+      : [];
+  return $.set(next).run(...commands, ...opened, ...persist);
 }
 
 // Mounts -----------------------------------------------------------------------------
@@ -1842,8 +1985,7 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
 // and revealed from the index; and, once each draw that changes the drawn data commits,
-// the value it shows (`drawn`), the parts' new places (`lf-layout`), and whether it has
-// drawn a recording (`lf-rendered`). A reveal's promise settles once the datum it asks
+// the value it shows (`drawn`) and the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
 // for stands in the page, as Viewer's image does once its pixels commit, or once the
 // point it names is drawn with no capture pending and nothing will mark the datum, as
 // where its image failed to load. A later reveal, a playhead that moves on from the
@@ -1859,6 +2001,7 @@ const ConnectTrace = Mount.makeStream(
       marked: Schema.String,
       pending: Schema.Boolean,
       viewer: Schema.NullOr(Schema.String),
+      compare: Schema.NullOr(TraceCompareState),
     },
   },
   (stage: HTMLElement, initial, changes) =>
@@ -1868,6 +2011,8 @@ const ConnectTrace = Mount.makeStream(
         let args = initial;
         const host = stage.closest("lf-trace");
         if (!host) return;
+        if (initial.compare)
+          send(Message.SyncedComparison({ shared: initial.compare }));
         const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
         const root = stage.closest(".lf-trace-body") ?? stage;
         const stands = (key: string) =>
@@ -1932,9 +2077,7 @@ const ConnectTrace = Mount.makeStream(
             });
           },
         });
-        keeps(host, "data-lf-scroll-host", "recording");
         const show = (shown: typeof args, previous: typeof args | null) => {
-          host.classList.toggle("lf-rendered", isRecording(shown.value));
           check();
           if (
             previous &&
@@ -1952,7 +2095,6 @@ const ConnectTrace = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             marks.disconnect();
-            host.classList.toggle("lf-rendered", false);
             settle();
           }),
         );
@@ -2375,8 +2517,13 @@ function momentKeys(one: Moment) {
   return scope;
 }
 
-function draw(h: Html.H<Msg>, props: Props, stored: Model) {
-  const { id } = props;
+function draw(
+  h: Html.H<Msg>,
+  props: Props,
+  stored: Model,
+  compare: TraceCompareState | null,
+) {
+  const id = traceIdOf(props);
   const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
   const model = settle(ctx, stored);
@@ -2655,7 +2802,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
               target: "_blank",
               rel: "noopener noreferrer",
               href: trace?.viewerUrl,
-              hidden: trace ? undefined : "",
+              hidden: trace?.viewerUrl ? undefined : "",
             })
             .children("Open in Playwright"),
         ),
@@ -2778,6 +2925,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
                 marked,
                 pending: !!picture.pending,
                 viewer: viewerMarks?.datum ?? null,
+                compare,
               }),
             )
             .children(
@@ -3198,9 +3346,13 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
         ),
     );
   // Element command scopes leave with their element; a quoted recording takes no input.
+  const frame = h.div
+    .class("lf-trace-frame")
+    .attr("data-lf-scroll-host", "recording")
+    .children(body);
   return quoted
-    ? body
-    : body.onMount(
+    ? frame
+    : frame.onMount(
         Contribute<Msg>({ keys: { title: "In a Playwright recording", rows } }),
       );
 }
@@ -3208,7 +3360,7 @@ function draw(h: Html.H<Msg>, props: Props, stored: Model) {
 // The component ---------------------------------------------------------------------
 
 const initialModel = (props: Props): Model => {
-  const kept: Kept = Option.getOrElse(readKept(props.kept?.view), () => ({
+  const kept: KeptView = Option.getOrElse(readKept(props.kept?.view), () => ({
     archive: null,
     scope: null,
     chosenBookmark: null,
@@ -3232,6 +3384,8 @@ const initialModel = (props: Props): Model => {
     compared: null,
     pairing: null,
     pendingInspection: null,
+    appliedPairSeq: 0,
+    appliedInspectionSeq: 0,
     travel: null,
     viewportWidth: -1,
     treeOpen: false,
@@ -3243,21 +3397,19 @@ export const Trace = Html.component({
   props: Props,
   model: Model,
   message: Message,
-  events: TraceEvent,
   reads: {
-    members: {
-      owner: Members,
+    compare: {
+      owner: TraceCompareShare,
       optional: true,
-      report: (model) => ({
-        view: keptOf(model),
-        playing: model.playing,
+      report: (model, props) => ({
+        id: traceIdOf(props),
         // A view asked for before the recording arrives, a fit included, is the one it
         // will show.
         inspectionView: model.pendingInspection
           ? model.pendingInspection.view
           : here(model).image,
-        pairedMoment: model.compared,
       }),
+      onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
     },
   },
 }).make({
@@ -3265,7 +3417,7 @@ export const Trace = Html.component({
   // Playback is a clock that runs while the Model plays, and stops as the page hides;
   // while it plays, the frame it waits on and the next few captures decode.
   subscriptions: ({ props, model }) => {
-    if (!model.playing) return [MemberSets()];
+    if (!model.playing) return [];
     const ctx = contextOf(props);
     const settled = settle(ctx, model);
     const picture = pictureOf(ctx, settled);
@@ -3280,7 +3432,6 @@ export const Trace = Html.component({
         : [],
     );
     return [
-      MemberSets(),
       HtmlSubscription.onAnimationFrame((delta) => Message.Ticked({ delta })),
       HtmlSubscription.onVisibility((visible) =>
         Message.ChangedVisibility({ visible }),
@@ -3513,6 +3664,48 @@ export const Trace = Html.component({
       if (!ctx.index) return $.evolve({ pendingInspection: { view } });
       return commit($, withImageView(settle(ctx, $.model), view));
     },
+    SyncedComparison: ($, { shared }) => {
+      const myId = traceIdOf($.props);
+      const ctx = contextOf($.props);
+      let next = $.model;
+      let changed = false;
+      if (shared.activeId !== null && shared.activeId !== myId && next.playing) {
+        next = paused(settle(ctx, next));
+        changed = true;
+      }
+      if (
+        shared.paired &&
+        shared.paired.sourceId !== myId &&
+        shared.paired.seq > next.appliedPairSeq
+      ) {
+        next = settle(ctx, {
+          ...next,
+          compared: shared.paired.key,
+          pairing: shared.paired.key,
+          appliedPairSeq: shared.paired.seq,
+        });
+        changed = true;
+      }
+      if (
+        shared.inspection &&
+        shared.inspection.targetId === myId &&
+        shared.inspection.seq > next.appliedInspectionSeq
+      ) {
+        const view = shared.inspection.view;
+        next = ctx.index
+          ? {
+              ...withImageView(settle(ctx, next), view),
+              appliedInspectionSeq: shared.inspection.seq,
+            }
+          : {
+              ...next,
+              pendingInspection: { view },
+              appliedInspectionSeq: shared.inspection.seq,
+            };
+        changed = true;
+      }
+      return changed ? commit($, next) : $;
+    },
     // A saved element lands on its row (`LandOnRow`). A picture comes to the middle of
     // the window where the user does not already see it whole, as a pane or the floating
     // panel can keep it from them.
@@ -3521,7 +3714,10 @@ export const Trace = Html.component({
       const model = settle(ctx, $.model);
       const travel = model.travel?.bookmark ?? null;
       const next = { ...model, travel: null };
-      const target = travel === null ? undefined : $.props.bookmarks[travel]?.target;
+      const target =
+        travel === null
+          ? null
+          : (ctx.moments.find((moment) => moment.index === travel)?.target ?? null);
       if (!stands || travel === null || model.chosenBookmark !== travel || !target)
         return commit($, next);
       if (ctx.index?.targets.get(target)?.node)
@@ -3538,7 +3734,7 @@ export const Trace = Html.component({
         : commit($, next);
     },
   },
-  view: (h, model) => draw(h, h.props, model),
+  view: (h, model) => draw(h, h.props, model, h.reads.compare ?? null),
 });
 
 // A change of the timeline's window, by the reader: playback stops, as any pan does.
@@ -3570,7 +3766,7 @@ function visitMoment(
   moment: AvailableMoment,
   travel: boolean,
 ) {
-  const key = ctx.props.bookmarks[moment.index]?.key ?? null;
+  const key = ctx.bookmarks[moment.index]?.key ?? null;
   const next = {
     ...reveal(ctx, model, moment.target, moment.index),
     ...(key ? { compared: key, pairing: null } : {}),
@@ -3579,48 +3775,14 @@ function visitMoment(
       : {}),
   };
   const step = commit($, next);
-  return key ? step.emit(TraceEvent["lf-trace-moment"]({ key })) : step;
+  return key && $.reads.compare !== undefined
+    ? step.send(
+        TraceCompareShare,
+        TraceCompareMessage.ChoseMoment({ id: traceIdOf($.props), key }),
+      )
+    : step;
 }
 
-defineWidget("lf-trace", Trace, {
-  properties: ["value"],
-  inputs: (host) => ({
-    id: host.id,
-    bookmarks: [...host.querySelectorAll(":scope > lf-trace-bookmark")].map(
-      (member, index) => {
-        const target = member.getAttribute("target");
-        if (!target) throw new Error("A recording bookmark needs its target");
-        return {
-          index,
-          target,
-          label: member.getAttribute("label"),
-          key: member.getAttribute("key"),
-        };
-      },
-    ),
-  }),
-  members: {
-    view: { kept: true },
-    playing: {
-      set: (value) => {
-        if (typeof value !== "boolean") throw new TypeError("playing takes a boolean");
-        return value ? Message.Played() : Message.Paused();
-      },
-    },
-    inspectionView: {
-      set: (value) => {
-        const view = Schema.decodeUnknownOption(Schema.NullOr(ImageView))(value);
-        if (Option.isNone(view))
-          throw new TypeError("inspectionView takes an image view or null");
-        return Message.SetInspection({ view: view.value });
-      },
-    },
-    pairedMoment: {
-      set: (value) => {
-        if (typeof value !== "string" && value !== null)
-          throw new TypeError("pairedMoment takes a bookmark key or null");
-        return Message.Paired({ key: value });
-      },
-    },
-  },
+export default defineWidget("lf-trace", Trace, {
+  kept: ["view"],
 });

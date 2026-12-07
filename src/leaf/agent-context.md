@@ -77,11 +77,12 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 - **Triggers**: Detached Codex adapter (`codex queue` or desktop App Server)
   and website host (`EmbeddedHarness`) turn starts.
-- **Carries**: `codex queue` injects a `<leaf-delivery .../>` pointer; Codex
-  Desktop and the website host inject the complete delivery envelope JSON inline
-  as a `leaf_delivery` tool output.
-- **Bounds and unbounded edges**: `codex queue` sends a fixed-size pointer
-  whose payload is read via `leaf delivery read` (`READ_BYTES`, `READ_CHARS`).
+- **Carries**: `codex queue` injects a pointer (`delivery.pointer_context`);
+  Codex Desktop and the website host inject the complete delivery envelope
+  inline (`delivery.inline_context`) as a `leaf_delivery` tool output.
+- **Bounds and unbounded edges**: `codex queue` sends a pointer that grows
+  only with the pages it names; its payload is read via `leaf delivery read`
+  (`READ_BYTES`, `READ_CHARS`).
   Unbounded today: inline App Server `leaf_delivery` tool outputs do not check
   `hook_context_bytes` and have no pointer fallback.
 - **Owners**: `src/leaf/agents/codex_adapter.py`, `src/leaf/agents/codex.py`,

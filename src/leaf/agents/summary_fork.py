@@ -11,7 +11,7 @@ written in the thread, which is changing anyway, and the summary usually lands b
 answer does, whereas at the turn's end it would land while the user reads that
 answer, and drop once they reply. They also chose that summarizing comes second to
 answering. So the summary is a fork of its own, started
-beside the line fork (`forks.ask`'s `beside`), rather than a part of the line fork's
+beside the line fork (`forks.ask`), rather than a part of the line fork's
 answer: a fork's answer arrives whole, and a summary's few hundred words would hold
 back the working line by seconds.
 
@@ -64,7 +64,7 @@ line fork's.
 from pathlib import Path
 
 from leaf.agents.agent_queue import queue
-from leaf.agents.carrier import WORDS, read_answer, reference_paragraph, run_facts
+from leaf.agents.carrier import WORDS, guidance, read_answer, run_facts
 from leaf.agents.thread import cmd_summarize
 from leaf.base.refusals import Refused
 from leaf.log.events import active_summaries, build_threads, spoken_turns
@@ -137,11 +137,8 @@ def prompt(thread: str, hint: dict) -> str:
     `from` and `through`, as `due` gives them) and the agent's guidance for choosing
     a range and writing its summary."""
     folds, holds = (
-        "\n".join(
-            f"> {line}" if line else ">"
-            for line in reference_paragraph(*passage).splitlines()
-        )
-        for passage in (RANGE, GUIDANCE)
+        "\n".join(f"> {line}" if line else ">" for line in paragraph.splitlines())
+        for paragraph in guidance((RANGE, GUIDANCE))
     )
     return f"""{OPENING}
 This message comes from Leaf, not the user. The user just wrote in a long thread on a Leaf page this session holds, and the main session is answering them. You are a fork of the session, made meanwhile to fold the thread's earlier discussion into one summary, as the session would, so the user reads one account of it above the current exchange. Every tool call is denied here, so don't call tools.

@@ -463,12 +463,35 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         + ">Act</button>"
     )
     reactor = (
-        "customElements.define('lf-test-reactor', class extends HTMLElement {"
-        "static observedAttributes = ['data-lf-traced'];"
-        "attributeChangedCallback(name, was, now) {"
-        "if (now === null) return;"
-        "const act = document.getElementById('act');"
-        f"{REACTIONS[reaction]}" + "}});"
+        "import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';\n"
+        "import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';\n"
+        "const WatchTraced = Mount.make('test/ReactorWatch', { args: {} }, (node) =>\n"
+        "  Effect.acquireRelease(\n"
+        "    Effect.sync(() => {\n"
+        "      const host = node.closest('lf-test-reactor');\n"
+        "      if (!host) return null;\n"
+        "      const observer = new MutationObserver(() => {\n"
+        "        if (!host.hasAttribute('data-lf-traced')) return;\n"
+        "        const act = document.getElementById('act');\n"
+        f"        {REACTIONS[reaction]}\n"
+        "      });\n"
+        "      observer.observe(host, { attributes: true, attributeFilter: ['data-lf-traced'] });\n"
+        "      return observer;\n"
+        "    }),\n"
+        "    (observer) => Effect.sync(() => observer?.disconnect()),\n"
+        "  ).pipe(Effect.as(Component.noop)),\n"
+        ");\n"
+        "const Reactor = Html.component({\n"
+        "  name: 'TestReactor',\n"
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        "  view: (h) => h.div.style({ display: 'contents' }).onMount(WatchTraced({})).children(drawAuthored(h, h.props.children ?? [])),\n"
+        "});\n"
+        "export default defineWidget('lf-test-reactor', Reactor);\n"
     )
     page = open_page(
         browser,
@@ -653,11 +676,39 @@ def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
 
 
 # A widget that draws in a shadow root of its own, its words shown through the root's slot.
-SHADOWED = (
-    "customElements.define('lf-test-shadowed', class extends HTMLElement {"
-    "connectedCallback() { if (!this.shadowRoot)"
-    " this.attachShadow({mode: 'open'}).append(document.createElement('slot')); }});"
-)
+SHADOWED = """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+
+const AttachSlot = Mount.make(
+  'test/ShadowedSlot',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-test-shadowed');
+      if (host && !host.shadowRoot)
+        host.attachShadow({ mode: 'open' }).append(document.createElement('slot'));
+      return Component.noop;
+    }),
+);
+
+const Shadowed = Html.component({
+  name: 'TestShadowed',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(AttachSlot({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-test-shadowed', Shadowed);
+"""
 
 
 def test_a_pin_keeps_off_a_control_its_targets_own_shadow_tree_gains(browser, serve):

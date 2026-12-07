@@ -62,7 +62,7 @@
  * this whole rule exists to prevent. An atomic inline is where the line stops.
  *
  * Here beside `.lf-quiet`, because the two must meet in one cascade layer. */
-lf-suggestion:not([data-lf-state]) > :is(lf-old, lf-new) > .lf-quiet {
+lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   position: static;
   width: auto;
   height: auto;
@@ -72,7 +72,7 @@ lf-suggestion:not([data-lf-state]) > :is(lf-old, lf-new) > .lf-quiet {
   margin-right: 5px;
 }
 @media screen {
-  html:root lf-suggestion:not([data-lf-state]) > :is(lf-old, lf-new) > .lf-quiet {
+  html:root lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
     position: absolute;
     width: 1px;
     height: 1px;

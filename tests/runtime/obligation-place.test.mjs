@@ -995,3 +995,71 @@ test("readThreads(region) and readObligations(region).places share canonical res
     document.body.replaceChildren();
   }
 });
+
+test("Source-region readObligations and readThreads file once in O(1) and preserve exact quote placement", async () => {
+  const { indexSourceById, walkSource } =
+    await import("/runtime/readings/authored-tree.js");
+  const { PAGE_OUTPUT_SCOPE, dropSourceIndex, setSourceIndex } =
+    await import("/runtime/state/widget-output.js");
+  const { initialViewId } = await import("/runtime/records/views.js");
+  // Pure Source selector matching never constructs custom elements while probing.
+  let constructed = 0;
+  const probeTag = "x-view-probe-selector";
+  if (!customElements.get(probeTag)) {
+    customElements.define(
+      probeTag,
+      class extends HTMLElement {
+        constructor() {
+          super();
+          constructed++;
+        }
+      },
+    );
+  }
+  const probeTpl = document.createElement("template");
+  probeTpl.innerHTML = `<${probeTag} id="skip"></${probeTag}><section id="chosen">Body</section>`;
+  const probeNodes = walkSource(probeTpl.content);
+  constructed = 0;
+  assert.equal(initialViewId("holder", probeNodes, "section"), "chosen");
+  assert.equal(constructed, 0);
+
+  // Source-region reads share one page filing across 8 and 64 regions (O(1) per region).
+  const sourceLookups = (/** @type {number} */ n) => {
+    const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
+    const html = ids
+      .map((id) => `<section id="${id}"><div id="${id}-ask"></div></section>`)
+      .join("");
+    document.body.innerHTML = html;
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    const nodes = walkSource(tpl.content);
+    const byId = indexSourceById(nodes);
+    for (const [id, src] of byId) {
+      const el = document.getElementById(id);
+      if (el) el.lfSourceNode = src;
+    }
+    const token = setSourceIndex(PAGE_OUTPUT_SCOPE, byId);
+    publish(ids.map((id) => served(`${id}-ask`)));
+    const regions = ids.map((id) => byId.get(id));
+    const lookup = document.getElementById;
+    let count = 0;
+    document.getElementById = function (id) {
+      count++;
+      return lookup.call(this, id);
+    };
+    try {
+      assert.deepEqual(
+        regions.map((region) =>
+          readObligations(readAtom, region).all.map((item) => item.id),
+        ),
+        ids.map((id) => [`widget:${id}-ask`]),
+      );
+    } finally {
+      document.getElementById = lookup;
+      dropSourceIndex(PAGE_OUTPUT_SCOPE, token);
+      document.body.replaceChildren();
+    }
+    return count / n;
+  };
+  assert.equal(sourceLookups(64), sourceLookups(8));
+});

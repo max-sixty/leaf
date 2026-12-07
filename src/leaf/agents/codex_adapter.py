@@ -50,6 +50,7 @@ from leaf.agents.codex_state import (
     delivery_turn,
     hook_turn,
 )
+from leaf.agents.delivery import pointer_context
 from leaf.base.codex_transcript import sync_transcript_turn
 from leaf.base.detached import starting_detached
 from leaf.base.harnesses.base import Harness
@@ -224,7 +225,7 @@ def offer_queued_delivery(codex_path: str, session_id: str) -> bool:
         prepared = offer_delivery(*unoffered)
     if _start_in_desktop_chat(session_id, prepared.payload):
         return True
-    queue_delivery(codex_path, session_id, prepared.prompt)
+    queue_delivery(codex_path, session_id, pointer_context(prepared.payload))
     # `codex queue` takes no message id and lists nothing queued, so a failure
     # before this acceptance is recorded leaves the offer to be queued again rather
     # than risk losing it. A turn that acknowledges the first pointer before then

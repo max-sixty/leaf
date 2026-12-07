@@ -4,10 +4,9 @@ source readings, layer composition, capture and delivery.
 Logical resource URLs are rooted at the page (``/page/app.js``,
 ``/runtime/widget-api.js``). A module names its imports in literal, unescaped URL
 strings, which Tree-sitter reads (`javascript_imports`); a stylesheet's URLs are
-`styles.css_dependencies`. Only the declared public layer entry points
-(`PUBLIC_MODULES`) may cross from authored code into the layer
-(`resolve_dependency`), and an authored module's imports are read through that gate
-(`authored_imports`). A reference no revision can hold is refused as a capture
+`styles.css_dependencies`. Only the declared public layer entry points (`PUBLIC_MODULES`) and `/widgets/`
+modules may cross from authored code into the layer (`resolve_dependency`), and an
+authored module's imports are read through that gate (`authored_imports`). A reference no revision can hold is refused as a capture
 problem (`capture_refusals`), whoever reads it."""
 
 import posixpath
@@ -128,14 +127,23 @@ def dependency_reference(
         raise artifact_error(error.code, importer, specifier, **error.values) from error
 
 
-def resolve_dependency(specifier: str, importer: str, *, module=False) -> str | None:
-    """Admit an authored resource to the files or public entry points a revision holds."""
+def resolve_dependency(
+    specifier: str,
+    importer: str,
+    *,
+    module=False,
+) -> str | None:
+    """Admit an authored resource to the files, public entry points, or `/widgets/`
+    modules a revision holds."""
     reference = dependency_reference(specifier, importer, module=module)
     if reference is None:
         return None
     resolved, _suffix = reference
     if module:
-        if not resolved.startswith("/page/") and resolved not in PUBLIC_MODULES:
+        if (
+            not resolved.startswith(("/page/", "/widgets/"))
+            and resolved not in PUBLIC_MODULES
+        ):
             raise artifact_error("module-outside-page", importer, specifier)
     elif not resolved.startswith(("/page/", "/media/")):
         raise artifact_error("dependency-outside-page", importer, specifier)
@@ -143,13 +151,16 @@ def resolve_dependency(specifier: str, importer: str, *, module=False) -> str | 
 
 
 def authored_imports(
-    data: bytes, path: str, refused: list[Finding] | None = None
+    data: bytes,
+    path: str,
+    refused: list[Finding] | None = None,
 ) -> tuple[tuple[int, int, str], ...]:
     """Each literal import of the authored module at `path`, as its span and the page
-    file or public entry point it resolves to (`resolve_dependency`), less those that
-    load from another server. Each import it refuses, as `javascript_imports` reads it
-    or as the gate admits it, is added to `refused`, and the rest are returned;
-    without a list to collect them, every refused import is raised together."""
+    file, public entry point, or `/widgets/` module it resolves to
+    (`resolve_dependency`), less those that load from another server. Each import it
+    refuses, as `javascript_imports` reads it or as the gate admits it, is added to
+    `refused`, and the rest are returned; without a list to collect them, every
+    refused import is raised together."""
     problems: list[Finding] = []
     imports = []
     for start, end, specifier in javascript_imports(data, path, problems):

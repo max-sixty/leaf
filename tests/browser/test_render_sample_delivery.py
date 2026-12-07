@@ -15,6 +15,13 @@ from render_harness import (
 )
 
 
+def _expect_sample_ready(sample):
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
+
+
 def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
     """The sample reapplies a requested view to the next document after a reload."""
     page = open_page(
@@ -24,6 +31,7 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
                 "Reloading sample",
                 """
 <h1>Containing page</h1>
+<button id="show-panel" type="button" commandfor="practice" command="--show-thread" value="panel">Show panel</button>
 <lf-sample id="practice" label="Practice" window>
   <template id="practice-source" data-sample><h1>Practice page</h1></template>
 </lf-sample>
@@ -32,7 +40,7 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    _expect_sample_ready(sample)
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const {registerSampleCommand} = await window.__lfCheckApi();
@@ -41,7 +49,7 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
         return new Promise(() => {});
       });
     }""")
-    sample.evaluate("sample => { sample.threadTarget = {surface: 'panel'}; }")
+    page.locator("#show-panel").click()
     child.wait_for_function("window.waitingCommand")
     sample.evaluate("""sample => {
       window.readyAgain = new Promise(resolve =>
@@ -51,7 +59,7 @@ def test_a_reload_reapplies_a_sample_thread_target(browser, serve):
     with child.expect_navigation(wait_until="domcontentloaded"):
         child.evaluate("location.reload()")
     assert page.evaluate("window.readyAgain") is True
-    expect(sample).to_have_js_property("loadState", "ready")
+    _expect_sample_ready(sample)
     expect(child.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-open", "threads"
     )
@@ -82,7 +90,9 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
         });""",
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "failed")
+    expect(sample.locator(".lf-sample-failure")).to_contain_text(
+        "Sample startup failed"
+    )
     assert page.evaluate("window.sampleFailure") == {
         "target": True,
         "failure": "Sample startup failed",
@@ -119,7 +129,7 @@ def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
         ),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    _expect_sample_ready(sample)
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const module = await window.__lfCheckApi();
@@ -127,7 +137,7 @@ def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
       for (const type of ['pagehide', 'pageshow'])
         window.dispatchEvent(new PageTransitionEvent(type, {persisted: true}));
     }""")
-    expect(sample).to_have_js_property("loadState", "ready")
+    _expect_sample_ready(sample)
     sample.scroll_into_view_if_needed()
     child.wait_for_function("sampleIsVisible()")
 
@@ -178,7 +188,7 @@ def test_sample_release_failure_records_the_retired_allocation(
         ),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    _expect_sample_ready(sample)
     response = (
         {"json": {"error": "Release unavailable"}}
         if response_type == "json"
@@ -208,3 +218,66 @@ def test_sample_release_failure_records_the_retired_allocation(
     )
     page.unroute("**/api/release")
     consume_browser_errors(page, http_error_console(503))
+
+
+def test_sample_methods_show_thread_and_reset(browser, serve):
+    """`sample.showThread(...)` navigates to a thread on page or panel (including
+    repeated calls with the same arguments) and `sample.reset()` allocates a fresh
+    sample document without DOM clone-and-replace."""
+    history = json.dumps(
+        [
+            {
+                "kind": "comment",
+                "id": "question",
+                "author": "agent",
+                "text": "Review this step.",
+                "anchor": {"section": "step"},
+            }
+        ]
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Sample methods",
+                f"""<h1>Sample methods</h1>
+<script id="seed" type="application/json">{history}</script>
+<lf-sample id="practice" label="Practice" window>
+  <template id="practice-source" data-sample data-sample-events="seed">
+    <h1 id="title">Practice page</h1>
+    <p id="step">Step details.</p>
+  </template>
+</lf-sample>""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    expect(sample).to_have_js_property("loadState", "ready")
+    child = sample.locator("iframe").element_handle().content_frame()
+
+    # Open thread in the panel via method.
+    sample.evaluate("s => s.showThread('question', { surface: 'panel' })")
+    panel = child.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-open", "thread")
+
+    # Close the panel and invoke showThread with identical arguments again: must re-open.
+    child.locator(".lf-floating-panel .lf-fp-close").click()
+    expect(panel).not_to_have_attribute("data-lf-open", "thread")
+    sample.evaluate("s => s.showThread('question', { surface: 'panel' })")
+    expect(panel).to_have_attribute("data-lf-open", "thread")
+
+    # Clearing with null resets threadTarget cleanly.
+    sample.evaluate("s => s.showThread(null)")
+    expect(sample).to_have_js_property("threadTarget", None)
+
+    # `sample.reset()` allocates a fresh sample document in place (same host node).
+    page.evaluate("""() => {
+      window.sampleBefore = document.getElementById('practice');
+      window.readyCount = 0;
+      document.addEventListener('lf-sample-ready', () => { window.readyCount++; });
+    }""")
+    sample.evaluate("s => s.reset()")
+    page.wait_for_function("window.readyCount === 1")
+    expect(sample).to_have_js_property("loadState", "ready")
+    assert page.evaluate("window.sampleBefore === document.getElementById('practice')")
+    assert take_browser_errors(page) == []

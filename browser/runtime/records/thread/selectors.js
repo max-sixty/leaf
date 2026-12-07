@@ -113,31 +113,31 @@ export function threadPart(
   return null;
 }
 
-// Each element with an id that an adopted authored message island keeps (messages.js,
-// `islandChange`), with its message's document, so finding one by id (`messageHolding`)
-// costs one read however many messages the page holds. Its ids are the authored ones,
-// which no other message takes.
+// Each authored id that an adopted authored message island keeps (messages.js,
+// `islandChange`), mapped to its live container and document, so `messageHolding`
+// resolves the current live DOM node even after lazy widgets redraw inside the island.
 const keptMessageElements = new Map
 
 
  ();
 export function keepMessageElement(
-  element         ,
+  id        ,
+  container         ,
   document                                     ,
 ) {
-  if (!keptMessageElements.has(element.id))
-    keptMessageElements.set(element.id, { element, document });
+  if (id && !keptMessageElements.has(id))
+    keptMessageElements.set(id, { container, document });
 }
-export function dropMessageElement(element         ) {
-  if (keptMessageElements.get(element.id)?.element === element)
-    keptMessageElements.delete(element.id);
+export function dropMessageElement(id        , container         ) {
+  if (keptMessageElements.get(id)?.container === container)
+    keptMessageElements.delete(id);
 }
-// Where an element an agent sent in a message stands, by its id: the one instance of it
-// the message keeps (`prepareAuthoredMessage`), with the message and its thread. It
-// stands on the page only while a drawing of that message does, as a margin card or the
-// floating panel's view of its thread, so a thread about it is named by its words, and
-// placed in its message (records/thread/anchor-placement.js), while the message is put away.
+// Where an element an agent sent in a message stands, by its id: resolved live from
+// the adopted message container, so lazy widget swaps inside the message never leave
+// stale detached references behind.
 export function messageHolding(id        ) {
   const kept = keptMessageElements.get(id);
-  return kept ? { element: kept.element, ...kept.document } : null;
+  if (!kept) return null;
+  const element = kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
+  return element ? { element, ...kept.document } : null;
 }

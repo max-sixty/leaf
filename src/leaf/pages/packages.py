@@ -176,7 +176,7 @@ const Choice = Html.component({{
   }},
 }});
 
-defineWidget("{tag}", Choice);
+export default defineWidget("{tag}", Choice);
 """.encode()
 
 

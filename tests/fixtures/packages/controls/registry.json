@@ -17,7 +17,7 @@
     },
     "verbs": {
       "choose": {
-        "record": { "attr": "value", "property": "value" }
+        "record": { "attr": "value" }
       }
     },
     "awaits": { "value": "choose" },
@@ -50,9 +50,7 @@
     "verbs": {
       "set": {
         "record": {
-          "attr": "value",
-          "property": "value",
-          "event": "level-change"
+          "attr": "value"
         }
       }
     },

@@ -57,6 +57,7 @@ import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
 import { saying } from "../dom/keyboard/control-keys.js";
+import { declarationOf } from "../dom/keyboard/scopes.js";
 
 
 
@@ -227,9 +228,15 @@ export function announce(msg                       ) {
 // (dom/keyboard/control-keys.js, `saying`).
 addEventListener(ANNOUNCE, ({ detail }) =>
   announce(
-    typeof detail === "object" && "rows" in detail
-      ? () => [detail.words, saying(detail.rows)].filter(Boolean).join(" — ")
-      : detail,
+    typeof detail === "object" && detail !== null && "element" in detail
+      ? () => {
+          const target = detail.element                              ;
+          const rows = target ? declarationOf(target)?.rows : undefined;
+          return [detail.words, rows ? saying(rows) : ""].filter(Boolean).join(" — ");
+        }
+      : typeof detail === "object" && detail !== null && "rows" in detail
+        ? () => [detail.words, saying(detail.rows)].filter(Boolean).join(" — ")
+        : detail,
   ),
 );
 

@@ -1835,7 +1835,7 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
             )
         ),
     )
-    card = page.locator("#term > [popover]")
+    card = page.locator("#term [popover]")
     mark = page.get_by_role("button", name="Explain “cohort”")
     expect(mark).to_have_attribute("aria-expanded", "false")
     card.evaluate(
@@ -1857,7 +1857,7 @@ def test_another_auto_popover_can_dismiss_a_gloss_before_its_open_is_reported(
     expect(mark).to_have_attribute("aria-expanded", "true")
     card.evaluate("""card => {
       card.hidePopover();
-      card.parentElement.querySelector('button').click();
+      card.closest('lf-gloss').querySelector('button').click();
     }""")
     expect(card).to_be_visible()
     expect(mark).to_have_attribute("aria-expanded", "true")
@@ -1880,7 +1880,7 @@ def test_a_touch_does_not_change_a_held_mouse_press_on_a_gloss(browser, serve):
         context=context,
     )
     phrase = page.locator("#term")
-    card = phrase.locator(":scope > [popover]")
+    card = phrase.locator("[popover]")
     phrase.tap(position={"x": 15, "y": 8})
     expect(card).to_be_visible()
     box = phrase.bounding_box()
@@ -1950,7 +1950,7 @@ def test_a_comment_on_a_gloss_reopens_its_explanation(request, serve, engine):
     page = open_page(
         request.getfixturevalue(engine), serve(source, anchored=[("gloss-path", tip)])
     )
-    bubble = page.locator("#gloss-path > [popover]")
+    bubble = page.locator("#gloss-path [popover]")
 
     expect(bubble).to_be_hidden()
     choose_threads_in_panel(page)
@@ -1980,7 +1980,7 @@ path through the quartzite system.</span></lf-gloss>.</p>{GLOSS_FILLER}
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     phrase = page.locator("#gloss-path")
-    card = page.locator("#gloss-path > [popover]")
+    card = page.locator("#gloss-path [popover]")
     page.keyboard.press("/")
     search = page.get_by_role("searchbox", name="Search page text")
     status = page.locator(".lf-page-search-status")
@@ -2036,7 +2036,7 @@ end-to-end path through the real system.</span></lf-gloss>.</p>{GLOSS_FILLER}
     )
     page = open_page(request.getfixturevalue(engine), serve(source))
     phrase = page.locator("#gloss-path")
-    card = page.locator("#gloss-path > [popover]")
+    card = page.locator("#gloss-path [popover]")
     phrase.scroll_into_view_if_needed()
     phrase.click(position={"x": 20, "y": 8})
     mark = page.get_by_role("button", name="Explain “walking skeleton”")
@@ -2070,7 +2070,7 @@ def test_a_search_that_lands_again_on_a_card_it_opened_still_closes_it(browser, 
     opened, which opens nothing more: the search still closes the card it opened as it
     ends."""
     page = open_page(browser, serve(named_source("pr-walkthrough")))
-    card = page.locator("lf-gloss > [popover]", has_text="subprocess")
+    card = page.locator("lf-gloss [popover]", has_text="subprocess")
     page.keyboard.press("/")
     search = page.get_by_role("searchbox", name="Search page text")
     search.fill("subprocess")

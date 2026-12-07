@@ -455,12 +455,13 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     page = open_page(browser, serve(NOTED_PAGE))
     page.evaluate(
         """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
           const control = document.createElement('button');
           control.id = 'changing-command-scope';
           control.textContent = 'Changing command scope';
           control.dataset.phase = 'first';
           document.querySelector('main').append(control);
-          control.lfCommands = { title: 'Changing commands', rows: [
+          setContributedCommands(control, { title: 'Changing commands', rows: [
             {
               id: 'test.changing.first',
               keys: ['F8'],
@@ -477,9 +478,7 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
               when: () => control.dataset.phase === 'second',
               run: () => { control.dataset.ran = 'second'; },
             },
-          ] };
-          control.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-          document.body.dispatchEvent(new CustomEvent('lf-commands', { bubbles: true, composed: true }));
+          ] });
           control.focus();
         }"""
     )
@@ -637,7 +636,8 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
     # into `While answering`, and toggling Quick shortcuts keeps it first while hiding 1–9
-    # and preserving keyless gesture chips (`⇥`, `⌥ click`).
+    # and preserving keyless gesture chips (`⇥`, `⌥ click`). The group opens with its
+    # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
@@ -645,7 +645,11 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     headings = page.evaluate(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    assert headings[:2] == ["In the options", "Current location"], headings
+    assert headings[:3] == [
+        "In the options",
+        "On a section heading",
+        "Current location",
+    ], headings
     assert headings.index("Current location") < headings.index("On this page"), headings
     assert "While answering" not in headings
     choose = reference.locator('[role=option][data-lf-command="option.choose"]')

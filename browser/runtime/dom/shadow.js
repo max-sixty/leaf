@@ -1,4 +1,5 @@
 /* Compiled from shadow.ts by build/typescript.mjs; edit that file. */ /* This module owns declared shadow roots and the shadow.css rules they render under. */
+import { drawingWidget } from "../base/widget-roots.js";
 import { isStage, liveStages } from "./arrivals.js";
 import { isElement, openRoot } from "../lib/shadow-tree.js";
 import { registry } from "../state/registry.js";
@@ -35,15 +36,14 @@ import { registry } from "../state/registry.js";
 // good, and its host reads the same way.
 const refusedRoots = new WeakSet            ();
 export const refuseShadowRoot = (root            ) => refusedRoots.add(root);
-// The declared root `host` holds the page's words in, or null.
+// The declared root `host` holds the page's words in, or null. Single-tree `shadow`
+// widgets attach their shadow stage onto an inner container element inside `[data-lf-seat]`
+// rather than onto the `<tag>` host itself, so fall back to `drawingWidget(host)`.
 export const declaredRoot = (host         ) => {
   const root = openRoot(host);
-  return root &&
-    registry[host.localName]?.shadow &&
-    isStage(root) &&
-    !refusedRoots.has(root)
-    ? root
-    : null;
+  if (!root || !isStage(root) || refusedRoots.has(root)) return null;
+  const owner = registry[host.localName]?.shadow ? host : drawingWidget(host);
+  return owner && registry[owner.localName]?.shadow ? root : null;
 };
 const shadowRootsIn = (root                                       )               =>
   root.nodeType === root.DOCUMENT_NODE

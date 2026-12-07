@@ -8,11 +8,13 @@
  * held sidebar lists. The composer keeps its draft in a child so typing leaves the index
  * and reader alone. The page's theme.css styles what the view draws. */
 import {
+  Atom,
   Command,
   Component,
   Html,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { answerWords, nameOf, readObligations } from "/runtime/widget-api.js";
@@ -28,6 +30,7 @@ import {
   HoldReading,
   Navigate,
   ShowHeld,
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 
@@ -402,6 +405,21 @@ function indexReading(get) {
   };
 }
 
-defineWidget("lf-conversation-workspace", ConversationWorkspace, {
-  inputs: (_host, { get }) => indexReading(get),
+const WorkspaceIndex = UiAtom.share(
+  Atom.make((get) => indexReading(get)),
+  { name: "ConversationWorkspace.index" },
+);
+
+const ConversationWorkspaceWidget = Html.component({
+  name: "ConversationWorkspaceWidget",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { index: WorkspaceIndex },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) => ConversationWorkspace(h, { props: h.reads.index }),
 });
+
+export default defineWidget("lf-conversation-workspace", ConversationWorkspaceWidget);

@@ -1,122 +1,249 @@
 // A list the user reorders, which is its own position container: a pointer drag or
 // Alt+ArrowUp/Down on the focused entry records `move` with the list's own id as the
-// destination, and state sets place the entries in the recorded order.
+// destination, and `props.state` places the entries in the recorded order.
+import {
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import {
+  Contribute,
+  defineWidget,
+  drawSource,
+  RecordAction,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { focusDestination } from "/runtime/widget-api.js";
+import { afterCommit } from "/runtime/lib/effect-helpers.js";
 import { rankAt } from "/runtime/lib/rank.js";
-import { move } from "/runtime/widget-api.js";
-import { COMMANDS, CONNECT, sendGesture } from "/runtime/lib/widget-events.js";
 
 const ENTRY = "lf-test-entry";
 
-customElements.define(
-  "lf-test-list",
-  class extends HTMLElement {
-    #state;
+const ListRef = Html.ref("TestList.box", "div");
 
-    get state() {
-      return this.#state;
-    }
-    set state(value) {
-      this.#state = value;
-      if (this.isConnected) this.#draw();
-    }
+const DragState = Schema.Struct({
+  unit: Schema.String,
+  index: Schema.Number,
+});
 
-    connectedCallback() {
-      if (!this._init) {
-        this._init = true;
-        this.addEventListener("pointerdown", (event) => this.#press(event));
-        this.lfCommands = {
-          title: "In a list",
-          rows: [
-            {
-              id: "list.up",
-              keys: ["Alt+ArrowUp"],
-              title: "move entry up",
-              run: () => this.#step(-1),
-            },
-            {
-              id: "list.down",
-              keys: ["Alt+ArrowDown"],
-              title: "move entry down",
-              run: () => this.#step(1),
-            },
-          ],
-        };
-        this.dispatchEvent(
-          new CustomEvent(COMMANDS, { bubbles: true, composed: true }),
-        );
-      }
-      this.dispatchEvent(
-        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),
-      );
-      if (this.#state) this.#draw();
-    }
+const Message = UiSchema.TaggedEnum({
+  Stepped: { delta: Schema.Literals([-1, 1]) },
+  MovedKey: { unit: Schema.String, delta: Schema.Literals([-1, 1]) },
+  Dragged: { unit: Schema.String, index: Schema.Number },
+  Dropped: { unit: Schema.String, index: Schema.Number, changed: Schema.Boolean },
+});
 
-    get #entries() {
-      return [...this.children].filter((el) => el.matches(ENTRY));
-    }
+const authoredEntriesOf = (children) =>
+  (children ?? []).filter((node) => typeof node !== "string" && node.tag === ENTRY);
 
-    #draw() {
-      if (!this.#state) return;
-      const recorded = this.#state.move.value[this.id] ?? [];
-      const entries = this.#entries;
-      const want = recorded
-        .map((id) => entries.find((el) => el.id === id))
-        .filter(Boolean);
-      for (const el of entries) if (!want.includes(el)) want.push(el);
-      want.forEach((el, i) => {
-        if (this.children[i] !== el) move(this, el, this.children[i] ?? null);
-        if (el.getAttribute("tabindex") !== "0") el.setAttribute("tabindex", "0");
-      });
+function orderedEntries(props, dragging) {
+  const entries = authoredEntriesOf(props.children);
+  const id = props.id ?? "";
+  const recorded = props.state?.move?.value?.[id] ?? [];
+  const byId = new Map(entries.map((entry) => [entry.attrs.id ?? "", entry]));
+  const ordered = [];
+  const seen = new Set();
+  for (const entryId of recorded) {
+    const entry = byId.get(entryId);
+    if (entry && !seen.has(entryId)) {
+      seen.add(entryId);
+      ordered.push(entry);
     }
-
-    #place(entry, index) {
-      move(this, entry, this.#entries.filter((el) => el !== entry)[index] ?? null);
+  }
+  for (const entry of entries) {
+    const entryId = entry.attrs.id ?? "";
+    if (!seen.has(entryId)) {
+      seen.add(entryId);
+      ordered.push(entry);
     }
-
-    #commit(entry) {
-      const index = this.#entries.indexOf(entry);
-      sendGesture(this, "lf-action", {
-        verb: "move",
-        detail: {
-          unit: entry.id,
-          value: this.id,
-          rank: rankAt(this.#state.move, this.id, index, entry.id),
-        },
-      });
+  }
+  if (dragging) {
+    const from = ordered.findIndex((entry) => (entry.attrs.id ?? "") === dragging.unit);
+    if (from >= 0) {
+      const [moved] = ordered.splice(from, 1);
+      const target = Math.max(0, Math.min(ordered.length, dragging.index));
+      ordered.splice(target, 0, moved);
     }
+  }
+  return ordered;
+}
 
-    #step(delta) {
+const ResolveKeyStep = Command.make(
+  "ResolveTestListStep",
+  { args: { delta: Schema.Literals([-1, 1]) } },
+  ({ delta }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const box = Option.getOrNull(yield* refs.lookup(ListRef));
+      const host = box?.closest("lf-test-list");
       const entry = document.activeElement?.closest(ENTRY);
-      if (!entry || entry.parentElement !== this) return;
-      const to = this.#entries.indexOf(entry) + delta;
-      if (to < 0 || to >= this.#entries.length) return;
-      this.#place(entry, to);
-      this.#commit(entry);
-      entry.focus();
-    }
-
-    #press(event) {
-      const entry = event.target.closest?.(ENTRY);
-      if (event.button !== 0 || !entry || entry.parentElement !== this) return;
-      const start = this.#entries.indexOf(entry);
-      entry.setPointerCapture(event.pointerId);
-      const follow = (moved) => {
-        const others = this.#entries.filter((el) => el !== entry);
-        const at = others.findIndex((el) => {
-          const box = el.getBoundingClientRect();
-          return moved.clientY < box.top + box.height / 2;
-        });
-        this.#place(entry, at < 0 ? others.length : at);
-      };
-      const gesture = new AbortController();
-      const finish = () => {
-        gesture.abort();
-        if (this.#entries.indexOf(entry) !== start) this.#commit(entry);
-      };
-      const { signal } = gesture;
-      entry.addEventListener("pointermove", follow, { signal });
-      entry.addEventListener("pointerup", finish, { signal });
-      entry.addEventListener("pointercancel", finish, { signal });
-    }
-  },
+      if (!host || !entry || entry.closest("lf-test-list") !== host || !entry.id)
+        return Component.noop;
+      return Message.MovedKey({ unit: entry.id, delta });
+    }),
 );
+
+const FocusEntry = Command.make(
+  "FocusTestListEntry",
+  { args: { unit: Schema.String } },
+  ({ unit }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const box = Option.getOrNull(yield* refs.lookup(ListRef));
+      const host = box?.closest("lf-test-list");
+      yield* afterCommit;
+      const entry = host?.querySelector(`#${CSS.escape(unit)}`);
+      if (entry instanceof HTMLElement) focusDestination(entry, "move");
+      return Component.noop;
+    }),
+);
+
+const DragEntries = Mount.makeStream("DragTestListEntries", {}, (box) =>
+  Stream.callback((queue) =>
+    Effect.gen(function* () {
+      const host = box.closest("lf-test-list");
+      if (!host) return;
+      const controller = new AbortController();
+      yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+      const entriesIn = () =>
+        [...box.querySelectorAll(ENTRY)].filter(
+          (el) => el.closest("lf-test-list") === host,
+        );
+      box.addEventListener(
+        "pointerdown",
+        (event) => {
+          if (event.button !== 0 || !(event.target instanceof Element)) return;
+          const entry = event.target.closest(ENTRY);
+          if (!entry || entry.closest("lf-test-list") !== host || !entry.id) return;
+          const initial = entriesIn();
+          const start = initial.indexOf(entry);
+          if (start < 0) return;
+          let current = start;
+          try {
+            entry.setPointerCapture(event.pointerId);
+          } catch {
+            // Synthetic pointer events in tests may not have an active pointer id.
+          }
+          const gesture = new AbortController();
+          const { signal } = gesture;
+          const follow = (moved) => {
+            const others = entriesIn().filter((el) => el !== entry);
+            const at = others.findIndex((el) => {
+              const rect = el.getBoundingClientRect();
+              return moved.clientY < rect.top + rect.height / 2;
+            });
+            const next = at < 0 ? others.length : at;
+            if (next !== current) {
+              current = next;
+              Queue.offerUnsafe(
+                queue,
+                Message.Dragged({ unit: entry.id, index: next }),
+              );
+            }
+          };
+          const finish = () => {
+            gesture.abort();
+            Queue.offerUnsafe(
+              queue,
+              Message.Dropped({
+                unit: entry.id,
+                index: current,
+                changed: current !== start,
+              }),
+            );
+          };
+          entry.addEventListener("pointermove", follow, { signal });
+          entry.addEventListener("pointerup", finish, { signal });
+          entry.addEventListener("pointercancel", finish, { signal });
+        },
+        { signal: controller.signal },
+      );
+    }),
+  ),
+);
+
+const commitMove = (props, unit, index) => {
+  const id = props.id ?? "";
+  if (!id || !props.state?.move) return null;
+  return RecordAction.make({
+    verb: "move",
+    detail: {
+      unit,
+      value: id,
+      rank: rankAt(props.state.move, id, index, unit),
+    },
+  }).pipe(Command.asNoop);
+};
+
+const TestList = Html.component({
+  name: "TestList",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({ dragging: Schema.NullOr(DragState) }),
+  message: Message,
+}).make({
+  init: () => ({ dragging: null }),
+  update: {
+    Stepped: ($, { delta }) => $.run(ResolveKeyStep.make({ delta })),
+    MovedKey: ($, { unit, delta }) => {
+      const list = orderedEntries($.props, null);
+      const from = list.findIndex((entry) => (entry.attrs.id ?? "") === unit);
+      const to = from + delta;
+      if (from < 0 || to < 0 || to >= list.length) return $.model;
+      const record = commitMove($.props, unit, to);
+      return record ? $.run(record, FocusEntry.make({ unit })) : $.model;
+    },
+    Dragged: ($, { unit, index }) => $.evolve({ dragging: { unit, index } }),
+    Dropped: ($, { unit, index, changed }) => {
+      const cleared = $.evolve({ dragging: null });
+      if (!changed) return cleared;
+      const record = commitMove($.props, unit, index);
+      return record ? cleared.run(record) : cleared;
+    },
+  },
+  view: (h, model) => {
+    const ordered = orderedEntries(h.props, model.dragging);
+    return h.div
+      .style({ display: "contents" })
+      .onMount(
+        Contribute({
+          keys: {
+            title: "In a list",
+            rows: [
+              {
+                id: "list.up",
+                keys: ["Alt+ArrowUp"],
+                title: "move entry up",
+                message: Message.Stepped({ delta: -1 }),
+              },
+              {
+                id: "list.down",
+                keys: ["Alt+ArrowDown"],
+                title: "move entry down",
+                message: Message.Stepped({ delta: 1 }),
+              },
+            ],
+          },
+        }),
+      )
+      .children([
+        h.div
+          .ref(ListRef)
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .onMount(DragEntries())
+          .children(
+            ordered.map((entry) => drawSource(h, entry, { attrs: { tabindex: "0" } })),
+          ),
+      ]);
+  },
+});
+
+export default defineWidget("lf-test-list", TestList);

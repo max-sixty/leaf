@@ -725,35 +725,48 @@ def test_a_failing_clock_selector_on_calibration_does_not_abort_state_applicatio
 ):
     """A derived Clock reader that throws during server clock calibration is isolated
     so the same server state response still finishes presentation."""
-    page = open_page(browser, serve(LONG_PAGE))
-    page.evaluate(
-        """async () => {
-          const { Atom, Html, Schema, UiAtom } = await window.__lfVendorImport('effect-ui.js');
-          const { Clock, defineWidget } = await import('/runtime/effect-widget.js');
-          window.__clockFail = false;
-          const FailingClock = UiAtom.share(
-            Atom.make((get) => {
-              const now = get(Clock.atom);
-              if (window.__clockFail) throw new Error('clock selector threw on calibration');
-              return now;
-            }),
-            { name: 'FailingClock' },
-          );
-          const Probe = Html.component({
-            name: 'FailingClockProbe',
-            props: Schema.Struct({}),
-            model: Schema.Struct({}),
-            reads: { now: FailingClock },
-          }).make({
-            init: () => ({}),
-            view: (h) => h.span.children(String(h.reads.now)),
-          });
-          defineWidget('lf-failing-clock-probe', Probe);
-          document.body.append(document.createElement('lf-failing-clock-probe'));
-          await new Promise((resolve) => setTimeout(resolve));
-          window.__clockFail = true;
-        }"""
+    entry = {
+        "description": "A clock probe whose selector throws on demand.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+        "example": '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe>',
+    }
+    module = """
+import { Atom, Html, Schema, UiAtom } from '/vendor/effect-ui.js';
+import { Clock, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const FailingClock = UiAtom.share(
+  Atom.make((get) => {
+    const now = get(Clock.atom);
+    if (window.__clockFail) throw new Error('clock selector threw on calibration');
+    return now;
+  }),
+  { name: 'FailingClock' },
+);
+const Probe = Html.component({
+  name: 'FailingClockProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  reads: { now: FailingClock },
+}).make({
+  init: () => null,
+  view: (h) => h.span.children(String(h.reads.now)),
+});
+
+export default defineWidget('lf-failing-clock-probe', Probe);
+"""
+    page = open_page(
+        browser,
+        serve(
+            LONG_PAGE.replace(
+                "</main>",
+                '<lf-failing-clock-probe id="probe"></lf-failing-clock-probe></main>',
+            ),
+            layer_registry={"lf-failing-clock-probe": entry},
+            layer_widgets={"lf-failing-clock-probe.js": module},
+        ),
     )
+    page.evaluate("() => { window.__clockFail = true; }")
 
     # Shift server time slightly in the next /api/state answer so calibration fires.
     def shift_now(route):

@@ -21,7 +21,6 @@ from interact_support import (
     check,
     fetch,
     install_payload,
-    page_packages,
     publish,
     vendored_at_another_protocol,
 )
@@ -66,7 +65,7 @@ def test_an_installed_payload_is_complete_and_launches_outside_the_checkout(tmp_
     elsewhere.mkdir()
     work = elsewhere / "work"
     shutil.copytree(COMMAND_HUB_PACKAGE, work)
-    selected = ("./work", *page_packages()[1:])
+    selected = ("./work", "diagram", "diff")
     launcher = installed / "bin" / "leaf"
     page = tmp_path / "state" / "page"
 
@@ -966,9 +965,15 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     add_test_widget(package, "lf-callout")
     widgets = package / "widgets"
     widgets.mkdir()
-    (widgets / "lf-calout.js").write_text(
-        "customElements.define('lf-callout', class extends HTMLElement {});\n"
+    callout_module = (
+        'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'const View = Html.component({ name: "lf-callout", props: Schema.Struct(widgetProps), '
+        "model: Schema.Null, message: Schema.Never }).make({ "
+        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        'export default defineWidget("lf-callout", View);\n'
     )
+    (widgets / "lf-calout.js").write_text(callout_module)
 
     for args in (
         ["package", "check", ".leaf"],
@@ -983,8 +988,7 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     refused = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
     assert "widgets/lf-callout-parts.js" in refused.output
     (widgets / "lf-callout.js").write_text(
-        'import { parts } from "./lf-callout-parts.js";\n'
-        "customElements.define('lf-callout', class extends HTMLElement {});\n"
+        'import { parts } from "./lf-callout-parts.js";\nvoid parts;\n' + callout_module
     )
     checked = runner.invoke(cli_model.cli, ["package", "check", ".leaf"])
     assert json.loads(checked.output)["status"] == 0, checked.output

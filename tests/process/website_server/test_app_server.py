@@ -16,6 +16,7 @@ import pytest
 from interact_support import STATED_TIMEOUT, Prose, yaml_document
 from interact_support import append_carried_log_record as append_event
 
+from leaf.agents import delivery as delivery_model
 from leaf.base.machine import pid_alive
 from leaf_website import server as website_server
 from process.website_server import (
@@ -53,7 +54,12 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
         harness._start_thread(page_dir, SimpleNamespace(pid=os.getpid()), event["id"])
         == "hosted-thread"
     )
-    payload = json.loads(outgoing["turn/start"]["toolOutput"]["output"])
+    inline = delivery_model.inline_delivery(
+        outgoing["turn/start"]["toolOutput"]["output"]
+    )
+    assert inline is not None
+    payload, after = inline
+    assert after == ""
     replacements = {
         str(page_dir): "/page",
         event["id"]: "user-event",
@@ -68,11 +74,14 @@ def test_hosted_agent_receives_the_response_instructions_and_delivery(
     recorded["thread/start"]["developerInstructions"] = Prose(
         recorded["thread/start"]["developerInstructions"]
     )
+    recorded["turn/start"]["toolOutput"]["output"] = Prose(
+        recorded["turn/start"]["toolOutput"]["output"]
+    )
     snapshot.check(
         yaml_document(
             "Actual outgoing App Server requests for an admitted user event.\n"
             "Only the page path, event/delivery identities, and timestamps are pinned.\n"
-            "toolOutput.output is the complete serialized delivery the agent receives.",
+            "toolOutput.output is the complete delivery context the agent receives.",
             recorded,
         )
     )
@@ -134,7 +143,9 @@ def test_the_website_task_is_a_scoped_leaf_codex_thread(page_dir, monkeypatch):
                 "input": [],
                 "toolOutput": {
                     "name": "leaf_delivery",
-                    "output": '{"id":"delivery-1","batches":[{"events":[],"threads":[]}],"receipt":"confirmed","acknowledge":null}',
+                    "output": delivery_model.inline_context(
+                        {"id": "delivery-1", "batches": [{"events": [], "threads": []}]}
+                    ),
                 },
                 "turnTrigger": "leaf",
             },
@@ -192,9 +203,9 @@ def test_the_website_app_server_inherits_the_ready_leaf_cli(tmp_path, monkeypatc
     ]
     # Adding a "declare each step" instruction here can make the turn run a closing
     # `resolve` and never reply, which `leaf-dev journey run website-adapter` catches.
-    # The shared contract includes `leaf page close`, while here the harness declares
+    # The shared contract describes `leaf page open`, and here the harness declares
     # the page waiting after each turn (`_finish_turn`), so what the agent receives
-    # has to hand status to the harness.
+    # has to hand the status to the harness.
     instructions = " ".join(website_server.CODEX_INSTRUCTIONS.split())
     assert "Leave status to the harness" in instructions
 

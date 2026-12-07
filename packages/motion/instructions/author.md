@@ -1,6 +1,6 @@
 Use `lf-motion` for several previews compared at the same instant: recorded videos,
-authored animations, or both. Put the previews in its body, give each a caption,
-and set `duration` to the study's length in milliseconds. Choose layout and frame
+authored animations, or both. Put the previews in its body and give each a caption;
+choose layout and frame
 size for what the reader needs to compare. The shared toolbar stays visible while
 the previews scroll beneath it.
 
@@ -27,12 +27,16 @@ being compared. Inspect playback at the delivered sizes, judging the details the
 decision depends on rather than whether every incidental word in a recording is
 readable.
 
-For illustrations, a page module assigns `renderFrame` after
-`customElements.whenDefined('lf-motion')`. It receives milliseconds from zero through
-`duration` and draws a complete frame, so seeking backward works too. Include any
-lead-in or final hold in the duration and subtract the lead-in in the drawing
-function. No timer or control handlers belong in that module. Label illustrative
-studies as illustrations and say where their timing came from.
+For illustrations, author a small declared widget inside `<lf-motion>` with an explicit
+`duration` attribute (omitting `duration` infers the longest `<video>`'s duration on
+`loadedmetadata` for recordings). That widget imports `MotionClock` from
+`/widgets/lf-motion.js`, declares
+`reads: { clock: { owner: MotionClock, optional: true, report: () => ({ ready: true }) } }`
+so the transport enables Play once mounted, and renders its frame declaratively from
+`clock.time` (0 through `duration`), so seeking backward works too. Include any lead-in
+or final hold in the duration and subtract the lead-in when computing progress. No timer
+or control handlers belong in that widget. Label illustrative studies as illustrations
+and say where their timing came from.
 
 In a playground, put `lf-motion` in the playground's preview around the baseline and
 the candidate previews, each holding its radio. The playback controls inspect the

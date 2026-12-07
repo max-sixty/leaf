@@ -259,15 +259,36 @@ def _shadow_tree_widget(tag):
         "example": f'<{tag} id="example"></{tag}>',
     }
     module = f"""
-import {{shadowStage}} from '/runtime/widget-api.js';
-customElements.define('{tag}', class extends HTMLElement {{
-  connectedCallback() {{
-    if (this.shadowRoot) return;
-    const word = document.createElement('span');
-    word.textContent = '{tag}';
-    shadowStage(this, [word]);
-  }}
+import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
+import {{ defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ shadowStage }} from '/runtime/widget-api.js';
+
+const StageWord = Mount.make(
+  'test/ShadowTreeWidget:{tag}',
+  {{ args: {{}} }},
+  (node) =>
+    Effect.sync(() => {{
+      const host = node.closest('{tag}');
+      if (!host || host.shadowRoot) return Component.noop;
+      const word = document.createElement('span');
+      word.textContent = '{tag}';
+      shadowStage(host, [word]);
+      return Component.noop;
+    }}),
+);
+
+const ShadowTreeWidget = Html.component({{
+  name: 'ShadowTreeWidget',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}}).make({{
+  init: () => null,
+  update: {{}},
+  view: (h) => h.div.onMount(StageWord({{}})),
 }});
+
+export default defineWidget('{tag}', ShadowTreeWidget);
 """
     return declaration, module
 
@@ -648,21 +669,42 @@ def capture_page(browser, serve, *, touch=False):
     """A scrolled passage with real SVG paint inside a declared shadow widget."""
     declaration, _ = _shadow_tree_widget("lf-capture-art")
     module = """
-import {shadowStage} from '/runtime/widget-api.js';
-customElements.define('lf-capture-art', class extends HTMLElement {
-  connectedCallback() {
-    if (this.shadowRoot) return;
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '160');
-    svg.setAttribute('height', '100');
-    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    rect.setAttribute('width', '160');
-    rect.setAttribute('height', '100');
-    rect.setAttribute('fill', 'rgb(30,80,240)');
-    svg.append(rect);
-    shadowStage(this, [svg]);
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const StageArt = Mount.make(
+  'test/CaptureArtStage',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-capture-art');
+      if (!host || host.shadowRoot) return Component.noop;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', '160');
+      svg.setAttribute('height', '100');
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('width', '160');
+      rect.setAttribute('height', '100');
+      rect.setAttribute('fill', 'rgb(30,80,240)');
+      svg.append(rect);
+      shadowStage(host, [svg]);
+      return Component.noop;
+    }),
+);
+
+const CaptureArt = Html.component({
+  name: 'CaptureArt',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.onMount(StageArt({})),
 });
+
+export default defineWidget('lf-capture-art', CaptureArt);
 """
     context = browser.new_context(
         viewport={"width": 390 if touch else 1200, "height": 844 if touch else 900},

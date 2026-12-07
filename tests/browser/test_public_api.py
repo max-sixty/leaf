@@ -143,19 +143,62 @@ def output_package(path, value):
         '<lf-output-proof id="proof">Output example.</lf-output-proof>'
     )
     registry_path.write_text(json.dumps(registry))
-    module = f"""import {{ keepsText }} from "/runtime/lib/keeps.js";
-import {{ CONNECT }} from "/runtime/lib/widget-events.js";
-customElements.define("lf-output-proof", class extends HTMLElement {{
-  connectedCallback() {{
-    this.dispatchEvent(new Event(CONNECT, {{ bubbles: true, composed: true, cancelable: true }}));
-    if (this._init) return; this._init = true;
-    for (const count of [{{count: 2}}, {json.dumps(value)}, null]) {{
-      this.count = count;
-      this.dispatchEvent(new Event("change"));
-    }}
-    keepsText(this, "Output example.");
-  }}
+    module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
+import {{ defineWidget, HoldPresentation, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
+
+const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
+const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
+const StepThrough = Mount.makeStream(
+  "test/OutputProofStep",
+  {{ args: {{}} }},
+  () =>
+    Stream.callback((out) =>
+      Effect.gen(function* () {{
+        let frame = 0;
+        let left = STEPS.length - 1;
+        const advance = () => {{
+          frame = 0;
+          Queue.offerUnsafe(out, Msg.Step());
+          left -= 1;
+          if (left > 0) frame = requestAnimationFrame(advance);
+        }};
+        frame = requestAnimationFrame(advance);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {{
+            if (frame) cancelAnimationFrame(frame);
+          }}),
+        );
+      }}),
+    ),
+);
+
+const OutputProof = Html.component({{
+  name: "OutputProof",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({{ step: Schema.Number }}),
+  message: Msg,
+  reads: {{
+    output: {{
+      owner: WidgetOutput,
+      optional: true,
+      report: (model) => ({{ count: STEPS[model.step] ?? null }}),
+    }},
+  }},
+}}).make({{
+  init: () => ({{ step: 0 }}),
+  update: {{
+    Step: ($) =>
+      $.model.step + 1 < STEPS.length
+        ? $.evolve({{ step: $.model.step + 1 }})
+        : $,
+  }},
+  subscriptions: ({{ model }}) => [
+    model.step + 1 < STEPS.length && HoldPresentation(),
+  ],
+  view: (h) => h.span.onMount(StepThrough({{}})).children("Output example."),
 }});
+
+export default defineWidget("lf-output-proof", OutputProof);
 """
     (path / "widgets/lf-output-proof.js").write_text(module)
     return module
@@ -371,16 +414,34 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     tag = "lf-pending-proof"
     add_test_widget(package, tag, upgrade=True)
     (package / "widgets" / f"{tag}.js").write_text(
+        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { PendingTaskEvent } from "/runtime/lib/pending-task.js";\n'
-        f'customElements.define("{tag}", class extends HTMLElement {{\n'
-        "  connectedCallback() {\n"
-        "    if (this._init) return; this._init = true;\n"
-        "    const held = Promise.withResolvers();\n"
-        "    window.releaseDrawing = held.resolve;\n"
-        "    const drawing = held.promise.then(() => { this.textContent = 'Drawn.'; });\n"
-        "    this.dispatchEvent(new PendingTaskEvent(drawing));\n"
-        "  }\n"
+        "const DrawLater = Mount.make(\n"
+        '  "test/PendingProof",\n'
+        "  { args: {} },\n"
+        "  (node) =>\n"
+        "    Effect.sync(() => {\n"
+        f'      const host = node.closest("{tag}");\n'
+        "      if (!host) return Component.noop;\n"
+        "      const held = Promise.withResolvers();\n"
+        "      window.releaseDrawing = held.resolve;\n"
+        "      const drawing = held.promise.then(() => { node.textContent = 'Drawn.'; });\n"
+        "      host.dispatchEvent(new PendingTaskEvent(drawing));\n"
+        "      return Component.noop;\n"
+        "    }),\n"
+        ");\n"
+        "const PendingProof = Html.component({\n"
+        '  name: "PendingProof",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        '  view: (h) => h.span.onMount(DrawLater({})).children("Drawing."),\n'
         "});\n"
+        f'export default defineWidget("{tag}", PendingProof);\n'
     )
     url = serve(
         leaf_page("Pending", f'<{tag} id="proof">Drawing.</{tag}>'),

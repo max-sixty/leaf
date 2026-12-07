@@ -5,17 +5,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { RecordAction, TakeBack } from "/runtime/effect-widget.js";
+import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
 import { Options, ReachAnother } from "../../packages/default/widgets/lf-options.js";
 
-/** @param {string} id @param {string} label */
-const option = (id, label, value = id) => ({
-  id,
-  label,
-  value,
-  recommended: false,
-  selected: false,
-  ref: null,
+/** @param {string} id @param {string} label @param {string} [value] */
+const optionNode = (id, label, value) => ({
+  tag: "lf-option",
+  key: id,
+  attrs: { id, ...(value !== undefined ? { value } : {}) },
+  children: [label],
 });
 
 /** @param {string[]} picked @param {object} [more] */
@@ -26,21 +24,29 @@ const reading = (picked, more = {}) => ({
   ...more,
 });
 
-const props = {
+const defaultChildren = [
+  optionNode("ship", "Ship it"),
+  optionNode("hold", "Hold it", "wait"),
+];
+
+/** @param {{ multiple?: boolean, settled?: boolean, exhibit?: boolean, state?: any, kept?: any }} given */
+const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   id: "ship-or-hold",
-  multiple: false,
-  settled: false,
-  offered: true,
-  card: false,
-  options: [option("ship", "Ship it"), option("hold", "Hold it", "wait")],
-  changes: 0,
+  attrs: {
+    id: "ship-or-hold",
+    ...(multiple ? { multiple: "" } : {}),
+    ...(settled ? { settled: "" } : {}),
+  },
+  surface: "page",
+  children: defaultChildren,
   state: reading([]),
-};
+  ...rest,
+});
 
 /** @param {object} given @param {(s: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    story(yield* Story.make(Options, { ...props, ...given }));
+    story(yield* Story.make(Options, makeProps(given)));
   }).pipe(Effect.scoped, Effect.runSync);
 
 /** @param {string[]} value @param {string} says */
@@ -149,16 +155,28 @@ test("Done marks the set answered, and a second press takes that answer back", (
   );
 });
 
-// The tab keeps `open` as the Model holds it (lf-options.ts, `members`).
+// The tab keeps `settledOpen` via `Kept.set`.
 test("the settled disclosure opens from where this tab left it, and holds each fold", () => {
   tell({ settled: true, kept: { settledOpen: true } }, (s) => {
     assert.equal(s.model.open, true);
-    s.send({ _tag: "ToggledSettled" }).expectNone();
+    const keepClosed = Kept.set(
+      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
+      false,
+    );
+    s.send({ _tag: "ToggledSettled" })
+      .expectExact(keepClosed)
+      .resolve(keepClosed, Component.noop);
     assert.equal(s.model.open, false);
   });
   tell({ settled: true }, (s) => {
     assert.equal(s.model.open, false);
-    s.send({ _tag: "Revealed" }).expectNone();
+    const keepOpen = Kept.set(
+      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
+      true,
+    );
+    s.send({ _tag: "Revealed" })
+      .expectExact(keepOpen)
+      .resolve(keepOpen, Component.noop);
     assert.equal(s.model.open, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();

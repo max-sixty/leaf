@@ -36,7 +36,9 @@ def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
     begins a document the page counts as arriving until it, and the samples inside
     it, have arrived."""
     page, _ = held_sample_page(browser, serve, NESTED, hold_first=False)
-    expect(page.locator("#outer")).to_have_js_property("loadState", "ready")
+    expect(
+        page.locator("#outer > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child = page.locator("#outer iframe").content_frame
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")
     assert readiness(page) == "arrived"
@@ -111,7 +113,7 @@ def test_a_chart_in_a_sample_off_screen_waits_for_the_reader_and_a_check_shows_i
         frame = page
         for sample in samples:
             frame = frame.locator(f"#{sample} iframe").content_frame
-        return frame.locator("lf-chart.lf-rendered").count()
+        return frame.locator("lf-chart[data-lf-rendered]").count()
 
     wait_until_ready(page)
     assert (drawn("shown"), drawn("boxed"), drawn("block")) == (1, 0, 0)
@@ -298,7 +300,9 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     )
     wait_until_ready(page)
     assert allocated == []
-    expect(page.locator("#last")).to_have_js_property("loadState", "idle")
+    expect(page.locator("#last > [data-lf-seat] > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "idle"
+    )
 
     far = page.locator("#far iframe")
     # Half a window below the window's foot.
@@ -306,7 +310,9 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
         """() => scrollBy(0, document.querySelector('#far iframe')
             .getBoundingClientRect().top - 1.5 * innerHeight)"""
     )
-    expect(page.locator("#far")).to_have_js_property("loadState", "ready")
+    expect(page.locator("#far > [data-lf-seat] > .lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     assert allocated == ["far-source"]
     drawn = far.content_frame.locator("body").evaluate(
         "body => Math.ceil(body.getBoundingClientRect().height)"
@@ -316,7 +322,9 @@ def test_a_sample_starts_its_page_as_it_nears_the_window(browser, serve):
     assert far.evaluate("frame => frame.clientHeight") == drawn
 
     page.locator("#fold > summary").click()
-    expect(page.locator("#folded")).to_have_js_property("loadState", "ready")
+    expect(
+        page.locator("#folded > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     assert allocated == ["far-source", "folded-source"]
 
 
@@ -516,7 +524,12 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
         expect(copy).to_be_focused()
         focused_copy = copy.element_handle()
 
-        playground.evaluate("widget => { widget.values = { mode: 'canary' }; }")
+        playground.evaluate("""widget => {
+          const select = widget.querySelector('select[name="mode"]');
+          select.value = 'canary';
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }""")
         expect(playground.locator("lf-playground-output")).to_have_text(
             "Apply mode canary."
         )
@@ -552,7 +565,9 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
 
         # A nested `<lf-sample>` inside the embedded page keeps its own isolation.
         sample = child.locator("#nested")
-        expect(sample).to_have_js_property("loadState", "ready")
+        expect(
+            sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+        ).to_have_attribute("data-lf-load-state", "ready")
         grandchild = sample.locator("iframe").element_handle().content_frame()
         assert (
             grandchild.evaluate(

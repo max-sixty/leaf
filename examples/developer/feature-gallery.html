@@ -6,7 +6,6 @@
       name="description"
       content="Leaf's core page vocabulary on one synthetic page, with live examples and its core interactions to try in live samples."
     />
-    <script type="module" src="/page/generated-sample.js"></script>
     <style>
       @import url("/page/theme.css");
 
@@ -166,98 +165,6 @@
         }
       ]
     </script>
-    <script type="module">
-      import {
-        afterPresentation,
-        readAtom,
-        readObligations,
-      } from "/runtime/widget-api.js";
-
-      document.querySelector("#bg-read-question").addEventListener("click", () => {
-        const item = readObligations(readAtom).all.find(
-          (q) => q.id === "widget:bg-choice",
-        );
-        const output = document.querySelector("#bg-question-reading");
-        output.textContent = JSON.stringify(item, null, 2);
-        output.hidden = false;
-      });
-
-      const localNote = document.querySelector("#bg-shortcut-note");
-      const focusNote = document.querySelector("#bg-shortcut-focus-note");
-      const localShortcuts = document.querySelector("#bg-local-shortcuts");
-      localShortcuts.lfCommands = {
-        title: "In the note sample",
-        rows: [
-          {
-            id: "note.focus",
-            contextKeys: ["1"],
-            control: focusNote,
-            bindingBadge: null,
-            title: "Write note",
-            description: "Focus the sample note",
-            run: () => localNote.focus(),
-          },
-        ],
-      };
-      localShortcuts.dispatchEvent(
-        new CustomEvent("lf-commands", { bubbles: true, composed: true }),
-      );
-
-      const pageRoot = document.querySelector(
-        'link[rel="canonical"][data-lf-runtime]',
-      ).href;
-      // Composing this markup into another page does not copy its stamped history.
-      const framingScenario = document.querySelector("#bg-durable-embedding");
-      const revealFraming = async () => {
-        const response = await fetch(new URL("api/state", pageRoot));
-        if (!response.ok) throw new Error(`Page history: HTTP ${response.status}`);
-        const state = await response.json();
-        if (state.versions.some(({ version }) => version === 2))
-          framingScenario.hidden = false;
-      };
-      void afterPresentation(revealFraming);
-      const frameOpener = document.querySelector("#bg-durable-frame-open");
-      frameOpener.addEventListener("click", () => {
-        const frame = document.querySelector("#bg-durable-frame");
-        frame.src = new URL("versions/v2.html?pin", pageRoot).href;
-        frame.hidden = false;
-        // Only as far as the frame needs, so the press leaves its button where it was.
-        frame.scrollIntoView({ block: "nearest" });
-        frameOpener.disabled = true;
-      });
-
-      const titleSample = document.querySelector("#bg-title-sheen-sample");
-      document.querySelector("#bg-title-sheen-show").addEventListener("click", () => {
-        titleSample.threadTarget = {
-          id: "bg-title-sheen-question",
-          surface: "panel",
-        };
-      });
-
-      const sample = document.querySelector("#bg-panel-sample");
-      function selectPanelView(view) {
-        for (const button of document.querySelectorAll("#bg-panel-presets button")) {
-          const pressed = String(button.dataset.view === view);
-          if (button.getAttribute("aria-pressed") !== pressed)
-            button.setAttribute("aria-pressed", pressed);
-        }
-        const id = {
-          overview: "72e031c5bf0d485ba9054628e09869d4",
-          you: "2be2443f0bb6cc49fc86b52f340e6073",
-          resolved: "bab3cdfcfb8c02aacbb27da731de947a",
-          summary: "9ee465bb3f9c1fa309ea9cb1767fa365",
-          progress: "bg-progress-question",
-        }[view];
-        sample.threadTarget = { id, surface: "panel" };
-      }
-
-      for (const button of document.querySelectorAll("#bg-panel-presets button")) {
-        button.addEventListener("click", () => selectPanelView(button.dataset.view));
-      }
-      document.querySelector("#bg-panel-width").addEventListener("change", (event) => {
-        sample.style.maxWidth = event.target.value;
-      });
-    </script>
   </head>
   <body>
     <main class="layout-column">
@@ -345,10 +252,10 @@
                 <code>answer.value</code> contains option ids, and
                 <code>prompt.target</code> names the surrounding context.
               </p>
-              <button id="bg-read-question" type="button">
-                Read current obligation
-              </button>
-              <pre id="bg-question-reading" hidden></pre>
+              <lf-obligation-reader
+                id="bg-obligation-reader"
+                target="widget:bg-choice"
+              ></lf-obligation-reader>
             </details>
             <section id="bg-widget-shortcut-hints">
               <h3>Inline hints outside a question</h3>
@@ -357,15 +264,7 @@
                 <kbd>1</kbd>: the note gets focus, the hint disappears, and digits type
                 normally. Leave the sample: <kbd>1</kbd> no longer focuses the note.
               </p>
-              <div id="bg-local-shortcuts" tabindex="0">
-                <button id="bg-shortcut-focus-note" type="button">
-                  Write sample note
-                </button>
-                <label>
-                  Sample note
-                  <input id="bg-shortcut-note" type="text" />
-                </label>
-              </div>
+              <lf-shortcut-note id="bg-local-shortcuts" tabindex="0"></lf-shortcut-note>
             </section>
             <section id="bg-keyboard-preference">
               <h3>Quick keyboard shortcuts</h3>
@@ -1031,73 +930,42 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
               controls, messages, search, and unread state are live. Reset restores the
               seeded discussion after trying a reply or changing a thread.
             </p>
-            <div id="bg-panel-presets" role="group" aria-label="Threads in the panel">
-              <button type="button" data-view="overview" aria-pressed="false">
-                Open threads
-              </button>
-              <button type="button" data-view="you" aria-pressed="false">On Me</button>
-              <button type="button" data-view="resolved" aria-pressed="false">
-                Resolved
-              </button>
-              <button type="button" data-view="summary" aria-pressed="false">
-                Long discussion
-              </button>
-              <button type="button" data-view="progress" aria-pressed="false">
-                Progress messages
-              </button>
-              <span id="bg-panel-width-label">Sample width</span>
-              <div
-                id="bg-panel-width"
-                role="radiogroup"
-                aria-labelledby="bg-panel-width-label"
-              >
-                <label
-                  ><input
-                    type="radio"
-                    name="panel-width"
-                    value="30rem"
-                    checked
-                  />Wide</label
+            <lf-panel-presets id="bg-panel-views-controls">
+              <p id="bg-focus-cues">
+                Click a Sample width choice, then use Tab and the arrow keys: the
+                keyboard cue encloses the label, while pointer selection keeps the
+                native radio mark. Text-entry fields retain their focus cue.
+              </p>
+              <lf-sample id="bg-panel-sample" label="workshop threads" window>
+                <template
+                  id="bg-panel-sample-page"
+                  data-sample
+                  data-sample-threads="72e031c5bf0d485ba9054628e09869d4 2be2443f0bb6cc49fc86b52f340e6073 bab3cdfcfb8c02aacbb27da731de947a 9ee465bb3f9c1fa309ea9cb1767fa365 bg-progress-question"
                 >
-                <label
-                  ><input type="radio" name="panel-width" value="20rem" />Narrow</label
-                >
-              </div>
-            </div>
-            <p id="bg-focus-cues">
-              Click a Sample width choice, then use Tab and the arrow keys: the keyboard
-              cue encloses the label, while pointer selection keeps the native radio
-              mark. Text-entry fields retain their focus cue.
-            </p>
-            <lf-sample id="bg-panel-sample" label="workshop threads" window>
-              <template
-                id="bg-panel-sample-page"
-                data-sample
-                data-sample-threads="72e031c5bf0d485ba9054628e09869d4 2be2443f0bb6cc49fc86b52f340e6073 bab3cdfcfb8c02aacbb27da731de947a 9ee465bb3f9c1fa309ea9cb1767fa365 bg-progress-question"
-              >
-                <h1>Workshop agenda</h1>
-                <p id="bg-thread-pending">
-                  <strong>A title still pending.</strong> The workshop schedule leaves
-                  lunch open. Open Threads to view it.
-                </p>
-                <p id="bg-thread-text">
-                  <strong>An existing thread.</strong> The sample agenda has room for
-                  one more topic. Open the speech-bubble button to read the question.
-                </p>
-                <p id="bg-resolved-text">
-                  <strong>A resolved thread.</strong> The room has a projector. Its
-                  earlier question is resolved.
-                </p>
-                <p id="bg-thread-checkpoint">
-                  <strong>A summarized discussion.</strong> The workshop planning thread
-                  keeps its earlier decisions in a summary.
-                </p>
-                <p id="bg-thread-progress">
-                  <strong>Progress messages.</strong> The answered checks leave nothing
-                  above the answer.
-                </p>
-              </template>
-            </lf-sample>
+                  <h1>Workshop agenda</h1>
+                  <p id="bg-thread-pending">
+                    <strong>A title still pending.</strong> The workshop schedule leaves
+                    lunch open. Open Threads to view it.
+                  </p>
+                  <p id="bg-thread-text">
+                    <strong>An existing thread.</strong> The sample agenda has room for
+                    one more topic. Open the speech-bubble button to read the question.
+                  </p>
+                  <p id="bg-resolved-text">
+                    <strong>A resolved thread.</strong> The room has a projector. Its
+                    earlier question is resolved.
+                  </p>
+                  <p id="bg-thread-checkpoint">
+                    <strong>A summarized discussion.</strong> The workshop planning
+                    thread keeps its earlier decisions in a summary.
+                  </p>
+                  <p id="bg-thread-progress">
+                    <strong>Progress messages.</strong> The answered checks leave
+                    nothing above the answer.
+                  </p>
+                </template>
+              </lf-sample>
+            </lf-panel-presets>
           </section>
 
           <section id="bg-threads">
@@ -1490,7 +1358,13 @@ Write a **different invitation** here. Try a few lines to see the editor grow.</
                   lettering. Reset starts a fresh untitled thread. Reduced motion shows
                   solid muted text.
                 </p>
-                <button id="bg-title-sheen-show" type="button">
+                <button
+                  id="bg-title-sheen-show"
+                  type="button"
+                  commandfor="bg-title-sheen-sample"
+                  command="--show-thread"
+                  value="panel:bg-title-sheen-question"
+                >
                   Open sample thread
                 </button>
                 <lf-sample
@@ -3025,33 +2899,18 @@ gallery/
                   </template>
                 </lf-sample>
               </section>
-              <section id="bg-durable-embedding" hidden>
-                <h3>Stamped page in a frame</h3>
-                <p id="bg-durable-frame-guide">
-                  Open the earlier map decision, then open its Threads. This is the
-                  gallery's ordinary stamped v2, with its durable history and original
-                  text. Reloading the frame keeps that version; it is not a temporary
-                  practice copy. Its scheme, hostname, and port match this page; another
-                  origin cannot frame it.
-                </p>
-                <div id="bg-durable-frame-host">
-                  <button id="bg-durable-frame-open" type="button">
-                    Open the earlier map decision
-                  </button>
-                  <iframe
-                    id="bg-durable-frame"
-                    src="about:blank"
-                    title="The gallery's stamped v2 map decision"
-                    loading="lazy"
-                    hidden
-                    style="
-                      width: 100%;
-                      height: 460px;
-                      border: 1px solid var(--lf-border);
-                    "
-                  ></iframe>
-                </div>
-              </section>
+              <lf-durable-embed id="bg-durable-embed">
+                <section id="bg-durable-embedding" hidden>
+                  <h3>Stamped page in a frame</h3>
+                  <p id="bg-durable-frame-guide">
+                    Open the earlier map decision, then open its Threads. This is the
+                    gallery's ordinary stamped v2, with its durable history and original
+                    text. Reloading the frame keeps that version; it is not a temporary
+                    practice copy. Its scheme, hostname, and port match this page;
+                    another origin cannot frame it.
+                  </p>
+                </section>
+              </lf-durable-embed>
               <section id="bg-window-practice">
                 <h3>Window sample</h3>
                 <p id="bg-window-sample-guide">
@@ -3164,9 +3023,8 @@ gallery/
                 This pair opens on the run list's first columns at the size they had in
                 the browser, its divider where the Status column begins:
                 <code>density="2"</code> says the captures were taken at 2×, and
-                <code>focus-x</code>, <code>focus-y</code>, <code>focus-width</code> and
-                <code>focus-height</code> give the region in CSS pixels. Turn on Full
-                frame in the … menu to see the rest of the run list.
+                <code>focus="0 92 264 168"</code> gives the region in CSS pixels. Turn
+                on Full frame in the … menu to see the rest of the run list.
               </p>
               <lf-shot
                 id="bg-shot-focus"
@@ -3174,10 +3032,7 @@ gallery/
                 before="/media/051bee487bfb5d13.png"
                 after="/media/a99a1b63048502d0.png"
                 density="2"
-                focus-x="0"
-                focus-y="92"
-                focus-width="264"
-                focus-height="168"
+                focus="0 92 264 168"
               ></lf-shot>
               <p id="bg-capture-table-guide">
                 Captures that differ by something other than a version, such as the
@@ -3721,12 +3576,7 @@ flag or command it touches, such as `--config`.
           sample releases its temporary history; creating it again starts fresh. This
           fixture supplies fixed source and makes no model request.
         </p>
-        <div>
-          <button id="bg-create-sample" type="button">Create sample</button>
-          <button id="bg-remove-sample" type="button" disabled>Remove sample</button>
-        </div>
-        <p id="bg-generated-sample-status" role="status"></p>
-        <div id="bg-generated-sample-preview"></div>
+        <lf-generated-sample id="bg-generated-sample"></lf-generated-sample>
       </section>
     </main>
   </body>

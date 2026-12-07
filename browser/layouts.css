@@ -68,9 +68,30 @@
     syntax: "*";
     inherits: false;
   }
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-column,
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-sidebar,
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace {
+  :is(
+    main,
+    main > *,
+    main > [data-lf-views="parts"] > *,
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+  ).layout-column,
+  :is(
+    main,
+    main > *,
+    main > [data-lf-views="parts"] > *,
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+  ).layout-sidebar,
+  :is(
+    main,
+    main > *,
+    main > [data-lf-views="parts"] > *,
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+  ).layout-workspace {
     --lf-layout-box: 1;
     --lf-block-frame: trim;
     container-name: lf-content-frame;
@@ -191,13 +212,33 @@
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"] {
         display: contents;
+        & > :not([data-lf-gen], [data-lf-authored]),
+        & > [data-lf-authored] > *,
+        & > [data-lf-seat] > [data-lf-authored] > *,
+        & > [data-lf-seat] > * > [data-lf-authored] > * {
+          grid-column: 2;
+          grid-row: 1 / -1;
+        }
+        & > :not([data-lf-gen], [data-lf-authored], [hidden]),
+        & > [data-lf-authored] > :not([hidden]),
+        & > [data-lf-seat] > [data-lf-authored] > :not([hidden]),
+        & > [data-lf-seat] > * > [data-lf-authored] > :not([hidden]) {
+          align-self: stretch;
+        }
       }
       html[data-lf-interactive]
         body
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
         > [data-lf-gen]
-        [role="tablist"] {
+        > [role="tablist"],
+      html[data-lf-interactive]
+        body
+        > main:not(.layout-column, .layout-sidebar, .layout-workspace)
+        > [data-lf-views="parts"]
+        > [data-lf-gen]
+        > *
+        > [role="tablist"] {
         grid-column: 1;
         grid-row: 2;
         position: fixed;
@@ -213,21 +254,6 @@
         overflow-y: auto;
         --lf-holds-height: 1;
       }
-      html[data-lf-interactive]
-        body
-        > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > :not([data-lf-gen]) {
-        grid-column: 2;
-        grid-row: 1 / -1;
-      }
-      html[data-lf-interactive]
-        body
-        > main:not(.layout-column, .layout-sidebar, .layout-workspace)
-        > [data-lf-views="parts"]
-        > :not([data-lf-gen], [hidden]) {
-        align-self: stretch;
-      }
     }
     @container lf-shell (width < 44rem) {
       html[data-lf-interactive]
@@ -235,7 +261,14 @@
         > main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
         > [data-lf-gen]
-        [role="tablist"]:not([popover]) {
+        > [role="tablist"]:not([popover]),
+      html[data-lf-interactive]
+        body
+        > main:not(.layout-column, .layout-sidebar, .layout-workspace)
+        > [data-lf-views="parts"]
+        > [data-lf-gen]
+        > *
+        > [role="tablist"]:not([popover]) {
         position: sticky;
         --lf-head-inset: 0px;
         top: var(--lf-top);
@@ -371,6 +404,21 @@
     main:not(.layout-column, .layout-sidebar, .layout-workspace) > *,
     main:not(.layout-column, .layout-sidebar, .layout-workspace)
       > [data-lf-views="parts"]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > [data-lf-authored]
+      > *,
+    main:not(.layout-column, .layout-sidebar, .layout-workspace)
+      > [data-lf-views="parts"]
+      > [data-lf-seat]
+      > *
+      > [data-lf-authored]
       > *
   ).layout-column {
     --lf-shell-width: 100cqi;
@@ -384,6 +432,21 @@
    * the fixed parts column (`0px` below 44rem and on paper). */
   main:not(.layout-column, .layout-sidebar, .layout-workspace)
     > [data-lf-views="parts"]
+    > .layout-column,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-authored]
+    > .layout-column,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-seat]
+    > [data-lf-authored]
+    > .layout-column,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-seat]
+    > *
+    > [data-lf-authored]
     > .layout-column {
     --lf-shell-width: calc(100cqi - var(--lf-parts-list));
     inline-size: -moz-available;
@@ -760,7 +823,7 @@
     html[data-lf-interactive]
       [data-lf-height]:not(
         [data-lf-height=""],
-        .lf-rendered,
+        [data-lf-rendered],
         :has(> .lf-error),
         [data-lf-failed]
       ) {
@@ -795,13 +858,35 @@
    * painted by delivery; a widget-generated one also carries `data-lf-generated`. The
    * workspace takes the whole window, with minimal gutter, gap and header, since every
    * pixel of frame comes from the panes. Type is the theme's (`--package ui`). */
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace {
+  :is(
+    main,
+    main > *,
+    main > [data-lf-views="parts"] > *,
+    main > [data-lf-views="parts"] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+    main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+  ).layout-workspace {
     --lf-workspace-gutter: 12px;
     padding-inline: var(--lf-workspace-gutter);
     padding-block: var(--lf-sp-2) var(--lf-page-pad-end);
   }
   main:not(.layout-column, .layout-sidebar, .layout-workspace)
     > [data-lf-views="parts"]
+    > .layout-workspace,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-authored]
+    > .layout-workspace,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-seat]
+    > [data-lf-authored]
+    > .layout-workspace,
+  main:not(.layout-column, .layout-sidebar, .layout-workspace)
+    > [data-lf-views="parts"]
+    > [data-lf-seat]
+    > *
+    > [data-lf-authored]
     > .layout-workspace {
     container-type: inline-size;
   }
@@ -826,7 +911,15 @@
   }
   /* The header is one row: the title with the page's status beside it, wrapping only
    * where the row runs out. A lede belongs in a pane. */
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace > header {
+  :is(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace
+    > header {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -834,14 +927,28 @@
     padding-block: 0 var(--lf-sp-2);
     --lf-block-frame: 1;
   }
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+  :is(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace
     > header
     > * {
     margin-block: 0;
   }
   /* A body that is not itself a pane is a reading region of the Layout's own
    * (readings/reading-regions.js, `syncLayoutRegion`). */
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+  :is(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace
     > :not(header, footer, [data-lf-reading-role="pane"]) {
     --lf-reading-region: layout;
   }
@@ -855,7 +962,14 @@
    * paints which of a box's children are panes the page wrote (`data-lf-panes`,
    * `_panes` in `src/leaf/serving/revision_delivery.py`, which says why no `:has()`
    * asks it here). */
-  :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+  :is(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace
     [data-lf-panes="only"]:not([data-lf-reading-role="pane"] > *) {
     gap: 1px;
     border: 1px solid var(--lf-rule);
@@ -879,13 +993,27 @@
    * the sticky header stays below earlier sticky page controls with a positive z-index
    * and nothing the body lifts paints over the header. */
   @media screen {
-    :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace {
+    :is(
+      main,
+      main > *,
+      main > [data-lf-views="parts"] > *,
+      main > [data-lf-views="parts"] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+      main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+    ).layout-workspace {
       --lf-workspace-top: var(--lf-top);
       padding-block-start: 0;
       isolation: isolate;
     }
     @container not style(--lf-full-height: 1) {
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         > header {
         position: sticky;
         --lf-head-inset: 0px;
@@ -897,7 +1025,14 @@
           calc(-1 * var(--lf-workspace-gutter)) 0 var(--lf-paper),
           var(--lf-workspace-gutter) 0 var(--lf-paper);
       }
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         > :not(header) {
         --lf-top: calc(var(--lf-workspace-top) + var(--lf-layout-head-h, 0px));
         isolation: isolate;
@@ -905,8 +1040,13 @@
     }
   }
   @media screen and (height >= 30rem) {
+    /* Listing every workspace box, as the flowing rule above does, keeps this rule at
+     * least as specific, so a held workspace's padding wins over that rule's
+     * `padding-block-start: 0`. A part holds at a wider `main` (below). */
     @container (width >= 44rem) {
-      :is(main, main > *).layout-workspace {
+      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace:not(
+          [data-lf-views="parts"] > *
+        ) {
         --lf-full-height: 1;
         display: flex;
         flex-direction: column;
@@ -921,6 +1061,21 @@
     @container (width >= 59rem) {
       main:not(.layout-column, .layout-sidebar, .layout-workspace)
         > [data-lf-views="parts"]
+        > .layout-workspace,
+      main:not(.layout-column, .layout-sidebar, .layout-workspace)
+        > [data-lf-views="parts"]
+        > [data-lf-authored]
+        > .layout-workspace,
+      main:not(.layout-column, .layout-sidebar, .layout-workspace)
+        > [data-lf-views="parts"]
+        > [data-lf-seat]
+        > [data-lf-authored]
+        > .layout-workspace,
+      main:not(.layout-column, .layout-sidebar, .layout-workspace)
+        > [data-lf-views="parts"]
+        > [data-lf-seat]
+        > *
+        > [data-lf-authored]
         > .layout-workspace {
         --lf-full-height: 1;
         display: flex;
@@ -934,11 +1089,25 @@
   }
   @media screen {
     @container style(--lf-full-height: 1) {
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         > :is(header, footer) {
         flex: none;
       }
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         > :not(header, footer) {
         flex: 1 1 0;
         min-block-size: 0;
@@ -950,7 +1119,14 @@
        * grid of panes (above), this holds for a box whose rows mix panes with boxes of
        * panes, and passes the height on, so a pane above a row of two splits the window
        * with that row. A body widget lays out its own tracks. */
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         [data-lf-panes]:not([data-lf-reading-role="pane"] > *) {
         grid-auto-rows: minmax(0, 1fr);
         min-block-size: 0;
@@ -965,7 +1141,14 @@
        * ring round a question filling the workspace does; the run along its foot falls
        * below the window, which the body meets. Inside it, a mark ran over its first
        * words and under the panes it holds, which paint over their holder's outline. */
-      :is(main, main > *, main > [data-lf-views="parts"] > *).layout-workspace
+      :is(
+          main,
+          main > *,
+          main > [data-lf-views="parts"] > *,
+          main > [data-lf-views="parts"] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > [data-lf-authored] > *,
+          main > [data-lf-views="parts"] > [data-lf-seat] > * > [data-lf-authored] > *
+        ).layout-workspace
         > :not(header, footer, [data-lf-reading-role="pane"]) {
         overflow: auto;
         --lf-top: 0px;

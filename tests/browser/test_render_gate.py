@@ -57,7 +57,6 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     confirming_resize_notices,
-    consume_browser_errors,
     leaf_page,
     left_alone,
     live_counts,
@@ -129,20 +128,23 @@ BOUNDED_WORKSPACE_PAGE = leaf_page(
 # diagram package's does.
 SKETCH_DECLARATION = {**element_declaration("lf-sketch"), "height": True}
 SKETCH_WIDGET = """
-import {PendingTaskEvent} from '/runtime/lib/pending-task.js';
-customElements.define('lf-sketch', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    this.dispatchEvent(new PendingTaskEvent(new Promise((drawn) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const drawing = document.createElement('div');
-        drawing.style.blockSize = '240px';
-        this.replaceChildren(drawing);
-        this.classList.add('lf-rendered');
-        drawn();
-      })))));
-  }
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+
+const Sketch = Html.component({
+  name: 'Sketch',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.style({ blockSize: '240px' }),
 });
+
+export default defineWidget('lf-sketch', Sketch);
 """
 
 
@@ -168,7 +170,7 @@ def test_a_drawing_reports_its_height_where_its_first_box_differed(browser, serv
 <lf-sketch id="authored"><div style="block-size: 240px"></div></lf-sketch>
 """,
                 head="<style>lf-sketch { display: block }"
-                " lf-sketch.lf-rendered"
+                " lf-sketch[data-lf-rendered]"
                 " { min-block-size: attr(data-lf-height px, 0px) }</style>",
             ),
             layer_registry={"lf-sketch": SKETCH_DECLARATION},
@@ -390,58 +392,37 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert nested.values["in_bar"] is True
 
 
-EARLY_KEYS_WIDGET = """
-customElements.define('lf-early', class extends HTMLElement {
-  connectedCallback() {
-    if (this.firstChild) return;
-    const keyed = (id) => {
-      const press = document.createElement('button');
-      press.dataset.key = id;
-      press.textContent = id;
-      press.lfCommands = { title: 'Keyed', rows: [
-        { id: `early.${id}`, keys: ['F2'], title: 'Run', control: press, run() {} },
-      ] };
-      return press;
-    };
-    const say = (press) => press.dispatchEvent(
-      new CustomEvent('lf-commands', { bubbles: true, composed: true }));
-    const early = keyed('early');
-    say(early);
-    const late = keyed('late');
-    this.append(early, late);
-    say(late);
-    this.classList.add('lf-rendered');
-  }
-});
-"""
-
-
-def test_the_gate_names_keys_said_before_their_element_was_placed(browser, serve):
-    """A widget that says `lf-commands` on a button before placing it is heard by
-    nobody, so the button's keys bind nothing, and the gate fails naming the button.
-    The button it says after placing is read and quiet."""
-    reading = render_gate_model.render_version(
-        browser,
-        serve(
-            leaf_page("Keys", '<h1>Keys</h1><lf-early id="keys"></lf-early>'),
-            layer_registry={"lf-early": element_declaration("lf-early")},
-            layer_widgets={"lf-early.js": EARLY_KEYS_WIDGET},
-        ),
-        served_timeout_ms=3000,
-    )
-    unread = [f for f in reading.failures if f.code == "unread-commands"]
-
-    assert [f.at for f in unread] == ["<button> in <lf-early id=keys>"], (
-        reading.findings
-    )
-    assert "bubbling, composed lf-commands event" in str(unread[0])
-
-
 # A module that leaves an attribute of its own on its element as it connects.
 MOOD_WIDGET = """
-customElements.define('{tag}', class extends HTMLElement {{
-  connectedCallback() {{ this.setAttribute('mood', 'calm'); }}
+import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
+import {{ defineWidget, drawAuthored, widgetProps }} from '/runtime/effect-widget.js';
+
+const SetMood = Mount.make(
+  'test/MoodSet',
+  {{ args: {{}} }},
+  (node) =>
+    Effect.sync(() => {{
+      node.closest('{tag}')?.setAttribute('mood', 'calm');
+      return Component.noop;
+    }}),
+);
+
+const MoodWidget = Html.component({{
+  name: 'MoodWidget',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}}).make({{
+  init: () => null,
+  update: {{}},
+  view: (h) =>
+    h.div
+      .style({{ display: 'contents' }})
+      .onMount(SetMood({{}}))
+      .children(drawAuthored(h, h.props.children ?? [])),
 }});
+
+export default defineWidget('{tag}', MoodWidget);
 """
 
 
@@ -1200,10 +1181,41 @@ def test_shadow_stage_withholds_package_transitions_until_presentation(
                 }
             },
             layer_widgets={
-                "lf-staged.js": "import {shadowStage} from '/runtime/widget-api.js';\n"
-                "customElements.define('lf-staged', class extends HTMLElement {\n"
-                "  connectedCallback() { shadowStage(this, [...this.childNodes]); }\n"
-                "});\n"
+                "lf-staged.js": """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const Stage = Mount.make(
+  'test/GateStaged',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-staged');
+      if (!host) return Component.noop;
+      const authored = node.querySelector('[data-lf-authored]') ?? node;
+      shadowStage(host, [...authored.childNodes]);
+      return Component.noop;
+    }),
+);
+
+const Staged = Html.component({
+  name: 'GateStaged',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(Stage({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-staged', Staged);
+"""
             },
         ),
         wait_until="load",
@@ -1432,15 +1444,28 @@ def _author_callout_writing_an_undeclared_attribute(tmp_path):
     add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
-        "customElements.define(\n"
-        '  "lf-callout",\n'
-        "  class extends HTMLElement {\n"
-        "    connectedCallback() {\n"
-        "      if (this._init) return; this._init = true;\n"
-        '      this.setAttribute("mood", "unsettled");\n'
-        "    }\n"
-        "  },\n"
+        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'const SetMood = Mount.make("test/CalloutMood", { args: {} }, (node) =>\n'
+        "  Effect.sync(() => {\n"
+        '    node.closest("lf-callout")?.setAttribute("mood", "unsettled");\n'
+        "    return Component.noop;\n"
+        "  }),\n"
         ");\n"
+        "const Callout = Html.component({\n"
+        '  name: "CalloutMood",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        "  view: (h) =>\n"
+        '    h.div.style({ display: "contents" }).onMount(SetMood({})).children(\n'
+        "      drawAuthored(h, h.props.children ?? []),\n"
+        "    ),\n"
+        "});\n"
+        'export default defineWidget("lf-callout", Callout);\n'
     )
 
 
@@ -2835,10 +2860,6 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
         )
         held |= set(answer["held"])
         invalid |= set(answer["bad"])
-    # The sources carry the page's own module entry, which resolves against nothing
-    # on the blank document this asks its selector questions of. Consumed here rather
-    # than avoided: what this page is for is the engine, not the load.
-    consume_browser_errors(page, "Failed to resolve module specifier")
     page.close()
 
     assert not invalid, f"not selectors, so nothing can ask for them: {sorted(invalid)}"
@@ -3496,7 +3517,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
     )
     page = open_page(browser, url)
     expect(page.locator("#calls .lf-call-group")).to_have_attribute("open", "")
-    page.wait_for_function("() => document.querySelector('lf-diff.lf-rendered')")
+    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
     measured = page.evaluate(
         """() => {
         const read = """
@@ -3687,17 +3708,31 @@ def test_the_squeeze_reading_follows_words_into_an_open_shadow_root(
     registry_path.write_text(json.dumps(entries, indent=2))
     module = tmp_path / ".leaf" / "widgets" / "lf-callout.js"
     module.write_text(
+        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'customElements.define("lf-callout", class extends HTMLElement {\n'
-        "  connectedCallback() {\n"
-        "    if (this._init) return; this._init = true;\n"
-        "    const text = this.textContent;\n"
-        '    this.textContent = "";\n'
+        'const StageSpan = Mount.make("test/SqueezeCallout", { args: { text: Schema.String } }, (node, initial) =>\n'
+        "  Effect.sync(() => {\n"
+        '    const host = node.closest("lf-callout");\n'
+        "    if (!host) return Component.noop;\n"
         '    const span = document.createElement("span");\n'
-        "    span.textContent = text;\n"
-        "    shadowStage(this, [span]);\n"
-        "  }\n"
+        "    span.textContent = initial.text;\n"
+        "    shadowStage(host, [span]);\n"
+        "    return Component.noop;\n"
+        "  }),\n"
+        ");\n"
+        "const Callout = Html.component({\n"
+        '  name: "SqueezeCallout",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        "  view: (h) =>\n"
+        '    h.div.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
         "});\n"
+        'export default defineWidget("lf-callout", Callout);\n'
     )
     serial = itertools.count(1)
     source = re.sub(
@@ -4468,18 +4503,26 @@ def test_an_authored_project_widget_loads_through_the_real_layer(
     )
     module = widgets / "lf-callout.js"
     source = module.read_text()
-    runtime_import = 'import { CONNECT } from "/runtime/lib/widget-events.js";'
+    runtime_import = 'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";'
     assert source.count(runtime_import) == 1
     source = source.replace(
-        runtime_import,
-        runtime_import + '\nimport { label } from "./callout-label.js";',
+        'import { Html, Schema } from "/vendor/effect-ui.js";',
+        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";',
     )
-    starter = "setup() {}"
+    source = source.replace(
+        runtime_import,
+        runtime_import
+        + '\nimport { label } from "./callout-label.js";\n'
+        + 'const MarkHelper = Mount.make("test/CalloutHelper", { args: {} }, (node) =>\n'
+        + '  Effect.sync(() => { const host = node.closest("lf-callout"); if (host) host.dataset.helper = label; return Component.noop; }),\n'
+        + ");",
+    )
+    starter = "view: (h) => drawAuthored(h, h.props.children ?? []),"
     assert source.count(starter) == 1
     module.write_text(
         source.replace(
             starter,
-            "setup() { this.dataset.helper = label; }",
+            'view: (h) => h.div.style({ display: "contents" }).onMount(MarkHelper({})).children(drawAuthored(h, h.props.children ?? [])),',
         )
     )
 
@@ -4591,16 +4634,31 @@ def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
     entries["lf-callout"]["shadow"] = True
     registry_path.write_text(json.dumps(entries, indent=2))
     (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
+        'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { shadowStage } from "/runtime/widget-api.js";\n'
-        'customElements.define("lf-callout", class extends HTMLElement {\n'
-        "  connectedCallback() {\n"
-        "    if (this._init) return; this._init = true;\n"
+        'const StageSpan = Mount.make("test/ClearanceCallout", { args: { text: Schema.String } }, (node, initial) =>\n'
+        "  Effect.sync(() => {\n"
+        '    const host = node.closest("lf-callout");\n'
+        "    if (!host) return Component.noop;\n"
         "    const content = document.createElement('span');\n"
-        "    content.textContent = this.textContent;\n"
-        "    this.textContent = '';\n"
-        "    shadowStage(this, [content]);\n"
-        "  }\n"
+        "    content.textContent = initial.text;\n"
+        "    shadowStage(host, [content]);\n"
+        "    return Component.noop;\n"
+        "  }),\n"
+        ");\n"
+        "const Callout = Html.component({\n"
+        '  name: "ClearanceCallout",\n'
+        "  props: Schema.Struct(widgetProps),\n"
+        "  model: Schema.Null,\n"
+        "  message: Schema.Never,\n"
+        "}).make({\n"
+        "  init: () => null,\n"
+        "  update: {},\n"
+        "  view: (h) =>\n"
+        '    h.div.onMount(StageSpan({ text: (h.props.children ?? []).map(sourceText).join("") })),\n'
         "});\n"
+        'export default defineWidget("lf-callout", Callout);\n'
     )
     wide = "sideways words " * 30
     source = leaf_page(

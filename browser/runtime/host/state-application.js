@@ -207,7 +207,7 @@ export function createStateApplication({
           if (authored.get(id) === baseline) continue;
           (authored = writable(authored, prior.authored)).set(id, baseline);
         }
-        for (const [id, descriptor] of prepared.descriptors.descriptors) {
+        for (const [id, descriptor] of prepared.descriptors) {
           if (descriptors.get(id) === descriptor) continue;
           (descriptors = writable(descriptors, prior.descriptors)).set(id, descriptor);
         }

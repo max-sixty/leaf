@@ -55,11 +55,10 @@ page protocol ("Page protocol"):
 The runtime and layer a document executes are named apart from these, by the identity
 `runtime_selection.py` gives the serving Leaf's runtime, which covers every layer
 input its tree holds. Where no website release names the runtime, a served document
-names it (`data-lf-runtime-identity`), its resources are addressed under it, every
-answer names the server's (`Leaf-Runtime`), and a tab names its own on every write.
-Each side refuses the other's message naming another runtime, so a tab from before a
-restart under an updated Leaf reloads rather than reading or writing with code the
-server no longer runs. The served state names the layer's `fingerprint` and this Leaf
+names it (`data-lf-runtime-identity`), its resources are addressed under it, and every
+answer names the server's (`Leaf-Runtime`), so a tab from before a restart under an
+updated Leaf refuses the answer and reloads rather than reading a newer server's state
+with older code. The served state names the layer's `fingerprint` and this Leaf
 as its `producer` (`layer.served_layer`), which the panel's menu (Copy Leaf
 version) shows.
 

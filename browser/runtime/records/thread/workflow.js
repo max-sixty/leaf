@@ -13,8 +13,9 @@
    stronger. `strongestWorkflow` only places this tab's own sends against the served
    order. A workflow's word is `workflowWord`, its last step's line `workflowStep`, and
    its face on a control `progressFace`, on every surface; a thread's word is
-   `threadAttention`'s, which Threads states as its status and the margin and Page Map
-   as its line (`features/margin-model.js`, `threadMarks`). Each word is said by the agent or by
+   `threadWord`'s (Resolved once settled, else `threadAttention`'s), which Threads states
+   as its status and the margin and Page Map as its line (`features/margin-model.js`,
+   `threadMarks`). Each word is said by the agent or by
    Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
    (`semantic-state.agentAtom`), from its application-facing caller, so this model
    stays free of application state. */
@@ -205,3 +206,8 @@ export function threadAttention(thread              , agent        ) {
     workflow,
   });
 }
+
+// The thread's own word, said by whoever says it: Resolved once settled, else its
+// attention word (`threadAttention`), or null.
+export const threadWord = (thread              , agent        ) =>
+  thread.resolved ? RESOLVED : (threadAttention(thread, agent)?.word ?? null);

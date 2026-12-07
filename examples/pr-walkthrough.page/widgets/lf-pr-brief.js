@@ -78,7 +78,6 @@ const Present = Mount.makeStream(
                 return Message.Prepared({ value, ready });
               }
 
-              host.classList.toggle("lf-rendered", value !== null);
               host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
               const dressed = value ? dressCode(node) : undefined;
               if (pending) {
@@ -197,4 +196,4 @@ const PrBrief = Html.component({
   },
 });
 
-defineWidget("lf-pr-brief", PrBrief, { properties: ["value"] });
+export default defineWidget("lf-pr-brief", PrBrief);

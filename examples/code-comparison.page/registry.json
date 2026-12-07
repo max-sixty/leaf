@@ -1,4 +1,13 @@
 {
+  "lf-code-reader-comparison": {
+    "description": "Side-by-side code reader comparison driven by the enclosing playground's width, chosen treatment, and comparison slice.",
+    "attributes": {
+      "properties": {},
+      "required": ["id"]
+    },
+    "content": "markup",
+    "verbatim": true
+  },
   "$data": {
     "contracts": {
       "code-comparison-values": {

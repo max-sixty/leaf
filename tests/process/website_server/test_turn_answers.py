@@ -15,6 +15,7 @@ from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
     append_command,
+    inlined,
     owed_answers,
     page_state,
     publish,
@@ -25,7 +26,6 @@ from interact_support import append_carried_log_record as append_event
 from leaf.agents import codex as codex_model
 from leaf.agents.codex import confirm_codex_pointer, delivery_owed_updates
 from leaf.agents.delivery import current_responses, read_delivery
-from leaf.base.json_block import read_json_block
 from leaf.base.sessions import session_record
 from leaf.commands import hooks as hooks_model
 from leaf.log.event_log import read_events
@@ -171,7 +171,7 @@ def test_a_comment_the_turn_took_while_it_ran_is_receipted_with_it(
     # The follower's records print before the hook's output.
     *_, hook_output = capsys.readouterr().out.splitlines()
     context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-    offered, _ = read_json_block(context)
+    offered = inlined(context)
     if acknowledgement == "whole":
         confirm_codex_pointer("hosted-thread", read_delivery(offered["id"]))
     else:
@@ -238,7 +238,7 @@ def test_a_comment_turned_away_mid_turn_is_not_asked_of_the_turn(
         hooks_model.cmd_hook("codex", tool_hook)
         *_, hook_output = capsys.readouterr().out.splitlines()
         context = json.loads(hook_output)["hookSpecificOutput"]["additionalContext"]
-        offered, _ = read_json_block(context)
+        offered = inlined(context)
         return offered
 
     if held == "collected":

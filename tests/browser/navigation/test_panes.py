@@ -1771,7 +1771,7 @@ def test_a_choice_inside_a_proposal_survives_its_undo(browser, serve):
     keeps nested user work through an outer undo and reload."""
     url = serve(NESTED_PROPOSAL_PAGE)
     page = open_page(browser, url)
-    old = page.locator("#nested-change > lf-old")
+    old = page.locator("#nested-change lf-old")
     expect(old).to_be_visible()
     page.locator("#route-river").click()
     round_trip(page)
@@ -1786,14 +1786,14 @@ def test_a_choice_inside_a_proposal_survives_its_undo(browser, serve):
     expect(page.locator("#nested-change")).not_to_have_attribute(
         "data-lf-state", "accept"
     )
-    expect(page.locator("#nested-change > lf-old")).to_be_visible()
+    expect(page.locator("#nested-change lf-old")).to_be_visible()
     expect(page.locator("#route lf-option[selected]")).to_have_attribute(
         "id", "route-river"
     )
     page.close()
 
     page = open_page(browser, url)
-    expect(page.locator("#nested-change > lf-old")).to_be_visible()
+    expect(page.locator("#nested-change lf-old")).to_be_visible()
     expect(page.locator("#route lf-option[selected]")).to_have_attribute(
         "id", "route-river"
     )

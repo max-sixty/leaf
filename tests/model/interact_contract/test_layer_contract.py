@@ -36,7 +36,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.json_block import read_json_block
 from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
@@ -161,7 +160,7 @@ def test_init_inherits_contract_members_a_layer_does_not_state(
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -194,7 +193,7 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )
@@ -207,24 +206,24 @@ def test_a_layer_restates_one_kind_s_handling_and_inherits_the_rest(page_dir, tm
 
 
 def init_refusal(page_dir) -> Finding:
-    """What `page init` of the page's selection (`reading` and its packages) and
-    the project layer `.leaf` over them stops at."""
+    """What `page init` of the page's packages and the project layer `.leaf` over
+    them stops at."""
     [refused] = command_findings(
         "page",
         "init",
-        *package_selection_args(("reading", *page_packages(), "./.leaf")),
+        *package_selection_args((*page_packages(), "./.leaf")),
         str(page_dir),
     )
     return refused
 
 
 def init_notes(page_dir) -> list[Finding]:
-    """What `page init` of the page's selection (`reading` and its packages) and
-    the project layer `.leaf` over them notes beside the page it initializes."""
+    """What `page init` of the page's packages and the project layer `.leaf` over
+    them notes beside the page it initializes."""
     return command_notes(
         "page",
         "init",
-        *package_selection_args(("reading", *page_packages(), "./.leaf")),
+        *package_selection_args((*page_packages(), "./.leaf")),
         str(page_dir),
     )
 
@@ -708,6 +707,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
     (page_dir / "index.html").write_text(WALKTHROUGH_PAGE)
     publish(page_dir)
     transaction_model.claim_page(page_dir)
+    session_model.cmd_waiting(page_dir)
     posted = {
         "kind": "comment",
         "revision": 1,
@@ -878,8 +878,8 @@ One top-level key per route, holding exactly what reaches the agent's task:
   Codex queue:       the `--message` given to `codex queue`, and the output of
                      the `leaf delivery read` it points at.
   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
-                     delivery serialized as one line of JSON; it is shown
-                     decoded here.
+                     instruction line, a blank line and the delivery as a JSON
+                     block; it shows here as that line and the decoded delivery.
 
 JSON is shown as YAML, and each clause in a batch's `handling` as wrapped prose,
 so the four read side by side. Every text is exactly what the agent receives.
@@ -912,6 +912,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     assert status == 200, answer
     logged = events_model.read_events(page_dir)[-1]
 
+    session_model.cmd_waiting(page_dir)
     capsys.readouterr()
     # A bare shell's wait, the printing kind, which claims nothing.
     harness = harness_model.session_harness()
@@ -938,8 +939,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     assert isinstance(record_2, (codex_model.Collecting, codex_model.Offering))
     queued = codex_model.offer_delivery(path, record_2)
     read = json.dumps(
-        delivery_model.delivery_reading(queued.payload, confirm=True),
-        ensure_ascii=False,
+        delivery_model.cmd_delivery_read(queued.payload["id"]), ensure_ascii=False
     )
 
     thread = "codex-thread"
@@ -947,12 +947,12 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         page_dir, harness_base_model.EmbeddedHarness(thread, "Codex", os.getpid())
     )
     started = codex_model.app_server_turn_start_params(thread, prepared.payload)
-    reader = delivery_ack_model.cmd_delivery_read(prepared.payload["id"], no_ack=True)
-    assert json.loads(started["toolOutput"]["output"]) == (
-        delivery_model.confirmed_envelope(prepared.payload)
+    reader = delivery_model.cmd_delivery_read(prepared.payload["id"])
+    assert delivery_model.inline_delivery(started["toolOutput"]["output"]) == (
+        prepared.payload,
+        "",
     )
     assert reader["batches"] == prepared.payload["batches"]
-    assert reader["receipt"] == "required"
     assert f"leaf delivery ack {prepared.payload['id']}" in reader["acknowledge"]
 
     # Claude Code: the native watcher wakes the session after its turn closes,
@@ -971,8 +971,10 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
     context = json.loads(capsys.readouterr().out)["hookSpecificOutput"][
         "additionalContext"
     ]
-    instruction, _, rest = context.partition("\n\n")
-    hooked, attention = read_json_block(rest)
+    inline = delivery_model.inline_delivery(context)
+    assert inline is not None
+    hooked, attention = inline
+    instruction = context.partition("\n\n")[0]
 
     pinned = {
         logged["id"]: "1946b466",
@@ -1002,7 +1004,15 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
         return delivery
 
     started = json.loads(pin(json.dumps(started)))
-    started["toolOutput"]["output"] = readable(started["toolOutput"]["output"])
+    app_output = started["toolOutput"]["output"]
+    app_inline = delivery_model.inline_delivery(app_output)
+    assert app_inline is not None
+    app_delivery, app_after = app_inline
+    assert app_after == ""
+    started["toolOutput"]["output"] = {
+        "instruction": Prose(app_output.partition("\n\n")[0]),
+        "delivery": readable(json.dumps(app_delivery, ensure_ascii=False)),
+    }
     snapshot.check(
         yaml_document(
             ROUTE_WALKTHROUGH,
@@ -1017,7 +1027,9 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                     },
                 },
                 "Codex queue": {
-                    "codex queue --message": Prose(pin(queued.prompt)),
+                    "codex queue --message": Prose(
+                        pin(delivery_model.pointer_context(queued.payload))
+                    ),
                     "leaf delivery read 22222222": readable(read),
                 },
                 "Codex App Server": {"turn/start": started},
@@ -1069,7 +1081,7 @@ def test_a_project_layer_restates_a_key_doc(page_dir, tmp_path):
         [
             "page",
             "init",
-            *package_selection_args(("reading", *page_packages(), "./.leaf")),
+            *package_selection_args((*page_packages(), "./.leaf")),
             str(page_dir),
         ],
     )

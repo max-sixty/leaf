@@ -130,6 +130,34 @@ def test_release_publication_ignores_rebased_resource_urls_in_board():
     assert not journey.board_names_release(served, marker)
 
 
+def test_release_publication_reads_the_served_source_template():
+    """A served revision delivers its authored body inside `<template id="lf-source">`."""
+    from leaf.serving.revision_delivery import wrap_source_template
+
+    marker = "harbor-meadow"
+    authored = (
+        "<!doctype html><html><head><title>Board</title></head>"
+        f"<body><main>Release {marker} passed</main></body></html>"
+    )
+    served = wrap_source_template(authored)
+    assert '<template id="lf-source">' in served
+    assert journey.board_names_release(served, marker)
+
+
+def test_a_missing_publication_quotes_where_the_release_words_stand():
+    """A website's page is gone once the run ends, so the failure carries where the
+    agent put the release's words when the board check found no name."""
+    marker = "nectar-harbor"
+    held = '<body><span title="Release Nectar Harbor passed">ok</span></body>'
+    assert not journey.board_names_release(held, marker)
+    found = journey.release_words_in(held, marker)
+    assert found.startswith("its source holds the words 2 times: ")
+    assert 'title="Release Nectar Harbor passed"' in found
+    assert journey.release_words_in("<body>Board</body>", marker) == (
+        "its source holds no ‘nectar’ or ‘harbor’"
+    )
+
+
 def test_release_publication_ignores_inline_script_and_style_text():
     marker = "71b197da"
     authored = (

@@ -53,12 +53,13 @@ import {
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 import type { createQueueWalk } from "./queue-walk.js";
+import { chromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type VersionActivation = Parameters<typeof versionPicker.activate>[0];
 
-const prefs = () => window.lfChrome;
+const prefs = () => chromeRest;
 
 export function isLatestVersionOffered(reading: VersionsReading): boolean {
   const { latest } = reading;

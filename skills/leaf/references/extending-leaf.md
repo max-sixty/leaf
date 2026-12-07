@@ -6,7 +6,7 @@ page script beyond [page-behavior.md](page-behavior.md).
 Exact signatures, tokens, schemas, and worked widgets live under `leaf --root`:
 
 - **Widget SDK (`defineWidget`, Commands, Mounts, Atoms)**: `browser/runtime/effect-widget.ts` (`/runtime/effect-widget.js`)
-- **Threads (`ThreadSeat`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
+- **Threads (`ThreadCards`, `ComposeThread`, `readThreads`)**: `browser/runtime/threads.ts` (`/runtime/threads.js`)
 - **Runtime helpers**: `browser/runtime/widget-api.ts` (`/runtime/widget-api.js`) and portable `portable-api.ts` (`/runtime/portable-api.js`)
 - **Shared off-Leaf utilities**: `browser/runtime/lib/` (`controls.js`, `icon-paths.js`, `shadow-tree.js`, `frame-pass.js`, `keeps.js`, `roving.js`, `rank.js`, `data-body.js`, `markdown.js`, `failure.js`, `widget-events.js`)
 - **Contracts & tokens**: `browser/runtime/kernel-registry.json` (`$public-modules`, `$public-styling`, `$marks`, `$events`), `browser/registry.json` (`$keys`, `$verbs`, `$awaits`), `browser/styles/tokens.css`
@@ -21,7 +21,7 @@ motion:
   **show gesture results before paint**.
 - **Controls are few and quiet**: show only evidence and actions needed; omit
   unrequested toolbar toggles until asked. Reuse Leaf tokens, shared controls, Leaf's
-  thread icon (`icon-paths.js`), canonical threads (`ThreadSeat`/`ComposeThread`), and
+  thread icon (`icon-paths.js`), canonical threads (`ThreadCards`/`ComposeThread`), and
   key badges.
 - **Pointing reads; pressing acts**: pointer, Tab, and long-press show the same preview
   without moving anything; expose facts on focus and touch as well as hover. Omit
@@ -83,29 +83,72 @@ widget.
 
 ## Widget components and lifecycle
 
-Write upgraded drawing widgets as Effect UI components via `defineWidget(tag, component,
-options)` from `/runtime/effect-widget.js`. Wrap third-party custom elements inside
-`view` via `Html.customElement` so pages write only the declared `lf-*` tag.
+Write widgets as Effect UI components exported as `default` from
+`defineWidget(tag, component, options)` in `/runtime/effect-widget.js`. A widget module
+exports only `default` and any documented Effect UI share keys its children import from
+`/widgets/<tag>.js`. Wrap third-party custom elements inside `view` via
+`Html.customElement` so pages write only the declared `lf-*` tag.
 
-Keep `init`, `update`, and `view` pure over `widgetProps` (`state`, `kept`, `exhibit`),
-bound `options.properties`, `options.inputs(element, { get, reread, signal })` (read
-Leaf readers and `authoredChildren` via `get`; bind DOM observers to `signal`), Model,
-and `h.queries`. Guard interactive handlers and controls on `h.props.exhibit`, which is
-`true` inside quoted exhibits and `<lf-sample>`.
+Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`/runtime/effect-widget.js`), each declared `inputs` prop directly on `h.props` (under
+the input's `property` or input name), Model, `h.queries`, and Effect UI `reads`. Guard
+interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
+exhibits and `<lf-sample>`.
+
+```js
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  defineWidget,
+  Kept,
+  WidgetOutput,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+
+const Msg = UiSchema.TaggedEnum({ Toggled: {} });
+const Demo = Html.component({
+  name: "lf-demo",
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  model: Schema.Struct({ open: Schema.Boolean }),
+  message: Msg,
+  reads: {
+    output: {
+      owner: WidgetOutput,
+      optional: true,
+      report: (model) => ({ open: model.open }),
+    },
+  },
+}).make({
+  init: ({ props }) => ({ open: Boolean(props.kept?.open) }),
+  update: {
+    Toggled: ($) => {
+      const open = !$.model.open;
+      const key = { id: $.props.id ?? "", name: "open", scope: $.props.scope };
+      return $.evolve({ open }).run(Kept.set(key, open));
+    },
+  },
+  view: (h, model) =>
+    h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+});
+
+export default defineWidget("lf-demo", Demo, { kept: ["open"] });
+```
 
 ### Connection and Effect lifetimes
 
-Leaf keeps each widget's seat alive while revisions keep the element, so `state`, bound
-properties, and inputs update without manual subscriptions. Scope native listeners,
-observers, and timers in a `Mount` (`Effect.acquireRelease` or `Stream`) or
-`whileConnected(element, start)`. Place authored children with `authored(h, states)` or
-`outlet(h, element, places, states)`, passing `arranges: true` in `defineWidget`
-`options` when moving children. Use `frame-pass.js` (`nextRender`, `sizeObserver`),
-`keeps.js`, `shadowStage` (when a third-party library needs a shadow root), and
-`lf-hold` during drags or scrubs. Report a failure by throwing from `options.inputs`,
-dispatching `new ErrorEvent("error")`, or calling `failSoft` (`failure.js`); `lf-error`
-is for an action Leaf refused. Announce to screen readers with `Announce` (or
-`lf-announce`), and set screen-reader prefixes with `data-lf-quiet`.
+Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
+widget rendering `<tag>` and passing `widgetProps` plus each declared `inputs` prop
+whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or
+`data-lf-failed` (plus any scalar `value`-record attributes) on `<tag>`; keep all
+widget-specific flags inside the widget's own view wrapper. Scope native listeners,
+observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
+`Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
+children with `drawAuthored(h, children)` or `drawSource(h, node, overrides)`. Use
+`frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
+third-party library needs a shadow root), and `lf-hold` during drags or scrubs. Report a
+failure by dispatching `new ErrorEvent("error")` or calling `failSoft` (`failure.js`);
+`lf-error` is for an action Leaf refused. Announce to screen readers with `Announce`, and
+set screen-reader prefixes with `data-lf-quiet`.
 
 ## State, data, and coordination
 
@@ -114,63 +157,69 @@ is for an action Leaf refused. Announce to screen readers with `Announce` (or
 Use Undo as the boundary: record anything Undo reverses or other tabs and agents see in
 Leaf's event log, and keep view-only UI state tab-local.
 
-| Kind of state                         | Canonical Leaf mechanism                                                                             |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                  |
-| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                             |
-| Unsent text                           | `draft(ctx)` + `wireInput`                                                                           |
-| Tab-local UI view (fold, filter, tab) | `kept: true` in `options.members`, `data-lf-open-key` on `<details>`, or `views` + `viewsOf(holder)` |
-| Bound structured data                 | `$data.contracts` + `inputs` + `options.properties`                                                  |
-| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                    |
+| Kind of state                         | Canonical Leaf mechanism                                                                                                                                              |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                                   |
+| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
+| Unsent text                           | `draft(ctx)` + `wireInput`                                                                                                                                            |
+| Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> declared prop directly on `h.props` (by `property` or input name)                                                  |
+| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` Atom                                                                                     |
 
 ### Verbs, `state`, obligations, and bound data
 
-Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`);
-add `property` and `event` to record form-style elements without `RecordAction`. Declare
-child-member id sets on `"markup"` or `"members"` containers with
+Declare scalar attribute state with `record: { attr }` (defaults to `kind: "value"`).
+Declare child-member id sets on `"markup"` or `"members"` containers with
 `record: { kind: "attribute", attr }`. For bound structured data, key projected rows
-with `.key(id)`, `data-lf-datum`, and `data-lf-identity`, and dispatch `"drawn"` with
-`{ [prop]: value }` on commit.
+with `.key(id)`, `data-lf-datum`, and `data-lf-identity`; `Seat` commits rendered output
+automatically.
 
 ### Coordination and server commands
 
-Share derived state between sibling widgets via `outputs` (emitting a new object
-reference on `change`) and trigger sibling controls with `<button commandfor
-command="--name">`; each widget records only its own verbs.
+Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `collects`
+(page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
+Publish derived state to sibling widgets referenced by `id` via `outputs` in
+`registry.json` and `reads: { output: { owner: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
+read through the consumer's declared input prop directly on `h.props`. Trigger sibling
+controls with `<button commandfor command="--name">`; each widget records only its own
+verbs.
 
 ## Reading the page and content helpers
 
-Read page text via `says`, `named`, `data-body.js`, or `phrasing` so generated
-`data-lf-gen` chrome is excluded. Mark generated words that speak as page content with
-`data-lf-said`.
+Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
+`readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
+atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
+and `Command`s so generated `data-lf-gen` chrome is excluded. Mark generated words that
+speak as page content with `data-lf-said`.
 
 ## Keyboard commands, focus, and input
 
 ### Commands and keyboard routes
 
-Declare shortcuts via `Contribute({ keys })` (or `lfCommands` + `lf-commands`) rather
-than global key listeners. Name a real `<button>` as `control` (omitting `run`/`message`)
-so keys click it natively while the view owns clicks and `aria-disabled`. Reuse
-`controls.js` (`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and
-`roving.js`; customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`).
+Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather than global
+key listeners. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
+click it natively while the view owns clicks and `aria-disabled`. Reuse `controls.js`
+(`pressAttributes`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`;
+customize hover/focus previews with `.prop("lfPreview", …)` (omitting `title`).
 
 ### Focus, step landings, and popovers
 
-`defineWidget` preserves focus across `state`, bound-input, and member redraws by
-`data-lf-datum` (keyed rows move intact, including across parents via
-`Component.childMany`). For explicit focus moves, use `HtmlCommand.focus` or
-`focusDestination(el, cause)` (`"move"`, `"return"`, `"step"`, `"press"`), placing
-keyboard step focus onto the next active tab or question with `"step"`. Use native
-`<dialog>` or `[popover]` (`lf-popover`), returning focus via
-`focusDestination(opener, "return")` on scripted close.
+`Seat` preserves focus across `state`, bound-input, and output redraws by `data-lf-datum`
+(keyed rows move intact, including across parents via `Component.childMany`). For
+explicit focus moves, use `HtmlCommand.focus` or `focusDestination(el, cause)`
+(`"move"`, `"return"`, `"step"`, `"press"`), placing keyboard step focus onto the next
+active tab or question with `"step"`. Use native `<dialog>` or `[popover]`
+(`lf-popover`), returning focus via `focusDestination(opener, "return")` on scripted
+close.
 
 ## Scrolling, sizing, and motion
 
 - **Bounded logs and feeds**: declare `"bound": "end"` or `"start"` in `registry.json`
-  and size with `max-block-size` or `--lf-bound` (`--lf-holds-height: 1` on an inner
-  scroller; `--lf-bound-box` takes a selector naming the inner box, and your host rule
-  clears `[data-lf-bound]`'s `max-block-size` and `overflow`). With `"bound": "end"`,
-  Leaf opens at the bottom and follows new entries automatically.
+  and size with `--lf-bound` (or `max-block-size` when the host itself scrolls). To
+  scroll an inner element instead of the host, keeping a header or toggle outside the
+  scroller, put `data-lf-bound-box` on that element; Leaf moves the bound and
+  `--lf-holds-height: 1` onto it. With `"bound": "end"`, Leaf opens at the bottom and
+  follows new entries automatically.
 - **Definite height**: gate filling and internal column scroll on
   `@container style(--lf-full-height: 1)` rather than `100vh`, `innerHeight`, or
   `getBoundingClientRect()` (`--lf-full-height` does not inherit, so forward it through
@@ -191,8 +240,8 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 
 ## Threads, visual parts, and margin contributions
 
-Import `ThreadSeat`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Mount `ThreadSeat({ datum })` on an empty outlet beside each projected row and issue
+Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
+Render `ThreadCards(h, { key, props: { datum } })` beside each projected row and issue
 `ComposeThread.make({ datum })` to open Leaf's comment box (no registry key is needed;
 Leaf manages drafts, editor rescue, and margin fallback). Style resolved disclosures via
 `.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
@@ -209,7 +258,7 @@ shadow trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`
 `@scope (lf-tag) to ([data-lf-authored])`, and `:host(lf-tag)`/`lf-*` in
 `widget-shadow.css`), wrap hover paints in `@media (hover: hover)`, and keep page-layer
 `z-index` in `-1..5`. Theme typography stops at `.lf-chrome` and `[data-lf-gen]`
-(resuming inside `authored(h)`), so style generated headings and tables explicitly.
+(resuming inside `drawAuthored(h, ...)`), so style generated headings and tables explicitly.
 
 Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-paper`, `--lf-ink`, and `--lf-accent` (Leaf derives `--lf-card`, `--lf-muted`, and
@@ -233,7 +282,7 @@ restyle one surface, target its public `part`:
 Set tokens on `[part~="panel"|"card"|"composer"]` from any sheet (redeclare `--lf-card`
 beside `--lf-paper`, `--lf-focus-ring` beside `--lf-ok`). Put non-token rules in
 `chrome.css`: Leaf nests them inside `.lf-chrome` above its own rules (`&` for outer
-selectors such as `html.dark & [part~="panel"]`). `ThreadSeat` threads stand outside
+selectors such as `html.dark & [part~="panel"]`). `ThreadCards` threads stand outside
 chrome.
 
 ## Widgets that also run off Leaf
@@ -241,8 +290,8 @@ chrome.
 A widget that also runs on a plain HTML host imports only `/runtime/portable-api.js`,
 `/runtime/effect-widget.js`, `/runtime/threads.js`, `/runtime/lib/*`, and `/vendor/*`
 (the host serves `/runtime/` and `/vendor/` from `leaf --root` and links `portable.css`).
-Read authored words from attributes or `data-body.js` (skipping `[data-lf-gen]`), and
-animate in CSS under `@media (prefers-reduced-motion: no-preference)`. Off Leaf,
-`state` is `undefined` and Commands no-op, so wire buttons with `click` +
-`aria-disabled`. Zero-import custom elements dispatch bubbling, composed `lf-action`,
-`lf-undo`, and `lf-connect` events.
+Outside a Leaf document, `defineWidget` registers a custom-element wrapper whose host is
+`<tag>` and mounts the component's inner view into it. Read authored words from
+`h.props.attrs`, `h.props.children`, or `h.props.value`, and animate in CSS under
+`@media (prefers-reduced-motion: no-preference)`. Off Leaf, `state` is `undefined` and
+Commands no-op, so wire buttons with `click` + `aria-disabled`.

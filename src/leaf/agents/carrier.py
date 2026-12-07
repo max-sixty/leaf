@@ -11,22 +11,21 @@ Code's module adds what it alone sees: the tool calls the main thread is running
 the main thread's last request, which a light fork resends, and the end of a
 main-loop turn the model answered.
 
-Leaf asks the session's model for these duties, and `hooks.cmd_fork` hands each
-report to the step that takes it:
+Leaf asks the session's model for these duties, each starting at the function named
+here. Its module's header says when Leaf asks it and what comes of the answer, and
+`hooks.cmd_fork` hands each report to the step that takes it:
 
-| duty | when Leaf asks it | call | module | what the agent hears back |
-| --- | --- | --- | --- | --- |
-| turn-end check | a main-loop turn the model answered ends while the session holds a page Leaf can read; turns that end while one runs report once after it | light fork | `turn_end_check.py` | each record it wrote, fix it made and finding, as a queued line |
-| the asks' writer | the check's answer has asks, and its turn is still the current one | completion | `turn_end_check.py` (`writer`) | each ask it wrote, with the check's other lines; an ask Leaf couldn't post, with its message or notes and why, for the agent to ask; an ask whose question's thread awaits the agent's reply, a line to reply there; no asks where another turn opened before the writer answered |
-| page repair | the check names a stale passage Leaf didn't fix, and its turn is still the current one; the module starts it only in a permission mode that asks the user nothing (`UNASKED_MODES`) | spawn fork | `turn_end_check.py` (`repair`), `page_repair.py` | as a queued line: the words it changed, with what it says it left undone; each finding as the check found it, with why, where it changed nothing; or the revision to compare the page with, where Leaf couldn't read its report |
-| line fork | a round of the user's in a thread awaits the agent's working line, beside the round's delivery | light fork | `forks.py` | its line, a progress message the agent sees in the thread while it stands; nothing where the agent spoke in the thread first, when Leaf drops the line and notes it in the page's diagnostics |
-| summary fork | at the line fork's moment, where Leaf suggests a range of a long thread to fold | light fork | `summary_fork.py` | the summary it wrote, or the range it couldn't fold, as a queued line; nothing where it folds nothing or a newer summary supersedes it |
-| page-server completion | a page server asks for one, such as a new thread's title | completion | `completions.py` | nothing: the page server takes the reply |
+- the turn-end check (`turn_end_check.turn_ended`), the completion writing its asks'
+  threads (`turn_end_check.writer`) and the page repair it starts
+  (`turn_end_check.repair`, `page_repair.py`);
+- the line fork (`forks.look`) and the summary fork beside it (`summary_fork.due`);
+- a completion a page server asks for (`completions.listed`).
 
-How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Each
-duty reads its answer against its own schema (`read_answer`), and a duty that follows
-the agent's guidance quotes it from the skill's references as the agent reads it
-(`reference_paragraph`, `guidance`).
+How the agent hears what each call did, and when, is `agent_queue.py`'s rule. Leaf
+reads a fork's answer, or the asks' writer's, against that duty's own schema
+(`read_answer`); a page server's completion goes back to the page server as the
+model wrote it (`completions.replied`). A duty that follows the agent's guidance
+quotes it from the skill's references as the agent reads it (`guidance`).
 
 Claude Code keeps the module it loaded until it loads another copy or the module's
 own code changes (`hooks/claude-code.ts`), while a session whose hooks run a checkout

@@ -1639,10 +1639,41 @@ def test_visual_proxies_keep_focus_when_one_shadow_host_is_repainted(browser, se
                 }
             },
             layer_widgets={
-                "lf-staged.js": "import {shadowStage} from '/runtime/widget-api.js';\n"
-                "customElements.define('lf-staged', class extends HTMLElement {\n"
-                "  connectedCallback() { shadowStage(this, [...this.childNodes]); }\n"
-                "});\n"
+                "lf-staged.js": """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+
+const Stage = Mount.make(
+  'test/ReactionStaged',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-staged');
+      if (!host) return Component.noop;
+      const authored = node.querySelector('[data-lf-authored]') ?? node;
+      shadowStage(host, [...authored.childNodes]);
+      return Component.noop;
+    }),
+);
+
+const Staged = Html.component({
+  name: 'ReactionStaged',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(Stage({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
+});
+
+export default defineWidget('lf-staged', Staged);
+"""
             },
         ),
     )

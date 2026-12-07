@@ -17,6 +17,7 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.app_server import AppServerRequestRejected
+from leaf.agents.delivery import inline_context
 from leaf.agents.thread import post_reply
 from leaf.base.sessions import session_record
 from leaf.log.event_log import read_events
@@ -226,7 +227,7 @@ def test_notifications_before_start_response_reach_the_turn_follower(
                             "id": "delivery",
                             "type": "functionCallOutput",
                             "name": "leaf_delivery",
-                            "output": json.dumps(payload),
+                            "output": inline_context(payload),
                         },
                     },
                 }

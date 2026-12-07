@@ -134,6 +134,40 @@ def standing_claims() -> list[Path]:
     return standing
 
 
+def known_pages() -> tuple[list[Path], int]:
+    """Existing page directories known to `state_home()`: every subdirectory
+    under `pages/` and every existing directory named by a claim under `claims/`,
+    deduplicated by resolved path, with the count of unreadable directory or
+    claim reads. Read-only: retires nothing."""
+    root = state_home().resolve()
+    found: set[Path] = set()
+    unreadable = 0
+    pages_dir = root / "pages"
+    if pages_dir.is_dir():
+        try:
+            for entry in pages_dir.iterdir():
+                if entry.is_dir():
+                    found.add(entry.resolve())
+        except OSError:
+            unreadable += 1
+    claims_dir = root / "claims"
+    for path in CLAIM.glob(claims_dir):
+        try:
+            stored = CLAIM.read(path)
+        except (OSError, ValueError):
+            unreadable += 1
+            continue
+        if stored is None:
+            continue
+        try:
+            page = Path(stored["page"])
+            if page.is_dir():
+                found.add(page.resolve())
+        except OSError:
+            unreadable += 1
+    return sorted(found), unreadable
+
+
 def claims_lock() -> Path:
     """The lock under which a claim's payload and its locator change together:
     publication (`service.publish_claim`), removal and retirement. It is taken

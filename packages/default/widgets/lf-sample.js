@@ -10,24 +10,19 @@
  * its modal left the top layer. The child's last Escape returns to the sample or
  * leaves Full view.
  *
- * `threadTarget` shows a thread once the child is ready. Assigning the current object
- * again does nothing. A fresh object repeats the request, and a replacement or null
- * cancels the pending one. Each new child document applies the current target.
+ * `thread-target` (and buttons invoking `command="--show-thread"` with `value`, or
+ * `command="--reset"`) control the live child once ready: `"panel"`, `"page"`,
+ * `"panel:<id>"`, `"page:<id>"`, or `"<id>"` (defaults to `"page"`). Each new child
+ * document applies the current target, and each `--show-thread` invocation repeats it.
  *
- * `restoreLocation` asks the child to return to its last focused control. A Mount
- * ignores the last signal it sent. Assign a different active signal to repeat the
- * request. A new value replaces an unsent request and leaves a sent one with the child,
- * which checks focus when it acts. A fresh Mount can send the current active signal.
- *
- * The props are data. The frame's and the dialog's Mounts find the sample from their own
- * node, and the return from the child (`ReturnToSample`) finds it from the Full view
- * press the view drew.
+ * When nested inside a host that provides `SampleHostShare` (such as `lf-playground`),
+ * `lf-sample` reports whether focus currently stands in the child page and honors
+ * `restoreSampleFocus` ticks by asking the child to restore its last focused control.
  */
 import {
   Command,
   Component,
   Effect,
-  Equivalence,
   Html,
   HtmlCommand,
   Mount,
@@ -38,7 +33,13 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, Members } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawAuthored,
+  drawSource,
+  widgetProps,
+
+} from "/runtime/effect-widget.js";
 import {
   focusDestination,
   growthIsSeen,
@@ -54,21 +55,43 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 // The sample whose view drew `node`.
 const sampleOf = (node         ) => node.closest             ("lf-sample") ;
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
-const Target = Schema.Struct({
-  id: Schema.optional(Schema.String),
-  surface: Schema.optional(Schema.Literals(["page", "panel"])),
-}).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
-const requests = {
-  threadTarget: Schema.NullOr(Target),
-  restoreLocation: Schema.NullOr(Schema.instanceOf(AbortSignal)),
-};
 
 
 
 
 
 
+/** Parse an authored `thread-target` attribute or `--show-thread` button value into
+ *  a child-page thread request. */
+export function parseThreadTarget(raw                           )                      {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (trimmed === "panel" || trimmed === "page") return { surface: trimmed };
+  if (trimmed.startsWith("panel:")) {
+    const id = trimmed.slice("panel:".length).trim();
+    return id ? { id, surface: "panel" } : { surface: "panel" };
+  }
+  if (trimmed.startsWith("page:")) {
+    const id = trimmed.slice("page:".length).trim();
+    return id ? { id, surface: "page" } : { surface: "page" };
+  }
+  return { id: trimmed, surface: "page" };
+}
 
+export const SampleHostState = Schema.Struct({
+  restoreSampleFocus: Schema.Number,
+});
+export const SampleFocusReport = Schema.Struct({
+  focusedSample: Schema.Boolean,
+});
+
+/** Optional Effect UI share provided by a host widget (such as `<lf-playground>`) so
+ *  nested `<lf-sample>` elements report child-frame focus and restore it on demand. */
+export const SampleHostShare = Component.sharedKey({
+  name: "SampleHost",
+  schema: SampleHostState,
+  reports: SampleFocusReport,
+});
 
 
 
@@ -83,6 +106,7 @@ const Message = UiSchema.TaggedEnum({
   ClickedFullView: {},
   CancelledView: {},
   ReturnedFromFrame: {},
+  RequestedThread: { target: Schema.NullOr(Schema.String) },
 });
 
 
@@ -91,13 +115,75 @@ const cancelled = (error         ) =>
   error instanceof Error &&
   (error.name === "AbortError" || error.name === "SampleDepartedError");
 
+const SamplePropsSchema = Schema.Struct({
+  ...widgetProps,
+  template: Schema.optional(Schema.NullOr(Schema.String)),
+  markup: Schema.optional(Schema.NullOr(Schema.String)),
+  label: Schema.optional(Schema.String),
+  window: Schema.optional(Schema.Boolean),
+});
+
+
+function sampleMeta(props             ) {
+  const attrs = props.attrs ?? {};
+  const templateNode = (props.children ?? []).find(
+    (child)                         =>
+      typeof child !== "string" &&
+      child.tag === "template" &&
+      Object.hasOwn(child.attrs, "data-sample"),
+  );
+  const template =
+    props.template !== undefined ? props.template : (templateNode?.attrs.id ?? null);
+  const markup =
+    props.markup !== undefined ? props.markup : (templateNode?.markup ?? null);
+  const label = props.label !== undefined ? props.label : attrs.label || "Leaf sample";
+  const asWindow =
+    props.window !== undefined ? props.window : Object.hasOwn(attrs, "window");
+  const threadTarget = attrs["thread-target"] ?? null;
+  return { template, markup, label, asWindow, threadTarget, templateNode };
+}
+
+const HostCommands = Mount.makeStream(
+  "SampleHostCommands",
+  { args: {} },
+  (shell         ) =>
+    Stream.callback               ((out) =>
+      Effect.gen(function* () {
+        const host = sampleOf(shell);
+        const controller = new AbortController();
+        yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        host.addEventListener(
+          "command",
+          (event) => {
+            const { command, source: invoker } = event                ;
+            if (command === "--reset") {
+              Queue.offerUnsafe(out, Message.ClickedReset());
+              return;
+            }
+            if (command !== "--show-thread") return;
+            const raw =
+              invoker instanceof HTMLButtonElement
+                ? invoker.value
+                : invoker instanceof Element
+                  ? invoker.getAttribute("value")
+                  : null;
+            Queue.offerUnsafe(out, Message.RequestedThread({ target: raw ?? null }));
+          },
+          { signal: controller.signal },
+        );
+      }),
+    ),
+);
+
 const LivePage = Mount.makeStream(
   "MountSamplePage",
   {
     args: {
       template: Schema.String,
       asWindow: Schema.Boolean,
-      ...requests,
+      threadTarget: Schema.NullOr(Schema.String),
+      threadTargetSeq: Schema.Number,
+      restoreSampleFocus: Schema.Number,
     },
   },
   (frame                   , initial, changes) =>
@@ -112,7 +198,7 @@ const LivePage = Mount.makeStream(
         let source                            ;
         let loaded = false;
         let asWindow = initial.asWindow;
-        let restore                     = null;
+        let lastRestore = initial.restoreSampleFocus;
         let selection                             ;
         const send = (message               ) => Queue.offerUnsafe(out, message);
         // The host sends a private event that Html's native iframe cannot bind.
@@ -141,7 +227,7 @@ const LivePage = Mount.makeStream(
         };
         const showTarget = () => {
           selection?.abort();
-          const target = args.threadTarget;
+          const target = parseThreadTarget(args.threadTarget);
           if (!child || !loaded || !target) return;
           const attempt = (selection = new AbortController()).signal;
           void child
@@ -154,10 +240,9 @@ const LivePage = Mount.makeStream(
             });
         };
         const restoreLocation = () => {
-          const request = args.restoreLocation;
-          if (!child || !loaded || !request || request === restore || request.aborted)
-            return;
-          restore = request;
+          if (args.restoreSampleFocus <= lastRestore) return;
+          if (!child || !loaded) return;
+          lastRestore = args.restoreSampleFocus;
           void child.restoreCurrentLocation().catch(report);
         };
         const follow = () => {
@@ -218,7 +303,9 @@ const LivePage = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            const changedTarget = next.threadTarget !== args.threadTarget;
+            const changedTarget =
+              next.threadTarget !== args.threadTarget ||
+              next.threadTargetSeq !== args.threadTargetSeq;
             args = next;
             setWindow();
             if (changedTarget) showTarget();
@@ -249,12 +336,12 @@ const Modal = Mount.make(
   (dialog                   , _args, changes) =>
     Stream.runForEach(changes, ({ expanded }) =>
       Effect.sync(() => {
-        const host = sampleOf(dialog);
+        const shell = dialog.closest             (".lf-sample-shell");
         if (expanded) {
           const controls = dialog.querySelector(".lf-sample-controls");
           const frame = dialog.querySelector("iframe");
           if (!controls || !frame) return;
-          host.style.setProperty(
+          shell?.style.setProperty(
             "--lf-sample-height",
             layoutPx(
               frame.getBoundingClientRect().bottom -
@@ -266,7 +353,7 @@ const Modal = Mount.make(
         } else {
           if (dialog.matches(":modal")) dialog.close();
           if (!dialog.open) dialog.setAttribute("open", "");
-          host.style.removeProperty("--lf-sample-height");
+          shell?.style.removeProperty("--lf-sample-height");
         }
       }),
     ).pipe(Effect.as(Component.noop)),
@@ -286,27 +373,23 @@ const Action = "lf-sample-action";
 
 export const SampleComponent = Html.component({
   name: "Sample",
-  props: Schema.Struct({
-    template: Schema.NullOr(Schema.String),
-    // The template's markup, so a revision that rewrites it draws a new frame.
-    markup: Schema.NullOr(Schema.String),
-    label: Schema.String,
-    window: Schema.Boolean,
-    ...requests,
-  }),
+  props: SamplePropsSchema,
   model: Schema.Struct({
     loadState: LoadState,
     failure: Schema.NullOr(Schema.String),
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
     frame: Schema.Number,
+    commandTarget: Schema.NullOr(Schema.String),
+    hasCommandTarget: Schema.Boolean,
+    threadTargetSeq: Schema.Number,
   }),
   message: Message,
   reads: {
-    members: {
-      owner: Members,
+    sampleHost: {
+      owner: SampleHostShare,
       optional: true,
-      report: ({ loadState, focusedContent }) => ({ loadState, focusedContent }),
+      report: ({ focusedContent }) => ({ focusedSample: focusedContent }),
     },
   },
 }).make({
@@ -316,6 +399,9 @@ export const SampleComponent = Html.component({
     expanded: false,
     focusedContent: false,
     frame: 0,
+    commandTarget: null,
+    hasCommandTarget: false,
+    threadTargetSeq: 0,
   }),
   update: {
     StartedLoad: ($) =>
@@ -356,78 +442,96 @@ export const SampleComponent = Html.component({
             HtmlCommand.focus(FullButton, () => Component.noop),
           )
         : $.run(ReturnToSample.make()),
+    RequestedThread: ($, { target }) =>
+      $.evolve({
+        commandTarget: target,
+        hasCommandTarget: true,
+        threadTargetSeq: $.model.threadTargetSeq + 1,
+      }),
   },
-  view: (h, { loadState, failure, expanded, frame }) => {
-    const { template, markup, label, window, threadTarget, restoreLocation } = h.props;
-    if (template === null) return h.span.attr("hidden", "");
+  view: (
+    h,
+    {
+      loadState,
+      failure,
+      expanded,
+      frame,
+      commandTarget,
+      hasCommandTarget,
+      threadTargetSeq,
+    },
+  ) => {
+    const { template, markup, label, asWindow, threadTarget, templateNode } =
+      sampleMeta(h.props);
+    if (template === null) {
+      return drawAuthored(h, h.props.children ?? []);
+    }
+    const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
     const loading = loadState === "loading";
-    return h.dialog
-      .class("lf-sample-view")
-      .attr("open", "")
-      .attr("role", expanded ? "dialog" : "presentation")
-      .attr("aria-label", expanded ? label : undefined)
-      .on("cancel", Message.CancelledView(), { preventDefault: true })
-      .onMount(Modal({ expanded }))
+    return h.div
+      .class("lf-sample-shell")
+      .attr("data-lf-load-state", loadState)
+      .onMount(HostCommands({}))
       .children(
-        h.div.class("lf-sample-controls lf-ui").children(
-          h.div.children(
-            actionPress(h, "symbol", Action, "Reset", { action: "reset" })
-              .attr("aria-disabled", loading ? "true" : undefined)
-              .on("click", Message.ClickedReset()),
-            actionPress(
-              h,
-              "symbol",
-              Action,
-              expanded ? "Return to page" : "Full view",
-              {
-                action: expanded ? "collapse" : "expand",
-              },
-            )
-              .ref(FullButton)
-              .on("click", Message.ClickedFullView()),
-            h.span
-              .class("lf-sample-status")
-              .attr("role", "status")
-              .children(
-                failure
-                  ? h.details
-                      .class("lf-sample-failure")
-                      .children(
-                        h.summary.class("lf-disclosure-marker").children(failure),
-                      )
-                  : loading
-                    ? "Loading sample…"
-                    : "",
+        h.dialog
+          .class("lf-sample-view")
+          .attr("open", "")
+          .attr("role", expanded ? "dialog" : "presentation")
+          .attr("aria-label", expanded ? label : undefined)
+          .on("cancel", Message.CancelledView(), { preventDefault: true })
+          .onMount(Modal({ expanded }))
+          .children(
+            h.div.class("lf-sample-controls lf-ui").children(
+              h.div.children(
+                actionPress(h, "symbol", Action, "Reset", { action: "reset" })
+                  .attr("aria-disabled", loading ? "true" : undefined)
+                  .on("click", Message.ClickedReset()),
+                actionPress(
+                  h,
+                  "symbol",
+                  Action,
+                  expanded ? "Return to page" : "Full view",
+                  {
+                    action: expanded ? "collapse" : "expand",
+                  },
+                )
+                  .ref(FullButton)
+                  .on("click", Message.ClickedFullView()),
+                h.span
+                  .class("lf-sample-status")
+                  .attr("role", "status")
+                  .children(
+                    failure
+                      ? h.details
+                          .class("lf-sample-failure")
+                          .children(
+                            h.summary.class("lf-disclosure-marker").children(failure),
+                          )
+                      : loading
+                        ? "Loading sample…"
+                        : "",
+                  ),
               ),
-          ),
-        ),
-        h.div.class("lf-sample-exhibit").children(
-          h.iframe
-            .key(`${template}:${frame}:${markup}`)
-            .class("lf-sample-frame")
-            .attr("title", label)
-            .onMount(
-              LivePage({
-                template,
-                asWindow: window || expanded,
-                threadTarget,
-                restoreLocation,
-              }),
             ),
-        ),
+            h.div.class("lf-sample-exhibit").children(
+              h.iframe
+                .key(`${template}:${frame}:${markup ?? ""}`)
+                .class("lf-sample-frame")
+                .attr("title", label)
+                .onMount(
+                  LivePage({
+                    template,
+                    asWindow: asWindow || expanded,
+                    threadTarget: effectiveTarget,
+                    threadTargetSeq,
+                    restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
+                  }),
+                ),
+            ),
+          ),
+        templateNode ? drawSource(h, templateNode) : null,
       );
   },
 });
 
-defineWidget("lf-sample", SampleComponent, {
-  properties: ["threadTarget", "restoreLocation"],
-  inputs: (host) => ({
-    template: host.querySelector(":scope > template[data-sample]")?.id ?? null,
-    markup: host.querySelector(":scope > template[data-sample]")?.innerHTML ?? null,
-    label: host.getAttribute("label") || "Leaf sample",
-    window: host.hasAttribute("window"),
-    threadTarget: null,
-    restoreLocation: null,
-  }),
-  members: { loadState: {}, focusedContent: {} },
-});
+export default defineWidget("lf-sample", SampleComponent);

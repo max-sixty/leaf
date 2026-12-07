@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import IO
 
 import click
+import psutil
 
 from leaf.base.harnesses.claude_code import claude_code_config
 from leaf.base.harnesses.codex import codex_home as host_codex_home
@@ -202,23 +203,103 @@ for page, _row, _service in list(live_servers()):
     )
 
 
+# Isolation variables that tie a child (and anything it detaches) to its
+# scratch directory or state home, without matching a developer's PWD.
+_OWNED_VARIABLES = (
+    "XDG_STATE_HOME",
+    "HOME",
+    "CODEX_HOME",
+    "PI_CODING_AGENT_DIR",
+    "XDG_CONFIG_HOME",
+)
+
+
+def _under_any(value: str, roots: tuple[Path, ...]) -> bool:
+    if not value or not os.path.isabs(value):
+        return False
+    try:
+        resolved = Path(value).resolve()
+    except (OSError, ValueError):
+        return False
+    return any(resolved.is_relative_to(root) for root in roots)
+
+
+def stop_left_running(*roots: Path) -> list[str]:
+    """Stop every process whose isolation variables sit under `roots`, and name each.
+
+    Resolves symlinks on both sides, excludes this process, and gives each
+    matched process 10 s to exit on SIGTERM before SIGKILL.
+    """
+    resolved = tuple(root.resolve() for root in roots)
+    pid = os.getpid()
+    left: list[psutil.Process] = []
+    for process in psutil.process_iter():
+        if process.pid == pid:
+            continue
+        try:
+            env = process.environ()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+        if any(_under_any(env.get(name, ""), resolved) for name in _OWNED_VARIABLES):
+            left.append(process)
+    commands: list[str] = []
+    for process in left:
+        try:
+            name = process.name()
+            process.terminate()
+            # A process's arguments can carry a credential, so its name and id say
+            # what was stopped.
+            commands.append(f"{name} (pid {process.pid})")
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    _, alive = psutil.wait_procs(left, timeout=10)
+    for process in alive:
+        try:
+            process.kill()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    if alive:
+        psutil.wait_procs(alive, timeout=10)
+    return commands
+
+
+def child_home(cwd: Path) -> Path:
+    """The sibling credential home paired with a scratch workspace `cwd`."""
+    return cwd.with_name(f"{cwd.name}-home")
+
+
 @contextmanager
 def scratch(payload: Path | None = None, *, state: Path | None = None):
     """Own a scenario's cwd and sibling credential home until scoring ends.
 
     A Leaf-owning sample supplies its arm and, when outside the cwd, its state
-    home. It retires native session resources before removing their files. HTML
-    samples and nested readers sharing a parent's state omit the arm and own only
-    their workspace.
+    home. On exit, `scratch` retires native session resources in that state home
+    and stops any remaining processes tied to the temporary directory or state
+    home (`stop_left_running`) before deleting the directory. HTML samples and
+    nested readers sharing a parent's state omit the arm and own only their
+    workspace.
     """
     with tempfile.TemporaryDirectory(prefix="leaf-eval-") as directory:
-        work = Path(directory) / "cwd"
+        root = Path(directory)
+        work = root / "cwd"
         work.mkdir()
         try:
             yield work
         finally:
-            if payload is not None:
-                retire_sessions(payload, state if state is not None else work / "state")
+            try:
+                if payload is not None:
+                    retire_sessions(
+                        payload, state if state is not None else work / "state"
+                    )
+            finally:
+                if left := stop_left_running(
+                    root, *((state,) if state is not None else ())
+                ):
+                    click.echo(
+                        "Stopped what the session left running:\n"
+                        + "\n".join(f"  {command}" for command in left),
+                        err=True,
+                    )
 
 
 def authoring_sandbox(*owned: Path) -> str:

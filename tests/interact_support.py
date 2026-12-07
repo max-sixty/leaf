@@ -631,12 +631,14 @@ def package_path(path: Path) -> str:
 
 
 def page_packages() -> tuple[str, ...]:
-    """The integration page's package selection, resolved where it is initialized.
+    """The integration page's package selection, resolved where it is initialized:
+    Leaf's `reading` look, as an author's page lists it, and the vocabularies the
+    page uses.
 
     FLOW_PAGE holds an lf-diagram, and the interact suite borrows lf-diagram and
     lf-diff declarations from the vendored registry.
     """
-    return (package_path(COMMAND_HUB_PACKAGE), "diagram", "diff")
+    return ("reading", package_path(COMMAND_HUB_PACKAGE), "diagram", "diff")
 
 
 @pytest.fixture
@@ -2514,19 +2516,19 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     if upgrade:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
-            'import { CONNECT } from "/runtime/lib/widget-events.js";\n\n'
-            "customElements.define(\n"
-            f'  "{tag}",\n'
-            "  class extends HTMLElement {\n"
-            "    connectedCallback() {\n"
-            "      if (!this._init) { this._init = true; this.setup(); }\n"
-            "      this.dispatchEvent(\n"
-            "        new Event(CONNECT, { bubbles: true, composed: true, cancelable: true }),\n"
-            "      );\n"
-            "    }\n"
-            "    setup() {}\n"
-            "  },\n"
-            ");\n"
+            'import { Html, Schema } from "/vendor/effect-ui.js";\n'
+            'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n\n'
+            "const View = Html.component({\n"
+            f'  name: "{tag}",\n'
+            "  props: Schema.Struct(widgetProps),\n"
+            "  model: Schema.Null,\n"
+            "  message: Schema.Never,\n"
+            "}).make({\n"
+            "  init: () => null,\n"
+            "  update: {},\n"
+            "  view: (h) => drawAuthored(h, h.props.children ?? []),\n"
+            "});\n\n"
+            f'export default defineWidget("{tag}", View);\n'
         )
     return declaration
 

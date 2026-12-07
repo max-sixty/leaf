@@ -347,15 +347,27 @@ export const routedCommand = (route: CommandRoute | null | undefined) =>
   route?.[ROUTED_COMMAND] ?? null;
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// The preference as a fact every reader reads through `get`, press and reaction alike:
-// Leaf's boot keeps it (prepaint.js, `window.lfKeyboard`) and says when it changes
-// (`lf-keyboard-preference`), and this reads it from there as a reading asks.
+// Backed by the user store (`window.lfStorage.userStore`) and invalidated when changed.
+const QUICK_KEY = "lf-quick-keyboard-shortcuts";
+let quickPreference: boolean | null = null;
+const readQuickPreference = (): boolean => {
+  if (quickPreference === null) {
+    const store = window.lfStorage?.userStore;
+    quickPreference = store ? store.get(QUICK_KEY) !== "false" : true;
+  }
+  return quickPreference;
+};
 const preferenceMoves = eventInvalidation(document, "lf-keyboard-preference");
 export const quickShortcuts = (get: AtomRead = readAtom) => {
   get(preferenceMoves);
-  return window.lfKeyboard.quick;
+  return readQuickPreference();
 };
-export const setQuickShortcuts = (on: boolean) => window.lfKeyboard.setQuick(on);
+export const setQuickShortcuts = (on: boolean) => {
+  if (readQuickPreference() === on) return;
+  quickPreference = on;
+  window.lfStorage?.userStore.set(QUICK_KEY, String(on));
+  document.dispatchEvent(new CustomEvent("lf-keyboard-preference"));
+};
 export const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
   return key.length === 1 && key !== " " && mods.every((mod) => mod === "Shift");

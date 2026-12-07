@@ -1,4 +1,12 @@
 {
+  "lf-release-query-explorer": {
+    "description": "Filterable release query builder and result table synchronized with the enclosing playground's filters slice and limit.",
+    "attributes": {
+      "properties": {},
+      "required": ["id"]
+    },
+    "content": "empty"
+  },
   "$data": {
     "contracts": {
       "data-explorer-values": {

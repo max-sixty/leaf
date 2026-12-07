@@ -43,24 +43,23 @@ input, or leaves it to the later turn that takes them.
 
 The hook records an inline delivery as opened in the turn itself (`receive_held`),
 so the updates read Delivered without waiting for the model, and the envelope's
-`receipt` is `"confirmed"` (`acknowledge` is null). It hands inline only the batches it
-recorded: an inline batch left unrecorded would stay pending, and every later hook would
-offer it again as new. A batch can still be refused, as when the page changed hands after
+`acknowledge` is null. It hands inline only the batches it recorded: an inline
+batch left unrecorded would stay pending, and every later hook would offer it again
+as new. A batch can still be refused, as when the page changed hands after
 `read_plans` read it, and its input stays pending for whoever holds the page. A
 delivery whose context the harness wouldn't show the model whole goes as a pointer
-(`Harness.fits_hook_context`), as does one the hook recorded none of; reading the final
-part of `leaf delivery read` confirms it. A pointer never follows a recorded batch, whose
+(`Harness.fits_hook_context`), as does one the hook recorded none of; the agent's
+`leaf delivery ack` confirms it. A pointer never follows a recorded batch, whose
 opened pickup would read as handed into the turn, and under Pi as received, though
 the model read none of it.
 
-A pointer's input stays unconfirmed until its reader confirms it via `leaf delivery read`
-(or `leaf delivery ack`), so a
+A pointer's input stays unconfirmed until its reader runs `leaf delivery ack`, so a
 later tool boundary of the same turn would freeze it again and point at it under a
 new id, and the model would read the same input two or more times. A tool boundary
 carries only new input, so the hook notes each page it points at since the turn
 last opened (`sessions.SESSION_RUNTIME`), and a later boundary hands nothing from that page until
 the pointer's input is confirmed; the page's later input follows at the boundary
-after confirmation. Stop and a prompt that opens the turn again hand unconfirmed input
+after the ack. Stop and a prompt that opens the turn again hand unconfirmed input
 over again, as they do input Escape dropped.
 
 Claude Code waits for its tool-boundary hook before every model call, and nearly
@@ -146,6 +145,7 @@ from leaf.agents.delivery import (
     delivery_pointer_xml,
     freeze_delivery,
     inline_context,
+    pointer_context,
     reader_envelope,
     reads_reference,
     receive_held,
@@ -155,7 +155,6 @@ from leaf.agents.delivery import (
 from leaf.base.findings import Finding
 from leaf.base.harness import claim_harness
 from leaf.base.harnesses.base import HOOK_TIMEOUT_S, Harness
-from leaf.base.json_block import json_block
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.schema import ANSWER_INSTRUCTION
 from leaf.base.service import is_preview
@@ -568,20 +567,6 @@ def pick_up_acknowledged(
 CONFIRM_WITHIN = HOOK_TIMEOUT_S / 2
 
 
-def pointer_opening(delivery: dict) -> str:
-    """The line that opens a pointer delivery. It says what the inline opening says,
-    with how many updates the pointer holds and from which pages, since a pointer
-    shows none of its input and would otherwise read as one more line of context."""
-    count = sum(len(batch["events"]) for batch in delivery["batches"])
-    pages = ", ".join(batch["page"] for batch in delivery["batches"])
-    updates = "1 update" if count == 1 else f"{count} updates"
-    return (
-        f"Leaf has {updates} from the user on {pages} for your turn. Read them with "
-        f"`leaf delivery read {delivery['id']}` and follow any `next` command before "
-        "answering."
-    )
-
-
 # The words that open what a turn owes, as a reminder of its own or after a delivery.
 ATTENTION_OPENING = "Leaf needs attention:"
 
@@ -595,24 +580,20 @@ def _delivery_message(
     *,
     expected: dict | None,
     deadline: float,
-    offered_pointer: str | None = None,
 ) -> str:
     """Choose the hook's delivery and record the offer in its pages. The candidate
     includes all trailing lines the cap applies to. Its size and the actual route
     belong to this attempt, even if the harness later drops the hook output."""
     batches = delivery["batches"]
-    body = (
-        json_block(reader_envelope(delivery))
-        if offered_pointer is not None
-        else inline_context(delivery)
-    )
+    by_record = harness.delivery_receipt == "record"
+    body = inline_context(reader_envelope(delivery) if by_record else delivery)
     candidate = "\n".join([body, *trailing])
     message = candidate
     reason = None
     omitted: list[str] = []
     if not harness.fits_hook_context(candidate):
         reason = "context_limit"
-    elif offered_pointer is None:
+    elif not by_record:
         # An inline batch must be opened while the hook can still return.
         if time.monotonic() >= deadline:
             reason = "deadline"
@@ -635,7 +616,7 @@ def _delivery_message(
                     [inline_context({**delivery, "batches": recorded}), *trailing]
                 )
     if reason:
-        if offered_pointer is None:
+        if not by_record:
             assert expected is not None
             note_pointed(
                 sid,
@@ -644,10 +625,7 @@ def _delivery_message(
                 {batch["page"]: batch["through_seq"] for batch in batches},
                 deadline=deadline,
             )
-            offered_pointer = "\n\n".join(
-                [pointer_opening(delivery), delivery_pointer_xml(delivery["id"])]
-            )
-        message = "\n".join([offered_pointer, *trailing])
+        message = "\n".join([pointer_context(delivery), *trailing])
     note_pages(
         (Path(batch["page"]) for batch in batches),
         {
@@ -710,7 +688,6 @@ def carry_turn(
                 renewals,
                 expected=expected,
                 deadline=deadline,
-                offered_pointer=offered.prompt,
             )
             if offered is not None
             else "\n".join(renewals)
@@ -827,8 +804,8 @@ def carry_turn(
         attention.extend(
             [
                 "Read these unanswered updates and their exact answer references "
-                "(run `leaf delivery read <id>` for each and follow any `next` "
-                "command):",
+                "(run `leaf delivery read <id>` for each, follow any `next` command, "
+                "and confirm receipt with its `acknowledge` command):",
                 *(f"\n{delivery_pointer_xml(identity)}" for identity in reminders),
             ]
         )
@@ -843,7 +820,6 @@ def carry_turn(
             attention,
             expected=expected,
             deadline=deadline,
-            offered_pointer=offered.prompt if offered is not None else None,
         )
     else:
         message = "\n".join(attention)

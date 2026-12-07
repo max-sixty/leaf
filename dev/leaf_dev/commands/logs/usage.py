@@ -6,10 +6,11 @@ Regular maintenance asks who would notice a mechanism gone
 (`.claude/skills/developing-leaf/references/removals.md`). This answers from the
 record rather than from the tree: a
 widget an example shows and no page ever held, a key nobody pressed in a month, a
-`leaf` command no agent ran. It reads every page directory under the state home's
-`pages/`, so it counts the people and agents who worked on this machine, and a
-feature they never needed here may still matter elsewhere. Read a zero as a question
-to put to the maintainer, with what the feature costs beside it.
+`leaf` command no agent ran. It reads every non-preview page directory known to
+the state home (`pages/` and `claims/`), so it counts the people and agents who
+worked on this machine, and a feature they never needed here may still matter
+elsewhere. Read a zero as a question to put to the maintainer, with what the
+feature costs beside it.
 
 - **Widgets**: each tag a bundled registry declares, with the pages whose current
   source holds it. A page that used a widget and later dropped it doesn't count.
@@ -39,7 +40,8 @@ from pathlib import Path
 
 import click
 
-from leaf.base.state import state_home
+from leaf.base.claims import known_pages
+from leaf.base.service import is_preview
 from leaf.log.interaction_log import (
     distinct_observations,
     interaction_time,
@@ -105,14 +107,14 @@ def families(ids: list[str]) -> dict[str, str]:
 
 def survey(pages: list[Path], since: datetime | None) -> dict:
     widgets = declared_widgets()
-    held: dict[str, set[str]] = defaultdict(set)
+    held: dict[str, set[Path]] = defaultdict(set)
     uses: Counter[str] = Counter()
     selected: Counter[str] = Counter()
     layered = 0
     ran: dict[str, Counter[str]] = defaultdict(Counter)
-    ran_on: dict[str, set[str]] = defaultdict(set)
+    ran_on: dict[str, set[Path]] = defaultdict(set)
     cli_rows: list[dict] = []
-    cli_pages: dict[str, set[str]] = defaultdict(set)
+    cli_pages: dict[str, set[Path]] = defaultdict(set)
     people = set()
     for page in pages:
         source = page / "index.html"
@@ -121,7 +123,7 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             tags.feed(source.read_text(errors="replace"))
             for tag, count in tags.seen.items():
                 if tag in widgets:
-                    held[tag].add(page.name)
+                    held[tag].add(page)
                     uses[tag] += count
         if (packages := layer_packages(page)) is not None:
             layered += 1
@@ -138,15 +140,15 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
         for row in rows:
             if row["type"] == "leaf_command" and row["source"] == "cli":
                 cli_rows.append(row)
-                cli_pages[row["command"]].add(page.name)
+                cli_pages[row["command"]].add(page)
             elif row["type"] == "command" and row["session"] not in headless:
                 ran[row["id"]][row["session"]] += 1
-                ran_on[row["id"]].add(page.name)
+                ran_on[row["id"]].add(page)
                 people.add(row["session"])
     cli_runs = Counter(row["command"] for row in distinct_observations(cli_rows))
     family = families(list(ran))
     grouped: dict[str, Counter[str]] = defaultdict(Counter)
-    grouped_on: dict[str, set[str]] = defaultdict(set)
+    grouped_on: dict[str, set[Path]] = defaultdict(set)
     for command, sessions in ran.items():
         grouped[family[command]] += sessions
         grouped_on[family[command]] |= ran_on[command]
@@ -206,7 +208,7 @@ def _table(rows: list[tuple]) -> None:
 @click.option("--json", "as_json", is_flag=True, help="Print the survey as JSON.")
 def usage(since: str | None, as_json: bool) -> None:
     """Count what this machine's pages used: widgets, packages, commands, `leaf` commands."""
-    pages = sorted(page for page in (state_home() / "pages").iterdir() if page.is_dir())
+    pages = [page for page in known_pages()[0] if not is_preview(page)]
     try:
         beginning = interaction_time(since) if since else None
     except ValueError as error:

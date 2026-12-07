@@ -627,6 +627,14 @@ export const repliesTo = (editing: ReadonlySet<string>, key: string) =>
   editing.has(replyContext(key));
 export const replyIsEditing = (get: AtomRead, key: string) =>
   repliesTo(get(sessions.atom), key);
+// Whether a thread stands on the page (margin entry, walk stop, current location): open,
+// being replied to, or holding an unsent reply or rewrite draft.
+export const standsOnPage = (
+  thread: ThreadRecord,
+  replies: ReadonlySet<string>,
+  drafted: ReadonlySet<string>,
+) =>
+  !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
 // A live revision carries an actual editing session, under its draft subscription's
 // exact generation. A fresh document has not materialized its native owner yet: the

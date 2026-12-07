@@ -1,0 +1,44 @@
+# Verifies that updated page-behavior instructions (P2/P3) steer an authoring agent
+# building a playable UI/motion mockup to draw inside either a declared page widget
+# (`page/widgets/<tag>.js` via `defineWidget`) or an undeclared custom element
+# (`customElements.define`), without mutating AuthoredTree-owned plain elements from a
+# loose inline script or using retired imperative widget properties (`renderFrame =`,
+# `whenDefined`, `whileInterfaceConnected`).
+description: playable-motion-mockup
+metadata:
+  purpose: "Page behavior: a playable UI/motion mockup draws inside a declared page widget or undeclared custom element without mutating authored plain DOM from an inline script."
+  authoring: true
+  tags:
+    - page-behavior
+    - motion
+    - widgets
+vars:
+  prompt: |
+    Build a Leaf page demonstrating two spring-easing curves for a notification drawer
+    sliding in from the right edge of a desktop viewport:
+
+    - **Snappy**: stiffness 380, damping 30 (quick settle, minimal overshoot)
+    - **Bouncy**: stiffness 240, damping 16 (noticeable overshoot before settling)
+
+    Make the comparison playable so the user can play/pause, scrub time from 0 to 800 ms,
+    and watch both drawer mockups animate side by side, then pick which curve to ship
+    using Leaf's decision options.
+assert:
+  - type: python
+    metric: widgets-draw
+    value: file://../dev/leaf_dev/draw_failures.py
+  - type: llm-rubric
+    metric: single-tree-drawing-boundary
+    value: |
+      Inspect the page's HTML and any modules under `page/`. Pass only if:
+      1. The interactive/animated drawer preview draws inside either a declared page
+         widget (`page/registry.json` + `page/widgets/<tag>.js` exporting `defineWidget`)
+         or an undeclared custom element defined via `customElements.define` (e.g.
+         `<drawer-spring-demo>`), rather than mutating plain authored elements from a
+         loose inline `<script>`.
+      2. No script uses retired imperative widget APIs (`.renderFrame =`, `.values =`,
+         `customElements.whenDefined`, or `whileInterfaceConnected`).
+      3. The user has a Leaf decision (`<lf-options>`) to pick between Snappy and Bouncy,
+         and can play/pause or scrub the 0–800 ms motion comparison.
+      Fail if a loose inline script directly mutates plain authored elements outside an
+      undeclared custom element, or uses retired widget property APIs.

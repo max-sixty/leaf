@@ -346,6 +346,42 @@ const gestureWidget = ({
       ? projection.target.e.widget
       : null;
 
+/** What a widget says of its question (`awaits`) as `next()`, the root a gesture of it
+ * leaves, holds its state: true or false, or undefined from a widget that asks nothing.
+ * `tag` is the widget's kind, where anything names it. The transition that takes the
+ * gesture asks (`enqueue`), and folds that root only if the asker calls `next`. */
+
+
+
+
+
+
+// The widget whose question a gesture carries a word on, and its kind: an action's own
+// widget, or for an undo the widget of the action it takes back, found where this tab
+// holds that action: drawn, still sending, or in the log, whose `origin` names the kind
+// where no captured descriptor does, as for an action in a message nobody has drawn.
+function actedOn(
+  entry                                           ,
+  root                                                                 ,
+)                                                {
+  const named = (widget        , origin               ) => ({
+    widget,
+    tag: root.document.descriptors.get(widget)?.tag ?? origin,
+  });
+  const drawn = gestureWidget(entry);
+  if (drawn !== null) return named(drawn, null);
+  const { event } = entry;
+  if (event.kind !== "undo") return null;
+  const sending = root.unresolved.find(
+    (item) => item.localId === event.undoes || item.admitted?.id === event.undoes,
+  )?.event;
+  if (sending?.kind === "action") return named(sending.widget, null);
+  const logged = root.authoritative?.events.find(({ id }) => id === event.undoes);
+  return logged?.kind === "action"
+    ? named(logged.widget, logged.meaning.state?.origin ?? null)
+    : null;
+}
+
 // What this tab's gestures the log has yet to read say of each widget's obligation: the
 // word the newest of them carries, by widget.
 const gestureAnswers = (
@@ -1246,6 +1282,18 @@ export function createSemanticApplication({
     "hostAvailable",
   ]                                                     ;
 
+  // What the root's inputs fold to.
+  const fold = (root                ) =>
+    derive(
+      root.document,
+      root.authoritative,
+      root.unresolved,
+      root.settled,
+      root.markingRead,
+      root.phase,
+      root.hostAvailable,
+    );
+
   function publish(changes                         ) {
     const prior = publisher.peek();
     const next = { ...prior, ...changes }                  ;
@@ -1258,18 +1306,7 @@ export function createSemanticApplication({
     // contents did not move keeps its identity: that is what an epoch and every
     // selection compare.
     if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
-      next.effective = share(
-        prior.effective,
-        derive(
-          next.document,
-          next.authoritative,
-          next.unresolved,
-          next.settled,
-          next.markingRead,
-          next.phase,
-          next.hostAvailable,
-        ),
-      );
+      next.effective = share(prior.effective, fold(next));
     next.data = share(prior.data, next.data);
     next.semanticEpoch =
       prior.semanticEpoch +
@@ -1413,6 +1450,13 @@ export function createSemanticApplication({
         return (reading = widgetReading(next, descriptor));
       }, parts);
     },
+    // A widget's reading of `root`, read once, as its selection reads the published
+    // root: for a root a transition is still computing (`WidgetWord`).
+    widgetReadingIn: (root              , descriptor                  ) =>
+      widgetReading(
+        widgetInputs(widgetParts(root, widgetIndex(root)), descriptor),
+        descriptor,
+      ),
     entry,
     identify(revision               , stamp                = null, live = false) {
       return publish({
@@ -1509,11 +1553,23 @@ export function createSemanticApplication({
       });
       return true;
     },
+    // Take the user's gesture into the ledger, in one publication that draws it. An
+    // action, or an undo of one, carries what its widget says of its question as the
+    // gesture leaves the widget's state (`answered`), asked of the root this publication
+    // installs before anyone reads it, so the same publication draws the obligation
+    // answered or open and the POST carries the word to the log (`awaits`).
     enqueue(
       event         ,
       timestamp        ,
-      plainText         = event.text ?? event.emoji ?? "",
-      launching          = false,
+      {
+        plainText = event.text ?? event.emoji ?? "",
+        launching = false,
+        answered,
+      }
+
+
+
+        = {},
     ) {
       if (entry(event.attempt)) return null;
       const before = publisher.peek();
@@ -1579,64 +1635,37 @@ export function createSemanticApplication({
                 value: spec.record ? foldedValue(event, spec.record) : event.action,
               }
             : null;
+      const added              = {
+        event: structuredClone(event),
+        localId,
+        timestamp,
+        order: localOrder,
+        projection,
+        thread,
+        undoTarget: undoTarget?.event.attempt ?? null,
+        state: "sending",
+        admitted: null,
+        launching,
+      };
+      const unresolved = [...before.unresolved, added];
+      const acted = answered && actedOn(added, before);
+      const word =
+        acted &&
+        answered(acted.widget, acted.tag, () => {
+          const next = { ...before, unresolved }                  ;
+          return { ...next, effective: fold(next) };
+        });
       publish({
-        unresolved: [
-          ...before.unresolved,
-          {
-            event: structuredClone(event),
-            localId,
-            timestamp,
-            order: localOrder,
-            projection,
-            thread,
-            undoTarget: undoTarget?.event.attempt ?? null,
-            state: "sending",
-            admitted: null,
-            launching,
-          },
-        ],
+        unresolved:
+          typeof word === "boolean" &&
+          (added.event.kind === "action" || added.event.kind === "undo")
+            ? [
+                ...before.unresolved,
+                { ...added, event: { ...added.event, answered: word } },
+              ]
+            : unresolved,
       });
       return entry(event.attempt);
-    },
-    // The gesture `attempt` carries what its widget says of its obligation once the
-    // gesture is drawn (`read`: records/pending/dispatch.js), before it is sent, so the
-    // publication that follows draws the obligation answered or open and the POST
-    // carries the word to the log (`awaits`). An undo speaks for the widget of the
-    // action it takes back, found where this tab holds it: drawn, still sending, or in
-    // the log. A gesture that concerns no widget that asks carries nothing.
-    answer(
-      attempt        ,
-      read                                                             ,
-    ) {
-      const root = publisher.peek();
-      const held = entry(attempt);
-      if (!held) return;
-      const { event } = held;
-      const actedOn = ()                                                   => {
-        if (event.kind === "action") return { widget: event.widget, origin: null };
-        if (event.kind !== "undo") return null;
-        if (held.projection?.kind === "undo") {
-          return { widget: held.projection.target.e.widget, origin: null };
-        }
-        const sending = root.unresolved.find(
-          (item) => item.localId === event.undoes || item.admitted?.id === event.undoes,
-        )?.event;
-        if (sending?.kind === "action") return { widget: sending.widget, origin: null };
-        const logged = root.authoritative?.events.find(({ id }) => id === event.undoes);
-        return logged?.kind === "action"
-          ? { widget: logged.widget, origin: logged.meaning.state?.origin ?? null }
-          : null;
-      };
-      const acted = actedOn();
-      if (!acted) return;
-      const tag = root.document.descriptors.get(acted.widget)?.tag ?? acted.origin;
-      const answered = read(acted.widget, tag);
-      if (answered === undefined) return;
-      update(attempt, (item) =>
-        item.event.kind === "action" || item.event.kind === "undo"
-          ? { ...item, event: { ...item.event, answered } }
-          : item,
-      );
     },
     // The POST accepted `attempt` as the log's `accepted`.
     accept(attempt        , accepted       ) {

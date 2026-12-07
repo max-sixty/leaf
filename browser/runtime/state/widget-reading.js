@@ -1,7 +1,8 @@
 /* Compiled from widget-reading.ts by build/typescript.mjs; edit that file. */ /* A widget's reading as Leaf hands it to the widget: the immutable `state` Leaf sets on
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
-   that `state` as the application's current reading holds it (`widgetStateWith`),
-   which the class's statics read beside the answer they word or judge. */
+   that `state` as the application's current reading holds it (`widgetStateWith`), or a
+   root not yet published (`widgetStateIn`), which the class's statics read beside the
+   answer they word or judge. */
 
 
 import { applicationState, selectPart } from "./semantic-state.js";
@@ -95,4 +96,12 @@ export const widgetStateWith = (get          , id        )              => {
   if (!selection)
     selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
   return widgetState(get(selection.atom));
+};
+
+// The same `state` as `root` holds it, read once: a root a gesture's transition is
+// still computing, which nothing can read through `get` yet (`WidgetWord`).
+export const widgetStateIn = (root              , id        )              => {
+  const descriptor = root.document.descriptors.get(id);
+  if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {})               ;
+  return widgetState(applicationState.widgetReadingIn(root, descriptor));
 };

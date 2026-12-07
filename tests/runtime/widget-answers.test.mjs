@@ -1,9 +1,10 @@
 /* What a widget that asks says of its question (`awaits`): the default rule over the
    user's acts in force (`holdsState`), lf-options' own `static answered`, and the word
-   the runtime reads for a gesture (`widgetAnswered`). Each counts only what the user's
-   gestures hold, never a value the markup holds, so the browser and the server read
-   one word. The words an answer is said in follow the widget's state they are worded
-   from (`answerWordsWith`). */
+   the runtime reads for a gesture (`widgetAnswered`), which the gesture carries from the
+   transition that takes it. Each counts only what the user's gestures hold, never a
+   value the markup holds, so the browser and the server read one word. The words an
+   answer is said in follow the widget's state they are worded from
+   (`answerWordsWith`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,8 @@ import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
 import { holdsState } from "/runtime/state/projection/model.js";
 import { applicationState, readApplication } from "/runtime/state/semantic-state.js";
-import { widgetAnswered } from "/runtime/host/widget-state.js";
+import { createSemanticApplication } from "/runtime/state/semantic-application.js";
+import { widgetAnswered } from "/runtime/records/obligations/answer.js";
 
 const packaged = JSON.parse(
   readFileSync(
@@ -183,17 +185,70 @@ test("the runtime asks a widget that asks for its word, and one that asks nothin
         '<lf-test-plain id="plain" pick="x"></lf-test-plain>' +
         '<lf-test-quiet id="quiet" pick="x"></lf-test-quiet>',
     );
+    const asked = (/** @type {string} */ id, /** @type {string | null} */ tag) =>
+      widgetAnswered(id, tag, readApplication);
     // A class that says has its word read, whatever the default rule would say.
-    assert.equal(widgetAnswered("says", null), false);
-    assert.equal(widgetAnswered("ready", null), true);
+    assert.equal(asked("says", "lf-test-says"), false);
+    assert.equal(asked("ready", "lf-test-says"), true);
     // The default rule speaks for a class that says nothing, and the markup's value
     // counts for nothing.
-    assert.equal(widgetAnswered("plain", null), false);
-    // A widget that asks nothing says nothing; one named by its tag where no
-    // descriptor is captured still says.
-    assert.equal(widgetAnswered("quiet", null), undefined);
-    assert.equal(widgetAnswered("missing", null), undefined);
-    assert.equal(widgetAnswered("missing", "lf-test-plain"), false);
+    assert.equal(asked("plain", "lf-test-plain"), false);
+    // A widget that asks nothing says nothing, nor one nothing names the kind of; one
+    // whose kind is named where no descriptor is captured still says.
+    assert.equal(asked("quiet", "lf-test-quiet"), undefined);
+    assert.equal(asked("missing", null), undefined);
+    assert.equal(asked("missing", "lf-test-plain"), false);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+// Each lf-options verb as composition stamps it (`$states`): one the user writes, so a
+// gesture on it draws in the widget's state.
+const STAMPED = {
+  $states: {
+    "lf-options": Object.fromEntries(
+      Object.keys(packaged["lf-options"].verbs).map((verb) => [
+        verb,
+        { writer: "user", definition: { origin: "lf-options", verb } },
+      ]),
+    ),
+  },
+};
+
+test("a gesture carries the word its widget says of the state the gesture leaves", () => {
+  try {
+    document.body.innerHTML = MARKUP;
+    setSourceIndex(PAGE_OUTPUT_SCOPE, indexSourceById(walkSource(document.body)));
+    const app = createSemanticApplication();
+    app.identify(1);
+    app.captureDocument({
+      ...app.peek().document,
+      registry: STAMPED,
+      authored: stageAuthoredStates(document.body),
+      descriptors: stageWidgetDescriptors(document.body),
+    });
+    const send = (/** @type {any} */ event) =>
+      app.enqueue(event, "now", { answered: widgetAnswered });
+    const act = (
+      /** @type {string} */ widget,
+      /** @type {string} */ action,
+      /** @type {object} */ detail,
+      /** @type {string} */ attempt,
+    ) => send({ kind: "action", widget, action, detail, revision: 1, attempt });
+    // A pick answers a single choice, which the markup's pick never did, and emptying
+    // it asks again.
+    assert.equal(act("one", "choose", { value: ["b"] }, "p1")?.event.answered, true);
+    assert.equal(act("one", "choose", { value: [] }, "p2")?.event.answered, false);
+    // A pick on a multiple choice waits for Done, and taking Done back asks again.
+    assert.equal(
+      act("several", "choose", { value: ["d"] }, "p3")?.event.answered,
+      false,
+    );
+    const done = act("several", "answer", {}, "p4");
+    assert.equal(done?.event.answered, true);
+    const undo = send({ kind: "undo", undoes: done?.localId, attempt: "u1" });
+    assert.equal(undo?.event.answered, false);
   } finally {
     document.body.replaceChildren();
   }
@@ -215,7 +270,7 @@ test("an answered that throws is the widget's failure, and leaves its question o
     window.addEventListener("error", heard);
     // The widget would say `ready` answers it; failing, it says nothing, and the
     // gesture says its question is open, so it stays on On Me.
-    assert.equal(widgetAnswered("says", null), false);
+    assert.equal(widgetAnswered("says", "lf-test-says", readApplication), false);
     assert.equal(failures.length >= 1, true);
     assert.match(String(failures[0]), /no word/);
   } finally {

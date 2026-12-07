@@ -1,4 +1,6 @@
-/* Compiled from answer.ts by build/typescript.mjs; edit that file. */ /* Display wording for an obligation's canonical answer. This is presentation only:
+/* Compiled from answer.ts by build/typescript.mjs; edit that file. */ /* What a widget says of its question: whether a gesture of it leaves the question
+   answered (`widgetAnswered`), the word the gesture carries to the log, and the words an
+   obligation's canonical answer is shown in. The wording is presentation only:
    membership, typed values and completion come from the application publication.
    A widget family formats answerWords(value, element, state); prose uses its typed text
    or token. The element is the widget's authored markup wherever it stands: on the page,
@@ -8,16 +10,17 @@
 import { capitalized, labelWords } from "../../lib/words.js";
 import { widgetWord } from "../../lib/element-word.js";
 import { addressableAt } from "../thread/messages.js";
-import { tagsDeclaring } from "../../state/registry.js";
+import { registry, tagsDeclaring } from "../../state/registry.js";
 import { answeredInWords } from "./model.js";
 import { leafSays } from "../../base/voice.js";
 import { hasObligationSource } from "../../state/obligations/source.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { widgetStateWith } from "../../state/widget-reading.js";
+import { widgetStateIn, widgetStateWith } from "../../state/widget-reading.js";
 import { sourceNodeById, widgetMeta } from "../../state/widget-output.js";
+import { holdsState } from "../../state/projection/model.js";
 import { readAtom,               } from "../../base/state-atom.js";
 import { followWords } from "../../readings/passages.js";
-
+import { reportFailure } from "../../lib/failure.js";
 
 
 
@@ -35,22 +38,19 @@ export function obligationWord(item                      ) {
   return capitalized(widgetWord(item.source.tag, addressableAt(item.source.id)));
 }
 
-/** A widget class's static `name` and what Leaf hands it: the widget's element wherever
- * it stands, on the page or in the message that sent it, and its `state` as the
- * application's reading holds it at the call, read through `get` (`widgetStateWith`),
- * so a caller that words an answer as it reads it, as `inputs` beside `readObligations`
- * does, words it from one reading and follows that widget's state. A class reads only
- * these, never what its module draws or the `state` property of its element, which
- * trails that reading until the element's own update follows it. `answerWords` and the
- * widget's word on its question (`widgetAnswered`, host/widget-state.js) are read this
- * way. */
-export function widgetStatic                                      (
+/** A widget class's static `name` and the widget's element wherever it stands, on the
+ * page or in the message that sent it. Beside the element Leaf hands the class the
+ * widget's `state`: `answerWords` the application's reading of it, read through `get`
+ * (`widgetStateWith`), so a caller that words an answer as it reads it, as `inputs`
+ * beside `readObligations` does, words it from one reading and follows that widget's
+ * state; `answered` the state a gesture leaves (`widgetAnswered`). A class reads only
+ * these, never what its module draws. */
+function widgetStatic                                      (
   get          ,
   tag        ,
   id        ,
   name   ,
 )
-
 
 
 
@@ -63,9 +63,40 @@ export function widgetStatic                                      (
     call: registered                                                              ,
     source,
     element: addressableAt(id),
-    state: widgetStateWith(get, id),
   };
 }
+
+// What a widget that asks says of its question as the state a gesture leaves holds it,
+// read from `next()`, the root the gesture's transition installs, which carries the
+// word to the log (state/semantic-application.js, `enqueue`): its class's static
+// `answered(state, element)`, so the word needs no drawing of the widget, as one in a
+// thread nobody has open has none; or, where the class says nothing, whether the user's
+// acts hold a state at the verb `awaits.value` names (`holdsState`). A class's
+// `answered` that throws is the widget's failure, reported as one, and the gesture goes
+// saying the question is open rather than waiting on a widget that can't say, so a
+// failing widget leaves its question on On Me rather than closing it; a class that says
+// never has the default rule speak for it. A widget that asks always says, and one that
+// asks nothing says nothing, without `next` folding the root for it.
+export const widgetAnswered             = (widget, tag, next) => {
+  const verb = tag ? registry[tag]?.awaits?.value : undefined;
+  if (!tag || !verb) return undefined;
+  const root = next();
+  const own = widgetStatic(readAtom, tag, widget, "answered");
+  if (!own) {
+    const folded = root.effective.widgets.get(widget);
+    return Boolean(folded && holdsState(folded, verb));
+  }
+  if (!own.source) {
+    console.error(`leaf: <${tag} id="${widget}"> has no markup to say its answer from`);
+    return false;
+  }
+  try {
+    return Boolean(own.call(widgetStateIn(root, widget), own.source));
+  } catch (error) {
+    if (own.element) reportFailure(own.element, error);
+    return false;
+  }
+};
 
 export function answerWordsWith(get          , item                  ) {
   if (item.answer === null) return "";
@@ -73,10 +104,11 @@ export function answerWordsWith(get          , item                  ) {
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
   if (!hasObligationSource(item, "widget")) return "";
   followWords(get);
-  const formatter = widgetStatic(get, item.source.tag, item.source.id, "answerWords");
+  const { tag, id } = item.source;
+  const formatter = widgetStatic(get, tag, id, "answerWords");
   return labelWords(
     formatter?.source
-      ? formatter.call(item.answer.value, formatter.source, formatter.state)
+      ? formatter.call(item.answer.value, formatter.source, widgetStateWith(get, id))
       : "",
   );
 }

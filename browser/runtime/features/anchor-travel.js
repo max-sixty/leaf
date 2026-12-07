@@ -108,6 +108,7 @@ import {
 
 
 
+
 import { readAtom } from "../base/state-atom.js";
 
 // The browser's rule for landing the element a fragment names: its start at its
@@ -321,7 +322,7 @@ export function createAnchorTravel({
     if (replacedView) place();
     await Promise.all(disclosures.map((disclosure) => disclosure.ready));
     if (!intent()) return false;
-    if (present) await present();
+    if (present && (await present()) === false) return false;
     if (!intent()) return false;
     return place(true);
   }
@@ -653,6 +654,7 @@ export function createAnchorTravel({
 
 
 
+
      ,
   ) => {
     const mayArrive = retainTravel(options.intent);
@@ -666,10 +668,12 @@ export function createAnchorTravel({
       part = null,
       focus = true,
       presented = null,
+      open = null,
       departure,
       block = "center",
       drawn = false,
     }
+
 
 
 
@@ -729,7 +733,14 @@ export function createAnchorTravel({
         intent: mayArrive,
         departure,
         present: async () => {
-          if (presented) await presented;
+          if (open) {
+            const invocation                                      = { opened: null };
+            mayArrive.handoff(() => {
+              invocation.opened = open();
+            });
+            if (!invocation.opened) return false;
+            await invocation.opened.presented;
+          } else if (presented) await presented;
           if (mayArrive()) await refreshThread();
         },
       },

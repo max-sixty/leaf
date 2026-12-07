@@ -37,6 +37,7 @@ from pathlib import Path
 from interact_support import ModelPage, model_layer, served_state_error, served_thread
 
 from leaf.base.files import document_descriptor, version_descriptors
+from leaf.log.projection import page_reading
 from leaf.log.replaced_versions import replaced
 from leaf.records.event_contracts import admitted_event
 from leaf.serving.served_state.context import PageRead
@@ -216,12 +217,12 @@ class _FoldedPage(LivePage):
 
 
 def replaced_record(
-    parsed: dict[int, SourceDocument], registry: dict, revision: int
+    parsed: dict[int, SourceDocument], registry: dict, revision: int, log: list
 ) -> dict:
-    """What publishing `revision` records of the version it replaces."""
+    """What publishing `revision` over `log` records of the version it replaces."""
     previous = max(number for number in parsed if number < revision)
     return replaced(
-        SourceReading(parsed[previous], registry),
+        page_reading(SourceReading(parsed[previous], registry), log, previous),
         SourceReading(parsed[revision], registry),
     )
 
@@ -273,7 +274,7 @@ def _fold(
                     "attention": False,
                     "revision": revision,
                     "publication": f"r{revision}-{'0' * 16}",
-                    "replaced": replaced_record(parsed, registry, revision),
+                    "replaced": replaced_record(parsed, registry, revision, log),
                 }
             )
 
@@ -292,7 +293,9 @@ def _fold(
                 {
                     **stamped,
                     "attention": False,
-                    "replaced": replaced_record(parsed, registry, command["revision"]),
+                    "replaced": replaced_record(
+                        parsed, registry, command["revision"], log
+                    ),
                     **command,
                 }
             )

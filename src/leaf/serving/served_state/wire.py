@@ -29,7 +29,7 @@ def browser_projection(
                 "restated": restated_under(event, floors, within)
                 if event["kind"] == "action"
                 else [],
-                "absorbed": event["id"] in projection.absorbed,
+                "rank": projection.ranks.get(event["id"]),
                 "stands": event["id"] in projection.in_force,
             }
         )

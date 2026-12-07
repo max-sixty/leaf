@@ -297,7 +297,6 @@ _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
 _ENDED = "a to-do's recorded outcome stays as its first end gave it"
 _ONCE = "each gesture is taken back once, and the agent hears of it once"
-_UNDONE = "an undo the page accepts changes what the user sees"
 _READ_AS_WRITTEN = "the user's recorded decisions are read as they were written"
 _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
@@ -2503,13 +2502,6 @@ _TEXT = {
         lambda at, v: (
             f"{v['target']} events cannot be taken back (the kinds that can are"
             f" {', '.join(v['undoable'])})"
-        ),
-    ),
-    "absorbed-move": _refuses(
-        _UNDONE,
-        lambda at, v: (
-            f"move {v['undoes']} was made on r{v['revision']}, and a later revision's"
-            " markup now places its unit; move it again instead"
         ),
     ),
     # A to-do, a start and an ending (`todos.todo_error`, `work.widget_seat_error`).

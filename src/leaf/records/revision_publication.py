@@ -40,6 +40,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.base.files import latest_revision, list_revisions
+from leaf.log.projection import page_reading
 from leaf.log.replaced_versions import replaced
 from leaf.records.authored_checks.source_history import (
     EMPTY_READING,
@@ -149,7 +150,14 @@ def _publish_checked_source(page, checked, event=None, *, follow: Sequence[dict]
         else None
     )
     history = (
-        {"replaced": replaced(checked.revision.previous, checked.reading)}
+        {
+            "replaced": replaced(
+                page_reading(
+                    checked.revision.previous, page.events, checked.revision.active
+                ),
+                checked.reading,
+            )
+        }
         if publication and checked.revision.active
         else {}
     )

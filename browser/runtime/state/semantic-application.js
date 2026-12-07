@@ -278,7 +278,7 @@ const admittedEntry = (
   coordinate: stateCoordinate(...wire.coordinate),
   e: wire.event,
   restated: wire.restated,
-  absorbed: wire.absorbed,
+  rank: wire.rank,
   stands: wire.stands,
   scope: wire.scope,
   spec: wire.spec,

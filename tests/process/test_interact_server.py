@@ -2130,7 +2130,7 @@ def test_undo_candidates_keep_only_user_gestures_in_force():
     document = document_reading_model.DocumentReading(
         source, empty, {}, passages, [], {}, {}
     )
-    undo_reading = event_folds_model.UndoReading(events, absorbed=frozenset())
+    undo_reading = event_folds_model.UndoReading(events)
 
     candidates = served_document.browser_undo_candidates(
         events,
@@ -2181,7 +2181,7 @@ def test_undo_walk_ends_at_the_users_newest_gesture():
             log,
             document,
             empty,
-            undo_reading=event_folds_model.UndoReading(log, absorbed=frozenset()),
+            undo_reading=event_folds_model.UndoReading(log),
             words=gesture_words_model.GestureWords(log, {}, {}.__getitem__),
         )
         return [(item["event"]["id"], item.get("newest", False)) for item in candidates]

@@ -149,8 +149,8 @@ for (const end of ["tail", "head"]) {
 
 // v1 lists todo `a b c`, and the user drops x between a and b at "1i". v2 writes the
 // move and adds n above it, so its authored ranks shift by one: carried onto v2, "1i"
-// is the gap between n and a. v2's markup places x from then on, and the server marks
-// the move absorbed.
+// is the gap between n and a. Publishing v2 translates the move's rank to "201", right
+// after a (`projection.translated_ranks`), and the server serves that rank.
 const v2 = new Map([
   [
     "board",
@@ -178,10 +178,9 @@ const foldV2 = (entry) =>
     desired: new Map([[JSON.stringify(["board", "x", "move"]), entry]]),
   }).get("board").state.move;
 
-test("a move a later revision absorbed leaves the order that revision wrote", () => {
-  const move = foldV2({ unit: "x", spec, e: dropX, value: "todo", absorbed: true });
+test("a move places its card at the rank the server translated it to", () => {
+  const move = foldV2({ unit: "x", spec, e: dropX, value: "todo", rank: "201" });
   assert.deepEqual(move.value.todo, ["n", "a", "x", "b", "c"]);
-  // The move still stands on its unit, as a written-back pick does.
   assert.equal(move.units.x.value, "todo");
 });
 
@@ -204,12 +203,12 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
       ],
     ]);
     const desired = new Map(
-      moves.map(({ card, to, rank, absorbed = false }, seq) => [
+      moves.map(({ card, to, rank, translated = null }, seq) => [
         JSON.stringify(["board", card, "move"]),
         {
           unit: card,
           spec,
-          absorbed,
+          rank: translated,
           value: to,
           e: {
             id: `m${seq}`,
@@ -226,9 +225,9 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
   });
 }
 
-test("a move no revision has absorbed still places its card by its rank", () => {
-  // The reading a revision written after the move has to record, which is why the
-  // door takes a move only on the newest revision.
+test("a move with no translated rank places its card by its own", () => {
+  // Read against v2's authored ranks, "1i" lands between n and a, which is why the
+  // door takes a move only where its revision authors the column as the newest does.
   assert.deepEqual(foldV2({ unit: "x", spec, e: dropX, value: "todo" }).value.todo, [
     "n",
     "x",

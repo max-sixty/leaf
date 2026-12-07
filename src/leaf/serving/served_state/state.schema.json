@@ -992,9 +992,9 @@
               },
               "scope": { "enum": ["document", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
-              "absorbed": {
-                "description": "Whether a later revision absorbed this move, whose markup places the unit.",
-                "type": "boolean"
+              "rank": {
+                "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
+                "type": ["string", "null"]
               },
               "stands": {
                 "description": "Whether nothing has taken this action back or retracted it, so it stands at its coordinate once every newer one is withdrawn.",
@@ -1008,7 +1008,7 @@
               "value",
               "scope",
               "restated",
-              "absorbed",
+              "rank",
               "stands"
             ],
             "additionalProperties": false

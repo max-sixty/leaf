@@ -223,9 +223,10 @@ quote real source verbatim. Give wide code blocks (over ~80 characters) `data-wi
 so wrapped lines don't break indentation (`page-layout.md`, "Bounds and widths").
 
 For a horizontal scroll container, put `class="lf-scroll"` on the box: it scrolls sideways
-(`overflow-x: auto; min-width: 0`), lets media inside keep its drawn width (`max-width: none`),
-and adds containment, keyboard access, and scroll cues (page CSS can still override
-`overflow-x` at breakpoints). For vertical bounds, see `page-layout.md`, "Bounds and widths".
+(`overflow-x: auto; min-width: 0`), lets media that is its direct child keep its drawn width
+(`max-width: none`), and adds containment, keyboard access, and scroll cues (page CSS
+can still override `overflow-x` at breakpoints). For vertical bounds, see `page-layout.md`,
+"Bounds and widths".
 
 Leaf fits images and SVGs to their container on every page. Under `reading` or
 `.reading-prose`, plain `<pre>` wraps lines inside `<span data-lf-pre-line>` (so

@@ -28,9 +28,10 @@ block can break out with `data-width` ("Bounds and widths"). On a sidebar page, 
 region fills its track (or keeps the column when the body is a `layout-column`) while
 prose, callouts, and option lists keep the reading measure.
 
-A workspace fills the window with no reading measure and ignores `data-width`. Where a
-region holds prose too wide to read, narrow its grid track or cap its blocks in `<style>`,
-such as `#queue > lf-tab > * { max-inline-size: var(--lf-wide); }`.
+A workspace fills the window and ignores `data-width`: prose, callouts, and stacked option
+lists keep the reading measure (`--lf-measure`) while tables, charts, diffs, screenshots,
+and `across` option rows fill their region. Where a whole region should stay narrower,
+narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `<style>`.
 
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise write your own grid or flex rules.

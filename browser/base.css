@@ -670,18 +670,18 @@ main {
   inherits: true;
   initial-value: 0px;
 }
-/* The column: the reading measure, and the one rule that applies it. A document's
- * Layout states its measure (`--lf-measure`, layouts.css); a workspace, whose regions
- * the page's grid sizes, and a page with no Layout state none, and there a line runs to
- * the edge of the box it stands in. Where a measure is stated, text keeps it
- * wherever it stands: a paragraph, a list item or a heading is never set wider than the
- * column, however wide the box around it. So does a suggestion, whose slots hold it; a
- * package keeps its own widgets read as lines of text to the measure the same way
- * (options.css, and the callout idiom, idioms.css). Each starts at its holder's start
- * edge, so in a flow wider than the column (a pane, a sidebar page's body) the box and
- * the prose around it share one left edge and one width. It caps the width and sets no
- * margin, so a widget's own arrangement still places the box. Package captions may span
- * their own frame, so these rules share their base layer at zero specificity. */
+/* The column: the reading measure, and the one rule that applies it. Every page Layout
+ * states its measure (`--lf-measure`, layouts.css); a page with no Layout states none,
+ * and there a line runs to the edge of the box it stands in. Where a measure is stated,
+ * text keeps it wherever it stands: a paragraph, a list item or a heading is never set
+ * wider than the column, however wide the box around it. So does a suggestion, whose
+ * slots hold it; a package keeps its own widgets read as lines of text to the measure
+ * the same way (options.css, and the callout idiom, idioms.css). Each starts at its
+ * holder's start edge, so in a flow wider than the column (a pane, a workspace tab, a
+ * sidebar page's body) the box and the prose around it share one left edge and one width,
+ * while wide exhibits fill the full region. It caps the width and sets no margin, so a
+ * widget's own arrangement still places the box. Package captions may span their own
+ * frame, so these rules share their base layer at zero specificity. */
 @media screen {
   :where(p),
   :where(li),

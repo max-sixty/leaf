@@ -13,6 +13,7 @@ import { keeps } from "../../lib/keeps.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { elementById } from "../../readings/passages.js";
 import {
+  OWN_SAY_ROW,
   THREAD,
   declareThreadParts,
   messageWithId,
@@ -138,11 +139,7 @@ export function createPrimaryReader(
     answersAtOnce = false,
     messagesAside = false,
     onFailure = () => {},
-  }: {
-    answersAtOnce?: boolean;
-    messagesAside?: boolean;
-    onFailure?: () => void;
-  } = {},
+  }: { answersAtOnce?: boolean; messagesAside?: boolean; onFailure?: () => void } = {},
 ) {
   let active = true;
   // Whether the presentation's own part of the current pass failed: its render, the
@@ -541,7 +538,17 @@ export function createPrimaryReader(
             const notice = newsNotice();
             notice.node.classList.add("lf-primary-news");
             let joined = false;
-            const reply = createReplyView(item.key, commands.reply, {
+            // What the box reads, when it holds its sends and how a send lands are the
+            // presentation's (replies.js, `createReplyView`), given with its nomination.
+            // The part draws whichever row the view holds: its own, or the session's
+            // row it takes from a view that can draw the thread no more, the user
+            // still in it (replies.js, `carry`).
+            const redraw = () => {
+              for (const row of node.querySelectorAll(OWN_SAY_ROW))
+                if (row !== reply.node) row.remove();
+              move(node, reply.node, node.firstChild);
+            };
+            const reply = createReplyView(item.key, commands.reply, redraw, {
               ...item.options,
               onChange: () => {
                 if (joined) void update().catch(() => {});
@@ -644,6 +651,12 @@ export function createPrimaryReader(
         } else view.notice.node.remove();
       }
     }
+    // A thread or a reply part standing in the document takes the row being written in
+    // its thread that no view holds (replies.js, `claim`).
+    for (const view of views.values())
+      if (view.kind === "reply")
+        view.reply.claim(() => view.node.isConnected && !view.node.hidden);
+      else if (view.kind === "thread") view.claimReply(() => view.node.isConnected);
     // What the reader drew is on screen once its views' draws have committed
     // (transcript.js): it becomes the held-news baseline and its presentation can land
     // it before the next frame. Widget preparation is separate readiness, which the

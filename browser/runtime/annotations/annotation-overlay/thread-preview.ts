@@ -253,11 +253,11 @@ import {
 import { keys } from "../../dom/keyboard/scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
-import { pruneThreadSeat } from "../../records/thread/inline.js";
+import { claimSeatReplies, pruneThreadSeat } from "../../records/thread/inline.js";
 import {
   dismissReply,
+  releaseReplies,
   replyIsEditing,
-  saveDisplacedReply,
 } from "../../records/thread/replies.js";
 import { IN_PANEL } from "../../records/thread/threads-in-panel.js";
 import {
@@ -1484,6 +1484,9 @@ export function createThreadPreview({
       const replaced = shownBody !== item.body ? shownBody : null;
       setChildren(previewList, [item.node]);
       shownBody = item.body;
+      // The thread renders before the card shows it, and takes the reply being written
+      // in it once it stands in the document (records/thread/inline.js, `claimSeatReplies`).
+      claimSeatReplies(item.body);
       // The thread the card showed before goes with its seat (records/thread/inline.js,
       // `pruneThreadSeat`), so a card that opens on a thread again, as one closed on a
       // choice an agent's reply asks and opened by `m`, draws the choice.
@@ -1532,8 +1535,9 @@ export function createThreadPreview({
     }
     const { node, body } = view;
     const shownThread = item.thread;
+    // The panel's view carries the reply being written along from the closed card
+    // (records/thread/replies.js, `carry`).
     previewOpenInPanel.onclick = () => {
-      saveDisplacedReply(preview);
       dismiss();
       openInPanel(shownThread.id);
     };
@@ -1591,13 +1595,16 @@ export function createThreadPreview({
     return view;
   }
 
-  // The card's threads the margin no longer holds record any active reply caret and
-  // transfer mark (records/thread/replies.js, `saveDisplacedReply`) so the next surface
-  // mounts fresh from `drafts.ts`. A thread still in the margin keeps its box while open.
+  // The card's threads the margin no longer holds give up the reply being written in
+  // them, whether the card is open or closed (records/thread/replies.js, `releaseReplies`). A
+  // thread still in the margin keeps it while the card stands. Once a closed card has
+  // faded, its row leaves the document with its seat (`close`), dictation into it
+  // stopped, and the card that opens on the thread again claims it, with its words,
+  // caret and history.
   function releaseLeft(items: Set<string>) {
     for (const node of previewList.children)
       if (!items.has(node.getAttribute("data-lf-margin-entry") ?? ""))
-        saveDisplacedReply(node);
+        releaseReplies(node);
   }
 
   function show({

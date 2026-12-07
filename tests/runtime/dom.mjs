@@ -295,10 +295,13 @@ registerHooks({
     const testWidget = /^\/widgets\/([a-z0-9-]+)\.js(?:\?.*)?$/.exec(specifier);
     if (testWidget && globalThis[TEST_WIDGETS].has(testWidget[1])) {
       const tag = testWidget[1];
+      const entry = globalThis[TEST_WIDGETS].get(tag);
+      const source =
+        typeof entry === "string"
+          ? entry
+          : `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)});`;
       return {
-        url: `data:text/javascript,${encodeURIComponent(
-          `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)});`,
-        )}`,
+        url: `data:text/javascript,${encodeURIComponent(source)}`,
         shortCircuit: true,
       };
     }

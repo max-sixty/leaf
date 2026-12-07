@@ -41,7 +41,7 @@ import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
-import { PresentationHost } from "/runtime/host/widget-primitives.js";
+import { PresentationHost } from "/runtime/readings/widget-primitives.js";
 import {
   markInputNodes,
   mountChrome,

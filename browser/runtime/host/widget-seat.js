@@ -51,7 +51,6 @@ import {
   SourceElementRef,
 
 
-
 } from "../readings/authored-tree.js";
 import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { projectMarked } from "../records/projection/data.js";
@@ -62,7 +61,7 @@ import {
   readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
-import { importWidgetModule, setWidgetPreloader } from "../records/widget-loader.js";
+import { lazyWidgetFor } from "../records/widget-loader.js";
 import { setMessagePendingTaskHandler } from "../records/thread/messages.js";
 import { widgetDescriptor } from "../records/widget-descriptors.js";
 import {
@@ -104,51 +103,9 @@ import {
   renderFailureWithAuthored,
   unregisterCommitted,
   WidgetOutput,
-  wrapSeatedBox,
-} from "./widget-primitives.js";
+} from "../readings/widget-primitives.js";
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Cache one `Component.lazy` descriptor per widget tag (relying on the two-line `lazy.js`
-// mount-order fix in `build/vendor.mjs` so async mounts run post-commit on connected DOM
-// nodes). The fulfilled ES module's `export default` is the sole component authority.
-const lazyWidgets = new Map                       ();
-
-const lazyWidgetFor = (tag        )                => {
-  let lazy = lazyWidgets.get(tag);
-  if (!lazy) {
-    lazy = Component.lazy(tag, async () => {
-      const mod = await importWidgetModule(tag);
-      const Inner = mod?.default                                       ;
-      if (!Inner) {
-        throw new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-      }
-      return wrapSeatedBox(tag, Inner)         ;
-    })         ;
-    lazyWidgets.set(tag, lazy);
-  }
-  return lazy;
-};
 
 // Live Seat controllers keyed by their rendered `<tag>` host element (for render-gate
 // replay idempotence checks).
@@ -1012,7 +969,7 @@ const SeatInner = Html.component({
     const Target = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (derived.waitingData) {
-        void Target.preload?.();
+        void Target.preload().catch(() => {});
         return drawInertAuthored(
           h,
           controller,
@@ -1149,10 +1106,8 @@ const Seat = Html.component({
     ),
 });
 
-/** Install `Seat` as `AuthoredTree`'s widget seat renderer and `Component.lazy.preload`
- *  as `widget-loader`'s warmer. */
+/** Install `Seat` as `AuthoredTree`'s widget seat renderer. */
 export function installWidgetSeats() {
-  setWidgetPreloader((tag) => lazyWidgetFor(tag).preload?.() ?? Promise.resolve());
   setSeatRenderer((h, node, overrides) =>
     Seat(h         , {
       key: overrides?.key ?? node.key,
@@ -1188,15 +1143,22 @@ function handlePendingTask(event                  ) {
       }
     }
   }
-  const [origin] = path;
-  if (!(origin instanceof Element)) return;
-  let state = unseatedTasks.get(origin);
+  // Walk the composed path for an enclosing declared widget (e.g., a page-script widget
+  // with no module whose child button dispatches `PendingTaskEvent`), falling back to the
+  // dispatching element for undeclared custom elements and `lf-sample` frames.
+  const owner =
+    path.find(
+      (node)                  =>
+        node instanceof Element && Boolean(widgetDescriptor(node)),
+    ) ?? (path[0] instanceof Element ? path[0] : null);
+  if (!owner) return;
+  let state = unseatedTasks.get(owner);
   if (!state) {
-    const descriptor = widgetDescriptor(origin);
+    const descriptor = widgetDescriptor(owner);
     const regionName =
-      descriptor && !origin.matches("[data-lf-exhibit] *")
+      descriptor && !owner.matches("[data-lf-exhibit] *")
         ? `widget:${descriptor.id}:render`
-        : `element:${origin.localName}:drawing:${++unseatedRegions}`;
+        : `element:${owner.localName}:drawing:${++unseatedRegions}`;
     const entry
 
 
@@ -1209,15 +1171,15 @@ function handlePendingTask(event                  ) {
       handle: null,
       regionName,
     });
-    unseatedTasks.set(origin, entry);
-    watchOwner(origin, {
+    unseatedTasks.set(owner, entry);
+    watchOwner(owner, {
       connect() {
         for (const [promise, release] of entry.holds)
           if (!release) entry.holds.set(promise, holdRendering());
         if (entry.holds.size && !entry.handle) {
           entry.handle = attachApplicationPresentation(entry.regionName);
           entry.handle
-            .present((reason) => showFailure(origin, reason))
+            .present((reason) => showFailure(owner, reason))
             .resolve(Promise.all(entry.holds.keys()));
         }
       },
@@ -1233,16 +1195,16 @@ function handlePendingTask(event                  ) {
   }
   const entry = state;
   if (entry.holds.has(event.complete)) return;
-  entry.holds.set(event.complete, origin.isConnected ? holdRendering() : null);
+  entry.holds.set(event.complete, owner.isConnected ? holdRendering() : null);
   const done = () => {
-    entry.holds.get(event.complete)?.(origin.isConnected ? "settle" : "cancel");
+    entry.holds.get(event.complete)?.(owner.isConnected ? "settle" : "cancel");
     entry.holds.delete(event.complete);
   };
   Promise.resolve(event.complete).then(done, done);
-  if (origin.isConnected) {
+  if (owner.isConnected) {
     entry.handle ??= attachApplicationPresentation(entry.regionName);
     entry.handle
-      .present((reason) => showFailure(origin, reason))
+      .present((reason) => showFailure(owner, reason))
       .resolve(Promise.all(entry.holds.keys()));
   }
 }

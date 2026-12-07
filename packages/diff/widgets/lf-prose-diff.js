@@ -13,6 +13,7 @@
  * blocks and math formulas with `dressCode`. */
 
 import {
+  Cause,
   Command,
   Effect,
   Html,
@@ -33,7 +34,6 @@ import {
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
-import { failSoft } from "/runtime/lib/failure.js";
 import { loadMarkdown, markdownFileFragment } from "/runtime/lib/markdown.js";
 
 import { buildFoldedProseTree, diffProseFragments } from "./prose-diff.js";
@@ -67,6 +67,7 @@ const ProseDiffModel = Schema.Struct({
 });
 
 export const ProseDiffMessage = UiSchema.TaggedEnum({
+  Cleared: {},
   Rendered: {
     beforeText: Schema.NullOr(TextDocument),
     afterText: Schema.NullOr(TextDocument),
@@ -96,6 +97,7 @@ const ToggleAllFolds = Command.make("ToggleAllProseFolds", {}, () =>
     return ProseDiffMessage.Folded({ open });
   }),
 );
+
 
 
 
@@ -166,6 +168,7 @@ const RenderDiff = Mount.makeStream(
               if (beforeText === null || afterText === null) {
                 node.replaceChildren();
                 reportDrawn(element, null);
+                Queue.offerUnsafe(queue, { kind: "cleared" });
                 return;
               }
               void (async () => {
@@ -205,15 +208,7 @@ const RenderDiff = Mount.makeStream(
                   });
                 } catch (error) {
                   if (seq !== renderSeq) return;
-                  failSoft(element ?? node, error);
-                  Queue.offerUnsafe(queue, {
-                    kind: "rendered",
-                    beforeText,
-                    afterText,
-                    changedBlocks: 0,
-                    foldCount: 0,
-                    expand: false,
-                  });
+                  Queue.failCauseUnsafe(queue, Cause.die(error));
                 }
               })();
             }),
@@ -247,6 +242,15 @@ export const ProseDiff = Html.component({
       : [];
   },
   update: {
+    Cleared: ($) =>
+      $.evolve({
+        ready: false,
+        renderedBefore: null,
+        renderedAfter: null,
+        changedBlocks: 0,
+        foldCount: 0,
+        expand: false,
+      }),
     Rendered: ($, { beforeText, afterText, changedBlocks, foldCount, expand }) =>
       $.evolve({
         ready: true,
@@ -314,15 +318,17 @@ export const ProseDiff = Html.component({
         .onMount(
           RenderDiff({ beforeText, afterText }).pipe(
             Mount.map((event) =>
-              event.kind === "rendered"
-                ? ProseDiffMessage.Rendered({
-                    beforeText: event.beforeText,
-                    afterText: event.afterText,
-                    changedBlocks: event.changedBlocks,
-                    foldCount: event.foldCount,
-                    expand: event.expand,
-                  })
-                : ProseDiffMessage.SyncedExpand({ expand: event.expand }),
+              event.kind === "cleared"
+                ? ProseDiffMessage.Cleared()
+                : event.kind === "rendered"
+                  ? ProseDiffMessage.Rendered({
+                      beforeText: event.beforeText,
+                      afterText: event.afterText,
+                      changedBlocks: event.changedBlocks,
+                      foldCount: event.foldCount,
+                      expand: event.expand,
+                    })
+                  : ProseDiffMessage.SyncedExpand({ expand: event.expand }),
             ),
           ),
         ),

@@ -4,11 +4,17 @@
    folding. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Story } from "effect/ui/testing";
+import { Effect } from "/vendor/effect-ui.js";
 import temml from "/vendor/temml.esm.js";
 import {
   buildFoldedProseTree,
   diffProseFragments,
 } from "../../packages/diff/widgets/prose-diff.js";
+import {
+  ProseDiff,
+  ProseDiffMessage,
+} from "../../packages/diff/widgets/lf-prose-diff.js";
 
 /** @param {string} html */
 function frag(html) {
@@ -490,3 +496,33 @@ test("diffs inline images by src, marks alt-only changes, and preserves media bu
   );
   assert.equal(li?.textContent?.trim(), "list caption onetwo");
 });
+
+test("ProseDiff reacquires HoldPresentation when cleared and given the same texts again", () =>
+  Effect.gen(function* () {
+    const before = "Before text";
+    const after = "After text";
+    const s = yield* Story.make(ProseDiff, {
+      id: "pd",
+      beforeText: before,
+      afterText: after,
+    });
+    assert.deepEqual(s.subscriptions, ['HoldPresentation:"prose-diff"']);
+    s.send(
+      ProseDiffMessage.Rendered({
+        beforeText: before,
+        afterText: after,
+        changedBlocks: 1,
+        foldCount: 0,
+        expand: false,
+      }),
+    );
+    assert.deepEqual(s.subscriptions, []);
+
+    s.props({ id: "pd", beforeText: before, afterText: null });
+    s.send(ProseDiffMessage.Cleared());
+    assert.equal(s.model.ready, false);
+    assert.deepEqual(s.subscriptions, []);
+
+    s.props({ id: "pd", beforeText: before, afterText: after });
+    assert.deepEqual(s.subscriptions, ['HoldPresentation:"prose-diff"']);
+  }).pipe(Effect.scoped, Effect.runSync));

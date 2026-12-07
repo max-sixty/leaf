@@ -180,7 +180,7 @@ import { Atom } from "/vendor/effect-ui.js";
 
 import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
-import { saveDisplacedReply } from "../../records/thread/replies.js";
+import { releaseReplies } from "../../records/thread/replies.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
 import { createWritingBeacon } from "./writing-beacon.js";
@@ -1434,15 +1434,15 @@ export function createMarginProjection({
   }
   // A card a window narrowed to phone width gives its thread to where every
   // route now opens it (`showPreview`), the floating panel, and a user in it goes along:
-  // the reply they are writing, with its saved draft and caret
-  // (records/thread/replies.js, `saveDisplacedReply`), or the thread. A widened window gives it back
+  // the reply they are writing, the row itself with its caret and undo history
+  // (records/thread/replies.js, `releaseReplies`), or the thread. A widened window gives it back
   // (records/thread/destination.js, `returnToPage`).
   function yieldPreview() {
     const id = drawnThreadId(card.thread());
     const inCard = currentLocationIn(readAtom, preview);
     const replying = card.replying();
     const intent = retainUserIntent();
-    saveDisplacedReply(preview);
+    releaseReplies(preview);
     closePreview(() => {});
     if (id)
       void openPageThread(id, {

@@ -8,9 +8,10 @@
    thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
-   notice of held news and the settlement after them; then the reply box (`ReplyComposer`,
-   replies.js). The head line is a node its container keeps, placed via `Adopt`
-   (readings/effect-root.js).
+   notice of held news and the settlement after them; then the reply box. The head line
+   and the reply box are nodes their owners keep, the container's and the composer's
+   (replies.js), so each stands in a box drawn for it alone (readings/effect-root.js,
+   `Adopt`).
 
    The settlement (`settlementView`), the notice (`newsNoticeView`, held-news.js) and
    Next unread (`nextUnreadView`) are plain view functions drawn inline wherever the
@@ -30,11 +31,12 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { Adopt } from "../../readings/effect-root.js";
-import { ReplyComposer, ReplyComposerProps } from "./replies.js";
 import {
   ThreadMessages,
   ThreadMessagesEvent,
@@ -96,8 +98,8 @@ const ThreadCardProps = Schema.Struct({
   transcript: Schema.declare((value)                           => isObject(value)),
   ...headControls,
   newsHeader: Schema.NullOr(NewsHeader),
-  // The composer's reply props, where it stands inline in the thread.
-  reply: Schema.NullOr(ReplyComposerProps),
+  // The composer's reply row, where it stands in the thread.
+  reply: Schema.NullOr(strictRef(isHTML)),
 });
 
 
@@ -349,12 +351,7 @@ export const ThreadCardView = Html.component({
         ? h.div
             .key("reply")
             .class("lf-thread-reply-box")
-            .children(
-              ReplyComposer(h, {
-                key: props.reply.controller.key,
-                props: props.reply,
-              }),
-            )
+            .onMount(Adopt({ nodes: [props.reply] }))
         : null,
     );
   },

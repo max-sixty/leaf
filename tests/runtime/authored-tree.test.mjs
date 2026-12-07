@@ -4,14 +4,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   drawAuthored,
   drawSource,
   HoldPresentation,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { defineTestWidget } from "./test-widgets.mjs";
+import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import {
+  drawDescriptors,
+  stageWidgetDescriptors,
+} from "/runtime/records/widget-descriptors.js";
 import {
   readApplicationPresentation,
   whenApplicationPresented,
@@ -457,46 +460,100 @@ test("duplicate PendingTaskEvent with the same promise does not leak a rendering
   }
 });
 
-test("defineWidget side effect alone does not bypass Component.lazy when module import fails", async () => {
-  const StaticSideEffect = Html.component({
-    name: "StaticSideEffect",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Null,
-    message: UiSchema.TaggedEnum({}),
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) => h.span.children("should not mount"),
-  });
+test("widget A statically importing B that calls defineWidget and throws fails B's Seat", async () => {
   // Ensure Leaf-page mode (previous plain-page test removed data-lf-interactive).
   const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
   document.documentElement.setAttribute("data-lf-interactive", "");
   adoptRegistry({
-    "lf-static-throw": {},
-    $modules: { "lf-static-throw": "widgets/lf-static-throw.js" },
+    "lf-parent-a": {},
+    "lf-dep-b": {},
+    $modules: {
+      "lf-parent-a": "widgets/lf-parent-a.js",
+      "lf-dep-b": "widgets/lf-dep-b.js",
+    },
   });
-  // Simulates widget A statically importing B where B calls defineWidget before throwing:
-  // no default-exporting /widgets/lf-static-throw.js module succeeded, so Seat must fail.
-  defineWidget("lf-static-throw", StaticSideEffect);
+  registerTestWidgetSource(
+    "lf-dep-b",
+    `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+     import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+     const DepB = Html.component({
+       name: "DepB",
+       props: Schema.Struct({ ...widgetProps }),
+       model: Schema.Null,
+       message: UiSchema.TaggedEnum({}),
+     }).make({
+       init: () => null,
+       update: {},
+       view: (h) => h.span.children("should not mount"),
+     });
+     defineWidget("lf-dep-b", DepB);
+     throw new Error("module B failed after defineWidget");`,
+  );
+  registerTestWidgetSource(
+    "lf-parent-a",
+    `import "/widgets/lf-dep-b.js";
+     export default {};`,
+  );
+
+  // Widget A statically imports B: B runs defineWidget and throws, rejecting A's import
+  // without ever going through widget-loader's dynamic import of B.
+  await assert.rejects(
+    () => import("/widgets/lf-parent-a.js"),
+    /module B failed after defineWidget/,
+  );
 
   const body = document.createElement("div");
   document.body.append(body);
   const tree = mountTree(
     body,
-    parseNodes('<lf-static-throw id="st"><p>Authored fallback</p></lf-static-throw>'),
+    parseNodes('<lf-dep-b id="dep-b"><p>Authored fallback</p></lf-dep-b>'),
   );
   try {
     await settled();
-    const el = body.querySelector("lf-static-throw");
+    const el = body.querySelector("lf-dep-b");
     assert.ok(el);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
     assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.ok(el.querySelector(".lf-error"));
+    assert.match(
+      el.querySelector(".lf-error")?.textContent ?? "",
+      /module B failed after defineWidget/,
+    );
     assert.doesNotMatch(el.textContent ?? "", /should not mount/);
   } finally {
     tree.close();
     body.remove();
     if (!hadInteractive)
       document.documentElement.removeAttribute("data-lf-interactive");
+  }
+});
+
+test("PendingTaskEvent from a child of a non-module declared widget holds its named widget region", async () => {
+  adoptRegistry({
+    "lf-script-only": {},
+    $modules: {},
+  });
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-script-only id="script-w"><button type="button">Run</button></lf-script-only>';
+  document.body.append(host);
+  drawDescriptors(stageWidgetDescriptors(host));
+  const button = host.querySelector("button");
+  assert.ok(button);
+  const { promise, resolve } = Promise.withResolvers();
+  try {
+    button.dispatchEvent(new PendingTaskEvent(promise));
+    assert.ok(
+      readApplicationPresentation().pending.includes("widget:script-w:render"),
+      `expected widget:script-w:render in ${JSON.stringify(readApplicationPresentation().pending)}`,
+    );
+    resolve();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:script-w:render"),
+      false,
+    );
+  } finally {
+    host.remove();
   }
 });

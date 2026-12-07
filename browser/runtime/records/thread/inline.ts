@@ -30,7 +30,7 @@ import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js
 import { readAtom } from "../../base/state-atom.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
-import { repliesTo, saveDisplacedReply } from "./replies.js";
+import { releaseReplies, repliesTo } from "./replies.js";
 import { threadStateAtom } from "./state.js";
 import { passOn } from "../../dom/user-intent.js";
 import { foldBlock } from "../../dom/motion.js";
@@ -227,11 +227,12 @@ class ThreadSeat {
       (thread) => !prior.threads.some(({ key }) => key === thread.key),
     );
     const wanted = new Set(shown.threads.map((thread) => thread.key));
-    // A thread leaving the seat records any active reply caret and transfer mark
-    // before its card retires so the destination surface mounts fresh from `drafts.ts`.
+    // A thread leaving the seat releases the reply being written in it before its card
+    // goes, so the editor goes on where the thread now stands (replies.js), still
+    // listening if the user was dictating; the card retires only what stays with it.
     for (const [key, view] of this.#views)
       if (!wanted.has(key)) {
-        saveDisplacedReply(view.node);
+        releaseReplies(view.node);
         view.retire();
       }
     const settled = shown.threads.filter(
@@ -336,7 +337,7 @@ class ThreadSeat {
     }
     if (immediate) place();
     const fold = this.#resolved;
-    this.#connected ||= this.node.isConnected;
+    this.claim();
     // The seat's own box gives way to the thread its message started, and the user is
     // on that thread, where any send leaves them (`landSent`). A disclosure the user was
     // on that went, as its last thread reopened, hands them to that thread.
@@ -383,6 +384,18 @@ class ThreadSeat {
     this.#folding.delete(key);
     node.inert = false;
     played?.cancel();
+  }
+
+  // Each thread the seat shows takes the reply being written in it where no view holds
+  // it (replies.js, `claim`), once the seat stands in the document, so the move keeps the
+  // user in the editor. A seat drawn before it is placed, as the margin card's is, claims
+  // once its owner places it (`claimSeatReplies`).
+  claim() {
+    this.#connected ||= this.node.isConnected;
+    const shown = () => this.node.isConnected;
+    for (const [key, view] of this.#views)
+      if (this.#shown.threads.some((thread) => thread.key === key))
+        view.claimReply(shown);
   }
 
   commit() {
@@ -460,6 +473,8 @@ export function renderThreadSurface(
     seatReading(threads, "outlet", commands, context, response),
   );
 }
+
+export const claimSeatReplies = (host: Element) => seats.get(host)?.claim();
 
 export function clearThreadSurface(host: Element) {
   seats.get(host)?.present(EMPTY);

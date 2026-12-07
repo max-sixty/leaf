@@ -38,7 +38,7 @@ import { placedThread } from "../records/thread/placement.js";
 
 
 
-import { saveDisplacedReply } from "../records/thread/replies.js";
+import { releaseReplies } from "../records/thread/replies.js";
 import {
   readingIn,
   showReading,
@@ -569,7 +569,6 @@ export function createPanelThreadController({
     // place (records/thread/destination.js, `reader: "page"`) and the view goes once it has,
     // keeping its reply's words as a close does. A route that lands nowhere leaves the
     // view where the user was.
-    saveDisplacedReply(replyOutlet);
     void threadActions
       .open(key, { part: openingPart({ moved: key }), intent, reader: "page" })
       .then((landed) => {
@@ -684,9 +683,8 @@ export function createPanelThreadController({
       // so a last-resort fallback transitions directly or stays put on the same thread.
       // Once the page commits to showing a thread, Leaf calls again with `request.page`
       // set; the panel then closes its thread view so only one thread stands open, and
-      // where the page took the thread shown here, records its active reply caret and
-      // transfer mark (records/thread/replies.js, `saveDisplacedReply`) so the page
-      // mounts the reply fresh from `drafts.ts`.
+      // where the page took the thread shown here, hands on the live reply row
+      // (records/thread/replies.js, `releaseReplies`) so the user goes on writing there.
       // Where the user lands in it is the route's (`request.part`), which Leaf's
       // destinations take them to once it is drawn: the reply, a message, or the thread
       // itself, the view, where the `t` walk goes on from.
@@ -697,7 +695,7 @@ export function createPanelThreadController({
         const shown = threadOf(top, readAtom(threadStateAtom))?.key === thread.key;
         if (page) {
           if (top?.thread) {
-            if (shown) saveDisplacedReply(replyOutlet);
+            if (shown) releaseReplies(replyOutlet);
             close({ handedOn: shown });
           }
           return false;

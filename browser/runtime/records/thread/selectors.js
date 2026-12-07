@@ -21,7 +21,7 @@ export const messageWithId = (id        ) =>
 // part does (primary-reader.js); the row a drawn thread holds, in the box its view keeps
 // the row in (thread-view.js) or as a reply part holds it; and the box in that row.
 export const SAY_ROW = ".lf-thread-reply";
-const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
+export const OWN_SAY_ROW = `:scope > ${SAY_ROW}`;
 const VIEW_SAY_ROW = `:scope > .lf-thread-view > .lf-thread-reply-box > ${SAY_ROW}`;
 export const THREAD_SAY_ROW = `${VIEW_SAY_ROW}, ${OWN_SAY_ROW}`;
 // Whether `row`, a reply row, is thread `held`'s own (`THREAD_SAY_ROW`), read from the

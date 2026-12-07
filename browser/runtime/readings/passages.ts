@@ -341,10 +341,9 @@ function retiredSlot(el: Element, holders?: Settlements) {
   );
 }
 
-// The rendering of a settlement, in one place for the two occasions that paint it —
-// replay and a module saying its own gesture (lf-suggestion's #settle). The semantic
-// outcome is passed in from the application reading; the owner's data-lf-state is only
-// corresponding paint and is never read back. The shared state.css tier hides marked
+// The rendering of a settlement's retired slots, which `paintSettlements` paints with
+// the owner's mark. The semantic outcome is passed in from the application reading;
+// the owner's data-lf-state is only corresponding paint and is never read back. The shared state.css tier hides marked
 // slots in the document and declared shadow stages, above package display defaults.
 export function renderRetired(el: Element, outcome: string | null) {
   const outcomes = decisionFor(el.localName)?.retires;

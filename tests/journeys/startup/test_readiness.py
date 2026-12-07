@@ -71,14 +71,18 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
 ):
     """Leaf defers a runtime reload while focus sits inside a reply composer, then
     reloads once focus leaves and preserves the open thread (card or panel), reply
-    draft, and an opened disclosure via the entry's record and reload handoff. The
-    handoff is spent on that reload, so a manual reload after it keeps only what a
-    reload keeps, such as the thread its address names, and not the disclosure."""
+    draft, an opened disclosure and a scrolled box's offset via the entry's record and
+    reload handoff. The handoff is spent on that reload, so a manual reload after it
+    keeps only what a reload keeps: the disclosure, which the entry's record carries,
+    and not the box's offset, which only the handoff carried."""
     version_url = serve(
         leaf_page(
             "Restarted",
             '<h1>Rehearsal</h1><p id="result">The backfill copied 310 million rows.</p>'
-            '<details id="why"><summary>Why</summary><p>No errors.</p></details>',
+            '<details id="why"><summary>Why</summary><p>No errors.</p></details>'
+            '<pre id="trace" style="height: 4lh; overflow: auto">'
+            + "\n".join(f"row {n}" for n in range(40))
+            + "</pre>",
         )
     )
     append_carried_log_record(
@@ -96,6 +100,8 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
         browser, live_url(version_url) if address == "live" else version_url
     )
     page.locator("#why > summary").click()
+    trace = page.locator("#trace")
+    trace.evaluate("box => { box.scrollTop = 100; }")
     if view == "card":
         page.locator('[data-lf-margin-for="result"] .lf-margin-marker').click()
         thread = page.locator(
@@ -128,10 +134,12 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     expect(thread).to_be_visible()
     expect(reply).to_have_js_property("value", "Hello there world")
     expect(page.locator("#why")).to_have_js_property("open", True)
+    expect(trace).to_have_js_property("scrollTop", 100)
 
     page.reload()
     wait_until_ready(page)
-    expect(page.locator("#why")).to_have_js_property("open", False)
+    expect(page.locator("#why")).to_have_js_property("open", True)
+    expect(trace).to_have_js_property("scrollTop", 0)
 
 
 def test_a_value_typed_into_the_page_rides_a_reload_after_a_scroll(browser, serve):

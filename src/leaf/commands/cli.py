@@ -1440,11 +1440,12 @@ def _serve(
 @click.option("--server-id", required=True, hidden=True)
 @click.option("--handshake", type=int, required=True, hidden=True)
 def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
-    """Private child a page server starts through the launcher of the copy that
-    replaced its own (`server_lifetime.stop_when_service_ends`), to restart it under
-    this copy (`vendoring.follow_copy`). Loading `follow_copy` before `announce()`
-    ensures a half-deleted copy fails the handshake for the caller to retry rather
-    than announcing takeover and crashing on import."""
+    """Private child that restarts a page's server under this copy
+    (`vendoring.follow_copy`), started by the server through the launcher of the copy
+    that replaced its own (`server_lifetime.stop_when_service_ends`), or by a hook of
+    the session holding the page (`reconnect`). Loading `follow_copy` before
+    `announce()` ensures a half-deleted copy fails the handshake for the caller to
+    retry rather than announcing takeover and crashing on import."""
     from leaf.base.detached import Handshake
     from leaf.pages.vendoring import follow_copy
 

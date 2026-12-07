@@ -79,9 +79,10 @@ def starting_detached(
     for its confirmation; a child that has not answered by then is terminated.
     `what` names the child in a refusal that carries no reason of its own.
     sys.executable is the resolved uv environment, so this skips uv. A child that
-    another copy of Leaf runs, as a successor or the adapter of a task whose hooks
-    run another copy does, starts through that copy's `launcher` instead; the
-    handshake descriptor passes through the launcher's exec chain unchanged.
+    the copy now at this one's path runs, as the successor of a server or adapter
+    whose copy was replaced in place does, starts through that copy's `launcher`
+    instead; the handshake descriptor passes through the launcher's exec chain
+    unchanged.
     """
     caller, child = socket.socketpair()
     try:

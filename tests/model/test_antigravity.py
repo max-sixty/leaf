@@ -1046,7 +1046,6 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     installed_copy(plugin)
     copy = loaded_copy_model.LoadedCopy()
     assert copy.replaced() is False
-    assert copy.successor(None) is None
 
     # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
     replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
@@ -1060,7 +1059,6 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     shutil.rmtree(backup)
 
     assert copy.replaced() is True
-    assert copy.successor(None) == plugin
 
     # 4. Removing `.venv` inside a non-git copy (Claude Code GC) does not trigger `replaced`.
     claude_copy = (

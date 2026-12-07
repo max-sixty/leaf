@@ -38,7 +38,6 @@ from pathlib import Path
 from typing import NamedTuple
 
 from leaf.agents.agent_queue import queue
-from leaf.base import state
 from leaf.base.claims import claim_path, remove_claim
 from leaf.base.findings import Finding, note
 from leaf.base.harness import claim_harness, session_harness
@@ -269,18 +268,18 @@ def renew_held(
     """`renew_layer` for a reader acting for `session_id`, the session holding the
     page: a hook that reads the session's pages (`hook_transport.read_plans`), as the
     prompt and Stop hooks do and a tool boundary does with something to carry or a
-    status check due, and the restart of a page server that follows the session's
-    Leaf (`follow_copy`). After an update in place that moves the page
-    protocol, the restart's renewal comes before the session's next hook, so the
-    successors of the session's watch and of Codex's adapter, which only read the
-    page, deliver its input once the renewal lands.
+    status check due, and the restart of a page server under another copy
+    (`follow_copy`). After an update in place that moves the page protocol, the
+    restart's renewal comes before the session's next hook, so the successors of the
+    session's watch and of Codex's adapter, which only read the page, deliver its
+    input once the renewal lands.
 
     A page another session holds is left alone, and so is a developer preview
     (`service.is_preview`), whose preview watcher owns its runtime and protocol,
     and one whose session's hooks last ran another Leaf (`sessions.hooks_run_here`),
-    as a server another harness's copy started can serve a page a session of
-    another harness took since: renewed, the page would be one its session's hooks
-    can no longer read."""
+    as a server another harness's copy started, replaced in place, can serve a page
+    a session of another harness took since: renewed, the page would be one its
+    session's hooks can no longer read."""
     held = page_claim(page_dir)
     if (
         held is None
@@ -294,10 +293,10 @@ def renew_held(
 
 def follow_copy(page_dir: Path, server_id: str) -> None:
     """`server _follow`: restart at its address, under this Leaf, the server
-    `server_id` names, which another copy started and which asked
-    (`server_lifetime.stop_when_service_ends`): the copy this Leaf replaced at the
-    same path, or one the session holding the page ran before its hooks ran this
-    Leaf.
+    `server_id` names, which another copy started: the copy this Leaf replaced at
+    the same path, as that server asks (`server_lifetime.stop_when_service_ends`), or
+    another installed copy, as the hooks of a session running this Leaf ask for a
+    page the session holds (`reconnect`).
 
     A page at an older page protocol, as an update can leave it, is renewed first,
     for the live session holding the page (`renew_held`) or while none does
@@ -306,12 +305,12 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     renewal, so the successors of the session's watch and of Codex's adapter read the
     page once it lands. The renewal restarts the server itself, and takes turns with a
     hook's renewal of the same page (`_reinit`). It renews only while no server but
-    the one that asked serves the page, asked with each of the renewal's readings
-    under its locks, since its restart would stop a server another start put in place
-    of the one that asked.
+    the one `server_id` names serves the page, asked with each of the renewal's
+    readings under its locks, since its restart would stop a server another start
+    put in place of that one.
 
     Otherwise the restart (`hosting.restarting_server`) follows, for the session
-    holding the page, unless the page changed since the server asked: a page this
+    holding the page, unless the page changed since the follow was asked: a page this
     Leaf still can't serve, as one whose renewal was refused, stays with the server
     serving it (`hosting.check_servable`); a disabled service stays stopped; a server
     another start put in place, such as a checkout's or a renewal's, keeps running;
@@ -326,14 +325,14 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
     lock, so the restart takes turns with a `page init` of the page as renewals do
     (`_reinit`): one that ran first leaves another server in place, which the follow
     keeps, and one that comes second restarts the server the follow put there."""
-    loaded = LoadedCopy(follow_hooks=False)
+    loaded = LoadedCopy()
 
     def displaced() -> bool:
         return loaded.replaced() or not Path(sys.executable).exists()
 
     def no_other_server() -> bool:
-        # The renewal's own restart stops the server that asked before its last
-        # reading, so a page no server serves still counts as that server's.
+        # The renewal's own restart stops the server `server_id` names before its
+        # last reading, so a page no server serves still counts as that server's.
         running = running_server(page_dir)
         return running is None or running["server_id"] == server_id
 
@@ -378,7 +377,7 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
             raise
         hand_over = True
     if hand_over:
-        follow_server(page_dir, server_id, state.PLUGIN_ROOT)
+        follow_server(page_dir, server_id)
 
 
 def _reinit(

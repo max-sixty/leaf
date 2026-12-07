@@ -226,7 +226,9 @@ were.
 Before it opens its turn or reads a page, the prompt hook serves again, as
 `leaf server start` would, each page the session still means to serve whose ownership
 or server is down, such as a resumed session's (`reconnect.py`, which lists the
-exclusions). The turn hears only of a page that did not start.
+exclusions). The turn hears only of a page that did not start. The hook then has its
+own copy restart each server of the session's pages that a copy at another path
+started ("Which Leaf runs a session").
 
 ### Nudging a session with no watcher
 
@@ -327,14 +329,15 @@ pages stay held for the newer one until an agent's session takes each over the s
 way.
 
 A page server or Codex's adapter outlives the hooks that start it, and asks on each
-pass whether another copy should run it (`loaded_copy.LoadedCopy.successor`): either a
-copy the session's hooks later ran, or a new copy placed at its own path
-(`loaded_copy.LoadedCopy.replaced`). A server running a checkout or a developer preview
-(`service.is_preview`) stays on the copy that started it and ignores later hook
-paths. When another copy is chosen, the running server or adapter hands over to it.
-A watch between turns asks only `replaced`, since under Claude Code each turn's
-hooks start a new watch from the session's copy, and the newest watch supersedes an
-older one (`session.watch_between_turns`).
+pass whether a new copy stands at its own path (`loaded_copy.LoadedCopy.replaced`),
+as Codex, Pi and Antigravity put one there, and hands over to that copy. A watch
+between turns asks the same, and under Claude Code each turn's hooks also start a
+new watch from the session's copy, which supersedes an older one
+(`session.watch_between_turns`). Claude Code puts an update at a new path instead,
+so the session's first hook that runs it, and each prompt hook after, has its own
+copy restart each server of the session's pages that a copy at another path started
+(`reconnect`). That move skips a server while a git checkout stands at the path its
+service record names, and a developer preview's (`service.is_preview`).
 
 An update that moves the page protocol leaves the session's pages at the old one.
 The restart of each page's server renews the page first, as the session's next hook
@@ -344,9 +347,10 @@ holds a renewal back is queued for the session's next step, and wakes an idle se
 where a watch runs between turns.
 
 A server whose service is persistent, or whose page a live session holds, has the copy
-it follows restart it at the same address, for the session holding the page where one
-does, and serves meanwhile (`server_lifetime.stop_when_service_ends`). The adapter
-releases its leases and starts a successor from the copy it follows. It holds the
+at its path restart it at the same address, for the session holding the page where
+one does, and serves meanwhile (`server_lifetime.stop_when_service_ends`); the prompt
+hook's restart keeps the address too. The adapter releases its leases and starts a
+successor from the copy at its path. It holds the
 task's start lock until the successor holds its leases and its transport answers, so a
 claim meanwhile waits and then joins the successor (`codex_run.py`). Until then, a hook that
 reads the adapter lease without the start lock finds no adapter. Pi's watch lets its
@@ -361,8 +365,9 @@ Every file a session keeps in the state home's `sessions/` carries its name
 (`state.session_file`), and its end removes those nothing will read again
 (`sessions.end_session`). While a claim still names the session, its lifecycle and
 session lock stay, since the page shows that session's turn from the lifecycle, and
-so does the record of the Leaf its hooks last ran (`sessions.SESSION_RUNTIME`), which a
-resumed process's page servers read before its first hook. A
+so does the record of the Leaf its hooks last ran (`sessions.SESSION_RUNTIME`), which
+says whether the copy that replaces the session's in place renews its pages
+(`vendoring.renew_held`). A
 session holding no claim on a page that still stands (`claims.held_claims`) loses every
 file no other process holds a lock on, so a lease still held, such as a watch's, stays
 with its holder. A session that never used Leaf ends without writing a file, and one

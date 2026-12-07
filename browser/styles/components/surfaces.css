@@ -1232,9 +1232,13 @@ button.lf-thread-news {
   color: var(--lf-muted);
 }
 /* A message the user is taking back stands in its place in a deleted message's ink
-   until the log's answer says what it becomes (state/thread/model.js, `foldThreads`). */
+   until the log's answer says what it becomes (state/thread/model.js, `foldThreads`).
+   A reaction's emoji takes no ink, so it fades. */
 .lf-msg[data-lf-withdrawing] > .lf-msg-body {
   color: var(--lf-muted);
+}
+.lf-msg[data-lf-withdrawing] > .lf-msg-body .lf-react-said {
+  opacity: 0.5;
 }
 /* A thread projected inline uses the same receipt emphasis as the panel. Its words take
    their speaker's face (controls.css), so the colour alone sets them apart. */

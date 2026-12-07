@@ -1450,16 +1450,15 @@ def _serve(
 def _follow(page_dir: Path, server_id: str, handshake: int) -> None:
     """Private child a page server starts through the launcher of the copy that
     replaced its own (`server_lifetime.stop_when_service_ends`), to restart it under
-    this copy (`vendoring.follow_copy`). The answer through `handshake` says only that
-    this copy runs, since only a failed launch is worth the server's trying again, so
-    it goes before the follow loads."""
+    this copy (`vendoring.follow_copy`). Loading `follow_copy` before `announce()`
+    ensures a half-deleted copy fails the handshake for the caller to retry rather
+    than announcing takeover and crashing on import."""
     from leaf.base.detached import Handshake
+    from leaf.pages.vendoring import follow_copy
 
     with Handshake(handshake) as answer:
         if not answer.announce():
             return
-        from leaf.pages.vendoring import follow_copy
-
         follow_copy(page_dir, server_id)
 
 

@@ -38,6 +38,7 @@ import { move } from "../dom/dom-move.js";
 import { keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { skipped } from "../lib/shadow-tree.js";
+import type { Box } from "../base/box.js";
 
 const home = document.createElement("div");
 home.className = "lf-block-controls";
@@ -81,6 +82,17 @@ export function blockControlBoxes() {
   return read.map(({ control }) => control.getBoundingClientRect());
 }
 
+// Standing margin rows that transient block controls (heading-links.js) keep clear of,
+// registered by the overlay (margin-layout.js) so core stays independent of it.
+type MarginBoxesReader = (top: number, bottom: number) => Box[];
+let readMarginBoxes: MarginBoxesReader | null = null;
+export function registerMarginBoxes(reader: MarginBoxesReader) {
+  readMarginBoxes = reader;
+}
+export function marginBoxesInBand(top: number, bottom: number) {
+  return readMarginBoxes ? readMarginBoxes(top, bottom) : [];
+}
+
 /** What a document control's place in chrome reads off its block: the frames its
  * block's headers cut (`headerLevels`) and the block's colour scheme. */
 export function readStand(block: Element) {
@@ -108,7 +120,7 @@ export function standInChrome(
   );
   cuts.set(control, frames);
   placed.set(control, block);
-  if (home.parentNode !== chromeRoot) move(chromeRoot, home, null);
+  if (home.parentNode !== chromeRoot) move(chromeRoot, home, chromeRoot.firstChild);
   const outer = frames[0]?.frame;
   if (outer && outer.parentNode !== home) move(home, outer, null);
   const frame = frames.at(-1)?.frame ?? home;

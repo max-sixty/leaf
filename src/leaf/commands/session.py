@@ -971,7 +971,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             watch.await_news(mark)
         ended = "harness-exited"
     finally:
-        copy.close()
         watch.release()
         record_watch(watch.watched, harness.session, began, ended)
     # Input admitted while this watch held the lease was not nudged, so now the

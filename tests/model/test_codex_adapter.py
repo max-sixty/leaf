@@ -971,7 +971,7 @@ class _NextPass(BaseException):
 
 @pytest.mark.parametrize("replaced", [True, False], ids=["replaced", "unchanged"])
 def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
-    monkeypatch, tmp_path, replaced
+    monkeypatch, tmp_path, installed_copy, replaced
 ):
     """Codex replaces its copy by moving it aside and renaming a new one into its
     path. The adapter the old copy started reads no page after that: it starts its
@@ -984,7 +984,7 @@ def test_an_adapter_hands_its_task_to_the_copy_codex_puts_in_its_place(
     root = tmp_path / "plugins" / "cache" / "leaf" / "leaf" / "local"
     for directory in (".git", ".venv"):
         (root / directory).mkdir(parents=True)
-    monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", root)
+    installed_copy(root)
     monkeypatch.setattr(codex_run_model, "check_queue_command", lambda _path: None)
     monkeypatch.setattr(
         codex_run_model, "owned_pages", lambda _session: [tmp_path / "page"]

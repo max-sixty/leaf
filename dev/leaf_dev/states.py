@@ -4307,6 +4307,11 @@ STATES = (
         window=Window((603, 800)),
     ),
     State(
+        "alert-narrow-pane",
+        "alert-review",
+        window=Window((640, 900)),
+    ),
+    State(
         "parts-thin-drawer",
         "review-parts",
         parts_thin_drawer,

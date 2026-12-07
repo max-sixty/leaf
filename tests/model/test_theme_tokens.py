@@ -1,18 +1,21 @@
 """Cross-file styling boundary and stale-doc contracts: examples and bundled packages
 rely only on `$public-styling` in `browser/runtime/kernel-registry.json` (and kernel
 idioms in `browser/registry.json`), every declared name is used by Leaf, documented
-tokens stay in sync one-way, and no theme token is an unrestated alias. Single-file CSS
-token rules live in `.config/eslint-css-rules.mjs`."""
+tokens stay in sync one-way, bundled widget packages read `--lf-paper` only to reset
+`--lf-ground`, and no theme token is an unrestated alias. Single-file CSS token rules
+live in `.config/eslint-css-rules.mjs`."""
 
 import json
 import re
 from pathlib import Path
 
+import tinycss2
 from interact_support import shipped_sheets
 
 from leaf.base.schema import ASSETS, BUNDLED_PACKAGES
 from leaf.base.state import PLUGIN_ROOT, kernel_registry
 from leaf.source.structure import authored_classes
+from leaf.source.styles import css_block, css_stylesheet
 
 NAME = re.compile(r"(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])")
 CLASS = re.compile(r"(?<![\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])")
@@ -20,6 +23,15 @@ CODE_COMMENT = re.compile(r"/\*.*?\*/|(?<![:\"'`])//[^\n]*", re.S)
 COMMENT = re.compile(r"/\*.*?\*/", re.S)
 DECLARED = re.compile(
     r"(?<![\w-])(--[A-Za-z0-9_-]+)\s*:|@property\s+(--[A-Za-z0-9_-]+)"
+)
+PAPER_TOKEN = re.compile(r"(?<![\w-])--lf-paper(?![\w-])")
+GROUND_PAPER_JS = re.compile(
+    r"""
+    ["']--lf-ground["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]
+    | \.setProperty\(\s*["']--lf-ground["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]
+    | (?<![\w-])--lf-ground\s*:\s*[^;{}"'`]*--lf-paper
+    """,
+    re.VERBOSE,
 )
 
 
@@ -232,4 +244,123 @@ def test_no_token_is_only_another_name_for_one():
     assert not only_names, (
         "these tokens are only another name for the token they read, and no scope "
         "restates them; read the token they name instead:\n  " + "\n  ".join(only_names)
+    )
+
+
+def direct_paper_reads(text: str, *, suffix: str) -> list[str]:
+    """Every `--lf-paper` read outside a `--lf-ground` reset in CSS or JS/TS/Py source."""
+    if suffix == ".css":
+        reads: list[str] = []
+
+        def walk(nodes):
+            for node in nodes:
+                if node.type == "declaration":
+                    value = tinycss2.serialize(node.value).strip()
+                    if PAPER_TOKEN.search(value) and node.name != "--lf-ground":
+                        reads.append(f"{node.name}: {value}")
+                elif (
+                    node.type in {"qualified-rule", "at-rule"}
+                    and node.content is not None
+                ):
+                    walk(css_block(node.content))
+
+        walk(css_stylesheet(text))
+        return reads
+
+    stripped = text if suffix == ".py" else CODE_COMMENT.sub("", text)
+    allowed = [m.span() for m in GROUND_PAPER_JS.finditer(stripped)]
+    reads = []
+    for match in PAPER_TOKEN.finditer(stripped):
+        if any(start <= match.start() and match.end() <= end for start, end in allowed):
+            continue
+        line_start = stripped.rfind("\n", 0, match.start()) + 1
+        line_end = stripped.find("\n", match.end())
+        line = stripped[line_start : None if line_end == -1 else line_end].strip()
+        reads.append(line)
+    return reads
+
+
+def test_direct_paper_reads_allows_ground_resets_and_rejects_direct_reads():
+    """Unit test for `direct_paper_reads`: `--lf-ground` resets pass in CSS and JS/TS;
+    direct fills, colour mixes, and other properties fail."""
+    good_css = """
+    @scope (lf-demo) {
+      .canvas {
+        --lf-ground: var(--lf-paper);
+        background: var(--lf-ground);
+      }
+      .split::backdrop {
+        --lf-ground: light-dark(var(--lf-field), var(--lf-paper));
+        background: var(--lf-ground);
+      }
+      /* background: var(--lf-paper); */
+    }
+    """
+    assert direct_paper_reads(good_css, suffix=".css") == []
+
+    bad_css = """
+    .frame { background: var(--lf-paper); }
+    .mix { fill: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)); }
+    .alias { --lf-bg: var(--lf-paper); }
+    .modal::backdrop { background: var(--lf-paper); }
+    """
+    assert direct_paper_reads(bad_css, suffix=".css") == [
+        "background: var(--lf-paper)",
+        "fill: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper))",
+        "--lf-bg: var(--lf-paper)",
+        "background: var(--lf-paper)",
+    ]
+
+    good_ts = """
+    const theme = {
+      ".cm-gutters": {
+        "--lf-ground": "var(--lf-paper)",
+        backgroundColor: "var(--lf-ground)",
+      },
+    };
+    el.style.setProperty("--lf-ground", "var(--lf-paper)");
+    const sheet = `.x { --lf-ground: var(--lf-paper); background: var(--lf-ground); }`;
+    // backgroundColor: "var(--lf-paper)",
+    """
+    assert direct_paper_reads(good_ts, suffix=".ts") == []
+
+    bad_ts = """
+    const theme = { ".cm-gutters": { backgroundColor: "var(--lf-paper)" } };
+    el.style.setProperty("--lf-bg", "var(--lf-paper)");
+    const sheet = `.x { --lf-ground: var(--lf-card); background: var(--lf-paper); }`;
+    """
+    assert len(direct_paper_reads(bad_ts, suffix=".ts")) == 3
+
+
+def test_bundled_widget_packages_read_paper_only_through_ground():
+    """Bundled widget packages (outside theme files and vendor assets) paint against
+    `--lf-ground`, never `--lf-paper` directly, so a widget placed inside a card,
+    callout, or pane adapts to its host surface. A surface that intentionally resets to
+    page paper does so by setting `--lf-ground: var(--lf-paper)` (or a `light-dark()`
+    expression on `--lf-ground`) and painting `var(--lf-ground)`."""
+    widget_sources = [
+        source for source in sources(BUNDLED_PACKAGES) if source.name != "theme.css"
+    ]
+    ground_resets = {
+        source.relative_to(PLUGIN_ROOT).as_posix()
+        for source in widget_sources
+        if PAPER_TOKEN.search(code(source))
+    }
+    assert {
+        "packages/default/styles/sample.css",
+        "packages/file-editor/defaults.css",
+        "packages/file-editor/widgets/editor.ts",
+        "packages/playground/defaults.css",
+    } <= ground_resets, (
+        "this reading has stopped finding bundled package `--lf-ground` resets"
+    )
+    direct = sorted(
+        f"{source.relative_to(PLUGIN_ROOT)}: {read}"
+        for source in widget_sources
+        for read in direct_paper_reads(source.read_text(), suffix=source.suffix)
+    )
+    assert not direct, (
+        "bundled widget packages read `--lf-paper` only as the value of `--lf-ground` "
+        "(`--lf-ground: var(--lf-paper); background: var(--lf-ground)`):\n  "
+        + "\n  ".join(direct)
     )

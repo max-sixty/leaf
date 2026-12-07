@@ -1051,3 +1051,23 @@ def headless_shell():
     """The pinned headless shell the run names as the host's browser
     (`pytest_configure`)."""
     return os.environ[browser_model.VARIABLE]
+
+
+@pytest.fixture
+def installed_copy(monkeypatch):
+    """Point `leaf.base.state.PLUGIN_ROOT` and its startup descriptors at a test copy."""
+    opened: list[int] = []
+
+    def use(root: Path) -> Path:
+        resolved = root.resolve()
+        fds = cleanup_model.copy_descriptors(resolved)
+        opened.extend(fd for fd in fds if fd is not None)
+        monkeypatch.setattr(cleanup_model, "PLUGIN_ROOT", resolved)
+        monkeypatch.setattr(cleanup_model, "LOADED_COPY_FDS", fds)
+        return resolved
+
+    try:
+        yield use
+    finally:
+        for fd in opened:
+            os.close(fd)

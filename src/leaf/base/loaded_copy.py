@@ -7,7 +7,6 @@ hand over to a newer installed copy."""
 
 from __future__ import annotations
 
-import contextlib
 import os
 from pathlib import Path
 
@@ -44,15 +43,8 @@ class LoadedCopy:
 
     def __init__(self, *, follow_hooks: bool = True) -> None:
         self._root = state.PLUGIN_ROOT
-        is_git = (self._root / ".git").exists()
-        self._follow_hooks = follow_hooks and not is_git
-        self._dir: int | None = None
-        self._venv: int | None = None
-        with contextlib.suppress(FileNotFoundError):
-            self._dir = os.open(self._root, os.O_RDONLY)
-        if is_git:
-            with contextlib.suppress(FileNotFoundError):
-                self._venv = os.open(self._root / ".venv", os.O_RDONLY)
+        self._follow_hooks = follow_hooks and not (self._root / ".git").exists()
+        self._dir, self._venv = state.LOADED_COPY_FDS
 
     def successor(self, session_id: str | None) -> Path | None:
         """The root of the copy that should now run this process for the session
@@ -81,14 +73,6 @@ class LoadedCopy:
         return self._venv is not None and not still_named(
             self._venv, self._root / ".venv"
         )
-
-    def close(self) -> None:
-        if self._dir is not None:
-            os.close(self._dir)
-            self._dir = None
-        if self._venv is not None:
-            os.close(self._venv)
-            self._venv = None
 
 
 class CopyReplaced(Exception):

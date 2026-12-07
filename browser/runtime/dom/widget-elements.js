@@ -41,6 +41,7 @@ import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./focus-targets.js";
 import { committedFor, revealView } from "../base/view-reveals.js";
+import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { showAction } from "../lib/icon-paths.js";
 import { setChildren } from "./dom-children.js";
@@ -94,7 +95,7 @@ export function reveal(el                , mayReveal               ) {
   let replacedView = false;
   for (let a = el; a; a = renderedParent(a)) chain.push(a);
   chain.reverse();
-  for (const [at, a] of chain.entries()) {
+  walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     if (swapped.get(a) === inputCount()) replacedView = true;
     for (const closing of closings(a)) {
@@ -111,13 +112,23 @@ export function reveal(el                , mayReveal               ) {
             a.parentElement;
           revealView(holder, a);
           if ("hidden" in a && a.hidden) {
-            // Single-tree seated view: visibility updates on Effect UI's microtask commit
-            // rather than synchronously during revealView.
+            // Single-tree seated view: the member shows once its holder's Seat draws
+            // again, after revealView returns. The rest of the chain is revealed once
+            // that draw is presented, since a box the view holds may be closed only
+            // while the view shows, as a side list's drawer is a closed popover only
+            // once the tab holding it opens.
             if (shown.some((sibling) => sibling !== a)) {
               replacedView = true;
               swapped.set(a, inputCount());
             }
-            settling.add(Promise.resolve());
+            settling.add(
+              whenApplicationPresented().then(() =>
+                mayReveal() && !(a               ).hidden
+                  ? reveal(el, mayReveal).ready
+                  : undefined,
+              ),
+            );
+            break walk;
           }
         } else {
           a.dispatchEvent(new Event("beforematch", { bubbles: true }));

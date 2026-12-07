@@ -9,7 +9,7 @@ import { elementBorderFrame, elementMatrix } from "../dom/element-axes.js";
 import { focusDestination, focused, pressLed } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
-import { retainUserIntent } from "../dom/user-intent.js";
+import { retainUserIntent,                 } from "../dom/user-intent.js";
 
 
 import { capitalized, excerptWords } from "../lib/words.js";
@@ -413,13 +413,18 @@ export function createQueueController({
   );
 
   // A press on a line opens its card, or folds it; the view keeps its height where the
-  // list allows (`fitOpened`).
+  // list allows (`fitOpened`). The press's intent goes with the card: a fit, as one its
+  // message's drawing asks for later, moves the list only while the press is still the
+  // user's latest act (dom/user-intent.js), so one that lands after they scrolled to
+  // another card leaves them there.
   let fitting = false;
+  let fitIntent                    = null;
   function toggleItem(key        ) {
     const prev = getOpenItem();
     if (prev) getOpening().seatHeights.delete(prev);
     toggleOpenItem(key);
     fitting = true;
+    fitIntent = retainUserIntent();
   }
 
   // The open item still drawn by the current list, or null when it has left the list.
@@ -456,6 +461,7 @@ export function createQueueController({
     if (view && listed && opening.room === null) return;
     fitting = false;
     if (!view || !listed || opening.room === null) return;
+    if (fitIntent && !fitIntent()) return;
     // Measured on screen and held in the view's own pixels, which a page's `zoom`
     // scales (`heightOf`).
     const scale = elementMatrix(view).d;
@@ -474,8 +480,14 @@ export function createQueueController({
       opening.room = Math.max(0, opening.room + change);
       extendViewMotion();
       const targetOpening = opening;
+      const intent = fitIntent;
       void paint().then(() => {
-        if (getOpening() === targetOpening && card?.isConnected && shownView() === view)
+        if (
+          getOpening() === targetOpening &&
+          card?.isConnected &&
+          shownView() === view &&
+          (!intent || intent())
+        )
           scrollIntoView(card, { block: "nearest", within: view });
       });
       return;
@@ -1092,6 +1104,7 @@ export function createQueueController({
     fitting = true;
     const byPress = pressLed();
     const intent = retainUserIntent();
+    fitIntent = intent;
     void whenCommitted().then(() => {
       if (getOpening() !== targetOpening || !intent()) return;
       const view = shownView();
@@ -1154,15 +1167,12 @@ export function createQueueController({
       }
     }
     // The drawing grows the card after it was fitted, so it is fitted again once the
-    // drawing lands (`fitOpened`), while nothing the user did since, such as scrolling
-    // to another card, has superseded the opening (dom/user-intent.js).
-    if (draw) {
-      const intent = retainUserIntent();
+    // drawing lands (`fitOpened`).
+    if (draw)
       void presentQueue().then(() => {
-        if (intent()) fitting = true;
+        fitting = true;
         void paint();
       });
-    }
   }
 
   function afterCommit() {

@@ -1066,20 +1066,17 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     expect(thread.locator("#ship-friday")).to_have_attribute("selected", "")
 
 
-KIT_PAGE = leaf_page(
-    "a long kit list",
-    '<h1 id="title">Kit</h1><p id="lead">Preparation.</p>'
-    + "".join(_ask(f"part-{n}", "h2") for n in range(1, 21)),
-)
-
-
-def test_a_done_card_drawn_late_leaves_the_card_the_reader_scrolled_to(browser, serve):
-    """A card opened under Done is fitted into the list's view again once its message
-    draws, while opening it is still the reader's latest act. A message that finishes
-    drawing after the reader has scrolled to another card, as one whose diff waits on
-    its syntax grammar does, leaves that card where it stood rather than scrolling the
-    list back to the Done card."""
-    url = serve(KIT_PAGE)
+@pytest.mark.parametrize("late", ["drawing", "arrival"])
+def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
+    browser, serve, late
+):
+    """A card opened under Done is fitted into the list's view again once a message
+    draws, while opening it is still the reader's latest act. A message that draws
+    after the reader has scrolled to another card leaves that card where it stood
+    rather than scrolling the list back to the Done card: the Done card's own, which
+    finishes late as one whose diff waits on its syntax grammar does, or a question
+    arriving above the screen."""
+    url = serve(WALKED_PAGE)
     page = open_page(browser, url)
     resized(page, 1000, 560)
     append_carried_log_record(
@@ -1121,8 +1118,12 @@ def test_a_done_card_drawn_late_leaves_the_card_the_reader_scrolled_to(browser, 
     show_done(page)
     done.locator(".lf-fp-on-line").click()
     expect(done).to_have_attribute("data-lf-open", "")
+    if late == "arrival":
+        grammar[0].continue_()
+        wait_until_ready(page)
+        rendered(page)
 
-    read = on_card(page, "widget:part-10-q")
+    read = on_card(page, "widget:pick-4")
     box = view.bounding_box()
     page.mouse.move(box["x"] + 100, box["y"] + 110)
     distance = round(read.bounding_box()["y"] - box["y"] - 115)
@@ -1134,7 +1135,11 @@ def test_a_done_card_drawn_late_leaves_the_card_the_reader_scrolled_to(browser, 
         arg=target,
     )
     before = read.bounding_box()
-    grammar[0].continue_()
+    if late == "drawing":
+        grammar[0].continue_()
+    else:
+        ask_in_thread(serve.page_dir, "title", "Can you check the title?")
+        told(page)
     wait_until_ready(page)
     rendered(page)
     after = read.bounding_box()

@@ -549,6 +549,16 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
     dispatch?.(state.tr.replaceSelectionWith(nodes.hard_break!.create()).scrollIntoView());
     return true;
   };
+  // Home and End go to the ends of the row the caret stands on, as in Leaf's other
+  // fields; macOS otherwise scrolls the page for them and leaves the caret. The
+  // platform finds the row's ends (`Selection.modify`), and ProseMirror reads the
+  // selection it leaves.
+  const rowEdge = (forward: boolean, extend: boolean) => () => {
+    document
+      .getSelection()
+      ?.modify(extend ? "extend" : "move", forward ? "forward" : "backward", "lineboundary");
+    return true;
+  };
   // Mod+Home and Mod+End go to the draft's ends, as in Leaf's other fields.
   const end =
     (atEnd: boolean) => (state: EditorState, dispatch?: (tr: Transaction) => void) => {
@@ -571,6 +581,10 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
     "Mod-e": toggleMark(marks.code!),
     "Mod-Home": end(false),
     "Mod-End": end(true),
+    Home: rowEdge(false, false),
+    End: rowEdge(true, false),
+    "Shift-Home": rowEdge(false, true),
+    "Shift-End": rowEdge(true, true),
   });
 
   function open({ source, links: drawn, label, readOnly, onEdit }: Options) {

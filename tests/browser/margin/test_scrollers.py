@@ -853,11 +853,8 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
 ):
     """Once a tall target's pin has scrolled out of its pane and been withheld, further
     scrolls down that target lay out no margin pass; scrolling back to the top restores
-    the pin at its seat without building ViewTimelines for unstuck sticky rows inside."""
-    sticky_rows = "".join(
-        f'<div class="row"><button class="gutter">{i}</button><span>line {i}</span></div>'
-        for i in range(120)
-    )
+    the pin at its original seat."""
+    rows = "".join(f'<div class="row">line {i}</div>' for i in range(120))
     page = open_page(
         browser,
         serve(
@@ -867,12 +864,9 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
                 '<lf-pane id="tall-pane" label="Tall"><div class="pane-body">'
                 '<section id="tall-section">'
                 "<h2>Tall section</h2><p>Summary above a long list.</p>"
-                f'<div class="rows">{sticky_rows}</div>'
+                f'<div class="rows">{rows}</div>'
                 "</section></div></lf-pane>",
-                head="<style>"
-                ".row { display: flex; height: 24px; }"
-                ".gutter { position: sticky; left: 0; width: 48px; }"
-                "</style>",
+                head="<style>.row { height: 24px; }</style>",
                 layout="workspace",
             ),
             events=[_comment_on("tall-section")],
@@ -923,35 +917,18 @@ def test_scrolling_past_a_tall_target_s_withheld_pin_in_a_pane_lays_out_no_margi
     )
     assert laid_out == 0, laid_out
 
-    # Returning to the top restores the pin within the scroll's rendering update,
-    # without building ViewTimelines for the 120 unstuck sticky gutter buttons.
-    returned = page.evaluate(
+    # Returning to the top restores the pin within the scroll's rendering update.
+    withheld = page.evaluate(
         """async () => {
           const body = document.querySelector('#tall-pane > .pane-body');
           const row = document.querySelector('[data-lf-margin-for="tall-section"]');
-          let timelines = 0;
-          const Orig = window.ViewTimeline;
-          if (Orig) {
-            window.ViewTimeline = function(...args) {
-              timelines++;
-              return new Orig(...args);
-            };
-            window.ViewTimeline.prototype = Orig.prototype;
-          }
-          try {
-            body.scrollTop = 0;
-            await new Promise(requestAnimationFrame);
-            await new Promise(requestAnimationFrame);
-            return {
-              withheld: row.classList.contains('lf-withheld'),
-              timelines,
-            };
-          } finally {
-            if (Orig) window.ViewTimeline = Orig;
-          }
+          body.scrollTop = 0;
+          await new Promise(requestAnimationFrame);
+          await new Promise(requestAnimationFrame);
+          return row.classList.contains('lf-withheld');
         }"""
     )
-    assert returned == {"withheld": False, "timelines": 0}, returned
+    assert not withheld
     assert seat_offset() == initial
 
 

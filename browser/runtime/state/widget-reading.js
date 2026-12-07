@@ -5,7 +5,7 @@
    answer they word or judge. */
 
 
-import { applicationState, selectPart } from "./semantic-state.js";
+import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
 
 
 
@@ -103,5 +103,5 @@ export const widgetStateWith = (get          , id        )              => {
 export const widgetStateIn = (root              , id        )              => {
   const descriptor = root.document.descriptors.get(id);
   if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {})               ;
-  return widgetState(applicationState.widgetReadingIn(root, descriptor));
+  return widgetState(widgetReadingIn(root, descriptor));
 };

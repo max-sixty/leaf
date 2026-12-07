@@ -93,7 +93,10 @@ export const widgetAnswered: WidgetWord = (widget, tag, next) => {
   try {
     return Boolean(own.call(widgetStateIn(root, widget), own.source));
   } catch (error) {
-    if (own.element) reportFailure(own.element, error);
+    // Reported once the transition asking has published, so a listener that hears it
+    // and sends a gesture of its own sends it after this one.
+    const { element } = own;
+    if (element) queueMicrotask(() => reportFailure(element, error));
     return false;
   }
 };

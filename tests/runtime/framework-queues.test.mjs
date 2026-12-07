@@ -211,7 +211,12 @@ test("undoing the act that answered a question asks it again at once", () => {
   const answered = record(app, "widget:ship");
   assert.equal(answered.state, "done");
   const id = /** @type {string} */ (answered.answer?.event?.id);
-  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now", says("ship", false));
+  // No captured descriptor names the widget, so the undo asks it by the kind its
+  // logged action names, as admission reads it.
+  app.enqueue({ kind: "undo", undoes: id, attempt: "a9" }, "now", {
+    answered: (/** @type {string} */ asked, /** @type {string | null} */ kind) =>
+      asked === "ship" && kind === "lf-options" ? false : undefined,
+  });
   assert.equal(app.entry("a9")?.event.answered, false);
   const reopened = record(app, "widget:ship");
   assert.deepEqual(

@@ -161,6 +161,9 @@ type LedgerEntry = {
   /** Whether the server had to launch the page's agent before it could take the
    * gesture, as the tab read the server when it sent it. */
   launching: boolean;
+  /** The widget whose question the gesture's word speaks for (`awaits`): an action's
+   * own, or that of the action an undo takes back. */
+  widget: string | null;
 };
 
 // The log's id for a gesture this tab sent: its ledger entry's while it stands, its
@@ -334,18 +337,6 @@ function logCoverage(
 
 const NO_WITHDRAWALS: ClassifiedEntry[] = [];
 
-// The widget an action concerns, or an undo of one: the only gestures that carry the
-// widget's word on whether its obligation is answered (`awaits`).
-const gestureWidget = ({
-  event,
-  projection,
-}: Pick<LedgerEntry, "event" | "projection">): string | null =>
-  event.kind === "action"
-    ? event.widget
-    : projection?.kind === "undo"
-      ? projection.target.e.widget
-      : null;
-
 /** What a widget says of its question (`awaits`) as `next()`, the root a gesture of it
  * leaves, holds its state: true or false, or undefined from a widget that asks nothing.
  * `tag` is the widget's kind, where anything names it. The transition that takes the
@@ -356,43 +347,15 @@ export type WidgetWord = (
   next: () => SemanticRoot,
 ) => boolean | undefined;
 
-// The widget whose question a gesture carries a word on, and its kind: an action's own
-// widget, or for an undo the widget of the action it takes back, found where this tab
-// holds that action: drawn, still sending, or in the log, whose `origin` names the kind
-// where no captured descriptor does, as for an action in a message nobody has drawn.
-function actedOn(
-  entry: Pick<LedgerEntry, "event" | "projection">,
-  root: Pick<SemanticRoot, "unresolved" | "authoritative" | "document">,
-): { widget: string; tag: string | null } | null {
-  const named = (widget: string, origin: string | null) => ({
-    widget,
-    tag: root.document.descriptors.get(widget)?.tag ?? origin,
-  });
-  const drawn = gestureWidget(entry);
-  if (drawn !== null) return named(drawn, null);
-  const { event } = entry;
-  if (event.kind !== "undo") return null;
-  const sending = root.unresolved.find(
-    (item) => item.localId === event.undoes || item.admitted?.id === event.undoes,
-  )?.event;
-  if (sending?.kind === "action") return named(sending.widget, null);
-  const logged = root.authoritative?.events.find(({ id }) => id === event.undoes);
-  return logged?.kind === "action"
-    ? named(logged.widget, logged.meaning.state?.origin ?? null)
-    : null;
-}
-
 // What this tab's gestures the log has yet to read say of each widget's obligation: the
 // word the newest of them carries, by widget.
 const gestureAnswers = (
   local: readonly LedgerEntry[],
 ): ReadonlyMap<string, boolean> => {
   const said: Map<string, boolean> = new Map();
-  for (const entry of local) {
-    const widget = gestureWidget(entry);
-    if (widget !== null && typeof entry.event.answered === "boolean")
-      said.set(widget, entry.event.answered);
-  }
+  for (const { widget, event } of local)
+    if (widget !== null && typeof event.answered === "boolean")
+      said.set(widget, event.answered);
   return said;
 };
 
@@ -830,6 +793,14 @@ function widgetReading(
   };
 }
 
+// A widget's reading of `root`, read once, as its selection (`selectWidget`) reads the
+// published root: for a root a transition is still computing (`WidgetWord`).
+export const widgetReadingIn = (root: SemanticRoot, descriptor: WidgetDescriptor) =>
+  widgetReading(
+    widgetInputs(widgetParts(root, widgetIndex(root)), descriptor),
+    descriptor,
+  );
+
 type SemanticPresentationPublication = object;
 
 type PresentationLifecycle = {
@@ -883,50 +854,50 @@ export function createSemanticApplication({
       }
       return states;
     });
-  const initial = {
+  // The parts of the root `derive` folds into `effective`.
+  type FoldInputs = {
+    document: SemanticDocument;
+    authoritative: AuthoritativeState | null;
+    unresolved: LedgerEntry[];
+    // The entries that left the ledger once a reading logged them. Each stays until the
+    // first reading adopted after a document pass drew its receipt (`drawn`), so its
+    // thread stays gestured through that pass, a failed one and its retry included, as
+    // it was while the ledger held it.
+    settled: LedgerEntry[];
+    // Content versions this tab has marked read and the log has not yet answered for.
+    // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
+    // `unresolved` ledger; each leaves once the answer carrying it is applied.
+    markingRead: ContentVersion[];
+    phase: string;
+    hostAvailable: boolean;
+  };
+  const inputs: FoldInputs = {
     document: {
       revision: null,
       registry: { $states: {} },
       authored: new Map(),
       descriptors: new Map(),
-    } as SemanticDocument,
-    authoritative: null as AuthoritativeState | null,
-    unresolved: [] as LedgerEntry[],
-    // The entries that left the ledger once a reading logged them. Each stays until the
-    // first reading adopted after a document pass drew its receipt (`drawn`), so its
-    // thread stays gestured through that pass, a failed one and its retry included, as
-    // it was while the ledger held it.
-    settled: [] as LedgerEntry[],
-    // Content versions this tab has marked read and the log has not yet answered for.
-    // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
-    // `unresolved` ledger; each leaves once the answer carrying it is applied.
-    markingRead: [] as ContentVersion[],
+    },
+    authoritative: null,
+    unresolved: [],
+    settled: [],
+    markingRead: [],
     phase: "waiting",
+    hostAvailable: true,
+  };
+  const initial = {
+    ...inputs,
     // How the server answered the page's latest read: not yet (`waiting`), with a
     // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
     // where it refused this tab's key), with an error of its own (`faulted`, whose
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
     // what the page's status says about the server, and no semantic epoch.
     reach: { reach: "waiting" } as Reach,
-    hostAvailable: true,
     data: {
       version: null as string | null,
       sources: {} as Record<string, SourceReading>,
     },
-    effective: derive(
-      {
-        revision: null,
-        registry: { $states: {} },
-        authored: new Map(),
-        descriptors: new Map(),
-      },
-      null,
-      [],
-      [],
-      [],
-      "waiting",
-      true,
-    ),
+    effective: derive(inputs),
     semanticEpoch: 0,
   };
   const publisher = createApplicationPublisher(initial, { registry });
@@ -955,15 +926,15 @@ export function createSemanticApplication({
 
   if (presentation) presentation.seal(presentation.begin());
 
-  function derive(
-    document: SemanticDocument,
-    state: AuthoritativeState | null,
-    unresolved: LedgerEntry[],
-    settled: LedgerEntry[],
-    markingRead: ContentVersion[],
-    phase: string,
-    hostAvailable: boolean,
-  ) {
+  function derive({
+    document,
+    authoritative: state,
+    unresolved,
+    settled,
+    markingRead,
+    phase,
+    hostAvailable,
+  }: FoldInputs) {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
     const refused = unresolved.filter((entry) => entry.state === "refused");
@@ -1271,7 +1242,7 @@ export function createSemanticApplication({
     };
   }
 
-  // The parts of the root `derive` folds into `effective`, in its order.
+  // The keys of `FoldInputs`, which a publication compares to decide whether to fold.
   const FOLD_INPUTS = [
     "document",
     "authoritative",
@@ -1280,19 +1251,7 @@ export function createSemanticApplication({
     "markingRead",
     "phase",
     "hostAvailable",
-  ] as const satisfies readonly (keyof typeof initial)[];
-
-  // What the root's inputs fold to.
-  const fold = (root: typeof initial) =>
-    derive(
-      root.document,
-      root.authoritative,
-      root.unresolved,
-      root.settled,
-      root.markingRead,
-      root.phase,
-      root.hostAvailable,
-    );
+  ] as const satisfies readonly (keyof FoldInputs)[];
 
   function publish(changes: Partial<typeof initial>) {
     const prior = publisher.peek();
@@ -1306,7 +1265,7 @@ export function createSemanticApplication({
     // contents did not move keeps its identity: that is what an epoch and every
     // selection compare.
     if (FOLD_INPUTS.some((input) => next[input] !== prior[input]))
-      next.effective = share(prior.effective, fold(next));
+      next.effective = share(prior.effective, derive(next));
     next.data = share(prior.data, next.data);
     next.semanticEpoch =
       prior.semanticEpoch +
@@ -1450,13 +1409,6 @@ export function createSemanticApplication({
         return (reading = widgetReading(next, descriptor));
       }, parts);
     },
-    // A widget's reading of `root`, read once, as its selection reads the published
-    // root: for a root a transition is still computing (`WidgetWord`).
-    widgetReadingIn: (root: SemanticRoot, descriptor: WidgetDescriptor) =>
-      widgetReading(
-        widgetInputs(widgetParts(root, widgetIndex(root)), descriptor),
-        descriptor,
-      ),
     entry,
     identify(revision: number | null, stamp: number | null = null, live = false) {
       return publish({
@@ -1635,6 +1587,21 @@ export function createSemanticApplication({
                 value: spec.record ? foldedValue(event, spec.record) : event.action,
               }
             : null;
+      // The action whose widget's question the gesture speaks for: the action itself,
+      // or the one an undo takes back, drawn, still sending or in the log, whose
+      // `origin` names the widget's kind where no captured descriptor does.
+      const acted =
+        event.kind === "undo"
+          ? (target?.e ??
+            undoTarget?.event ??
+            before.authoritative?.events.find(({ id }) => id === event.undoes))
+          : event;
+      const concerned = acted?.kind === "action" ? acted.widget : null;
+      const kind = concerned
+        ? (before.document.descriptors.get(concerned)?.tag ??
+          (acted && "meaning" in acted ? acted.meaning.state?.origin : null) ??
+          null)
+        : null;
       const added: LedgerEntry = {
         event: structuredClone(event),
         localId,
@@ -1646,25 +1613,22 @@ export function createSemanticApplication({
         state: "sending",
         admitted: null,
         launching,
+        widget: concerned,
       };
       const unresolved = [...before.unresolved, added];
-      const acted = answered && actedOn(added, before);
-      const word =
-        acted &&
-        answered(acted.widget, acted.tag, () => {
-          const next = { ...before, unresolved } as typeof initial;
-          return { ...next, effective: fold(next) };
-        });
-      publish({
-        unresolved:
-          typeof word === "boolean" &&
-          (added.event.kind === "action" || added.event.kind === "undo")
-            ? [
-                ...before.unresolved,
-                { ...added, event: { ...added.event, answered: word } },
-              ]
-            : unresolved,
-      });
+      const word = concerned
+        ? answered?.(concerned, kind, () => {
+            const next = { ...before, unresolved } as typeof initial;
+            return { ...next, effective: derive(next) };
+          })
+        : undefined;
+      // The entry is still this transition's own until it publishes.
+      if (
+        typeof word === "boolean" &&
+        (added.event.kind === "action" || added.event.kind === "undo")
+      )
+        added.event.answered = word;
+      publish({ unresolved });
       return entry(event.attempt);
     },
     // The POST accepted `attempt` as the log's `accepted`.

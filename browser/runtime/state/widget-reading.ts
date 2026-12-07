@@ -5,7 +5,7 @@
    answer they word or judge. */
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { applicationState, selectPart } from "./semantic-state.js";
+import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
 import type { SemanticRoot, WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
 
@@ -103,5 +103,5 @@ export const widgetStateWith = (get: AtomRead, id: string): WidgetState => {
 export const widgetStateIn = (root: SemanticRoot, id: string): WidgetState => {
   const descriptor = root.document.descriptors.get(id);
   if (!descriptor) return (root.effective.widgets.get(id)?.state ?? {}) as WidgetState;
-  return widgetState(applicationState.widgetReadingIn(root, descriptor));
+  return widgetState(widgetReadingIn(root, descriptor));
 };

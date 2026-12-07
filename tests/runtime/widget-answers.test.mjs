@@ -254,11 +254,17 @@ test("a gesture carries the word its widget says of the state the gesture leaves
   }
 });
 
-test("an answered that throws is the widget's failure, and leaves its question open", () => {
+test("an answered that throws is the widget's failure, and leaves its question open", async () => {
   /** @type {unknown[]} */
   const failures = [];
-  const heard = (/** @type {Event} */ event) =>
+  // A listener that hears the failure and sends a gesture of its own.
+  const heard = (/** @type {Event} */ event) => {
     failures.push(/** @type {ErrorEvent} */ (event).error);
+    applicationState.enqueue(
+      { kind: "comment", text: "It broke.", revision: 1, attempt: "after-failure" },
+      "now",
+    );
+  };
   try {
     capturePage('<lf-test-says id="says" ready></lf-test-says>');
     registerWidgetMeta("lf-test-says", {
@@ -267,16 +273,32 @@ test("an answered that throws is the widget's failure, and leaves its question o
       },
     });
     document.addEventListener("error", heard);
-    window.addEventListener("error", heard);
+    const pick = applicationState.enqueue(
+      {
+        kind: "action",
+        widget: "says",
+        action: "pick",
+        detail: { pick: "y" },
+        revision: 1,
+        attempt: "failing-pick",
+      },
+      "now",
+      { answered: widgetAnswered },
+    );
     // The widget would say `ready` answers it; failing, it says nothing, and the
     // gesture says its question is open, so it stays on On Me.
-    assert.equal(widgetAnswered("says", "lf-test-says", readApplication), false);
-    assert.equal(failures.length >= 1, true);
+    assert.equal(pick?.event.answered, false);
+    await Promise.resolve();
+    assert.equal(failures.length, 1);
     assert.match(String(failures[0]), /no word/);
+    // The listener's gesture joins the ledger after the pick rather than being lost.
+    assert.ok(applicationState.entry("failing-pick"));
+    assert.ok(applicationState.entry("after-failure"));
   } finally {
     registerWidgetMeta("lf-test-says", { answered: saysAnswered });
     document.removeEventListener("error", heard);
-    window.removeEventListener("error", heard);
+    applicationState.refuse("failing-pick");
+    applicationState.refuse("after-failure");
     document.body.replaceChildren();
   }
 });

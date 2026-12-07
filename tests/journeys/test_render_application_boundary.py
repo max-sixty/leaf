@@ -392,8 +392,8 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
           const pending = readLeafPresentation().pending;
           return document.querySelector('.lf-floating-panel #thread-local') &&
             pending.includes('thread') &&
-            pending.includes('widget:thread-local:preparation') &&
-            pending.includes('widget:page-local:preparation');
+            pending.includes('widget:thread-local:render') &&
+            pending.includes('widget:page-local:render');
         }""",
     )
     page.evaluate(
@@ -410,9 +410,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         "data-rendered-choice", "chosen"
     )
     assert page.evaluate("allReady") is False
-    assert "widget:page-local:preparation" in page.evaluate(
-        "readLeafPresentation().pending"
-    )
+    assert "widget:page-local:render" in page.evaluate("readLeafPresentation().pending")
     page.evaluate("pagePreparation.release('page')")
     page.wait_for_function("allReady")
 
@@ -449,7 +447,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         """() => document.querySelector('.lf-floating-panel #thread-failing') &&
           readLeafPresentation().pending.includes('thread') &&
           readLeafPresentation().pending.includes(
-            'widget:thread-failing:preparation'
+            'widget:thread-failing:render'
           )""",
     )
     expect_open_threads(page, 2)

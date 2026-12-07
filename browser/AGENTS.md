@@ -127,9 +127,9 @@ header lists what it credits.
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI tree
-  directly into `<body>`. Each widget renders inside a `Seat` that draws the authored
-  children as its loading fallback while its module loads and swaps in the widget once
-  ready.
+  directly into `<body>`. Each widget renders inside a `Seat` that loads its module via
+  `Component.lazy` (showing `inert` authored children while the module or initial page
+  data loads) and swaps in the widget once ready.
 - **A widget grows with its content** and keeps its visible geometry as its state
   updates. It scrolls inside itself only where its task needs a region kept in view
   while its contents move, or for a live stream, and then declares
@@ -488,7 +488,8 @@ sets its declared marks on the element. Leaf draws the page as one Effect UI tre
 directly in `<body>` (`runtime/records/leaf-root.js`, `runtime/readings/authored-tree.js`),
 and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
-the widget module with `Component.lazy`, and renders the component's inner view. Every
+its module lazily via `Component.lazy` (showing `inert` authored children while the
+module or initial page data loads), and wraps its inner view. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome draws with Effect UI a whole surface at a

@@ -84,6 +84,7 @@ Two classic models.</pre></lf-code>
         "data-lf-applied", re.compile(".")
     )
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
+    expect(page.locator("template#lf-source")).to_have_count(1)
     expect(page.locator(PANEL)).to_have_count(0)
     expect(page.locator("#gate-code .lf-code-line")).to_have_count(0)
     expect(page.locator("#draft-ops .lf-draft-body")).to_have_count(0)

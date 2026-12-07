@@ -142,9 +142,8 @@ export function holdFocus(
   // container marked for an active editor transfer (`markTransferring`) is owned by
   // that transfer, not lost by `scope`.
   const rescuedOut = () =>
-    deepFocus() === node &&
-    node.isConnected &&
-    !renderedUnder(node, scope) &&
+    ((deepFocus() === node && node.isConnected && !renderedUnder(node, scope)) ||
+      !node.isConnected) &&
     isTransferring(node);
   const guarded = (each: FocusRestore): FocusRestore =>
     alike

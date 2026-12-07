@@ -290,7 +290,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
   }
 }
 
-/* In a reading column (`--lf-measure` set, outside a sidebar) with room in its start
+/* In a reading column (`--lf-allocates-space: 1`, outside a sidebar) with room in its start
  * gutter (`width >= 55rem`, giving at least 80px beside the 720px column) on a screen at
  * least 30rem tall under a mouse, the map fixes itself into the gutter. `inset-inline-start: auto`
  * retains the column's static start edge (including inside `<lf-part>` and `<lf-tab>`),
@@ -307,29 +307,22 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
  * past that 15rem rail. */
 @media screen and (hover: hover) and (pointer: fine) and (height >= 30rem) {
   @scope (html[data-lf-interactive]) {
-    @scope (body > main > [data-lf-views="parts"]) {
-      @container not style(--lf-layout-box: 1) {
-        :scope {
-          --lf-toc-parts: 1;
-        }
-      }
-      @container style(--lf-toc-parts: 1) {
-        @container lf-shell (width >= 44rem) {
-          @container (width < 70rem) {
-            :scope > * {
-              --lf-toc-no-spine: 1;
-            }
+    @scope (body > main[data-lf-layout-shell="parts"] > [data-lf-views="parts"]) {
+      @container lf-shell (width >= 44rem) {
+        @container (width < 70rem) {
+          :scope {
+            --lf-toc-no-spine: 1;
           }
-          @container (width >= 70rem) {
-            :scope > * {
-              --lf-toc-parts-rail: 15rem;
-            }
+        }
+        @container (width >= 70rem) {
+          :scope {
+            --lf-toc-parts-rail: 15rem;
           }
         }
       }
     }
   }
-  @container style(--lf-measure) and (not style(--lf-wide-page)) and (not style(--lf-toc-no-spine: 1)) {
+  @container style(--lf-allocates-space: 1) and (not style(--lf-wide-page)) and (not style(--lf-toc-no-spine: 1)) {
     @container (width >= 55rem) and style(--lf-track-beside: 0) {
       lf-toc {
         --lf-toc-height: calc(var(--lf-view-height) - 2 * var(--lf-sp-4));

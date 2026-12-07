@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -59,7 +60,7 @@ function showing(read) {
     $modules: { ...modules },
     [tag]: {},
   });
-  defineWidget(tag, Shows);
+  defineTestWidget(tag, Shows);
   const mount = (parent) => {
     const holder = document.createElement("div");
     parent.append(holder);

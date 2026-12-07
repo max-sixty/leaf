@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -66,7 +67,7 @@ test("a bound element draws its source only once the page has read it", async ()
         return h.span.onMount(Record({ revision })).children(revision ?? "no data");
       },
     });
-    defineWidget(tag, Widget);
+    defineTestWidget(tag, Widget);
   }
   const tpl = document.createElement("template");
   tpl.innerHTML =

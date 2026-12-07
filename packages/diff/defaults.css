@@ -12,8 +12,8 @@
 
 /* The shared source primitive owns pre-upgrade appearance. The rendered diff keeps
  * code typography while its drawing scrolls the evidence, and the `<pre>` the author
- * wrote the patch in stays among its children, where Leaf reads it, unseen once the
- * files or the box saying why they can't be drawn stand in its place. */
+ * wrote the patch in stays among its children, unseen once the rendered diff stands in
+ * its place (and visible beside `.lf-error` if the diff fails to load or render). */
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
@@ -27,8 +27,7 @@ lf-diff[data-lf-rendered] {
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
 }
-lf-diff[data-lf-rendered] > pre,
-lf-diff[data-lf-failed] > pre {
+lf-diff[data-lf-rendered] > pre {
   display: none !important;
 }
 

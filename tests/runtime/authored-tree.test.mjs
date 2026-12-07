@@ -1,15 +1,26 @@
-/* Single-tree `AuthoredTree`, `Seat`, `walkSource`, `reviseSource`, `FallbackCarry`,
+/* Single-tree `AuthoredTree`, `Seat`, `walkSource`, `reviseSource`,
    and scoped `Kept`/`Output` invariants (Phase 2 regression coverage). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
   drawAuthored,
   drawSource,
+  HoldPresentation,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
+import {
+  drawDescriptors,
+  stageWidgetDescriptors,
+} from "/runtime/records/widget-descriptors.js";
+import {
+  readApplicationPresentation,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { renderingState } from "/runtime/base/rendering.js";
 import "/runtime/host/widget-seat.js";
 import {
   indexSourceById,
@@ -57,7 +68,7 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     "lf-nest": {},
     $modules: { "lf-nest": "widgets/lf-nest.js" },
   });
-  defineWidget("lf-nest", Nest);
+  defineTestWidget("lf-nest", Nest);
 
   const counts = [];
   for (let depth = 1; depth <= 6; depth++) {
@@ -94,7 +105,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
     "lf-boom": {},
     $modules: { "lf-boom": "widgets/lf-boom.js" },
   });
-  defineWidget("lf-boom", Boom);
+  defineTestWidget("lf-boom", Boom);
 
   const body = document.createElement("div");
   document.body.append(body);
@@ -137,7 +148,7 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
     "lf-listing": {},
     $modules: { "lf-listing": "widgets/lf-listing.js" },
   });
-  defineWidget("lf-listing", Listing);
+  defineTestWidget("lf-listing", Listing);
 
   const body = document.createElement("div");
   document.body.append(body);
@@ -320,5 +331,229 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
   } finally {
     dropSourceIndex(msgScope, token);
     pageProd.release();
+  }
+});
+
+test("two anonymous widgets in one scope keep independent Seat identity, local state, readiness, and disposal", async () => {
+  const Msg = UiSchema.TaggedEnum({
+    Bump: {},
+    Settle: {},
+  });
+  const AnonCounter = Html.component({
+    name: "AnonCounter",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Struct({ count: Schema.Number, waiting: Schema.Boolean }),
+    message: Msg,
+  }).make({
+    init: ($) => ({
+      count: 0,
+      waiting: $.props.attrs?.hold === "yes",
+    }),
+    update: {
+      Bump: ($) => $.evolve({ count: $.model.count + 1 }),
+      Settle: ($) => $.evolve({ waiting: false }),
+    },
+    subscriptions: ({ model }) =>
+      model.waiting ? [HoldPresentation("anon-hold")] : [],
+    view: (h, model) =>
+      h.div.children(
+        h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
+        h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+      ),
+  });
+  adoptRegistry({
+    "lf-anon-pair": {},
+    $modules: { "lf-anon-pair": "widgets/lf-anon-pair.js" },
+  });
+  defineTestWidget("lf-anon-pair", AnonCounter);
+
+  const initial = parseNodes(
+    '<lf-anon-pair hold="yes"></lf-anon-pair><lf-anon-pair></lf-anon-pair>',
+  );
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(body, initial);
+  try {
+    await settled();
+    const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
+    assert.ok(first && second);
+    // Second instance settled immediately; first holds presentation via HoldPresentation.
+    assert.equal(second.hasAttribute("data-lf-rendered"), true);
+    assert.equal(first.hasAttribute("data-lf-rendered"), false);
+    assert.ok(
+      readApplicationPresentation().pending.some((r) =>
+        r.startsWith("seat:lf-anon-pair:"),
+      ),
+    );
+    // Independent local state: clicking bump on first leaves second untouched.
+    first.querySelector(".bump").click();
+    await settled();
+    assert.equal(first.querySelector(".bump").textContent, "1");
+    assert.equal(second.querySelector(".bump").textContent, "0");
+    // Releasing first's HoldPresentation settles its Seat and clears pending presentation.
+    first.querySelector(".settle").click();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(first.hasAttribute("data-lf-rendered"), true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+    // Revising to drop the second anonymous instance keeps the first instance's state alive.
+    const revised = reviseSource(
+      initial,
+      parseNodes('<lf-anon-pair hold="yes"></lf-anon-pair>'),
+      {
+        held: "/r1",
+        arriving: "/r2",
+      },
+    );
+    tree.revise(revised);
+    await settled();
+    assert.equal(body.querySelectorAll("lf-anon-pair").length, 1);
+    assert.equal(body.querySelector("lf-anon-pair .bump").textContent, "1");
+  } finally {
+    tree.close();
+    body.remove();
+  }
+});
+
+test("portable lf-diff mounts on a plain HTML page without Leaf runtime or composed registry", async () => {
+  // Ensure plain-page mode (no data-lf-interactive, no mounted Leaf app).
+  document.documentElement.removeAttribute("data-lf-interactive");
+  adoptRegistry({});
+  await import("../../packages/diff/widgets/lf-diff.js");
+  assert.ok(customElements.get("lf-diff"), "lf-diff registers PortableWidgetElement");
+
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-diff id="plain-diff" view="file" collapsed><pre>' +
+    "diff --git a/hello.txt b/hello.txt\n" +
+    "--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1 @@\n-old line\n+new line\n" +
+    "</pre></lf-diff>";
+  document.body.append(host);
+  try {
+    await settled();
+    const diffEl = host.querySelector("lf-diff");
+    assert.ok(diffEl);
+    assert.equal(diffEl.hasAttribute("data-lf-rendered"), true);
+    assert.equal(diffEl.hasAttribute("data-lf-failed"), false);
+    assert.equal(diffEl.querySelector(".lf-error"), null);
+    assert.match(diffEl.textContent ?? "", /hello\.txt/);
+  } finally {
+    host.remove();
+  }
+});
+
+test("duplicate PendingTaskEvent with the same promise does not leak a rendering hold", async () => {
+  const unseated = document.createElement("div");
+  document.body.append(unseated);
+  const { promise, resolve } = Promise.withResolvers();
+  try {
+    unseated.dispatchEvent(new PendingTaskEvent(promise));
+    unseated.dispatchEvent(new PendingTaskEvent(promise));
+    assert.equal(renderingState().preparationsSettled, false);
+    resolve();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(renderingState().preparationsSettled, true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+  } finally {
+    unseated.remove();
+  }
+});
+
+test("widget A statically importing B that calls defineWidget and throws fails B's Seat", async () => {
+  // Ensure Leaf-page mode (previous plain-page test removed data-lf-interactive).
+  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
+  document.documentElement.setAttribute("data-lf-interactive", "");
+  adoptRegistry({
+    "lf-parent-a": {},
+    "lf-dep-b": {},
+    $modules: {
+      "lf-parent-a": "widgets/lf-parent-a.js",
+      "lf-dep-b": "widgets/lf-dep-b.js",
+    },
+  });
+  registerTestWidgetSource(
+    "lf-dep-b",
+    `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+     import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+     const DepB = Html.component({
+       name: "DepB",
+       props: Schema.Struct({ ...widgetProps }),
+       model: Schema.Null,
+       message: UiSchema.TaggedEnum({}),
+     }).make({
+       init: () => null,
+       update: {},
+       view: (h) => h.span.children("should not mount"),
+     });
+     defineWidget("lf-dep-b", DepB);
+     throw new Error("module B failed after defineWidget");`,
+  );
+  registerTestWidgetSource(
+    "lf-parent-a",
+    `import "/widgets/lf-dep-b.js";
+     export default {};`,
+  );
+
+  // Widget A statically imports B: B runs defineWidget and throws, rejecting A's import
+  // without ever going through widget-loader's dynamic import of B.
+  await assert.rejects(
+    () => import("/widgets/lf-parent-a.js"),
+    /module B failed after defineWidget/,
+  );
+
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    parseNodes('<lf-dep-b id="dep-b"><p>Authored fallback</p></lf-dep-b>'),
+  );
+  try {
+    await settled();
+    const el = body.querySelector("lf-dep-b");
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.match(
+      el.querySelector(".lf-error")?.textContent ?? "",
+      /module B failed after defineWidget/,
+    );
+    assert.doesNotMatch(el.textContent ?? "", /should not mount/);
+  } finally {
+    tree.close();
+    body.remove();
+    if (!hadInteractive)
+      document.documentElement.removeAttribute("data-lf-interactive");
+  }
+});
+
+test("PendingTaskEvent from a child of a non-module declared widget holds its named widget region", async () => {
+  adoptRegistry({
+    "lf-script-only": {},
+    $modules: {},
+  });
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-script-only id="script-w"><button type="button">Run</button></lf-script-only>';
+  document.body.append(host);
+  drawDescriptors(stageWidgetDescriptors(host));
+  const button = host.querySelector("button");
+  assert.ok(button);
+  const { promise, resolve } = Promise.withResolvers();
+  try {
+    button.dispatchEvent(new PendingTaskEvent(promise));
+    assert.ok(
+      readApplicationPresentation().pending.includes("widget:script-w:render"),
+      `expected widget:script-w:render in ${JSON.stringify(readApplicationPresentation().pending)}`,
+    );
+    resolve();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(
+      readApplicationPresentation().pending.includes("widget:script-w:render"),
+      false,
+    );
+  } finally {
+    host.remove();
   }
 });

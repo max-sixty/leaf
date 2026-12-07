@@ -1446,7 +1446,8 @@ def test_a_wait_delivers_input_even_after_its_hooks_stop(page_dir, monkeypatch, 
     transaction_model.claim_page(page_dir)
     assert session_model.cmd_wait(page_dir) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert f"leaf delivery ack {payload['id']} && leaf wait" in payload["acknowledge"]
+    assert f"leaf delivery ack {payload['id']}" in payload["acknowledge"]
+    assert "`leaf wait" in payload["acknowledge"]
     assert [event["id"] for event in payload["batches"][0]["events"]] == [first["id"]]
     delivery_ack_model.cmd_delivery_ack(payload["id"])
 

@@ -493,26 +493,25 @@ def wait_acknowledgement(
     harness: Harness | None, page_dir: Path
 ) -> Callable[[str], str]:
     """What a `leaf wait` delivery of `page_dir` tells its reader about
-    acknowledging it.
+    acknowledging it and starting the next wait.
 
-    Printing is not receipt, so the reader of the wait confirms it and starts the
-    next wait in one command, in the way its harness runs a wait; `&&` starts no
-    wait after a refused acknowledgement. A reader with no harness session names
-    the page again, since it has no ownership set for an unnamed wait to watch,
-    and its wait named one page, so the delivery carries that page alone. It is
-    stated once for the delivery, ahead of the batches, where output cut off
-    partway still shows it."""
+    Printing is not receipt, so the reader confirms receipt with `leaf delivery
+    ack` before handling the batch, then starts the next `leaf wait` once the
+    batch is handled (so `cmd_wait`'s `status: open` declaration follows the
+    batch's last save and clears lingering starts). A reader with no harness
+    session names the page again, since it has no ownership set for an unnamed
+    wait to watch, and its wait named one page, so the delivery carries that
+    page alone. It is stated once for the delivery, ahead of the batches, where
+    output cut off partway still shows it."""
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
     def acknowledge(delivery_id: str) -> str:
-        command = f"leaf delivery ack {delivery_id} && {rearm}"
         return (
             "If the output was cut off, reread it with "
             f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
-            f"Then, before any other work, {run_ack(command)}, which confirms "
-            "this delivery and waits for the next. If you forward the delivery "
-            "instead of handling it, acknowledge once it arrives where you sent it."
+            f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
+            f"to confirm receipt. Once the batch is handled, {run_ack(rearm)}."
         )
 
     return acknowledge

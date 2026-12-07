@@ -168,8 +168,9 @@ comparing the name. A watcher is one of:
   and `PreInvocation` delivers the batch before the woken turn's first model step.
 - **A model wait**: `leaf wait` runs the model starts itself. Every explicit wait prints
   the delivery; a large one comes in parts, and after the last part
-  `leaf delivery ack <delivery-id> && leaf wait` advances the cursor and starts the
-  next wait, which names the page again where no harness session holds it.
+  `leaf delivery ack <delivery-id>` advances the cursor before handling the batch, then
+  `leaf wait` starts the next wait (naming the page again where no harness session holds
+  it) and declares held non-closed pages open.
 - **The adapter**: one detached process per Codex task, holding the task's wait
   lease and a lease of its own (`codex_run.py`), in the desktop app, an IDE extension
   or a terminal. A desktop chat a window of the app has opened takes each delivery as

@@ -68,8 +68,8 @@ In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's
 directory in Codex's writable roots ("Agent sandboxes" in `README.md`; if missing, pass the
 config line from the tool's first result to the user).
 
-Without the adapter: run `leaf wait` in unified exec (polled with `write_stdin`, acking with
-`leaf delivery ack <id> && leaf wait`).
+Without the adapter: confirm each batch with `leaf delivery ack <id>` before handling it,
+then run `leaf wait` in unified exec (polled with `write_stdin`) once the batch is handled.
 
 ## Antigravity
 

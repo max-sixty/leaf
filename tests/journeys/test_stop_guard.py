@@ -113,10 +113,8 @@ def test_agent_sees_codex_watcher_recovery(codex_claimed_page, capsys, snapshot)
         acknowledge = session_model.wait_acknowledgement(
             codex_model.CodexHarness("codex-thread", "Codex"), page
         )("0a1b2c3d")
-        assert (
-            "run `leaf delivery ack 0a1b2c3d && leaf wait` in unified exec"
-            in acknowledge
-        )
+        assert "run `leaf delivery ack 0a1b2c3d`" in acknowledge
+        assert "run `leaf wait` in unified exec" in acknowledge
         assert "background" not in acknowledge
         # The adapter's second lease proves that the watcher can deliver into a
         # later turn. With that adapter alive, this turn may end normally.

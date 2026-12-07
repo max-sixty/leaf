@@ -828,9 +828,10 @@ A route is how new user input reaches the agent's task:
   leaf wait          The agent runs `leaf wait` in the background. It prints
                      the delivery as JSON and exits, and the harness hands that
                      output to the agent as the command's result, which wakes
-                     it. The agent acknowledges the delivery itself and waits
-                     again, with `leaf delivery ack <delivery-id> && leaf wait`,
-                     and answers with `leaf thread reply <answer.ref>`. A Codex
+                     it. The agent acknowledges the delivery with
+                     `leaf delivery ack <delivery-id>` before handling it, answers
+                     with `leaf thread reply <answer.ref>`, then runs `leaf wait`
+                     again once the batch is handled. A Codex
                      task without Leaf's adapter uses this route, and so does a
                      bare shell.
   Claude Code hook   Leaf's native hook watcher runs between turns. When input

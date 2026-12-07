@@ -461,11 +461,9 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
     assert reading is not None
     assert reading["next"] is None
     # A reader with no harness session names the page its wait watched again.
-    assert (
-        f"leaf delivery ack {payload['id']}"
-        if transport == "pointer"
-        else f"leaf delivery ack {payload['id']} && leaf wait {claimed}"
-    ) in reading["acknowledge"]
+    assert f"leaf delivery ack {payload['id']}" in reading["acknowledge"]
+    if transport != "pointer":
+        assert f"`leaf wait {claimed}`" in reading["acknowledge"]
     assert acknowledged_through(claimed) == 0
     delivery_ack_model.cmd_delivery_ack(payload["id"])
     assert acknowledged_through(claimed) == event["seq"]
@@ -474,7 +472,8 @@ def test_a_large_pointer_read_is_bounded_and_losslessly_paged(claimed, transport
 def test_a_standalone_wait_names_a_page_path_with_spaces_as_one_argument(tmp_path):
     page_dir = tmp_path / "leaf page"
     acknowledge = session_model.wait_acknowledgement(None, page_dir)("d1")
-    assert f"leaf delivery ack d1 && leaf wait '{page_dir}'" in acknowledge
+    assert "leaf delivery ack d1" in acknowledge
+    assert f"`leaf wait '{page_dir}'`" in acknowledge
 
 
 @pytest.mark.parametrize("harness_name", ["claude-code", "codex"])

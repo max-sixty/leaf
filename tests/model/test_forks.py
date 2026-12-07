@@ -137,14 +137,14 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     assert on_it(claimed) == []
     assert listed(claimed) == [basis(claimed, asked, asked)]
 
-    question = forks_model.ask("s1", basis(claimed, asked, asked), [])
-    assert question is not None
-    assert question["prompt"].startswith(forks_model.LINE_OPENING)
-    assert "Why a 2-second poll?" in question["prompt"]
-    assert "ends where the session last sent it to the model" in question["prompt"]
+    [line_fork] = forks_model.ask("s1", basis(claimed, asked, asked), [])
+    prompt = line_fork["request"]["prompt"]
+    assert prompt.startswith(forks_model.LINE_OPENING)
+    assert "Why a 2-second poll?" in prompt
+    assert "ends where the session last sent it to the model" in prompt
     posted = forks_model.route(
         "s1",
-        question["thread"],
+        line_fork["basis"]["thread"],
         answer=line_answer(" checking why the poll is 2 s\n"),
         failed=None,
     )
@@ -234,9 +234,9 @@ def test_a_turn_joining_a_round_before_its_line_gets_a_line_fork_about_all(
         "s1", earlier, answer=line_answer("checking why 30 s"), failed=None
     )
     assert stale["outcome"] == "dropped", stale
-    question = forks_model.ask("s1", later, [])
-    assert question is not None
-    assert ("why not 20?" if joins == "reply" else "Why 40 s?") in question["prompt"]
+    [line_fork] = forks_model.ask("s1", later, [])
+    joined = "why not 20?" if joins == "reply" else "Why 40 s?"
+    assert joined in line_fork["request"]["prompt"]
     posted = forks_model.route(
         "s1", later, answer=line_answer("weighing the interval"), failed=None
     )
@@ -277,7 +277,7 @@ def test_a_pick_after_the_rounds_message_takes_its_line(claimed):
     )
     round_ = basis(claimed, asked["id"], message["id"])
     assert listed(claimed) == [round_]
-    assert forks_model.ask("s1", round_, []) is not None
+    assert forks_model.ask("s1", round_, [])
     posted = forks_model.route(
         "s1", round_, answer=line_answer("filing the issue"), failed=None
     )
@@ -305,7 +305,7 @@ def test_a_line_the_agent_spoke_before_goes_in_nowhere(claimed, first):
         )
     else:
         thread_model.cmd_edit(claimed, earlier["id"], "Five s.")
-    assert forks_model.ask("s1", round_, []) is None
+    assert forks_model.ask("s1", round_, []) == []
     dropped = forks_model.route(
         "s1", round_, answer=line_answer("making it five"), failed=None
     )
@@ -348,7 +348,7 @@ def test_a_repeated_line_fork_step_posts_nothing_more(claimed):
     round_ = basis(claimed, asked["id"], asked["id"])
     posted = forks_model.route("s1", round_, answer=line_answer("looking"), failed=None)
     assert posted["outcome"] == "posted", posted
-    assert forks_model.ask("s1", round_, []) is None
+    assert forks_model.ask("s1", round_, []) == []
     again = forks_model.route("s1", round_, answer=line_answer("again"), failed=None)
     assert again["outcome"] == "dropped", again
     assert agents_words(claimed) == ["looking"]
@@ -380,7 +380,7 @@ def test_a_line_fork_of_a_session_the_page_has_left_writes_nothing(claimed):
     nothing."""
     asked = said(claimed, "Who holds this?")
     round_ = basis(claimed, asked["id"], asked["id"])
-    assert forks_model.ask("s2", round_, []) is None
+    assert forks_model.ask("s2", round_, []) == []
     dropped = forks_model.route(
         "s2", round_, answer=line_answer("checking"), failed=None
     )
@@ -406,22 +406,25 @@ def test_a_round_the_agent_spoke_in_gets_no_line_and_the_next_round_does(claimed
     thread_model.post_reply(claimed, {"responds": more["id"]}, "In `forks._line`.")
     follow_up = said(claimed, "Thanks. Does the follower too?", parent=asked["id"])
     assert listed(claimed) == [basis(claimed, asked["id"], follow_up["id"])]
-    question = forks_model.ask("s1", basis(claimed, asked["id"], follow_up["id"]), [])
-    assert question is not None
-    assert "In `forks._line`." in question["prompt"]
+    [line_fork] = forks_model.ask(
+        "s1", basis(claimed, asked["id"], follow_up["id"]), []
+    )
+    assert "In `forks._line`." in line_fork["request"]["prompt"]
 
 
 def test_the_running_tool_reaches_the_prompt(claimed):
     """Mid-turn, the session's last request predates the call it is running, so the
     fork's prompt names that call."""
     asked = said(claimed, "What are you running?")
-    question = forks_model.ask(
+    [line_fork] = forks_model.ask(
         "s1",
         basis(claimed, asked["id"], asked["id"]),
         [{"tool": "Bash", "input": {"command": "pytest -x", "description": "tests"}}],
     )
-    assert question is not None
-    assert 'Bash command: "pytest -x" description: "tests"' in question["prompt"]
+    assert (
+        'Bash command: "pytest -x" description: "tests"'
+        in (line_fork["request"]["prompt"])
+    )
 
 
 def long_thread(page_dir) -> tuple[dict, list[dict]]:
@@ -441,13 +444,13 @@ def long_thread(page_dir) -> tuple[dict, list[dict]]:
     return opened, later
 
 
-def asked_in(page_dir, opened: dict, text: str) -> tuple[dict, dict]:
-    """The user's newest message in the thread `opened` began, and what Leaf asks the
-    module to fork for it (`forks.ask`)."""
+def asked_in(page_dir, opened: dict, text: str) -> tuple[dict, list[dict]]:
+    """The user's newest message in the thread `opened` began, and the forks Leaf asks
+    the module to make for it (`forks.ask`)."""
     newest = said(page_dir, text, parent=opened["id"])
-    question = forks_model.ask("s1", basis(page_dir, opened["id"], newest["id"]), [])
-    assert question is not None
-    return newest, question
+    return newest, forks_model.ask(
+        "s1", basis(page_dir, opened["id"], newest["id"]), []
+    )
 
 
 def test_a_long_threads_summary_stays_the_forks_once_the_agent_speaks_first(
@@ -480,22 +483,21 @@ def test_a_line_fork_reads_the_whole_of_a_long_thread(claimed):
     leaves the middle to `leaf page state`, which a line fork can't run, so the fork's
     prompt carries every message of the thread."""
     opened, _ = long_thread(claimed)
-    newest, question = asked_in(claimed, opened, "And the newest?")
+    newest, [line_fork, *_] = asked_in(claimed, opened, "And the newest?")
     with PageTransaction(claimed) as page:
         [bounded] = delivery_model.batch_data(claimed, page, [newest])["threads"]
     assert bounded["elided"]["messages"] == 4
     assert "Follow-up 1?" not in json.dumps(bounded)
-    assert "Follow-up 1?" in question["prompt"]
-    assert '"messages": 0' in question["prompt"]
+    assert "Follow-up 1?" in line_fork["request"]["prompt"]
+    assert '"messages": 0' in line_fork["request"]["prompt"]
 
 
 def summary_beside(page_dir) -> tuple[dict, list[dict], dict, dict]:
     """A long thread, the user's newest message in it, and the summary fork Leaf asks
     for beside its line fork: the thread's opening, its later messages, the newest
-    message, and the summary fork's `{"prompt", "basis"}`."""
+    message, and the summary fork's instruction."""
     opened, later = long_thread(page_dir)
-    newest, question = asked_in(page_dir, opened, "And the newest?")
-    [summary] = question["beside"]
+    newest, [_, summary] = asked_in(page_dir, opened, "And the newest?")
     return opened, later, newest, summary
 
 
@@ -546,10 +548,11 @@ def test_a_long_thread_is_summarized_by_a_fork_beside_its_line_fork(claimed, lan
         hint["from"],
         hint["through"],
     )
-    assert summary["prompt"].startswith("<leaf-summary-fork>")
-    assert "Follow-up 1?" in summary["prompt"]
-    assert "> Fold what compresses most" in summary["prompt"]
-    assert "> A summary is what the user reads" in summary["prompt"]
+    prompt = summary["request"]["prompt"]
+    assert prompt.startswith("<leaf-summary-fork>")
+    assert "Follow-up 1?" in prompt
+    assert "> Fold what compresses most" in prompt
+    assert "> A summary is what the user reads" in prompt
 
     outcome = summarized(summary, {**hint, "text": "The TTL went to ten, then five."})
     assert outcome["outcome"] == "summarized"

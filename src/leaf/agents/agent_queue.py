@@ -17,15 +17,14 @@ passages. A line another part of Leaf queues may still wake an idle session (`qu
 tells the agent of work it now owes.
 
 The turn-end check queues each page's lines under the same locks as that page's
-write (`queue_locked`), so a later page's failure loses no earlier page's lines; the
-summary fork and vendoring queue theirs outside any page's write (`queue`). The next
-prompt or tool-boundary hook adds the lines to the agent's context
+write (`queue_locked`), so a later page's failure loses no earlier page's lines. The
+next prompt or tool-boundary hook adds the lines to the agent's context
 (`hook_transport.carry_turn`), so the agent knows what Leaf wrote and found without
-spending a turn on them. A line
-leaves the queue once a hook has printed it (`heard`), so a prompt that Escape drops
-loses its lines: what Leaf wrote stays on the page, as a question stays On Me and
-`leaf page state` lists it, but the agent isn't told. Confirming the lines from the
-transcript, as `delivery.confirm_entered` does for input, would close that gap.
+spending a turn on them. A line leaves the queue once a hook has printed it
+(`heard`), so a prompt that Escape drops loses its lines: what Leaf wrote stays on the
+page, as a question stays On Me and `leaf page state` lists it, but the agent isn't
+told. Confirming the lines from the transcript, as `delivery.confirm_entered` does for
+input, would close that gap.
 """
 
 from leaf.base.sessions import session_lock_path
@@ -42,13 +41,9 @@ QUEUED = Record(
     "agent_queue",
     described(
         "The lines Leaf queued for a session's next step, in the state home's "
-        "`sessions/<digest>.agent_queue` (`state.session_file`): one for each record "
-        "the turn-end check wrote, each finding it passes on and each repair "
-        "(`turn_end_check`), one for each summary a summary fork wrote or left to "
-        "the agent (`summary_fork`), and one for a renewal Leaf held back "
-        "(`vendoring.follow_copy`). Each says whether it wakes the session while it "
-        "is idle, until a hook has printed the line (`wake`), which only the "
-        "renewal's does.",
+        "`sessions/<digest>.agent_queue` (`state.session_file`), each saying "
+        "whether it wakes the session while it is idle, until a hook has printed "
+        "the line (`wake`).",
         object_schema(
             {
                 "lines": {

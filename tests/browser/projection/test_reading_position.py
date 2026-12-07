@@ -335,9 +335,9 @@ def test_taking_back_a_place_just_read_moves_nothing(browser, serve, edge):
             " onto several lines in a narrow column</h2>"
         ),
         "padded-code": (
+            # One line at any font, so the edge cuts the line holding the code.
             "<p id='cut'>Words before <code style='padding-top: 32px;"
-            " display: inline-block'>/tmp</code> and words after it on the line"
-            " the user reads, long enough to quote.</p>"
+            " display: inline-block'>/tmp</code> and after it.</p>"
         ),
     }
     page = open_page(

@@ -116,7 +116,7 @@ def _elapsed(rows: list[dict]) -> dict:
     return _compact_spread(spread(rows, seconds))
 
 
-def _clerk_reading(pages: list[dict]) -> dict:
+def _turn_end_check_reading(pages: list[dict]) -> dict:
     """A check runs once over all held pages. Each page records its own effects
     with the same run id and model usage. A row without that id describes a
     page but cannot establish another model call."""
@@ -896,7 +896,7 @@ def review_sessions(
         },
         "cli": _cli_report(commands),
         "automation": {
-            "turn_end_check": _clerk_reading(kept),
+            "turn_end_check": _turn_end_check_reading(kept),
             "page_repair": _fork_reading(
                 [row for item in kept for row in item["page_repair"]]
             ),

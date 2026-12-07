@@ -63,8 +63,9 @@ import type {
 } from "../../browser/types/contract.js";
 import { hex, type SiteManifest } from "./routing";
 
-// The lowercase hex SHA-256 of `bytes`: a chunk's name and a publication's identity.
-async function sha256Hex(bytes: BufferSource): Promise<string> {
+// The lowercase hex SHA-256 of `bytes`: a chunk's name, a publication's identity,
+// and the container-response body integrity check (`index.ts`).
+export async function sha256Hex(bytes: BufferSource): Promise<string> {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
 }
 

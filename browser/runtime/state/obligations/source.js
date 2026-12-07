@@ -1,7 +1,39 @@
-/* Compiled from source.ts by build/typescript.mjs; edit that file. */ /* Source-kind selection over canonical obligation records, and the indexes of where a
-   list's records stand by the ids their sources name. The source owns the answer's
-   shape, so selection preserves that relationship for every reader. */
+/* Compiled from source.ts by build/typescript.mjs; edit that file. */ /* Source-kind selection over canonical obligation records, the indexes of where a
+   list's records stand by the ids their sources name, and the server's own spellings of
+   a record this tab writes before the server reads its gesture. The source owns the
+   answer's shape, so selection preserves that relationship for every reader. */
 
+
+/** The standing of something open on `actor`, before anyone is seen at work on it
+ * (`standing.on`). */
+export const on = (actor                  ) =>
+  ({ next_actor: actor, state: "waiting", reason: null, outcome: null })         ;
+
+/** The standing of something that ended with `outcome` (`standing.ended`). */
+export const ended = (outcome        ) =>
+  ({ next_actor: null, state: "done", reason: null, outcome })         ;
+
+/** The record an update the user handed over publishes while someone owes it a move
+ * (`obligations.update_obligation`): `source` is the input's id, `subject` the thread or
+ * widget it stands on. */
+export const updateObligation = (
+  source        ,
+  subject                           ,
+  thread               ,
+  message               ,
+  nextActor                  ,
+) => ({
+  id: `update:${source}`,
+  source: { kind: "update"         , id: source, subject },
+  thread,
+  message,
+  prompt: { text: null, target: subject.id },
+  answer: null,
+  end: null,
+  ...on(nextActor),
+  seen: false,
+  workflow: null,
+});
 
 /** An obligation the user answers through its source, a widget or a message: every
  * one but an update handed over and a to-do. */

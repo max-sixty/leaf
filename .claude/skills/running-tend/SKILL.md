@@ -5,425 +5,158 @@ description: Project-specific instructions loaded by tend workflows alongside AG
 
 # Running tend — leaf
 
-A run tests in the environment its workflow prepared, without `wt setup`, whose system
-packages need privileges the sandbox lacks.
+Run tests in the environment the workflow already prepared. Skip `wt setup`: its system
+package installation needs privileges the Tend sandbox lacks.
 
 ## Landing
 
-Tend uses `merge: yolo`. **Fixing a CI failure's cause** defines when a CI
-repair can land without maintainer approval.
+Tend runs in `merge: yolo`, so most pull requests land on Tend's own review and CI.
 
-Changes to workflows, Tend's configuration, CODEOWNERS, or agent instructions
-require the control-plane owner's fresh approval.
+- **Control-plane approval.** Changes to workflows, Tend's configuration, `CODEOWNERS`,
+  or agent instructions require fresh approval from the control-plane owner.
+- **Squash descriptions.** GitHub squashes with `PR_TITLE` and `PR_BODY`, so the pull
+  request description becomes `main`'s commit message. Hold its claims to the same
+  standard as the diff.
+- **Inherited CI failures.** Root `AGENTS.md` lets inherited failures pass; confirm the
+  failure against current `main` per `/tend-ci-runner:monitor-ci`, record that evidence
+  in the review, and land without rerunning (`main`'s own CI failure report carries it).
+- **Test-fix pull requests.** Land a test fix once each test it claims to fix failed
+  before the change and passes after it (a skipped or deleted test has not passed).
+  Because pull request CI runs only the later-tier tests the diff edits, run any other
+  claimed later-tier tests yourself (`references/ci-failures.md` covers
+  `test-macos`-only evidence). A correct partial fix still merges, with an issue opened
+  for what it leaves.
 
-Merging squashes with `PR_TITLE` / `PR_BODY`, so the description becomes `main`'s
-commit message; hold its claims to the standard the diff is held to.
+## Reviewing pull requests
 
-## Review threshold
+Most of Tend's own pull requests land on this review alone, so judge architectural fit
+and ongoing cost alongside correctness, applying root `AGENTS.md`'s **Weigh what a
+change adds**, **Stage**, **The maintainer decides**, and **Fix the underlying issue**.
 
-Apply `AGENTS.md`'s **Weigh what a change adds**, **Stage**, **The maintainer
-decides** and **Fix the underlying issue** to the verdict; most of Tend's own pull
-requests land on this review alone.
-Once a change moves Leaf toward a coherent architecture, its claimed path works and
-what it adds is worth keeping, the review is done. Reserve findings for architectural
-seams, cross-runtime invariants, a public interface that misleads its user, the text
-defects root `AGENTS.md`, "Where instructions live", lists, regressions anywhere the
-change reaches, additions that cost more than they buy, or a central claim or test
-that is false or that nothing has shown.
-Omit bounded edge cases, exhaustive same-pattern cleanup, minor simplification, and
-prose or test polish unless they expose one of those problems. Those findings ask a
-change to cover more or read better; a finding that it adds more than it buys is
-none of them.
+### Weighing and review bar
 
-The verdict rests on that weighing. Before searching the change for defects, weigh it
-against the recent history of the files it touches to see whether earlier commits have
-patched the same mechanism, and revisit the weighing when a defect shows a cost it
-missed: on Tend's own pull request a defect found in an addition gets fixed and the
-addition lands, so for an addition the weighing rejects, the rejection is the finding,
-not its defect. When a change adds core complexity whose code cost the maintainer has
-not approved, leave the decision with the maintainer instead of approving. Their
-earlier pick of a look or design, made before they saw that cost, doesn't approve it.
+Weigh the change before searching for defects, checking the recent history of the
+touched files for repeated patches to the same mechanism, and revisit that weighing
+when a defect exposes a cost you missed. On Tend's own pull requests, reporting a bug
+in an unwanted addition causes the next push to patch the bug and land the addition;
+when the weighing rejects an addition, report the rejection itself as the finding. When
+a change adds core complexity whose code cost the maintainer has not approved, leave
+the decision with the maintainer (`COMMENT`) instead of approving — an earlier pick of
+a look or design made before seeing the code cost does not approve that cost.
 
-On another author's pull request, Tend is the independent review for
-package-interface growth that `AGENTS.md` ("Growing the package interface") lets a
-review settle. When it clears the bar, name what was added and why nothing smaller
-works in a one-line `APPROVE` body (overriding `review`'s empty-body approval);
-otherwise withhold approval (`COMMENT`). Name an addition once: a later approval on
-the same pull request whose push adds no interface takes the empty body, and one
-whose push grows the interface again names only that growth. On Tend's own pull
-requests (`author: self`), self-review is not independent: hold any package-interface
-growth for the maintainer with a `COMMENT`, and neither push a removal fix nor merge.
+Once a change moves Leaf toward a coherent architecture, its claimed path works, and
+what it adds justifies its ongoing cost, the review is done. Reserve findings for
+architectural seams (including symptom fixes that fail **Fix the underlying issue**'s
+deferral condition), cross-runtime invariants, regressions anywhere the change reaches,
+misleading public interfaces, instruction or shipped-text defects (`AGENTS.md`, **Where
+instructions live**), additions that cost more than they buy, and false or unverified
+central claims or tests. Omit bounded edge cases, exhaustive same-pattern cleanup,
+minor simplification, and prose or test polish unless they expose one of those
+problems.
 
-A diff that settles its symptom without reaching the underlying issue is an
-architectural seam: name the issue, and withhold approval unless the change meets the
-deferral condition in **Fix the underlying issue**. A fix for a red test that moves
-the interface beyond what the breaking change meant to, or gives up that change's
-intent without the issue **Reading a red suite** requires, is a regression.
+### Package-interface growth
 
-## Issues a change finishes
+On another author's pull request, Tend serves as the independent review that root
+`AGENTS.md` (**Growing the package interface**) allows. When an addition clears the
+bar, state what was added and why nothing smaller works in a one-line `APPROVE` body
+(overriding `/tend-ci-runner:review`'s empty-body approval); otherwise withhold
+approval with `COMMENT`. Name each addition once: later approvals on the same pull
+request that add no new interface use an empty body, and one adding more interface
+names only the new growth. On Tend's own pull requests (`author: self`), self-review is
+not independent: hold any package-interface growth for the maintainer with `COMMENT`,
+and neither push a removal fix nor merge.
 
-A `backlog` or `etc` issue left open once a change has settled it tells the next
-session there is work still to do. So the review checks each change against open
-`backlog` and `etc` issues: list them, and read each one whose subject the change
-touches, with the pull requests that already name it, to learn what of it remains.
+### Verification
 
-- Where the change leaves nothing of an issue to do, by finishing what remains,
-  removing its premise or recording a decision against what it asks, the
-  description says `Closes #N`, so merging closes it.
-- Where it does part, the description says `Part of #N` and what is left, so the
-  review of the last part can tell that it finishes the issue. A `Closes #N` for
-  an issue the change only partly does becomes this.
+Verify that the change's central claims hold rather than stopping at a green exit code:
 
-On Tend's own pull request, edit the description (**Keeping PR titles and
-descriptions current** in `/tend-ci-runner:open-pr`). On someone else's, ask in
-the review, naming each issue and what is left, since its author owns the
-description and may rewrite it. The ask doesn't withhold approval, since it changes
-no code and an edit to the description starts no new review. Where nothing else is
-found, approve with the ask as the review's body.
+- **Focused checks.** Before approving a product change, select and run focused checks
+  per `tests/AGENTS.md`, **Selecting checks**, covering the changed behavior and its
+  consumers.
+- **Non-vacuous assertions.** A green test shows only that its assertion passes. A
+  fixture can reach the asserted result through a second channel, and a loosened check
+  can stay green with the fix reverted, and reading misses both. For each assertion the
+  pull request adds or rewrites, revert the fix or break the product check it names
+  (`tests/AGENTS.md`, **Make a green test non-vacuous**), rerun the test, and report an
+  assertion that still passes as a finding. This costs one local run per fix or product
+  check reverted, using tests the review already selected.
+- **Speed-independent test repairs.** A test fix that only lengthens a wait or
+  animation, repeats a gesture, or widens a growing allowlist or tolerance moves the
+  odds rather than fixing the race (`tests/AGENTS.md`, **Results do not depend on
+  execution speed**, **Test-made noise**). Report it as a finding rather than treating
+  it as a smaller diff.
+- **Browser startup.** For a change that can alter browser startup, apply
+  `browser/AGENTS.md`, **Leaf's interface**, to the head and base profiles from CI.
 
-## Review test selection
+### Issues a change finishes
 
-Before approving a product change, select and run focused checks through
-`tests/AGENTS.md`, **Selecting checks**, covering the changed behavior and its
-consumers. A docs-only or generated-workflow change may need none.
-A failing selected test or PR check withholds approval only
-when the change causes it: confirm an inherited failure against current `main` per
-`/tend-ci-runner:monitor-ci`, record that evidence in the review, and approve when the
-change has no other findings; "Run what the change needs" governs landing despite that
-failure. Where a test itself is at issue, `tests/AGENTS.md` says
-which boundary it belongs at. For a change that can alter browser startup, apply `browser/AGENTS.md`'s
-**Leaf's interface** startup-bytes rule to the head and base profiles from CI.
+An open `backlog` or `etc` issue tells the next session work still remains. Check open
+`backlog` and `etc` issues whose subject the change touches, along with pull requests
+already naming them, to see what remains:
 
-A CI repair that changes what a page draws, such as its CSS, layout or a widget's
-rendering, names in its description the states it changes on screen. Before the
-verdict, its review captures each of them on the base and the head with
-`uv run leaf-dev stills --state NAME` (its `--help` covers the scheme and window, and
-the `dev/leaf_dev/states.py` header says when to add a state). It looks at the crops
-and weighs what changed against every state that pays for it.
-Without captures it can read, the review withholds approval.
+- When the change leaves nothing left to do — finishing the work, removing the issue's
+  premise, or recording a decision against it — link it with `Closes #N`.
+- When it finishes only part, link it with `Part of #N` and state what remains,
+  downgrading an overclaiming `Closes #N`.
 
-## Explaining UI changes and questions
+On Tend's own pull request, update the description directly per **Keeping PR titles and
+descriptions current** in `/tend-ci-runner:open-pr`. On someone else's, the author owns
+the description, so ask in the review body, naming each issue and what remains. The ask
+doesn't withhold approval.
 
-Include screenshots when explaining a UI change or asking the maintainer to judge
-an interface: before and after for a change, and for a design question each
-alternative, pictured as root `AGENTS.md` asks. Put them in the PR description or
-reply that presents the change or question, so the reader can inspect the affected
-state before answering. `/developing-leaf`'s **Prove and hand off a visible change**
-covers capture.
+## Visual changes and questions
 
-Upload screenshots to GitHub with the CLI’s native attachments:
+A reader judging a visible change or UI question needs the rendered states, not only
+the diff.
+
+- **In review.** A CI repair that changes what a page draws (CSS, layout, or widget
+  rendering) names the affected states in its description. Before giving a verdict,
+  capture base and head with `uv run leaf-dev stills --state NAME` (see `--help` for
+  scheme and viewport, and `dev/leaf_dev/states.py`'s header for when to add a state),
+  inspect the crops, and weigh the gain against every state that pays for it. Withhold
+  approval without readable captures.
+- **In descriptions and replies.** Include before-and-after screenshots for UI changes
+  and one image per alternative for design questions (`/developing-leaf`, **Prove and
+  hand off a visible change**). Upload local images with `gh pr edit` or
+  `gh pr comment` using `--attach`, reference the local paths in Markdown so `gh`
+  rewrites them to asset URLs, then read back the posted body and verify the URLs:
 
 ```bash
 gh pr edit NUMBER --body-file .tmp/pr-body.md --attach .tmp/before.png --attach .tmp/after.png
 ```
 
-Reference those local paths in the body’s Markdown images; `gh` replaces them
-with uploaded asset URLs. For a reply, use `gh pr comment` with the same flags.
-Read back the published body and open its image URLs to verify the evidence.
+## Issue queues
 
-## Reading a red suite
+Skip `backlog` and `etc` issues (`notes/TODO.md`, **Backlog**) in every autonomous
+workflow (`triage`, `notifications`, `weekly`, `nightly`, and `review-runs`): take no
+action, post nothing, and acknowledge unread notifications. Act on them only on an
+explicit `@leaf-agent` mention, and still check them during PR review (**Issues a
+change finishes**).
 
-When a change turns a test red, merged or still in a pull request, choose the repair
-as `tests/AGENTS.md`, **Failing tests**, says.
+## Environment and standing exceptions
 
-The change's intent, read as **Failing tests** says, settles each case it covers. A
-repair that keeps that intent leaves nothing uncertain and needs no issue; ask the
-author only about a case the intent leaves open.
+- **Cloudflare logs.** `CLOUDFLARE_API_TOKEN` is the read-only observability token
+  (`worker/README.md`, **Credentials**), set only for an agent answering an issue,
+  including a CI failure report and its cause issues (`.config/tend.yaml`). Use it to
+  diagnose deployed-site issues and red `publish-site` runs per `worker/README.md`, and
+  always strip it with `env -u CLOUDFLARE_API_TOKEN` before running any pull request's
+  code.
+- **Filing issues in other repos.** Standing exception granted: file directly in
+  agent-equipped targets per **Filing issues** in `/tend-ci-runner:act-in-other-repos`
+  without asking permission here first.
 
-A repair that gives up any of the change's intent, or was chosen where the evidence
-left the choice uncertain, needs the issue that **Weigh intent and interface when a
-test goes red** in `/tend-ci-runner:fix-a-bug` describes; say in it too what remains
-uncertain. Proceed under **Fixing a CI failure's cause** without waiting for an answer
-on that issue.
+## Task references
 
-Before choosing a fix, read the failing test's record in main's earlier runs: each
-`ci` run uploads its junit results (`gh run download <run> -p 'pytest-results-*'`),
-with the failing pages' pictures (`tests/AGENTS.md`, **Failing tests**), and a
-`nightly` test runs only in the daily scheduled run (`gh run list -w ci -e schedule`).
-A test that failed with the same message, passed on code that didn't fix it, then
-failed again is non-deterministic, so fix the cause.
-A watch finding that fails on CI and passes locally needs a slower CPU rather than
-reruns to reproduce (`tests/AGENTS.md`, **Races**).
+Read the matching reference beside this skill when your workflow reaches these tasks:
 
-The issues that name the test, such as its cause issues and CI failure reports, say
-what broke it each time, and the pull requests that closed them say what each repair
-changed. Merged pull requests that name it add the repairs made without an issue.
-Search both by the test's function name, and read the diagnoses and the repairs they
-link:
-
-```bash
-gh issue list --state all --limit 100 --search "<test function>" \
-  --json number,title,labels,closedByPullRequestsReferences
-gh pr list --state merged --limit 100 --search "<test function>"
-```
-
-Where the test keeps failing, compare what each failure caught and what each repair
-changed, and ask whether a fix in the test, or in the code it exercises, would end the
-failures rather than this one (`tests/AGENTS.md`, **Failing tests**; `AGENTS.md`, **Fix
-the underlying issue**). Where one would, make it instead of repairing this instance
-once more.
-
-Two test-owned failures recur:
-
-- **A timing a slower host can still miss**, such as a read or press before the
-  page said it was ready, or a passing pose a starved host may sample only once. A
-  re-run hides it, and a longer wait or a longer animation only moves the odds.
-  State the ordering, or hold and step the motion (`tests/AGENTS.md`, **Races**,
-  **Transient states** and **Frames, sequences, and instants**), rather than
-  repeating the gesture or giving it more time. A review reports a repair that only
-  gives it more time.
-- **A reading that has been widened before.** When the fix that presents itself
-  is one more member of an accepted set, allowlist, or tolerance, read the line's
-  history (`git log -L`); a set that keeps growing describes the suite's own
-  noise, and the fix is against the test (`tests/AGENTS.md`, **Test-made noise**).
-
-## Fixing a CI failure's cause
-
-A cause issue (`tend-ci-cause`) records the first `ci` run on main its tests
-failed in, with its commit, since that brackets the change that broke it; a
-`journeys` test, like the whole `test-macos` job, runs only nightly, so the pull
-request that broke it usually passed its own CI. Before fixing, check current main:
-the complete suite takes hours, and later changes may have removed the cause. A passing rerun
-alone doesn't show that a failure that comes and goes is fixed.
-
-Establish the conflict before applying **Reading a red suite**'s revert-and-decision
-route. An unresolved diagnosis, or a verification environment you can reach another
-way, remains engineering work while the session has a step left to take, owned by the
-cause's session through `/tend-ci-runner:triage`'s **A cause issue** route.
-For a local website gate the sandbox cannot run, `worker/README.md`, **Local
-development**, gives its non-deploying CI route.
-
-A cause issue whose next step only the maintainer can take, such as a decision, stays
-open. Say in the issue what you found and what their answer should settle.
-
-A failure waits on a recurrence when its next occurrence is the only way left to
-advance its diagnosis, repair or verification. Before concluding that, run copies on
-its runner under the load it failed on, and force each ordering it could depend on
-(`tests/AGENTS.md`, **Races**); where its evidence is too thin to diagnose, merge what
-would capture it first. The maintainer counts such a failure as handled, and an open
-issue for it tells the maintainer and the next session that work remains when none
-does. Close its cause issue, or record the failure in the report's diagnosis
-without filing one, saying what you tried and what its next failure should show; this
-holds over **Retain engineering ownership** in `/tend-ci-runner:fix-a-bug`. The next
-failed run brings it back to triage. An issue that tracks several tests closes once
-each is fixed, owned elsewhere or waiting on a recurrence.
-
-For each durable failure, look for the pull request that introduced it, first
-among those merged since the last run where the failing check passed and then
-earlier, since a failure that comes and goes can pass after its cause landed.
-Where the runs' records leave the range wide, `git bisect run` over the test's node
-id finds the commit. Establish the cause from the failing diagnostic and the pull
-request's context, following **Reading a red suite**, and link that pull request
-from the fix's description with the behavior its author intended and why the repair
-changes the test or the behavior.
-
-Merge a pull request that fixes tests, without waiting for maintainer approval,
-once each test it claims to fix failed before the change and passes after it
-(a skipped or deleted test has not passed). For a failure only `test-macos` shows,
-**A red `ci` on main is live** says what shows the before and after. Pull requests
-run only the later-tier tests they edit, so run the claimed ones yourself. The merge
-also waits for the pull request's CI to reach a terminal result on the exact head; `monitor-ci`,
-**Which heads to poll**, says which session does that waiting. A failure there outside
-the tests it claims, and not caused by its change, neither blocks the merge nor
-calls for a rerun: the report for that run carries it to its own cause. GitHub's
-applying merge rules still govern the merge.
-
-Merge a fix that is correct but incomplete, and open an issue for what it leaves.
-
-## A red `ci` on main is live
-
-A red `ci` on main affects whoever pulls next, so treat it as live
-(`tests/AGENTS.md`, "Run what the change needs", says what each trigger runs; every
-`test` job also runs `pnpm run check`).
-Pushes to main hold one suite slot and a newer commit replaces the one waiting,
-which GitHub records as a cancelled run whose `test` job has no runner (`runner_id`
-0); that is not a regression. A `test` that held a runner and still ended cancelled
-hit its timeout, and that is a failure.
-
-A scheduled run runs every test a push runs, so main's push and schedule `ci` reports
-share most of their failures. When both need diagnosis, the push report owns each
-failure a push run also shows. The schedule report's diagnosis covers what pushes
-don't run, the `journeys` and `nightly` tests and `test-macos`, and links the push
-report's diagnosis and cause issues for the rest instead of rerunning or bisecting
-those tests itself.
-
-The scheduled run's `test-macos` job runs every tier on macOS and takes four to five
-hours, so reproduce a failure only it shows by dispatching that test alone on its
-runner (`dev/leaf_dev/commands/suite/flake.py`'s header). Run the base's copies from a branch pushed at
-the fix's base, not from `main`: a red dispatch on `main` files a CI failure report.
-The same dispatch failing on that branch, and passing every copy on the fix's branch
-in enough copies that the base's failure rate would have failed three of them (54
-where the base failed 1 of 18), is the evidence from before and after the fix. Where
-no dispatch reproduces the failure, the failing scheduled run is the evidence from
-before, and the next one on main, after the fix merges, the evidence from after. If
-that run still fails, its report brings the failure back to triage.
-
-## Cloudflare logs
-
-`CLOUDFLARE_API_TOKEN` is the `Leaf observability (Tend CI)` token in
-`worker/README.md`: it reads the deployed site's Workers Observability logs and
-Analytics Engine events and cannot deploy. It is set only for an agent answering
-an issue, including a CI failure report and its cause issues. When an issue or a
-red `publish-site` concerns
-the deployed site, diagnose from those records as the README describes. Drop the
-token from any command that runs a pull request's code with
-`env -u CLOUDFLARE_API_TOKEN`.
-
-## Filing issues in other repos
-
-Permanent exception granted: file directly in agent-equipped targets (per
-**Filing issues** in the bundled `/tend-ci-runner:act-in-other-repos` skill)
-without asking permission here first. The default rule (open an issue here asking
-permission first) still applies when the target shows no agent signals.
-
-## Leave outage trackers for the drain
-
-Leave a **"Bot temporarily unavailable"** tracker open until `tend-review-runs`
-drains its rows, whatever its body says, since each row names a stranded
-trigger. This applies by title; a CI failure report names no stranded trigger,
-and its lane's next passing run closes it.
-
-## Leave backlog and etc issues to the maintainer
-
-Open issues carry at most one queue label (`notes/TODO.md`, "Backlog"): none
-means active work for Tend; `backlog` and `etc` belong to the maintainer and
-local sessions. Theme and kind labels are informational.
-
-Skip `backlog` and `etc` issues in every autonomous workflow (`triage`,
-`notifications`, `weekly`, `nightly`, and `review-runs`): take no action, post
-nothing, and acknowledge unread notifications. Respond only to an explicit
-`@leaf-agent` mention, and still check them in PR review (**Issues a change
-finishes**).
-
-## Nightly: issues waiting on a person
-
-A pull request that answers an issue Tend assigned to a person sends Tend no event.
-So each nightly run reads every open issue Tend assigned to a person against main.
-Close each issue that a merged change has settled, with a comment naming the change:
-a change the person wrote or merged answered its question, or any change removed its
-cause. This authorizes the closing that `/tend-ci-runner:nightly`'s **Resolved
-issues** leaves to the repository's instructions, cause issues included. Skip
-`backlog` and `etc` issues.
-
-## Nightly: model and harness releases
-
-Keep Leaf's model defaults current and watch upstream harness releases for
-capabilities or incompatibilities worth acting on. Read
-`references/model-releases.md` beside this skill for starting links, bump
-policy, and the issue bar.
-
-## Nightly: regular maintenance
-
-In the rolling survey, apply `.claude/skills/developing-leaf/references/removals.md` to
-each file you review. Propose a removal that takes a feature away in an issue for the
-maintainer; a consolidation or delegation that keeps behavior is an ordinary fix.
-
-## Review-runs: benchmark costs that grow
-
-Root `AGENTS.md`, **Responsiveness**, sets how fast each cost may grow with the page,
-and the daily scheduled `ci` run's `bench` job measures those costs. Nothing passes or
-fails on its readings, so this review weighs them in place of a cutoff.
-
-Read the report of the latest scheduled run (`gh run list -w ci -e schedule`). Its
-`bench-report-*` artifact holds the browser, documents, Firefox and server tables, each
-reading by size, each count with the exponent of its growth, and below each table the
-functions growing past their limit. Earlier runs' artifacts go back 30 days, and
-`dev/bench/data.js` on the `gh-pages` branch holds each run's CPU and `shown` readings
-at 64 sections.
-
-The table marks `!` beside each exponent above its count's `limit`. The Firefox table
-reads only CPU, which takes no exponent, since Firefox counts none of its own style and
-layout work. A reading there that more than triples each time the page doubles grows
-faster than the page, and counts as a mark. A slow runner scarcely changes a count, so a
-run marks what the run before it would have, and the first run to make a mark follows
-the commit that added the cost. Judge from several runs whether a time rises at the same
-size by more than the runner's noise explains; the header of
-`dev/leaf_dev/commands/bench.py` says which readings a busy runner stretches. While the
-browser runtime moves onto idiomatic Effect (**Responsiveness**), a browser reading that
-rises at the same size is the move's to remove, not an issue, where a step of the move
-landed between the runs compared.
-
-Where a run makes a mark the run before didn't, open an issue that names the reading
-and the functions the report names under it, their values at each size, the runs
-compared, and the commits between them. Keep the marks the run before made too in one
-issue that lists each, rather than an issue per mark. Where an open issue already
-tracks a cost, add only what it lacks, and skip `backlog` and `etc` issues.
-Say in the run summary which runs you compared, whether or not anything grew.
-
-## Weekly: test tier budgets
-
-Read the latest daily `ci` run that finished (`gh run list -w ci -e schedule`): its
-`test` job's summary lists the tests over their directory's budget (`leaf-dev
-suite profile`). A test over budget in two daily runs either moves to
-`tests/journeys/` or gets faster. A single reading moves nothing, since one run's time
-includes contention. Open one pull request with the moves, listing each test and the
-times behind it.
-
-Moves only add to `tests/journeys/`, which has no per-test budget. Its budget is the
-scheduled run's `test-macos` job, which runs every tier until the `gtimeout` in
-`ci.yaml` stops it; tests it hasn't reached by then go without a macOS run. So read
-that job's time against the cap, and `leaf-dev suite profile` on its
-`pytest-results-*` artifact for where the time goes. When the job nears the cap, cut there: setup every case
-repeats, such as a browser launched per test, and cases `tests/AGENTS.md` lets go
-("Removing a test another covers"; "Fixtures" on a second engine). Open one pull
-request with the cuts, each with the worker-minutes it saves and the coverage it gives
-up.
-
-## Weekly: interface sweep
-
-Run `/ui-sweep` before dependency maintenance, following its **Reconcile** route:
-a reproduced defect becomes a tested repair, and a design judgment stays in the
-run report.
-
-## Weekly: duplicate implementations
-
-Sweep one area for capabilities implemented more than once, taking the area by ISO
-week number (`date +%V`) modulo 4: 0, the JavaScript under `browser/`; 1, `packages/`
-and the CSS under `browser/`; 2, `src/leaf/` and `hooks/`; 3, `dev/`, `build/`,
-`tests/` and `worker/`. Copies seldom share a name or a directory, so list the
-questions the area's helpers, constants, selectors, style rules and inline checks
-answer, and search the whole tree for other answers to each, as `AGENTS.md`'s **What
-it repeats** says. Consolidate each set into one home with every caller moved, in one
-pull request for the area; leave a set another open pull request is
-changing to a later sweep. In the description, name each copy's introducing pull
-request (`git log -S`), so the copies added since the area's last sweep show what
-review let through.
-
-## Weekly: eval cases' frozen deliveries
-
-An eval case that embeds a delivery envelope froze its `handling` clauses when it was
-made, so a later change to the clauses under `$events` in
-`browser/runtime/kernel-registry.json` leaves it scoring text no agent now receives.
-Compare each case's embedded clauses with the registry's, and regenerate each stale
-envelope from the current Leaf the way its header says it was made, keeping the case's
-other facts. Leave a case whose header says it holds a wording on purpose, such as one
-that pastes each arm's wording into its prompt. Run each regenerated case on head
-(`uv run leaf-dev eval run <case> --harness claude-code --repeat 3`) and record the
-commit and result in its header, as earlier re-freezes did. Open one pull request for
-the week's cases, naming any whose result fell: the shipped handling regressed there,
-or the case's criterion needs revisiting.
-
-## Weekly: dependencies
-
-Dependency automation rebuilds committed browser bundles on Dependabot's PR.
-Read each `*.LICENSES.txt` diff: a package listed at two versions means the bump
-split a closure (Shiki's packages pin each other exactly);
-`pnpm update <package> --no-save` moves a locked dependency within its dependant's
-range. Bump `esbuild` by hand when a
-bundle needs it, and rebuild everything.
-
-Dependabot reports a failed update job only in the run list, so check each
-ecosystem's job each week: `gh run list --event dynamic` names them
-`<ecosystem> in /. - Update`, one each for `npm_and_yarn`, `uv` and
-`github_actions`. When an ecosystem's newest job failed, fix the cause its log
-names. When one ran none in the past week, start a run by merging a pull request
-that edits `.github/dependabot.yml`: any change to that file starts every
-ecosystem's update run. If that starts none either, open an issue asking the maintainer
-to check whether Dependabot is paused, which only an admin can see.
-
-Dependabot cannot move the pnpm version `packageManager` pins, so move it in a pull
-request of its own each week: run
-`pnpm self-update "$(node .github/scripts/mature-pnpm.mjs "$(pnpm config get minimumReleaseAge)")"`,
-which picks the newest release at least `minimumReleaseAge` old and rewrites
-`packageManager` and the lockfile header. If nothing changed, or an open pull request
-already targets that version, skip it; otherwise open (or update) one PR for the bump.
+- **CI failures and red tests** (`references/ci-failures.md`): triaging a CI failure
+  report or `tend-ci-cause` issue, repairing a failing test on `main` or in a pull
+  request, or reviewing a test repair.
+- **Nightly tasks** (`references/nightly.md`): `tend-nightly` checks — closing settled
+  issues waiting on a person, applying removal criteria in the rolling survey, and
+  tracking model and harness releases.
+- **Review-runs: benchmark costs that grow** (`references/benchmarks.md`): weighing the
+  daily `ci` `bench` artifact during `tend-review-runs`.
+- **Weekly tasks** (`references/weekly.md`): `tend-weekly` maintenance — `/ui-sweep`,
+  test tier budgets and the `test-macos` cap, and browser-bundle, Dependabot, and
+  `pnpm` updates.

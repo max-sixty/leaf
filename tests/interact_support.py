@@ -631,12 +631,14 @@ def package_path(path: Path) -> str:
 
 
 def page_packages() -> tuple[str, ...]:
-    """The integration page's package selection, resolved where it is initialized.
+    """The integration page's package selection, resolved where it is initialized:
+    Leaf's `reading` look, as an author's page lists it, and the vocabularies the
+    page uses.
 
     FLOW_PAGE holds an lf-diagram, and the interact suite borrows lf-diagram and
     lf-diff declarations from the vendored registry.
     """
-    return (package_path(COMMAND_HUB_PACKAGE), "diagram", "diff")
+    return ("reading", package_path(COMMAND_HUB_PACKAGE), "diagram", "diff")
 
 
 @pytest.fixture

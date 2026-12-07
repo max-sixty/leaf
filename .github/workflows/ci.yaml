@@ -248,8 +248,7 @@ jobs:
   # report, each reading by size and each count with the exponent of its growth, goes
   # to the job's summary, its log and the `bench-report` artifact. GitHub serves no job
   # summary to its API, so Tend's daily `review-runs` reads the artifact and weighs
-  # whether a cost grows (`.claude/skills/running-tend/SKILL.md`, "Review-runs:
-  # benchmark costs that grow").
+  # whether a cost grows (`.claude/skills/running-tend/references/benchmarks.md`).
   #
   # The load's and each input's main-thread CPU and each gesture's `shown` at 64
   # sections, the size of the largest real pages, are charted on the `gh-pages`

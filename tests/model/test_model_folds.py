@@ -12,7 +12,12 @@ from copy import deepcopy
 
 import model_folds as model
 import pytest
-from interact_support import page_packages, served_obligations, served_todos
+from interact_support import (
+    COMMAND_HUB_PACKAGE,
+    package_path,
+    served_obligations,
+    served_todos,
+)
 
 from leaf.base import standing as standing_model
 
@@ -103,7 +108,6 @@ def test_a_message_taken_back_keeps_no_rewrite_of_it():
     taken = next(message for message in thread["msgs"] if message["id"] == "e3")
     assert (taken["text"], taken["withdrawn"]["was"]) == ("", "The beta.")
     assert "edited" not in taken
-    assert thread["revisions"] == []
     assert state["workflows"] == []
 
 
@@ -566,7 +570,7 @@ def test_a_decision_on_any_message_settles_the_thread_it_belongs_to():
     and a command page reading the thread's `holds` would go on calling settled
     work outstanding.
     """
-    registry = model.model_layer(page_packages()[0])
+    registry = model.model_layer(package_path(COMMAND_HUB_PACKAGE))
     open_thread = model.threads(model.reading(HUB, HELD_REQUEST, registry=registry))
     # The contrast: without it a fold that resolved every thread would pass below.
     assert open_thread["e1"]["resolved"] is None

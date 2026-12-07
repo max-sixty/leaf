@@ -263,6 +263,11 @@ def stop_left_running(*roots: Path) -> list[str]:
     return commands
 
 
+def child_home(cwd: Path) -> Path:
+    """The sibling credential home paired with a scratch workspace `cwd`."""
+    return cwd.with_name(f"{cwd.name}-home")
+
+
 @contextmanager
 def scratch(payload: Path | None = None, *, state: Path | None = None):
     """Own a scenario's cwd and sibling credential home until scoring ends.

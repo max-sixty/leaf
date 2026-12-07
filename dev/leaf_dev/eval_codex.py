@@ -25,6 +25,7 @@ from leaf_dev.arms import MODELS, environment
 from leaf_dev.codex_task import Task, queue_to_server, trust_plugin_hooks
 from leaf_dev.sandbox import (
     authoring_sandbox_instructions,
+    child_home,
     codex_home,
     codex_program,
     install_codex_plugin,
@@ -262,7 +263,7 @@ class CodexChild:
         # as Claude Code's does.
         schema = options.get("--json-schema")
         self.schema = json.loads(schema) if schema else None
-        home = cwd.with_name(f"{cwd.name}-home")
+        home = child_home(cwd)
         home.mkdir(mode=0o700, exist_ok=True)
         temporary = cwd / "tmp"
         temporary.mkdir(exist_ok=True)

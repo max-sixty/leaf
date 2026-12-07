@@ -384,16 +384,20 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         )
         rendered(page)
         editing = draft.evaluate(DRAFT_AS_DRAWN, words)
-        # Exactly: a word moved by a fraction of a pixel still moves a device pixel on a
-        # screen of two to the CSS pixel.
-        assert editing == shown, (shown, editing)
+        # Within a hundredth of a pixel: a word moved by a fraction of a pixel still
+        # moves a device pixel on a screen of two to the CSS pixel, and Firefox lays the
+        # field out a few millionths of a pixel off the prose.
+        for key, at in shown.items():
+            assert editing[key] == pytest.approx(at, abs=0.01), (key, shown, editing)
         # The caret in a fence's code leaves the fence's lines standing for its padding.
         box = draft.bounding_box()
         page.mouse.click(
             box["x"] + editing["leaf"][0] + 2, box["y"] + editing["leaf"][1] + 5
         )
         rendered(page)
-        assert draft.evaluate(DRAFT_AS_DRAWN, words)["Tables"] == editing["Tables"]
+        assert draft.evaluate(DRAFT_AS_DRAWN, words)["Tables"] == pytest.approx(
+            editing["Tables"], abs=0.01
+        )
         # A press on the picture opens its source and leaves the picture drawn after it.
         page.mouse.click(
             box["x"] + editing["picture"][0] + 20, box["y"] + editing["picture"][1] + 20
@@ -421,7 +425,11 @@ def test_a_draft_edits_where_it_reads(browser, serve, subtests):
         ), "the caret in a cell shows the table's pipes"
         in_table = draft.evaluate(DRAFT_AS_DRAWN, words)
         for word in ("Chairs", "hall", "Annex", "Tables"):
-            assert in_table[word] == editing[word], (word, in_table, editing)
+            assert in_table[word] == pytest.approx(editing[word], abs=0.01), (
+                word,
+                in_table,
+                editing,
+            )
         # A paragraph typed after the last one starts on the line it will stand on, the
         # blank line before it already standing as the gap.
         last_line = """draft => [...window.marginEditorRoots.get(draft.querySelector('leaf-text'))

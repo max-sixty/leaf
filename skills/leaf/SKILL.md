@@ -46,16 +46,19 @@ selects.
 
 Read the applicable references under **Author a version** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,
-start an author without inherited conversation (`fork_turns: "none"` where available).
-Give it the reader's question, the task, the relevant facts with the material they rest
-on (the cases, records or code, or the files that hold them), the constraints, the
-initial content and state, the page registry, `references/page-authoring.md` and a fresh
-output directory (`mktemp -d`). Ask it to construct the subject the page discusses,
-following "Show the subject", "Show what a claim rests on" and "Develop the work",
-and return finished files and captions. Keep the research history and existing page
-with you. Integrate the returned material following "Composing a page" and
-`references/authoring-on-me.md` for decisions left to the user. When subagents are
-unavailable, build the material directly.
+start an author subagent. One started without this conversation (`fork_turns: "none"`
+where available) builds from the material you give it, while a fork can retell earlier
+drafts, prose notes or a long session's summaries. Fork instead, where your harness
+can, when the material lies in file reads, measurements or user corrections across
+earlier turns that a brief would lose. Give the author the reader's question, the task,
+the relevant facts with the material they rest on (the cases, records or code, or the
+files that hold them), the constraints, the initial content and state, the page
+registry, `references/page-authoring.md` and a fresh output directory (`mktemp -d`).
+Ask it to construct the subject the page discusses, following "Show the subject", "Show
+what a claim rests on" and "Develop the work", and return finished files and captions.
+Keep the live page with you. Integrate the returned material following "Composing a
+page" and `references/authoring-on-me.md` for decisions left to the user. When
+subagents are unavailable, build the material directly.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
 write `<page>/index.html`. Each valid save becomes a live immutable revision. An invalid save leaves the last valid one live

@@ -14,7 +14,7 @@ lf-gloss {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 @media screen {
-  lf-gloss:has(> [popover]) {
+  lf-gloss:has(> [popover], [data-lf-authored] > [popover]) {
     text-decoration-line: underline;
     text-decoration-color: var(--lf-accent);
     text-decoration-thickness: 1px;
@@ -23,14 +23,14 @@ lf-gloss {
   }
   /* An open card stands at its own phrase. A closed one needs no anchor, and an anchor
      scope on every phrase costs each layout of the page. */
-  lf-gloss:has(> [popover]:popover-open) {
+  lf-gloss:has(> [popover]:popover-open, [data-lf-authored] > [popover]:popover-open) {
     anchor-name: --lf-gloss;
     anchor-scope: --lf-gloss;
   }
   /* A card whose phrase is out of view, in a Firefox that would draw it anyway
      (lf-gloss.ts, `drawsHiddenTopLayer`). The clip hides what a child of the card
      makes visible again, and the card keeps its box for whatever measures it. */
-  lf-gloss[data-lf-away] > .lf-gloss-popover {
+  .lf-gloss-wrap[data-lf-away] .lf-gloss-popover {
     visibility: hidden;
     clip-path: inset(50%);
   }
@@ -40,7 +40,7 @@ lf-gloss {
    the phrase's first corner, inside it, so every box the gloss has lies on its words:
    a tool that aims at the gloss's first box, as Playwright's click does, lands on the
    phrase rather than on the line above it. */
-lf-gloss > [data-lf-gen] > .lf-gloss-mark {
+lf-gloss .lf-gloss-mark {
   --lf-focus-box: lf-gloss;
   inset: 0 auto auto 0;
   margin: 0;
@@ -73,15 +73,18 @@ lf-gloss[data-lf-control-focus-visible] {
  * before the upgrade either. A runtime missing what it needs to start takes the mark off
  * (runtime/prepaint.js), since no card will come. */
 @media print {
-  lf-gloss > [popover] {
+  lf-gloss > [popover],
+  lf-gloss [data-lf-authored] > [popover] {
     all: unset;
     color: var(--lf-muted);
-    &::before {
-      content: " (";
-    }
-    &::after {
-      content: ")";
-    }
+  }
+  lf-gloss > [popover]::before,
+  lf-gloss [data-lf-authored] > [popover]::before {
+    content: " (";
+  }
+  lf-gloss > [popover]::after,
+  lf-gloss [data-lf-authored] > [popover]::after {
+    content: ")";
   }
 }
 html:not([data-lf-interactive]) lf-gloss > [popover] {

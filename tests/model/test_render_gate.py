@@ -177,13 +177,13 @@ def test_a_finding_is_a_record_its_words_and_json_are_rendered_from():
         Finding("no-such-code")
     # A refusing code's words end with the guarantee its declaration names: input
     # a check refuses, or a page the browser's check fails. Only such a code refuses.
-    upgrades = Finding("missing-upgrades", values={"tags": ["lf-x"]})
-    assert (upgrades.severity, str(upgrades)) == (
+    tiny = Finding("tiny-boxes", values={"boxes": [{"at": "<lf-x>"}]})
+    assert (tiny.severity, str(tiny)) == (
         "error",
-        "upgraded widgets did not define their elements: <lf-x> (fails the check so"
+        'widgets rendered with no usable size: [{"at": "<lf-x>"}] (fails the check so'
         " that the user sees the page's widgets and scripts work as written)",
     )
-    assert upgrades.said == "upgraded widgets did not define their elements: <lf-x>"
+    assert tiny.said == 'widgets rendered with no usable size: [{"at": "<lf-x>"}]'
     duplicate = Finding("duplicate-ids", values={"ids": ["a"]})
     assert str(duplicate).endswith(
         "(refused so that each id names one element for comments and commands to reach)"

@@ -45,7 +45,11 @@ test("Thread destinations without a page preview retain canonical targets and sh
   owner.remove();
 });
 
-const NO_DOCUMENT = { registry: {}, descriptors: new Map(), messageBodies: new Map() };
+const NO_DOCUMENT = {
+  registry: {},
+  descriptors: new Map(),
+  messageBodies: new Map(),
+};
 
 const agent = (id, extra = {}) => ({
   id,
@@ -58,7 +62,10 @@ const agent = (id, extra = {}) => ({
 });
 test("a thread is about the words its opening comment named, wherever a move puts it", () => {
   const words = { section: "wording", quote: "Alpha", prefix: "and " };
-  const standing = (anchor, opened = words) => ({ root: { anchor: opened }, anchor });
+  const standing = (anchor, opened = words) => ({
+    root: { anchor: opened },
+    anchor,
+  });
   // A move to the section or to other words, and a detach, leave the head on the
   // comment's words; only a move off them changed it. Standing on those words, even
   // in another section, the thread is about them where it stands.
@@ -86,7 +93,10 @@ test("a thread is about the words its opening comment named, wherever a move put
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
   const root = agent("root", { kind: "comment" });
-  const reply = agent("reply", { seq: 2, edited: { id: "edit", seq: 4, ts: "x" } });
+  const reply = agent("reply", {
+    seq: 2,
+    edited: { id: "edit", seq: 4, ts: "x" },
+  });
   const threads = [
     servedThread([root, reply], {
       unread: { root: "root", reply: "edit" },
@@ -225,7 +235,12 @@ test("a resolved thread keeps reactions on agent messages and stays resolved whe
     parent: "answer",
     emoji: "👍",
   };
-  const resolved = { id: "close", author: "user", seq: 4, ts: "2026-03-01T12:01:00Z" };
+  const resolved = {
+    id: "close",
+    author: "user",
+    seq: 4,
+    ts: "2026-03-01T12:01:00Z",
+  };
   const thread = servedThread([root, answer, liked], { resolved });
 
   const [record] = readThreadRecords([thread], reacting, new Map(), []);
@@ -399,7 +414,11 @@ test("attention names the outstanding question rather than the latest message", 
     workflow: id,
     ...changes,
   });
-  const handedBack = { next_actor: "user", state: "waiting", reason: "handed_back" };
+  const handedBack = {
+    next_actor: "user",
+    state: "waiting",
+    reason: "handed_back",
+  };
   const said = (record, workflows = []) =>
     threadAttention({ ...thread, attention: record, workflows }, "Claude").word.text;
   for (const [id, subject, word] of [
@@ -545,7 +564,9 @@ test("a primary reader receives request.page only once the page commits to showi
       control: () => null,
     },
   });
-  const fellBack = await fallbackRouter.openPageThread(thread.id, { focus: false });
+  const fellBack = await fallbackRouter.openPageThread(thread.id, {
+    focus: false,
+  });
   assert.equal(fellBack, view);
   assert.deepEqual(fallbackRequests, [
     { last: false, page: false },
@@ -971,11 +992,14 @@ const flushMicrotasks = async () => {
 };
 
 test("HoldReading + ShowHeld admits a held update and same-turn update in either order, and expires before any queued macrotask", async () => {
-  const { Command, Html, Mount, Schema, UiSchema } =
+  const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { defineWidget, HoldReading, ShowHeld } =
+  const { defineWidget, HoldReading, ShowHeld, widgetProps } =
     await import("/runtime/effect-widget.js");
+  await import("/runtime/host/widget-seat.js");
+  const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
   const { createHeldReading, showHeldReadings } =
     await import("/runtime/records/thread/held-news.js");
@@ -990,6 +1014,10 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   markStateApplied({ reading: "ready", taken: 1, activity: {} });
 
   const value = createStateAtom("initial");
+  const Value = UiAtom.share(value.atom, {
+    name: "TestHoldReadingValue",
+    schema: Schema.String,
+  });
   setMounted({
     ...(previousApp ?? {}),
     offlineInteractive: false,
@@ -1004,6 +1032,11 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   });
 
   const Tag = "lf-test-hold-reading-release";
+  adoptRegistry({
+    $layer: { generation: "hold-reading-release" },
+    $modules: { [Tag]: `widgets/${Tag}.js` },
+    [Tag]: {},
+  });
   const Hold = HoldReading(
     { current: Schema.String },
     { current: ({ current }) => current },
@@ -1014,59 +1047,62 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     ShowThenReply: { text: Schema.String },
     ReplyThenShow: { text: Schema.String },
   });
-  if (!customElements.get(Tag)) {
-    defineWidget(
-      Tag,
-      Html.component({
-        name: "TestHoldReadingHost",
-        props: Schema.Struct({ current: Schema.String }),
-        model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
-        message: Message,
-      }).make({
-        init: ({ props }) => ({ shown: props.current, pending: false }),
-        update: {
-          Held: ($, { shown, pending }) => $.evolve({ shown, pending }),
-          ShowOnly: ($) => $.run(ShowHeld.make()),
-          ShowThenReply: ($, { text }) =>
-            $.run(
-              ShowHeld.make(),
-              ThreadAction.make({ action: { kind: "reply", thread: "t1", text } }).pipe(
-                Command.asNoop,
-              ),
+  defineWidget(
+    Tag,
+    Html.component({
+      name: "TestHoldReadingHost",
+      props: Schema.Struct(widgetProps),
+      model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+      message: Message,
+      reads: { current: Value },
+    }).make({
+      init: () => ({ shown: value.peek(), pending: false }),
+      update: {
+        Held: ($, { shown, pending }) => $.evolve({ shown, pending }),
+        ShowOnly: ($) => $.run(ShowHeld.make()),
+        ShowThenReply: ($, { text }) =>
+          $.run(
+            ShowHeld.make(),
+            ThreadAction.make({
+              action: { kind: "reply", thread: "t1", text },
+            }).pipe(Command.asNoop),
+          ),
+        ReplyThenShow: ($, { text }) =>
+          $.run(
+            ThreadAction.make({
+              action: { kind: "reply", thread: "t1", text },
+            }).pipe(Command.asNoop),
+            ShowHeld.make(),
+          ),
+      },
+      view: (h, model) =>
+        h.div
+          .attr("data-shown", model.shown)
+          .attr("data-pending", String(model.pending))
+          .onMount(
+            Hold({ current: h.reads.current }).pipe(
+              Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
             ),
-          ReplyThenShow: ($, { text }) =>
-            $.run(
-              ThreadAction.make({ action: { kind: "reply", thread: "t1", text } }).pipe(
-                Command.asNoop,
-              ),
-              ShowHeld.make(),
-            ),
-        },
-        view: (h, model) =>
-          h.div
-            .attr("data-shown", model.shown)
-            .attr("data-pending", String(model.pending))
-            .onMount(
-              Hold({ current: h.props.current }).pipe(
-                Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
-              ),
-            )
-            .children(
-              h.button.attr("data-act", "show").on("click", Message.ShowOnly()),
-              h.button
-                .attr("data-act", "show-then-reply")
-                .on("click", Message.ShowThenReply({ text: "optimistic-1" })),
-              h.button
-                .attr("data-act", "reply-then-show")
-                .on("click", Message.ReplyThenShow({ text: "optimistic-2" })),
-            ),
-      }),
-      { inputs: (_element, { get }) => ({ current: get(value.atom) }) },
-    );
-  }
-  const host = document.body.appendChild(document.createElement(Tag));
+          )
+          .children(
+            h.button.attr("data-act", "show").on("click", Message.ShowOnly()),
+            h.button
+              .attr("data-act", "show-then-reply")
+              .on("click", Message.ShowThenReply({ text: "optimistic-1" })),
+            h.button
+              .attr("data-act", "reply-then-show")
+              .on("click", Message.ReplyThenShow({ text: "optimistic-2" })),
+          ),
+    }),
+  );
+  const container = document.body.appendChild(document.createElement("div"));
+  const template = document.createElement("template");
+  template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
+  const tree = mountTree(container, walkSource(template.content));
   try {
     await flushMicrotasks();
+    const host = container.querySelector(Tag);
+    assert.ok(host);
     const box = host.querySelector("[data-shown]");
     assert.ok(box);
     box.getBoundingClientRect = () => new DOMRect(0, 10, 300, 100);
@@ -1134,7 +1170,8 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     assert.equal(box.getAttribute("data-shown"), "remote-4");
     assert.equal(box.getAttribute("data-pending"), "true");
   } finally {
-    host.remove();
+    tree.close();
+    container.remove();
     setMounted(previousApp);
     applicationState.setPhase(phase);
   }
@@ -1159,7 +1196,10 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
     // Accepting null establishes null as the baseline (e.g. an empty worktree placeholder).
     assert.deepEqual(held.decide(null), { shown: null, pending: false });
     // First non-null snapshot is held while visible rather than expanding under the reader.
-    assert.deepEqual(held.decide({ branch: "main" }), { shown: null, pending: true });
+    assert.deepEqual(held.decide({ branch: "main" }), {
+      shown: null,
+      pending: true,
+    });
     // Explicit two-argument null baseline still admits immediately (e.g. lf-activity).
     assert.deepEqual(held.decide({ branch: "main" }, { hasShown: true, shown: null }), {
       shown: { branch: "main" },
@@ -1174,52 +1214,62 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
 
 test("HoldReading passes current through with pending false when no Leaf app is mounted", async () => {
   const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
-  const { defineWidget, HoldReading } = await import("/runtime/effect-widget.js");
+  const { defineWidget, HoldReading, widgetProps } =
+    await import("/runtime/effect-widget.js");
   const Msg = UiSchema.TaggedEnum({
     Read: { value: Schema.String, pending: Schema.Boolean },
+    Advance: {},
   });
   const Hold = HoldReading({ value: Schema.String }, { current: ({ value }) => value });
   const seen = [];
   const Probe = Html.component({
     name: "OffLeafHoldProbe",
-    props: Schema.Struct({ value: Schema.String }),
-    model: Schema.Struct({ shown: Schema.String, pending: Schema.Boolean }),
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      input: Schema.String,
+      shown: Schema.String,
+      pending: Schema.Boolean,
+    }),
     message: Msg,
   }).make({
-    init: ({ props }) => ({ shown: props.value, pending: false }),
+    init: () => ({ input: "first", shown: "first", pending: false }),
     update: {
       Read: ($, { value, pending }) => {
         seen.push({ value, pending });
         return $.evolve({ shown: value, pending });
       },
+      Advance: ($) => $.evolve({ input: "second" }),
     },
     view: (h, model) =>
-      h.p
-        .onMount(
-          Hold({ value: h.props.value }).pipe(
-            Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
-          ),
-        )
-        .children(model.shown),
+      h.div.children(
+        h.p
+          .onMount(
+            Hold({ value: model.input }).pipe(
+              Mount.map(({ shown, pending }) => Msg.Read({ value: shown, pending })),
+            ),
+          )
+          .children(model.shown),
+        h.button.attr("data-advance", "").on("click", Msg.Advance()),
+      ),
   });
   const tag = "lf-off-leaf-hold-probe";
-  if (!customElements.get(tag))
-    defineWidget(tag, Probe, {
-      properties: ["value"],
-      inputs: () => ({ value: "first" }),
-    });
-  const el = /** @type {HTMLElement & { value: string }} */ (
-    document.createElement(tag)
-  );
-  document.body.append(el);
+  const interactive = document.documentElement.hasAttribute("data-lf-interactive");
+  document.documentElement.removeAttribute("data-lf-interactive");
   try {
-    await afterTask();
-    el.value = "second";
-    await afterTask();
-    assert.equal(el.querySelector("p")?.textContent, "second");
-    assert.deepEqual(seen.at(-1), { value: "second", pending: false });
+    if (!customElements.get(tag)) defineWidget(tag, Probe);
+    const el = document.createElement(tag);
+    document.body.append(el);
+    try {
+      await afterTask();
+      el.querySelector("[data-advance]").click();
+      await afterTask();
+      assert.equal(el.querySelector("p")?.textContent, "second");
+      assert.deepEqual(seen.at(-1), { value: "second", pending: false });
+    } finally {
+      el.remove();
+    }
   } finally {
-    el.remove();
+    document.documentElement.toggleAttribute("data-lf-interactive", interactive);
   }
 });
 
@@ -1552,8 +1602,18 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
 
 test("news answers only a user turn that still stands", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
-  const root = { id: "question", key: "question", author: "user", body: "Question" };
-  const turn = { id: "followup", key: "followup", author: "user", body: "And this?" };
+  const root = {
+    id: "question",
+    key: "question",
+    author: "user",
+    body: "Question",
+  };
+  const turn = {
+    id: "followup",
+    key: "followup",
+    author: "user",
+    body: "And this?",
+  };
   const reading = (messages, words) => ({
     messages,
     source: { msgs: messages },
@@ -1571,9 +1631,19 @@ test("news answers only a user turn that still stands", async () => {
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
-  const root = { id: "question", key: "question", author: "user", body: "Question" };
+  const root = {
+    id: "question",
+    key: "question",
+    author: "user",
+    body: "Question",
+  };
   const step = { id: "step", key: "step", author: "agent", progress: true };
-  const turn = { id: "followup", key: "followup", author: "user", body: "And this?" };
+  const turn = {
+    id: "followup",
+    key: "followup",
+    author: "user",
+    body: "And this?",
+  };
   const later = { id: "later", key: "later", author: "agent", progress: true };
   const working = { words: "Checking the title" };
   const was = {
@@ -1705,7 +1775,12 @@ test("pending edits and pending undos of admitted edits do not reuse stale captu
     ts: "2026-01-01T00:00:00Z",
     text: "Edited **server** words",
     content_version: "e1",
-    edited: { id: "e1", seq: 2, ts: "2026-01-01T00:01:00Z", was: "Original words" },
+    edited: {
+      id: "e1",
+      seq: 2,
+      ts: "2026-01-01T00:01:00Z",
+      was: "Original words",
+    },
   };
   const served = {
     ...servedThread([root]),

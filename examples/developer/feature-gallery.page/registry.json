@@ -6,7 +6,7 @@
     "example": "<lf-conversation-workspace id=\"reader-example\"></lf-conversation-workspace>"
   },
   "lf-thread-inbox": {
-    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadSeat.",
+    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadCards.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"
@@ -44,5 +44,54 @@
     "content": "empty",
     "exhibit": true,
     "example": "<lf-headline-generation id=\"headline-generation\"></lf-headline-generation>"
+  },
+  "lf-obligation-reader": {
+    "description": "A gallery control that reads one obligation's current record on demand.",
+    "attributes": {
+      "properties": {
+        "target": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["id", "target"]
+    },
+    "content": "empty",
+    "exhibit": true,
+    "example": "<lf-obligation-reader id=\"obligation-reader\" target=\"widget:choice\"></lf-obligation-reader>"
+  },
+  "lf-shortcut-note": {
+    "description": "A gallery note sample contributing a scoped shortcut through Contribute.",
+    "attributes": {
+      "properties": {
+        "tabindex": {
+          "type": "string",
+          "enum": ["0"]
+        }
+      },
+      "required": ["id"]
+    },
+    "content": "empty",
+    "exhibit": true,
+    "example": "<lf-shortcut-note id=\"local-shortcuts\" tabindex=\"0\"></lf-shortcut-note>"
+  },
+  "lf-durable-embed": {
+    "description": "Reveals a stamped v2 embedding scenario when the served page carries version 2 and opens its pinned frame on demand.",
+    "attributes": { "required": ["id"] },
+    "exhibit": true,
+    "example": "<lf-durable-embed id=\"durable-embed\"><section id=\"durable-embedding\" hidden><h3>Stamped page</h3></section></lf-durable-embed>"
+  },
+  "lf-panel-presets": {
+    "description": "Preset view buttons and width switch controlling a nested panel lf-sample.",
+    "attributes": { "required": ["id"] },
+    "exhibit": true,
+    "example": "<lf-panel-presets id=\"panel-presets\"><lf-sample id=\"panel-sample\" label=\"threads\" window></lf-sample></lf-panel-presets>"
+  },
+  "lf-generated-sample": {
+    "description": "Creates and destroys a live sample from generated HTML source.",
+    "attributes": { "required": ["id"] },
+    "content": "empty",
+    "exhibit": true,
+    "example": "<lf-generated-sample id=\"generated-sample\"></lf-generated-sample>"
   }
 }

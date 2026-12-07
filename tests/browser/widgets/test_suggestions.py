@@ -207,7 +207,7 @@ def test_the_page_says_a_change_is_only_proposed(browser, serve):
     url = serve(PROPOSED_PAGE)
     page = open_page(browser, url)
 
-    quiet = "lf-suggestion:not([data-lf-state]) > :is(lf-old, lf-new) > .lf-quiet"
+    quiet = "lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet"
     read = """(sel) => [...document.querySelectorAll(sel)].map(el => {
         const r = el.getBoundingClientRect();
         return {word: el.textContent, shown: el.checkVisibility(),

@@ -3,8 +3,25 @@
    labels' layout and the ruler are the browser suite's; what a press asks of Leaf is
    the story's (lf-timeline-story.test.mjs). */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach } from "node:test";
+import "/runtime/host/widget-seat.js";
+import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
 import { readTimeline } from "../../packages/timeline/widgets/lf-timeline.js";
+
+adoptRegistry({
+  "lf-timeline": { content: "members" },
+  "lf-lane": { content: "members", owners: ["lf-timeline", "lf-run"] },
+  "lf-run": { content: "members", owners: ["lf-timeline"] },
+  "lf-event": { content: "empty", owners: ["lf-lane"] },
+  $modules: { "lf-timeline": true },
+});
+
+/** @type {Array<() => void>} */
+const cleanups = [];
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()?.();
+});
 
 const lanes = (list) =>
   list
@@ -23,19 +40,25 @@ const run = (label, list) => `<lf-run label="${label}">${lanes(list)}</lf-run>`;
 
 /** Draws the timeline whose authored content is `markup`, as a page would. */
 const timeline = (markup, start) => {
-  const host = document.createElement("lf-timeline");
-  host.id = `timeline-${Math.random().toString(36).slice(2)}`;
-  host.setAttribute("aria-label", "Race");
-  if (start) host.setAttribute("start", start);
-  host.innerHTML = markup;
+  const id = `timeline-${Math.random().toString(36).slice(2)}`;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}>${markup}</lf-timeline>`;
+  const nodes = walkSource(tpl.content);
+  const container = document.createElement("div");
   /** @type {string[]} */
   const problems = [];
-  host.addEventListener("error", (event) => problems.push(event.error.message));
-  document.body.append(host);
+  container.addEventListener("error", (event) => problems.push(event.error.message));
+  document.body.append(container);
+  const tree = mountTree(container, nodes);
+  cleanups.push(() => {
+    tree.close();
+    container.remove();
+  });
+  const host = /** @type {HTMLElement} */ (container.querySelector("lf-timeline"));
   return {
     host,
     problems,
-    reading: readTimeline(host),
+    reading: readTimeline(/** @type {any} */ (nodes[0])),
     get rows() {
       return [...host.querySelectorAll(".lf-timeline-step")];
     },
@@ -101,9 +124,10 @@ test("Steps visit starts in order: ties share a step and a span's end is no step
   assert.equal(cell.style.gridColumn, "");
   assert.equal(cell.dataset.lfQuiet, undefined);
   assert.equal(cell.textContent, "A: a-readStore: store-start");
-  // The drawing stands in the authored lanes' place, which stay where the author put
-  // them.
-  assert.equal(drawing.host.querySelectorAll(":scope > lf-lane").length, 3);
+  // In single-tree Effect UI, authored lanes are read from SourceNode props rather
+  // than kept as hidden DOM children alongside the rendered view.
+  assert.equal(drawing.host.querySelectorAll(":scope > lf-lane").length, 0);
+  assert.equal(drawing.chart.querySelectorAll(".lf-timeline-lane").length, 3);
 });
 
 test("A step paints what came before as done and leaves later events open", async () => {

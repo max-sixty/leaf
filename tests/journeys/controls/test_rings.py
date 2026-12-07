@@ -47,8 +47,10 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
             layer_registry={"lf-shadow-focus": declaration},
             layer_widgets={
                 "lf-shadow-focus.js": """
-import {shadowStage} from '/runtime/widget-api.js';
-import {offerAction} from '/runtime/lib/controls.js';
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { shadowStage } from '/runtime/widget-api.js';
+import { offerAction } from '/runtime/lib/controls.js';
 if (!customElements.get('ring-select')) {
   customElements.define('ring-select', class extends HTMLElement {
     constructor() {
@@ -121,9 +123,8 @@ if (!customElements.get('ring-select')) {
     }
   });
 }
-customElements.define('lf-shadow-focus', class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
+const StageShadow = Mount.make('StageShadow', {}, (node) =>
+  Effect.sync(() => {
     const style = document.createElement('style');
     style.textContent = `
       ring-select::part(combobox lf-focus-visible-within) {
@@ -145,9 +146,21 @@ customElements.define('lf-shadow-focus', class extends HTMLElement {
       select.append(option);
     }
     // A widget's own control in its shadow tree, built by role as a widget builds one.
-    shadowStage(this, [style, offerAction('word', '', 'Shadow button'), select]);
-  }
+    shadowStage(node, [style, offerAction('word', '', 'Shadow button'), select]);
+    return Component.noop;
+  }),
+);
+const ShadowFocus = Html.component({
+  name: 'lf-shadow-focus',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.div.onMount(StageShadow()),
 });
+export default defineWidget('lf-shadow-focus', ShadowFocus);
 """
             },
         ),

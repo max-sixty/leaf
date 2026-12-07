@@ -1,9 +1,23 @@
-/* Holder-scoped view helpers shared between Leaf startup (`effect-widget.js`) and
-   mounted Leaf (`records/views.js`): one reveal bus and one token-guarded exit cleanup
-   so startup and mounted Leaf never duplicate exit logic or reveal handling. */
+/* Holder-scoped view helpers shared between travel (`dom/widget-elements.js`),
+   mounted Leaf (`records/views.js`), and widgets (`effect-widget.js`): one reveal bus,
+   one reveal dispatch hook, and one token-guarded exit cleanup. */
 
 const viewRevealListeners = new WeakMap<Element, Set<(member: Element) => void>>();
 const activeViewExit = new WeakMap<Element, symbol>();
+
+let revealHandler: ((holder: Element, member: Element) => void) | null = null;
+
+/** Register the view owner's handler for travel-driven view reveals (`records/views.js`). */
+export const registerViewReveal = (
+  handler: (holder: Element, member: Element) => void,
+) => {
+  revealHandler = handler;
+};
+
+/** Ask the registered view owner to reveal `member` inside `holder` (`dom/widget-elements.js`). */
+export const revealView = (holder: Element, member: Element) => {
+  revealHandler?.(holder, member);
+};
 
 export const subscribeViewReveal = (
   holder: Element,
@@ -50,13 +64,20 @@ export const claimViewExit = (
 export const finishViewExit = (
   holder: Element,
   member: Element | null,
-  selector?: string,
+  ops: {
+    members: (holder: Element) => Element[];
+    opening: (holder: Element) => Element | null;
+    keep: (holder: Element, member: Element | null, leaving: Element | null) => void;
+  },
 ): Element | null => {
-  const current = window.lfViews.members(holder, selector);
-  const next =
-    member && !current.includes(member)
-      ? (window.lfViews.opening(holder, undefined, selector) ?? null)
-      : member;
-  window.lfViews.keep(holder, next, null);
+  const current = ops.members(holder);
+  const next = member && !current.includes(member) ? ops.opening(holder) : member;
+  ops.keep(holder, next, null);
   return next;
 };
+
+const committedOf = new WeakMap<Element, () => Promise<void>>();
+export const registerCommitted = (host: Element, wait: () => Promise<void>) =>
+  committedOf.set(host, wait);
+export const unregisterCommitted = (host: Element) => committedOf.delete(host);
+export const committedFor = (host: Element) => committedOf.get(host);

@@ -1,16 +1,12 @@
 // lf-finalists: the picked candidates of a shortlist another widget holds.
 //
-// The widget keeps no picks. It reads the `shortlist` value through its `value`
-// property, which Leaf sets from the output of the widget its `for` names, again
-// each time that widget says `change`, and from the new element when a revision
-// replaces it; a page without Leaf sets the property itself. Each Drop is an
-// invoker command to that widget, which owns the picks: `command="--toggle"`
-// with the candidate's key as the button's value, so the browser delivers it on
-// either host and the owner records the change as its own.
+// The widget keeps no picks. `Seat` supplies `value` from the output of the widget its
+// `for` names, again whenever that widget reports a new shortlist or a revision replaces
+// it. Each Drop is an invoker command to that widget, which owns the picks:
+// `command="--toggle"` with the candidate's key as the button's value.
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { SameNode } from "/runtime/lib/effect-helpers.js";
 
 const Candidate = Schema.Struct({
   key: Schema.String,
@@ -24,23 +20,23 @@ const ShortlistIdentity = Shortlist.pipe(
 
 const ReportDrawn = Mount.make(
   "ReportFinalistsDrawn",
-  { args: { host: SameNode, value: ShortlistIdentity } },
-  (_node, _args, changes) =>
-    Stream.runForEach(changes, ({ host, value }) =>
+  { args: { value: ShortlistIdentity } },
+  (node, _args, changes) => {
+    const host = node.closest("lf-finalists");
+    return Stream.runForEach(changes, ({ value }) =>
       Effect.sync(() => {
         // Name the value these rows show, so a comment on a row follows its
         // candidate across new values. Nothing listens on a page without Leaf.
-        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+        host?.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
       }),
-    ).pipe(Effect.as(Component.noop)),
+    ).pipe(Effect.as(Component.noop));
+  },
 );
 
 const Finalists = Html.component({
   name: "Finalists",
   props: Schema.Struct({
     ...widgetProps,
-    host: SameNode,
-    target: Schema.NullOr(Schema.String),
     value: Schema.optional(Shortlist),
   }),
   model: Schema.Struct({}),
@@ -49,7 +45,7 @@ const Finalists = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const { host, target } = h.props;
+    const target = h.props.attrs?.for ?? null;
     const value = h.props.value ?? null;
     const candidates = value?.candidates;
     const picked = candidates?.filter((candidate) => candidate.picked) ?? [];
@@ -83,12 +79,9 @@ const Finalists = Html.component({
           );
     return h.div
       .style({ display: "contents" })
-      .onMount(ReportDrawn({ host, value }))
+      .onMount(ReportDrawn({ value }))
       .children(content);
   },
 });
 
-defineWidget("lf-finalists", Finalists, {
-  properties: ["value"],
-  inputs: (host) => ({ host, target: host.getAttribute("for") }),
-});
+export default defineWidget("lf-finalists", Finalists);

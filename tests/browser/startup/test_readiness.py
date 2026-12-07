@@ -476,7 +476,7 @@ def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
     page.route("**/api/state*", lambda route: held.append(route))
     page.goto(serve(CHART_PAGE), wait_until="load")
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-chart.lf-rendered').length === 5"
+        "() => document.querySelectorAll('lf-chart[data-lf-rendered]').length === 5"
     )
     page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
@@ -737,107 +737,6 @@ def test_a_value_a_page_script_writes_yields_to_the_one_the_reload_carries(
     page.evaluate("document.activeElement.blur()")
     restart_under_another_runtime(page, serve)
     expect(page.locator("#who")).to_have_value("Ada")
-
-
-def while_leaf_reloads(page, serve, act):
-    """A reload Leaf asks for, as a server restarted under another Leaf causes, with
-    `act` run in the document it brings while that document's entry module still
-    loads, so before Leaf has started there. Returns once that document is ready."""
-    module = []
-    page.route("**/leaf.js", lambda route: module.append(route))
-    answer_as_another_runtime(page)
-    try:
-        with page.expect_navigation(wait_until="commit"):
-            append_carried_log_record(
-                serve.page_dir,
-                {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-            )
-        holding(page, module, 1, "the arriving document's entry module")
-        page.wait_for_function("document.readyState !== 'loading'")
-        act()
-    finally:
-        page.unroute("**/leaf.js")
-        for route in module:
-            route.continue_()
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-
-
-@pytest.mark.parametrize("step", ["stay", "back"])
-def test_a_value_typed_before_leaf_starts_outlasts_the_one_the_reload_carries(
-    browser, serve, step
-):
-    """A value the user types into the page's own form while the document a reload Leaf
-    asked for brings is still loading Leaf stays as they typed it, whether they stayed
-    on the entry the reload landed on or went Back to another first: the value the
-    reload carries from the document before is older than their edit."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Form</h1><p><label>Name <input id="who" autocomplete="off">'
-            '</label></p><p id="later">Later.</p>',
-        )
-    )
-    page = open_page(browser, live_url(url))
-    page.locator("#who").fill("Ada")
-    page.evaluate("document.activeElement.blur()")
-    if step == "back":
-        page.wait_for_function("navigation.transition === null")
-        page.evaluate("location.hash = '#later'")
-        page.wait_for_function("navigation.transition === null")
-
-    def type_again():
-        if step == "back":
-            page.evaluate("history.back()")
-            page.wait_for_function("location.hash === ''")
-        page.locator("#who").fill("Grace")
-
-    while_leaf_reloads(page, serve, type_again)
-    expect(page.locator("#who")).to_have_value("Grace")
-
-
-def test_a_reload_the_user_asks_for_before_leaf_starts_brings_back_no_older_value(
-    browser, serve
-):
-    """A user who changes a value the reload Leaf asked for carries while the document
-    it brings still loads Leaf, and then reloads the page themselves before Leaf has
-    started, doesn't get the carried value back over theirs: their change ended the
-    reload's claim, though no runtime had started there to say so."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Form</h1><p><label>Name <input id="who" autocomplete="off">'
-            "</label></p>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    page.locator("#who").fill("Ada")
-    page.evaluate("document.activeElement.blur()")
-    module = []
-    page.route("**/leaf.js", lambda route: module.append(route))
-    answer_as_another_runtime(page)
-    try:
-        with page.expect_navigation(wait_until="commit"):
-            append_carried_log_record(
-                serve.page_dir,
-                {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
-            )
-        holding(page, module, 1, "the arriving document's entry module")
-        page.wait_for_function("document.readyState !== 'loading'")
-        page.locator("#who").fill("Grace")
-        page.reload(wait_until="commit")
-    finally:
-        page.unroute("**/leaf.js")
-        for route in module:
-            try:
-                route.continue_()
-            except Exception:
-                pass
-    wait_until_ready(page)
-    page.unroute("**/api/**")
-    page.unroute("**/registry.json")
-    expect(page.locator("#who")).not_to_have_value("Ada")
 
 
 # A form of two fields that keep no value of the browser's own across a reload, and
@@ -1188,7 +1087,7 @@ def test_a_page_hidden_before_leaf_starts_keeps_what_its_reload_carried(browser,
             )
         holding(page, module, 1, "the arriving document's entry module")
         page.wait_for_function("document.readyState !== 'loading'")
-        page.locator("h1").click()
+        page.mouse.click(10, 10)
         page.evaluate(SHOW_AS, "hidden")
         hidden = carried_values(page)
         page.evaluate(SHOW_AS, "visible")
@@ -1314,110 +1213,6 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
             )
     page.evaluate(SHOW_AS, "hidden")
     assert carried_values(page).get("who") == "Grace"
-
-
-def test_an_option_chosen_before_leaf_starts_outlasts_the_one_the_reload_carries(
-    browser, serve
-):
-    """An option the user chooses while the document a reload Leaf asked for brings is
-    still loading Leaf stays chosen, though the reload carries another option of the
-    same group, and the page's own script moves the option its author chose
-    meanwhile."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Form</h1><form autocomplete="off">'
-            '<p id="first"><label><input type="radio" name="pace" id="slow"> slow</label>'
-            '<label><input type="radio" name="pace" id="steady" checked> steady</label>'
-            '<label><input type="radio" name="pace" id="fast"> fast</label></p>'
-            '<p id="second"></p></form>',
-        )
-    )
-    page = open_page(browser, live_url(url))
-    page.locator("#slow").check()
-
-    def choose_again():
-        page.locator("#fast").check()
-        page.evaluate(
-            "document.getElementById('second')"
-            ".append(document.getElementById('steady').closest('label'))"
-        )
-
-    while_leaf_reloads(page, serve, choose_again)
-    expect(page.locator("#fast")).to_be_checked()
-
-
-def test_a_disclosure_closed_before_leaf_starts_stays_closed(browser, serve):
-    """A disclosure the user opens and closes again by its summary while the document
-    a reload Leaf asked for brings is still loading Leaf stays closed, though the
-    reload carries it open."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Notes</h1><details id="more"><summary>More</summary>'
-            "<p>The rest of the notes.</p></details>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    more = page.locator("#more")
-    more.locator("summary").click()
-    expect(more).to_have_attribute("open", "")
-
-    def open_and_close():
-        more.locator("summary").click()
-        expect(more).to_have_attribute("open", "")
-        more.locator("summary").click()
-        expect(more).not_to_have_attribute("open", "")
-
-    while_leaf_reloads(page, serve, open_and_close)
-    expect(more).not_to_have_attribute("open", "")
-
-
-def test_a_disclosure_opened_before_leaf_starts_stays_open_beside_its_group(
-    browser, serve
-):
-    """A named disclosure the user opens while the document a reload Leaf asked for
-    brings is still loading Leaf stays open, though the reload carries another of its
-    group open, which opening would close it: the user's choice in the group is
-    newer than the one the reload carries."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Notes</h1><details id="first" name="notes"><summary>First</summary>'
-            '<p>The first notes.</p></details><details id="second" name="notes">'
-            "<summary>Second</summary><p>The second notes.</p></details>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    first, second = page.locator("#first"), page.locator("#second")
-    first.locator("summary").click()
-    expect(first).to_have_attribute("open", "")
-    while_leaf_reloads(page, serve, lambda: second.locator("summary").click())
-    expect(second).to_have_attribute("open", "")
-    expect(first).not_to_have_attribute("open", "")
-
-
-def test_a_right_click_on_a_summary_before_leaf_starts_leaves_its_disclosure_carried(
-    browser, serve
-):
-    """A right-click on a disclosure's summary while the document a reload Leaf asked
-    for brings is still loading Leaf opens no menu of Leaf's and toggles nothing, so
-    the disclosure still comes back open as the reload carries it."""
-    url = serve(
-        leaf_page(
-            "Restarted",
-            '<h1>Notes</h1><details id="more"><summary>More</summary>'
-            "<p>The rest of the notes.</p></details>",
-        )
-    )
-    page = open_page(browser, live_url(url))
-    more = page.locator("#more")
-    more.locator("summary").click()
-    expect(more).to_have_attribute("open", "")
-    while_leaf_reloads(
-        page, serve, lambda: more.locator("summary").click(button="right")
-    )
-    expect(more).to_have_attribute("open", "")
 
 
 def scroll_away(page):

@@ -1,0 +1,11 @@
+{
+  "lf-shadow-workshop": {
+    "description": "Elevation shadow scale workshop tuning resting, raised, and overlay DecisionCard shadows in the enclosing playground.",
+    "attributes": {
+      "properties": {},
+      "required": ["id"]
+    },
+    "content": "markup",
+    "verbatim": true
+  }
+}

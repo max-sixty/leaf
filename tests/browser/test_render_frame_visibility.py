@@ -37,7 +37,10 @@ def test_a_window_sample_scrolled_past_its_first_screen_stays_visible(browser, s
         ),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
     frame = sample.locator("iframe")
     child = frame.element_handle().content_frame()
     child.evaluate(VISIBLE)

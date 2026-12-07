@@ -167,7 +167,7 @@ export function createVersionContinuity({
   refreshThread: () => unknown;
   captureObligationCurrentLocation: () => string | null;
   restoreObligationCurrentLocation: (currentLocation: string | null) => void;
-  getAuthoredSource: () => Element;
+  getAuthoredSource: () => ParentNode;
   getReloadRevision: () => number | null;
   selectedBase: () => ComparisonBase | null;
   setPendingComparison: (base: ComparisonBase) => void;
@@ -1197,13 +1197,14 @@ export function createVersionContinuity({
         const node = elementById(id, pageDocument());
         return !node || !inputs.edited(node);
       });
+    const initialCarry = handoff
+      ? placed
+        ? handoff.carry
+        : documentState(handoff.carry)
+      : (restoration.record?.controls ?? null);
     const restoreCarryScroll =
-      handoff &&
-      restoreCarry(
-        unchanged(placed ? handoff.carry : documentState(handoff.carry)),
-        new Map(),
-        currentIntent.handoff,
-      );
+      initialCarry &&
+      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
     // The rest of what the handoff carries of the document comes back here too,
     // whatever becomes of the arrival: the pointer, which is where the user's pointer
     // stands, not where they were in the entry, and stands until it moves (base/pointer.js);
@@ -1251,6 +1252,10 @@ export function createVersionContinuity({
       arrival,
       landFragment,
       landArrival,
+      reapplyCarry: () => {
+        if (initialCarry)
+          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+      },
     };
   }
 

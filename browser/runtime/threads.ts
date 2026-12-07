@@ -15,9 +15,9 @@
      widget or its unique projected `datum`.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
-   - `ThreadSeat`: declarative Mount seating Leaf's inline thread cards and comment box
-     inside an empty element for this widget or its `datum`, rescuing active editors
-     synchronously on unmount.
+   - `ThreadCards`: declarative child component seating Leaf's inline thread cards and
+     comment box inside a widget's view for this widget or its `datum`, rescuing active
+     editors synchronously on unmount.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: declarative Mount seating a `"thread"`, `"message"`, or `"reply"` part
@@ -25,6 +25,7 @@
 import {
   Component,
   Effect,
+  Html,
   Mount,
   Queue,
   Schema,
@@ -41,6 +42,7 @@ import {
   type RegionThreadsReading,
 } from "./host/mounted.js";
 import { byRenderedOrder } from "./lib/shadow-tree.js";
+import type { ThreadRegion } from "./records/thread/placement.js";
 import type { PrimaryCollection } from "./records/thread/primary-reader.js";
 import type { ThreadPresentationHandle } from "./records/thread/presentation.js";
 
@@ -80,10 +82,10 @@ const OFFLINE_REGION: RegionThreadsReading = Object.freeze({
  *  reads of them there, and moving the comment box does not invalidate thread-only
  *  readers. Off a Leaf page, returns an empty offline reading. */
 export function readThreads(get: AtomRead): PageThreadsReading;
-export function readThreads(get: AtomRead, region: Node): RegionThreadsReading;
+export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 export function readThreads(
   get: AtomRead,
-  region?: Node,
+  region?: ThreadRegion,
 ): PageThreadsReading | RegionThreadsReading {
   const application = mounted();
   if (!application) return region === undefined ? OFFLINE_PAGE : OFFLINE_REGION;
@@ -92,12 +94,8 @@ export function readThreads(
     : application.readThreads(get, region);
 }
 
-/** Seat Leaf's inline threads and comment box inside an empty element drawn by a widget:
- *  `h.div.onMount(ThreadSeat({ datum?, hold? }))`. Omit `datum` to seat threads about the
- *  widget itself; pass `datum` to seat threads about that projected datum. `hold` names
- *  the second send label that holds the widget while its thread is open. Unmounting
- *  synchronously rescues any active composer or reply editor before DOM removal. */
-export const ThreadSeat = Mount.make(
+// Internal Mount backing `ThreadCards`.
+const ThreadSeat = Mount.make(
   "ThreadSeat",
   {
     args: {
@@ -106,28 +104,57 @@ export const ThreadSeat = Mount.make(
     },
   },
   (outlet: Element, args, changes) =>
-    Effect.suspend(() => {
+    Effect.gen(function* () {
       const owner = drawingWidget(outlet);
       const application = mounted();
-      if (!owner || !application) return Effect.succeed(Component.noop);
-      const seat = application.registerThreadSeat(owner, {
-        outlet,
-        datum: args.datum ?? null,
-        hold: args.hold ?? null,
-      });
-      return Stream.runForEach(Stream.drop(changes, 1), (next) =>
+      if (!owner || !application) return Component.noop;
+      const seat = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          application.registerThreadSeat(owner, {
+            outlet,
+            datum: args.datum ?? null,
+            hold: args.hold ?? null,
+          }),
+        ),
+        (handle) => Effect.sync(() => handle.unregister()),
+      );
+      yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
         Effect.sync(() => {
           seat.update({
             datum: next.datum ?? null,
             hold: next.hold ?? null,
           });
         }),
-      ).pipe(
-        Effect.ensuring(Effect.sync(() => seat.unregister())),
-        Effect.as(Component.noop),
       );
+      return Component.noop;
     }),
 );
+
+/** Declarative child component seating Leaf's inline thread cards and comment box inside
+ *  a widget's view: `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. */
+export const ThreadCards = Html.component({
+  name: "leaf/ThreadCards",
+  props: Schema.Struct({
+    datum: Schema.optional(Schema.String),
+    hold: Schema.optional(Schema.String),
+    class: Schema.optional(Schema.String),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    let el = h.div.onMount(
+      ThreadSeat({
+        ...(h.props.datum !== undefined && { datum: h.props.datum }),
+        ...(h.props.hold !== undefined && { hold: h.props.hold }),
+      }),
+    );
+    if (h.props.class) el = el.class(h.props.class);
+    return el;
+  },
+});
 
 type PartKind = "thread" | "message" | "reply";
 type PartEntry = {

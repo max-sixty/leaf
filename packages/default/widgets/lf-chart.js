@@ -35,8 +35,13 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 
-import { declare, defineWidget, Contribute, Announce } from "/runtime/effect-widget.js";
-import { bodyText } from "/runtime/lib/data-body.js";
+import {
+  declare,
+  defineWidget,
+  Contribute,
+  Announce,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -67,7 +72,12 @@ import {
 } from "./chart-points.js";
 
 
-const Props = Schema.Struct({ source: Schema.String });
+const Props = Schema.Struct({
+  ...widgetProps,
+  value: Schema.optional(Schema.NullOr(Schema.String)),
+});
+const sourceOf = (value                           ) =>
+  (value ?? "").replace(/^\n+/, "").trimEnd();
 const PointIndex = Schema.Struct({ series: Schema.Number, n: Schema.Number });
 const PointKey = Schema.NullOr(PointIndex);
 const By = Schema.Literals(["pointer", "focus", "key"]);
@@ -189,7 +199,7 @@ function walkPlace(
 
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
-  { args: { ...Props.fields, ...Points.fields, ...Targets.fields, by: By } },
+  { args: { source: Schema.String, ...Points.fields, ...Targets.fields, by: By } },
   (node                , initial, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
@@ -217,10 +227,7 @@ const ChartSurface = Mount.makeStream(
         let asked = false;
         let declared                = null;
         let frame = 0;
-        const rendered = (value         ) =>
-          host.classList.toggle("lf-rendered", value);
         const settle = () => {
-          rendered(true);
           first.resolve();
         };
         const draw = () => Queue.offerUnsafe(redraw, undefined);
@@ -231,8 +238,12 @@ const ChartSurface = Mount.makeStream(
           width = next;
           if (drawing) draw();
           else {
-            height = box.height;
-            // The first drawing releases the host's reserved height.
+            height =
+              box.height ||
+              Number(host.getAttribute("data-lf-height")) ||
+              Number(host.getAttribute("data-height")) ||
+              400;
+            // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
           }
@@ -260,7 +271,6 @@ const ChartSurface = Mount.makeStream(
             cancelRender(dismissFrame);
             drawing = undefined;
             declared = null;
-            rendered(false);
             keeps(host, "tabindex", null);
             if (asked && host.isConnected) layoutChanged(host);
             first.resolve();
@@ -676,11 +686,14 @@ export const Chart = Html.component({
     },
   },
   view: (h, { at, place, away, by, info, aim, crossing, walk, dismiss }) => {
+    const source = sourceOf(h.props.value);
+    const authoredHeight = Number(h.props.attrs?.["data-height"]);
+    const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
     const drawing = h.div
       .class("lf-chart-drawing")
-      .style(info ? { blockSize: layoutPx(info.height) } : {})
+      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(
-        ChartSurface({ ...h.props, at, place, away, by, aim, crossing, walk, dismiss }),
+        ChartSurface({ source, at, place, away, by, aim, crossing, walk, dismiss }),
       );
     const commands = rows(info);
     return commands.length
@@ -691,6 +704,4 @@ export const Chart = Html.component({
   },
 });
 
-defineWidget("lf-chart", Chart, {
-  inputs: (host) => ({ source: bodyText(host) }),
-});
+export default defineWidget("lf-chart", Chart);

@@ -115,8 +115,8 @@ def _sample_containment_page():
         """
 <h1>Contained practice</h1>
 <div id="host-controls">
-  <button id="show-page" type="button">Show page conversation</button>
-  <button id="show-panel" type="button">Show panel conversation</button>
+  <button id="show-page" type="button" commandfor="practice" command="--show-thread" value="page:question">Show page conversation</button>
+  <button id="show-panel" type="button" commandfor="practice" command="--show-thread" value="panel:question">Show panel conversation</button>
   <button id="reset-child" type="button">Restart conversation</button>
 </div>
 <div style="height: 1100px"></div>
@@ -147,16 +147,9 @@ def _sample_containment_page():
     "text":"The destination is inside the nested reading region.\\n\\n<details><summary>Read the checks</summary><p>The reading region contains the destination.</p></details>"}]
 </script>
 <script type="module">
-  const sample = document.querySelector('#practice');
-  for (const button of document.querySelectorAll('#host-controls button')) {
-    button.addEventListener('click', () => {
-      if (button.id === 'reset-child') {
-        sample.reset();
-      } else {
-        sample.showThread('question', {surface: button.id === 'show-page' ? 'page' : 'panel'});
-      }
-    });
-  }
+  document.querySelector('#reset-child').addEventListener('click', () => {
+    document.querySelector('#practice .lf-sample-controls button')?.click();
+  });
 </script>
 """.replace(
             "Checking the nested reading region.",
@@ -830,7 +823,9 @@ def test_live_sample_full_view_keeps_the_child_and_returns_after_inner_escape(
 
     full.click()
     sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     expect(back).to_be_visible()
     expect(
         sample.frame_locator("iframe").locator("#child-a .lf-pick")
@@ -894,7 +889,10 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     reset.focus()
     expect(reset).to_be_focused()
     page.locator("#on-you-sample").evaluate(
-        "sample => { sample.showThread('98850286'); }"
+        """sample => sample.dispatchEvent(new CommandEvent('command', {
+          command: '--show-thread',
+          source: Object.assign(document.createElement('button'), { value: '98850286' }),
+        }))"""
     )
     expect(reset).to_be_focused()
     expect(anchored).to_be_visible()
@@ -910,7 +908,10 @@ def test_thread_panel_gallery_shows_independent_live_views(browser, serve):
     child_field.click()
     expect(child_field).to_be_focused()
     page.locator("#on-you-sample").evaluate(
-        "sample => { sample.showThread('98850286', {surface: 'panel'}); }"
+        """sample => sample.dispatchEvent(new CommandEvent('command', {
+          command: '--show-thread',
+          source: Object.assign(document.createElement('button'), { value: 'panel:98850286' }),
+        }))"""
     )
     rendered(page)
     expect(views["you"].locator(PANEL_THREAD)).to_have_count(0)
@@ -922,7 +923,9 @@ def test_sample_child_passage_and_reply_gestures_scroll_only_the_child(browser, 
     page = open_page(browser, serve(_sample_containment_page()))
     resized(page, 1000, 720)
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#show-panel").click()
     frame = sample.locator("iframe")
     page.evaluate(
@@ -1012,7 +1015,9 @@ def test_sample_editor_focus_preserves_outer_scroll_and_the_caret(
         ),
     )
     sample = page.locator("#practice")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child = sample.locator("iframe").element_handle().content_frame()
     child.evaluate("""async () => {
       const editor = document.createElement('leaf-text');
@@ -1929,12 +1934,12 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
         "History study",
         """
         <h1>History study</h1><output id="arrivals">0</output>
-        <lf-sample id="first-history" label="first treatment" window>
+        <lf-sample id="first-history" label="first treatment" thread-target="panel:question" window>
           <template id="first-history-page" data-sample data-sample-events="history">
             <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
           </template>
         </lf-sample>
-        <lf-sample id="second-history" label="second treatment" window>
+        <lf-sample id="second-history" label="second treatment" thread-target="panel:question" window>
           <template id="second-history-page" data-sample data-sample-events="history">
             <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
           </template>
@@ -1952,9 +1957,6 @@ def test_sample_fixture_history_follows_the_target_on_mount_and_reset(browser, s
           document.addEventListener('lf-sample-ready', () => {
             document.querySelector('#arrivals').textContent = String(++arrivals);
           });
-          for (const sample of document.querySelectorAll('lf-sample')) {
-            sample.showThread('question', {surface: 'panel'});
-          }
         </script>
         """,
     )
@@ -2010,7 +2012,9 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
     # The child's window holds a rail, so its page surface is a margin card; a
     # narrower one opens every thread in its panel.
     sample.evaluate("sample => { sample.style.width = '1100px'; }")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     frame = sample.locator("iframe")
     for position in ("offscreen", "partial"):
         page.evaluate(
@@ -2036,7 +2040,9 @@ def test_sample_host_view_changes_leave_its_scroll_and_keyboard_position(
             button.scroll_into_view_if_needed()
             before = page.evaluate("scrollY")
             button.click()
-            expect(sample).to_have_js_property("loadState", "ready")
+            expect(
+                sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+            ).to_have_attribute("data-lf-load-state", "ready")
             child = frame.element_handle().content_frame()
             if panel_open:
                 expect(
@@ -2259,7 +2265,9 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     )
     page = open_page(browser, serve(source))
     sample = page.locator("#window-sample")
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(
+        sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     child_frame = sample.locator("iframe").element_handle().content_frame()
     child = child_frame.evaluate(
         """() => ({

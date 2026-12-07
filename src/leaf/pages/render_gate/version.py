@@ -32,6 +32,7 @@ from leaf.pages.render_gate.scheme import (
     unready_finding,
     window_finding,
 )
+from leaf.serving.revision_delivery import unwrap_source_template
 from leaf.source.data_contracts import output_findings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_checks import (
@@ -210,7 +211,7 @@ def _render_page(
                 complete=True,
             )
         state = served_here("/api/state").json()
-        markup = served_here(urlsplit(url).path).text()
+        markup = unwrap_source_template(served_here(urlsplit(url).path).text())
         # Every replay check is bounded by immutable revision.
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.

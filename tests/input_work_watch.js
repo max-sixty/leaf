@@ -235,8 +235,10 @@
     // when redispatched too, so only this dispatch's executing caller can own it.
     if (!event.isTrusted) {
       sources.delete(event);
-      if (event.type === "click")
+      if (event.type === "click") {
         submitClicks.delete(submitButtonAt(event.composedPath()[0]));
+        commandClicks.delete(commandButtonAt(event.composedPath()[0]));
+      }
     }
     sources.set(event, eventSource(event));
     // Parser-created handler attributes bypass the property setter. Adopt them
@@ -285,6 +287,13 @@
       ? button
       : undefined;
   };
+  // HTML Invoker Commands (`<button commandfor=...>`) dispatch a trusted `command`
+  // event on their target as native activation behavior after click listeners return.
+  const commandClicks = new WeakMap();
+  const commandButtonAt = (node) => {
+    const button = node?.closest?.("button[commandfor]");
+    return button?.commandForElement ? button : undefined;
+  };
   // requestSubmit also fires a trusted submit. It keeps its caller's source and
   // must never borrow a native activation that has yet to finish.
   const requestSubmit = HTMLFormElement.prototype.requestSubmit;
@@ -301,6 +310,8 @@
     finishing.add(source);
     const submitButton = source.event.type === "click" && submitButtonAt(source.node);
     if (submitButton) submitClicks.set(submitButton, source);
+    const commandButton = source.event.type === "click" && commandButtonAt(source.node);
+    if (commandButton) commandClicks.set(commandButton, source);
     // A summary's native activation runs after the click listeners and their
     // microtasks, and so do the closes the browser makes of native layers open when
     // a gesture starts: a press's light dismissal, a popovertarget invoker's toggle, and
@@ -351,6 +362,8 @@
           nativeDefaults.delete(activation);
       if (submitButton && submitClicks.get(submitButton) === source)
         submitClicks.delete(submitButton);
+      if (commandButton && commandClicks.get(commandButton) === source)
+        commandClicks.delete(commandButton);
       finishing.delete(source);
       if (!finishing.size) {
         for (const resolve of finished) resolve();
@@ -424,6 +437,19 @@
       const press = submitClicks.get(button);
       if (press && !press.event.defaultPrevented && button.form === event.target) {
         submitClicks.delete(button);
+        sources.set(event, press);
+        return press;
+      }
+    }
+    if (event.isTrusted && event.type === "command" && !callbackDepth) {
+      const button = event.source;
+      const press = button && commandClicks.get(button);
+      if (
+        press &&
+        !press.event.defaultPrevented &&
+        button.commandForElement === event.target
+      ) {
+        commandClicks.delete(button);
         sources.set(event, press);
         return press;
       }

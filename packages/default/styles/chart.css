@@ -12,12 +12,15 @@ lf-chart .lf-chart-drawing {
 /* Where the runtime runs, the chart's box is laid out before it draws (`height`), and the source
  * waiting in it is code for the drawing rather than words for the reader. */
 @scope (html[data-lf-interactive] lf-chart) {
-  :scope:is(lf-chart):not(.lf-rendered, :has(> .lf-error)) > pre {
+  :scope:is(lf-chart):not([data-lf-rendered], :has(> .lf-error)) > pre {
     visibility: hidden;
+  }
+  :scope:is(lf-chart):not(:has(> .lf-error)) .lf-chart-drawing:empty {
+    block-size: 400px;
   }
 }
 /* The adapter leaves the authored source visible when drawing fails. */
-lf-chart.lf-rendered > pre {
+lf-chart[data-lf-rendered] > pre {
   display: none;
 }
 /* Plot's own style sheets are defaults in lf-base. These adapter rules supply

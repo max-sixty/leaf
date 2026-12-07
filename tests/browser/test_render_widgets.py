@@ -62,7 +62,7 @@ def test_suggestion_emphasis_skips_generated_interface_between_changed_words(
       range.setEnd(painted.endContainer, painted.endOffset);
       return range;
     })"""
-    assert page.locator("#nested-change > lf-new > p").evaluate(
+    assert page.locator("#nested-change lf-new > p").evaluate(
         f"""node => ({emphasis})().some(range => range.intersectsNode(node.firstChild))"""
     ), "the proposal has to carry word-level insertion emphasis"
     assert badges.evaluate_all(

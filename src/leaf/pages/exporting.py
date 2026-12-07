@@ -244,13 +244,20 @@ class AssetInliner(_Assets):
         self.embedded: dict[str, Resource] = {}
         self.prefix = f"urn:leaf-resource:{uuid.uuid4().hex}:"
 
-    def embed(self, resource: Resource) -> str:
-        """One document-lifetime address for exact bytes and their MIME type."""
+    def embed(self, resource: Resource, *, identity: str | None = None) -> str:
+        """One document-lifetime address for exact bytes and their MIME type.
+
+        JavaScript modules pass their canonical logical path as `identity` so two
+        distinct byte-identical files (each exporting a fresh object) keep distinct
+        module identities offline while widget aliases still share one URL."""
         data = resource.data
-        token = (
-            self.prefix
-            + hashlib.sha256(resource.mime.encode() + b"\0" + data).hexdigest()
+        key = (
+            (identity.encode("utf-8") + b"\0" if identity is not None else b"")
+            + resource.mime.encode()
+            + b"\0"
+            + data
         )
+        token = self.prefix + hashlib.sha256(key).hexdigest()
         self.embedded[token] = Resource(data, resource.mime)
         return token
 
@@ -284,20 +291,27 @@ def _module_urls(
     """
     tags = {record["tag"] for record in document.lf_elements}
     required = {f"/widgets/{tag}.js" for tag in tags}
-    widgets = {
+    aliases = {
         alias: source
         for alias, source in artifact.widget_aliases.items()
         if alias in required
     }
-    pending = [
-        "/leaf.js",
-        *(
-            path
-            for path in artifact.entries
-            if artifact.resources[path].mime == "application/javascript"
-        ),
-        *widgets.values(),
-    ]
+    pending: list[str] = ["/leaf.js", *aliases.values()]
+
+    def enqueue(path: str) -> None:
+        resolved = artifact.widget_aliases.get(path, path)
+        if resolved in artifact.resources:
+            if resolved != path:
+                aliases[path] = resolved
+            pending.append(resolved)
+
+    for path in artifact.entries:
+        resolved = artifact.widget_aliases.get(path, path)
+        if (
+            resolved in artifact.resources
+            and artifact.resources[resolved].mime == "application/javascript"
+        ):
+            enqueue(path)
     urls = {}
     while pending:
         path = pending.pop()
@@ -305,10 +319,11 @@ def _module_urls(
             continue
         resource = artifact.resources[path]
         imports = list(captured_imports(resource.data, path, artifact.resources))
-        pending.extend(target for _, _, target in imports)
+        for _, _, target in imports:
+            enqueue(target)
         source = bind_imports(resource.data, imports, lambda path: f"leaf:{path}")
-        urls[path] = inliner.embed(Resource(source, resource.mime))
-    return urls | {alias: urls[path] for alias, path in widgets.items()}
+        urls[path] = inliner.embed(Resource(source, resource.mime), identity=path)
+    return urls | {alias: urls[path] for alias, path in aliases.items() if path in urls}
 
 
 def _page_log(events: list[dict]) -> list[dict]:

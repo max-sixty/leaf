@@ -6,12 +6,41 @@ import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { readOutline } from "../../packages/default/widgets/lf-toc.js";
+import { indexSourceById, walkSource } from "/runtime/readings/authored-tree.js";
+import { readSourceOutline } from "../../packages/default/widgets/lf-toc.js";
 import {
   createSectionSearchMatcher,
   marksWords,
-  sectionMarks,
+  sourceSectionMarks,
 } from "../../packages/default/widgets/toc-marks.js";
+
+/** Attach `.lfSourceNode` to matching DOM elements by `id` (or tag+text for headings)
+ *  so tests exercise the same production `readSourceOutline` + `sourceSectionMarks` path. */
+function parseAndBind(markup, toc = "") {
+  const html = `<aside><lf-toc id="contents" ${toc}></lf-toc><p id="aside-note">Aside.</p></aside><main>${markup}</main>`;
+  document.body.innerHTML = html;
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const pageNodes = walkSource(tpl.content);
+  const bySourceId = indexSourceById(pageNodes);
+  for (const [id, src] of bySourceId) {
+    const el = document.getElementById(id);
+    if (el) el.lfSourceNode = src;
+  }
+  const maxMatch = /max-level="(\d+)"/.exec(toc);
+  const maxLevel = maxMatch ? Number(maxMatch[1]) : 6;
+  const { scope, sections } = readSourceOutline(
+    readAtom,
+    pageNodes,
+    "contents",
+    maxLevel,
+  );
+  return {
+    scope,
+    sections,
+    main: /** @type {Element} */ (document.querySelector("main")),
+  };
+}
 
 // The contents of `markup` as lf-toc lists them, and each section's marks, by the words
 // of the heading leading it ("" for an untitled start), from threads about the elements
@@ -21,13 +50,7 @@ import {
 /** @param {string} markup
  * @param {{threads?: {id: string, resolved?: boolean, nextActor?: string | null}[], onMe?: string[], changes?: {blocks?: string[], at?: string, gap?: "before" | "after" | "in"}[], toc?: string}} items */
 function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}) {
-  document.body.innerHTML = `<aside><lf-toc id="contents" ${toc}></lf-toc><p id="aside-note">Aside.</p></aside><main>${markup}</main>`;
-  const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
-  const { main, sections } = readOutline(
-    readAtom,
-    host,
-    (/** @type {Element} */ heading) => heading.textContent ?? "",
-  );
+  const { scope, sections } = parseAndBind(markup, toc);
   const byId = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
   const threadPlaces = new Map();
@@ -48,17 +71,23 @@ function marked(markup, { threads = [], onMe = [], changes = [], toc = "" } = {}
     if (element) onMePlaces.set(itemId, element);
     return { id: itemId };
   });
-  const marks = sectionMarks(/** @type {Element} */ (main), sections, {
-    threads: { threads: threadList, places: threadPlaces },
-    onMe: { user: onMeList, places: onMePlaces },
-    changes: changes.map(({ blocks = [], at = blocks[0] ?? "", gap = null }) => ({
-      blocks: blocks.map(byId),
-      at: byId(at),
-      gap,
-    })),
-  });
+  const counts = sourceSectionMarks(
+    /** @type {import("/runtime/effect-widget.js").SourceElement} */ (scope),
+    sections,
+    {
+      threads: { threads: threadList, places: threadPlaces },
+      onMe: { user: onMeList, places: onMePlaces },
+      changes: changes.map(({ blocks = [], at = blocks[0] ?? "", gap = null }) => ({
+        blocks: blocks.map(byId),
+        at: byId(at),
+        gap,
+      })),
+    },
+  );
   return Object.fromEntries(
-    [...marks].map(([heading, held]) => [heading?.textContent ?? "", held]),
+    sections
+      .map((section, index) => [section.heading ? section.label : "", counts[index]])
+      .filter(([, held]) => held.threads || held.onMe || held.changes),
   );
 }
 
@@ -201,94 +230,94 @@ test("a thread about a whole question or card counts in the row of the heading t
 });
 
 test("On Me counts come from grouped queue rows while ordinary open threads count as threads", () => {
-  document.body.innerHTML =
-    '<aside><lf-toc id="contents"></lf-toc></aside><main>' +
+  const { scope, sections } = parseAndBind(
     "<h1>Plan</h1>" +
-    '<h2>Ask</h2><p id="ask-p">Question in words.</p>' +
-    '<h2>Joined</h2><lf-options id="join-w"></lf-options>' +
-    '<h2>Two widgets</h2><p id="two-p">Two asks in one thread.</p>' +
-    '<h2>Inline</h2><p id="inline-p">Context.</p><lf-options id="inline-w"></lf-options>' +
-    '<h2>Mixed</h2><p id="mixed-p">Both kinds.</p>' +
-    '<h2>Agent</h2><p id="agent-p">Waiting on agent.</p>' +
-    '<h2>Resend</h2><lf-options id="stuck-w"></lf-options></main>';
-  const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
-  const { main, sections } = readOutline(
-    readAtom,
-    host,
-    (/** @type {Element} */ heading) => heading.textContent ?? "",
+      '<h2>Ask</h2><p id="ask-p">Question in words.</p>' +
+      '<h2>Joined</h2><lf-options id="join-w"></lf-options>' +
+      '<h2>Two widgets</h2><p id="two-p">Two asks in one thread.</p>' +
+      '<h2>Inline</h2><p id="inline-p">Context.</p><lf-options id="inline-w"></lf-options>' +
+      '<h2>Mixed</h2><p id="mixed-p">Both kinds.</p>' +
+      '<h2>Agent</h2><p id="agent-p">Waiting on agent.</p>' +
+      '<h2>Resend</h2><lf-options id="stuck-w"></lf-options>',
   );
   const byId = (/** @type {string} */ id) =>
     /** @type {Element} */ (document.getElementById(id));
-  const marks = sectionMarks(/** @type {Element} */ (main), sections, {
-    threads: {
-      threads: [
-        {
-          id: "t-ask",
-          resolved: null,
-          attention: { id: "message:e-ask", next_actor: "user" },
-        },
-        {
-          id: "t-join",
-          resolved: null,
-          attention: { id: "message:e-join", next_actor: "user" },
-        },
-        {
-          id: "t-two",
-          resolved: null,
-          attention: { id: "widget:tw-1", next_actor: "user" },
-        },
-        {
-          id: "t-inline",
-          resolved: null,
-          attention: { id: "widget:inline-w", next_actor: "user" },
-        },
-        {
-          id: "t-mixed-ask",
-          resolved: null,
-          attention: { id: "message:e-mixed", next_actor: "user" },
-        },
-        { id: "t-mixed-fyi", resolved: null, attention: null },
-        {
-          id: "t-agent",
-          resolved: null,
-          attention: { id: "message:e-agent", next_actor: "agent" },
-        },
-      ],
-      places: new Map([
-        ["t-ask", byId("ask-p")],
-        ["t-join", byId("join-w")],
-        ["t-two", byId("two-p")],
-        ["t-inline", byId("inline-p")],
-        ["t-mixed-ask", byId("mixed-p")],
-        ["t-mixed-fyi", byId("mixed-p")],
-        ["t-agent", byId("agent-p")],
-      ]),
+  const counts = sourceSectionMarks(
+    /** @type {import("/runtime/effect-widget.js").SourceElement} */ (scope),
+    sections,
+    {
+      threads: {
+        threads: [
+          {
+            id: "t-ask",
+            resolved: null,
+            attention: { id: "message:e-ask", next_actor: "user" },
+          },
+          {
+            id: "t-join",
+            resolved: null,
+            attention: { id: "message:e-join", next_actor: "user" },
+          },
+          {
+            id: "t-two",
+            resolved: null,
+            attention: { id: "widget:tw-1", next_actor: "user" },
+          },
+          {
+            id: "t-inline",
+            resolved: null,
+            attention: { id: "widget:inline-w", next_actor: "user" },
+          },
+          {
+            id: "t-mixed-ask",
+            resolved: null,
+            attention: { id: "message:e-mixed", next_actor: "user" },
+          },
+          { id: "t-mixed-fyi", resolved: null, attention: null },
+          {
+            id: "t-agent",
+            resolved: null,
+            attention: { id: "message:e-agent", next_actor: "agent" },
+          },
+        ],
+        places: new Map([
+          ["t-ask", byId("ask-p")],
+          ["t-join", byId("join-w")],
+          ["t-two", byId("two-p")],
+          ["t-inline", byId("inline-p")],
+          ["t-mixed-ask", byId("mixed-p")],
+          ["t-mixed-fyi", byId("mixed-p")],
+          ["t-agent", byId("agent-p")],
+        ]),
+      },
+      onMe: {
+        user: [
+          { id: "message:e-ask" },
+          { id: "widget:join-w" },
+          { id: "widget:tw-1" },
+          { id: "widget:tw-2" },
+          { id: "widget:inline-w" },
+          { id: "message:e-mixed" },
+          { id: "update:u-stuck" },
+        ],
+        places: new Map([
+          ["message:e-ask", byId("ask-p")],
+          ["widget:join-w", byId("join-w")],
+          ["widget:tw-1", byId("two-p")],
+          ["widget:tw-2", byId("two-p")],
+          ["widget:inline-w", byId("inline-w")],
+          ["message:e-mixed", byId("mixed-p")],
+          ["update:u-stuck", byId("stuck-w")],
+        ]),
+      },
+      changes: [],
     },
-    onMe: {
-      user: [
-        { id: "message:e-ask" },
-        { id: "widget:join-w" },
-        { id: "widget:tw-1" },
-        { id: "widget:tw-2" },
-        { id: "widget:inline-w" },
-        { id: "message:e-mixed" },
-        { id: "update:u-stuck" },
-      ],
-      places: new Map([
-        ["message:e-ask", byId("ask-p")],
-        ["widget:join-w", byId("join-w")],
-        ["widget:tw-1", byId("two-p")],
-        ["widget:tw-2", byId("two-p")],
-        ["widget:inline-w", byId("inline-w")],
-        ["message:e-mixed", byId("mixed-p")],
-        ["update:u-stuck", byId("stuck-w")],
-      ]),
-    },
-    changes: [],
-  });
+  );
   assert.deepEqual(
     Object.fromEntries(
-      [...marks].map(([heading, held]) => [heading?.textContent ?? "", held]),
+      sections
+        .map((section, index) => [section.heading ? section.label : "", counts[index]])
+        .filter(([, held]) => held.threads || held.onMe || held.changes),
     ),
     {
       Ask: { threads: 0, onMe: 1, changes: 0 },
@@ -317,20 +346,21 @@ test("a section's marks read as its counts, On Me first, and none read as nothin
 });
 
 test("search matches count in the section holding their start node, bare text and shadow hosts included", () => {
-  document.body.innerHTML =
-    '<aside><lf-toc id="contents"></lf-toc><p id="aside-hit">needle</p></aside>' +
-    "<main>" +
+  const { main } = parseAndBind(
     '<h1>Plan</h1><p id="intro">needle in intro</p>' +
-    '<section id="s1"><h2>First</h2><p id="p1">needle one and needle two</p>' +
-    '<h3>Nested</h3><p id="p2">inner</p>bare needle after nested</section>' +
-    '<section id="s2"><h2>Second</h2><div id="host"></div></section>' +
-    "</main>";
-  const host = /** @type {HTMLElement} */ (document.querySelector("lf-toc"));
-  const { main, sections } = readOutline(
-    readAtom,
-    host,
-    (/** @type {Element} */ heading) => heading.textContent ?? "",
+      '<section id="s1"><h2>First</h2><p id="p1">needle one and needle two</p>' +
+      '<h3>Nested</h3><p id="p2">inner</p>bare needle after nested</section>' +
+      '<section id="s2"><h2>Second</h2><div id="host"></div></section>',
   );
+  const sections = [
+    { heading: main.querySelector("h1"), destination: main.querySelector("h1") },
+    { heading: main.querySelector("h2"), destination: document.getElementById("s1") },
+    { heading: main.querySelector("h3"), destination: main.querySelector("h3") },
+    {
+      heading: main.querySelectorAll("h2")[1],
+      destination: document.getElementById("s2"),
+    },
+  ];
   const shadow = /** @type {HTMLElement} */ (
     document.getElementById("host")
   ).attachShadow({ mode: "open" });
@@ -349,7 +379,7 @@ test("search matches count in the section holding their start node, bare text an
   const s1 = /** @type {HTMLElement} */ (document.getElementById("s1"));
   const bareText = /** @type {Text} */ (s1.lastChild);
   const ranges = [
-    rangeOn(/** @type {Node} */ (document.getElementById("aside-hit")?.firstChild)),
+    rangeOn(/** @type {Node} */ (document.getElementById("aside-note")?.firstChild)),
     rangeOn(/** @type {Node} */ (document.getElementById("intro")?.firstChild)),
     rangeOn(/** @type {Node} */ (document.getElementById("p1")?.firstChild), 0, 6),
     rangeOn(/** @type {Node} */ (document.getElementById("p1")?.firstChild), 15, 21),

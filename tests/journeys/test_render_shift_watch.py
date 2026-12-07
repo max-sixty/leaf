@@ -239,7 +239,8 @@ def test_a_jump_owns_the_fit_of_the_live_sample_it_brings_near(browser, serve):
     )
     fitted = """sample => {
         const frame = sample.querySelector('iframe');
-        return sample.loadState === 'ready' && frame?.clientHeight < 300;
+        const shell = sample.querySelector(':scope > [data-lf-seat] > .lf-sample-shell');
+        return shell?.getAttribute('data-lf-load-state') === 'ready' && frame?.clientHeight < 300;
     }"""
     page.locator("#jump").click()
     page.wait_for_function(f"({fitted})(document.querySelector('#far'))")

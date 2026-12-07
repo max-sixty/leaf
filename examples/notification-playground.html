@@ -7,7 +7,7 @@
       content="Stress-test two deployment notification formats against the same live event stream, then send the chosen configuration back to the agent."
     />
     <style>
-      notification-simulator {
+      lf-notification-simulator {
         display: block;
         box-sizing: border-box;
         width: 100%;
@@ -49,7 +49,7 @@
         align-content: stretch;
       }
 
-      notification-simulator .notification-demo-candidates {
+      lf-notification-simulator .notification-demo-candidates {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         font: var(--lf-font-ui);
@@ -62,7 +62,7 @@
         border: 0;
       }
 
-      notification-simulator .notification-demo-candidates > legend {
+      lf-notification-simulator .notification-demo-candidates > legend {
         padding: 0 0 var(--lf-sp-2);
         color: var(--lf-ink-2);
         font: 600 var(--lf-t-6) / 1.3 var(--lf-sans);
@@ -70,7 +70,7 @@
 
       /* Each format is a card the user selects by pressing it; the chosen one wears the
          accent. */
-      notification-simulator .notification-demo-candidate {
+      lf-notification-simulator .notification-demo-candidate {
         display: grid;
         grid-template-rows: 1fr;
         box-sizing: border-box;
@@ -83,8 +83,7 @@
         background: var(--lf-card);
       }
 
-      notification-candidate,
-      notification-candidate > [data-lf-gen] {
+      lf-notification-candidate {
         display: grid;
         grid-template-rows: auto 1fr;
         gap: var(--lf-sp-2);
@@ -92,12 +91,12 @@
         min-width: 0;
       }
 
-      notification-simulator .notification-demo-candidate:has(:checked) {
+      lf-notification-simulator .notification-demo-candidate:has(:checked) {
         border-color: var(--lf-accent);
         box-shadow: inset 0 0 0 1px var(--lf-accent);
       }
 
-      notification-simulator .notification-demo-caption {
+      lf-notification-simulator .notification-demo-caption {
         display: flex;
         flex-wrap: wrap;
         gap: var(--lf-sp-2);
@@ -107,18 +106,18 @@
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
-      notification-simulator .notification-demo-metric {
+      lf-notification-simulator .notification-demo-metric {
         text-align: end;
       }
 
-      notification-simulator .notification-demo-feed {
+      lf-notification-simulator .notification-demo-feed {
         display: grid;
         align-content: start;
         gap: var(--lf-sp-2);
         min-width: 0;
       }
 
-      notification-simulator .notification-demo-card {
+      lf-notification-simulator .notification-demo-card {
         --lf-block-frame: 1;
         min-width: 0;
         border: 1px solid var(--lf-border);
@@ -134,7 +133,7 @@
         );
       }
 
-      notification-simulator .notification-demo-card-banner {
+      lf-notification-simulator .notification-demo-card-banner {
         padding: var(--lf-sp-3);
       }
 
@@ -153,266 +152,76 @@
         gap: var(--lf-sp-1);
       }
 
-      notification-simulator .notification-demo-card-head,
-      notification-simulator .notification-demo-card-status-strip {
+      lf-notification-simulator .notification-demo-card-head,
+      lf-notification-simulator .notification-demo-card-status-strip {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: var(--lf-sp-1) var(--lf-sp-2);
         align-items: baseline;
       }
 
-      notification-simulator .notification-demo-card-head {
+      lf-notification-simulator .notification-demo-card-head {
         color: var(--lf-ink-2);
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
-      notification-simulator .notification-demo-card-status-strip {
+      lf-notification-simulator .notification-demo-card-status-strip {
         grid-template-columns: minmax(4.5rem, 0.55fr) minmax(0, 1.45fr) auto;
         padding: var(--lf-sp-2);
       }
 
-      notification-simulator .notification-demo-title {
+      lf-notification-simulator .notification-demo-title {
         min-width: 0;
         margin: var(--lf-sp-1) 0;
         font: 650 var(--lf-t-4) / 1.18 var(--lf-sans);
         overflow-wrap: anywhere;
       }
 
-      notification-simulator
+      lf-notification-simulator
         .notification-demo-card-status-strip
         .notification-demo-title {
         margin: 0;
         font-size: var(--lf-t-5);
       }
 
-      notification-simulator .notification-demo-state {
+      lf-notification-simulator .notification-demo-state {
         color: var(--lf-ink-2);
         font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
-      notification-simulator .notification-demo-strip-owner {
+      lf-notification-simulator .notification-demo-strip-owner {
         grid-column: 2 / -1;
         color: var(--lf-ink-2);
         font: var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
-      notification-simulator .notification-demo-detail,
-      notification-simulator .notification-demo-owner {
+      lf-notification-simulator .notification-demo-detail,
+      lf-notification-simulator .notification-demo-owner {
         margin: var(--lf-sp-1) 0 0;
       }
 
-      notification-simulator .notification-demo-owner,
-      notification-simulator .notification-demo-time {
+      lf-notification-simulator .notification-demo-owner,
+      lf-notification-simulator .notification-demo-time {
         color: var(--lf-ink-2);
         font-size: var(--lf-t-6);
       }
 
-      notification-simulator .notification-demo-card[data-level="warn"] {
+      lf-notification-simulator .notification-demo-card[data-level="warn"] {
         border-color: color-mix(in srgb, var(--lf-warn) 55%, var(--lf-border));
       }
 
-      notification-simulator .notification-demo-card[data-level="bad"] {
+      lf-notification-simulator .notification-demo-card[data-level="bad"] {
         border-color: color-mix(in srgb, var(--lf-danger) 55%, var(--lf-border));
       }
 
       @container (width <= 32rem) {
         /* Stacked, the formats are no longer lanes, and each keeps its own height. */
-        notification-simulator .notification-demo-candidates {
+        lf-notification-simulator .notification-demo-candidates {
           grid-template-columns: minmax(0, 1fr);
           height: auto;
         }
       }
     </style>
-    <script type="module">
-      import {
-        Component,
-        Effect,
-        Html,
-        Mount,
-        Schema,
-        Stream,
-      } from "/vendor/effect-ui.js";
-      import { authored, authoredProps, defineWidget } from "/runtime/effect-widget.js";
-
-      const EVENTS = [
-        {
-          service: "Checkout",
-          title: "Checkout deployed",
-          detail: "Version 2.8.0 passed all 18 release checks.",
-          owner: "Payments platform",
-          time: "14:32",
-          level: "ok",
-        },
-        {
-          service: "Search",
-          title: "Index promotion delayed",
-          detail: "The new catalog index is 90 seconds behind the release.",
-          owner: "Discovery systems",
-          time: "14:34",
-          level: "warn",
-        },
-        {
-          service: "Payments",
-          title: "Authorization latency recovered",
-          detail: "P95 latency returned below 200 ms after the rollout.",
-          owner: "Payments platform",
-          time: "14:36",
-          level: "ok",
-        },
-        {
-          service: "Fraud",
-          title: "Rule synchronization blocked",
-          detail: "The eu-west ruleset needs an operator before traffic moves.",
-          owner: "Risk engineering",
-          time: "14:38",
-          level: "bad",
-        },
-      ];
-
-      const Values = Schema.Struct({
-        events: Schema.Number,
-        showOwner: Schema.Boolean,
-        title: Schema.String,
-      });
-
-      const NotifyLayout = Mount.make(
-        "NotifyNotificationLayout",
-        {
-          args: {
-            values: Schema.NullOr(Values),
-          },
-        },
-        (node, _args, changes) =>
-          Stream.runForEach(changes, ({ values }) =>
-            Effect.sync(() => {
-              if (!values) return;
-              node
-                .closest("notification-candidate")
-                ?.dispatchEvent(
-                  new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-                );
-            }),
-          ).pipe(Effect.as(Component.noop)),
-      );
-
-      function notification(h, event, format, index, title, showOwner) {
-        const formatClass = format.replace(" ", "-");
-        const headingId = `notification-${formatClass}-${index + 1}-title`;
-        const heading = h.h2
-          .class("notification-demo-title")
-          .attr("id", headingId)
-          .children(index === 0 ? title : event.title);
-
-        if (format === "banner") {
-          return h.article
-            .key(`${formatClass}-${index}`)
-            .class(`notification-demo-card notification-demo-card-${formatClass}`)
-            .attrs({ "data-level": event.level, "aria-labelledby": headingId })
-            .children(
-              h.header
-                .class("notification-demo-card-head")
-                .children(
-                  h.span
-                    .class("notification-demo-service")
-                    .children(`${event.service} update`),
-                  h.time.class("notification-demo-time").children(event.time),
-                ),
-              heading,
-              h.p.class("notification-demo-detail").children(event.detail),
-              showOwner
-                ? h.p.class("notification-demo-owner").children(`Owner: ${event.owner}`)
-                : null,
-            );
-        }
-
-        return h.article
-          .key(`${formatClass}-${index}`)
-          .class(`notification-demo-card notification-demo-card-${formatClass}`)
-          .attrs({ "data-level": event.level, "aria-labelledby": headingId })
-          .children(
-            h.span.class("notification-demo-state").children(event.service),
-            heading,
-            h.time.class("notification-demo-time").children(event.time),
-            showOwner
-              ? h.span
-                  .class("notification-demo-strip-owner")
-                  .children(`Owner · ${event.owner}`)
-              : null,
-          );
-      }
-
-      const NotificationCandidate = Html.component({
-        name: "NotificationCandidate",
-        props: Schema.Struct({
-          ...authoredProps,
-          format: Schema.String,
-          values: Schema.NullOr(Values),
-        }),
-        model: Schema.Struct({}),
-        message: Schema.Never,
-      }).make({
-        init: () => ({}),
-        update: {},
-        view: (h) => {
-          const { format, values } = h.props;
-          const formatClass = format.replace(" ", "-");
-          const metric = values
-            ? format === "banner"
-              ? `${values.events} cards · full detail`
-              : `${values.events} rows · compact summary`
-            : "";
-          return h.div.onMount(NotifyLayout({ values })).children(
-            h.div
-              .class("notification-demo-caption")
-              .children(
-                authored(h),
-                h.span
-                  .class("notification-demo-metric")
-                  .attrs({ "aria-live": "polite", "data-lf-said": "" })
-                  .children(metric),
-              ),
-            h.div
-              .class(`notification-demo-feed notification-demo-${formatClass}`)
-              .attr("data-lf-said", "")
-              .children(
-                values
-                  ? EVENTS.slice(0, values.events).map((event, index) =>
-                      notification(
-                        h,
-                        event,
-                        format,
-                        index,
-                        values.title,
-                        values.showOwner,
-                      ),
-                    )
-                  : [],
-              ),
-          );
-        },
-      });
-
-      defineWidget("notification-candidate", NotificationCandidate, {
-        inputs: (host, { reread, signal }) => {
-          const playground = host.closest("lf-playground");
-          if (playground) {
-            playground.addEventListener("change", reread, { signal });
-            document.addEventListener("lf-page-interface", reread, { signal });
-          }
-          const values = playground?.values;
-          return {
-            format: host.getAttribute("format") ?? "banner",
-            values: values
-              ? {
-                  events: Number(values.events),
-                  showOwner: Boolean(values["show-owner"]),
-                  title: String(values.title),
-                }
-              : null,
-          };
-        },
-      });
-    </script>
   </head>
   <body>
     <main class="layout-workspace" id="notification-workspace">
@@ -496,7 +305,7 @@
             notifications. Both show the same events. Select the format to build beside
             its preview.
           </p>
-          <notification-simulator id="notification-simulator">
+          <lf-notification-simulator id="notification-simulator">
             <fieldset id="format" class="notification-demo-candidates">
               <legend>Format</legend>
               <figure
@@ -504,27 +313,27 @@
                 id="format-banner"
                 data-notification-format="banner"
               >
-                <notification-candidate format="banner">
+                <lf-notification-candidate format="banner">
                   <label
                     ><input type="radio" name="format" value="banner" checked />
                     Banner</label
                   >
-                </notification-candidate>
+                </lf-notification-candidate>
               </figure>
               <figure
                 class="notification-demo-candidate"
                 id="format-status-strip"
                 data-notification-format="status strip"
               >
-                <notification-candidate format="status strip">
+                <lf-notification-candidate format="status strip">
                   <label
                     ><input type="radio" name="format" value="status strip" /> Status
                     strip</label
                   >
-                </notification-candidate>
+                </lf-notification-candidate>
               </figure>
             </fieldset>
-          </notification-simulator>
+          </lf-notification-simulator>
           <section id="notification-artifact" hidden>
             <lf-text-document
               id="notification-artifact-source"

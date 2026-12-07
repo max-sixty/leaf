@@ -26,6 +26,11 @@ GlobalRegistrator.register({ url: "https://leaf.test/" });
 HTMLElement.prototype.attachInternals ??= function () {
   return { states: new Set() };
 };
+// happy-dom does not implement `Element.prototype.setHTMLUnsafe`, which every browser
+// engine ships and Leaf uses for detached fragment parsing.
+Element.prototype.setHTMLUnsafe ??= function (html) {
+  this.innerHTML = html;
+};
 // happy-dom assigns a host's children to its slots, by name or by `assign()`, but
 // answers no `assignedSlot`, so the runtime's climb through the rendered tree
 // (`renderedParent`) would pass every slot by. A node's slot is the one in its parent's

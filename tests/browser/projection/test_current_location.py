@@ -397,8 +397,22 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     first.focus()
     expect(first).to_be_focused()
     original_document = page.evaluate("performance.timeOrigin")
+    replaced = False
     blocked = []
-    page.route("**/leaf.js", lambda route: blocked.append(route))
+
+    def navigated(frame):
+        nonlocal replaced
+        if frame == page.main_frame:
+            replaced = True
+
+    def state_answer(route):
+        if replaced:
+            blocked.append(route)
+        else:
+            route.continue_()
+
+    page.on("framenavigated", navigated)
+    page.route("**/api/state*", state_answer)
     stamp_page(
         serve.page_dir,
         html.replace("</head>", '<script type="module">void 0;</script></head>'),
@@ -407,13 +421,14 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     page.wait_for_function(
         "old => performance.timeOrigin !== old", arg=original_document
     )
-    page.wait_for_function("document.readyState !== 'loading'")
-    assert blocked, "the runtime module must still be withheld"
     second = page.locator("#second")
+    second.wait_for(state="visible")
+    assert blocked, "the initial state read must still be withheld"
     second.click()
     page.keyboard.type("Keep this input")
     expect(second).to_be_focused()
-    page.unroute("**/leaf.js")
+    page.unroute("**/api/state*")
+    page.remove_listener("framenavigated", navigated)
     for route in blocked:
         route.continue_()
     wait_for_revision(page, 2)

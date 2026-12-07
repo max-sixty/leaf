@@ -324,14 +324,14 @@ def test_a_written_markdown_source_takes_its_preview_s_height(browser, serve):
     assert source[0] < source[1] and source[2] == "auto", source
     expect(document.get_by_role("button", name=re.compile("^Show all"))).to_be_hidden()
     held = []
-    page.route("**/leaf.js", lambda route: held.append(route))
+    page.route("**/widgets/lf-text-document.js", lambda route: held.append(route))
     page.reload(wait_until="commit")
     page.locator("#after").wait_for(state="attached")
-    holding(page, held, 1, "the runtime")
+    holding(page, held, 1, "the widget module")
     first = page.evaluate(read)
     for route in held:
         route.continue_()
-    page.unroute("**/leaf.js")
+    page.unroute("**/widgets/lf-text-document.js")
     wait_until_ready(page)
     expect(document.get_by_role("tab", name="Source", exact=True)).to_have_attribute(
         "aria-selected", "true"
@@ -830,7 +830,9 @@ def test_a_document_in_a_tab_nobody_opened_holds_its_whole_text(serve, browser):
             serve.page_dir, f"text-{at}", "\n".join(words) + "\n"
         )
     page = open_page(browser, url)
-    expect(page.locator("lf-text-document.lf-rendered")).to_have_count(3)
+    expect(
+        page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(3)
     closed = page.locator("#doc-2 code")
     assert closed.text_content().endswith("needle_2 = 2\n")
     tab = page.get_by_role("tab", name="Doc 2", exact=True)
@@ -881,7 +883,9 @@ def test_opening_a_tab_or_disclosure_again_draws_only_the_lines_in_view(
     text = "".join(f"value_{line} = {line}  # line {line}\n" for line in range(4000))
     page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
     page = open_page(request.getfixturevalue(engine), url)
-    expect(page.locator("#log.lf-rendered")).to_have_count(1)
+    expect(
+        page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(1)
     runs = page.locator("#log .lf-text-document-run")
     assert runs.count() > 20
     long, shut = (
@@ -941,7 +945,9 @@ def test_a_closed_tab_gives_up_its_document_s_colour_and_wears_it_as_it_opens(
             serve.page_dir, f"text-{at}", "\n".join(lines) + "\n"
         )
     page = open_page(request.getfixturevalue(engine), url)
-    expect(page.locator("lf-text-document.lf-rendered")).to_have_count(2)
+    expect(
+        page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(2)
     page.locator("#doc-0 .lf-text-document-run > * >> nth=140").evaluate(
         "row => row.scrollIntoView({block: 'start'})"
     )
@@ -1028,7 +1034,9 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     text = "".join(f"value_{line} = {line}  # line {line}\n" for line in range(2000))
     page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
     page = open_page(browser, url)
-    expect(page.locator("#log.lf-rendered")).to_have_count(1)
+    expect(
+        page.locator("#log[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(1)
     # Every line asked for its `tabindex` from the press until the tab has settled.
     page.evaluate("""() => {
       const lines = new Set(document.querySelectorAll('#log .lf-text-document-run > *'));
@@ -1079,14 +1087,17 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
       new MutationObserver((records) => {
         for (const {target, attributeName} of records)
           if (attributeName === 'data-lf-presented') order.push('presented');
-          else if (target.localName === 'lf-text-document'
-                   && target.classList.contains('lf-rendered')
-                   && !order.includes(target.id)) order.push(target.id);
+          else if (attributeName === 'data-lf-source') {
+            const doc = target.closest('lf-text-document');
+            if (doc && !order.includes(doc.id)) order.push(doc.id);
+          }
       }).observe(document, {attributes: true, subtree: true,
-                            attributeFilter: ['class', 'data-lf-presented']});
+                            attributeFilter: ['data-lf-source', 'data-lf-presented']});
     })()"""
     page = open_page(browser, url, init_script=order)
-    expect(page.locator("lf-text-document.lf-rendered")).to_have_count(3)
+    expect(
+        page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(3)
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
     assert page.evaluate("order") == [
         "announced doc-0",
@@ -1186,7 +1197,9 @@ def test_comments_on_closed_tabs_documents_mark_their_lines_once_the_page_arrive
             },
         )
     page = open_page(browser, url)
-    expect(page.locator("lf-text-document.lf-rendered")).to_have_count(3)
+    expect(
+        page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
+    ).to_have_count(3)
     rendered(page)
     marked = page.evaluate("[...(CSS.highlights.get('lf-mark') ?? [])].map(String)")
     assert set(quotes) <= set(marked), marked

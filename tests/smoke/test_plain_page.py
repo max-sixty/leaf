@@ -358,17 +358,15 @@ def test_a_display_widget_draws_on_a_page_without_leaf(browser, subtests):
         expect(rows.nth(1)).to_be_focused()
         page.keyboard.press("Space")
         expect(current).to_contain_text("Artifact ready")
-        page.evaluate(
-            """() => { window.drawnAt = [];
-            document.querySelector("#lf-motion").renderFrame = (t) => drawnAt.push(t); }"""
-        )
+        # A motion study's own controls work without Leaf: Play stays disabled while
+        # nothing subscribes or plays, scrubbing moves the clock, and Speed switches rate.
         play = page.locator("#lf-motion .lf-motion-play")
-        play.click()
-        # The clock rounds, so it reads "300 ms" a frame before the end; the
-        # transport says Play again only once the clock has stopped at the end.
-        expect(play).to_have_accessible_name("Play")
+        expect(play).to_have_attribute("aria-disabled", "true")
+        page.locator("#lf-motion input[type=range]").fill("300")
         expect(page.locator("#lf-motion .lf-motion-clock")).to_have_text("300 ms")
-        assert page.evaluate("drawnAt.at(-1)") == 300
+        speed = page.locator("#lf-motion .lf-motion-speed select")
+        speed.select_option("0.5")
+        expect(speed).to_have_value("0.5")
         # Leaf binds a widget's keys, adds its Copy control and writes its quiet words
         # from declarations only Leaf reads.
         assert (

@@ -429,7 +429,10 @@ def page_files(page_dir: Path) -> list[str]:
 
 
 def resource_dependencies(
-    path: str, data: bytes, mime: str, refused: list[Finding] | None = None
+    path: str,
+    data: bytes,
+    mime: str,
+    refused: list[Finding] | None = None,
 ) -> tuple[str, ...]:
     """The local dependencies of an authored module or stylesheet, collecting each
     reference it refuses as `authored_imports` does, with what delivery's reader
@@ -459,8 +462,9 @@ class _ResourceCapture:
 
     Record a resource before following its edges, so each path is read once. The
     explicit worklist keeps graph depth independent of Python's call stack. A public
-    entry point an authored module imports is the runtime's or the layer's, which the
-    delivering Leaf supplies, so capture skips it.
+    entry point or `/widgets/` module an authored module imports is served by the
+    delivering Leaf (either from the layer or through a widget alias to a captured
+    `/page/widgets/` file), so capture skips it.
 
     A path is visited once whether or not it could be captured, and what a capture
     refuses goes to `refused`: a file that can't be read is not followed, and a
@@ -477,7 +481,11 @@ class _ResourceCapture:
         pending = [path]
         while pending:
             path = pending.pop()
-            if path in self.visited or path in PUBLIC_MODULES:
+            if (
+                path in self.visited
+                or path in PUBLIC_MODULES
+                or path.startswith("/widgets/")
+            ):
                 continue
             self.visited.add(path)
             resource = _collect(self.refused, self.read_resource, path)
@@ -507,6 +515,8 @@ def _capture_artifact(
     read_resource: Callable[[str], Resource],
 ) -> RevisionArtifact:
     """Build a capture after its public wrapper has identified every input."""
+    if widget_sources is None:
+        widget_sources = registry.get(MODULES, {})
     capture = _ResourceCapture(read_resource)
     resources = capture.resources
     refused = capture.refused
@@ -515,8 +525,6 @@ def _capture_artifact(
     # The layer is the reading Leaf's (`revision_vocabulary`), so a
     # revision captures only what its page owns: `page/`, its declarations among it,
     # and what its document names. Its manifest names the layer's selection.
-    if widget_sources is None:
-        widget_sources = registry.get(MODULES, {})
     for source in widget_sources.values():
         if source.startswith("page/"):
             capture.add("/" + source)
@@ -538,10 +546,12 @@ def _capture_artifact(
             if script_kind(script["attrs"]) not in {"module", "classic"}:
                 continue
             path = admit(
-                resolve_dependency, script["attrs"]["src"], "/index.html", module=True
+                resolve_dependency,
+                script["attrs"]["src"],
+                "/index.html",
+                module=True,
             )
-            # A public runtime module, which delivery serves, is no file of the page's.
-            if path is None or not path.startswith("/page/"):
+            if path is None:
                 continue
             entries.append(path)
         for link in links_with_rel(authored.authoring.links, "stylesheet"):
@@ -1171,7 +1181,11 @@ def bind_imports(data: bytes, imports, address) -> bytes:
     )
 
 
-def captured_imports(data: bytes, logical_path: str, resources: Mapping[str, Resource]):
+def captured_imports(
+    data: bytes,
+    logical_path: str,
+    resources: Mapping[str, Resource],
+):
     """Yield each literal import of one captured module as its span and target.
 
     Page modules resolve through `resource_urls.authored_imports`, whose public-import

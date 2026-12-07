@@ -1,44 +1,30 @@
-/* Compiled from authored-tree.ts by build/typescript.mjs; edit that file. */ /* Authored markup drawn as an Effect UI tree: the page's body, which Leaf's root draws
-   (records/leaf-root.ts), and any widget no tree draws, which draws one of its own
-   (effect-widget.ts, `defineWidget`).
+/* Compiled from authored-tree.ts by build/typescript.mjs; edit that file. */ /* Authored markup represented as immutable `Source` values and drawn as one Effect UI
+   tree (`AuthoredTree`), shared by the page body (`records/leaf-root.ts`), agent thread
+   messages (`records/thread/messages.ts`), and portable plain-page widgets
+   (`effect-widget.ts`).
 
-   The source. What the author wrote reaches a tree as plain values (`SourceNode`): each
-   element its tag, its attributes and its children, each text node a string. A view
-   draws them as they are, so the tree's nodes are the author's nodes, and a revision is
-   new source the tree reconciles with what stands. Each element carries a `key` that
-   names it across revisions: the source a revision brings keeps the key of the element
-   it rewrote (records/leaf-root.ts, `reviseSource`), so Effect UI keeps that element's
-   node, and an element the revision left alone keeps its very value, which a tree draws
-   again without reading it. Comments are no part of the source. These load in any
-   document, as effect-widget.ts does.
+   The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
+   `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
+   `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
+   subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
+   authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
+   its `scope` (`page` vs `message`), and whether it sits inside an `exhibit`.
 
-   What a view leaves undrawn. An element whose content something other than a view
-   writes holds that content as markup (`markup`) and draws no children: a template,
-   whose content is a fragment no view reaches; MathML, which a view would draw in the
-   HTML namespace; and a code block or formula, whose words Leaf dresses into lines,
-   tokens and typeset forms (readings/code-dressing.js) that a view's text would fight.
-   The view sets the markup as the element's `innerHTML` property, which Effect UI
-   writes as it makes the element, before the element is in the document, and again as
-   a revision changes it. So whoever reads the element as it connects, such as Leaf
-   setting a data widget's body from its `<pre>` (host/element-data.js), reads the
-   markup. The element's `Redressed` Mount tells `dressed` of each later write, so
-   whoever dressed the first dresses it again. A template that declares a shadow root
-   (`shadowrootmode`) attaches it to its parent with that markup instead, as the parser
-   does (`DeclaredShadow`).
-
-   Widgets. An element whose tag a widget defines draws a seat in place of its children
-   (`registerSeat`, effect-widget.ts): the widget's component and the author's children
-   it shows, all drawn in this tree. A seat draws several nodes among its element's
-   children, as a tree draws several in its container, through `Contents`. A tag a
-   page's script defines after the tree drew its elements, as rule A runs every script
-   after the first draw (records/leaf-root.js), seats them then: every view that draws
-   source reads how many tags have seats (`Seats`), so it draws again as one registers.
-   Until then such an element stands held for its seat (`heldForTree`), and draws no
-   tree of its own. So do the elements a tree is about to draw in place of
-   (`holdForTree`), as the page as served stands while the modules its widgets need
-   load, so none draws a widget the tree draws again a moment later. */
+   Element dispatch:
+   - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
+     `setSeatRenderer` (installed by `effect-widget.ts`).
+   - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
+   - `<template>` (non-shadow): populates `.prop("innerHTML", node.markup)` so
+     `template.content` populates and serializes cleanly.
+   - `<template shadowrootmode>` (or attached `shadowRoot`) on any element: extracted into
+     `node.shadow` and attached directly to the host element via `DeclaredShadow`.
+   - `<lf-age>`: ordinary element (self-contained shadow formatting element).
+   - Undeclared hyphenated tag (absent from composed registry, excluding `lf-age`):
+     opaque atomic subtree (`node.opaque = true`) populated once by `OpaqueMount` calling
+     `element.setHTMLUnsafe(markup)`, never diffed inside.
+   - Executable authored `<script>`: omitted from `Source` and extracted by
+     `extractExecutableScripts` for the post-commit `<head>` script runner. */
 import {
-  Atom,
   Component,
   Effect,
   Equal,
@@ -48,18 +34,16 @@ import {
   Schema,
   Scope,
   Stream,
-  UiAtom,
 
 } from "/vendor/effect-ui.js";
-import { mountRoot } from "./effect-root.js";
+import { opensElsewhere } from "../base/links.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { elementDeclarations, upgrades } from "../state/registry.js";
+import { PAGE_OUTPUT_SCOPE,                  } from "../state/widget-output.js";
 
-/** An element as its author wrote it (the header). */
-
-
-
-
-
+import { computeDeclaredMarks,                      } from "./declared-marks.js";
+import { mountRoot } from "./effect-root.js";
 
 
 
@@ -67,8 +51,36 @@ import { strictRef } from "../lib/effect-helpers.js";
 
 
 
-/** Source in a component's props or a Mount's args, compared as itself: a revision keeps
- *  the value of what it left alone (`sealed`). */
+
+
+/** An authored element as plain immutable data (the header). */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** Source in a component's props or a Mount's args, compared by reference (`sealed`). */
 export const SourceNodes = strictRef                       (
   (value)                                 => Array.isArray(value),
 );
@@ -76,115 +88,402 @@ export const SourceElementRef = strictRef               (
   (value)                         => typeof value === "object" && value !== null,
 );
 
-const MATHML = "http://www.w3.org/1998/Math/MathML";
+const NO_CHILDREN                        = Object.freeze([]);
+const EMPTY_MARKS                                   = Object.freeze({});
 
-/** Whether a view leaves `element`'s content undrawn, holding it as markup (the
- *  header). */
-export const holdsMarkup = (element         ) =>
-  element.localName === "template" ||
-  element.localName === "pre" ||
-  element.namespaceURI === MATHML ||
-  (element.localName === "code" && element.classList.contains("language-math"));
+// HTML standard JavaScript MIME types (matching Python `structure.JAVASCRIPT_TYPES`).
+const JAVASCRIPT_TYPES = new Set([
+  "",
+  "application/ecmascript",
+  "application/javascript",
+  "application/x-ecmascript",
+  "application/x-javascript",
+  "text/ecmascript",
+  "text/javascript",
+  "text/javascript1.0",
+  "text/javascript1.1",
+  "text/javascript1.2",
+  "text/javascript1.3",
+  "text/javascript1.4",
+  "text/javascript1.5",
+  "text/jscript",
+  "text/livescript",
+  "text/x-ecmascript",
+  "text/x-javascript",
+]);
+
+/** Whether `<script>` with `attrs` is an executable authored script (module or classic,
+ *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
+const isExecutableScriptAttrs = (attrs                                  )          => {
+  if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
+    return false;
+  const kind = (attrs.type ?? "").trim().toLowerCase();
+  return kind === "module" || JAVASCRIPT_TYPES.has(kind);
+};
+
+const elementAttrs = (element         )                         => {
+  const attrs                         = {};
+  // Effect UI writes no attribute in a namespace, and SVG reads `href` as `xlink:href`.
+  for (const { name, value } of element.attributes)
+    attrs[name === "xlink:href" ? "href" : name] = value;
+  return attrs;
+};
+
+/** Extract executable authored `<script>` elements from `root` in document order
+ *  (skipping `<template>` contents). */
+export function extractExecutableScripts(root            )                             {
+  const scripts                    = [];
+  const visit = (parent            ) => {
+    for (const child of parent.childNodes) {
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      const el = child           ;
+      if (el.localName === "template") continue;
+      if (el.localName === "script") {
+        const attrs = elementAttrs(el);
+        if (isExecutableScriptAttrs(attrs))
+          scripts.push(
+            Object.freeze({ attrs: Object.freeze(attrs), text: el.textContent ?? "" }),
+          );
+        continue;
+      }
+      visit(el);
+    }
+  };
+  visit(root);
+  return Object.freeze(scripts);
+}
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+/** Whether a view leaves `element`'s inner markup atomic (`innerHTML`). MathML is NOT
+ *  included: Effect UI's Phase 1 MathML seam creates MathML elements natively.
+ *  A `<pre>` containing any declared widget walks its children normally so nested
+ *  widgets stay live instead of inert markup. */
+const holdsMarkup = (
+  element         ,
+  declarations                                                          ,
+)          => {
+  if (element.localName === "template") return true;
+  if (element.localName === "code" && element.classList.contains("language-math"))
+    return true;
+  if (element.localName !== "pre") return false;
+  if (declarations) {
+    for (const descendant of element.querySelectorAll("*"))
+      if (Object.hasOwn(declarations, descendant.localName)) return false;
+  }
+  return true;
+};
 
 let keys = 0;
 /** A key no element has held. */
 export const freshKey = () => `~${++keys}`;
 
-// Source values compare as themselves: a revision keeps the value of what it left alone,
-// and Effect UI's `Equal.equals` would otherwise walk every subtree a prop holds.
+/** Freeze and mark `value` to compare by reference under Effect's `Equal.equals`. */
 export const sealed =                   (value   )    => {
   Equal.byReferenceUnsafe(value);
   return Object.freeze(value);
 };
 
-/** The source of `element`, which stands in an inert document, with a fresh key for it
- *  and each element under it, unless `keyOf` names one. */
-export function sourceElement(
+const shadowTemplateHtml = (root            )         => {
+  const flags =
+    (root.delegatesFocus ? " shadowrootdelegatesfocus" : "") +
+    (root.clonable ? " shadowrootclonable" : "") +
+    (root.serializable ? " shadowrootserializable" : "");
+  return `<template shadowrootmode="${root.mode}"${flags}>${root.innerHTML}</template>`;
+};
+
+const extractShadow = (
   element         ,
-  keyOf                               = freshKey,
-)                {
-  const attrs                         = {};
-  // Effect UI writes no attribute in a namespace, and SVG reads `href` as it read
-  // `xlink:href`.
-  for (const { name, value } of element.attributes)
-    attrs[name === "xlink:href" ? "href" : name] = value;
-  const markup = holdsMarkup(element)
-    ? element instanceof HTMLTemplateElement
-      ? element.innerHTML
-      : element.innerHTML
-    : undefined;
-  return sealed({
-    tag: element.localName,
-    key: keyOf(element),
-    attrs: Object.freeze(attrs),
-    children:
-      markup === undefined ? sourceChildren(element.childNodes, keyOf) : NO_CHILDREN,
-    ...(markup !== undefined && { markup }),
-  });
-}
+)                                                                          => {
+  if (element.shadowRoot) {
+    const root = element.shadowRoot;
+    return {
+      shadow: sealed({
+        mode: root.mode,
+        delegatesFocus: root.delegatesFocus,
+        clonable: root.clonable,
+        serializable: root.serializable,
+        markup: root.innerHTML,
+      }),
+      consumedTemplate: null,
+    };
+  }
+  for (const child of element.children) {
+    if (child.localName !== "template") continue;
+    const mode = child.getAttribute("shadowrootmode");
+    if (mode !== "open" && mode !== "closed") continue;
+    return {
+      shadow: sealed({
+        mode,
+        delegatesFocus: child.hasAttribute("shadowrootdelegatesfocus"),
+        clonable: child.hasAttribute("shadowrootclonable"),
+        serializable: child.hasAttribute("shadowrootserializable"),
+        markup: child.innerHTML,
+      }),
+      consumedTemplate: child,
+    };
+  }
+  return null;
+};
 
-const NO_CHILDREN                        = Object.freeze([]);
 
-/** The source of `nodes`, elements and text, comments left out. */
-export function sourceChildren(
-  nodes                ,
-  keyOf                               = freshKey,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const isOpaqueTag = (
+  element         ,
+  declarations                                                         ,
+)          => {
+  const tag = element.localName;
+  if (element.namespaceURI && element.namespaceURI !== HTML_NS) return false;
+  return tag.includes("-") && tag !== "lf-age" && !Object.hasOwn(declarations, tag);
+};
+
+/** Walk DOM `nodes` (e.g. `<template id="lf-source">.content` or a detached
+ *  `setHTMLUnsafe` element) into immutable, marked `SourceNode[]`. */
+export function walkSource(
+  root                             ,
+  options              = {},
 )                        {
-  const children               = [];
-  for (const node of nodes)
-    if (node.nodeType === Node.ELEMENT_NODE)
-      children.push(sourceElement(node           , keyOf));
-    else if (node.nodeType === Node.TEXT_NODE) children.push((node        ).data);
-  return sealed(children);
+  const declarations                                                          =
+    options.declarations ?? Object.fromEntries(elementDeclarations());
+  const scope = options.scope ?? PAGE_OUTPUT_SCOPE;
+  const surface = scope.kind;
+  const keyOf = options.keyOf ?? freshKey;
+  const transform = options.transformElement;
+  const allowHyphenated = Boolean(options.allowHyphenated);
+
+  const walkElement = (element         )                       => {
+    const attrs = Object.freeze(elementAttrs(element));
+    if (element.localName === "script" && isExecutableScriptAttrs(attrs)) return null;
+    const ns =
+      element.namespaceURI && element.namespaceURI !== HTML_NS
+        ? element.namespaceURI
+        : undefined;
+    const key = keyOf(element);
+    if (transform) {
+      const transformed = transform(element, key);
+      if (transformed) {
+        return {
+          tag: transformed.tag,
+          key: transformed.key,
+          attrs: transformed.attrs,
+          children: [],
+          markup: transformed.markup,
+        };
+      }
+    }
+    if (!allowHyphenated && isOpaqueTag(element, declarations)) {
+      const prefix = element.shadowRoot ? shadowTemplateHtml(element.shadowRoot) : "";
+      return {
+        tag: element.localName,
+        key,
+        attrs,
+        children: [],
+        markup: prefix + element.innerHTML,
+        opaque: true,
+      };
+    }
+    const extractedShadow = extractShadow(element);
+    if (holdsMarkup(element, declarations)) {
+      return {
+        tag: element.localName,
+        key,
+        attrs,
+        children: [],
+        markup: element.innerHTML,
+        ...(ns && { ns }),
+        ...(extractedShadow && { shadow: extractedShadow.shadow }),
+      };
+    }
+    const children                             = [];
+    for (const child of element.childNodes) {
+      if (child === extractedShadow?.consumedTemplate) continue;
+      if (child.nodeType === Node.TEXT_NODE) {
+        children.push((child        ).data);
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const mapped = walkElement(child           );
+        if (mapped) children.push(mapped);
+      }
+    }
+    return {
+      tag: element.localName,
+      key,
+      attrs,
+      children,
+      ...(ns && { ns }),
+      ...(extractedShadow && { shadow: extractedShadow.shadow }),
+    };
+  };
+
+  const iterable = Symbol.iterator in root ? root : root.childNodes;
+  const raw                             = [];
+  for (const node of iterable) {
+    if (node.nodeType === Node.TEXT_NODE) raw.push((node        ).data);
+    else if (node.nodeType === Node.ELEMENT_NODE) {
+      const mapped = walkElement(node           );
+      if (mapped) raw.push(mapped);
+    }
+  }
+
+  const declaredMarks = computeDeclaredMarks(
+    raw                                         ,
+    declarations,
+    surface,
+  );
+
+  // Stamp pane scroll marks (`watchPanes`) and external links (`opensElsewhere`) onto
+  // `declaredMarks` in the same pass, then freeze bottom-up with `inExhibit` top-down.
+  const freezeNode = (
+    node               ,
+    inExhibit         ,
+    paneBody         ,
+  )                => {
+    const marks                         = {
+      ...(declaredMarks.get(node                   ) ?? {}),
+    };
+    if (node.tag === "a" && Object.hasOwn(node.attrs, "href")) {
+      if (opensElsewhere(node.attrs.href )) marks[PAGE_PAINT_ATTRIBUTE.external] = "";
+    }
+    const isPane = marks["data-lf-reading-role"] === "pane";
+    if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
+    if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
+    const childExhibit = inExhibit || Object.hasOwn(marks, "data-lf-exhibit");
+    let foundPaneBody = false;
+    const frozenChildren               = node.children.map((child) => {
+      if (typeof child === "string") return child;
+      let markBody = false;
+      if (
+        isPane &&
+        !foundPaneBody &&
+        child.tag !== "header" &&
+        child.tag !== "footer"
+      ) {
+        foundPaneBody = true;
+        markBody = true;
+      }
+      return freezeNode(child, childExhibit, markBody);
+    });
+    const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
+    return sealed({
+      tag: node.tag,
+      key: node.key,
+      attrs: node.attrs,
+      ...(frozenMarks && { marks: frozenMarks }),
+      children: frozenChildren.length ? sealed(frozenChildren) : NO_CHILDREN,
+      ...(node.markup !== undefined && { markup: node.markup }),
+      ...(node.shadow && { shadow: node.shadow }),
+      ...(node.opaque && { opaque: true }),
+      ...(node.ns && { ns: node.ns }),
+      scope,
+      inExhibit,
+    });
+  };
+
+  return sealed(
+    raw.map((node) =>
+      typeof node === "string" ? node : freezeNode(node, false, false),
+    ),
+  );
 }
 
-// What a widget's tag draws in place of its element's children (effect-widget.ts).
+const indexParents = new WeakMap
 
-const seats = new Map                     ();
 
-// Each registry's reading of how many tags have seats, told as one registers.
-const registering = new Set            ();
-const seatCount = Atom.make((get) => {
-  const heard = () => get.setSelf(seats.size);
-  registering.add(heard);
-  get.addFinalizer(() => registering.delete(heard));
-  return seats.size;
-});
-/** How many tags have seats, which every view that draws source reads (the header). */
-export const Seats = UiAtom.share(seatCount, { name: "leaf/Seats" });
+ ();
 
-/** Draw `tag`'s elements' children with `draw`, as a widget's seat. */
-export const registerSeat = (tag        , draw             ) => {
-  seats.set(tag, draw);
-  for (const heard of registering) heard();
+/** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
+ *  opaque custom-element interiors) and record each element's parent `SourceElement`
+ *  for O(depth) ancestor walks without extra tree scans. */
+export function indexSourceById(
+  nodes                       ,
+)                             {
+  const map = new Map                       ();
+  const parents = new Map                              ();
+  const visit = (node               , parent                      ) => {
+    if (parent) parents.set(node, parent);
+    if (node.attrs.id) map.set(node.attrs.id, node);
+    if (node.tag === "template" || node.opaque) return;
+    for (const child of node.children)
+      if (typeof child !== "string") visit(child, node);
+  };
+  for (const node of nodes) if (typeof node !== "string") visit(node, null);
+  indexParents.set(map, parents);
+  return map;
+}
+
+const NO_PARENTS                                            = new Map();
+
+export const sourceParentsOf = (
+  index                              ,
+)                                            => indexParents.get(index) ?? NO_PARENTS;
+
+/** Extract the plain text of a `content: data` element's direct `<pre>` child from
+ *  `SourceElement` (matching `lib/data-body.ts`). */
+export function sourceDataBody(node               )                {
+  const pre = node.children.find(
+    (child)                         => typeof child !== "string" && child.tag === "pre",
+  );
+  if (!pre) return null;
+  if (pre.markup !== undefined) {
+    const scratch = document.createElement("pre");
+    scratch.innerHTML = pre.markup;
+    for (const tmpl of scratch.querySelectorAll("template")) tmpl.remove();
+    return scratch.textContent ?? "";
+  }
+  return sourceText(pre);
+}
+
+/** Recursively extract authored text from a `SourceNode` (skipping inert `<template>`). */
+export function sourceText(node            )         {
+  if (typeof node === "string") return node;
+  if (node.tag === "template") return "";
+  if (node.markup !== undefined) {
+    const scratch = document.createElement(node.tag);
+    scratch.innerHTML = node.markup;
+    return scratch.textContent ?? "";
+  }
+  return node.children.map(sourceText).join("");
+}
+
+// ---------- Seat delegation ----------
+
+
+
+
+
+
+
+let renderSeat                      = null;
+
+/** Install the shared `Seat` component renderer (`effect-widget.ts`). */
+export const setSeatRenderer = (renderer                     ) => {
+  renderSeat = renderer;
 };
-/** Whether `tag`'s elements draw a seat. */
-export const seated = (tag        ) => seats.has(tag);
 
-// The custom elements a tree holds for a seat: those it drew before their tag had one,
-// and those it is about to draw in place of (the header).
-const held = new WeakSet         ();
-const Unseated = Mount.make("leaf/Unseated", {}, (element         ) =>
-  Effect.gen(function* () {
-    held.add(element);
-    yield* Effect.addFinalizer(() => Effect.sync(() => held.delete(element)));
-    return Component.noop;
-  }),
-);
-/** Hold the custom elements in `container`, which a tree is about to draw in place of,
- *  so none whose tag defines meanwhile draws a tree of its own (the header). */
-export const holdForTree = (container         ) => {
-  for (const element of container.querySelectorAll("*"))
-    if (element.localName.includes("-")) held.add(element);
-};
-/** Whether a tree holds `element` for a seat it draws (the header). */
-export const heldForTree = (element         ) => held.has(element);
+// ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
 let dressAgain                             = () => {};
-/** Hear each element whose markup a revision wrote again (the header). */
+/** Hear each `<pre>` / `code.language-math` whose markup a revision wrote again. */
 export const dressed = (hear                            ) => void (dressAgain = hear);
 
-/** Tells `dressed` of each write of the element's markup after its first (the header). */
 const Redressed = Mount.make(
   "leaf/Redressed",
   { args: { markup: Schema.String } },
@@ -194,34 +493,92 @@ const Redressed = Mount.make(
     ).pipe(Effect.as(Component.noop)),
 );
 
-/** Attaches the shadow root a `<template shadowrootmode>` declares to the template's
- *  parent, holding the template's markup, as the parser does for the document it
- *  parses, and writes the markup again as a revision rewrites it. A tree makes the
- *  template as an element, where the attribute declares nothing. A parent that can't
- *  take the root keeps the template inert, as the parser leaves it. */
+/** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
+ *  element and updates it on revision changes without leaving a stray `<template>` in
+ *  the light tree. */
 const DeclaredShadow = Mount.make(
   "leaf/DeclaredShadow",
-  { args: { markup: Schema.String } },
-  (template         , _args, changes) => {
-    const mode = template.getAttribute("shadowrootmode");
-    const host = template.parentElement;
-    let root                    = null;
-    if (host && (mode === "open" || mode === "closed"))
+  {
+    args: {
+      mode: Schema.Literals(["open", "closed"]),
+      delegatesFocus: Schema.Boolean,
+      clonable: Schema.Boolean,
+      serializable: Schema.Boolean,
+      markup: Schema.String,
+    },
+  },
+  (host         , args, changes) => {
+    let root                    = host.shadowRoot;
+    if (!root) {
       try {
         root = host.attachShadow({
-          mode,
-          delegatesFocus: template.hasAttribute("shadowrootdelegatesfocus"),
-          clonable: template.hasAttribute("shadowrootclonable"),
-          serializable: template.hasAttribute("shadowrootserializable"),
+          mode: args.mode,
+          delegatesFocus: args.delegatesFocus,
+          clonable: args.clonable,
+          serializable: args.serializable,
         });
       } catch {
-        // An element that hosts no shadow root, or already hosts one.
+        // Element cannot host a shadow root or already hosts a closed one.
       }
+    }
     return Stream.runForEach(changes, ({ markup }) =>
       Effect.sync(() => root?.setHTMLUnsafe(markup)),
     ).pipe(Effect.as(Component.noop));
   },
 );
+
+/** Populates an undeclared custom element once via `setHTMLUnsafe` without diffing inside. */
+const OpaqueMount = Mount.make(
+  "leaf/OpaqueMount",
+  { args: { markup: Schema.String } },
+  (element         , args) =>
+    Effect.sync(() => {
+      if (args.markup) element.setHTMLUnsafe(args.markup);
+      return Component.noop;
+    }),
+);
+
+// ---------- Drawing ----------
+
+export const mergeSourceAttrs = (
+  node               ,
+  overrideAttrs                         ,
+)                         => {
+  const merged                         = {
+    ...(node.marks ?? EMPTY_MARKS),
+    ...node.attrs,
+  };
+  if (overrideAttrs) {
+    for (const [name, value] of Object.entries(overrideAttrs)) {
+      if (value === false || value === null || value === undefined) delete merged[name];
+      else merged[name] = value === true ? "" : value;
+    }
+  }
+  return merged;
+};
+
+/** Draw one `SourceElement` (with optional attribute/children/key overrides) or a
+ *  `readonly SourceNode[]` list inside any Effect UI view. */
+
+
+
+
+
+
+
+
+
+
+
+export function drawSource     (
+  h             ,
+  target                                    ,
+  overrides                ,
+)          {
+  if (Array.isArray(target)) return drawNodes(h, target                         );
+  if (typeof target === "string") return target;
+  return drawElement(h                 , target                 , overrides);
+}
 
 /** The views of `nodes` as `h` draws them, as a view's children or a slot's content. */
 export const drawNodes =      (h             , nodes                       )        =>
@@ -229,22 +586,33 @@ export const drawNodes =      (h             , nodes                       )    
     typeof node === "string" ? node : drawElement(h                 , node),
   )         ;
 
-const drawElement = (h               , node               )          => {
-  let element = h.el(node.tag).key(node.key).attrs(node.attrs);
-  for (const [name, value] of Object.entries(node.props ?? {}))
-    element = element.prop(name         , value         );
-  if (node.markup !== undefined)
-    return element
-      .prop("innerHTML"         , node.markup         )
-      .onMount(
-        (node.tag === "template" && "shadowrootmode" in node.attrs
-          ? DeclaredShadow({ markup: node.markup })
-          : Redressed({ markup: node.markup }))         ,
-      );
-  const seat = seats.get(node.tag);
-  if (seat) return element.children(seat(h, node)         );
-  if (node.tag.includes("-")) element = element.onMount(Unseated()         )         ;
-  return element.children(drawNodes(h, node.children));
+const drawElement = (
+  h               ,
+  node               ,
+  overrides                ,
+)          => {
+  if (!node.opaque && upgrades(node.tag) && renderSeat)
+    return renderSeat(h, node, overrides);
+  let element = h
+    .el(node.tag)
+    .key(overrides?.key ?? node.key)
+    .attrs(mergeSourceAttrs(node, overrides?.attrs))
+    .prop("lfSourceNode"         , node         );
+  if (node.shadow)
+    element = element.onMount(DeclaredShadow(node.shadow)         )         ;
+  if (node.opaque)
+    return element.onMount(OpaqueMount({ markup: node.markup ?? "" })         );
+  if (node.markup !== undefined) {
+    element = element.prop("innerHTML"         , node.markup         );
+    return node.tag === "template"
+      ? element
+      : element.onMount(Redressed({ markup: node.markup })         );
+  }
+  return element.children(
+    overrides?.children !== undefined
+      ? (overrides.children         )
+      : drawNodes(h, node.children),
+  );
 };
 
 /** Several nodes drawn where a view would draw one, as a tree draws the children of its
@@ -260,13 +628,13 @@ export const Contents = Html.component({
   view: (h) => h.slots.content,
 });
 
-/** Leaf's root: the component a tree draws its source with. */
-const LeafRoot = Html.component({
-  name: "leaf/Root",
+/** Single-tree authored markup component (no `Seats` registry atom — each widget
+ *  `Seat` loads its own module lazily via `Component.lazy`). */
+const AuthoredTree = Html.component({
+  name: "leaf/AuthoredTree",
   props: Schema.Struct({ nodes: SourceNodes }),
   model: Schema.Null,
   message: Schema.Never,
-  reads: { seats: Seats },
 }).make({
   init: () => null,
   update: {},
@@ -275,11 +643,7 @@ const LeafRoot = Html.component({
 
 let trees = 0;
 
-/** A tree that draws `nodes` as `container`'s children, in place of what it held, and
- *  draws each later source `revise` gives it. `revise` returns once Effect UI has taken
- *  the source, which it draws in its flush, a microtask later; `close` takes the drawn
- *  nodes away. `failed` hears that the tree could not draw, as where a script took a
- *  node it drew out of its place. */
+/** Mount an `AuthoredTree` drawing `nodes` directly as `container`'s children. */
 export function mountTree(
   container         ,
   nodes                       ,
@@ -289,7 +653,7 @@ export function mountTree(
   container.replaceChildren();
   const root                                                               =
     Effect.runSync(
-      mountRoot(LeafRoot, { nodes }, container, {
+      mountRoot(AuthoredTree, { nodes }, container, {
         key: `tree-${++trees}`,
         fallback: (failure, h) => {
           queueMicrotask(() => failed(failure.cause));

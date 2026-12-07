@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import pytest
 import turbohtml
+from browser.widgets.test_playgrounds import _field_values
 from interact_support import (
     _start,
 )
@@ -121,7 +122,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     resized(page, 1200, 900)
     boxes = """() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue > lf-tab:not([hidden])');
+      const strip = r('#queue > [data-lf-gen] .lf-tabstrip'), panel = r('#queue lf-tab:not([hidden])');
       return {stripRight: strip.right, stripTop: strip.top, stripBottom: strip.bottom,
               panelLeft: panel.left, panelTop: panel.top};
     }"""
@@ -237,7 +238,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     narrow = page.evaluate("""() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       const bar = r('#queue > [data-lf-gen] .lf-tabbar');
-      const panel = r('#queue > lf-tab:not([hidden])');
+      const panel = r('#queue lf-tab:not([hidden])');
       return {barBottom: bar.bottom, barWidth: bar.width,
               panelTop: panel.top, panelWidth: panel.width};
     }""")
@@ -266,7 +267,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     # panel's top, so a switch that scrolled to the panel or the page's top would show.
     page.get_by_role("tab", name="Ticket b sev b · suggested fix", exact=True).focus()
     page.evaluate("""() => {
-      const top = document.querySelector('#queue > lf-tab:not([hidden])')
+      const top = document.querySelector('#queue lf-tab:not([hidden])')
         .getBoundingClientRect().top;
       document.scrollingElement.scrollTop = Math.floor(top) - 12;
     }""")
@@ -977,14 +978,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     measurements_match_readers()
     resized(page, initial_viewport["width"], initial_viewport["height"])
     measurements_match_readers()
-    assert playground.evaluate("root => root.values") == {
-        "chosen": "A",
-        "comparison": {
-            "candidateA": {"density": "compact", "wrap": False},
-            "candidateB": {"density": "comfortable", "wrap": True},
-        },
-        "width": 420,
-    }
+    expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
+    assert _field_values(playground)["width"] == 420
+    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
+        "compact · scroll"
+    )
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
+        "comfortable · wrap"
+    )
     expect(candidate_a).to_have_attribute("style", re.compile(r"width: 420px"))
     expect(candidate_b).to_have_attribute("style", re.compile(r"width: 420px"))
     before_a = candidate_a.locator(".code-measurement").inner_text()
@@ -996,46 +997,42 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
         width.press("ArrowLeft")
     expect(candidate_a).to_have_attribute("style", re.compile(r"width: 320px"))
     expect(candidate_b).to_have_attribute("style", re.compile(r"width: 320px"))
-    assert playground.evaluate("root => root.values.width") == 320
+    assert _field_values(playground)["width"] == 320
 
     page.get_by_role("button", name="Toggle A density").click()
     measurements_match_readers()
-    assert playground.evaluate("root => root.values.comparison") == {
-        "candidateA": {"density": "comfortable", "wrap": False},
-        "candidateB": {"density": "comfortable", "wrap": True},
-    }
-    page.get_by_role("button", name="Toggle B density").click()
-    assert playground.evaluate("root => root.values.comparison.candidateB.density") == (
-        "compact"
+    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
+        "comfortable · scroll"
     )
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
+        "comfortable · wrap"
+    )
+    page.get_by_role("button", name="Toggle B density").click()
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text("compact · wrap")
     page.get_by_role("button", name="Copy A to B").click()
-    assert playground.evaluate("root => root.values.comparison") == {
-        "candidateA": {"density": "comfortable", "wrap": False},
-        "candidateB": {"density": "comfortable", "wrap": False},
-    }
     expect(candidate_a.locator(".code-candidate-title")).to_have_text(
         "comfortable · scroll"
     )
     expect(candidate_b.locator(".code-candidate-title")).to_have_text(
         "comfortable · scroll"
     )
-    assert playground.evaluate("root => root.values.comparison.candidateA") == {
-        "density": "comfortable",
-        "wrap": False,
-    }
     page.get_by_role("button", name="Toggle B density").click()
     page.get_by_role("button", name="Copy B to A").click()
     measurements_match_readers()
-    assert playground.evaluate("root => root.values.comparison") == {
-        "candidateA": {"density": "compact", "wrap": False},
-        "candidateB": {"density": "compact", "wrap": False},
-    }
+    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
+        "compact · scroll"
+    )
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
+        "compact · scroll"
+    )
 
     playground.get_by_role("button", name="Reset").click()
-    assert playground.evaluate("root => root.values.comparison") == {
-        "candidateA": {"density": "compact", "wrap": False},
-        "candidateB": {"density": "comfortable", "wrap": True},
-    }
+    expect(candidate_a.locator(".code-candidate-title")).to_have_text(
+        "compact · scroll"
+    )
+    expect(candidate_b.locator(".code-candidate-title")).to_have_text(
+        "comfortable · wrap"
+    )
 
     playground.get_by_role("radio", name="B", exact=True).click()
     instruction = page.locator("#code-comparison-instruction")
@@ -1053,7 +1050,14 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
-        "values": playground.evaluate("root => root.values"),
+        "values": {
+            "chosen": "B",
+            "comparison": {
+                "candidateA": {"density": "compact", "wrap": False},
+                "candidateB": {"density": "comfortable", "wrap": True},
+            },
+            "width": 420,
+        },
     }
 
     resized(page, 480, 760)
@@ -1281,7 +1285,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     expect(playground.get_by_role("button", name="Dense")).to_have_attribute(
         "aria-pressed", "true"
     )
-    assert playground.evaluate("root => root.values") == {
+    assert _field_values(playground) == {
         "accent": "#4f766f",
         "compact": True,
         "radius": 4,
@@ -1307,7 +1311,7 @@ def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
     )
 
     playground.get_by_role("button", name="Reset").click()
-    assert playground.evaluate("root => root.values")["radius"] == 12
+    assert _field_values(playground)["radius"] == 12
     pane.get_by_role("button", name="Show instruction").press("Enter")
     page.keyboard.press("Tab")
     expect(copy).to_be_focused()
@@ -1584,26 +1588,17 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     rows = page.locator(".query-row")
 
     expect(rows).to_have_count(2)
-    assert playground.evaluate("root => root.values") == {
-        "filters": {
-            "order": ["filter-1", "filter-2"],
-            "rows": [
-                {
-                    "field": "region",
-                    "id": "filter-1",
-                    "operator": "is",
-                    "value": "europe",
-                },
-                {
-                    "field": "risk",
-                    "id": "filter-2",
-                    "operator": "above",
-                    "value": "40",
-                },
-            ],
-        },
-        "limit": 4,
-    }
+    assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
+        "filter-1",
+        "filter-2",
+    ]
+    assert _field_values(playground)["limit"] == 4
+    expect(rows.nth(0).get_by_label("Field")).to_have_value("region")
+    expect(rows.nth(0).get_by_label("Operator")).to_have_value("is")
+    expect(rows.nth(0).get_by_label("Value")).to_have_value("europe")
+    expect(rows.nth(1).get_by_label("Field")).to_have_value("risk")
+    expect(rows.nth(1).get_by_label("Operator")).to_have_value("above")
+    expect(rows.nth(1).get_by_label("Value")).to_have_value("40")
     expect(page.locator(".query-result-count")).to_have_text("2 releases shown")
 
     rows.nth(1).get_by_label("Value").fill("80")
@@ -1627,7 +1622,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     assert editor.evaluate("input => input.selectionStart") == len("europe")
     editor.press("ControlOrMeta+z")
     expect(editor).to_have_value("europe")
-    assert playground.evaluate("root => root.values.filters.order") == [
+    assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-2",
         "filter-1",
     ]
@@ -1667,13 +1662,13 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     page.reload()
     wait_until_ready(page)
     expect(rows).to_have_count(2)
-    assert playground.evaluate("root => root.values.filters.order") == [
+    assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-2",
         "filter-1",
     ]
     expect(instruction).to_contain_text("risk above 80 and region is europe")
     playground.get_by_role("button", name="Reset").click()
-    assert playground.evaluate("root => root.values.filters.order") == [
+    assert rows.evaluate_all("els => els.map(el => el.dataset.filterId)") == [
         "filter-1",
         "filter-2",
     ]
@@ -1700,7 +1695,26 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
-        "values": playground.evaluate("root => root.values"),
+        "values": {
+            "filters": {
+                "order": ["filter-1", "filter-2"],
+                "rows": [
+                    {
+                        "field": "region",
+                        "id": "filter-1",
+                        "operator": "is",
+                        "value": "asia",
+                    },
+                    {
+                        "field": "risk",
+                        "id": "filter-2",
+                        "operator": "above",
+                        "value": "40",
+                    },
+                ],
+            },
+            "limit": 4,
+        },
     }
     page.reload()
     wait_until_ready(page)
@@ -1798,7 +1812,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     })()""")
     tone_sample = page.locator("#tone-sample")
     tone_sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(tone_sample).to_have_js_property("loadState", "ready")
+    expect(
+        tone_sample.locator(":scope > [data-lf-seat] > .lf-sample-shell")
+    ).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');
@@ -1863,7 +1879,7 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     focused = "button => button.matches(':focus') && document.hasFocus()"
 
     def values():
-        return playground.evaluate("root => root.values")
+        return _field_values(playground)
 
     child_button.focus()
     assert child_button.evaluate(focused)

@@ -1,18 +1,18 @@
 # Page behavior
 
-Write page scripts as on any web page: inline `<script>`, a file under `page/` referenced
-as `/page/…`, or an external `http(s)://` URL. Leaf runs scripts once in document order
-after drawing the page and its widgets, so `document.write` is a no-op, scripts see
-upgraded widgets, `DOMContentLoaded` and `load` listeners fire right after scripts run,
-and inline HTML handlers like `onload` can race definitions (attach listeners from script
-instead). Because widget chrome sits between a widget and its authored children, query
-children with descendant selectors (`#transport lf-option`) rather than `>`.
+Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/page/…`,
+or from an external `http(s)://` URL. Leaf mounts the page's body from
+`<template id="lf-source">` into one Effect UI tree, then runs every authored script once
+in document order inside `<head>` after first commit. `document.write` is a no-op,
+scripts see the mounted body, `DOMContentLoaded` and `load` listeners fire right after
+scripts run, and inline HTML handlers like `onload` can race definitions (attach
+listeners from script instead).
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
-Floating UI from `/vendor/floating-ui.esm.js`, or relative files inside `page/`. Every
-non-hidden file under `page/` is captured with each revision; fetch them relative to a
-module under `page/` (`fetch(new URL("./data.json", import.meta.url))`), noting that
-static exports cannot serve fetched files.
+share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
+relative files inside `page/`. Every non-hidden file under `page/` is captured with each
+revision; fetch them relative to a module under `page/` (`fetch(new URL("./data.json",
+import.meta.url))`), noting that static exports cannot serve fetched files.
 
 Content- and style-only revisions update the open page in place (preserving untouched DOM
 nodes and control state); JavaScript or registry changes reload the page (preserving
@@ -21,32 +21,57 @@ resetting module memory).
 
 ## A page script
 
-A page script is ordinary DOM/Canvas/CSS/WAAPI JavaScript with four Leaf conventions:
+Because Leaf's Effect UI tree owns the page's authored DOM, page scripts outside an
+undeclared custom element may read the DOM, measure geometry, listen to events, and
+perform user-level acts (focus, click, fullscreen, media playback), without adding,
+removing, moving, restyling, or rewriting authored or drawn nodes (`page check --render`
+reports DOM mutations on authored plain elements).
+
+When page code needs to draw interactive UI, animations, or derived readouts, choose one
+of two routes:
+
+- **A declared page widget (`page/widgets/<tag>.js`):** declare the tag in
+  `page/registry.json` and export `defineWidget(tag, Component, options)` as `default`
+  from `page/widgets/<tag>.js` (`extending-leaf.md`, "Widget components and lifecycle").
+  Leaf loads it through `Seat` and composes it with Effect UI shares (importing share
+  keys from `/widgets/<tag>.js`), declared `inputs`/`outputs`, passages, and live
+  revisions.
+- **An undeclared custom element (`customElements.define`):** use any hyphenated tag
+  absent from the composed registry (for example `<spring-demo>`). Leaf renders the empty
+  host element, runs `element.setHTMLUnsafe(innerMarkup)` once, and never diffs inside it,
+  so `connectedCallback` owns everything inside that subtree (canvas, SVG, DOM controls,
+  animation frames). When drawing runs asynchronously, dispatch a `PendingTaskEvent`
+  (`pending-task`) so readiness and static export wait for it. Passage anchors inside an
+  undeclared custom element resolve only by visible words and do not survive replacement.
+
+Leaf asks four things of page code:
 
 - **Persist user answers through widgets**: send anything the agent must receive via a
-  playground contributor/action, `lf-options`, `lf-draft`, or a page widget calling
-  `RecordAction` (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data").
-  Memory and `localStorage` stay local to the tab.
+  playground's `PlaygroundShare` slices or actions (the playground package's author
+  instructions), `lf-options`, `lf-draft`, or a page widget calling `RecordAction`
+  (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). State kept in
+  memory or `localStorage` never reaches the log.
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. Declare widget/page keys via `lfCommands` so they appear in Leaf's command
-  reference (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body` or re-bind on
-  `lf-page-interface` (`extending-leaf.md`, "Connection and Effect lifetimes"). Mutate
-  authored elements via attributes, classes, and styles or append new nodes rather than
-  replacing/moving authored elements, which forces a reload on the next revision.
+  boxes. Declared page widgets register shortcuts in Leaf's command reference with
+  `Contribute` (`extending-leaf.md`, "Commands and keyboard routes").
+- **Survive in-place revisions**: attach listeners on `body`, which survives revisions,
+  or re-bind when `lf-page-interface` fires on `document`.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 
-Avoid depending on Leaf's runtime attributes on page elements in page CSS or scripts. If a
-page script defines shadow-DOM custom elements, slot quotable text from light DOM (or
-author a light-DOM widget per `extending-leaf.md`, "Connection and Effect lifetimes") so
-comments can quote it. Use `whileInterfaceConnected` for widget methods, see
-`page-layout.md`, "Space for changing text" for dynamic labels, and read Leaf obligations
-or issue `Navigate` from a page module when building custom obligation views.
+Do not drive declared Leaf widgets through imperative JS properties (such as `.values`,
+`.instruction`, `.threadTarget`, or `.renderFrame`), synthetic widget `change` events,
+or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs` and
+`outputs`, or HTML attributes instead.
+
+Avoid depending on Leaf's `data-lf-*` attributes on page elements in page CSS or scripts.
+See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
+obligations in its own layout reads them with `readObligations(get, regionId)` and issues
+`Navigate` from `update` (`extending-leaf.md`).
 
 `leaf page check` opens the page in Chrome whenever it has page scripts, page widgets, or
 browser-drawn widgets (charts, screenshot pairs), failing on uncaught exceptions, rejected

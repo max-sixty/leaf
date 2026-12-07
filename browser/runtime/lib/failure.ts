@@ -99,9 +99,6 @@ const widgetOf = (el: Element) => {
 const placers = new WeakMap<Element, FailurePlacer>();
 export const placesFailure = (el: Element, place: FailurePlacer) =>
   placers.set(el, place);
-/** Whether an owner places `el`'s box already, which a host that would place it for an
- * element it drives asks first, so the element's own placer stands. */
-export const failurePlaced = (el: Element) => placers.has(el);
 const stages = new WeakMap<Element, FailurePlacer>();
 export const stagesFailure = (host: Element, place: FailurePlacer) =>
   stages.set(host, place);

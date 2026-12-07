@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
+import { Kept } from "/runtime/effect-widget.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -17,11 +18,24 @@ const attrs = (after = "/after.png", facts = metadata) => ({
 });
 /** @param {unknown} [inspection] What the tab kept of the reader's inspection. */
 const props = (inspection, opening = "slider", attributes = attrs()) => ({
-  attributes,
-  opening,
+  id: "shot",
+  attrs: {
+    alt: attributes.alt,
+    before: attributes.sources.before,
+    after: attributes.sources.after,
+    ...(attributes.metadata.pixelRatio !== undefined
+      ? { density: String(attributes.metadata.pixelRatio) }
+      : {}),
+    view: opening,
+  },
   kept: { inspection },
-  optionsId: "shot-options",
 });
+const keepInspection = (value) =>
+  Kept.set({ id: "shot", name: "inspection", scope: undefined }, value);
+const settleKept = (story, expected) => {
+  const cmd = keepInspection(expected);
+  story.expectHas(cmd).resolve(cmd, Component.noop);
+};
 const captureOf = ({ sources, metadata }) => ({
   sources,
   metadata,
@@ -102,6 +116,7 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     assert.equal(reads("mask"), null);
     story.loaded("reading", reading);
     story.send({ _tag: "ViewChosen", view: "pixels" });
+    settleKept(story, { view: "pixels" });
     assert.deepEqual(story.subscriptions, ["HoldPresentation"]);
     assert.equal(reads("mask"), "/after.png");
     const mask = { url: "data:image/png;base64,bmV3", paper: null };
@@ -136,6 +151,7 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
     story.resolve(report.command, Component.noop);
     assert.equal(reads("reading"), null);
     story.send({ _tag: "ViewChosen", view: "slider" });
+    settleKept(story, {});
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
@@ -151,21 +167,26 @@ test("the slider toggles its endpoints without undoing a drag or forgetting its 
     click();
     assert.equal(story.model.position, 100);
     assert.deepEqual(kept(), { position: 100 });
+    settleKept(story, { position: 100 });
     press();
     click();
     assert.equal(story.model.position, 0);
     assert.deepEqual(kept(), { position: 0 });
+    settleKept(story, { position: 0 });
     press();
     story.send({ _tag: "DividerRead", position: 23 });
     assert.deepEqual(kept(), { position: 23 });
+    settleKept(story, { position: 23 });
     // A click that ends a drag moves nothing, so it keeps nothing more.
     click();
     assert.deepEqual(kept(), { position: 23 });
     story.send({ _tag: "ViewChosen", view: "pair" });
     assert.deepEqual(kept(), { view: "pair", position: 23 });
+    settleKept(story, { view: "pair", position: 23 });
     story.send({ _tag: "ViewChosen", view: "slider" });
     assert.equal(story.model.position, 23);
     assert.deepEqual(kept(), { position: 23 });
+    settleKept(story, { position: 23 });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a shot keeps each choice that differs from where it opens, and opens in them again", () =>
@@ -184,13 +205,18 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     // its author names.
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
+    settleKept(story, { scale: "actual" });
     assert.deepEqual(kept(), { scale: "actual" });
     story.send({ _tag: "ScaleChosen", scale: "fit" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
+    settleKept(story, {});
     assert.deepEqual(kept(), {});
     story.send({ _tag: "ViewChosen", view: "pair" });
+    settleKept(story, { view: "pair" });
     story.send({ _tag: "OutlinesChanged", outlines: true });
+    settleKept(story, { view: "pair", outlines: true });
     story.send({ _tag: "FullFrameChanged", full: true });
+    settleKept(story, { view: "pair", full: true, outlines: true });
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     story.resolve(pending(story, "HtmlCommand.focus"), Component.noop);
     const saved = kept();
@@ -200,6 +226,7 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
       full: true,
       outlines: true,
     });
+    settleKept(story, saved);
 
     // The same shot mounted again, as a thread view that opens again mounts it, opens
     // in what the tab kept.

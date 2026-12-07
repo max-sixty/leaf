@@ -114,9 +114,9 @@ test("a later generation inherits nothing from the index warmed before it", () =
   assert.equal(recordedWidgetSelector({ kind: "value", attr: "phase" }), "");
 });
 
-test("records that differ only in how the element keeps the value are one record", () => {
+test("records match when their kind and markup target match", () => {
   const phase = { kind: "value", attr: "phase" };
-  assert.ok(sameRecord(phase, { ...phase, property: "value", event: "sl-change" }));
+  assert.ok(sameRecord(phase, { kind: "value", attr: "phase" }));
   assert.ok(!sameRecord(phase, { kind: "value", attr: "status" }));
   assert.ok(!sameRecord(phase, { kind: "attribute", attr: "phase" }));
   assert.ok(

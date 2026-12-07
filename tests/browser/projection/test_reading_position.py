@@ -440,15 +440,39 @@ def test_revision_changes_follow_authored_text_into_declared_shadow_trees(
     declarations["lf-shadow-reading"]["shadow"] = True
     registry_path.write_text(json.dumps(declarations))
     (package / "widgets" / "lf-shadow-reading.js").write_text(
-        """import { shadowStage } from "/runtime/widget-api.js";
-customElements.define("lf-shadow-reading", class extends HTMLElement {
-  connectedCallback() {
-    if (this._init) return; this._init = true;
-    const paragraph = document.createElement("p");
-    paragraph.textContent = this.textContent.trim();
-    shadowStage(this, [paragraph]);
-  }
+        """import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
+import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";
+import { shadowStage } from "/runtime/widget-api.js";
+
+const StageReading = Mount.make(
+  "test/ShadowReadingStage",
+  { args: { words: Schema.String } },
+  (node, initial) =>
+    Effect.sync(() => {
+      const host = node.closest("lf-shadow-reading");
+      if (!host) return Component.noop;
+      const paragraph = document.createElement("p");
+      paragraph.textContent = initial.words;
+      shadowStage(host, [paragraph]);
+      return Component.noop;
+    }),
+);
+
+const ShadowReading = Html.component({
+  name: "ShadowReading",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.onMount(
+      StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
+    ),
 });
+
+export default defineWidget("lf-shadow-reading", ShadowReading);
 """
     )
     reading = "The shadow-rendered passage is the user's stable semantic landmark."
@@ -847,13 +871,38 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
         "</lf-owned-scroll>",
     }
     module = """
-customElements.define('lf-owned-scroll', class extends HTMLElement {
-  connectedCallback() {
-    this.setAttribute('data-lf-scroll-host', 'body');
-    this.querySelector(':scope > [data-scroll-body]')
-      .setAttribute('data-lf-scroll', 'body');
-  }
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+
+const MarkScroll = Mount.make(
+  'test/OwnedScrollMark',
+  { args: {} },
+  (node) =>
+    Effect.sync(() => {
+      const host = node.closest('lf-owned-scroll');
+      if (!host) return Component.noop;
+      host.setAttribute('data-lf-scroll-host', 'body');
+      node.querySelector('[data-scroll-body]')?.setAttribute('data-lf-scroll', 'body');
+      return Component.noop;
+    }),
+);
+
+const OwnedScroll = Html.component({
+  name: 'OwnedScroll',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div
+      .style({ display: 'contents' })
+      .onMount(MarkScroll({}))
+      .children(drawAuthored(h, h.props.children ?? [])),
 });
+
+export default defineWidget('lf-owned-scroll', OwnedScroll);
 """
     active = """
 <div style="height: 250px"></div>
@@ -897,8 +946,8 @@ customElements.define('lf-owned-scroll', class extends HTMLElement {
             )
         ),
     )
-    left = page.locator("#left-region > [data-scroll-body]")
-    right = page.locator("#right-region > [data-scroll-body]")
+    left = page.locator("#left-region [data-scroll-body]").first
+    right = page.locator("#right-region [data-scroll-body]").first
     left.evaluate("scroller => scroller.scrollTop = 150")
     page.locator("#focused-control").evaluate(
         "control => control.focus({preventScroll: true})"

@@ -36,11 +36,31 @@ const HTML_WORDS                         = {
 // `path` and `text`, name nothing the reader sees.
 const SVG = "http://www.w3.org/2000/svg";
 
+
+
+
+
+
+
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
  * word for its HTML element, a `<pre>` holding a `<code>` being code, else its tag;
- * "" for no element. */
-export function addressableWord(addressable                            ) {
+ * "" for no element. Accepts either a live `Element` or an immutable `SourceElement`. */
+export function addressableWord(addressable                                         ) {
   if (!addressable) return "";
+  if ("tag" in addressable) {
+    const tag = addressable.tag;
+    const role = addressable.attrs["aria-roledescription"]?.trim();
+    if (role) return role;
+    const word = widgetWord(tag);
+    if (word) return word;
+    if (tag === "pre")
+      return addressable.children.some(
+        (child) => typeof child !== "string" && child.tag === "code",
+      )
+        ? "code"
+        : "block";
+    return tagWord(tag);
+  }
   if (addressable.namespaceURI === SVG) return "figure";
   const tag = addressable.tagName.toLowerCase();
   const word = widgetWord(tag, addressable);

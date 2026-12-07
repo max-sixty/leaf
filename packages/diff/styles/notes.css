@@ -12,7 +12,7 @@
 }
 /* Source rows sit inside the file's one-pixel inline borders. Reserve that
    inset while notes still stand beside the authored patch. */
-lf-diff:not(.lf-rendered) > lf-diff-note {
+lf-diff:not([data-lf-rendered]) lf-diff-note {
   margin-inline: 1px;
 }
 /* Its spacing is padding and the card is drawn inside it, so the box is the same

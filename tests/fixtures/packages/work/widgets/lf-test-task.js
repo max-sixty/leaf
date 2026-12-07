@@ -1,68 +1,70 @@
 /* A local consumer exercises declaration-driven reports without shipping a task UI. */
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Component,
-  Effect,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadSeat, readThreads } from "/runtime/threads.js";
-import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { keeps } from "/runtime/lib/keeps.js";
+  defineWidget,
+  drawAuthored,
+  sourceText,
+  widgetProps,
+} from "/runtime/effect-widget.js";
+import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
+import { actionPress } from "/runtime/lib/controls.js";
 
-const ElementNode = Schema.instanceOf(HTMLElement);
+const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
+const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);
+
+const TaskThreads = UiAtom.family(
+  (id) => {
+    if (!id) return EMPTY_THREADS_ATOM;
+    return Atom.make((get) => {
+      const threads = readThreads(get, id);
+      return {
+        commentable: Boolean(threads.commentable),
+        writing: Boolean(threads.composing?.seated),
+      };
+    });
+  },
+  { name: "TestTask.threads" },
+);
 
 const Message = UiSchema.TaggedEnum({
   PressedComment: {},
 });
 
-const RecordTask = Mount.make(
-  "RecordTestTask",
-  {
-    args: {
-      host: ElementNode,
-      status: Schema.NullOr(Schema.String),
-      title: Schema.NullOr(ElementNode),
-    },
-  },
-  (_node, _args, changes) =>
-    Stream.runForEach(changes, ({ host, status, title }) =>
-      Effect.sync(() => {
-        keeps(host, "role", "group");
-        if (status !== null) keeps(host, "status", status);
-        if ((host.ariaLabelledByElements?.[0] ?? null) !== title)
-          host.ariaLabelledByElements = title ? [title] : null;
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
+const taskTitle = (children) => {
+  const heading = (children ?? []).find(
+    (child) => typeof child !== "string" && child.tag === "strong",
+  );
+  return heading ? sourceText(heading).trim() : "";
+};
 
 const TestTask = Html.component({
   name: "TestTask",
-  props: Schema.Struct({
-    ...widgetProps,
-    host: ElementNode,
-    title: Schema.NullOr(ElementNode),
-    talk: Schema.Boolean,
-    commentable: Schema.Boolean,
-    writing: Schema.Boolean,
-  }),
+  props: Schema.Struct({ ...widgetProps }),
   model: Schema.Struct({}),
   message: Message,
+  reads: {
+    threads: {
+      owner: TaskThreads,
+      select: (_model, props) =>
+        Object.hasOwn(props.attrs ?? {}, "talk") ? (props.id ?? "") : "",
+    },
+  },
 }).make({
   init: () => ({}),
   update: {
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) => {
-    const { host, title, talk, commentable, writing } = h.props;
+    const attrs = h.props.attrs ?? {};
+    const talk = Object.hasOwn(attrs, "talk");
+    const { commentable, writing } = h.reads.threads;
     const value = /** @type {any} */ (h.props.state)?.status?.value;
-    const status = typeof value === "string" ? value : null;
+    const status = typeof value === "string" ? value : (attrs.status ?? null);
+    const label = taskTitle(h.props.children) || attrs.label || undefined;
     return h.div
-      .style({ display: "contents" })
-      .onMount(RecordTask({ host, status, title }))
+      .attr("role", "group")
+      .attr("aria-label", label)
+      .attr("data-status", status ?? undefined)
       .children(
         h.span
           .key("status")
@@ -70,11 +72,15 @@ const TestTask = Html.component({
           .attr("data-lf-gen", "1")
           .attr("data-lf-said", "")
           .children(status ?? ""),
+        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
         talk
-          ? h.div
-              .key("threads")
-              .attrs(offerAttributes("div", "lf-test-threads"))
-              .onMount(ThreadSeat({ hold: "Send & pause" }))
+          ? ThreadCards(h, {
+              key: "threads",
+              props: {
+                hold: "Send & pause",
+                class: "lf-test-threads lf-ui lf-ui-face",
+              },
+            })
           : null,
         talk
           ? actionPress(h, "symbol", "lf-test-comment", undefined, {
@@ -88,19 +94,4 @@ const TestTask = Html.component({
   },
 });
 
-defineWidget("lf-test-task", TestTask, {
-  inputs(host, { get }) {
-    const talk = host.hasAttribute("talk");
-    const threads = talk ? readThreads(get, host) : null;
-    const title = /** @type {HTMLElement | null} */ (
-      host.querySelector(":scope > strong")
-    );
-    return {
-      host,
-      title,
-      talk,
-      commentable: Boolean(threads?.commentable),
-      writing: Boolean(threads?.composing?.seated),
-    };
-  },
-});
+export default defineWidget("lf-test-task", TestTask);

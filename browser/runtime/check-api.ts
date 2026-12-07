@@ -3,7 +3,11 @@
    at their source owner in Node; optional physical geometry lives in the overlay's
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
-export { declarationFor } from "./state/registry.js";
+export { declarationFor, registry, upgrades } from "./state/registry.js";
+export { observePublishedOutputs } from "./state/widget-output.js";
+export { readPageSource } from "./records/leaf-root.js";
+export { isPagePaint } from "./readings/declared-marks.js";
+export { opensElsewhere } from "./base/links.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
@@ -84,8 +88,8 @@ export {
 export { shallowSigs } from "./records/projection/presentation.js";
 export {
   commandDeclarationsWithin,
-  commandsUnread,
   paintKeys,
+  setContributedCommands,
 } from "./dom/keyboard/scopes.js";
 export {
   commandRoutes,
@@ -161,6 +165,7 @@ export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
 export { controllerOf } from "./host/widget-controller.js";
+export { replaySeat } from "./host/widget-seat.js";
 export { recordInteraction } from "./transport/interaction-log.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { TEXT_BOX, WORKS } from "./dom/control-selectors.js";

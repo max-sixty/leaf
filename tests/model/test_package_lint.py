@@ -173,6 +173,18 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
 
+    assert [f.code for f in _css("lf-demo:not(:defined)::before { content: ''; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [f.code for f in _css("lf-demo:defined { display: block; }")] == [
+        "css-no-defined-pseudo"
+    ]
+    assert [
+        f.code
+        for f in _css("@scope (lf-demo:not(:defined)) { .a { color: inherit; } }")
+    ] == ["css-no-defined-pseudo"]
+    assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
+
     # 1. `:has()` on `:root`, `html`, `body`, or `.lf-chrome`
     # Direct-child `:root:has(> .keyed)` is allowed (#6245: avoids a root attribute
     # that forces Firefox to walk the whole document); descendant/wide forms fail.

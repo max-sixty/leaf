@@ -352,8 +352,8 @@ session's next step, and wakes an idle session where a watch runs between turns.
 
 A server whose service is persistent, or whose page a live session holds, has the copy
 at its path restart it at the same address, for the session holding the page where
-one does, and serves meanwhile (`server_lifetime.stop_when_service_ends`); the prompt
-hook's restart keeps the address too. The adapter releases its leases and starts a
+one does, and serves meanwhile (`server_lifetime.stop_when_service_ends`); a restart
+the session's hooks ask for keeps the address too. The adapter releases its leases and starts a
 successor from the copy at its path. It holds the
 task's start lock until the successor holds its leases and its transport answers, so a
 claim meanwhile waits and then joins the successor (`codex_run.py`). Until then, a hook that

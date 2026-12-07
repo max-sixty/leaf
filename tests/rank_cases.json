@@ -139,19 +139,19 @@
     {
       "name": "an absorbed move leaves the order the markup wrote",
       "authored": {
-        "todo": ["n", "a", "d", "b", "c"],
+        "todo": ["a", "b", "c", "d"],
         "done": ["e"]
       },
       "moves": [
         {
           "card": "d",
           "to": "todo",
-          "rank": "1i",
+          "rank": "0i",
           "absorbed": true
         }
       ],
       "order": {
-        "todo": ["n", "a", "d", "b", "c"],
+        "todo": ["a", "b", "c", "d"],
         "done": ["e"]
       }
     }

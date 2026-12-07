@@ -252,21 +252,16 @@ name page widgets; user actions may also name widgets in thread markup.
 
 A position record places its unit by a rank key rather than an index, so undoing or
 superseding one unit's move never moves another. The key lies among the container's
-authored units on the move's revision. Admission records on a page move
-`meaning.neighbours`: the units right before and after its unit once it lands, in the
-fold of the revision it was made on, null at an end.
+authored units on the move's revision, which admission records on a page move as
+`meaning.among`.
 
-A revision absorbs the move when it authors the unit in the move's container between
-those same units (`projection.move_absorbed`). It reads past units that a later move
-in force placed, and a neighbour that a later move took elsewhere, or that the
-revision no longer authors there, constrains nothing. Its markup then places the
-unit. Any other revision leaves the move placing its unit by its rank, even one that
-only reorders, adds or removes other units. Each revision is read on its own, so one
-that moves the unit away again puts the move back in force. An absorbed move still
-stands, as a written-back pick does, but the markup now
-decides the order an undo would have restored, so it can no longer be undone. The
-door refuses a move made on an older revision whose container the newest one authors
-differently.
+A revision absorbs the move once it writes the unit into the move's container
+(`projection.move_absorbed`): it authors the unit there, and the units the move's
+revision listed in that container stand in another order beside it. A revision that
+only adds or removes other units leaves the move placing its unit by its rank. An
+absorbed move still stands, as a written-back pick does, but the markup now decides
+the order an undo would have restored, so it can no longer be undone. The door refuses a move made on an older
+revision whose container the newest one authors differently.
 
 ### Widget answers
 

@@ -1003,8 +1003,8 @@ def test_the_position_fold_matches_the_browser_cases(case):
         report_settlements={},
         classified={},
         in_force={},
-        # Which moves a document absorbs is the server's reading
-        # (`move_absorbed`); each case states it.
+        # A move is absorbed where the markup has written its unit into its
+        # container (`move_absorbed`).
         absorbed=frozenset(
             f"move-{seq}"
             for seq, move in enumerate(case["moves"], start=1)
@@ -1026,9 +1026,9 @@ def test_a_move_records_its_container_under_its_own_vocabulary():
     belongs to the board. Revision 2 lifts `c` directly under the board and gives
     the wrapper's tag a position declaration of its own. The board authors `c` the
     same way in both, so a move made on revision 1 stands on revision 2. Admission
-    records the cards `k2` lands between in revision 1's fold under its own
-    vocabulary (`meaning.neighbours`); read under revision 2's, `c` would be the
-    wrapper's, and `k2` would land beside nothing."""
+    records `c`'s units as revision 1 authors them under its own vocabulary
+    (`meaning.among`); read under revision 2's, `c` would be the wrapper's, and the
+    move absorbed."""
     from leaf.records.event_meaning import state_meaning
     from leaf.source.registry.contract import state_definition
 
@@ -1071,9 +1071,9 @@ def test_a_move_records_its_container_under_its_own_vocabulary():
         "detail": {"unit": "k2", "value": "c", "rank": "0i"},
         "seq": 1,
     }
-    sender = projection_model.page_reading(readings[1], [], 1)
-    meaning = state_meaning(move, sender.document.by_id["board"], then, "page", sender)
-    assert meaning["neighbours"] == [None, "k1"]
+    sender = readings[1].document
+    meaning = state_meaning(move, sender.by_id["board"], then, "page", sender)
+    assert meaning["among"] == ["k1", "k2"]
     move["meaning"] = {
         **meaning,
         "state": state_definition("lf-board", now["lf-board"], spec),
@@ -1164,88 +1164,6 @@ def test_a_version_that_adds_cards_beside_a_reorder_leaves_it_in_force(page_dir)
     _write_board(page_dir, "bcn")
     publish(page_dir)
     assert _todo_order(page_dir) == ["c", "b", "n"]
-
-
-@pytest.mark.parametrize(
-    ("todo", "order"),
-    [
-        ("bacd", "dbac"),  # a and b swapped, d left last
-        ("abdc", "dabc"),  # d moved up a place, short of the top
-    ],
-)
-def test_a_version_that_leaves_a_moved_card_elsewhere_keeps_the_move(
-    page_dir, todo, order
-):
-    """The user moved d to the top, above a. A version that doesn't put d there
-    hasn't written the move, whatever else it reorders, so d stays on top and the
-    user can still take the move back."""
-    _write_board(page_dir, "abcd")
-    publish(page_dir)
-    move = _move(page_dir, "d", "c-todo", "0i")
-    _write_board(page_dir, todo)
-    publish(page_dir)
-    assert _todo_order(page_dir) == list(order)
-    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
-    assert _todo_order(page_dir) == list(todo)
-
-
-def test_a_version_that_leaves_the_column_alone_keeps_every_move(page_dir):
-    """The user moved a between b and c, then c between b and a. A version that
-    changes only the heading leaves the column as the user arranged it, and each
-    move can still be taken back."""
-    _write_board(page_dir, "abc")
-    publish(page_dir)
-    _move(page_dir, "a", "c-todo", "2i")
-    move = _move(page_dir, "c", "c-todo", "29")
-    assert _todo_order(page_dir) == ["b", "c", "a"]
-    _write_board(page_dir, "abc")
-    (page_dir / "index.html").write_text(
-        (page_dir / "index.html").read_text().replace("<h2>Plan</h2>", "<h2>Plans</h2>")
-    )
-    publish(page_dir)
-    assert _todo_order(page_dir) == ["b", "c", "a"]
-    append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
-    assert _todo_order(page_dir) == ["b", "a", "c"]
-
-
-def test_a_version_that_writes_two_moves_in_shows_them_as_the_user_left_them(
-    page_dir,
-):
-    """The user moved d to the top, then c between d and a. A version that writes
-    both in absorbs both, and the column reads as the user left it."""
-    _write_board(page_dir, "abcd")
-    publish(page_dir)
-    _move(page_dir, "d", "c-todo", "0i")
-    move = _move(page_dir, "c", "c-todo", "0r")
-    _write_board(page_dir, "dcab")
-    publish(page_dir)
-    assert _todo_order(page_dir) == ["d", "c", "a", "b"]
-    with pytest.raises(events_model.EventRefused) as refused:
-        append_command(
-            page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]}
-        )
-    assert refused_on(refused.value).code == "absorbed-move"
-
-
-def test_a_move_beside_a_written_in_card_is_absorbed_once_written_in(page_dir):
-    """The user moves d up, a version writes it in, the user drops e between a and
-    d, and the next version writes that in too: both moves are absorbed, and the
-    column reads as the user left it."""
-    _write_board(page_dir, "abcde")
-    publish(page_dir)
-    _move(page_dir, "d", "c-todo", "1i")
-    _write_board(page_dir, "adbce")
-    publish(page_dir)
-    move = _move(page_dir, "e", "c-todo", "1i", revision=2)
-    assert _todo_order(page_dir) == ["a", "e", "d", "b", "c"]
-    _write_board(page_dir, "aedbc")
-    publish(page_dir)
-    assert _todo_order(page_dir) == ["a", "e", "d", "b", "c"]
-    with pytest.raises(events_model.EventRefused) as refused:
-        append_command(
-            page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]}
-        )
-    assert refused_on(refused.value).code == "absorbed-move"
 
 
 @pytest.mark.parametrize(

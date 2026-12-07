@@ -136,9 +136,9 @@ def authored_rank(index: int) -> str:
 class StateProjection:
     """The durable widget state declared by one page and log window.
 
-    `absorbed` holds the moves this document absorbs (`move_absorbed`). An absorbed
-    move still stands, as a written-back pick does, but no longer places its unit:
-    the markup does.
+    `absorbed` holds the moves whose unit this document writes into the move's
+    container (`move_absorbed`). An absorbed move still stands, as a written-back
+    pick does, but no longer places its unit: the markup does.
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a version, by id, each as it stands (`events.InForce`): where a version rewrote a
@@ -364,29 +364,19 @@ def state_projection(
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
     desired.update(actions)
-    # Only a page move records its neighbours, since a message's markup never changes
-    # once logged, and only one made on an earlier revision than this document can
-    # find its unit authored otherwise.
+    # Only a page move records the container it was made among, since a message's
+    # markup never changes once logged, and only one made on an earlier revision than
+    # this document can find its container authored otherwise.
     moves = [
         (event, spec)
         for _coordinate, (event, spec) in classified.values()
-        if "neighbours" in event["meaning"]
-        and (upto is None or event["revision"] < upto)
+        if "among" in event["meaning"] and (upto is None or event["revision"] < upto)
     ]
     absorbed = frozenset()
     if moves:
         orders = AuthoredOrders(byid, registry)
-        # (widget, position verb) → unit → the seq of the move in force on it.
-        moved = {}
-        for (owner, unit, verb), (event, spec) in actions.items():
-            if (spec.get("record") or {}).get("kind") == "position":
-                moved.setdefault((owner, verb), {})[unit] = event["seq"]
         absorbed = frozenset(
-            event["id"]
-            for event, spec in moves
-            if move_absorbed(
-                event, spec, orders, moved.get((event["widget"], event["action"]), {})
-            )
+            event["id"] for event, spec in moves if move_absorbed(event, spec, orders)
         )
     return StateProjection(
         actions,
@@ -582,49 +572,41 @@ class AuthoredOrders:
         return self._orders.get((owner, record["within"]), {})
 
 
-def move_absorbed(
-    event: dict, spec: dict, orders: AuthoredOrders, moved: dict[str, int]
-) -> bool:
-    """Whether this document, whose `AuthoredOrders` are `orders`, places a move's
-    unit beside the neighbours it had once the move put it in its container
-    (`meaning.neighbours`, the units right before and after it, None at an end). Its
-    markup then places the unit.
-
-    Units a later move in force placed (`moved`, unit → the seq of its move in force)
-    count for nothing: the markup's units are read past them, and a neighbour a later
-    move took elsewhere constrains nothing, so a version that writes in a later move
-    beside or onto the unit still writes this one. A neighbour the document no longer
-    authors in the container constrains nothing either."""
-    unit, container = event["meaning"]["unit"], event["detail"]["value"]
-    column = orders.of(event["widget"], spec["record"]).get(container, [])
-    if unit not in column:
+def move_absorbed(event: dict, spec: dict, orders: AuthoredOrders) -> bool:
+    """Whether this document, whose `AuthoredOrders` are `orders`, has written a
+    move's unit into its container: it authors the unit there, and the units of the
+    container the move's revision listed (`meaning.among`) stand in another order
+    beside it. For a move into the container that holds whenever the unit is
+    authored there; for a move within it, once the version reorders those units.
+    A version that only adds or removes other units hasn't written the move, so its
+    rank goes on placing the unit in its container. The rank was read among the
+    move's revision's units and authored units rank by index, so the unit shifts
+    from its gap by up to as many places as the version adds or removes before it,
+    still in the container.
+    An absorbed move still stands but no longer places its unit: the markup does."""
+    unit = event["meaning"]["unit"]
+    authored = orders.of(event["widget"], spec["record"]).get(event["detail"]["value"])
+    if not authored or unit not in authored:
         return False
-
-    def counts(other: str) -> bool:
-        return moved.get(other, 0) <= event["seq"]
-
-    shown = [other for other in column if other == unit or counts(other)]
-    at = shown.index(unit)
-    beside = (
-        shown[at - 1] if at else None,
-        shown[at + 1] if at + 1 < len(shown) else None,
-    )
-    return all(
-        neighbour == seen
-        for neighbour, seen in zip(event["meaning"]["neighbours"], beside, strict=True)
-        if neighbour is None or (neighbour in column and counts(neighbour))
-    )
+    among = event["meaning"]["among"]
+    listed, kept = {*among, unit}, set(authored)
+    return [u for u in authored if u in listed] != [u for u in among if u in kept]
 
 
-def _fold(
+def folded_positions(
     owner: str,
     verb: str,
     record: dict,
     orders: AuthoredOrders,
     projection: StateProjection,
-) -> tuple[dict[str, str], dict[str, str]]:
-    """Each unit's container and rank once `projection`'s moves are folded onto the
-    markup whose `AuthoredOrders` are `orders` (`folded_positions`)."""
+) -> dict[str, list[str]]:
+    """Container id → its units in the order the fold leaves on the markup whose
+    `AuthoredOrders` are `orders`, which `projection` folds.
+
+    Authored units rank by authored index; each move in force this markup has not
+    absorbed (`StateProjection.absorbed`) puts its unit in its container at the rank
+    it names, and a container lists its units by rank, ties by id. `state/projection/model.js`'s
+    `foldWidgetStates` is the browser's reading of the same rule."""
     order = orders.of(owner, record)
     ranks = {
         unit: authored_rank(index)
@@ -652,54 +634,13 @@ def _fold(
             continue
         where[unit] = destination
         ranks[unit] = event["detail"]["rank"]
-    return where, ranks
-
-
-def _listed(where: dict, ranks: dict, containers) -> dict[str, list[str]]:
-    """Each of `containers` → the units `where` puts in it, by rank, ties by id."""
-    placed = {container: [] for container in containers}
+    placed = {container: [] for container in order}
     for unit, container in where.items():
-        if container in placed:
-            placed[container].append(unit)
+        placed[container].append(unit)
     return {
         container: sorted(units, key=lambda unit: (ranks[unit], unit))
         for container, units in placed.items()
     }
-
-
-def folded_positions(
-    owner: str,
-    verb: str,
-    record: dict,
-    orders: AuthoredOrders,
-    projection: StateProjection,
-) -> dict[str, list[str]]:
-    """Container id → its units in the order the fold leaves on the markup whose
-    `AuthoredOrders` are `orders`, which `projection` folds.
-
-    Authored units rank by authored index; each move in force this markup has not
-    absorbed (`StateProjection.absorbed`) puts its unit in its container at the rank
-    it names, and a container lists its units by rank, ties by id. `state/projection/model.js`'s
-    `foldWidgetStates` is the browser's reading of the same rule."""
-    where, ranks = _fold(owner, verb, record, orders, projection)
-    return _listed(where, ranks, orders.of(owner, record))
-
-
-def drop_neighbours(
-    event: dict, record: dict, orders: AuthoredOrders, projection: StateProjection
-) -> list[str | None]:
-    """The units right before and after a move's unit once the move puts it in its
-    container, in the fold of the markup whose `AuthoredOrders` are `orders`, None at
-    an end: what `move_absorbed` holds a later version to."""
-    where, ranks = _fold(event["widget"], event["action"], record, orders, projection)
-    unit, container = event["detail"]["unit"], event["detail"]["value"]
-    where[unit], ranks[unit] = container, event["detail"]["rank"]
-    column = _listed(where, ranks, [container])[container]
-    at = column.index(unit)
-    return [
-        column[at - 1] if at else None,
-        column[at + 1] if at + 1 < len(column) else None,
-    ]
 
 
 class Placement(NamedTuple):

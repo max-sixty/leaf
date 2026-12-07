@@ -454,9 +454,9 @@ def stale_move_error(view, event: dict, spec: dict):
 
     A rank lies among the authored units of its container on the revision the move
     was made on. Where the newest revision authors that container the same way, the
-    rank lands in the same gap there and the move stands; where it does not, the
-    newest revision would take the unit's place from its own markup, so the move is
-    refused and made again on the page as it now stands."""
+    rank lands in the same gap there and the move stands; where it authors it
+    differently, the rank may land in another gap, so the move is refused and made
+    again on the page as it now stands."""
     revision, newest = event["revision"], view.revisions[-1]
     if revision == newest:
         return None

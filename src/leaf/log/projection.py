@@ -136,9 +136,9 @@ def authored_rank(index: int) -> str:
 class StateProjection:
     """The durable widget state declared by one page and log window.
 
-    `absorbed` holds the moves whose unit this document writes into the move's
-    container (`move_absorbed`). An absorbed move still stands, as a written-back
-    pick does, but no longer places its unit: the markup does.
+    `absorbed` holds the moves this document absorbs (`move_absorbed`). An absorbed
+    move still stands, as a written-back pick does, but no longer places its unit:
+    the markup does.
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a version, by id, each as it stands (`events.InForce`): where a version rewrote a
@@ -573,24 +573,35 @@ class AuthoredOrders:
 
 
 def move_absorbed(event: dict, spec: dict, orders: AuthoredOrders) -> bool:
-    """Whether this document, whose `AuthoredOrders` are `orders`, has written a
-    move's unit into its container: it authors the unit there, and the units of the
-    container the move's revision listed (`meaning.among`) stand in another order
-    beside it. For a move into the container that holds whenever the unit is
-    authored there; for a move within it, once the version reorders those units.
-    A version that only adds or removes other units hasn't written the move, so its
-    rank goes on placing the unit in its container. The rank was read among the
-    move's revision's units and authored units rank by index, so the unit shifts
-    from its gap by up to as many places as the version adds or removes before it,
-    still in the container.
+    """Whether this document, whose `AuthoredOrders` are `orders`, absorbs a move:
+    it authors the move's unit in the move's container, and either the move's
+    revision didn't author the unit there (`meaning.among`), or a unit both list
+    there stands on the other side of it. Such a version repositioned the unit
+    after the user moved it, so its markup places the unit wherever it put it. A
+    version that keeps every unit both list on the side where the move's revision
+    had it, however it reorders, adds or removes others, leaves the move placing
+    its unit by its rank.
+
+    Whether the version put the unit where the move did is not asked: the log
+    holds the move's rank but not the units the user dropped it beside, and once
+    other moves stand around the unit, a rank cannot tell a version that wrote the
+    move in from one written before it. A move kept in force can also land beside
+    other units than the user saw, since its rank lies among the move's revision's
+    authored ranks, which a version that writes other moves in shifts.
     An absorbed move still stands but no longer places its unit: the markup does."""
     unit = event["meaning"]["unit"]
-    authored = orders.of(event["widget"], spec["record"]).get(event["detail"]["value"])
-    if not authored or unit not in authored:
+    now = orders.of(event["widget"], spec["record"]).get(event["detail"]["value"], [])
+    if unit not in now:
         return False
     among = event["meaning"]["among"]
-    listed, kept = {*among, unit}, set(authored)
-    return [u for u in authored if u in listed] != [u for u in among if u in kept]
+    if unit not in among:
+        return True
+    kept = set(among) & set(now)
+
+    def before(order: list[str]) -> set[str]:
+        return kept.intersection(order[: order.index(unit)])
+
+    return before(among) != before(now)
 
 
 def folded_positions(

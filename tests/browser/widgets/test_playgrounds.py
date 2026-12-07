@@ -2374,6 +2374,7 @@ const LabStage = Html.component({
   reads: {
     playground: {
       owner: PlaygroundShare,
+      optional: true,
       report: () => ({ slices: { layout: { default: "grid" } } }),
     },
   },

@@ -72,6 +72,7 @@ import { drawnKeys } from "../readings/key-badges/command-hints.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
 import { typesText } from "../dom/focus-targets.js";
 import { declarationFor } from "../state/registry.js";
+import { AUTHORED } from "../base/ui-marks.js";
 import { labelWords } from "../lib/words.js";
 import {
   isElement,
@@ -539,10 +540,13 @@ export function* climb(node: Element) {
 }
 // The widget `target` stands in where that widget draws its previews itself, as the
 // nearest widget's declaration around it says (`draws-preview`), read without running
-// the widget, so a pointer only passing over runs none of its code.
+// the widget, so a pointer only passing over runs none of its code. The declaration
+// covers the widget's own drawing, not the author's children it holds
+// (`[data-lf-authored]`), whose previews Leaf's face shows as anywhere on the page.
 export function previewDrawer(target: Target) {
   if (!isElement(target)) return null;
   for (const at of climb(target)) {
+    if (at.hasAttribute(AUTHORED)) return null;
     const declared = declarationFor(at);
     if (declared) return declared["draws-preview"] ? at : null;
   }

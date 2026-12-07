@@ -46,7 +46,8 @@
    excerpt room (`data-lf-face="excerpt"`): the same type, colours and spacing, wider. A
    widget that draws its previews itself, as the dial hangs each depth's page under its
    button, says so in its tag's declaration (`draws-preview`), and every preview read
-   inside it wears the face unseen (`data-lf-face="unseen"`): the face stands and ends
+   inside its own drawing, outside the authored children it holds, wears the face unseen
+   (`data-lf-face="unseen"`): the face stands and ends
    as any other, Escape's first step and a screen reader's words on focus, and nobody
    sees it. A declaration may also name an authored `[popover]` element as its
    `surface`: this module opens it as a hint popover (`popover="hint"`), restoring its

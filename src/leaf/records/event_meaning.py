@@ -9,7 +9,7 @@ from functools import cached_property
 
 from leaf.log.events import event_document, thread_structure
 from leaf.log.obligations import gesture_answers
-from leaf.log.projection import AuthoredOrders, page_reading
+from leaf.log.projection import AuthoredOrders, drop_neighbours, page_reading
 from leaf.source.passages import enclosing_of
 from leaf.source.registry.contract import (
     deciding_verb,
@@ -79,9 +79,7 @@ def direct_dependencies(event: dict, spec: dict) -> list[str]:
     return dependencies
 
 
-def state_meaning(
-    event: dict, record: dict, registry: dict, scope: str, sender
-) -> dict:
+def state_meaning(event: dict, record: dict, registry: dict, scope: str, page) -> dict:
     """Resolve one validated verb using its sending document's declaration.
 
     The event records the fold unit, direct dependencies, created child tag,
@@ -89,9 +87,10 @@ def state_meaning(
     names the sending document. A later registry may change that operation;
     the old event remains history instead of being read as the new operation.
 
-    A page move records `among`, its container's units as `sender`, the page
-    document it was made on, authors them, so a later version is judged against it
-    without reading that document again (`projection.move_absorbed`)."""
+    A page move records `neighbours`, the units right before and after its unit
+    once it lands, in the fold of `page`, the `PageReading` of the revision it was
+    made on, so a later version is judged against them without reading that
+    revision again (`projection.move_absorbed`)."""
     origin = record["tag"]
     entry = registry[origin]
     spec = entry["verbs"][event["action"]]
@@ -113,10 +112,12 @@ def state_meaning(
         and scope == "page"
         and (spec.get("record") or {}).get("kind") == "position"
     ):
-        orders = AuthoredOrders(sender.by_id, registry).of(
-            event["widget"], spec["record"]
+        meaning["neighbours"] = drop_neighbours(
+            event,
+            spec["record"],
+            AuthoredOrders.read(page.reading),
+            page.projection,
         )
-        meaning["among"] = orders[event["detail"]["value"]]
     return meaning
 
 
@@ -186,7 +187,8 @@ def admit_widget_event(sender, event: dict, readings: AdmissionReadings) -> dict
         record = thread_structure(events).by_id[event["widget"]]
         scope = "thread"
     admitted = dict(event)
-    admitted["meaning"] = state_meaning(event, record, registry, scope, sender)
+    page = readings.page(event["revision"]) if scope == "page" else None
+    admitted["meaning"] = state_meaning(event, record, registry, scope, page)
     answers, closes = answer_meaning(record, admitted, readings)
     if answers:
         admitted["meaning"]["answer"] = closes

@@ -149,8 +149,8 @@ for (const end of ["tail", "head"]) {
 
 // v1 lists todo `a b c`, and the user drops x between a and b at "1i". v2 writes the
 // move and adds n above it, so its authored ranks shift by one: carried onto v2, "1i"
-// is the gap between n and a. v2 authors x in todo, so the server marks the move
-// absorbed for v2, and v2's markup places x.
+// is the gap between n and a. v2 authors x between a and b, where it landed, so the
+// server marks the move absorbed for v2, and v2's markup places x.
 const v2 = new Map([
   [
     "board",

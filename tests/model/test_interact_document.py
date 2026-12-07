@@ -1026,9 +1026,9 @@ def test_a_move_records_its_container_under_its_own_vocabulary():
     belongs to the board. Revision 2 lifts `c` directly under the board and gives
     the wrapper's tag a position declaration of its own. The board authors `c` the
     same way in both, so a move made on revision 1 stands on revision 2. Admission
-    records `c`'s units as revision 1 authors them under its own vocabulary
-    (`meaning.among`); read under revision 2's, `c` would be the wrapper's, and the
-    move absorbed."""
+    records the cards `k2` lands between in revision 1's fold under its own
+    vocabulary (`meaning.neighbours`); read under revision 2's, `c` would be the
+    wrapper's, and `k2` would land beside nothing."""
     from leaf.records.event_meaning import state_meaning
     from leaf.source.registry.contract import state_definition
 
@@ -1071,9 +1071,9 @@ def test_a_move_records_its_container_under_its_own_vocabulary():
         "detail": {"unit": "k2", "value": "c", "rank": "0i"},
         "seq": 1,
     }
-    sender = readings[1].document
-    meaning = state_meaning(move, sender.by_id["board"], then, "page", sender)
-    assert meaning["among"] == ["k1", "k2"]
+    sender = projection_model.page_reading(readings[1], [], 1)
+    meaning = state_meaning(move, sender.document.by_id["board"], then, "page", sender)
+    assert meaning["neighbours"] == [None, "k1"]
     move["meaning"] = {
         **meaning,
         "state": state_definition("lf-board", now["lf-board"], spec),
@@ -1166,18 +1166,27 @@ def test_a_version_that_adds_cards_beside_a_reorder_leaves_it_in_force(page_dir)
     assert _todo_order(page_dir) == ["c", "b", "n"]
 
 
-def test_a_version_that_reorders_other_cards_leaves_a_move_in_force(page_dir):
-    """The user moved d to the top; a version that swaps a and b and leaves d last
-    hasn't moved d, so d stays on top and the user can still take the move
-    back."""
+@pytest.mark.parametrize(
+    ("todo", "order"),
+    [
+        ("bacd", "dbac"),  # a and b swapped, d left last
+        ("abdc", "dabc"),  # d moved up a place, short of the top
+    ],
+)
+def test_a_version_that_leaves_a_moved_card_elsewhere_keeps_the_move(
+    page_dir, todo, order
+):
+    """The user moved d to the top, above a. A version that doesn't put d there
+    hasn't written the move, whatever else it reorders, so d stays on top and the
+    user can still take the move back."""
     _write_board(page_dir, "abcd")
     publish(page_dir)
     move = _move(page_dir, "d", "c-todo", "0i")
-    _write_board(page_dir, "bacd")
+    _write_board(page_dir, todo)
     publish(page_dir)
-    assert _todo_order(page_dir) == ["d", "b", "a", "c"]
+    assert _todo_order(page_dir) == list(order)
     append_command(page_dir, {"kind": "undo", "author": "user", "undoes": move["id"]})
-    assert _todo_order(page_dir) == ["b", "a", "c", "d"]
+    assert _todo_order(page_dir) == list(todo)
 
 
 def test_a_version_that_leaves_the_column_alone_keeps_every_move(page_dir):

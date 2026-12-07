@@ -5,12 +5,12 @@
  * scheme without redrawing its nodes or replacing Comment coordinates. */
 lf-diagram {
   box-sizing: border-box;
-  --pele-bg: var(--lf-paper);
+  --pele-bg: var(--lf-ground);
   --pele-fg: var(--lf-ink);
   --pele-muted: var(--lf-muted);
   --pele-line: var(--lf-muted);
-  --pele-surface: color-mix(in srgb, var(--lf-accent) 10%, var(--lf-paper));
-  --pele-surface-alt: var(--lf-paper);
+  --pele-surface: color-mix(in srgb, var(--lf-accent) 10%, var(--lf-ground));
+  --pele-surface-alt: var(--lf-ground);
   --pele-border: var(--lf-accent);
   --pele-accent: var(--lf-accent);
   --pele-font: var(--lf-sans);

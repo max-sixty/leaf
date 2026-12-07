@@ -2051,7 +2051,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
         failure="the page never read the other tab's settings",
     )
 
-    choose.press("Enter")
+    # The folded panel's leaf may stand over the submit's inline end in a workspace;
+    # a pointer press at the button's visible middle reaches it all the same.
+    choose.click()
     expect(choose).to_have_text("Undo choice")
     round_trip(page)
     expect(choose).to_have_text("Undo choice")

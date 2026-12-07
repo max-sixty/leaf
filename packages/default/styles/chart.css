@@ -33,7 +33,7 @@ lf-chart .lf-chart-drawing svg {
   height: attr(height px, auto);
 }
 lf-chart .lf-chart-drawing svg[role="img"] {
-  --plot-background: var(--lf-paper);
+  --plot-background: var(--lf-ground);
 }
 lf-chart .lf-chart-drawing [class*="-swatches"] {
   font-family: inherit;
@@ -48,7 +48,7 @@ lf-chart .lf-chart-at {
   pointer-events: none;
 }
 lf-chart .lf-chart-at circle {
-  fill: var(--lf-paper);
+  fill: var(--lf-ground);
   stroke: var(--lf-ink);
   stroke-width: 1.5px;
 }

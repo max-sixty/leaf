@@ -199,7 +199,7 @@ lf-toc .lf-toc-mark {
   border: 1px solid var(--lf-toc-mark);
   border-radius: 50%;
   translate: 0 -50%;
-  background-color: var(--lf-paper);
+  background-color: var(--lf-ground);
   background-clip: padding-box;
   box-shadow: var(--lf-toc-halo);
   pointer-events: none;
@@ -213,7 +213,7 @@ lf-toc [data-lf-toc-mark="thread"] {
 lf-toc [data-lf-toc-mark="on-me"] {
   --lf-toc-mark: var(--lf-ok);
   --lf-toc-halo: 0 0 0 3.5px
-    color-mix(in oklab, var(--lf-toc-mark) 38%, var(--lf-paper));
+    color-mix(in oklab, var(--lf-toc-mark) 38%, var(--lf-ground));
 }
 /* A changed or search-matched stretch runs its round caps half its width past each end
    of its row, so two adjacent stretches overlap there and join at full width, rather
@@ -444,7 +444,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       lf-toc .lf-toc-marker[data-lf-depth="0"]::before {
         --lf-toc-dot: 7px;
         border: 1px solid var(--lf-muted);
-        background-color: var(--lf-paper);
+        background-color: var(--lf-ground);
       }
       lf-toc .lf-toc-marker:first-child::before {
         --lf-toc-dot: 9px;
@@ -483,7 +483,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
         inset-inline-start: 0;
         /* The labels' measure, a short label to a line and a long one in two. */
         inline-size: 320px;
-        background: color-mix(in srgb, var(--lf-paper) 92%, transparent);
+        background: color-mix(in srgb, var(--lf-ground) 92%, transparent);
         opacity: 0;
         pointer-events: none;
         transition: opacity var(--lf-motion-fold) ease-out;
@@ -567,7 +567,7 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
       }
       lf-toc .lf-toc-marker[data-lf-toc-mark]:not([data-lf-current])::before {
         border: 1px solid var(--lf-toc-mark);
-        background-color: var(--lf-paper);
+        background-color: var(--lf-ground);
       }
       lf-toc .lf-toc-marker:not([data-lf-depth="0"])[data-lf-toc-mark]::before {
         --lf-toc-dot: 5px;
@@ -587,10 +587,10 @@ lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
        * full-strength `--lf-ok` viewport lens (`z-index: 1`) stays legible over both
        * amber match stretches and the green active stretch. */
       lf-toc .lf-toc-marker[data-lf-toc-match="match"]::after {
-        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-paper));
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
       }
       lf-toc .lf-toc-marker[data-lf-toc-match="active"]::after {
-        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-paper));
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
       }
       lf-toc
         :is(.lf-toc-start a, li a[aria-current="location"]):not(

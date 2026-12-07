@@ -457,11 +457,29 @@ computed layout, composed trees, module writes, focus and replay idempotence.
 ## Renderers
 
 Leaf draws every view with Effect UI, so every view is written, tested and maintained
-one way, and the work under way makes that code idiomatic: written as Effect's and
-Effect UI's own guidance writes it (`node_modules/effect/AGENTS.md`), with the runtime's
-state in Effect Atoms. Where code a change touches is awkward
-to work with, move it toward that form rather than working around it; root `AGENTS.md`,
-"Responsiveness", says how the move weighs against speed.
+one way, and the work under way makes that code idiomatic: written in the form Effect
+UI's own guides give for the same job (`node_modules/effect/ai-docs/src/90_ui/`, one
+guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier
+ports and Effect's source show how Leaf works now and how Effect is built, not how
+Effect's users write the job. Where code a change touches is awkward to work with, move
+it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
+says how the move weighs against speed.
+
+The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
+UI app, and a port that falls short of that form isn't finished, whatever it saves. A
+port that patches or seams Effect in `build/vendor.mjs`, or repeats work Effect already
+does, such as a second `Component.lazy` or a readiness gate beside Effect's own mount
+order, falls short: Leaf is asking Effect for something its own form doesn't give. Don't
+land such a port as a step toward idiomatic code. Name the Leaf behavior that needs it,
+then change the design behind that behavior or put dropping the behavior to the
+maintainer. Patch Effect only when users need what the patch buys and no design of
+Leaf's gets it without one.
+
+Before a port is repeated across views, or a layer of Effect, such as its renderer, its
+state primitive or its root, is spread across more of Leaf's jobs, carry one interaction
+from the user's act through the state it changes to what it draws, and check who now
+decides its result and which adapter or owner the port removed. A layer spread while the
+old owners keep deciding leaves an adapter between them that a later step has to remove.
 
 Every widget with a module, bundled, packaged, or page-local, is its declaration plus an
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`

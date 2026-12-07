@@ -985,7 +985,7 @@ def test_framed_loopback_cookie_headers(page_dir):
 
 
 def test_antigravity_in_place_install_provenance_and_loaded_copy(
-    page_dir, tmp_path, monkeypatch
+    page_dir, tmp_path, monkeypatch, installed_copy
 ):
     """Antigravity installs without `.git` into a fixed `plugins/leaf` directory
     and updates it in place. `payload_provenance` dates it by `installed` without
@@ -1043,40 +1043,34 @@ def test_antigravity_in_place_install_provenance_and_loaded_copy(
     assert "(installed 2026-11-28T10:00:00-08:00)" in str(notes[0])
 
     # 3. `LoadedCopy` detects atomic directory replacement in place.
-    monkeypatch.setattr(state_model, "PLUGIN_ROOT", plugin)
+    installed_copy(plugin)
     copy = loaded_copy_model.LoadedCopy()
-    try:
-        assert copy.replaced() is False
-        assert copy.successor(None) is None
+    assert copy.replaced() is False
+    assert copy.successor(None) is None
 
-        # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
-        replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
-        (replacement / ".antigravity-plugin").mkdir(parents=True)
-        (replacement / ".antigravity-plugin" / "plugin.json").write_text(
-            '{"name":"leaf"}\n'
-        )
-        backup = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.old"
-        plugin.rename(backup)
-        replacement.rename(plugin)
-        shutil.rmtree(backup)
+    # Simulate atomic directory replacement (`agy plugin install` / `sync-agy`).
+    replacement = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.new"
+    (replacement / ".antigravity-plugin").mkdir(parents=True)
+    (replacement / ".antigravity-plugin" / "plugin.json").write_text(
+        '{"name":"leaf"}\n'
+    )
+    backup = tmp_path / ".gemini" / "config" / "plugins" / ".leaf.old"
+    plugin.rename(backup)
+    replacement.rename(plugin)
+    shutil.rmtree(backup)
 
-        assert copy.replaced() is True
-        assert copy.successor(None) == plugin
-    finally:
-        copy.close()
+    assert copy.replaced() is True
+    assert copy.successor(None) == plugin
 
     # 4. Removing `.venv` inside a non-git copy (Claude Code GC) does not trigger `replaced`.
     claude_copy = (
         tmp_path / ".claude" / "plugins" / "cache" / "leaf" / "leaf" / "97f3316d7084"
     )
     (claude_copy / ".venv").mkdir(parents=True)
-    monkeypatch.setattr(state_model, "PLUGIN_ROOT", claude_copy)
+    installed_copy(claude_copy)
     cc_copy = loaded_copy_model.LoadedCopy()
-    try:
-        shutil.rmtree(claude_copy / ".venv")
-        assert cc_copy.replaced() is False
-    finally:
-        cc_copy.close()
+    shutil.rmtree(claude_copy / ".venv")
+    assert cc_copy.replaced() is False
 
 
 def test_antigravity_failed_nudge_logs_and_backs_off(

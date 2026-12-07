@@ -20,6 +20,9 @@
   --lf-sp-5: 18px;
   --lf-code-size: 0.8125rem;
   --lf-code-line: 1.125rem;
+  --lf-code-inline-bg: none;
+  --lf-code-inline-pad: 0;
+  --lf-code-inline-size: 86%;
 }
 
 body {

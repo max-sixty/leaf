@@ -178,7 +178,7 @@ export interface ProjectionEntry {
   spec: ActionSpec;
   value: unknown;
   restated?: readonly string[];
-  absorbed?: boolean;
+  rank?: string | null;
   stands?: boolean;
   scope?: string;
   terminal?: boolean;

@@ -496,7 +496,7 @@ body {
       animation: none !important;
       transition: none !important;
     }
-    /* A fold Leaf restores as it arrives shows at rest (records/declared-words.js,
+    /* A fold Leaf restores as it arrives shows at rest (records/native-content.js,
      * `keepFold`). */
     [data-lf-restoring],
     [data-lf-restoring]::details-content,

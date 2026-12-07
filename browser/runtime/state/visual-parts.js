@@ -49,8 +49,8 @@
  * again once the visual's nodes change, as each draw changes them, a reveal that draws
  * included, which Leaf follows on every visual a reading asks about so that no visual
  * has to say it drew; or once a layout change is said on the visual or inside it
- * (lib/widget-events.js, `LAYOUT`), as Leaf says for an element each time it sets the
- * element's properties (host/element-integration.js) and a widget says as it states
+ * (lib/widget-events.js, `LAYOUT`), as Leaf says for a visual each time its seat commits a
+ * draw (host/widget-seat.js) and a widget says as it states
  * new `lfParts` (effect-widget.js, `declare`). A change elsewhere leaves the reading
  * kept, so a film playing on the page doesn't make every other visual read its parts
  * again.

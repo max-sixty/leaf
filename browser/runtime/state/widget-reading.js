@@ -35,8 +35,8 @@ export const undoCandidates = (
   return units;
 };
 
-// A widget's reading as the immutable `state` property Leaf sets on an element it
-// drives from outside (host/element-integration.js): each declared verb's folded state,
+// A widget's reading as the immutable `state` prop Leaf hands a widget through its
+// seat (host/widget-seat.js): each declared verb's folded state,
 // with whether the user may act on it now (`available`), the reason they may not where
 // Leaf has one to give (`unavailable`), and whether `lf-undo` would take back the action
 // in force (`undoable`), which a verb holding a state for each unit says on each unit. A

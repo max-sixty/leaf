@@ -30,12 +30,13 @@ from render_harness import (
     write,
 )
 
+from browser.test_render_gate import AIM_BOXES, aim_selectors, under_a_finger
 from browser.threads import open_panel_thread
 from browser.widgets import (
     PLAYGROUND_PAGE,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import wait_until_ready
+from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -2456,3 +2457,64 @@ def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
         "preset Strict names no field or slice cutoff",
         "lf-playground needs an <lf-playground-output> or playground.instruction",
     )
+
+
+def test_playground_action_reaches_stay_clear_under_a_finger(browser, serve):
+    """Stacked or wrapped playground action rows keep Reset and Show instruction's
+    finger reaches off Submit in toolbar, compact, and right-rail layouts."""
+    label = "Send these playground settings"
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Playground finger aims",
+                f"""
+<h1>Playground finger aims</h1>
+<lf-group id="toolbar-q" label="Toolbar">
+  <lf-playground id="toolbar-pg" controls="toolbar" submit-label="{label}">
+    <aside><label>Rate <input type="number" name="rate" value="4" /></label></aside>
+    <p>Stage</p>
+    <lf-playground-output>Rate <output for="rate"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-group id="compact-q" label="Compact">
+  <lf-playground id="compact-pg" controls="toolbar" submit-label="{label}">
+    <label>Mode <select name="mode"><option value="a" selected>A</option><option value="b">B</option></select></label>
+    <lf-playground-output>Mode <output for="mode"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+<lf-group id="rail-q" label="Rail">
+  <lf-playground id="rail-pg" submit-label="{label}">
+    <aside><label>Limit <input type="number" name="limit" value="10" /></label></aside>
+    <p>Stage</p>
+    <lf-playground-output>Limit <output for="limit"></output>.</lf-playground-output>
+  </lf-playground>
+</lf-group>
+""",
+            )
+        ),
+    )
+
+    def row_split(pg_id):
+        return page.locator(f"#{pg_id}").evaluate("""(pg) => {
+          const reset = pg.querySelector('.lf-playground-reset').getBoundingClientRect();
+          const submit = pg.querySelector('.lf-playground-submit').getBoundingClientRect();
+          return Math.abs(reset.top - submit.top);
+        }""")
+
+    selectors = aim_selectors()
+    with under_a_finger(page):
+        for width, height, wrapped in (
+            (1200, 900, ("toolbar-pg", "rail-pg")),
+            (360, 844, ("toolbar-pg", "compact-pg", "rail-pg")),
+        ):
+            resized(page, width, height)
+            for pg_id in wrapped:
+                assert row_split(pg_id) >= 20, (
+                    f"#{pg_id} actions stayed on one row at {width}px, so row-gap reaches were not tested"
+                )
+            measured = page.locator("lf-playground").evaluate_all(
+                AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+            )
+            assert measured["floor"] == 44
+            assert measured["short"] == [], f"at {width}px: {measured['short']}"

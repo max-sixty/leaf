@@ -80,7 +80,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // rules name (lib/keeps.js, `holdWords`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
-  // draws it, so no transition answers the restore (records/declared-words.js,
+  // draws it, so no transition answers the restore (records/native-content.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
@@ -111,7 +111,7 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   panes: "data-lf-panes",
   ...RUNTIME_PAINT_ATTRIBUTE,
   // A module's, not a runtime writer's: the quiet word it declares on a part, which the
-  // runtime writes there (records/declared-words.js, `watchQuietWords`). Paint even on an
+  // runtime writes there (records/native-content.js, `watchQuietWords`). Paint even on an
   // authored element, a suggestion's slot, since the word follows the slot's state.
   quiet: "data-lf-quiet",
 });

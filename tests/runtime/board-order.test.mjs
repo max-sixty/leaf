@@ -147,44 +147,6 @@ for (const end of ["tail", "head"]) {
   });
 }
 
-// v1 lists todo `a b c`, and the user drops x between a and b at "1i". v2 writes the
-// move and adds n above it, so its authored ranks shift by one: carried onto v2, "1i"
-// is the gap between n and a. v2's markup places x from then on, and the server marks
-// the move absorbed.
-const v2 = new Map([
-  [
-    "board",
-    {
-      state: {
-        move: {
-          value: { todo: ["n", "a", "x", "b", "c"], done: [] },
-          ranks: { n: "1", a: "2", x: "3", b: "4", c: "5" },
-          units: {},
-        },
-      },
-      specs: new Map([["move", spec]]),
-    },
-  ],
-]);
-const dropX = {
-  id: "m0",
-  seq: 0,
-  widget: "board",
-  action: "move",
-  detail: { unit: "x", value: "todo", rank: "1i" },
-};
-const foldV2 = (entry) =>
-  foldWidgetStates(v2, {
-    desired: new Map([[JSON.stringify(["board", "x", "move"]), entry]]),
-  }).get("board").state.move;
-
-test("a move a later revision absorbed leaves the order that revision wrote", () => {
-  const move = foldV2({ unit: "x", spec, e: dropX, value: "todo", absorbed: true });
-  assert.deepEqual(move.value.todo, ["n", "a", "x", "b", "c"]);
-  // The move still stands on its unit, as a written-back pick does.
-  assert.equal(move.units.x.value, "todo");
-});
-
 // The position fold's cases `test_interact_document.py` holds `folded_positions` to:
 // authored containers and the moves in force, in log order, give each container's order.
 for (const { name, authored: containers, moves, order } of cases.folds) {
@@ -204,12 +166,12 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
       ],
     ]);
     const desired = new Map(
-      moves.map(({ card, to, rank, absorbed = false }, seq) => [
+      moves.map(({ card, to, rank, translated = null }, seq) => [
         JSON.stringify(["board", card, "move"]),
         {
           unit: card,
           spec,
-          absorbed,
+          rank: translated,
           value: to,
           e: {
             id: `m${seq}`,
@@ -225,18 +187,6 @@ for (const { name, authored: containers, moves, order } of cases.folds) {
     assert.deepEqual(move.value, order);
   });
 }
-
-test("a move no revision has absorbed still places its card by its rank", () => {
-  // The reading a revision written after the move has to record, which is why the
-  // door takes a move only on the newest revision.
-  assert.deepEqual(foldV2({ unit: "x", spec, e: dropX, value: "todo" }).value.todo, [
-    "n",
-    "x",
-    "a",
-    "b",
-    "c",
-  ]);
-});
 
 test("a published widget nothing moved keeps the very state its last folding gave it", () => {
   // Publication shares each folding against the last (base/snapshot.js).

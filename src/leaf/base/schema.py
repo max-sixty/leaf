@@ -269,7 +269,7 @@ DATA_INPUTS_SCHEMA = {
             },
             **dict.fromkeys(INPUT_BINDINGS, _ATTRIBUTE_NAME),
             # The element property the runtime sets to the delivered value
-            # (host/element-data.js, "Bound values").
+            # (host/widget-seat.js).
             "property": _SET_PROPERTY,
             # The widget attribute holding the receipt of the source's run that
             # produced the value written in the element's content.

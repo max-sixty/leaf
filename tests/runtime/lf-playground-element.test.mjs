@@ -3,9 +3,16 @@
    the page root is the runtime's, so it stands as a no-op here. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { markPagePresented, whenArrived } from "/runtime/readings/presentation.js";
 import "../../packages/playground/widgets/lf-playground.js";
 
-window.lfRootState ??= { wear() {} };
+window.lfRootState ??= {
+  wear() {},
+  setRuntimeRootAttribute(root, name, value) {
+    root.setAttribute(name, value);
+  },
+};
+markPagePresented();
 
 /** Connect a playground written as `markup`, and wait for its drawing. */
 async function playground(id, markup) {
@@ -320,7 +327,7 @@ test("a playground reports an error when two radios repeat the same name and val
   }
 });
 
-test("slice presets, optional editor, synthesized output, and synchronous values including slices before first flush", async () => {
+test("slice presets, optional editor, synthesized output, and settled setup refusals", async () => {
   const host = document.createElement("lf-playground");
   host.id = "ergonomics-playground";
   host.innerHTML = `
@@ -334,26 +341,22 @@ test("slice presets, optional editor, synthesized output, and synchronous values
   const setupErrors = [];
   const onSetupError = (event) => setupErrors.push(event.error);
   host.addEventListener("error", onSetupError);
-  // Synchronous values read before first flush (and before connecting) returns authored fields.
-  assert.deepEqual(host.values, { tone: "calm" });
   document.body.append(host);
-  assert.deepEqual(host.values, { tone: "calm" });
   // Optional `editor` in `slices`, explicit `editor` preserved when given.
   host.slices = {
     filters: { default: { level: "info" } },
     extra: { default: 1, editor: "extra-editor" },
   };
-  // Synchronous `values` immediately includes newly declared slices before first flush.
-  assert.deepEqual(host.values, {
-    tone: "calm",
-    filters: { level: "info" },
-    extra: 1,
-  });
   host.instruction = "Apply urgent error filter.";
   const settled = () => new Promise((resolve) => setTimeout(resolve));
   try {
-    await settled();
+    await whenArrived();
     assert.deepEqual(setupErrors, []);
+    assert.deepEqual(host.values, {
+      tone: "calm",
+      filters: { level: "info" },
+      extra: 1,
+    });
     assert.equal(host.querySelector(".lf-playground-unavailable"), null);
     assert.equal(
       host.querySelector(".lf-playground-instruction-body lf-playground-output")
@@ -386,7 +389,7 @@ test("slice presets, optional editor, synthesized output, and synchronous values
     host.remove();
   }
 
-  // A field-only playground with a typo'd preset `for` reports the failure after setup settles.
+  // A field-only playground with an unknown preset `for` reports the failure via afterPresentation.
   const typo = document.createElement("lf-playground");
   typo.id = "typo-preset-playground";
   typo.innerHTML = `
@@ -400,7 +403,7 @@ test("slice presets, optional editor, synthesized output, and synchronous values
   typo.addEventListener("error", (event) => typoErrors.push(event.error));
   document.body.append(typo);
   try {
-    await settled();
+    await whenArrived();
     assert.ok(
       typoErrors.some((err) =>
         /preset Strict names no field or slice cutoff/.test(String(err)),
@@ -411,7 +414,7 @@ test("slice presets, optional editor, synthesized output, and synchronous values
     typo.remove();
   }
 
-  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure after setup settles.
+  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
   const noOutput = document.createElement("lf-playground");
   noOutput.id = "missing-instruction-playground";
   noOutput.innerHTML = `
@@ -422,7 +425,7 @@ test("slice presets, optional editor, synthesized output, and synchronous values
   noOutput.addEventListener("error", (event) => missingErrors.push(event.error));
   document.body.append(noOutput);
   try {
-    await settled();
+    await whenArrived();
     assert.ok(
       missingErrors.some((err) =>
         /lf-playground needs an <lf-playground-output> or playground\.instruction/.test(

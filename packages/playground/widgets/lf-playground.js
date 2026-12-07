@@ -100,9 +100,7 @@
  * markup could name.
  *
  * A page's script reads and adds to the configuration through the element. `values`
- * reads the working configuration, an immutable record of every field and slice
- * (falling back to reading authored field values and declared slice defaults
- * synchronously before the first flush).
+ * reads the working configuration, an immutable record of every field and slice.
  * `slices` declares named structured slices, each with its authored `default` and an
  * optional `editor` id of the element holding the controls that edit it; a slice the
  * log holds
@@ -1101,6 +1099,7 @@ const Show = Mount.makeStream(
       blank: Schema.Array(Schema.String),
       instruction: Schema.NullOr(Schema.String),
       authoredInstruction: Schema.String,
+      settled: Schema.Boolean,
     },
   },
   (node             , args, changes) =>
@@ -1207,27 +1206,19 @@ const Show = Mount.makeStream(
           output.toggleAttribute("data-lf-said", false);
           output.replaceChildren(...children);
         };
+        const settled = Promise.withResolvers      ();
         let alive = true;
         if (interactive) {
-          if (document.querySelector("script[data-lf-entry]")) {
-            void afterPresentation(
-              () =>
-                new Promise      ((resolve) => {
-                  if (!alive) return resolve();
-                  Queue.offerUnsafe(queue, Message.SettledSetup());
-                  setTimeout(resolve, 0);
-                }),
-            );
-          } else {
-            queueMicrotask(() => {
-              if (alive) Queue.offerUnsafe(queue, Message.SettledSetup());
-            });
-          }
+          void afterPresentation(() => {
+            if (!alive) return;
+            Queue.offerUnsafe(queue, Message.SettledSetup());
+            return settled.promise;
+          });
         }
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             alive = false;
-            pendingSlices.delete(host);
+            settled.resolve();
             restoreOutput();
           }),
         );
@@ -1253,6 +1244,7 @@ const Show = Mount.makeStream(
           );
         let said                = null;
         const draw = (next             ) => {
+          if (next.settled) settled.resolve();
           currentChoosable = next.choosable;
           if (pageSubmitButton)
             keeps(pageSubmitButton, "aria-disabled", next.choosable ? null : "true");
@@ -1876,6 +1868,7 @@ export const Playground = Html.component({
       blank: model.blank,
       instruction,
       authoredInstruction: model.authoredInstruction,
+      settled: model.settled,
     });
     if (!interactive) return h.span.ref(QuotedRef).attr("hidden", "").onMount(show);
     const railAsideItems = props.toolbar ? asides : [...lenses, ...asides];
@@ -2252,21 +2245,6 @@ function parseSliceSetting(raw        , label        )       {
   }
 }
 
-function readAuthoredValues(host             )                                 {
-  const controls = fieldControls(host);
-  const values                       = {};
-  for (const [name, each] of controls) {
-    if (!NAME.test(name)) continue;
-    const field = fieldOf(name, each);
-    const current = read(field, each);
-    values[name] =
-      current === undefined || (field.kind === "radios" && current === null)
-        ? field.initial
-        : current;
-  }
-  return Object.freeze(values);
-}
-
 function readForm(get                 , host             ) {
   const nodes = authoredChildren(host);
   // Each child of a tag, with its place among the author's children.
@@ -2424,48 +2402,3 @@ defineWidget("lf-playground", Playground, {
   },
   inputs: (host, { get }) => readForm(get, host),
 });
-
-// Before the first flush reports `values` (and right after a script assigns `slices`),
-// include authored field values and declared slice defaults synchronously so setup code
-// doesn't need an `if (!values)` guard or fallback defaults.
-const pendingSlices = new WeakMap                                   ();
-const PlaygroundElement = customElements.get("lf-playground");
-const valuesDescriptor =
-  PlaygroundElement &&
-  Object.getOwnPropertyDescriptor(PlaygroundElement.prototype, "values");
-const slicesDescriptor =
-  PlaygroundElement &&
-  Object.getOwnPropertyDescriptor(PlaygroundElement.prototype, "slices");
-if (PlaygroundElement && slicesDescriptor?.set) {
-  const setSlices = slicesDescriptor.set;
-  Object.defineProperty(PlaygroundElement.prototype, "slices", {
-    ...slicesDescriptor,
-    set(                   value         ) {
-      setSlices.call(this, value);
-      const defaults                       = {};
-      if (isRecord(value))
-        for (const [name, slice] of Object.entries(value))
-          if (isRecord(slice) && Object.hasOwn(slice, "default"))
-            defaults[name] = jsonSnapshot(slice.default, `slice ${name}`);
-      pendingSlices.set(this, defaults);
-    },
-  });
-}
-if (PlaygroundElement && valuesDescriptor?.get) {
-  const reported = valuesDescriptor.get;
-  Object.defineProperty(PlaygroundElement.prototype, "values", {
-    ...valuesDescriptor,
-    get(                 ) {
-      const base = reported.call(this) ?? readAuthoredValues(this);
-      const slices = pendingSlices.get(this);
-      if (!slices) return base;
-      let merged                              = null;
-      for (const [name, initial] of Object.entries(slices)) {
-        if (Object.hasOwn(base, name)) continue;
-        const target = (merged ??= { ...base });
-        target[name] = initial;
-      }
-      return merged ? Object.freeze(merged) : base;
-    },
-  });
-}

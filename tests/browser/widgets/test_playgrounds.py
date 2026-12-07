@@ -2189,9 +2189,8 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
     browser, serve
 ):
     """A preset targeting both form fields and declared slices (with optional `editor`)
-    applies both in one Undo step, tracks `aria-pressed`, synthesizes `<lf-playground-output>`
-    when `instruction` is set from script, and lets `playground.values` read authored
-    defaults synchronously before first flush."""
+    applies both in one Undo step, tracks `aria-pressed`, and synthesizes
+    `<lf-playground-output>` when `instruction` is set from script."""
     url = serve(
         leaf_page(
             "Slice presets",
@@ -2221,31 +2220,29 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
         ),
         page_files={
             "lab.js": """
+import { whileInterfaceConnected } from "/runtime/widget-api.js";
 const lab = document.getElementById('lab');
 const stage = document.getElementById('stage');
-window.initialSyncValues = lab.values;
-const render = () => {
-  const { tone, layout } = lab.values;
-  const summary = `${tone} / ${layout}`;
-  if (stage.textContent !== summary) stage.textContent = summary;
-  lab.instruction = `Use ${tone} tone with ${layout} layout.`;
-};
-lab.slices = {
-  layout: { default: 'grid' },
-};
-window.syncValuesAfterSlices = lab.values;
-lab.addEventListener('change', render);
-render();
+whileInterfaceConnected(lab, (signal) => {
+  const render = () => {
+    const values = lab.values;
+    if (!values || values.layout === undefined) return;
+    const { tone, layout } = values;
+    const summary = `${tone} / ${layout}`;
+    if (stage.textContent !== summary) stage.textContent = summary;
+    lab.instruction = `Use ${tone} tone with ${layout} layout.`;
+  };
+  lab.slices = {
+    layout: { default: 'grid' },
+  };
+  lab.addEventListener('change', render, { signal });
+  render();
+});
 """
         },
     )
     page = open_page(browser, url)
     lab = page.locator("#lab")
-    assert page.evaluate("window.initialSyncValues") == {"tone": "calm"}
-    assert page.evaluate("window.syncValuesAfterSlices") == {
-        "tone": "calm",
-        "layout": "grid",
-    }
 
     calm = lab.get_by_role("button", name="Calm grid", exact=True)
     bold = lab.get_by_role("button", name="Bold stack", exact=True)

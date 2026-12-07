@@ -123,7 +123,8 @@ returns to the record.
 ## Stateful previews
 
 Write preview logic in an inline `<script type="module">` (`references/page-behavior.md`).
-`playground.values` returns the immutable record of fields and declared slices.
+`playground.values` returns the immutable record of fields and declared slices once the
+playground draws (and after `playground.slices` flushes, firing `change`).
 Declare structured slices via
 `playground.slices = { filters: { default: DEFAULT_FILTERS } }` (add `editor: "query-editor"`
 when a slice has an interactive editor whose focus should stay independent of visual
@@ -144,6 +145,7 @@ slices re-declare on reconnect:
   whileInterfaceConnected(playground, (signal) => {
     const draw = () => {
       const { values } = playground;
+      if (!values) return;
       keepsText(
         document.getElementById("alert-5xx-outcome"),
         `Would have fired ${FIRED[values["5xx-threshold"]]} times`,

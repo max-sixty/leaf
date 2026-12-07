@@ -46,7 +46,7 @@ from leaf.base.harnesses.base import Harness
 from leaf.base.leases import lock_is_held, page_locked
 from leaf.base.loaded_copy import LoadedCopy
 from leaf.base.locations import first_overlap, located, path_is_within, paths_same
-from leaf.base.refusals import Refused
+from leaf.base.refusals import PageUnreadable, Refused, reading_page
 from leaf.base.schema import (
     HTML_NAME,
     INIT_LOCK,
@@ -192,7 +192,10 @@ def renew_layer(
 
     What it finds is why the renewal was refused, or the `page check` errors that
     keep index.html from activating under the new layer, since a source an older
-    Leaf accepted may fail this one's checks. None where the page needed no
+    Leaf accepted may fail this one's checks. A log this Leaf can't read raises
+    `refusals.PageUnreadable` instead: the page is refused rather than the
+    renewal, so a command naming the page stops, and a reader of all the
+    session's pages skips it. None where the page needed no
     renewal or took one cleanly. Each of these readings is taken again under the
     page lock and transaction the renewal holds, since another Leaf, newer or
     older, may re-initialize the page or another session take it in between."""
@@ -204,6 +207,8 @@ def renew_layer(
         return None
     try:
         errors, _ = _reinit(page_dir, None, harness, renewable)
+    except PageUnreadable:
+        raise
     except Refused as error:
         return Finding(
             "renewal-refused", values={"page": str(page_dir), "error": str(error)}
@@ -337,10 +342,16 @@ def follow_copy(page_dir: Path, server_id: str) -> None:
             hand_over = True
         else:
             held = page_claim(page_dir)
-            if held is None or not claim_is_active(held):
-                renew_layer(page_dir, None, no_other_server)
-            elif unready := renew_held(page_dir, held["id"], no_other_server):
-                queue(held["id"], [str(unready)], wake=True)
+            try:
+                if held is None or not claim_is_active(held):
+                    renew_layer(page_dir, None, no_other_server)
+                elif unready := renew_held(page_dir, held["id"], no_other_server):
+                    queue(held["id"], [str(unready)], wake=True)
+            except PageUnreadable as unreadable:
+                # The session holding the page hears why its server stopped.
+                if held is not None and claim_is_active(held):
+                    queue(held["id"], [f"{page_dir}: {unreadable}"], wake=True)
+                return
             with flocked(page_dir / INIT_LOCK):
                 if displaced():
                     hand_over = True
@@ -476,7 +487,7 @@ def _init_page(
     # page also has its ordinary transaction, which gives the record one order
     # against every browser append. No path takes the page transaction and then
     # the page lock, so this order cannot invert.
-    with PageTransaction(page_dir) as page:
+    with reading_page(), PageTransaction(page_dir) as page:
         if not still():
             return [], None
         plan = _plan_page(page_dir, selected, fresh=False)

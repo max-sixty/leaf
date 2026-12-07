@@ -725,7 +725,10 @@ function detachScope(element         , scope                          ) {
 function declaredScope(
   title               ,
   rows                    ,
-  options                                                                                   ,
+  options
+
+
+               ,
 ) {
   const { when, escape, ready, claims, identity } =
     typeof options === "function" ? { when: options } : (options ?? {});

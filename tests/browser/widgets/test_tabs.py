@@ -688,12 +688,13 @@ def test_a_workspace_page_tab_gives_its_only_block_its_box_before_upgrade(
     )
     boot = []
     page = browser.new_page(viewport={"width": 1280, "height": 720})
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/widgets/lf-tabs.js", lambda route: boot.append(route))
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/widgets/lf-tabs.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#work").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
 
         def heights():
             return page.evaluate("""() => {
@@ -765,7 +766,7 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
     boot = []
     context = browser.new_context(viewport={"width": 1600, "height": 900})
     page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/widgets/lf-tabs.js", lambda route: boot.append(route))
     measure = """() => Object.fromEntries(
       ['prose', 'out-wide', 'out-available', 'in-wide', 'in-available', 'boxed-open',
        'boxed-wide', 'boxed-available'].map(id => {
@@ -789,10 +790,11 @@ def test_wide_evidence_in_a_page_tab_takes_the_room_it_would_outside_one(
         return at
 
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/widgets/lf-tabs.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#in-wide").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
         first = twins("first paint")
         boot.pop().continue_()
         wait_until_ready(page)
@@ -1627,12 +1629,13 @@ def test_a_workspace_part_fills_the_window_from_first_paint(browser, serve):
     )
     boot = []
     page = browser.new_page(viewport={"width": 1280, "height": 720})
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/widgets/lf-parts.js", lambda route: boot.append(route))
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/widgets/lf-parts.js"):
             page.goto(serve(source), wait_until="commit")
+        page.locator("#work").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the widget module was not held"
 
         def heights():
             return page.evaluate("""() => {

@@ -93,6 +93,13 @@
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
+  const revealSource = () => {
+    const source = document.getElementById("lf-source");
+    if (!(source instanceof HTMLTemplateElement)) return;
+    const fragment = source.content.cloneNode(true) as DocumentFragment;
+    for (const script of fragment.querySelectorAll("script")) script.remove();
+    source.replaceWith(fragment);
+  };
   const fault = (
     reason: string,
     incomplete: boolean,
@@ -100,7 +107,14 @@
     page: boolean = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
-      if (incomplete) root.toggleAttribute("data-lf-interactive", false);
+      if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", revealSource, { once: true });
+      else revealSource();
+      if (incomplete) {
+        root.toggleAttribute("data-lf-interactive", false);
+        for (const member of document.querySelectorAll("[data-lf-view]"))
+          member.removeAttribute("hidden");
+      }
       if (root.hasAttribute("data-lf-startup-error")) return;
       root.dataset.lfStartupError = reason;
       // The attribute is the short display reason; this record retains the actual
@@ -282,7 +296,29 @@
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
   const handedFocus =
     handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  let handingOn: () => object | null = () => handoff;
+  // A changed control's state as a carry record holds it (records/carry.js, `captureCarry`),
+  // so edits typed into a revealed startup-failure fallback survive recovery's reload.
+  const changedState = (node: Element) => {
+    const state = inputs.controlState(node);
+    return { id: node.id, name: node.localName, ...(state && { state }) };
+  };
+  let handingOn: () => object | null = () => {
+    const changed = [...document.querySelectorAll("[id]")].filter((node) =>
+      inputs.edited(node),
+    );
+    if (!handoff && !changed.length) return null;
+    return {
+      ...handoff,
+      carry: [
+        ...(handoff?.carry ?? []).filter(({ id }) => {
+          const node = document.getElementById(id);
+          return !node || !inputs.edited(node);
+        }),
+        ...changed.map(changedState),
+      ],
+      ...(inputs.count !== inputs.away && { entry: null }),
+    };
+  };
   const handOn = (value: object | null) =>
     tabStore.set(
       HANDOFF_KEY,

@@ -1444,7 +1444,9 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
                 page_root=PAGE_ROOT,
             ),
         )
-        unwrapped = SourceDocument(unwrap_source_template(served.removeprefix("\ufeff")))
+        unwrapped = SourceDocument(
+            unwrap_source_template(served.removeprefix("\ufeff"))
+        )
         [rt_code] = unwrapped.tree.find_all("lf-code")
         assert rt_code.select_one("script") is None
         rt_pre = rt_code.select_one("pre")

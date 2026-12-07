@@ -637,7 +637,7 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     boot = []
     context = browser.new_context(viewport={"width": 1280, "height": 720})
     page = context.new_page()
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/api/state*", lambda route: boot.append(route))
     url = serve(NESTED_PANES_PAGE, layer_registry=ZONE_PACKAGE)
 
     def scroll_behaviors():
@@ -646,10 +646,11 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
             pane_scroll_behavior(page, page.locator(f"#inner-{tag}"), "flow")
 
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/api/state*"):
             page.goto(url, wait_until="commit")
+        page.locator("#outer-zone").wait_for(state="visible")
         displayed(page)
-        assert boot, "the runtime was not held"
+        assert boot, "the initial state read was not held"
         scroll_behaviors()
         boot.pop().continue_()
         wait_until_ready(page)

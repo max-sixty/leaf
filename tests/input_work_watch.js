@@ -310,8 +310,7 @@
     finishing.add(source);
     const submitButton = source.event.type === "click" && submitButtonAt(source.node);
     if (submitButton) submitClicks.set(submitButton, source);
-    const commandButton =
-      source.event.type === "click" && commandButtonAt(source.node);
+    const commandButton = source.event.type === "click" && commandButtonAt(source.node);
     if (commandButton) commandClicks.set(commandButton, source);
     // A summary's native activation runs after the click listeners and their
     // microtasks, and so do the closes the browser makes of native layers open when

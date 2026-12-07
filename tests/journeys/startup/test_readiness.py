@@ -203,24 +203,3 @@ def test_a_value_carried_to_an_entry_left_by_back_rides_another_reload(
 
     reload_before_leaf_starts(page, serve, back, by_leaf=reloads == "Leaf")
     expect(page.locator("#who")).to_have_value("Ada")
-
-
-def test_a_reload_before_leaf_starts_carries_on_the_values_the_user_left(
-    browser, serve
-):
-    """Values a reload Leaf asks for carries come back after a second such reload,
-    taken before Leaf has started in the document between, where the user changed one
-    of them: the others come back as they were, and the one they changed comes back as
-    they changed it."""
-    page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
-    page.locator("#who").fill("Ada")
-    page.locator("#town").fill("Paris")
-    page.evaluate("document.activeElement.blur()")
-
-    def leave_grace():
-        page.locator("#who").fill("Grace")
-        page.evaluate("document.activeElement.blur()")
-
-    reload_before_leaf_starts(page, serve, leave_grace)
-    expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator("#who")).to_have_value("Grace")

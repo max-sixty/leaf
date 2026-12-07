@@ -98,6 +98,7 @@ import {
   Contribute,
   declare,
   defineWidget,
+  drawSource,
   Navigate,
   viewsOf,
   widgetProps,
@@ -1176,6 +1177,7 @@ class Readings {
     const shown = this.preview?.parentElement;
     this.panels =
       shown && source && source !== figure ? { preview: shown, source } : null;
+    if (this.panels) this.firstBox = this.host.getBoundingClientRect().height;
     this.sight = new IntersectionObserver(
       (entries) => {
         if (entries.at(-1)?.isIntersecting === false) this.fold();
@@ -1566,10 +1568,13 @@ class Readings {
   settle(value            ) {
     if (value === undefined || this.signal.aborted) return;
     this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
+    const measuredFirstBox = this.firstBox !== null && this.panels?.preview.hidden;
     this.measure();
     if (this.#waiting?.value === value) {
-      this.#waiting.done();
+      const waiting = this.#waiting;
       this.#waiting = null;
+      if (measuredFirstBox) setTimeout(() => waiting.done(), 0);
+      else waiting.done();
     }
   }
 
@@ -2037,6 +2042,7 @@ export const TextDocument = Html.component({
             // Its members are this document's data readings, not authored page content.
             .attr("data-lf-gen", "1")
             .attr("data-lf-views", "")
+            .attr("data-lf-rendered", "")
             .attr("data-lf-view-members", "lf-tab")
             .onMount(SyncPreviewTabs({ id, activeTab }))
             .children(
@@ -2136,7 +2142,7 @@ export const TextDocument = Html.component({
             ),
         ]
       : [listing];
-    return h.figure
+    const figure = h.figure
       .class("lf-text-document-view")
       .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
@@ -2157,6 +2163,19 @@ export const TextDocument = Html.component({
         ),
         readings,
         more,
+      );
+    return h.div
+      .class("lf-text-document-host")
+      .style({ display: "contents" })
+      .children(
+        figure,
+        drawn === undefined && h.props.children?.length
+          ? h.span
+              .key("fallback")
+              .attr("data-lf-authored", "")
+              .style({ display: "contents" })
+              .children(drawSource(h, h.props.children))
+          : null,
       );
   },
 });

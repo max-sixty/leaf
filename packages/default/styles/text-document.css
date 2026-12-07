@@ -30,7 +30,12 @@ lf-text-document .lf-text-document-view {
    document draws, the host stands in for its frame and caption (below). */
 lf-text-document figcaption,
 html[data-lf-interactive]
-  lf-text-document:not([data-lf-rendered], :has(> .lf-error))::before {
+  lf-text-document:not(
+    :has(
+      > [data-lf-gen] > .lf-text-document-host > .lf-text-document-view:not([hidden])
+    ),
+    :has(> .lf-error)
+  )::before {
   max-inline-size: none;
   padding: 7px 11px;
   border-bottom: 1px solid var(--lf-rule);
@@ -186,8 +191,9 @@ lf-text-document .lf-text-document-run:only-child {
    paint, so a bound document keeps the bound's room until it draws, and then takes its
    text's height. Without the runtime, as in a page read with scripts off, the `<pre>`
    shows its text, and a drawing that failed shows it beside the failure. */
-lf-text-document:not([data-lf-rendered]) .lf-text-document-view,
-lf-text-document[data-lf-rendered] > pre {
+lf-text-document .lf-text-document-view[hidden],
+lf-text-document[data-lf-rendered] > pre,
+lf-text-document[data-lf-rendered] > [data-lf-authored] > pre {
   display: none;
 }
 @media screen {
@@ -213,7 +219,12 @@ lf-text-document[data-lf-rendered] > pre {
     --lf-bound-box: .lf-text-document-listing > pre;
   }
   html[data-lf-interactive]
-    lf-text-document:not([data-lf-rendered], :has(> .lf-error)) {
+    lf-text-document:not(
+      :has(
+        > [data-lf-gen] > .lf-text-document-host > .lf-text-document-view:not([hidden])
+      ),
+      :has(> .lf-error)
+    ) {
     border: 1px solid var(--lf-code-border);
     border-radius: var(--lf-r);
     background: var(--lf-pre-bg);
@@ -224,7 +235,9 @@ lf-text-document[data-lf-rendered] > pre {
     &:not([label])::before {
       content: attr(source);
     }
-    & > pre {
+    & > pre,
+    & > [data-lf-authored] > pre,
+    & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
       display: none;
     }
     &::after {
@@ -239,11 +252,17 @@ lf-text-document[data-lf-rendered] > pre {
        strip's room where it has tabs and to the bound, so its words read before the
        module draws, and its box then changes only by how far the drawn reading's
        height differs from the source's. */
-    &:has(> pre) {
+    &:has(
+      > pre,
+      > [data-lf-authored] > pre,
+      > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre
+    ) {
       &::after {
         content: none;
       }
-      & > pre {
+      & > pre,
+      & > [data-lf-authored] > pre,
+      & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
         display: block;
         box-sizing: border-box;
         max-block-size: var(--lf-bound, 28rem);
@@ -251,9 +270,17 @@ lf-text-document[data-lf-rendered] > pre {
         overflow: hidden;
       }
     }
-    &[preview]:has(> pre) > pre {
-      max-block-size: calc(var(--lf-tabstrip-h) + var(--lf-bound, 28rem));
-      padding-block-start: calc(var(--lf-tabstrip-h) + var(--lf-sp-4));
+    &[preview]:has(
+        > pre,
+        > [data-lf-authored] > pre,
+        > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre
+      ) {
+      & > pre,
+      & > [data-lf-authored] > pre,
+      & > [data-lf-gen] > .lf-text-document-host > [data-lf-authored] > pre {
+        max-block-size: calc(var(--lf-tabstrip-h) + var(--lf-bound, 28rem));
+        padding-block-start: calc(var(--lf-tabstrip-h) + var(--lf-sp-4));
+      }
     }
   }
 }
@@ -380,6 +407,9 @@ lf-text-document iframe.lf-text-document-preview {
    doesn't inherit. */
 @media screen {
   @container style(--lf-full-height: 1) {
+    lf-text-document .lf-text-document-host {
+      --lf-full-height: inherit;
+    }
     lf-text-document[data-lf-bound],
     lf-text-document .lf-text-document-view,
     lf-text-document .lf-text-document-view > .lf-text-document-listing,

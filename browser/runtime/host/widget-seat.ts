@@ -44,6 +44,7 @@ import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawNodes,
+  drawSource,
   mergeSourceAttrs,
   setSeatRenderer,
   sourceDataBody,
@@ -56,7 +57,12 @@ import { Adopt, afterDraw, keepAcross } from "../readings/effect-root.js";
 import { beginScopedCarry } from "../records/carry.js";
 import { projectMarked } from "../records/projection/data.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
-import { initialViewId, readActiveView } from "../records/views.js";
+import {
+  initialViewId,
+  matchesSourceSelector,
+  readActiveView,
+  sourceViewMemberId,
+} from "../records/views.js";
 import {
   hasImportedWidgetModule,
   importWidgetModule,
@@ -189,6 +195,7 @@ type DerivedExternal = Readonly<{
 
 type DerivedSeatState = Readonly<{
   props: Readonly<Record<string, unknown>>;
+  activeView: string | null | undefined;
   quietWords: string;
   inputError: unknown;
   waitingData: boolean;
@@ -488,11 +495,10 @@ function createSeatController(initialNode: SourceElement): SeatController {
     const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
     const state: WidgetState | undefined =
       rawState && replay > 0 ? Equal.byReferenceUnsafe({ ...rawState }) : rawState;
-    const activeView =
-      decl?.views && id
-        ? (readActiveView(get, id) ??
-          initialViewId(id, node.children, decl.views.members))
-        : undefined;
+    const activeView = decl?.views
+      ? ((id ? readActiveView(get, id) : undefined) ??
+        initialViewId(id, node.children, decl.views.members))
+      : undefined;
     const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
     const inputProps: Record<string, unknown> = {};
@@ -569,6 +575,7 @@ function createSeatController(initialNode: SourceElement): SeatController {
 
     return Object.freeze({
       props: Object.freeze(props),
+      activeView: ext.activeView,
       quietWords: ext.quietWords,
       inputError: ext.inputError,
       waitingData: ext.waitingData,
@@ -916,13 +923,34 @@ const drawFallbackCarry = (
   node: SourceElement,
   settledWaiting: boolean,
   commitSeq: number,
-) =>
-  h.span
+  activeView: string | null | undefined,
+) => {
+  const memberSelector = registry[node.tag]?.views?.members;
+  const children =
+    memberSelector && activeView !== undefined
+      ? node.children.map((child) => {
+          if (
+            typeof child === "string" ||
+            !matchesSourceSelector(child, memberSelector)
+          )
+            return drawSource(h, child);
+          const isOpen =
+            activeView !== null && sourceViewMemberId(child) === activeView;
+          return drawSource(h, child, {
+            attrs: {
+              "data-lf-view": "",
+              hidden: isOpen ? undefined : "",
+            },
+          });
+        })
+      : drawNodes(h, node.children);
+  return h.span
     .attr("data-lf-authored", "")
     .attr("data-lf-flow", isFlowNode(node) ? "" : undefined)
     .style({ display: "contents" })
     .onMount(FallbackCarry({ controller, settledWaiting, commitSeq }) as never)
-    .children(drawNodes(h, node.children));
+    .children(children);
+};
 
 const drawSeatFailure = (
   h: Html.H<typeof SeatMsg.Type>,
@@ -981,7 +1009,14 @@ const SeatInner = Html.component({
       view: () => {
         if (derived.waitingData) {
           void Target.preload?.();
-          return drawFallbackCarry(h, controller, node, true, derived.commitSeq);
+          return drawFallbackCarry(
+            h,
+            controller,
+            node,
+            true,
+            derived.commitSeq,
+            derived.activeView,
+          );
         }
         return Target(h, {
           key: node.tag,
@@ -997,7 +1032,14 @@ const SeatInner = Html.component({
           fallback: (result) =>
             result._tag === "Failure"
               ? drawSeatFailure(h, controller, node, result.cause, derived.commitSeq)
-              : drawFallbackCarry(h, controller, node, false, derived.commitSeq),
+              : drawFallbackCarry(
+                  h,
+                  controller,
+                  node,
+                  false,
+                  derived.commitSeq,
+                  derived.activeView,
+                ),
         });
       },
     });

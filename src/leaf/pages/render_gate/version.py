@@ -32,8 +32,8 @@ from leaf.pages.render_gate.scheme import (
     unready_finding,
     window_finding,
 )
-from leaf.source.data_contracts import output_findings
 from leaf.serving.revision_delivery import unwrap_source_template
+from leaf.source.data_contracts import output_findings
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_checks import (
     RENDER_VIEWPORT,

@@ -1252,6 +1252,10 @@ export function createVersionContinuity({
       arrival,
       landFragment,
       landArrival,
+      reapplyCarry: () => {
+        if (initialCarry)
+          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+      },
     };
   }
 

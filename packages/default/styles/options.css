@@ -679,8 +679,7 @@ lf-options:has(
    * both corners at that end of the group, as every cell does in a stack and Add and
    * Done always do. Options laid across (`--lf-option-in-row`) share the head: the last
    * takes its end corner and, where no cell follows them, the first takes the foot's
-   * start corner. While the reserve for the cells the module adds stands at the foot
-   * (above), no option takes the foot's corners. Each selector names its cell, an
+   * start corner. Each selector names its cell, an
    * option, Add or Done, since a subject after the group's `:has()` names an element,
    * one key per selector (`leaf-css/has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:

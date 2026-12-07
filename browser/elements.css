@@ -316,7 +316,9 @@ lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new) {
 /* The retiring slot keeps its ordinary inset until native fold motion gives it
    back; restyling it first would change the fold's intrinsic starting box. */
 lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]),
-lf-suggestion[data-lf-state] [data-lf-authored] > :is(lf-old, lf-new):not([data-lf-retired]) {
+lf-suggestion[data-lf-state]
+  [data-lf-authored]
+  > :is(lf-old, lf-new):not([data-lf-retired]) {
   padding: 0;
 }
 

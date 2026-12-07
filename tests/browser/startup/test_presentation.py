@@ -41,15 +41,15 @@ def test_the_document_is_readable_before_runtime_at_its_authored_position(
     )
     page = context.new_page()
     watched(page)
-    page.route("**/leaf.js", lambda route: boot.append(route))
+    page.route("**/api/state*", lambda route: boot.append(route))
     try:
-        with page.expect_request("**/leaf.js"):
+        with page.expect_request("**/api/state*"):
             page.goto(
                 serve(leaf_page("Startup", "<h1>Startup</h1>")), wait_until="commit"
             )
         expect(page.locator("h1")).to_be_visible()
         initial = page.locator("body > main").bounding_box()
-        assert boot, "the positive control did not hold the boot module"
+        assert boot, "the positive control did not hold the initial state read"
         boot.pop().continue_()
         wait_until_ready(page)
         presented = page.locator("body > main").bounding_box()
@@ -88,10 +88,11 @@ def test_a_native_surface_opened_before_modules_stays_above_leaf(browser, serve,
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
     watched(page)
-    held, release = _hold_startup(page, "module")
+    held, release = _hold_startup(page, "state")
     try:
         page.goto(serve(source), wait_until="commit")
-        holding(page, held, 1, "the runtime module")
+        holding(page, held, 1, "the initial state read")
+        page.locator("#open").wait_for(state="visible")
         page.locator("#open").click()
         expect(page.locator("#early")).to_be_visible()
         release()

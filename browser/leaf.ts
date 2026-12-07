@@ -382,7 +382,7 @@ async function boot() {
     const target = (!offlineInteractive && items.arrivalFocusIn(host)) || host;
     if (focused(readAtom) !== target) focusDestination(target, "move");
   };
-  const { arrival, landFragment, landArrival } = version.installArrival({
+  const { arrival, landFragment, landArrival, reapplyCarry } = version.installArrival({
     offline: offlineInteractive,
     navigation: navigationKind,
     restoration,
@@ -456,6 +456,7 @@ async function boot() {
                 withdrawReaction: app.withdraw,
                 postReaction: app.post,
               }),
+        afterScripts: reapplyCarry,
       }),
       offlineInteractive
         ? Promise.resolve()

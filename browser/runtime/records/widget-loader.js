@@ -104,14 +104,19 @@ export async function mountInitialDocument(captured               ) {
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
+  afterScripts,
 }
+
 
 
  ) {
   revealLayer();
   buildReactionBar();
   await whenApplicationPresented();
-  await runHeadScripts(initialDocument.scripts);
+  if (initialDocument.scripts.length) {
+    await runHeadScripts(initialDocument.scripts);
+    afterScripts?.();
+  }
   const presentation = attachApplicationPresentation("document:installation");
   try {
     const scope = document.body;

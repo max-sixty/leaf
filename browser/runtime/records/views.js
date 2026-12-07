@@ -246,7 +246,10 @@ const matchesSimpleSelector = (child               , raw        )          => {
   return true;
 };
 
-const matchesSourceSelector = (child               , selector        )          => {
+export const matchesSourceSelector = (
+  child               ,
+  selector        ,
+)          => {
   const parts           = [];
   let depth = 0;
   let start = 0;
@@ -265,6 +268,11 @@ const matchesSourceSelector = (child               , selector        )          
 
 const firstSourceId = (ids                                    )                =>
   ids.keys().next().value ?? null;
+
+/** The canonical id of a `SourceElement` view member: its own `id`, else the first
+ *  descendant `id` inside its subtree (matching `initialViewId` and `keepView`). */
+export const sourceViewMemberId = (node               )                =>
+  node.attrs.id || firstSourceId(indexSourceById([node]));
 
 /** Resolve initial opening member id for a `SourceElement` view holder (before DOM
  *  mounts), matching each direct child against the declared `views.members` CSS selector

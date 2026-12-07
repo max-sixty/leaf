@@ -17,11 +17,21 @@ document.addEventListener("pointermove", remember, { capture: true });
 document.addEventListener("pointerdown", remember, { capture: true });
 // A mouse that left the window stands over nothing in it, as `:hover` says once it
 // goes: the browser sends `pointerout` with nothing to relate it to. A finger's out,
-// after every lift, keeps its tap's position.
+// after every lift, keeps its tap's position. A finger the browser takes over, as it
+// does to scroll, ends in `pointercancel` rather than a tap, and what stood under the
+// point it set off from has moved away, so it stands over nothing here, as a mouse
+// that left does.
 document.addEventListener(
   "pointerout",
   (ev) => {
     if (ev.pointerType === "mouse" && !ev.relatedTarget) x = y = -1;
+  },
+  { capture: true },
+);
+document.addEventListener(
+  "pointercancel",
+  (ev) => {
+    if (ev.pointerType === "touch") x = y = -1;
   },
   { capture: true },
 );

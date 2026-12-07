@@ -86,7 +86,6 @@ from leaf.base import server as server_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
-from leaf.base.schema import USER_VIEWS_FILE
 from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as event_model
@@ -787,40 +786,32 @@ def test_an_event_from_another_layer_is_not_interpreted_or_appended(server, page
     assert event_model.read_events(page_dir) == before
 
 
-def test_a_write_from_another_runtime_is_not_interpreted_or_appended(server, page_dir):
-    """A tab from before a restart under another runtime names that runtime, and the
-    server admits nothing from it: it answers in its own runtime's name, which the
-    tab refuses and reloads on (`transport/layer-client.js`), so code from one Leaf never
-    writes against another's server (`runtime_selection`)."""
+def test_a_write_lands_across_a_runtime_change_and_carries_the_new_runtime_header(
+    server, page_dir
+):
+    """`Leaf-Runtime` is a response header that triggers browser reloads, not a
+    write gate: an event from an older tab whose `Leaf-Layer` still matches lands
+    in the log, and the response still names this server's runtime so the tab
+    reloads instead of reading the newer server's state with older JS."""
     publish(page_dir)
     identity = serving_runtime().identity
     with urllib.request.urlopen(f"{server}/api/state?t={TOKEN}") as response:
         assert response.headers["Leaf-Runtime"] == identity
         current = json.loads(response.read())["layer"]["generation"]
-    before = event_model.read_events(page_dir)
     comment = json.dumps({"kind": "comment", "revision": 1, "text": "Hi"}).encode()
-
-    status, body = fetch(
-        f"{server}/api/event",
+    request = urllib.request.Request(
+        f"{server}/api/event?t={TOKEN}",
         data=comment,
-        headers={"Leaf-Runtime": "0123456789abcdef"},
+        headers={
+            "Content-Type": "application/json",
+            "Leaf-Layer": current,
+            "Leaf-Runtime": "0123456789abcdef",
+        },
+        method="POST",
     )
-    assert (status, json.loads(body)) == (200, {"layer": current})
-    assert event_model.read_events(page_dir) == before
-    # The agent reads a tab's view as the user's, so a view from another runtime is
-    # not stored either.
-    status, body = fetch(
-        f"{server}/api/user-view",
-        data=json.dumps({"revision": 1}).encode(),
-        headers={"Leaf-Runtime": "0123456789abcdef"},
-    )
-    assert (status, json.loads(body)) == (200, {"layer": current})
-    assert not stored_file(page_dir / USER_VIEWS_FILE).exists()
-
-    status, body = fetch(
-        f"{server}/api/event", data=comment, headers={"Leaf-Runtime": identity}
-    )
-    assert status == 200, body
+    with urllib.request.urlopen(request) as response:
+        assert response.status == 200
+        assert response.headers["Leaf-Runtime"] == identity
     assert event_model.read_events(page_dir)[-1]["text"] == "Hi"
 
 

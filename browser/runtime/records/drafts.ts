@@ -450,8 +450,6 @@ async function postDraft(
 ) {
   const response = await fetch(pageUrl("api/draft"), {
     method: "POST",
-    // The runtime it names keeps a tab from before an update from writing a shape a
-    // newer runtime reads (`http_routes.runtime_gate`).
     headers: layerHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({
       context,

@@ -112,12 +112,14 @@ function partsOf(target: Element) {
 // band, and finds the children that meet it in an index the pass shares (`childIndex`),
 // so a long page costs each pin what lies near its target.
 //
-// Anything the keyboard can reach is a control, so a package need declare nothing, but
-// for the stop dom/reach.js lends a box so the keyboard can reach and scroll what it holds,
-// which makes nothing there a press (dom/control-selectors.js, `LENT_REACH_STOP`): a pin on
-// a code block's line stands by that line. A control the runtime stands over a block
-// from chrome, out of the walk's reach, is one too, at rest as when it shows
-// (records/block-controls.js, `blockControlBoxes`), so no pin stands on Copy.
+// Every tab stop and every direct press is a control (dom/control-selectors.js, `TAB_STOP`
+// and `DIRECT_PRESSES`), as an audio player or a tab a roving stop has left are, so a
+// package need declare nothing, but for the stop dom/reach.js lends a box so the keyboard
+// can reach and scroll what it holds, which makes nothing there a press
+// (`LENT_REACH_STOP`): a pin on a code block's line stands by that line.
+// A control the runtime stands over a block from chrome, out of the walk's reach, is one
+// too, at rest as when it shows (records/block-controls.js, `blockControlBoxes`), so no
+// pin stands on Copy.
 // Every covered box counts as the part its own scrollers show, short of the one that
 // scrolls the pin (`stop`): a pin can take no press from a control nobody can see, as a
 // pane body's options scrolled behind the pane's footer, but a control scrolled with the
@@ -130,7 +132,7 @@ function partsOf(target: Element) {
 // in the gap between board columns reads as the next column's card (`seatsBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
 const OPAQUE = "img, svg, canvas, video, iframe, object, embed";
-const CONTROL = `:is(${TAB_STOP}):not([${LENT_REACH_STOP}])`;
+const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}):not([${LENT_REACH_STOP}])`;
 // Ring frames and reading regions borrow `--lf-focus-box` from a body child so the
 // frame wears the child's focus ring (surfaces.css); they are regions, not presses.
 const REGION_FRAME = ".lf-ring-frame, [data-lf-reading-role]";

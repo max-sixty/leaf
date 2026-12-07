@@ -133,7 +133,9 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
       },
       blockquote: {
         group: "block",
-        content: "block+",
+        // A quote may hold nothing, as a line holding only `>` does, which the prose
+        // draws as an empty box.
+        content: "block*",
         defining: true,
         parseDOM: [{ tag: "blockquote" }],
         toDOM: () => ["blockquote", 0],
@@ -237,6 +239,15 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
         parseDOM: [{ tag: "br" }],
         toDOM: () => ["br"],
       },
+      // A line break among a paragraph's words, which the prose draws as the space it
+      // collapses to, kept as a node so the source keeps its lines (`splice`).
+      soft_break: {
+        inline: true,
+        group: "inline",
+        selectable: false,
+        leafText: () => " ",
+        toDOM: () => ["span", " "],
+      },
       task_box: {
         inline: true,
         group: "inline",
@@ -326,6 +337,7 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
       }),
     },
     hardbreak: { node: "hard_break" },
+    softbreak: { node: "soft_break" },
     em: { mark: "em" },
     strong: { mark: "strong" },
     s: { mark: "s" },
@@ -354,8 +366,7 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
     th: { block: "table_header", getAttrs: cellAttrs },
     td: { block: "table_cell", getAttrs: cellAttrs },
   });
-  // A soft break draws as the space the prose collapses it to; escapes and entities
-  // that outlive the parser's joining are their text.
+  // Escapes and entities that outlive the parser's joining are their text.
   const handlers = (parser as unknown as { tokenHandlers: Record<string, unknown> })
     .tokenHandlers;
   handlers.text_special = handlers.text;
@@ -413,6 +424,9 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
           return `${" ".repeat(width - number.length)}${number}${node.attrs.delimiter} `;
         });
       },
+      soft_break(state) {
+        state.write("\n");
+      },
       task_box(state, node) {
         state.write(node.attrs.checked ? "[x]" : "[ ]");
       },
@@ -454,6 +468,7 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
     },
   );
   const write = (node: ProseNode) => serializer.serialize(node);
+  const parse = (source: string) => parser.parse(source);
 
   // A paragraph in a tight list item is drawn as markdown-it draws its words: bare.
   // Edits that move one in or out of such an item restate whether it is.
@@ -608,11 +623,11 @@ function draftKit(pm: typeof PM, markdown: ReturnType<typeof makeMarkdown>) {
     );
     Object.defineProperties(element, {
       value: {
-        get: () => splice(base, view.state.doc, write),
+        get: () => splice(base, view.state.doc, write, parse),
         // A value written from outside, as another tab's edit, starts afresh: its
         // words are the new base and undo doesn't walk back past them.
         set: (text: string) => {
-          if (text === splice(base, view.state.doc, write)) return;
+          if (text === splice(base, view.state.doc, write, parse)) return;
           base = { source: text, ...read(text) };
           view.updateState(state(base.doc));
         },
@@ -664,8 +679,15 @@ type Base = { source: string; doc: ProseNode; lines: [number, number][] };
 
 /** The source with only the top-level blocks that differ from `base` written anew: the
  * unchanged blocks before and after them keep their source lines, and the gaps between
- * blocks theirs. A blank line parts a written block from a kept one. */
-function splice(base: Base, doc: ProseNode, write: (node: ProseNode) => string) {
+ * blocks theirs. Where the written blocks read back otherwise standing against the kept
+ * ones, as a paragraph does after a list it would continue, a blank line parts them,
+ * and where that reads back otherwise too, the whole document is written. */
+function splice(
+  base: Base,
+  doc: ProseNode,
+  write: (node: ProseNode) => string,
+  parse: (source: string) => ProseNode,
+) {
   const old = base.doc;
   if (old.eq(doc)) return base.source;
   const n = old.childCount;
@@ -689,15 +711,22 @@ function splice(base: Base, doc: ProseNode, write: (node: ProseNode) => string) 
   for (let at = first; at < m - kept; at++) written.push(doc.child(at));
   const head = lines.slice(0, from);
   const tail = lines.slice(to);
-  if (!written.length) return [...head, ...tail].join("\n");
+  const middle = written.length
+    ? [write(doc.copy(doc.content.cut(0, 0).append(fragmentOf(doc, written))))]
+    : [];
   const blank = (line: string | undefined) => line === undefined || !line.trim();
-  return [
+  const parted = [
     ...head,
-    ...(blank(head.at(-1)) ? [] : [""]),
-    write(doc.copy(doc.content.cut(0, 0).append(fragmentOf(doc, written)))),
-    ...(blank(tail[0]) ? [] : [""]),
+    ...(middle.length && !blank(head.at(-1)) ? [""] : []),
+    ...middle,
+    ...(middle.length && !blank(tail[0]) ? [""] : []),
     ...tail,
-  ].join("\n");
+  ];
+  for (const lines of [[...head, ...middle, ...tail], parted]) {
+    const source = lines.join("\n");
+    if (parse(source).eq(doc)) return source;
+  }
+  return write(doc);
 }
 
 const fragmentOf = (doc: ProseNode, blocks: ProseNode[]) => {

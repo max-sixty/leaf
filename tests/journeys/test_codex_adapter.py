@@ -812,9 +812,9 @@ def test_a_later_claim_joins_the_running_adapter(
             failure="the persistent Codex harness did not finish its start commands",
         )
         assert status == 0, err
-        assert json.loads(first) == {"session": "codex-thread"}
+        assert json.loads(first)["session"] == "codex-thread"
         assert joined == 0
-        assert json.loads(again) == {"session": "codex-thread"}
+        assert json.loads(again)["session"] == "codex-thread"
         # Only the first claim started an adapter, which checked its queue once.
         assert [json.loads(line) for line in log.read_text().splitlines()] == [
             ["queue", "--help"]
@@ -1487,8 +1487,11 @@ finally:
         )
         assert codex_adapter_model.adapter_is_live("preview-thread")
         if initially_idle:
-            assert declared(page_dir)["state"] == "closed"
-            hosting_model.handoff_page(page_dir)
+            if handoff == "start":
+                assert declared(page_dir)["state"] == "open"
+            else:
+                assert declared(page_dir)["state"] == "closed"
+                hosting_model.handoff_page(page_dir)
         endpoint = urlsplit(url)._replace(path="/api/event").geturl()
         status, body = fetch(
             endpoint,

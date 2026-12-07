@@ -208,7 +208,7 @@ def _table(rows: list[tuple]) -> None:
 @click.option("--json", "as_json", is_flag=True, help="Print the survey as JSON.")
 def usage(since: str | None, as_json: bool) -> None:
     """Count what this machine's pages used: widgets, packages, commands, `leaf` commands."""
-    pages = [page for page in known_pages()[0] if not is_preview(page)]
+    pages = [page for page in known_pages() if not is_preview(page)]
     try:
         beginning = interaction_time(since) if since else None
     except ValueError as error:

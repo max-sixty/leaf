@@ -297,7 +297,6 @@ _PLAIN = "a command does only what its arguments plainly say"
 _HELD = "a thread sent from a widget stays shown in that widget"
 _ENDED = "a to-do's recorded outcome stays as its first end gave it"
 _ONCE = "each gesture is taken back once, and the agent hears of it once"
-_UNDONE = "an undo the page accepts changes what the user sees"
 _READ_AS_WRITTEN = "the user's recorded decisions are read as they were written"
 _SELECTED = "the page draws with the packages it selected"
 _RETRIED = "a retried write returns the event it first made, never a second"
@@ -2499,13 +2498,6 @@ _TEXT = {
             f" {', '.join(v['undoable'])})"
         ),
     ),
-    "absorbed-move": _refuses(
-        _UNDONE,
-        lambda at, v: (
-            f"move {v['undoes']} was made on r{v['revision']}, and a later revision's"
-            " markup now places its unit; move it again instead"
-        ),
-    ),
     # A to-do, a start and an ending (`todos.todo_error`, `work.widget_seat_error`).
     "not-a-widget": _refuses(
         _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
@@ -2590,7 +2582,14 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `delivery ack` of a delivery an earlier turn already picked up
+    # `delivery read` (single/final part without `--no-ack`) or `delivery ack`
+    # confirming receipt of a delivery (`delivery_ack.confirm_delivery`):
+    "delivery-acknowledged": lambda at, v: (
+        f"delivery {v['delivery']} acknowledged; no need to run `leaf delivery ack`"
+        if v.get("auto")
+        else f"delivery {v['delivery']} acknowledged"
+    ),
+    # `delivery read` or `delivery ack` of a delivery an earlier turn already picked up
     # (`delivery.earlier_pickup`), with the answers its updates still owe:
     "delivery-repeated": lambda at, v: (
         f"an earlier turn already picked up delivery {v['delivery']}, so don't redo"

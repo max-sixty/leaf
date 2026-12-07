@@ -67,7 +67,7 @@ def synchronized_lock(*args, **kwargs):
     return original_lock(*args, **kwargs)
 
 delivery.flocked = synchronized_lock
-delivery_ack.receive_delivery(os.environ["DELIVERY"])
+delivery_ack.receive_delivery(delivery.read_delivery(os.environ["DELIVERY"]))
 """
     consumers = [
         spawn_probe(

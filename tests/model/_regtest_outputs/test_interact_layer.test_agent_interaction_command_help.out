@@ -6,9 +6,9 @@ Usage: leaf wait [OPTIONS] PAGE
 
   Print one page's complete ordered batch, thread context, and response
   requirements as an immutable delivery, whose `acknowledge` says how to confirm
-  it. `leaf delivery read <id>` reads that same delivery. Where the harness's
-  hook carries input into the turn, as in Claude Code, print one line naming the
-  page with new input instead, and end.
+  it. `leaf delivery read <id>` rereads that same delivery without confirming
+  it. Where the harness's hook carries input into the turn, as in Claude Code,
+  print one line naming the page with new input instead, and end.
 
 Options:
   --help  Show this message and exit.
@@ -16,20 +16,23 @@ Options:
 ## leaf delivery read --help
 Usage: leaf delivery read [OPTIONS] DELIVERY_ID
 
-  Print DELIVERY_ID, or one part of a large one, without confirming it.
+  Print DELIVERY_ID, or one part of a large one.
 
-  Each part except the last gives the command for the next part in `next`; the
-  last gives in `acknowledge` how to confirm the delivery.
+  Follow each part's `next` command. Reading the last part confirms receipt,
+  unless `--no-ack` is given or the delivery's `acknowledge` names its own
+  command, as `leaf wait`'s does.
 
 Options:
   --part INTEGER RANGE  this numbered part of a large delivery  [x>=1]
+  --no-ack              print without confirming receipt (for read-only
+                        inspection)
   --help                Show this message and exit.
 
 ## leaf delivery ack --help
 Usage: leaf delivery ack [OPTIONS] DELIVERY_ID
 
   Confirm that every part of DELIVERY_ID is in your context, so its updates read
-  Delivered.
+  Delivered. Run it where a delivery's `acknowledge` names it.
 
 Options:
   --help  Show this message and exit.

@@ -134,38 +134,21 @@ def standing_claims() -> list[Path]:
     return standing
 
 
-def known_pages() -> tuple[list[Path], int]:
-    """Existing page directories known to `state_home()`: every subdirectory
-    under `pages/` and every existing directory named by a claim under `claims/`,
-    deduplicated by resolved path, with the count of unreadable directory or
-    claim reads. Read-only: retires nothing."""
+def known_pages() -> list[Path]:
+    """Existing page directories known to `state_home()`: subdirectories under
+    `pages/` and existing directories named by claims under `claims/`.
+    Read-only: retires nothing."""
     root = state_home().resolve()
-    found: set[Path] = set()
-    unreadable = 0
-    pages_dir = root / "pages"
-    if pages_dir.is_dir():
-        try:
-            for entry in pages_dir.iterdir():
-                if entry.is_dir():
-                    found.add(entry.resolve())
-        except OSError:
-            unreadable += 1
-    claims_dir = root / "claims"
-    for path in CLAIM.glob(claims_dir):
-        try:
-            stored = CLAIM.read(path)
-        except (OSError, ValueError):
-            unreadable += 1
-            continue
-        if stored is None:
-            continue
-        try:
-            page = Path(stored["page"])
-            if page.is_dir():
-                found.add(page.resolve())
-        except OSError:
-            unreadable += 1
-    return sorted(found), unreadable
+    pages = root / "pages"
+    found = (
+        {p.resolve() for p in pages.iterdir() if p.is_dir()}
+        if pages.is_dir()
+        else set()
+    )
+    for path in CLAIM.glob(root / "claims"):
+        if (stored := CLAIM.read(path)) and (page := Path(stored["page"])).is_dir():
+            found.add(page.resolve())
+    return sorted(found)
 
 
 def claims_lock() -> Path:

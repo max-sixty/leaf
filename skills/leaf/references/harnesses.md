@@ -11,11 +11,11 @@ and lifetimes). Run `leaf page claim <page>` to take ownership of a page this se
 not serve.
 
 Once the page is handed over, end your turn and do not run `leaf wait`. Your harness watches
-every page this session holds and delivers input mid-turn or by waking an idle session. Run
-the delivery's `acknowledge` command whenever it is non-null (`acknowledge: null` means your
-harness already confirmed it; see `conversation-loop.md`, "Delivered event batches"). Follow
-every event's `handling` and post replies with `leaf thread reply <answer.ref>` — chat
-replies stay in the harness and never reach the page.
+every page this session holds and delivers input mid-turn or by waking an idle session.
+Handle each delivery's `receipt` state per `conversation-loop.md`, "Delivered event
+batches". Follow every event's `handling` and post replies with
+`leaf thread reply <answer.ref>` — chat replies stay in the harness and never reach the
+page.
 
 ## Claude Code
 
@@ -60,8 +60,9 @@ the final chat reply; a host starting the task on the page has already handed it
 `leaf server start` connects delivery even when already running and restarts a stopped
 adapter; follow any refusal before handing over.
 
-A retried delivery's `leaf delivery ack` says if an earlier turn picked it up and what it still
-owes — do not redo that work. Codex without `codex queue` refuses queue connections.
+A retried delivery's `leaf delivery read` or `leaf delivery ack` says if an earlier turn
+picked it up and what it still owes — do not redo that work. Codex without `codex queue`
+refuses queue connections.
 
 In Codex's `workspace-write` sandbox, run `leaf` through the `leaf` MCP server's `run` tool
 (outside the sandbox). Direct edits to pages in Leaf's state home require its `pages`

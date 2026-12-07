@@ -64,7 +64,7 @@ from leaf_dev.eval_user import (
     comment_on_passage,
     decide,
 )
-from leaf_dev.sandbox import scratch
+from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import live_copies, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession, run_agent
 from leaf_dev.traces import (
@@ -187,7 +187,7 @@ class Run:
 
     @property
     def state(self) -> Path:
-        return self.work / "state"
+        return child_state(self.work)
 
     def leaf(self, *args: str, **kwargs):
         return run_leaf(self.payload, self.state, *args, **kwargs)
@@ -276,12 +276,12 @@ def snapshot(page: Path, destination: Path) -> None:
 
 
 def snapshot_phase(run: Run, phase: int) -> None:
-    """Retain primary output plus initialized pages, including the nested state home."""
+    """Retain primary output plus initialized pages across the workspace and its sibling home."""
     main = run.directory / f"page-phase{phase}"
     if not run.leaf_condition:
         snapshot(run.authored_page, main)
         return
-    initialized = set(pages(run.work))
+    initialized = set(pages(run.work, child_home(run.work)))
     found = initialized | ({run.authored_page} if run.authored_page.exists() else set())
     archived = []
     for index, page in enumerate(sorted(found)):
@@ -463,7 +463,7 @@ def author(run: Run, cwd: Path) -> None:
                     open_as_user(run, live.url)
     finally:
         if leaf:
-            for found in pages(run.work):
+            for found in pages(run.work, child_home(run.work)):
                 run.leaf("server", "stop", str(found))
 
 
@@ -964,7 +964,7 @@ def execute_scenario(
     harness_costs = []
     failure = None
     try:
-        with scratch(payload if run.leaf_condition else None) as child_work:
+        with scratch() as child_work:
             author(run, child_work)
     except Exception as error:
         failure = "".join(traceback.format_exception(error))

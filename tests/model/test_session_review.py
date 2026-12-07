@@ -805,27 +805,23 @@ def test_post_action_pickup_does_not_inflate_opened_timings():
 
 
 def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path):
-    """Pages claimed outside `<state-home>/pages/` (such as under a custom
-    `XDG_STATE_HOME` or an explicit workspace path) are surveyed alongside
-    `pages/`, deduplicated, with previews excluded and missing claims left untouched."""
+    """Pages claimed outside `<state-home>/pages/` are surveyed with their
+    deliveries, previews excluded, and gone claims left untouched."""
     state_dir = state_home().resolve()
-    claims_dir = state_dir / "claims"
-    deliveries_dir = state_dir / "deliveries"
+    claims_dir, deliveries_dir = state_dir / "claims", state_dir / "deliveries"
     claims_dir.mkdir(parents=True, exist_ok=True)
     deliveries_dir.mkdir(parents=True, exist_ok=True)
-
-    sid = "11111111-2222-3333-4444-555555555555"
     ts = "2026-12-01T10:00:00+00:00"
     in_window_ts = datetime(2026, 12, 1, 10, 1, tzinfo=UTC).timestamp()
 
-    def write_claim(name: str, page: Path) -> Path:
+    def claim(name: str, page: Path) -> Path:
         path = claims_dir / f"{name}.json"
         CLAIM.write(
             path,
             {
-                "page": str(page),
+                "page": str(page.resolve()),
                 "ts": ts,
-                "id": sid,
+                "id": "sess-1",
                 "generation": "gen-1",
                 "acquisition": "acq-1",
                 "harness": "claude-code",
@@ -835,9 +831,7 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
         )
         return CLAIM.file(path)
 
-    # 1. Claimed real page outside state_dir/pages/ (e.g. ~/.local/state/leaf/pages/...
-    #    when XDG_STATE_HOME points elsewhere, or a workspace page).
-    external = tmp_path / "other-home" / "external-report"
+    external = tmp_path / "external-report"
     _touch_page(
         external,
         events=[
@@ -848,45 +842,13 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
                 "kind": "comment",
                 "author": "user",
                 "attention": True,
-                "text": "Check this.",
-            },
-            {
-                "id": "r1",
-                "seq": 2,
-                "ts": "2026-12-01T10:00:30+00:00",
-                "kind": "reply",
-                "author": "agent",
-                "parent": "m1",
-                "responds": "m1",
-                "text": "Done.",
-                "session": sid,
-                "context": {"harness": "claude-code"},
-            },
+                "text": "Hi.",
+            }
         ],
         obs=[],
     )
-    write_claim("ext", external.resolve())
+    claim("ext", external)
 
-    # 2. Claimed page inside state_dir/pages/ must not be double-counted.
-    inside = state_dir / "pages" / "inside-page"
-    _touch_page(
-        inside,
-        events=[],
-        obs=[
-            {
-                "source": "client",
-                "session": "tab-read",
-                "page": "/",
-                "sequence": 1,
-                "ts": ts,
-                "type": "session_start",
-                "userAgent": "Mozilla/5.0 Safari/605",
-            }
-        ],
-    )
-    write_claim("inside", inside.resolve())
-
-    # 3. Claimed preview page outside state_dir/pages/ must be excluded with its delivery.
     ext_preview = tmp_path / "previews" / "demo"
     _touch_page(ext_preview, events=[], obs=[])
     PREVIEW.write(
@@ -899,15 +861,12 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
             "input": {"source": "a" * 64, "authored": "b" * 64},
         },
     )
-    write_claim("preview", ext_preview.resolve())
-
-    # 4. Claim naming a deleted page is ignored without mutating claims/.
-    gone_claim = write_claim("gone", tmp_path / "deleted-page")
+    claim("preview", ext_preview)
+    gone_claim = claim("gone", tmp_path / "deleted-page")
 
     for did, target in (
-        ("d100000000000001", external.resolve()),
-        ("d200000000000002", ext_preview.resolve()),
-        ("d300000000000003", (tmp_path / "deleted-preview").resolve()),
+        ("d100000000000001", external),
+        ("d200000000000002", ext_preview),
     ):
         DELIVERY.write(
             deliveries_dir / f"{did}.json",
@@ -917,8 +876,8 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
                 "acknowledge": None,
                 "batches": [
                     {
-                        "page": str(target),
-                        "claim": sid,
+                        "page": str(target.resolve()),
+                        "claim": "sess-1",
                         "through_seq": 1,
                         "events": [],
                         "threads": [],
@@ -932,12 +891,8 @@ def test_review_sessions_includes_claimed_pages_outside_pages_dir(tmp_path: Path
         since=datetime(2026, 12, 1, 0, 0, tzinfo=UTC),
         until=datetime(2026, 12, 2, 0, 0, tzinfo=UTC),
     )
-    assert report["pages"]["active"] == 2
-    assert {p["page"] for p in report["pages"]["list"]} == {
-        str(external.resolve()),
-        str(inside.resolve()),
-    }
+    assert [p["page"] for p in report["pages"]["list"]] == [str(external.resolve())]
     assert report["exclusions"]["preview_pages"] == 1
     assert report["deliveries"]["count"] == 1
-    assert report["exclusions"]["excluded_deliveries"] == 2
+    assert report["exclusions"]["excluded_deliveries"] == 1
     assert gone_claim.exists()

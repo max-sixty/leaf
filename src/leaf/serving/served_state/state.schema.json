@@ -992,9 +992,9 @@
               },
               "scope": { "enum": ["document", "thread"] },
               "restated": { "type": "array", "items": { "type": "string" } },
-              "absorbed": {
-                "description": "Whether a later revision absorbed this move, whose markup places the unit.",
-                "type": "boolean"
+              "rank": {
+                "description": "The rank a revision since this move's own translated it to (`projection.translated_ranks`), which places its unit in place of its detail's rank; null where none did.",
+                "type": ["string", "null"]
               },
               "stands": {
                 "description": "Whether nothing has taken this action back or retracted it, so it stands at its coordinate once every newer one is withdrawn.",
@@ -1008,7 +1008,7 @@
               "value",
               "scope",
               "restated",
-              "absorbed",
+              "rank",
               "stands"
             ],
             "additionalProperties": false
@@ -1411,16 +1411,6 @@
           ]
         },
         "msgs": { "type": "array", "items": { "$ref": "#/$defs/Message" } },
-        "revisions": {
-          "description": "The user's edits in log order, each with `was`, the words it replaced.",
-          "type": "array",
-          "items": {
-            "$ref": "leaf:event/edit",
-            "properties": { "was": { "type": "string" } },
-            "required": ["was"],
-            "unevaluatedProperties": false
-          }
-        },
         "resolved": {
           "description": "What closed the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
           "anyOf": [
@@ -1474,7 +1464,6 @@
         "anchor",
         "gone_element",
         "msgs",
-        "revisions",
         "resolved",
         "seat",
         "summaries",

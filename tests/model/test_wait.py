@@ -116,8 +116,9 @@ def test_wait_prints_unacknowledged_input_without_receipt_or_pickup(
     assert not any(
         event["kind"] == "pickup" for event in events_model.read_events(page_dir)
     )
-    delivery_ack_model.receive_delivery(payload["id"])
-    delivery_ack_model.receive_delivery(payload["id"])  # retries are harmless
+    stored_delivery = delivery_model.read_delivery(payload["id"])
+    delivery_ack_model.receive_delivery(stored_delivery)
+    delivery_ack_model.receive_delivery(stored_delivery)  # retries are harmless
     assert acknowledged_through(page_dir) == delivered_through
     assert page_state(page_dir)["pending"] == 1
 
@@ -204,7 +205,9 @@ def test_wait_repeats_a_stable_transport_neutral_batch_until_ack(page_dir, sessi
         "events": [{**event, "answer": {**event["answer"], "ref": retry_ref}}],
     }
     assert retry_payload["id"] != first_payload["id"]
-    assert delivery_model.read_delivery(first_payload["id"]) == first_payload
+    stored = delivery_model.read_delivery(first_payload["id"])
+    assert "receipt" not in stored
+    assert delivery_model.reader_envelope(stored) == first_payload
     pickups = [e for e in events_model.read_events(page_dir) if e["kind"] == "pickup"]
     assert pickups == []
 

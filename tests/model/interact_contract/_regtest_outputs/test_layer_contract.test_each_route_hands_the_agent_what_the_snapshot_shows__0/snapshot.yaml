@@ -28,24 +28,25 @@
 #                      with `leaf thread reply <answer.ref>`.
 #   Codex queue        Leaf's adapter freezes the delivery and runs `codex queue`
 #                      with a pointer to it as the task's next user message. The
-#                      agent reads the delivery with `leaf delivery read <id>`,
-#                      follows every `next` command, and confirms complete receipt
-#                      with `leaf delivery ack <id>` before answering with
-#                      `leaf thread reply <answer.ref>`.
+#                      agent reads the delivery with `leaf delivery read <id>` and
+#                      follows every `next` command; the single or final part
+#                      confirms receipt automatically (`receipt: "confirmed"`, with
+#                      a `delivery-acknowledged` finding on CLI stdout), and the
+#                      agent answers with `leaf thread reply <answer.ref>`.
 #   Codex App Server   Leaf starts a turn with `turn/start`, carrying the
 #                      delivery as a `leaf_delivery` tool output. Leaf
 #                      acknowledges the delivery once it enters that turn, and
 #                      the agent answers with `leaf thread reply <answer.ref>`.
 #                      leaf.page's hosted agent uses this route.
 #
-# CLI readings print bounded, indented JSON. Large deliveries expose numbered
-# parts and a `next` command; read all parts before acknowledging. A CLI reading
-# requires explicit receipt even when the original envelope's transport could
-# confirm it. This comment fits in one reading on every route.
+# CLI readings print bounded JSON, paging large deliveries into numbered parts
+# (`receipt: "pending_parts"`) with a `next` command; this comment fits in one
+# reading on every route.
 #
 # Each route freezes a delivery of its own. The envelope's shape is the same on
-# all four, and one thing differs: `acknowledge` says how the agent confirms the
-# delivery, or is null where the route confirmed it.
+# all four, and `receipt` (`confirmed`, `pending_parts`, or `required`) states
+# whether Leaf records receipt itself (`acknowledge: null`) or the reader runs
+# `acknowledge`.
 # The agent's lasting instructions (its harness contract, and on leaf.page the
 # developer instructions) are not part of a delivery; test_website_server records
 # leaf.page's.
@@ -60,8 +61,9 @@
 #                      `additionalContext`, split into its instruction line, the
 #                      delivery's JSON block after it, and what Leaf asks of the
 #                      turn after that.
-#   Codex queue:       the `--message` given to `codex queue`, and the output of
-#                      the `leaf delivery read` it points at.
+#   Codex queue:       the `--message` given to `codex queue`, and the envelope
+#                      `leaf delivery read` prints (the live CLI also attaches its
+#                      `delivery-acknowledged` finding beside the envelope).
 #   Codex App Server:  the `turn/start` params. `toolOutput.output` is the
 #                      instruction line, a blank line and the delivery as a JSON
 #                      block; it shows here as that line and the decoded delivery.
@@ -78,6 +80,7 @@ leaf wait:
     format: leaf-delivery/74
     id: '11111111'
     created_at: 1790046750.29
+    receipt: required
     acknowledge: >-
       If the output was cut off, reread it with `leaf delivery read 11111111` and
       follow any `next` commands. Then, before any other work, run `leaf delivery
@@ -162,6 +165,7 @@ Claude Code hook:
       format: leaf-delivery/74
       id: '44444444'
       created_at: 1790046750.29
+      receipt: confirmed
       acknowledge: null
       batches:
         - page: /path/to/page
@@ -235,7 +239,7 @@ Claude Code hook:
 
 Codex queue:
   codex queue --message: |-
-    Leaf has 1 update from the user on /path/to/page for your turn. Read them with `leaf delivery read 22222222`, follow any `next` command, and confirm receipt with its `acknowledge` command before answering.
+    Leaf has 1 update from the user on /path/to/page for your turn. Read them with `leaf delivery read 22222222` and follow any `next` command before answering.
 
     ```xml
     <leaf-delivery id="22222222" operation="delivery read" />
@@ -244,10 +248,8 @@ Codex queue:
     format: leaf-delivery/74
     id: '22222222'
     created_at: 1790046750.29
-    acknowledge: >-
-      After every part of this delivery is in context, confirm complete receipt
-      with `leaf delivery ack 22222222` before handling its input. If any output
-      is missing, reread that part before confirming.
+    receipt: confirmed
+    acknowledge: null
     batches:
       - page: /path/to/page
         claim: null
@@ -331,6 +333,7 @@ Codex App Server:
           format: leaf-delivery/74
           id: '33333333'
           created_at: 1790046750.29
+          receipt: confirmed
           acknowledge: null
           batches:
             - page: /path/to/page

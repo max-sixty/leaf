@@ -21,6 +21,7 @@ delivered at prompt:
     format: leaf-delivery/74
     id: <delivery>
     created_at: <time>
+    receipt: confirmed
     acknowledge: null
     batches:
       - page: <page>
@@ -102,7 +103,7 @@ reminded at prompt:
       - <page>: 1 acknowledged user update with no answer (`leaf thread reply <delivery>:0:event-2`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each, follow any `next` command, and confirm receipt with its `acknowledge` command):
+      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each and follow any `next` command):
 
       ```xml
       <leaf-delivery id="<delivery>" operation="delivery read" />

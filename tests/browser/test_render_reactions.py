@@ -2692,9 +2692,9 @@ def test_a_reaction_is_a_thread_before_any_reply_and_resolve_is_its_floor(
 
 def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, serve):
     """A reaction someone has answered is the user's to take back, as one nobody has
-    answered is. Taking it back
-    draws its place in the thread Deleted in the press, before the log answers, above
-    the answer, which stays, as does the thread and its marker."""
+    answered is. The press dims it in its place before the log answers, and the log's
+    answer leaves its place Deleted above the answer, which stays, as does the thread
+    and its marker."""
     url = serve(PANEL_PAGE)
     reaction = append_carried_log_record(
         serve.page_dir,
@@ -2721,8 +2721,8 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
-    expect(root.locator(".lf-msg-deleted")).to_have_text("Deleted")
-    expect(root.locator(".lf-react-said")).to_have_count(0)
+    expect(root).to_have_attribute("data-lf-withdrawing", "")
+    expect(root.locator(".lf-react-said")).to_have_text("❌")
     expect(thread).to_contain_text("Which part — the case, or the answer?")
     page.unroute("**/api/event")
     for route in held:
@@ -2730,6 +2730,8 @@ def test_undo_takes_back_a_reaction_the_agent_answered_into_its_place(browser, s
     round_trip(page)
     taken = events_model.read_events(serve.page_dir)[-1]
     assert (taken["kind"], taken["undoes"]) == ("undo", reaction["id"])
+    expect(root.locator(".lf-msg-deleted")).to_have_text("Deleted")
+    expect(root).not_to_have_attribute("data-lf-withdrawing", "")
 
     page.reload()
     expect_open_threads(page, 1)

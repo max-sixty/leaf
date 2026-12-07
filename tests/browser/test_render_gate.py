@@ -96,7 +96,12 @@ from leaf.source import layer as layer_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.registry.contract import is_element_name
 from leaf.source.registry.validation import incoming_registry
-from leaf.source.render_checks import asked_again, rendered, wait_until_ready
+from leaf.source.render_checks import (
+    SERVED_TIMEOUT_MS,
+    asked_again,
+    rendered,
+    wait_until_ready,
+)
 from leaf_dev.example_data import authored_sources, named_source, seed_log
 from leaf_dev.page_fixtures import read_event_lines
 
@@ -2563,10 +2568,11 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
     Density supplies prose defaults without defeating a component's own rhythm.
 
     A frame trims the margin at its edge through every first or last child: a bare
-    section, a boxless one, and a padded grid section alike, with nothing declared on
-    them. A padded box away from any frame's edge, and from the column's own items, keeps
-    its heading's margin inside its inset, and the reading says to declare that box's
-    frame.
+    section, a boxless one, a padded grid section and an open `details` alike, with
+    nothing declared on them. A `details` whose summary sits beside its content holds
+    its edge, yet still trims the block flow inside its content. A padded box away from
+    any frame's edge, and from the column's own items, keeps its heading's margin inside
+    its inset, and the reading says to declare that box's frame.
 
     The reading column is block flow, so a block's first child's top margin collapses
     out through it and the block's box starts at its first line, whatever opens it: the
@@ -2617,6 +2623,16 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
     <h2 id="contents-heading">Boxless section</h2>
   </section>
 </div>
+<div id="details-frame" style="padding:24px;--lf-block-frame:1">
+  <details open style="padding-block:0;--lf-block-frame:0">
+    <summary>Disclosure</summary>
+    <ul id="details-closing"><li>Disclosed item</li></ul>
+  </details>
+</div>
+<details open id="grid-details" style="display:grid;grid-template-columns:auto 1fr;padding:24px;--lf-block-frame:1;--lf-holds-edge:1">
+  <summary>Side by side</summary>
+  <ul id="grid-details-closing"><li>Disclosed item</li></ul>
+</details>
 <p>Between the frames.</p>
 <div>
   <p>Prose before the padded box.</p>
@@ -2692,7 +2708,7 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         margins = page.evaluate(
             """() => Object.fromEntries(
               ['opening', 'middle-heading', 'closing', 'grid-heading', 'contents-heading',
-               'padded-heading'].map(id => {
+               'padded-heading', 'details-closing', 'grid-details-closing'].map(id => {
                 const s = getComputedStyle(document.getElementById(id));
                 return [id, [parseFloat(s.marginBlockStart), parseFloat(s.marginBlockEnd)]];
               }))"""
@@ -2703,9 +2719,13 @@ def test_block_margins_follow_density_frames_and_the_column_on_one_page(
         assert margins["grid-heading"][0] == 0
         assert margins["contents-heading"][0] == 0
         assert margins["padded-heading"][0] > 0
+        assert margins["details-closing"][1] == 0
+        assert margins["grid-details-closing"][1] == 0
         trapped = render_checks_model.evaluate_probe(page, "trappedMargins")
         assert not [
-            f for f in trapped if f["id"] in {"frame", "grid-frame", "contents-frame"}
+            f
+            for f in trapped
+            if f["id"] in {"frame", "grid-frame", "contents-frame", "details-frame"}
         ], trapped
         assert any(
             f["id"] == "padded" and f["child"] == "h2" and not f["frameDeclared"]
@@ -3137,7 +3157,9 @@ def _short_aims(page, *, every_tab):
 
     def read(roots, where):
         nonlocal seen
-        measured = roots.evaluate_all(AIM_BOXES, selectors)
+        measured = roots.evaluate_all(
+            AIM_BOXES, {"selectors": selectors, "deadline": SERVED_TIMEOUT_MS}
+        )
         assert measured["floor"] == 44, f"a finger asked for {measured['floor']}px"
         seen += measured["seen"]
         for found in measured["short"]:

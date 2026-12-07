@@ -2596,7 +2596,8 @@ def open_views_holding(page, node) -> None:
             const path = [];
             for (let tab = el.closest('lf-tab'); tab;
                  tab = tab.parentElement.closest('lf-tab')) {
-                path.push({set: tab.parentElement.id, label: tab.getAttribute('label')});
+                path.push({set: tab.parentElement.closest('lf-tabs').id,
+                           label: tab.getAttribute('label')});
             }
             return path.reverse();
         }"""

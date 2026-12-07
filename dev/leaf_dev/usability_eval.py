@@ -32,7 +32,7 @@ from leaf_dev import ROOT
 from leaf_dev.arms import arm_python, environment, run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.leaf_assets import pinned_assets
-from leaf_dev.sandbox import child_home, scratch
+from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import PageClient, pages, read_page_state
 from leaf_dev.sessions import TURN_LIMIT, LiveChild, LiveSession
 from leaf_dev.traces import (
@@ -84,15 +84,15 @@ class Run:
 
     @property
     def state(self) -> Path:
-        return self.dir / "state"
+        return child_state(self.work)
 
     @property
     def work(self) -> Path:
         return Path((self.dir / "work-dir").read_text().strip())
 
     def pages(self) -> list[Path]:
-        """Initialized pages across the workspace, its sibling home, and state home."""
-        return pages(self.work, child_home(self.work), self.state)
+        """Initialized pages across the workspace and its sibling home."""
+        return pages(self.work, child_home(self.work))
 
     def leaf(self, *args: str, **kwargs):
         return run_leaf(self.payload, self.state, *args, **kwargs)
@@ -607,8 +607,8 @@ def execute(run: Run, work: Path) -> None:
     session. The caller keeps `work` alive through
     evidence capture; this function archives pages before returning or raising."""
     case = CASES[run.case]
-    run.state.mkdir(parents=True)
     (run.dir / "work-dir").write_text(f"{work}\n")
+    run.state.mkdir(parents=True)
     page = work / "page"
     try:
         if case.fixture:
@@ -978,7 +978,7 @@ def execute_scenario(
     The one completion check covers execution; the YAML agent rubric receives
     the final canonical artifacts and complete native trajectory."""
     run = Run(case, payload, work, harness)
-    with scratch(payload, state=run.state) as child_work:
+    with scratch() as child_work:
         execute(run, child_work)
         traces = run.traces()
         phases = resumed([trace_summary(t) for t in traces])

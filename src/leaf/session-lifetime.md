@@ -206,8 +206,9 @@ tool-boundary and Stop hooks hand into a turn:
   handed to a user does.
 - A hook hands a delivery over inline only where the harness will show the model all
   of it (`Harness.fits_hook_context`) and, for Claude Code, Pi and Antigravity, the
-  hook records it before its deadline. Otherwise it hands over a pointer the agent
-  confirms with `leaf delivery ack`.
+  hook records it before its deadline. Otherwise it hands over a pointer for
+  `leaf delivery read`, whose single or final part confirms receipt automatically
+  (unless `--no-ack` is passed).
 - Under Claude Code, the prompt and tool-boundary hooks also carry the lines Leaf
   queued for the session's next step in `sessions/<session>.agent_queue`, and take each
   off the queue once printed (`agent_queue.py`). A line queued to wake the session,

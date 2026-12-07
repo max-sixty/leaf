@@ -110,6 +110,7 @@ def test_each_delivered_event_says_only_what_its_own_case_asks(page_dir, capsys)
     replying = [c["text"] for c in declared["answering"]["reply"] if "when" not in c]
     # The envelope says once how this explicit wait is acknowledged; individual
     # events carry only their own handling and reply clauses.
+    assert envelope["receipt"] == "required"
     assert f"leaf delivery ack {envelope['id']}" in envelope["acknowledge"]
     assert "`leaf wait`" in envelope["acknowledge"]
     assert not any("delivery ack" in text for text in handling.values())
@@ -376,7 +377,7 @@ def test_recordless_requests_wake_without_user_obligations(
     payload, _, events = printed(capsys.readouterr().out)
     assert [event["id"] for event in events] == [first["id"]]
     assert "answer" not in events[0]
-    delivery_ack_model.receive_delivery(payload["id"])
+    delivery_ack_model.receive_delivery(delivery_model.read_delivery(payload["id"]))
     assert page_state(page_dir)["pending"] == 0
 
     repeated = action("archive")

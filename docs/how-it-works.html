@@ -675,10 +675,13 @@ leaf page stamp ./review --text "Queue policy: drop the oldest record"</code></p
                     </thead>
                     <tbody>
                       <tr>
-                        <td><code>acknowledge</code></td>
+                        <td><code>receipt</code>, <code>acknowledge</code></td>
                         <td>
-                          The instruction for confirming receipt, or
-                          <code>null</code> when the harness confirms it.
+                          <code>receipt</code> is <code>confirmed</code> when Leaf
+                          records receipt itself (<code>acknowledge</code> is
+                          <code>null</code>), <code>pending_parts</code> while more
+                          parts remain, or <code>required</code> when the agent must run
+                          <code>acknowledge</code>.
                         </td>
                       </tr>
                       <tr>
@@ -1185,10 +1188,10 @@ flowchart TD
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
-                  An oversized or unconfirmed delivery arrives as an id;
-                  <code>leaf delivery read &lt;delivery-id&gt;</code> confirms nothing
-                  until the agent finishes its <code>next</code> commands and runs
-                  <code>leaf delivery ack &lt;delivery-id&gt;</code>.
+                  An oversized or unconfirmed delivery arrives as an id; the agent reads
+                  it with <code>leaf delivery read &lt;delivery-id&gt;</code>, following
+                  each part’s <code>next</code> command, and reading the last part
+                  confirms receipt.
                 </li>
                 <li>
                   <strong>Direct waits confirm on the next call.</strong> A loop without
@@ -1236,9 +1239,9 @@ flowchart TD
                       Queued or desktop turn begins
                       <lf-gloss class="note-cue"
                         >Mid-turn<span popover
-                          >Automatic on desktop tool output; hooks and queued pointers
-                          confirm complete receipt with
-                          <code>leaf delivery ack</code>.</span
+                          >Automatic on desktop tool output and on the final part of
+                          <code>leaf delivery read</code>; Codex inline hooks confirm
+                          with <code>leaf delivery ack</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1264,8 +1267,10 @@ flowchart TD
                 </tbody>
               </table>
               <p id="route-instructions">
-                On every route, pointer deliveries confirm with
-                <code>leaf delivery ack</code>, and the agent answers with
+                Reading a pointer’s last part with
+                <code>leaf delivery read</code> confirms it; <code>leaf wait</code> and
+                Codex’s hook output name <code>leaf delivery ack</code> in
+                <code>acknowledge</code> instead. On every route the agent answers with
                 <code>leaf thread reply &lt;answer.ref&gt;</code>.
               </p>
               <details id="claude-integration">
@@ -1574,8 +1579,9 @@ flowchart TD
                       <lf-gloss
                         ><span class="m-partial">Desktop</span
                         ><span popover
-                          >Automatic on desktop tool output; hooks and queued pointers
-                          use <code>leaf delivery ack</code>.</span
+                          >Automatic on desktop tool output and the final part of
+                          <code>leaf delivery read</code>; inline hooks use
+                          <code>leaf delivery ack</code>.</span
                         ></lf-gloss
                       >
                     </td>

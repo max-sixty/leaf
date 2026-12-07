@@ -84,7 +84,7 @@ export function createPendingLedger({
         if (event.attempt) handles.get(event.attempt)?.resolveRead(event);
     },
     nameEvents(entry: DeliveryHandle) {
-      return applicationState.nameEvents(entry.event.attempt);
+      return applicationState.nameEvents(entry.event);
     },
   };
 }

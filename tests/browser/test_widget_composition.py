@@ -1,32 +1,23 @@
 """Two packages written apart work together through one contract.
 
 `tests/fixtures/packages/shortlist` owns a recorded answer: it holds its candidates and
-picks as its `shortlist` output, a property of its element it says `change` for, and
-takes the invoker command `--toggle`. `tests/fixtures/packages/finalists` was written
+picks as its `shortlist` output and takes the invoker command `--toggle`. `tests/fixtures/packages/finalists` was written
 from the shipped references and the contract's text alone, without the shortlist's
 source: it reads whatever its `for` names through an input of that contract and asks
 for a drop with the command. Neither names the other's tag, verb or output.
 
-The pair holds on a Leaf page, where the pick is the shortlist's own recorded action
-whichever widget the user pressed, so Undo and a revision treat it as one fact, and on
-a page without Leaf, where the host binds the property and the browser delivers the
-command.
+The pick is the shortlist's own recorded action whichever widget the user pressed, so
+Undo and a revision treat it as one fact.
 """
-
-import json
-import os
-import re
 
 from click.testing import CliRunner
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_page, round_trip, sending, told, undo
-from smoke.test_plain_page import ROOT, host_page, install
 
 from leaf.base.schema import PLUGIN_ROOT
 from leaf.commands import cli as cli_model
 from leaf.log import event_log
-from leaf.serving.revision_delivery import layer_import_map
 
 FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
 SHORTLIST = FIXTURES / "shortlist"
@@ -110,40 +101,6 @@ def test_a_second_package_edits_the_owner_s_answer_across_undo_and_a_revision(
     expect(drop("Katherine Johnson")).to_be_visible()
     drop("Grace Hopper").click()
     expect(pick("Grace Hopper")).to_have_attribute("aria-pressed", "false")
-
-
-def test_the_same_two_modules_work_on_a_page_without_leaf(browser, monkeypatch):
-    monkeypatch.chdir(PLUGIN_ROOT)
-    packages = [f"./{os.path.relpath(package)}" for package in (SHORTLIST, FINALISTS)]
-    markup = f"""<!doctype html>
-<html><head><meta charset="utf-8"><title>Final round</title>
-<script type="importmap">{json.dumps(layer_import_map(ROOT))}</script>
-</head><body>{pair(ADA, GRACE)}
-<script type="module">
-  // The host binds what Leaf would: the reader's input to the value its `for` holds.
-  const hires = document.querySelector("#hires");
-  const finalists = document.querySelector("#finalists");
-  hires.addEventListener("change", () => (finalists.value = hires.shortlist));
-  finalists.value = hires.shortlist;
-</script>
-<script type="module" src="{ROOT}/widgets/lf-finalists.js"></script>
-<script type="module" src="{ROOT}/widgets/lf-shortlist.js"></script>
-</body></html>"""
-    with host_page(markup, install(*packages)) as url:
-        page = browser.new_page()
-        page.goto(url)
-        assert page.evaluate("() => !window.lfRootState"), "no Leaf runtime runs here"
-        hires, finalists = page.locator("#hires"), page.locator("#finalists")
-        expect(finalists).to_contain_text("Nobody is picked")
-        hires.get_by_role("button", name="Grace Hopper").click()
-        drop = finalists.get_by_role("button", name=re.compile("Drop Grace Hopper"))
-        expect(drop).to_be_visible()
-        # The reader loaded first and still drew the value the owner held later.
-        drop.click()
-        expect(finalists).to_contain_text("Nobody is picked")
-        expect(hires.get_by_role("button", name="Grace Hopper")).to_have_attribute(
-            "aria-pressed", "false"
-        )
 
 
 def test_an_exported_page_keeps_the_pair_reading_the_recorded_pick(

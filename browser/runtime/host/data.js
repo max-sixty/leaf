@@ -127,22 +127,24 @@ function deliveredSource(
       { immediate: false },
     );
   });
+  const sourceSnapshot = Atom.make((get) => {
+    const sources = get(deliveredData.atom).sources;
+    return Object.hasOwn(sources, source) ? (sources[source] ?? null) : null;
+  }).pipe(
+    Atom.map((reading) =>
+      reading
+        ? snapshotForSource({ [source]: reading }, source, declaration, input)
+        : null,
+    ),
+  );
 
-  let lastReading                       = null;
-  let lastSnapshot                      = null;
   return Atom.make((get)            => {
     get(watchAccepted);
-    const data = get(deliveredData.atom);
-    const reading = Object.hasOwn(data.sources, source)
-      ? (data.sources[source] ?? null)
-      : null;
-    if (reading !== lastReading) {
-      lastReading = reading;
-      lastSnapshot = snapshotForSource(data.sources, source, declaration, input);
-    }
+    // Re-check `claims` on each data delivery even when this source returned to its prior value.
+    get(deliveredData.atom);
     return {
       ok: true,
-      snapshot: lastSnapshot,
+      snapshot: get(sourceSnapshot),
       claims,
     };
   }).pipe(

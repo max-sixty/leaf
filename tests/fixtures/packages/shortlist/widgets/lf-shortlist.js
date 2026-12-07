@@ -1,10 +1,10 @@
 // <lf-shortlist>: candidates the user picks from, each pick its own recorded action.
 //
 // Every change comes in one way, a `--toggle` invoker command whose button's value names
-// a candidate: the authored buttons here send it, and so may any other widget. On a Leaf
-// page, `Seat` passes `state` and toggles record `pick` via `RecordAction`; off Leaf
-// `state` is undefined and the component keeps local picks. Either way it reports the
-// list and its picks as its `shortlist` output through `WidgetOutput`.
+// a candidate: the authored buttons here send it, and so may any other widget. Each toggle
+// records `pick` via `RecordAction`, and `Seat` passes the recorded picks back as
+// `state`. It reports the list and its picks as its `shortlist` output through
+// `WidgetOutput`.
 import {
   Command,
   Effect,
@@ -41,10 +41,8 @@ function collectCandidates(nodes, out = []) {
   return out;
 }
 
-const isPicked = (props, model, key) =>
-  props.state
-    ? Boolean(props.state.pick?.units?.[key]?.detail?.picked)
-    : model.localPicked.includes(key);
+const isPicked = (props, key) =>
+  Boolean(props.state?.pick?.units?.[key]?.detail?.picked);
 
 const ListenToggle = Mount.makeStream("ListenShortlistToggle", {}, (node) =>
   Stream.callback((queue) =>
@@ -65,70 +63,62 @@ const ListenToggle = Mount.makeStream("ListenShortlistToggle", {}, (node) =>
   ),
 );
 
-function drawShortlistNode(h, node, props, model) {
+function drawShortlistNode(h, node, props) {
   if (typeof node === "string") return node;
   if (node.tag === "button" && Object.hasOwn(node.attrs, "value")) {
     return drawSource(h, node, {
-      attrs: { "aria-pressed": String(isPicked(props, model, node.attrs.value)) },
+      attrs: { "aria-pressed": String(isPicked(props, node.attrs.value)) },
     });
   }
   if (!node.children.length || node.markup !== undefined) return drawSource(h, node);
   return drawSource(h, node, {
-    children: node.children.map((child) => drawShortlistNode(h, child, props, model)),
+    children: node.children.map((child) => drawShortlistNode(h, child, props)),
   });
 }
 
 const Shortlist = Html.component({
   name: "Shortlist",
   props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ localPicked: Schema.Array(Schema.String) }),
+  model: Schema.Struct({}),
   message: Message,
   reads: {
     output: {
       owner: WidgetOutput,
       optional: true,
-      report: (model, props) => ({
+      report: (_model, props) => ({
         shortlist: {
           candidates: collectCandidates(props.children).map((candidate) => ({
             key: candidate.key,
             name: candidate.name,
-            picked: isPicked(props, model, candidate.key),
+            picked: isPicked(props, candidate.key),
           })),
         },
       }),
     },
   },
 }).make({
-  init: () => ({ localPicked: [] }),
+  init: () => ({}),
   update: {
     Toggled: ($, { key }) => {
       const candidate = collectCandidates($.props.children).find((c) => c.key === key);
       if (!candidate) return $.model;
-      const picked = !isPicked($.props, $.model, key);
-      if ($.props.state) {
-        return $.run(
-          RecordAction.make({
-            verb: "pick",
-            detail: { candidate: key, picked },
-            says: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
-          }).pipe(Command.asNoop),
-        );
-      }
-      const next = picked
-        ? [...$.model.localPicked, key]
-        : $.model.localPicked.filter((item) => item !== key);
-      return $.evolve({ localPicked: next });
+      const picked = !isPicked($.props, key);
+      return $.run(
+        RecordAction.make({
+          verb: "pick",
+          detail: { candidate: key, picked },
+          says: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
+        }).pipe(Command.asNoop),
+      );
     },
   },
-  view: (h, model) =>
+  view: (h) =>
     h.div
       .attr("data-lf-authored", "")
       .style({ display: "contents" })
       .onMount(ListenToggle())
       .children(
-        (h.props.children ?? []).map((child) =>
-          drawShortlistNode(h, child, h.props, model),
-        ),
+        (h.props.children ?? []).map((child) => drawShortlistNode(h, child, h.props)),
       ),
 });
 

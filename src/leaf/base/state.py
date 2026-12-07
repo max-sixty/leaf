@@ -332,10 +332,10 @@ class Record[RecordValue: Mapping[str, object]]:
     Every installed Leaf on the machine shares the state home, any of them may serve
     a page, and the worktrees writing them are each on their own commit. So each
     shape of a kind has files of its own: a record a reader names `drafts.json` is
-    stored with its `since` before the suffix (`file`), the page
-    protocol at which its shape last changed, so a bump for anything else leaves the
-    record where it was (`layer-registry.md`, "Page protocol", says when `since`
-    moves, which the browser build checks against every kind in `RECORDS`). A Leaf
+    stored with its `since` before the suffix (`file`), which numbers the kind's
+    shapes apart from the page protocol, so a bump leaves the record where it was
+    (`layer-registry.md`, "Page protocol", says when `since` moves, which the
+    browser build checks against every kind in `RECORDS`). A Leaf
     reads and replaces only the files of its own shapes, and finds a record at
     another shape as it finds none; the record carries its `format`,
     `leaf-<kind>/<since>`, for whoever finds the file. No Leaf reads another shape's
@@ -352,8 +352,7 @@ class Record[RecordValue: Mapping[str, object]]:
     under a Leaf of another shape leaves that shape's lifecycle standing, so its
     pages stay held for this Leaf until an agent's session takes each over with
     `leaf server start` or `leaf page claim`, as after a `sessions.SESSION` shape
-    change, which comes with a protocol bump; every refusal of a held page names a
-    takeover. Of the rest,
+    change; every refusal of a held page names a takeover. Of the rest,
     a drafts store of another shape holds the user's unsent words, which `page check`
     names for the agent to point the user at
     (`validation.command.other_version_drafts`). The layer

@@ -43,11 +43,11 @@ import {
   invalidateMetaVersion,
   PresentationHost,
   wrapSeatedBox,
-} from "./host/widget-primitives.js";
+} from "./readings/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { keeps } from "./lib/keeps.js";
-import { layoutChanged } from "./lib/widget-events.js";
+import { emitAt, layoutChanged } from "./lib/widget-events.js";
 import {
   drawSource,
   SourceNodes,
@@ -56,12 +56,7 @@ import {
 } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
 import { registry } from "./state/registry.js";
-import {
-  PAGE_OUTPUT_SCOPE,
-  registerWidgetComponent,
-  registerWidgetMeta,
-
-} from "./state/widget-output.js";
+import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
 
 export {
@@ -76,7 +71,7 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
-export { WidgetOutput } from "./host/widget-primitives.js";
+export { WidgetOutput } from "./readings/widget-primitives.js";
 export { PageSearch,                      } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
@@ -654,7 +649,6 @@ export function defineWidget                                   (
   options                = {},
 )    {
   registerWidgetMeta(tag, options);
-  registerWidgetComponent(tag, component);
   invalidateMetaVersion(tag);
 
   if (isLeafDocument()) {
@@ -715,15 +709,7 @@ export function defineWidget                                   (
             keeps(this, "data-lf-failed", "");
             reportFailure(this, Cause.isCause(cause) ? Cause.squash(cause) : cause);
           },
-          onEmit: (event                           ) => {
-            this.dispatchEvent(
-              new CustomEvent(event._tag.toLowerCase(), {
-                bubbles: true,
-                composed: true,
-                detail: event,
-              }),
-            );
-          },
+          onEmit: (event                           ) => emitAt(this, event),
         };
       }
 
@@ -738,7 +724,6 @@ export function defineWidget                                   (
         if (!this.#authored) {
           this.#authored = walkSource(this, {
             declarations: {},
-            scope: PAGE_OUTPUT_SCOPE,
             allowHyphenated: true,
           });
         }

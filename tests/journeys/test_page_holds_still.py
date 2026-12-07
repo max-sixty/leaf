@@ -35,6 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from browser.controls.test_press_away import swipe
 from browser.threads import append_agent_reply, seated_reply
 from click.testing import CliRunner
 from interact_support import append_carried_log_record
@@ -875,28 +876,126 @@ def put_on_me_row(page, built):
     page.mouse.move(*ASIDE)
 
 
-def put_on_me_turned_back(page, built):
-    """On Me turned to On <agent> and back by its tabs, which fits the list afresh, then
-    scrolled with the wheel past its first cards, the pointer resting on one in sight.
-    Nothing the user does after the tab press repaints the panel, and no card holds a
-    message for Leaf's reader to draw, so the list's next paint is the news's."""
+def put_on_me(back_from=None, answer=None, finger=False):
+    """On Me open in the panel and scrolled with the wheel past its first cards, the
+    pointer resting on Ask 6's card, or on its `answer` where one is named. No card
+    holds a message for Leaf's reader to draw, and nothing the user does after the
+    opening or tab press repaints the panel. With `finger`, a finger touches the page
+    beside the panel before the mouse comes to rest, and the browser cancels it once
+    the mouse is there, as on a device with both: the mouse's point is still where the
+    user stands.
+
+    With `back_from`, On Me was first turned to that tab and back, which draws its list
+    afresh by one of two paths: back from On <agent>, the same view draws On Me's cards
+    again, and back from Threads, On Me opens in a new view. A card joining between
+    cards in sight moves those below it, which anchoring on the first card in view
+    leaves, so the answer under the pointer is the control the hold keeps."""
+
+    def put(page, built):
+        page.locator(".lf-fp-leaf").click()
+        cards = page.locator(".lf-fp-on-item")
+        expect(cards).to_have_count(ASKS)
+        if back_from:
+            tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
+            tabs.filter(has_text=back_from).click()
+            expect(cards).to_have_count(0)
+            tabs.filter(has_text="On Me").click()
+            expect(cards).to_have_count(ASKS)
+        # The wheel goes where the view stands once its opening clip has finished.
+        panel_settled(page, view="queue")
+        view = page.locator(".lf-floating-panel .lf-fp-view")
+        box = view.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.mouse.wheel(0, 3 * cards.first.bounding_box()["height"])
+        expect(view).not_to_have_js_property("scrollTop", 0)
+        scroll_settled(page, ".lf-floating-panel .lf-fp-view")
+        card = cards.filter(has_text="Ask 6:")
+        target = card.get_by_role("button", name=answer) if answer else card
+        expect(target).to_be_in_viewport()
+        touch = page.context.new_cdp_session(page) if finger else None
+        if touch:
+            point = dict(zip("xy", ASIDE, strict=True))
+            touch.send(
+                "Input.dispatchTouchEvent",
+                {"type": "touchStart", "touchPoints": [point]},
+            )
+        target.hover()
+        if touch:
+            touch.send(
+                "Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []}
+            )
+            touch.detach()
+
+    return put
+
+
+def on_me_north(ask):
+    """The answer North on the card of Ask `ask`: the control itself, so an answer
+    moving inside a card that stands still moves the place too."""
+    return Found(f'.lf-fp-on-item[data-lf-key="widget:ways-{ask}"] button', "North")
+
+
+def lift_finger_over(page, control, scroller=None):
+    """A finger swiping up the column `control` stands in, which the browser takes
+    over as a scroll and cancels, then lifted, and `control` brought by `scroller`, a
+    selector or else the page, to the point the finger set off from, as content the
+    swipe carried there would be. A finger the browser took over stands over no
+    control, so the place is what anchoring keeps, the first block in view, and
+    `control` moves with what stands around it."""
+    page.evaluate(
+        """() => {
+          window.__lfFinger = null;
+          for (const type of ['pointerdown', 'pointermove'])
+            addEventListener(type, (event) => {
+              if (event.pointerType === 'touch')
+                window.__lfFinger = [event.clientX, event.clientY];
+            }, {capture: true, passive: true});
+        }"""
+    )
+    box = (
+        "(selector) => selector ? document.querySelector(selector)"
+        " : document.scrollingElement"
+    )
+    stood = page.evaluate(f"(selector) => ({box})(selector).scrollTop", scroller)
+    at = control.bounding_box()
+    x = at["x"] + at["width"] / 2
+    swipe(page, (x, 650), (x, 450))
+    page.wait_for_function(
+        f"([selector, stood]) => ({box})(selector).scrollTop !== stood",
+        arg=[scroller, stood],
+    )
+    scroll_settled(page, scroller)
+    # Where the finger last stood: Chromium's `pointercancel` reads (0, 0).
+    finger = page.evaluate("() => window.__lfFinger")
+    control.evaluate(
+        f"""(control, [selector, [x, y]]) => {{
+          const at = control.getBoundingClientRect();
+          ({box})(selector).scrollTop += at.top + at.height / 2 - y;
+          if (!control.contains(document.elementFromPoint(x, y)))
+            throw new Error('the control does not stand where the finger set off from');
+        }}""",
+        [scroller, finger],
+    )
+    scroll_settled(page, scroller)
+
+
+def put_on_me_swiped(page, built):
+    """On Me swiped by a finger and lifted, with Ask 6's North where the finger set
+    off from and the cards from Ask 4 up in view, so a card joining between Ask 4 and
+    Ask 5 stands below the card anchoring keeps."""
     page.locator(".lf-fp-leaf").click()
     cards = page.locator(".lf-fp-on-item")
     expect(cards).to_have_count(ASKS)
-    tabs = page.locator(".lf-fp-controls .lf-fp-filters button")
-    tabs.filter(has_text=re.compile(r"^\s*On (?!Me)")).click()
-    expect(cards).to_have_count(0)
-    tabs.filter(has_text="On Me").click()
-    expect(cards).to_have_count(ASKS)
-    view = page.locator(".lf-floating-panel .lf-fp-view")
-    box = view.bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.wheel(0, 3 * cards.first.bounding_box()["height"])
-    expect(view).not_to_have_js_property("scrollTop", 0)
-    scroll_settled(page, ".lf-floating-panel .lf-fp-view")
-    card = cards.filter(has_text="Ask 6:")
-    expect(card).to_be_in_viewport()
-    card.hover()
+    north = cards.filter(has_text="Ask 6:").get_by_role("button", name="North")
+    lift_finger_over(page, north, ".lf-floating-panel .lf-fp-view")
+    expect(cards.filter(has_text="Ask 4:")).to_be_in_viewport(ratio=1)
+
+
+def put_diff_swiped(page, built):
+    """The page swiped by a finger and lifted, with the Comment of the diff's
+    twenty-eighth new line where the finger set off from. Deletions join after the
+    nineteenth line, between the tenth, which the place reads, and that Comment."""
+    lift_finger_over(page, to_gutter(page))
 
 
 CARD = ".lf-margin-preview:not([hidden])"
@@ -1254,10 +1353,47 @@ PLACES = [
     Place(
         "on-me-turned-back",
         "decisions",
-        put_on_me_turned_back,
+        put_on_me(back_from=re.compile(r"^\s*On (?!Me)")),
         Found(".lf-fp-on-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-back-from-threads",
+        "decisions",
+        put_on_me(back_from="Threads"),
+        Found(".lf-fp-on-item", "Ask 6:"),
+        {"ask above": "ask-0"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-answer",
+        "decisions",
+        put_on_me(answer="North"),
+        on_me_north(6),
+        {"ask above": "p-16"},
+        engines=BOTH_ENGINES,
+    ),
+    Place(
+        "on-me-answer-finger-cancelled",
+        "decisions",
+        put_on_me(answer="North", finger=True),
+        on_me_north(6),
+        {"ask above": "p-16"},
+    ),
+    Place(
+        "on-me-swiped",
+        "decisions",
+        put_on_me_swiped,
+        on_me_north(4),
+        {"ask above": "p-16"},
+    ),
+    Place(
+        "diff-swiped",
+        "diff",
+        put_diff_swiped,
+        Found(".lf-diff-line", "row 10"),
+        {"lines above": 5},
     ),
     *floating_places(),
 ]
@@ -1506,8 +1642,9 @@ def new_thread(page, built, target, place):
 
 
 def ask(page, built, target, place):
-    """The agent asks on the page's opening part, whose row joins On Me's head, above
-    the rows in sight."""
+    """The agent asks on `target`, a part of the page above the card the user is on,
+    whose card joins On Me above that card: the page's opening part, at On Me's head,
+    or a paragraph between two cards in sight."""
     asked = ["--section", target, "--obligation", "--text", "One more ask?"]
     arriving(
         page,

@@ -973,11 +973,29 @@ class _StopScope(Enum):
     ANY_OWNER = auto()
 
 
+class ServerReplaced(Refused):
+    """A stop that found another server on the page than the one it was asked to
+    stop, and left it serving (`cmd_stop`)."""
+
+
+def _serving_incarnation(page_dir: Path, service: ServiceRecord | None) -> str:
+    """The server a stop acts on: the one the page's service names or, where this
+    Leaf reads no service, as over a record a Leaf of another `SERVICE` shape wrote,
+    the one the server lease names (`server.running_server`)."""
+    if service is not None:
+        return service["server_id"]
+    try:
+        return (page_dir / SERVER_LOCK).read_text()
+    except FileNotFoundError:
+        return ""
+
+
 def cmd_stop(
     page_dir: Path,
     restart: str | None = None,
     *,
     owner: dict | None | _StopScope = _StopScope.ANY_OWNER,
+    server_id: str | None = None,
 ) -> bool:
     """Disable the desired service, wait until its process lease is released, and
     say whether a server was running.
@@ -986,6 +1004,11 @@ def cmd_stop(
     held together, they keep a new start out of the gap between the old server's
     exit and this return. The wait between attempts is outside the transition,
     since a serving process may need it to withdraw an uncommitted start.
+
+    `server_id` limits the stop to the server it names (`_serving_incarnation`). A
+    pass that finds another, as one another start put in place, leaves the service
+    as it is and refuses (`ServerReplaced`), so the caller abandons whatever it
+    stopped the server for.
 
     `restart` marks the disabled record as `restarting_server`'s own. A plain stop
     writes an unmarked one even over a service already down, so a stop made while
@@ -997,9 +1020,10 @@ def cmd_stop(
     stopped = False
     first = True
     while True:
-        # A resource owner's cleanup cannot disable its successor's service.
-        # Check that identity in every transition, including after waiting for
-        # the former server to exit. Explicit stops supply no owner restriction.
+        # A resource owner's cleanup cannot disable its successor's service, nor a
+        # stop aimed at one server the server another start put in its place. Check
+        # both identities in every transition, including after waiting for the
+        # former server to exit. Explicit stops supply neither restriction.
         with (
             page_locked(page_dir),
             PageTransaction(page_dir)
@@ -1012,6 +1036,14 @@ def cmd_stop(
                     return stopped
             # The server may release its lease immediately after we disable it.
             service = read_service(page_dir)
+            if (
+                server_id is not None
+                and _serving_incarnation(page_dir, service) != server_id
+            ):
+                raise ServerReplaced(
+                    f"another server took {page_dir} over from the one this was "
+                    "stopping, and keeps serving it; re-run"
+                )
             others = SERVICE.others(page_dir / SERVICE_FILE)
             # Whether a server runs is the lease's to say: one a Leaf of another
             # `SERVICE` shape started holds it while that shape's record stands,
@@ -1052,6 +1084,7 @@ def restarting_server(
     host: str | None = None,
     persistent: bool = False,
     deadline: float | None = None,
+    server_id: str | None = None,
 ):
     """Hold a page's service down for the block, and start it again after, for the
     session `harness` names.
@@ -1062,6 +1095,12 @@ def restarting_server(
     a revival and a second start out of the block. A watching `leaf wait` goes on
     watching through the gap: a stopped service does not end a wait
     (`session-lifetime.md`, "Lifetime").
+
+    It stops only the server `server_id` names, or else the one it finds as it
+    begins (`_serving_incarnation`), on which it decides everything below. A server
+    another start puts in that one's place before the stop disables the service,
+    or while the stop waits for the old server to exit, keeps serving, and the
+    restart refuses before its block runs (`cmd_stop`, `ServerReplaced`).
 
     Only an enabled service comes back, under its recorded lifetime and address; a
     stopped one stays stopped, and a page never served has nothing to hold down. A
@@ -1095,6 +1134,7 @@ def restarting_server(
     left by a killed restart.
     """
     service = read_service(page_dir)
+    stopping = server_id or _serving_incarnation(page_dir, service)
     # A server runs over a record this version cannot read, as one an older Leaf
     # started does.
     unread = service is None and lock_is_held(page_dir / SERVER_LOCK)
@@ -1103,7 +1143,7 @@ def restarting_server(
     if unread:
         # It has no lifetime this version could bring back, so it stops and stays
         # stopped.
-        cmd_stop(page_dir)
+        cmd_stop(page_dir, server_id=stopping)
         note(Finding("server-stays-stopped", values={"page": str(page_dir)}))
         yield []
         return
@@ -1125,9 +1165,9 @@ def restarting_server(
                 del cleaned["restart"]
                 write_service(page_dir, cleaned)
 
-    # The stop is the claim's this read decided for: a session that takes the page
-    # meanwhile keeps its service, and the block does not run.
-    cmd_stop(page_dir, restart=mark, owner=held)
+    # The stop is the claim's and the server's this read decided for: a session that
+    # takes the page meanwhile keeps its service, and the block does not run.
+    cmd_stop(page_dir, restart=mark, owner=held, server_id=stopping)
     if not same_claim(page_claim(page_dir), held):
         clear_restart()
         raise Refused(

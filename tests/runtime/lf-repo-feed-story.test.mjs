@@ -10,11 +10,14 @@ import { afterDraw } from "/runtime/readings/effect-root.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { OpenThread, ThreadAction } from "/runtime/threads.js";
-import {
+import RepoFeedWidget, {
   CollectStories,
   RepoFeed,
   StoryAges,
 } from "../../examples/github-discoveries.page/widgets/lf-repo-feed.js";
+import { registerTestWidget } from "./test-widgets.mjs";
+
+registerTestWidget("lf-repo-feed", RepoFeedWidget);
 
 createDataProjection({ invalidateDom: () => {} });
 

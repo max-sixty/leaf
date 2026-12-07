@@ -26,7 +26,6 @@
  * the members it didn't keep would let each reader work in proportion to the change.
  */
 import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import { batched } from "./batched.js";
 
 
 
@@ -322,7 +321,7 @@ export function createApplicationPublisher                               (
       const next = immutable(share(prior, candidate));
       if (next === prior) return prior;
       changing?.();
-      batched(() => registry.set(rootAtom, next));
+      Atom.batch(() => registry.set(rootAtom, next));
       return registry.get(rootAtom);
     },
     /** A selection of the root, or of `from`, another selection, which it then reads in

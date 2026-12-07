@@ -26,7 +26,7 @@ import type { Line, List, Presses, Words } from "../base/preview-declaration.js"
 
 /** What the face draws of a reading: its name, the presses its chips spell, its lines
  * of detail and its list. */
-export type FaceReading = {
+type FaceReading = {
   name: Words | null;
   keys: Presses;
   detail: readonly Words[];

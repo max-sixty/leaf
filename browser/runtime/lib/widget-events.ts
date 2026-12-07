@@ -42,6 +42,18 @@ export const LAYOUT = "lf-layout";
 export const layoutChanged = (el: Element) =>
   void el.dispatchEvent(new CustomEvent(LAYOUT, { bubbles: true, composed: true }));
 
+/** Dispatch at `host` an event the widget sent with `$.emit`: a bubbling, composed
+ *  CustomEvent named for its `_tag` in lower case, with the event as `detail`, as Effect
+ *  UI's `defineElement` sends one. A host hears it the same on a Leaf page and off one. */
+export const emitAt = (host: EventTarget, event: { readonly _tag: string }) =>
+  void host.dispatchEvent(
+    new CustomEvent(event._tag.toLowerCase(), {
+      bubbles: true,
+      composed: true,
+      detail: event,
+    }),
+  );
+
 // That what pointing at an element reads, its `lfPreview`, changed: a composed
 // CustomEvent the widget dispatches at the element. `detail.aim` true says the user
 // aimed at something new inside the element, as a chart's pointer or key reaching

@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Mount, Schema, Stream, Effect, Component } from "/vendor/effect-ui.js";
-import { defineWidget, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
 import "/runtime/host/widget-seat.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -105,7 +106,7 @@ function makeFeedWidget(draw) {
       },
     },
   });
-  defineWidget(tag, Comp);
+  defineTestWidget(tag, Comp);
   return tag;
 }
 
@@ -439,8 +440,8 @@ function makeOutputPair(drawConsumer) {
       },
     },
   });
-  defineWidget(producerTag, Producer);
-  defineWidget(consumerTag, Consumer);
+  defineTestWidget(producerTag, Producer);
+  defineTestWidget(consumerTag, Consumer);
   return { producerTag, consumerTag, ProdWatch };
 }
 

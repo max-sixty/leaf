@@ -623,7 +623,8 @@ def test_held_news_says_one_count_of_all_it_holds(browser, serve):
 def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request):
     """An answer that asks back or promises work says so in its head, beside its time,
     for as long as the obligation is the user's or the to-do stays open, and a promise
-    reads On it while its work runs, as the to-do does everywhere else."""
+    reads On it while its work runs, as the to-do does everywhere else. The promise's
+    word opens its to-do's card in view, below a list of earlier tasks."""
     url = serve(PANEL_PAGE)
     asked = panel_comment(serve.page_dir, "Which store owns it?", {"section": "h-how"})
     promised = panel_comment(serve.page_dir, "Rebuild the banner", {"section": "lede"})
@@ -636,6 +637,9 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         obligation=True,
         identity=codex,
     )
+    # Earlier tasks stand above the promise's to-do in On Codex, past the list's view.
+    for n in range(26):
+        tasks_model.cmd_create(serve.page_dir, "page", f"Task {n}")
     promise = thread_model.post_reply(
         serve.page_dir,
         {"responds": promised},
@@ -664,10 +668,15 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     page.keyboard.press("Enter")
     expect(item).to_have_attribute("data-lf-open", "")
     expect(item.locator(".lf-fp-on-line")).to_be_focused()
+    expect(item).to_be_in_viewport(ratio=1)
     page.keyboard.press("Escape")
     expect(item).not_to_have_attribute("data-lf-open", "")
+    # The pointer's route starts from a list that has not yet scrolled to the to-do.
+    open_on_me(page)
+    open_margin_card(page, "lede")
     word.click()
     expect(item).to_have_attribute("data-lf-open", "")
+    expect(item).to_be_in_viewport(ratio=1)
 
     thread_model.post_reply(
         serve.page_dir,

@@ -2864,3 +2864,131 @@ def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     expect(page.locator("#p-line")).not_to_be_focused()
     expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
     expect(page.locator("#p-line .lf-chart-aim")).to_have_attribute("display", "none")
+
+
+def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(
+    browser, serve
+):
+    """A categorical color scale defaults to Leaf's `--lf-series-1..N` tokens (following
+    light/dark themes) while continuous, explicit ordinal, and explicit scheme scales
+    retain Observable Plot's own defaults without passing CSS custom properties into
+    color interpolators."""
+    source = leaf_page(
+        "Chart color defaults",
+        """<h1>Chart color defaults</h1>
+<lf-chart id="cat" data-height="200"><pre>
+{
+  ariaLabel: "Default categorical series",
+  color: {legend: true},
+  marks: [
+    Plot.barY(
+      [{k: "alpha", v: 10}, {k: "beta", v: 20}, {k: "gamma", v: 15}],
+      {x: "k", y: "v", fill: "k"},
+    ),
+  ],
+}
+</pre></lf-chart>
+<lf-chart id="cont" data-height="200"><pre>
+{
+  ariaLabel: "Continuous linear color scale",
+  color: {type: "linear"},
+  marks: [
+    Plot.dot(
+      [{x: 1, y: 1, z: 0}, {x: 2, y: 2, z: 50}, {x: 3, y: 3, z: 100}],
+      {x: "x", y: "y", fill: "z", r: 6},
+    ),
+  ],
+}
+</pre></lf-chart>
+<lf-chart id="ord" data-height="200"><pre>
+{
+  ariaLabel: "Explicit ordinal color scale",
+  color: {type: "ordinal"},
+  marks: [
+    Plot.barY(
+      [{k: "low", v: 1}, {k: "mid", v: 2}, {k: "high", v: 3}],
+      {x: "k", y: "v", fill: "k"},
+    ),
+  ],
+}
+</pre></lf-chart>
+<lf-chart id="explicit" data-height="200"><pre>
+{
+  ariaLabel: "Explicit observable10 scheme",
+  color: {scheme: "observable10"},
+  marks: [
+    Plot.barY([{k: "alpha", v: 10}], {x: "k", y: "v", fill: "k"}),
+  ],
+}
+</pre></lf-chart>
+<lf-chart id="many" data-height="200"><pre>
+{
+  ariaLabel: "Seven categorical series",
+  marks: [
+    Plot.barY(
+      ["a", "b", "c", "d", "e", "f", "g"].map((k, i) => ({k, v: i + 1})),
+      {x: "k", y: "v", fill: "k"},
+    ),
+  ],
+}
+</pre></lf-chart>""",
+    )
+    page = open_page(browser, serve(source))
+    for chart_id in ("cat", "cont", "ord", "explicit", "many"):
+        expect(page.locator(f"#{chart_id} svg[role=img]")).to_be_visible()
+
+    def read_fills():
+        return page.evaluate("""() => {
+          const probe = document.createElement('span');
+          document.body.append(probe);
+          const token = (n) => {
+            probe.style.color = `var(--lf-series-${n})`;
+            return getComputedStyle(probe).color;
+          };
+          const series = [1, 2, 3].map(token);
+          probe.remove();
+          const bars = (id) =>
+            [...document.querySelectorAll(`#${id} [data-lf-plot="bar"] rect`)].map((r) => ({
+              attr: r.getAttribute('fill'),
+              computed: getComputedStyle(r).fill,
+            }));
+          const dots = [...document.querySelectorAll('#cont [data-lf-plot="dot"] circle')].map(
+            (c) => getComputedStyle(c).fill,
+          );
+          const swatches = [...document.querySelectorAll('#cat [class$="-swatch"] svg')].map(
+            (svg) => getComputedStyle(svg).fill,
+          );
+          return {
+            series,
+            cat: bars('cat'),
+            ord: bars('ord'),
+            explicit: bars('explicit'),
+            many: bars('many'),
+            dots,
+            swatches,
+          };
+        }""")
+
+    light = read_fills()
+    assert [b["attr"] for b in light["cat"]] == [
+        "var(--lf-series-1)",
+        "var(--lf-series-2)",
+        "var(--lf-series-3)",
+    ], light
+    assert [b["computed"] for b in light["cat"]] == light["series"], light
+    assert light["swatches"] == light["series"], light
+    # Domains past $series.steps (5) fall back to Plot's palette rather than repeating.
+    assert len({b["computed"] for b in light["many"]}) == 7, light["many"]
+    # Continuous, explicit ordinal, and explicit scheme scales must not use var(--lf-series-*).
+    assert len(set(light["dots"])) == 3 and all(
+        c.startswith("rgb") for c in light["dots"]
+    ), light
+    assert all("var(" not in (b["attr"] or "") for b in light["ord"]), light
+    assert all("var(" not in (b["attr"] or "") for b in light["explicit"]), light
+    assert light["explicit"][0]["computed"] != light["series"][0], light
+
+    page.emulate_media(color_scheme="dark")
+    dark = read_fills()
+    assert dark["series"] != light["series"], (light["series"], dark["series"])
+    assert [b["computed"] for b in dark["cat"]] == dark["series"], dark
+    assert dark["swatches"] == dark["series"], dark

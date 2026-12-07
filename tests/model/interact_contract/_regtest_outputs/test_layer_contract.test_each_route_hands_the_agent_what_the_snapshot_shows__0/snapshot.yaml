@@ -102,9 +102,6 @@ leaf wait:
             actions: []
         handling:
           h1: >-
-            The thread has no title yet. Name its subject with `--title "<a few
-            words>"` on your reply.
-          h2: >-
             If the event asks for work, first post one line in its thread before
             any other command, even a read: `leaf thread reply <answer.ref> --ephemeral
             --text "<what you will do>"`. Then update the page with what shows the
@@ -117,14 +114,15 @@ leaf wait:
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When your
             answer asks a question with listable choices, put them in your reply
-            instead of `--obligation`, in a widget that asks, such as `<lf-options
-            id="…">` holding an `<lf-option id="…">` per choice: the user answers
-            with a press, and the choice waits on them by itself (`references/threads.md`,
-            "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond
-            this turn, with `--later` for deferred work or `--on-hold "<what>"`
-            if blocked externally. `--done` when nobody has a next move. `--no-reply`
-            (no text) to settle quietly when no message is needed, as for 👍 or "thanks!".
-          h3: >-
+            in a widget that asks, such as `<lf-options id="…">` holding an `<lf-option
+            id="…">` per choice: the user answers with a press, and the choice waits
+            on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
+            "<what you owe>"` when it is yours beyond this turn, with `--running
+            "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+            if blocked externally. `--done` when nobody has a next move, or `--no-reply`
+            (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
+            either to close the thread.
+          h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
             own passage or section, so describe changes there in words and link
@@ -147,7 +145,7 @@ leaf wait:
               kind: thread
               id: 1946b466
             threads: [1946b466]
-            handling: [h1, h2, h3]
+            handling: [h1, h2]
             answer:
               kind: reply
               parent: 1946b466
@@ -184,9 +182,6 @@ Claude Code hook:
               actions: []
           handling:
             h1: >-
-              The thread has no title yet. Name its subject with `--title "<a few
-              words>"` on your reply.
-            h2: >-
               If the event asks for work, first post one line in its thread before
               any other command, even a read: `leaf thread reply <answer.ref> --ephemeral
               --text "<what you will do>"`. Then update the page with what shows
@@ -199,15 +194,15 @@ Claude Code hook:
               to try or review before deciding, or an answer or permission) — puts
               the reply on On Me even where the decision itself is already there.
               When your answer asks a question with listable choices, put them in
-              your reply instead of `--obligation`, in a widget that asks, such
-              as `<lf-options id="…">` holding an `<lf-option id="…">` per choice:
-              the user answers with a press, and the choice waits on them by itself
-              (`references/threads.md`, "Ask for a pick"). `--todo "<what you owe>"`
-              when it is yours beyond this turn, with `--later` for deferred work
-              or `--on-hold "<what>"` if blocked externally. `--done` when nobody
-              has a next move. `--no-reply` (no text) to settle quietly when no
-              message is needed, as for 👍 or "thanks!".
-            h3: >-
+              your reply in a widget that asks, such as `<lf-options id="…">` holding
+              an `<lf-option id="…">` per choice: the user answers with a press,
+              and the choice waits on them by itself (`references/threads.md`, "Ask
+              for a pick"). `--todo "<what you owe>"` when it is yours beyond this
+              turn, with `--running "<line>"` to start now, `--later` for deferred
+              work, or `--on-hold "<what>"` if blocked externally. `--done` when
+              nobody has a next move, or `--no-reply` (no text) to settle quietly
+              as for 👍 or "thanks!"; add `--resolve` with either to close the thread.
+            h2: >-
               Replies render as Markdown in a narrow card; keep points in short
               paragraphs or list items and fence code or markup. The thread already
               reaches its own passage or section, so describe changes there in words
@@ -230,7 +225,7 @@ Claude Code hook:
                 kind: thread
                 id: 1946b466
               threads: [1946b466]
-              handling: [h1, h2, h3]
+              handling: [h1, h2]
               answer:
                 kind: reply
                 parent: 1946b466
@@ -271,9 +266,6 @@ Codex queue:
             actions: []
         handling:
           h1: >-
-            The thread has no title yet. Name its subject with `--title "<a few
-            words>"` on your reply.
-          h2: >-
             If the event asks for work, first post one line in its thread before
             any other command, even a read: `leaf thread reply <answer.ref> --ephemeral
             --text "<what you will do>"`. Then update the page with what shows the
@@ -286,14 +278,15 @@ Codex queue:
             review before deciding, or an answer or permission) — puts the reply
             on On Me even where the decision itself is already there. When your
             answer asks a question with listable choices, put them in your reply
-            instead of `--obligation`, in a widget that asks, such as `<lf-options
-            id="…">` holding an `<lf-option id="…">` per choice: the user answers
-            with a press, and the choice waits on them by itself (`references/threads.md`,
-            "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond
-            this turn, with `--later` for deferred work or `--on-hold "<what>"`
-            if blocked externally. `--done` when nobody has a next move. `--no-reply`
-            (no text) to settle quietly when no message is needed, as for 👍 or "thanks!".
-          h3: >-
+            in a widget that asks, such as `<lf-options id="…">` holding an `<lf-option
+            id="…">` per choice: the user answers with a press, and the choice waits
+            on them by itself (`references/threads.md`, "Ask for a pick"). `--todo
+            "<what you owe>"` when it is yours beyond this turn, with `--running
+            "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+            if blocked externally. `--done` when nobody has a next move, or `--no-reply`
+            (no text) to settle quietly as for 👍 or "thanks!"; add `--resolve` with
+            either to close the thread.
+          h2: >-
             Replies render as Markdown in a narrow card; keep points in short paragraphs
             or list items and fence code or markup. The thread already reaches its
             own passage or section, so describe changes there in words and link
@@ -316,7 +309,7 @@ Codex queue:
               kind: thread
               id: 1946b466
             threads: [1946b466]
-            handling: [h1, h2, h3]
+            handling: [h1, h2]
             answer:
               kind: reply
               parent: 1946b466
@@ -354,9 +347,6 @@ Codex App Server:
                 actions: []
             handling:
               h1: >-
-                The thread has no title yet. Name its subject with `--title "<a
-                few words>"` on your reply.
-              h2: >-
                 If the event asks for work, first post one line in its thread before
                 any other command, even a read: `leaf thread reply <answer.ref>
                 --ephemeral --text "<what you will do>"`. Then update the page with
@@ -369,15 +359,16 @@ Codex App Server:
                 (a decision, something to try or review before deciding, or an answer
                 or permission) — puts the reply on On Me even where the decision
                 itself is already there. When your answer asks a question with listable
-                choices, put them in your reply instead of `--obligation`, in a
-                widget that asks, such as `<lf-options id="…">` holding an `<lf-option
-                id="…">` per choice: the user answers with a press, and the choice
-                waits on them by itself (`references/threads.md`, "Ask for a pick").
-                `--todo "<what you owe>"` when it is yours beyond this turn, with
-                `--later` for deferred work or `--on-hold "<what>"` if blocked externally.
-                `--done` when nobody has a next move. `--no-reply` (no text) to
-                settle quietly when no message is needed, as for 👍 or "thanks!".
-              h3: >-
+                choices, put them in your reply in a widget that asks, such as `<lf-options
+                id="…">` holding an `<lf-option id="…">` per choice: the user answers
+                with a press, and the choice waits on them by itself (`references/threads.md`,
+                "Ask for a pick"). `--todo "<what you owe>"` when it is yours beyond
+                this turn, with `--running "<line>"` to start now, `--later` for
+                deferred work, or `--on-hold "<what>"` if blocked externally. `--done`
+                when nobody has a next move, or `--no-reply` (no text) to settle
+                quietly as for 👍 or "thanks!"; add `--resolve` with either to close
+                the thread.
+              h2: >-
                 Replies render as Markdown in a narrow card; keep points in short
                 paragraphs or list items and fence code or markup. The thread already
                 reaches its own passage or section, so describe changes there in
@@ -400,7 +391,7 @@ Codex App Server:
                   kind: thread
                   id: 1946b466
                 threads: [1946b466]
-                handling: [h1, h2, h3]
+                handling: [h1, h2]
                 answer:
                   kind: reply
                   parent: 1946b466

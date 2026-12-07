@@ -3256,17 +3256,18 @@
         portBox.top +
         viewportScroll(port, last).top +
         viewportScroll(port, last, { left: 0, top: inset }).top;
+      const padTop = port === document.scrollingElement ? 0 : portPaint.paddingTop;
+      const padBottom =
+        port === document.scrollingElement ? 0 : portPaint.paddingBottom;
       if (paint.stickyTop !== null)
         by =
-          Math.max(
-            prior.top + by,
-            edge("clipTop", portPaint.paddingTop + paint.stickyTop),
-          ) - prior.top;
+          Math.max(prior.top + by, edge("clipTop", padTop + paint.stickyTop)) -
+          prior.top;
       if (paint.stickyBottom !== null)
         by =
           Math.min(
             prior.bottom + by,
-            edge("clipBottom", -portPaint.paddingBottom - paint.stickyBottom),
+            edge("clipBottom", -padBottom - paint.stickyBottom),
           ) - prior.bottom;
     }
     // Compare each fragment in its retained layout coordinates. A carried container

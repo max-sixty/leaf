@@ -228,7 +228,9 @@ def _validate_widget_structure(
                 needs="content",
                 value="markup",
             )
-        if "label" not in required or not _typed(properties, "label", "string"):
+        if (layout == "pane" and "label" not in required) or not _typed(
+            properties, "label", "string"
+        ):
             raise registry_error(
                 "reading-role-attr", path, tag, role=layout, attr="label"
             )

@@ -303,12 +303,15 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
         document = SourceDocument(f"<main>{body}</main>")
         return obligation_sources_model.obligation_sources(document, registry).prompts
 
-    # The label names the question, wherever the widget stands in the group; several
-    # widgets in one group share it.
+    # The label or opening heading (alone or in an <hgroup>) names the question,
+    # wherever the widget stands in the group; several widgets in one group share it.
     group = '<lf-group id="d" label="Choose">{}</lf-group>'
     for named in (
         group.format(f"<p>Context.</p>{first}"),
         group.format(f"<div><p>Context.</p>{first}</div>"),
+        f'<lf-group id="d"><h2>Choose</h2><p>Context.</p>{first}</lf-group>',
+        f'<lf-group id="d"><hgroup><p>Step 1</p><h2>Choose</h2></hgroup>{first}</lf-group>',
+        f'<lf-group id="d" label="Choose"><h2>Longer heading</h2>{first}</lf-group>',
     ):
         assert refused(named) == [], named
         assert prompts(named)["g-one"] == {"text": "Choose", "target": "d"}, named
@@ -331,15 +334,46 @@ def test_a_question_on_a_page_stands_in_a_group_its_author_names(page_dir):
         )
     assert prompts(first)["g-one"] == {"text": "", "target": "g-one"}
     (finding,) = question_errors(SourceDocument(f"<main>{first}</main>"), registry)
-    assert finding.refuses and '<lf-group id="…" label="…">' in str(finding)
-    # A blank label names nothing either, and the finding names the group to fix.
-    blank = f'<lf-group id="d" label=" ">{first}</lf-group>'
-    (finding,) = question_errors(SourceDocument(f"<main>{blank}</main>"), registry)
-    assert (finding.code, finding.values["group"]) == (
-        "unnamed-question",
-        "<lf-group id=d>",
+    assert finding.refuses and '<lf-group id="…">' in str(finding)
+    # A blank label with no opening heading, or a heading after words, names nothing,
+    # and the finding names the group to fix.
+    for unnamed in (
+        f'<lf-group id="d" label=" ">{first}</lf-group>',
+        f'<lf-group id="d"><p>Context.</p><h2>Later</h2>{first}</lf-group>',
+    ):
+        (finding,) = question_errors(
+            SourceDocument(f"<main>{unnamed}</main>"), registry
+        )
+        assert (finding.code, finding.values["group"]) == (
+            "unnamed-question",
+            "<lf-group id=d>",
+        )
+        assert prompts(unnamed)["g-one"] == {"text": "", "target": "d"}
+    # A standalone group with neither `label` nor opening heading is advised; an unnamed
+    # group holding an asking widget is already refused by `unnamed-question` so it is
+    # not reported a second time as `unnamed-group`, and one named by its opening heading
+    # gets neither `unnamed-group` nor `unnamed-card`.
+    from leaf.records.markup_checks.instances import instance_errors
+
+    bare_findings = instance_errors(
+        SourceDocument('<main><lf-group id="bare"><p>Notes.</p></lf-group></main>'),
+        registry,
     )
-    assert prompts(blank)["g-one"] == {"text": "", "target": "d"}
+    assert [(f.code, f.at, f.severity) for f in bare_findings] == [
+        ("unnamed-group", "<lf-group id=bare>", "advice")
+    ]
+    asking_bare = instance_errors(
+        SourceDocument(f'<main><lf-group id="ask-bare">{first}</lf-group></main>'),
+        registry,
+    )
+    assert not [f for f in asking_bare if f.code == "unnamed-group"]
+    headed_findings = instance_errors(
+        SourceDocument(
+            '<main><lf-group id="ok"><h2>Cache</h2><strong>Redis</strong></lf-group></main>'
+        ),
+        registry,
+    )
+    assert headed_findings == []
     # A widget whose own label names its question stands outside the region On Me
     # selects, which is advice.
     labelled = {
@@ -644,8 +678,6 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
                 f'<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"'
                 f' state="working" on="{on}"><strong>Worker</strong>'
                 "</lf-test-worker></lf-test-plan>",
-                "--title",
-                "Thread title",
             ],
         )
 
@@ -671,11 +703,9 @@ def test_widget_ids_are_one_universe_across_page_and_replies(page_dir):
                 "reply",
                 "--done",
                 response_reference(page_dir, for_event),
-                "--title",
-                "Thread title",
             ]
             if for_event
-            else ["thread", "reply", str(page_dir), to, "--title", "Thread title"]
+            else ["thread", "reply", str(page_dir), to]
         )
         return CliRunner().invoke(
             cli_model.cli,
@@ -782,8 +812,6 @@ def test_the_runtimes_lf_id_namespace_is_off_limits(page_dir):
                 '<lf-option id="o1" label="A"><strong>A</strong></lf-option>'
                 "</lf-options></lf-group>"
             ),
-            "--title",
-            "Thread title",
         ],
     )
     assert reply.exit_code != 0
@@ -957,8 +985,6 @@ def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
             reference,
             "--text",
             "The work is ready.",
-            "--title",
-            "Thread title",
         ],
     )
     assert answered.exit_code == 0, answered.output
@@ -1006,9 +1032,9 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
 
     def progress(text, *, proactive=False):
         route = (
-            ["thread", "reply", str(claimed), root["id"], "--title", "Thread title"]
+            ["thread", "reply", str(claimed), root["id"]]
             if proactive
-            else ["thread", "reply", reference, "--title", "Thread title"]
+            else ["thread", "reply", reference]
         )
         return CliRunner().invoke(
             cli_model.cli,
@@ -1087,8 +1113,6 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_di
             response_reference(page_dir, root["id"]),
             "--text",
             "Complete.",
-            "--title",
-            "Thread title",
         ],
     )
     assert answered.exit_code == 0, answered.output
@@ -1139,8 +1163,6 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
             response_reference(page_dir, user["id"]),
             "--text",
             "The crawl is paused.",
-            "--title",
-            "Thread title",
         ],
     )
     assert answered.exit_code == 0, answered.output
@@ -1283,8 +1305,6 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
                 response_reference(page_dir, event_id),
                 "--text",
                 text,
-                "--title",
-                "Thread title",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -1609,8 +1629,6 @@ def test_a_rewritten_message_stays_out_of_the_suggested_summary(page_dir, monkey
                 response_reference(page_dir, said["id"]),
                 "--text",
                 f"A{n}",
-                "--title",
-                "Thread title",
             ],
         )
         assert result.exit_code == 0, result.output
@@ -1800,8 +1818,6 @@ def test_reply_refuses_a_missing_current_layer(page_dir, markup):
             reference,
             "--text",
             f"See:\n\n{markup}" if markup else "See:",
-            "--title",
-            "Thread title",
         ],
     )
     assert result.exit_code != 0, result.output
@@ -1880,8 +1896,6 @@ def test_page_state_reads_a_reaction_as_a_message(page_dir):
             answered["id"],
             "--text",
             "Which part?",
-            "--title",
-            "Thread title",
         ],
     )
     assert posted.exit_code == 0, posted.output
@@ -1912,7 +1926,7 @@ def test_the_agent_answers_with_an_emoji_as_with_words(page_dir):
     def reply(*options):
         return CliRunner().invoke(
             cli_model.cli,
-            ["thread", "reply", reference, *options, "--title", "Thanks"],
+            ["thread", "reply", reference, *options],
         )
 
     both = reply("--done", "--emoji", "👍", "--text", "Glad it helps.")
@@ -1958,8 +1972,6 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
                 target,
                 "--text",
                 text,
-                "--title",
-                "Thread title",
             ],
         )
         assert posted.exit_code == 0, posted.output
@@ -2040,8 +2052,6 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
             "--obligation",
             "--text",
             "Which part?",
-            "--title",
-            "Thread title",
         ],
     )
     assert answer.exit_code == 0, answer.output
@@ -2149,17 +2159,16 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
             response_reference(page_dir, root),
             "--text",
             "The terrace works.",
-            "--title",
-            "Workshop venue",
         ],
     )
     assert named.exit_code == 0, named.output
     reply = json.loads(named.output)
-    assert reply["title"] == "Workshop venue"
+    expected_title = "I was wondering whether the workshop should use the terrace."
+    assert reply["title"] == expected_title
     assert events_model.read_events(page_dir)[-1] == reply
-    assert state_json(page_dir)["threads"][0]["title"] == "Workshop venue"
+    assert state_json(page_dir)["threads"][0]["title"] == expected_title
 
-    # A later inline suggestion preserves the first name. Renaming is explicit.
+    # A later reply preserves the first name. Renaming is explicit via `thread edit --title`.
     followed = runner.invoke(
         cli_model.cli,
         [
@@ -2169,13 +2178,11 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
             root["id"],
             "--text",
             "Check the access route.",
-            "--title",
-            "Access route",
         ],
     )
     assert followed.exit_code == 0, followed.output
     followup = json.loads(followed.output)
-    assert state_json(page_dir)["threads"][0]["title"] == "Workshop venue"
+    assert state_json(page_dir)["threads"][0]["title"] == expected_title
     renamed = runner.invoke(
         cli_model.cli,
         [

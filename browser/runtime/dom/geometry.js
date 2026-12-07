@@ -433,6 +433,13 @@ const slotHolder = (el         , scroller         ) => {
     if (box.nodeType === 1 && scrolls(box)) at = renderedParent(box);
   return at;
 };
+// A sticky box in an element scroller sticks past that scroller's padding; a sticky box
+// in the root scroller sticks from the viewport edge, unaffected by `html` padding (such
+// as `html[data-lf-live]`'s safe-area `--lf-head-room`, base.css).
+const scrollerPad = (scroller         , padding                                ) =>
+  scroller === scroller.ownerDocument.scrollingElement
+    ? 0
+    : Number.parseFloat(getComputedStyle(scroller)[padding]) || 0;
 // The inset read at `at`, the box where the slot counts from `scroller`.
 const insetAt = (
   at                ,
@@ -444,15 +451,15 @@ const insetAt = (
     Number.parseFloat(getComputedStyle(box).getPropertyValue(slot)) || 0;
   const inset = at?.nodeType === 1 ? read(at) : 0;
   if (inset <= read(scroller)) return 0;
-  return (Number.parseFloat(getComputedStyle(scroller)[padding]) || 0) + inset;
+  return scrollerPad(scroller, padding) + inset;
 };
 const TOP                         = ["--lf-top", "paddingTop"];
 // Where a header sticking at the top of `scroller` stands, below its border edge: past
-// its padding, at the slot it starts (`--lf-top`, base.css).
+// its padding (for an element scroller), at the slot it starts (`--lf-top`, base.css).
 export function slotTop(scroller         ) {
   const style = getComputedStyle(scroller);
   return (
-    (Number.parseFloat(style.paddingTop) || 0) +
+    scrollerPad(scroller, "paddingTop") +
     (Number.parseFloat(style.getPropertyValue("--lf-top")) || 0)
   );
 }
@@ -594,9 +601,8 @@ function stickLines(sticky         , style                     ) {
   if (scroller?.nodeType !== 1) return null;
   const band = shownBand(scroller);
   if (!band) return null;
-  const room = getComputedStyle(scroller);
-  const padTop = Number.parseFloat(room.paddingTop) || 0;
-  const padBottom = Number.parseFloat(room.paddingBottom) || 0;
+  const padTop = scrollerPad(scroller, "paddingTop");
+  const padBottom = scrollerPad(scroller, "paddingBottom");
   return {
     scroller,
     band,

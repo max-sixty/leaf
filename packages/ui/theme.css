@@ -27,7 +27,3 @@ body {
   color: var(--lf-ink);
   font: var(--lf-t-5)/1.5 var(--lf-sans);
 }
-
-html {
-  background: var(--lf-paper);
-}

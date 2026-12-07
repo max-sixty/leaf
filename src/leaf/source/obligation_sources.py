@@ -34,10 +34,10 @@ def group_tags(registry: dict) -> list[str]:
 def widget_groups(document: SourceDocument, registry: dict):
     """Each widget in `document` that can ask, as its record
     (`SourceDocument.lf_elements`) and its question: the innermost named group round
-    it (`group_tags`), or None. The group's `label` (`passages.element_name`) is the
-    widget's prompt, and the group is where the obligation stands and going to it
-    starts while it holds no other (`records/obligations/place.js` in the browser);
-    the registry requires both its id and its label. Python reads only the authored
+    it (`group_tags`), or None. The group's resolved name (`passages.element_name`: its
+    `label`, else its opening heading or `<hgroup>`) is the widget's prompt, and the
+    group is where the obligation stands and going to it starts while it holds no other
+    (`records/obligations/place.js` in the browser). Python reads only the authored
     source, so a group the runtime draws holds no question. A widget set among words
     (`inline`), such as a suggestion, has none: its sentence and its own words name it.
 
@@ -46,14 +46,10 @@ def widget_groups(document: SourceDocument, registry: dict):
     (`structure.enclosing_widgets`), and this reads it from there rather than walking
     the document.
 
-    The author declares the question's region and name on an element of Leaf's own,
-    and Leaf reads no heading and no ARIA to find them: the user chose one Leaf element
-    whose `label` names any group of things, questions among them, over HTML's group
-    named by `aria-labelledby` or a fieldset's legend, which gave a question several
-    ways to be written and leaned on accessibility attributes for one of Leaf's own
-    facts. Finding the section a heading opens round the widget is the alternative a
-    later change might reach for; it fails because it infers a region the author never
-    marked, so a section of prose round several questions would become their region."""
+    The author declares the question's region on an element of Leaf's own, and Leaf
+    reads no arbitrary heading outside a group and no ARIA to find one: the group
+    bounds the question, and derives its name from its opening heading (or `label`
+    override) without inferring a region around an ungrouped widget."""
     groups = set(group_tags(registry))
     for record in document.lf_elements:
         entry = registry.get(record["tag"]) or {}
@@ -100,8 +96,10 @@ def obligation_sources(source, registry: dict) -> ObligationSources:
         for record, group in widget_groups(document, registry):
             asking.append((record, shown_in(record, registry)))
             if identity := record["attrs"].get("id"):
+                owner = group or record
+                node = document.authoring.node_of(owner) or owner
                 prompts[identity] = {
-                    "text": element_name(group or record, registry),
+                    "text": element_name(node, registry),
                     "target": (group["attrs"].get("id") if group else None) or identity,
                 }
     return ObligationSources(tuple(asking), prompts)

@@ -4553,7 +4553,8 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "page",
         "--title",
         "Polish the docs",
-        "--later",
+        "--status",
+        "later",
     )
     task(
         "create",
@@ -4561,7 +4562,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "page",
         "--title",
         "Merge the release",
-        "--on-hold",
+        "--status",
+        "on-hold",
+        "--text",
         "its review",
     )
     tidied = task("create", str(page_dir), "page", "--title", "Tidy the wording")

@@ -623,3 +623,71 @@ def test_a_data_update_lists_no_parts_until_a_check_reads_it(claimed):
         claimed, read_digest(claimed), data_version(claimed), browser_read([], DRAWN)
     )
     assert flow_element(claimed)["parts"] == DRAWN["flow"]["parts"]
+
+
+def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error(
+    claimed, monkeypatch
+):
+    """Targeted `leaf page state <page> <visual-id>` draws single-pass visual parts on
+    demand and caches them in `render_reading.VISUALS` without overwriting the full
+    render reading or launching a browser on whole-page `page state`. When saved source
+    is invalid, `page state` notes `source-not-activated` beside its JSON output."""
+    from click.testing import CliRunner
+
+    from leaf.commands import cli as cli_model
+    from leaf.pages.render_gate import drawn_anchor as drawn_anchor_model
+    from leaf.records import render_reading as render_reading_model
+    from leaf.source.anchor_capture import Drawing
+
+    (claimed / "index.html").write_text(FLOW_PAGE)
+    assert activate_source(claimed).error is None
+    calls = []
+
+    def stub_drawn(page_dir, revision, *, document=None):
+        calls.append((page_dir, revision))
+        render_reading_model.write_visuals(
+            page_dir, read_digest(page_dir), data_version(page_dir), DRAWN
+        )
+        return Drawing(DRAWN, "drawn")
+
+    monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
+
+    # Whole-page `page state` stays fast and never invokes Playwright.
+    assert "parts" not in flow_element(claimed)
+    assert calls == []
+
+    # Targeted `page state <page> flow` draws on demand and caches in VISUALS without
+    # creating a full render reading (so handover_pass still sees revision as unread).
+    first = CliRunner().invoke(cli_model.cli, ["page", "state", str(claimed), "flow"])
+    assert first.exit_code == 0, first.output
+    assert json.loads(first.output)["widget"]["parts"] == DRAWN["flow"]["parts"]
+    assert len(calls) == 1
+    assert read_reading(claimed) is None
+
+    # A second targeted read hits the VISUALS cache without redrawing.
+    second = CliRunner().invoke(cli_model.cli, ["page", "state", str(claimed), "flow"])
+    assert second.exit_code == 0, second.output
+    assert json.loads(second.output)["widget"]["parts"] == DRAWN["flow"]["parts"]
+    assert len(calls) == 1
+
+    # Editing source invalidates the cached visuals so targeted state redraws once.
+    save(claimed, "new version")
+    third = CliRunner().invoke(cli_model.cli, ["page", "state", str(claimed), "flow"])
+    assert third.exit_code == 0, third.output
+    assert json.loads(third.output)["widget"]["parts"] == DRAWN["flow"]["parts"]
+    assert len(calls) == 2
+
+    # Invalid saved source notes `source-not-activated` (advice) beside `page state` output.
+    (claimed / "index.html").write_text("<lf-unknown>broken</lf-unknown>")
+    for args in (
+        ["page", "state", str(claimed)],
+        ["page", "state", str(claimed), "flow"],
+    ):
+        broken = CliRunner().invoke(cli_model.cli, args)
+        assert broken.exit_code == 0, broken.output
+        payload = json.loads(broken.output)
+        if args[-1] != "flow":
+            assert payload["source"]["error"] is not None
+        assert [(f["code"], f["severity"]) for f in payload.get("findings", [])] == [
+            ("source-not-activated", "advice")
+        ]

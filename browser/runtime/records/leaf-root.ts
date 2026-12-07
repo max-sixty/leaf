@@ -428,7 +428,9 @@ function matchSourceElements(
       if (!gapPrev.length || !next.length) continue;
       // 3b. Same tag + `name` attribute (named form controls without `id`), then
       // 3c. positional same-tag pairing.
-      pairBy(gapPrev, next, (el) => (el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null));
+      pairBy(gapPrev, next, (el) =>
+        el.attrs.name ? `${el.tag}\0${el.attrs.name}` : null,
+      );
       pairBy(gapPrev, next, (el) => el.tag);
     }
   };

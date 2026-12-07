@@ -38,6 +38,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { mounted, setMounted } from "/runtime/host/mounted.js";
 import { PresentationHost } from "/runtime/host/widget-primitives.js";
@@ -139,7 +140,7 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
     );
   }
   adoptRegistry(snapshotRegistry());
-  defineWidget(tag, component, options);
+  defineTestWidget(tag, component, options);
   return tag;
 }
 

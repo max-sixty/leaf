@@ -135,10 +135,6 @@ type Composition = {
   cancelShrink: (() => void) | null;
 };
 type DisplacedReply = {
-  context: string;
-  key: string;
-  part: "input" | "send";
-  source: Element;
   editing: NonNullable<ReturnType<typeof captureDraftEditing>> | undefined;
   endTransfer: () => void;
 };
@@ -200,9 +196,9 @@ function restoreCaret(context: string, input: ReplyField) {
 
 function adopt(context: string, composition: Composition) {
   const session = compositions.get(context);
-  const switching = session?.owner !== composition;
-  if (switching) session?.owner?.sync.cancelDictation();
-  const caret = switching
+  const transferring = Boolean(session && session.owner !== composition);
+  if (transferring) session?.owner?.sync.cancelDictation();
+  const caret = transferring
     ? (readCaret(session?.owner?.controls.input ?? null) ??
       savedCarets.get(context) ??
       null)
@@ -214,7 +210,7 @@ function adopt(context: string, composition: Composition) {
   } else {
     openSession(context, { owner: composition, displaced: null });
   }
-  applyCaret(composition.controls.input, caret);
+  if (transferring) applyCaret(composition.controls.input, caret);
   remember(composition);
 }
 function remember(composition: Composition) {
@@ -367,10 +363,6 @@ export function saveDisplacedReply(surface: Element) {
     const source = owner.controls[part] ?? owner.controls.input;
     clearDisplaced(session);
     session.displaced = {
-      context,
-      key: owner.key,
-      part,
-      source,
       editing,
       endTransfer: markTransferring(source),
     };
@@ -443,10 +435,10 @@ function wireReply(
     sends: "send",
     sendClass: "lf-thread-send",
     save: (v) => {
+      if (!composition?.binding) return;
       saveDraft(draftCtx, v);
       tellDraft(draftCtx, v);
-      if (!composition) return;
-      if (composition.binding && !compositions.has(draftCtx)) {
+      if (!compositions.has(draftCtx)) {
         adopt(draftCtx, composition);
         composition.changed();
       }
@@ -538,7 +530,9 @@ function attach(composition: Composition, binding: Binding) {
   const attached = { composition, binding };
   views.set(new Set([...views.peek(), attached]));
   const begin = () => beginIn(composition);
-  const trackCaret = () => saveCaret(context, controls.input);
+  const trackCaret = () => {
+    if (compositions.has(context)) saveCaret(context, controls.input);
+  };
   sync.load(loadDraft(context)?.text ?? "");
   if (compositions.has(context)) restoreCaret(context, controls.input);
   const stopMirror = mirrorDraft(controls.input, sync, context, {
@@ -556,9 +550,10 @@ function attach(composition: Composition, binding: Binding) {
   controls.input.addEventListener("pointerup", trackCaret);
   controls.input.addEventListener("blur", trackCaret);
   return () => {
-    saveCaret(context, controls.input);
+    if (compositions.has(context)) saveCaret(context, controls.input);
     shrink.cancel();
-    sync.cancelDictation();
+    if (typeof sync.arrive === "function") sync.arrive();
+    else sync.cancelDictation();
     stopMirror();
     controls.input.removeEventListener("pointerdown", begin);
     controls.input.removeEventListener("input", shrink.cancel);

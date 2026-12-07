@@ -89,11 +89,6 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
-
-
-
-
-
 export function createThreadPresentation({
   surfaceView,
   anchorPaint,
@@ -356,7 +351,6 @@ export function createThreadPresentation({
       messagesAside = false,
     }                                                ,
     onFailure                           = undefined,
-    visible = true,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
@@ -364,7 +358,6 @@ export function createThreadPresentation({
       messagesAside,
       ...(onFailure ? { onFailure } : {}),
     });
-    reader.setVisible(visible);
     const registration                      = { owner, open: reveal, reader };
     primary = registration;
     void present();
@@ -383,12 +376,7 @@ export function createThreadPresentation({
   let authored                           = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
-      yielding.attached = attachPresentation(
-        yielding.owner,
-        yielding.spec,
-        undefined,
-        yielding.visible,
-      );
+      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
   };
   // A package's reader takes the place from the chrome's.
   const takePlace = (entry                   ) => {
@@ -430,17 +418,13 @@ export function createThreadPresentation({
     owner         ,
     spec   ,
     install                                       ,
-  )                                 => {
-    const entry                       = { owner, spec, visible: true, attached: null };
+  )                           => {
+    const entry                       = { owner, spec, attached: null };
     install(entry);
     let active = true;
     return Object.freeze({
       get primary() {
         return Boolean(entry.attached);
-      },
-      setVisible(visible         ) {
-        entry.visible = visible;
-        entry.attached?.reader.setVisible(visible);
       },
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
@@ -465,20 +449,17 @@ export function createThreadPresentation({
   return {
     present,
     primaryPresentation: () => primary,
-    registerThreadPresentation: (
-      owner         ,
-      spec                  ,
-    )                           => presentThreads(owner, spec, takePlace),
+    registerThreadPresentation: (owner         , spec                  ) =>
+      presentThreads(owner, spec, takePlace),
     registerChromeThreadPresentation: (
       owner         ,
       spec                          ,
-    )                                 =>
+    ) =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
         yielding = entry;
-        if (!authored)
-          entry.attached = attachPresentation(owner, spec, undefined, entry.visible);
+        if (!authored) entry.attached = attachPresentation(owner, spec);
       }),
   };
 }

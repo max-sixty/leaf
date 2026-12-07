@@ -11,10 +11,13 @@ import {
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import {
   readApplicationPresentation,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
+import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
+import { renderingState } from "/runtime/base/rendering.js";
 import "/runtime/host/widget-seat.js";
 import {
   indexSourceById,
@@ -62,7 +65,7 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     "lf-nest": {},
     $modules: { "lf-nest": "widgets/lf-nest.js" },
   });
-  defineWidget("lf-nest", Nest);
+  defineTestWidget("lf-nest", Nest);
 
   const counts = [];
   for (let depth = 1; depth <= 6; depth++) {
@@ -99,7 +102,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
     "lf-boom": {},
     $modules: { "lf-boom": "widgets/lf-boom.js" },
   });
-  defineWidget("lf-boom", Boom);
+  defineTestWidget("lf-boom", Boom);
 
   const body = document.createElement("div");
   document.body.append(body);
@@ -142,7 +145,7 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
     "lf-listing": {},
     $modules: { "lf-listing": "widgets/lf-listing.js" },
   });
-  defineWidget("lf-listing", Listing);
+  defineTestWidget("lf-listing", Listing);
 
   const body = document.createElement("div");
   document.body.append(body);
@@ -347,7 +350,8 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Bump: ($) => $.evolve({ count: $.model.count + 1 }),
       Settle: ($) => $.evolve({ waiting: false }),
     },
-    subscriptions: ({ model }) => (model.waiting ? [HoldPresentation("anon-hold")] : []),
+    subscriptions: ({ model }) =>
+      model.waiting ? [HoldPresentation("anon-hold")] : [],
     view: (h, model) =>
       h.div.children(
         h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
@@ -358,7 +362,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     "lf-anon-pair": {},
     $modules: { "lf-anon-pair": "widgets/lf-anon-pair.js" },
   });
-  defineWidget("lf-anon-pair", AnonCounter);
+  defineTestWidget("lf-anon-pair", AnonCounter);
 
   const initial = parseNodes(
     '<lf-anon-pair hold="yes"></lf-anon-pair><lf-anon-pair></lf-anon-pair>',
@@ -374,7 +378,9 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     assert.equal(second.hasAttribute("data-lf-rendered"), true);
     assert.equal(first.hasAttribute("data-lf-rendered"), false);
     assert.ok(
-      readApplicationPresentation().pending.some((r) => r.startsWith("seat:lf-anon-pair:")),
+      readApplicationPresentation().pending.some((r) =>
+        r.startsWith("seat:lf-anon-pair:"),
+      ),
     );
     // Independent local state: clicking bump on first leaves second untouched.
     first.querySelector(".bump").click();
@@ -388,10 +394,14 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     assert.equal(first.hasAttribute("data-lf-rendered"), true);
     assert.deepEqual(readApplicationPresentation().pending, []);
     // Revising to drop the second anonymous instance keeps the first instance's state alive.
-    const revised = reviseSource(initial, parseNodes('<lf-anon-pair hold="yes"></lf-anon-pair>'), {
-      held: "/r1",
-      arriving: "/r2",
-    });
+    const revised = reviseSource(
+      initial,
+      parseNodes('<lf-anon-pair hold="yes"></lf-anon-pair>'),
+      {
+        held: "/r1",
+        arriving: "/r2",
+      },
+    );
     tree.revise(revised);
     await settled();
     assert.equal(body.querySelectorAll("lf-anon-pair").length, 1);
@@ -426,5 +436,67 @@ test("portable lf-diff mounts on a plain HTML page without Leaf runtime or compo
     assert.match(diffEl.textContent ?? "", /hello\.txt/);
   } finally {
     host.remove();
+  }
+});
+
+test("duplicate PendingTaskEvent with the same promise does not leak a rendering hold", async () => {
+  const unseated = document.createElement("div");
+  document.body.append(unseated);
+  const { promise, resolve } = Promise.withResolvers();
+  try {
+    unseated.dispatchEvent(new PendingTaskEvent(promise));
+    unseated.dispatchEvent(new PendingTaskEvent(promise));
+    assert.equal(renderingState().preparationsSettled, false);
+    resolve();
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(renderingState().preparationsSettled, true);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+  } finally {
+    unseated.remove();
+  }
+});
+
+test("defineWidget side effect alone does not bypass Component.lazy when module import fails", async () => {
+  const StaticSideEffect = Html.component({
+    name: "StaticSideEffect",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.span.children("should not mount"),
+  });
+  // Ensure Leaf-page mode (previous plain-page test removed data-lf-interactive).
+  const hadInteractive = document.documentElement.hasAttribute("data-lf-interactive");
+  document.documentElement.setAttribute("data-lf-interactive", "");
+  adoptRegistry({
+    "lf-static-throw": {},
+    $modules: { "lf-static-throw": "widgets/lf-static-throw.js" },
+  });
+  // Simulates widget A statically importing B where B calls defineWidget before throwing:
+  // no default-exporting /widgets/lf-static-throw.js module succeeded, so Seat must fail.
+  defineWidget("lf-static-throw", StaticSideEffect);
+
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    parseNodes('<lf-static-throw id="st"><p>Authored fallback</p></lf-static-throw>'),
+  );
+  try {
+    await settled();
+    const el = body.querySelector("lf-static-throw");
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.ok(el.querySelector(".lf-error"));
+    assert.doesNotMatch(el.textContent ?? "", /should not mount/);
+  } finally {
+    tree.close();
+    body.remove();
+    if (!hadInteractive)
+      document.documentElement.removeAttribute("data-lf-interactive");
   }
 });

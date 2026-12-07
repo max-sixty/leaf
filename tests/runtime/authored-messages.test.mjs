@@ -1,7 +1,6 @@
 /* An agent's message holding HTML prepares once for each wording, from its rendered
-   Markdown, before joining any thread surface. Adoption indexes the scope's `Source`
-   nodes and inert closed-thread element lookup without mounting detached live trees
-   (`records/thread/messages.ts`). */
+   Markdown, before joining any thread surface, and adoption owns the live AuthoredTree
+   and its scope's Source index (`records/thread/messages.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
@@ -10,13 +9,10 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { sourceNodeById } from "/runtime/state/widget-output.js";
 import {
-  HOLDS,
   islandChange,
-  messageReading,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
 import { messageHolding } from "/runtime/records/thread/selectors.js";
-import { MessageAlone } from "/runtime/records/thread/transcript.js";
 
 function widgetModule(t, tag, url) {
   const hooks = registerHooks({
@@ -42,10 +38,11 @@ test("overlapping message reads share parsed preparation and keep identity check
   const overlap = await prepareAuthoredMessage(message, "prepared-thread");
   assert.equal(overlap, first);
   assert.equal(first.body.text.trim(), "Original words");
-  assert.ok(first.sourceNodes.length > 0);
+  assert.equal(first.tree, null);
   islandChange([{ message, prepared: first }]).commit();
+  assert.notEqual(first.tree, null);
   assert.equal(
-    messageHolding("prepared-widget")?.element?.textContent,
+    first.container.querySelector("#prepared-widget")?.textContent,
     "Original words",
   );
   await assert.rejects(
@@ -53,7 +50,7 @@ test("overlapping message reads share parsed preparation and keep identity check
     /changed its document identity/,
   );
   islandChange([{ message, prepared: null }]).commit();
-  assert.equal(messageHolding("prepared-widget"), null);
+  assert.equal(first.tree, null);
 });
 
 test("adopting an edit's island retires old widgets, keeps new index, and handles A -> B -> A and overtaken preparations", async () => {
@@ -75,7 +72,7 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
   assert.equal(messageHolding("edited-first-a")?.message, "edited-message");
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
 
-  // Overtaken preparation: never adopted, does not clobber A's index.
+  // Overtaken preparation: never adopted, leaks no live tree and does not clobber A's index.
   const overtaken = await prepareAuthoredMessage(
     {
       ...message,
@@ -83,7 +80,7 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
     },
     "edited-thread",
   );
-  assert.ok(overtaken.sourceNodes.length > 0);
+  assert.equal(overtaken.tree, null);
   assert.ok(sourceNodeById(readAtom, "edited-first", sent.scope));
   assert.equal(sourceNodeById(readAtom, "edited-overtaken", sent.scope), undefined);
 
@@ -110,14 +107,18 @@ test("adopting an edit's island retires old widgets, keeps new index, and handle
   assert.equal(sourceNodeById(readAtom, "edited-first", rewritten.scope), undefined);
   assert.deepEqual(islandChange([{ message, prepared: rewritten }]).retired, []);
 
-  // Reverting B -> A restores A's source index and closed-thread lookup cleanly.
+  // Reverting B -> A remounts A's AuthoredTree fresh (never blank).
   const reverted = await prepareAuthoredMessage(
     { ...message, text: sentText },
     "edited-thread",
   );
   assert.equal(reverted, sent);
   islandChange([{ message, prepared: reverted }]).commit();
-  assert.equal(messageHolding("edited-first-a")?.element?.textContent, "First");
+  assert.notEqual(reverted.tree, null);
+  assert.equal(
+    reverted.container.querySelector("#edited-first-a")?.textContent,
+    "First",
+  );
   assert.ok(sourceNodeById(readAtom, "edited-first", reverted.scope));
 
   const withdrawn = islandChange([{ message, prepared: null }]);
@@ -219,96 +220,4 @@ test("one failing widget module does not reject message preparation; Seat isolat
   };
   const prepared = await prepareAuthoredMessage(message, "failed-prepared-thread");
   assert.equal(prepared.body.text.trim(), "Authored fallback");
-});
-
-test("AuthoredWinner moves inline authored markup between margin and panel surfaces reactively", async () => {
-  adoptRegistry({
-    $layer: { generation: "reactive-authored-winner" },
-    "lf-options": { awaits: true },
-    "lf-option": {},
-  });
-  assert.equal(await loadMarkdown(), true);
-  const text =
-    'Choose:\n\n<lf-options id="winner-opt"><lf-option id="winner-a">Alpha</lf-option></lf-options>';
-  const message = { id: "winner-msg", text };
-  const prepared = await prepareAuthoredMessage(message, "winner-thread");
-  islandChange([{ message, prepared }]).commit();
-  const commands = {
-    read: { observeMessage: () => () => {} },
-    reply: {
-      wireInput: () => Object.assign(() => {}, { empty: () => true, button: () => null, cancelDictation: () => {}, load: () => {} }),
-      actions: { edit: async () => true },
-    },
-    reaction: {
-      actions: { setReaction: async () => true },
-      pick: () => {},
-      close: () => {},
-    },
-    edit: {
-      opening: () => {},
-      drawn: () => {},
-      land: () => {},
-      saved: () => {},
-      paint: () => {},
-      previous: () => null,
-      reveal: () => {},
-    },
-    showTodo: () => {},
-  };
-  const record = {
-    id: "winner-msg",
-    thread: "winner-thread",
-    seq: 1,
-    content_version: "1",
-    unread: false,
-    author: "agent",
-    agent: "Agent",
-    ts: "2026-01-01T00:00:00Z",
-    text,
-    body: {
-      kind: "authored",
-      text: prepared.body.text,
-      heldElsewhere: prepared.body.heldElsewhere,
-    },
-    reactions: null,
-  };
-  const marginBox = document.createElement("div");
-  const panelBox = document.createElement("div");
-  document.body.append(marginBox, panelBox);
-  const margin = new MessageAlone(marginBox, commands);
-  const panel = new MessageAlone(panelBox, commands);
-  margin.setVisible(true);
-  panel.setVisible(false);
-  try {
-    await margin.present(
-      messageReading(record, { agent: "Agent", authoredRank: HOLDS.margin, workflows: [] }),
-      null,
-    );
-    await panel.present(
-      messageReading(record, { agent: "Agent", authoredRank: HOLDS.reader, workflows: [] }),
-      null,
-    );
-    assert.ok(marginBox.querySelector(".lf-msg[data-lf-holds] #winner-opt"));
-    assert.equal(panelBox.querySelector(".lf-msg[data-lf-holds]"), null);
-    assert.equal(panelBox.querySelector("#winner-opt"), null);
-
-    // Panel opens: higher-rank panel claim wins reactively without explicit settle pass.
-    panel.setVisible(true);
-    await Promise.resolve();
-    assert.ok(panelBox.querySelector(".lf-msg[data-lf-holds] #winner-opt"));
-    assert.equal(marginBox.querySelector(".lf-msg[data-lf-holds]"), null);
-    assert.equal(marginBox.querySelector("#winner-opt"), null);
-
-    // Panel closes: margin claim wins back reactively.
-    panel.setVisible(false);
-    await Promise.resolve();
-    assert.ok(marginBox.querySelector(".lf-msg[data-lf-holds] #winner-opt"));
-    assert.equal(panelBox.querySelector("#winner-opt"), null);
-  } finally {
-    margin.retire();
-    panel.retire();
-    marginBox.remove();
-    panelBox.remove();
-    islandChange([{ message, prepared: null }]).commit();
-  }
 });

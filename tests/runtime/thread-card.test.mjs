@@ -223,6 +223,48 @@ test("a primary reply forwards the field's live hint and accessible name callbac
   }
 });
 
+test("disposing a reply view invalidates pending uploads and blocks late draft writes", async () => {
+  const { createReplyView } = await import("/runtime/records/thread/replies.js");
+  const { loadDraft, replyContext, saveDraft } =
+    await import("/runtime/records/drafts.js");
+  const key = "retired-upload-guard";
+  const ctx = replyContext(key);
+  let oldOptions;
+  let arrived = 0;
+  const oldView = createReplyView(key, {
+    wireInput: (_input, options) => {
+      oldOptions = options;
+      return Object.assign(wireInput(), {
+        arrive() {
+          arrived += 1;
+        },
+      });
+    },
+  });
+  let newOptions;
+  const newView = createReplyView(key, {
+    wireInput: (_input, options) => {
+      newOptions = options;
+      return wireInput();
+    },
+  });
+  try {
+    oldView.dispose();
+    assert.equal(
+      arrived,
+      1,
+      "dispose bumps input arrivals to cancel in-flight addMedia",
+    );
+    newOptions.save("newer panel words");
+    assert.equal(loadDraft(ctx)?.text, "newer panel words");
+    oldOptions.save("stale margin words ![img](/media/x.png)");
+    assert.equal(loadDraft(ctx)?.text, "newer panel words");
+  } finally {
+    newView.dispose();
+    saveDraft(ctx, "");
+  }
+});
+
 test("a thread preview registers its keyboard routes before any conversation is selected", async () => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");

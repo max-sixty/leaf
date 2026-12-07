@@ -36,7 +36,7 @@ from browser.widgets import (
     PLAYGROUND_PAGE,
 )
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, asked_again, wait_until_ready
+from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import named_source
 
@@ -639,19 +639,20 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
 
 
 def test_playground_preview_stays_readable_until_its_controls_load(browser, serve):
-    """Authored content stays readable on startup failure; normal load applies control defaults."""
+    """Authored content is readable while loading; upgrade applies control defaults."""
     page = browser.new_page(viewport={"width": 1280, "height": 900})
-    url = serve(PLAYGROUND_PAGE)
-    page.route("**/widgets/lf-playground.js", lambda route: route.abort())
-    page.goto(asked_again(url), wait_until="load")
+    held = []
+    page.route("**/widgets/lf-playground.js", lambda route: held.append(route))
+    with page.expect_request("**/widgets/lf-playground.js"):
+        page.goto(serve(PLAYGROUND_PAGE), wait_until="commit")
+    displayed(page)
+    assert held
+    assert page.evaluate("() => !customElements.get('lf-playground')")
     card = page.locator("#playground-card")
     expect(card).to_be_visible()
     expect(card).to_contain_text("Card preview")
     expect(card).to_contain_text("Open until dusk.")
-    consume_browser_errors(page, "lf-playground.js", "net::ERR_FAILED")
-    page.unroute("**/widgets/lf-playground.js")
-
-    page.goto(url, wait_until="commit")
+    held.pop().continue_()
     wait_until_ready(page)
     expect(card).to_have_css("border-radius", "12px")
     expect(card).to_have_css("border-top-color", "rgb(79, 118, 111)")

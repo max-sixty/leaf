@@ -8,7 +8,6 @@ from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
     hold_routes,
-    holding,
     leaf_page,
     open_latest,
     open_page,
@@ -36,7 +35,7 @@ def _source():
 
 
 def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve):
-    """Widget modules pre-load before first draw; saved disclosure, focus, and live counts restore."""
+    """Reading does not wait for modules; saved disclosure and live counts follow."""
     url = live_url(serve(_source()))
     page = open_page(browser, url)
     # A phone's width keeps the contents an in-flow disclosure; a wide column fixes
@@ -47,8 +46,10 @@ def test_reading_precedes_modules_and_widgets_restore_their_view(browser, serve)
     with hold_routes(page, "**/widgets/lf-*.js") as boot:
         with page.expect_request("**/widgets/lf-*.js"):
             page.reload(wait_until="commit")
-        expect(page.locator("template#lf-source")).to_have_count(1)
-        assert boot, "widget modules must pre-load before the authored tree mounts"
+        expect(page.locator("main")).to_be_visible()
+        expect(page.locator("#early-link")).to_be_visible()
+        expect(page.locator("#choice > [data-lf-authored][inert]")).to_have_count(1)
+        assert boot, "widget modules must remain held while authored text is readable"
     wait_until_ready(page)
 
     expect(page.locator("main")).to_be_visible()

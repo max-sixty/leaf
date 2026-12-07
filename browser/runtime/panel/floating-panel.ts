@@ -196,8 +196,9 @@
 import { Atom, type Html } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { mountChromeApp } from "./chrome-app.js";
+import { mountChrome } from "../readings/effect-root.js";
 import {
+  FloatingPanelView,
   type FloatingPanelEvents,
   type FloatingPanelProps,
   isInPanelList,
@@ -346,6 +347,11 @@ const SEARCH_PROMPTS = Object.freeze({
 // A thread's row in Threads, which names the thread by its key.
 const THREAD_ROW = ".lf-fp-thread[data-lf-key]";
 
+/** For its generated tag. */
+export type FloatingPanelElement = FloatingPanel;
+class FloatingPanel extends HTMLElement {}
+customElements.define("leaf-floating-panel", FloatingPanel);
+
 type QueueWalk = ReturnType<typeof createQueueWalk>;
 type SearchMode = "" | keyof typeof SEARCH_PROMPTS;
 type RunPress = {
@@ -384,7 +390,13 @@ export function createFloatingPanel({
   showsOnPage,
   resumeDraft,
 }: FloatingPanelOptions) {
-  const store = createPanelStore(document);
+  const host = new FloatingPanel();
+  host.className = "lf-ui lf-floating-panel";
+  // A public part a theme restyles (`layer.chrome_restyle`), as its ground is below.
+  host.setAttribute("part", "panel");
+  host.setAttribute("role", "region");
+  host.setAttribute("aria-label", "Leaf");
+  const store = createPanelStore(host.ownerDocument);
   const getTrail = () => store.peek().trail;
   const getQueueTab = () => store.peek().queueTab;
   const shownThreadAtom: Atom.Atom<string | null> = Atom.make((get) => {
@@ -642,6 +654,15 @@ export function createFloatingPanel({
   let draws = 0;
   let pressNow: RunPress | null = null;
   let pressBefore: RunPress | null = null;
+  host.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (pressNow && !pressNow.refused) pressBefore = pressNow;
+      const control = pressed(event);
+      pressNow = { control: control && new WeakRef(control), draws, refused: false };
+    },
+    { capture: true },
+  );
   const runOfClicks = (event: MouseEvent) => {
     const control = pressed(event);
     if (
@@ -655,36 +676,17 @@ export function createFloatingPanel({
       if (pressNow) pressNow.refused = true;
     }
   };
-  // Effect UI delivers the views' handlers from its own capture listeners on the
-  // ChromeApp root, and listeners on one node run in the order they were added, so the
-  // judge of a run of clicks listens before `ChromeApp` mounts: a press it refuses
-  // reaches no view's handler.
-  const chromeApp = mountChromeApp(
-    { panel: panelProps(true).props },
-    {
-      beforeMount: (container) => {
-        container.addEventListener(
-          "pointerdown",
-          (event) => {
-            if (pressNow && !pressNow.refused) pressBefore = pressNow;
-            const control = pressed(event);
-            pressNow = {
-              control: control && new WeakRef(control),
-              draws,
-              refused: false,
-            };
-          },
-          { capture: true },
-        );
-        container.addEventListener("mousedown", runOfClicks, { capture: true });
-        container.addEventListener("click", runOfClicks, { capture: true });
-      },
-      onPanelEvent: heardPanel,
-      latest: () => afterDraws(),
-    },
-  );
-  const host = chromeApp.panelHost;
-  const chromeContainer = chromeApp.container;
+  host.addEventListener("mousedown", runOfClicks, { capture: true });
+  host.addEventListener("click", runOfClicks, { capture: true });
+  // Effect UI delivers the views' handlers from its own capture listeners on `host`,
+  // and listeners on one node run in the order they were added, so the judge of a run
+  // of clicks listens before `FloatingPanelView` mounts: a press it refuses reaches no
+  // view's handler.
+  const panelView = mountChrome(FloatingPanelView, host, {
+    onEmit: heardPanel,
+    latest: () => afterDraws(),
+  });
+  void panelView.draw(panelProps(true).props);
   const shell = (name: string) => {
     const node = host.querySelector(`.lf-fp-${name}`);
     if (!(node instanceof HTMLElement))
@@ -1381,7 +1383,6 @@ export function createFloatingPanel({
   } = createBoxMotionController({
     restBox: shell("rest-box"),
     host,
-    mountNode: chromeContainer,
     card,
     head,
     stage,
@@ -1549,7 +1550,6 @@ export function createFloatingPanel({
     nominateAsked,
     nominateThread,
     present,
-    setVisible: setThreadPresentationVisible,
     supersede: supersedePresentation,
     hasPrimaryReader,
     isPackageReader,
@@ -1957,7 +1957,7 @@ export function createFloatingPanel({
     release();
   };
   function whenCommitted() {
-    return scheduled ?? chromeApp.committed();
+    return scheduled ?? panelView.committed();
   }
   function schedulePaint() {
     if (scheduled || !mounted) return;
@@ -2026,7 +2026,6 @@ export function createFloatingPanel({
     keeps(host, "data-lf-search", search || null);
     keeps(host, "data-lf-rest", folded ? "mark" : "row");
     keeps(host, "data-lf-open", top ? top.view : null);
-    setThreadPresentationVisible(top !== null);
     // Capture native focus on the first paint of a batch before Effect UI commits the
     // next view and editor.
     if (!pendingHold) {
@@ -2087,7 +2086,7 @@ export function createFloatingPanel({
     const gestures = beat !== answered ? moment : null;
     answered = beat;
 
-    const drawn = chromeApp.drawPanel(props);
+    const drawn = panelView.draw(props);
     if (!store.peek().rowPress) {
       heldExit = props.exit;
       heldBadges = props.badges;

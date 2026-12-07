@@ -58,7 +58,6 @@ import { mountRoot } from "./readings/effect-root.js";
 import { registry } from "./state/registry.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  registerWidgetComponent,
   registerWidgetMeta,
 
 } from "./state/widget-output.js";
@@ -654,7 +653,6 @@ export function defineWidget                                   (
   options                = {},
 )    {
   registerWidgetMeta(tag, options);
-  registerWidgetComponent(tag, component);
   invalidateMetaVersion(tag);
 
   if (isLeafDocument()) {

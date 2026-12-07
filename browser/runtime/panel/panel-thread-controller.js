@@ -718,13 +718,6 @@ export function createPanelThreadController({
         return present({ release: true });
       })                      ,
     });
-    presentation.setVisible?.(surfaceVisible);
-  }
-
-  let surfaceVisible = true;
-  function setVisible(visible         ) {
-    surfaceVisible = visible;
-    presentation?.setVisible?.(visible);
   }
 
   return {
@@ -734,7 +727,6 @@ export function createPanelThreadController({
     nominateAsked,
     nominateThread,
     present,
-    setVisible,
     supersede,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),

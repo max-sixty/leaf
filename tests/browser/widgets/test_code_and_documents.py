@@ -323,17 +323,20 @@ def test_a_written_markdown_source_takes_its_preview_s_height(browser, serve):
     )
     assert source[0] < source[1] and source[2] == "auto", source
     expect(document.get_by_role("button", name=re.compile("^Show all"))).to_be_hidden()
+    held = []
+    page.route("**/widgets/lf-text-document.js", lambda route: held.append(route))
     page.reload(wait_until="commit")
+    page.locator("#after").wait_for(state="attached")
+    holding(page, held, 1, "the widget module")
+    first = page.evaluate(read)
+    for route in held:
+        route.continue_()
+    page.unroute("**/widgets/lf-text-document.js")
     wait_until_ready(page)
     expect(document.get_by_role("tab", name="Source", exact=True)).to_have_attribute(
         "aria-selected", "true"
     )
-    reloaded = page.evaluate(read)
-    assert reloaded[0] >= preview[0], (reloaded, preview)
-    document.get_by_role("tab", name="Preview", exact=True).click()
-    assert page.evaluate(read) == preview
-    document.get_by_role("tab", name="Source", exact=True).click()
-    assert page.evaluate(read) == preview
+    assert page.evaluate(read) == first
 
 
 # Forty paragraphs, eighty lines: longer than a document's default bound in either

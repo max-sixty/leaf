@@ -4,7 +4,7 @@ reconnecting, and the controls it offers."""
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import CHIP_PAGE
-from render_harness import leaf_page, open_page
+from render_harness import hold_routes, holding, leaf_page, open_page
 
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.rings import rings_drawn
@@ -88,25 +88,36 @@ export default defineWidget('lf-source-stage', SourceStage);
         line: style.lineHeight, color: style.color, overflow: style.overflowX};
     }"""
     page = browser.new_page()
-    page.goto(url, wait_until="commit")
+    with hold_routes(page, "**/widgets/lf-{code,diagram,diff,source-view}.js") as held:
+        page.goto(url, wait_until="commit")
+        holding(page, held, 4, "the data widget modules")
+        expect(page.locator("#document pre")).to_be_visible()
+        fallback = page.locator("#document").evaluate(face)
+        typography = ("font", "size", "line", "color")
+        for widget_id in ("code", "diagram", "diff"):
+            widget = page.locator(f"#{widget_id}")
+            expect(widget).not_to_have_attribute("data-lf-rendered", "")
+            expect(widget.locator("pre")).to_be_visible()
+            assert widget.locator("pre").evaluate(
+                "el => el.checkVisibility({opacityProperty: true, visibilityProperty: true})"
+            ), widget_id
+            actual = widget.evaluate(face)
+            # Packages own layout: an inline diff clips its reserved first-paint
+            # box. The shared source primitive supplies the readable type.
+            assert {key: actual[key] for key in typography} == {
+                key: fallback[key] for key in typography
+            }, widget_id
+        for widget_id, reference_id in (
+            ("document", "document-face"),
+            ("nested", "stage-face"),
+        ):
+            widget = page.locator(f"#{widget_id}")
+            reference = page.locator(f"#{reference_id}").evaluate(face)
+            before = widget.evaluate(face)
+            assert before["font"] != reference["font"], before
+            assert before["color"] != reference["color"], before
+            assert before["overflow"] == "auto", before
     wait_until_ready(page)
-    # Verify unrendered data-source fallback face on a probe element carrying `data-lf-source`,
-    # then confirm rendered widgets release the fallback face to their surrounding face.
-    fallback = page.evaluate(
-        """(faceFn) => {
-          const probe = document.createElement('lf-source-view');
-          probe.setAttribute('data-lf-content', 'data');
-          document.querySelector('main').append(probe);
-          const before = eval(faceFn)(probe);
-          probe.remove();
-          return before;
-        }""",
-        face,
-    )
-    doc_ref = page.locator("#document-face").evaluate(face)
-    assert fallback["font"] != doc_ref["font"], fallback
-    assert fallback["color"] != doc_ref["color"], fallback
-    assert fallback["overflow"] == "auto", fallback
     expect(page.locator("#diff")).to_have_attribute("data-lf-rendered", "")
     expect(page.locator("#diff")).to_have_css("font-family", fallback["font"])
     for widget_id in ("code", "diagram"):

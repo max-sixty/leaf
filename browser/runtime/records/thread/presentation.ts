@@ -75,19 +75,14 @@ export type ThreadPresentationHandle = Readonly<{
   update: (options?: { release?: boolean }) => Promise<void>;
   unregister: () => void;
 }>;
-export type ChromeThreadPresentationHandle = ThreadPresentationHandle &
-  Readonly<{
-    setVisible: (visible: boolean) => void;
-  }>;
 export type RegisterChromeThreadPresentation = (
   owner: Element,
   spec: YieldingPresentationSpec,
-) => ChromeThreadPresentationHandle;
+) => ThreadPresentationHandle;
 
 type PresentationEntry<T extends PresentationSpec = PresentationSpec> = {
   owner: Element;
   spec: T;
-  visible: boolean;
   attached: {
     reader: PrimaryReader;
     detach: () => void;
@@ -356,7 +351,6 @@ export function createThreadPresentation({
       messagesAside = false,
     }: PresentationSpec & { messagesAside?: boolean },
     onFailure: (() => void) | undefined = undefined,
-    visible = true,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
@@ -364,7 +358,6 @@ export function createThreadPresentation({
       messagesAside,
       ...(onFailure ? { onFailure } : {}),
     });
-    reader.setVisible(visible);
     const registration: PrimaryPresentation = { owner, open: reveal, reader };
     primary = registration;
     void present();
@@ -383,12 +376,7 @@ export function createThreadPresentation({
   let authored: PresentationEntry | null = null;
   const restoreYielding = () => {
     if (yielding && !yielding.attached)
-      yielding.attached = attachPresentation(
-        yielding.owner,
-        yielding.spec,
-        undefined,
-        yielding.visible,
-      );
+      yielding.attached = attachPresentation(yielding.owner, yielding.spec);
   };
   // A package's reader takes the place from the chrome's.
   const takePlace = (entry: PresentationEntry) => {
@@ -430,17 +418,13 @@ export function createThreadPresentation({
     owner: Element,
     spec: T,
     install: (entry: PresentationEntry<T>) => void,
-  ): ChromeThreadPresentationHandle => {
-    const entry: PresentationEntry<T> = { owner, spec, visible: true, attached: null };
+  ): ThreadPresentationHandle => {
+    const entry: PresentationEntry<T> = { owner, spec, attached: null };
     install(entry);
     let active = true;
     return Object.freeze({
       get primary() {
         return Boolean(entry.attached);
-      },
-      setVisible(visible: boolean) {
-        entry.visible = visible;
-        entry.attached?.reader.setVisible(visible);
       },
       update: ({ release = false } = {}) => {
         if (active && authored === entry && !entry.attached) takePlace(entry);
@@ -465,20 +449,17 @@ export function createThreadPresentation({
   return {
     present,
     primaryPresentation: () => primary,
-    registerThreadPresentation: (
-      owner: Element,
-      spec: PresentationSpec,
-    ): ThreadPresentationHandle => presentThreads(owner, spec, takePlace),
+    registerThreadPresentation: (owner: Element, spec: PresentationSpec) =>
+      presentThreads(owner, spec, takePlace),
     registerChromeThreadPresentation: (
       owner: Element,
       spec: YieldingPresentationSpec,
-    ): ChromeThreadPresentationHandle =>
+    ) =>
       presentThreads(owner, spec, (entry) => {
         if (yielding)
           throw new Error("The page already has a yielding Thread presentation");
         yielding = entry;
-        if (!authored)
-          entry.attached = attachPresentation(owner, spec, undefined, entry.visible);
+        if (!authored) entry.attached = attachPresentation(owner, spec);
       }),
   };
 }

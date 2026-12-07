@@ -100,7 +100,6 @@ export const selectWidgets = applicationState.selectWidgets;
 export const attachApplicationPresentation = (region        ) =>
   presentation.attach(region);
 const widgetRegion = (widget        ) => `widget:${widget}:render`;
-const widgetRegions = (widget        ) => [widgetRegion(widget)];
 export const attachWidgetPresentation = (widget        ) =>
   presentation.attach(widgetRegion(widget));
 
@@ -262,7 +261,7 @@ export const whenDocumentPresented = () => pipeline.passed();
 export const whenApplicationPresented = () => presentation.whenCurrentPresented();
 export const applicationPresented = () => presentation.currentPresented();
 export const whenWidgetsPresented = (widgets                   ) =>
-  presentation.whenCurrentRegionsPresented(widgets.flatMap(widgetRegions));
+  presentation.whenCurrentRegionsPresented(widgets.map(widgetRegion));
 export const whenApplicationRegionsPresented = (
   regions                   ,
   current                ,
@@ -274,7 +273,7 @@ export const whenProjectionRegionsPresented = (
   current                ,
 ) =>
   whenApplicationRegionsPresented(
-    ["projection:chrome", ...widgets.flatMap(widgetRegions)],
+    ["projection:chrome", ...widgets.map(widgetRegion)],
     current,
   );
 export const watchPresentation = presentation.subscribe;

@@ -878,10 +878,6 @@ def test_page_owned_registry_and_widget_use_the_captured_controller(browser, ser
     readings = int(page.locator("#page-local").get_attribute("data-readings"))
     page.locator("#package-a").click()
     round_trip(page)
-    assert page.evaluate("Number(pageLocal.dataset.readings)") == readings
-    # Under single-tree Effect UI, another widget's action leaves this one's reading as
-    # it was, and reattaching a live Seat node does not trigger a redundant redraw.
-    page.evaluate("document.querySelector('main').append(pageLocal)")
     rendered(page)
     expect(page.locator("#package-a .lf-pick")).to_have_attribute(
         "aria-checked", "true"
@@ -2563,7 +2559,9 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     replacement.get_by_role("button", name=re.compile(r"Which channel\?")).click()
     email = replacement.locator("lf-option#email")
     expect(email).to_be_visible()
-    assert email.evaluate("node => node.getRootNode() === document")
+    assert email.evaluate(
+        "node => node === originalOption && node.getRootNode() === document"
+    )
     with sending(
         page, "answer the unchanged native obligation after reader replacement"
     ):

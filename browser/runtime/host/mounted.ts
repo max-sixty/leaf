@@ -85,7 +85,9 @@ export type MountedApplication = {
   threadActions: ThreadActions;
   dispatchWidget: ReturnType<typeof createCommandDispatch>["dispatchWidget"];
   recordWidgetAction: ReturnType<typeof createCommandDispatch>["recordWidgetAction"];
-  takeBackWidgetAction: ReturnType<typeof createCommandDispatch>["takeBackWidgetAction"];
+  takeBackWidgetAction: ReturnType<
+    typeof createCommandDispatch
+  >["takeBackWidgetAction"];
   invalidateDom: () => Promise<void>;
   flushMarginLayout: (() => void) | undefined;
   registerThreadPresentation: (

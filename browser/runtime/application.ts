@@ -7,9 +7,9 @@
    and the public widget facade reach the mounted application through host/mounted.js.
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
-   (`LeafText`, `MarginClusterView`) into `ChromeApp`, and retire `AtomRead`,
-   `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`, and
-   `records/thread/anchor-placement.ts`'s settle-on-read. */
+   (`LeafText`, `MarginClusterView`, `FloatingPanel`) into one chrome root, and retire
+   `AtomRead`, `state/kept.ts`, `regionPresenter`, `dom/focus.ts`, `dom/keyboard/`,
+   and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { documentRuntime } from "./base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";

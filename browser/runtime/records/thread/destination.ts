@@ -20,7 +20,7 @@
    returning false: Leaf's own chrome, the floating panel, declines a thread about a
    passage under the cards choice, which opens beside its passage, and takes it under
    the panel's (panel/panel-thread-controller.ts, `reveal`). A message whose widgets the primary holds
-   goes there even where it declines (messages.js, `authoredWinnerAtom`). A part the
+   goes there even where it declines (messages.js, `authoredHolders`). A part the
    primary declined uses the page's nearest drawing of its thread: the outlet a widget
    seats it in (surfaces.js, `surfaceFocusTarget`), whose Resolved disclosure opens for
    a resolved thread; then a page preview. A message
@@ -133,7 +133,7 @@ import { renderedUnder, closestAcross } from "../../lib/shadow-tree.js";
 import { deleted, editable } from "../../state/thread/model.js";
 import { openMessageEditIn } from "./message-edit.js";
 import { authoredHolder } from "./messages.js";
-import { drawnThreadId, messageHolding, THREAD } from "./selectors.js";
+import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { createStateAtom, type AtomRead, readAtom } from "../../base/state-atom.js";
 import { documentChangesAtom } from "../../state/semantic-state.js";
@@ -834,31 +834,26 @@ export function createThreadDestinations({
   ) {
     const held = placedAt(readAtom, id)?.messageTarget;
     if (!held) return null;
-    const { message } = held;
-    const targetId = held.element.id;
+    const { message, element } = held;
     const shown = await openPageThread(message, {
       part: "message",
       focus: false,
       travel: false,
       intent,
     });
-    const live = () => (targetId ? messageHolding(targetId)?.element : null) ?? null;
-    const element = live();
-    if (!shown || !element || !element.isConnected) return null;
+    if (!shown || !element.isConnected) return null;
     const arrived = await arrive(
-      () => {
-        const current = live();
-        return current?.isConnected
+      () =>
+        element.isConnected
           ? {
-              where: current,
-              focus: current,
-              scroll: [{ at: current, block: "nearest" }],
+              where: element,
+              focus: element,
+              scroll: [{ at: element, block: "nearest" }],
             }
-          : null;
-      },
+          : null,
       { intent },
     );
-    return arrived ? (live() ?? element) : null;
+    return arrived ? element : null;
   }
 
   // Where a thread holds the user's draft `context`, with its box ready for the caret:

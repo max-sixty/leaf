@@ -10,6 +10,7 @@ const { foldThreads, moved, readThreadRecords } =
 const { share } = await import("/runtime/base/snapshot.js");
 const { threadAttention } = await import("/runtime/records/thread/workflow.js");
 const {
+  authoredSettled,
   threadName,
   prepareAuthoredMessage,
   messageReading,
@@ -994,8 +995,9 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { defineWidget, HoldReading, ShowHeld, widgetProps } =
+  const { HoldReading, ShowHeld, widgetProps } =
     await import("/runtime/effect-widget.js");
+  const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("/runtime/host/widget-seat.js");
   const { mountTree, walkSource } = await import("/runtime/readings/authored-tree.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
@@ -1046,7 +1048,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
     ShowThenReply: { text: Schema.String },
     ReplyThenShow: { text: Schema.String },
   });
-  defineWidget(
+  defineTestWidget(
     Tag,
     Html.component({
       name: "TestHoldReadingHost",
@@ -1099,7 +1101,7 @@ test("HoldReading + ShowHeld admits a held update and same-turn update in either
   template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
   const tree = mountTree(container, walkSource(template.content));
   try {
-    await flushMicrotasks();
+    await afterTask();
     const host = container.querySelector(Tag);
     assert.ok(host);
     const box = host.querySelector("[data-shown]");
@@ -1588,8 +1590,10 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
       never,
     );
     const painted = accepted.paint();
-    // The callback follows the thread's draw before asynchronous preparation.
+    // The callback follows the thread's draw, and the draws that move the widgets of
+    // its messages, before asynchronous preparation.
     await afterTask();
+    await authoredSettled();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;
@@ -1684,81 +1688,82 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
   assert.equal(message.markdown, text);
 });
 
-test("AuthoredWinner reactively arbitrates inline widget ownership by rank and surface visibility", async () => {
+test("the widgets of every drawing's messages stand before settling resolves", async () => {
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { loadMarkdown } = await import("/runtime/lib/markdown.js");
-  const { authoredWinnerAtom, HOLDS, MessageHandle } =
+  const { MessageHandle, HOLDS, settleDrawn } =
     await import("/runtime/records/thread/messages.js");
-  adoptRegistry({ $layer: { generation: "authored-winner-arbitration" } });
+  adoptRegistry({ $layer: { generation: "authored-settling" } });
   assert.equal(await loadMarkdown(), true);
-  const text = "<p>The authored answer.</p>";
-  const source = agent("winner-msg", { kind: "comment", text, html: true });
-  const prepared = await prepareAuthoredMessage(source, source.id);
-  const [thread] = readThreadRecords(
-    [servedThread([source])],
-    {
-      ...NO_DOCUMENT,
-      messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
-    },
-    new Map(),
-    [],
-  );
-  const reading = (authoredRank) =>
-    messageReading(thread.root, {
-      agent: "the agent",
-      authoredRank,
-      workflows: [],
-    });
-  const makeHandle = () =>
-    new MessageHandle(
-      { reply: {}, edit: { drawn: () => {} } },
-      { redraw: () => Promise.resolve(), committed: () => Promise.resolve() },
+  // Two agent messages holding HTML, each prepared as the page prepares them.
+  const read = async (id) => {
+    const text = `<p>The ${id} answer.</p>`;
+    const source = agent(id, { kind: "comment", text, html: true });
+    const prepared = await prepareAuthoredMessage(source, source.id);
+    const [thread] = readThreadRecords(
+      [servedThread([source])],
+      {
+        ...NO_DOCUMENT,
+        messageBodies: new Map([[source.id, new Map([[source.id, prepared.body]])]]),
+      },
+      new Map(),
+      [],
     );
-  const margin = makeHandle();
-  const reader = makeHandle();
-  const aside = makeHandle();
-  const winner = () => readAtom(authoredWinnerAtom(thread.root.key));
-  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const seen = [];
-  const unsubscribe = documentRuntime.registry.subscribe(
-    authoredWinnerAtom(thread.root.key),
-    (id) => seen.push(id),
-    { immediate: true },
+    return (authoredRank) =>
+      messageReading(thread.root, {
+        agent: "the agent",
+        authoredRank,
+        workflows: [],
+      });
+  };
+  const first = await read("settling-first");
+  const second = await read("settling-second");
+  // A drawing of a message whose owner draws it again as a later task's work, as a
+  // view's draw lands; `redrawn` lists the draws that have landed.
+  const redrawn = [];
+  const drawing = (name) => {
+    const node = document.createElement("div");
+    const handle = new MessageHandle(
+      { reply: {}, edit: { drawn: () => {} } },
+      {
+        redraw: () =>
+          new Promise((landed) =>
+            setTimeout(() => {
+              redrawn.push(name);
+              landed();
+            }),
+          ),
+        committed: () => Promise.resolve(),
+      },
+    );
+    return { node, handle };
+  };
+  // The margin's drawing of the first message holds its widgets.
+  const margin = drawing("margin");
+  document.body.append(margin.node);
+  margin.handle.drew(margin.node);
+  margin.handle.present(first(HOLDS.margin));
+  settleDrawn(Promise.resolve());
+  await authoredSettled();
+  // The reader draws the first message too; it outranks the margin once its draw shows
+  // it, so settling moves the widgets there, which draws both again.
+  const reader = drawing("reader");
+  reader.handle.present(first(HOLDS.reader));
+  settleDrawn(
+    Promise.resolve().then(() => {
+      document.body.append(reader.node);
+      reader.handle.drew(reader.node);
+    }),
   );
-  try {
-    margin.present(reading(HOLDS.margin), { visible: true });
-    assert.equal(winner(), margin.claimId);
-    // Higher-rank reader takes ownership synchronously before draw.
-    reader.present(reading(HOLDS.reader), { visible: true });
-    assert.equal(winner(), reader.claimId);
-    // Hiding the panel hands ownership back to margin reactively.
-    reader.setClaimVisible(false);
-    assert.equal(winner(), margin.claimId);
-    // Aside yields to margin, then takes over when margin starts closing/fading.
-    aside.present(reading(HOLDS.aside));
-    assert.equal(winner(), margin.claimId);
-    margin.setClaimVisible(false);
-    assert.equal(winner(), aside.claimId);
-    // Retiring every claim while a subscriber stays alive and presenting a replacement
-    // hands ownership to the replacement rather than stranding the winner on null (F8).
-    margin.retire();
-    reader.retire();
-    aside.retire();
-    assert.equal(winner(), null);
-    const replacement = makeHandle();
-    try {
-      replacement.present(reading(HOLDS.reader), { visible: true });
-      assert.equal(winner(), replacement.claimId);
-      assert.equal(seen.at(-1), replacement.claimId);
-    } finally {
-      replacement.retire();
-    }
-  } finally {
-    unsubscribe();
-    margin.retire();
-    reader.retire();
-    aside.retire();
-  }
+  // Another part draws the second message, whose widgets need no move.
+  const part = drawing("part");
+  document.body.append(part.node);
+  part.handle.drew(part.node);
+  part.handle.present(second(HOLDS.reader));
+  settleDrawn(Promise.resolve());
+  await authoredSettled();
+  assert.deepEqual(redrawn.toSorted(), ["margin", "reader"]);
+  for (const { node } of [margin, reader, part]) node.remove();
 });
 
 test("a pending edit does not reuse the stale captured body.text, and a pending undo of one keeps it", () => {

@@ -15,9 +15,11 @@
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
 
+import { Buffer } from "node:buffer";
 import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
@@ -282,10 +284,24 @@ function withTypescriptSource(url) {
   return mapped.href;
 }
 
+const TEST_WIDGETS = Symbol.for("leaf.testWidgets");
+globalThis[TEST_WIDGETS] ??= new Map();
+const effectAdapts = effectUiAdaptations();
+
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === "node:assert/strict" && context.parentURL !== ASSERT)
       return { url: ASSERT, shortCircuit: true };
+    const testWidget = /^\/widgets\/([a-z0-9-]+)\.js(?:\?.*)?$/.exec(specifier);
+    if (testWidget && globalThis[TEST_WIDGETS].has(testWidget[1])) {
+      const tag = testWidget[1];
+      return {
+        url: `data:text/javascript,${encodeURIComponent(
+          `export default globalThis[Symbol.for("leaf.testWidgets")].get(${JSON.stringify(tag)});`,
+        )}`,
+        shortCircuit: true,
+      };
+    }
     // An unanswered one falls through, so it reads as the module Node could not find
     // rather than as a missing file at a path the layer would never have served it at.
     const file =
@@ -314,6 +330,18 @@ registerHooks({
     const mapped = withTypescriptSource(resolved.url);
     if (mapped) return { url: mapped, shortCircuit: true };
     return resolved;
+  },
+  load(url, context, next) {
+    const loaded = next(url, context);
+    if (!url.startsWith("file:") || !url.includes("/node_modules/")) return loaded;
+    const at = fileURLToPath(url);
+    const match = effectAdapts.find(({ file }) => file.test(at));
+    if (!match || loaded.source === undefined) return loaded;
+    const text =
+      typeof loaded.source === "string"
+        ? loaded.source
+        : Buffer.from(loaded.source).toString("utf8");
+    return { ...loaded, source: match.edit(text, at) };
   },
 });
 

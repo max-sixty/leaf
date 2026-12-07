@@ -410,9 +410,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         "data-rendered-choice", "chosen"
     )
     assert page.evaluate("allReady") is False
-    assert "widget:page-local:render" in page.evaluate(
-        "readLeafPresentation().pending"
-    )
+    assert "widget:page-local:render" in page.evaluate("readLeafPresentation().pending")
     page.evaluate("pagePreparation.release('page')")
     page.wait_for_function("allReady")
 

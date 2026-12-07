@@ -222,6 +222,7 @@ import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
   anchorLabel,
+  releaseAuthoredUnder,
   threadHeadingWords,
   threadPassage,
 } from "../../records/thread/messages.js";
@@ -252,7 +253,7 @@ import {
 import { keys } from "../../dom/keyboard/scopes.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { threadFocusDestination } from "../../records/thread/focus.js";
-import { pruneThreadSeat, setThreadSeatVisible } from "../../records/thread/inline.js";
+import { pruneThreadSeat } from "../../records/thread/inline.js";
 import {
   dismissReply,
   replyIsEditing,
@@ -1536,7 +1537,6 @@ export function createThreadPreview({
       dismiss();
       openInPanel(shownThread.id);
     };
-    setThreadSeatVisible(body, true);
     const rendered = renderMarginThread(body, shownThread, {
       // The card's head line, which the thread draws with its notice, Next unread and
       // settlement among the card's own controls (thread-view.js, `HeadLine`). Its title
@@ -1683,9 +1683,6 @@ export function createThreadPreview({
     delete preview.dataset.lfThreadPlacement;
     // The card this close fades, which a later close of another card takes over.
     const fading = shownBody;
-    // Immediately yield authored message widget ownership to any other open surface
-    // even while this card fades out inertly.
-    if (fading) setThreadSeatVisible(fading, false);
     const hide = () => {
       if (current() || shownBody !== fading) return;
       placementDriver.stop();
@@ -1715,6 +1712,8 @@ export function createThreadPreview({
       invalidate(cardDrawn);
       fade.finished.then(hide, hide);
     } else hide();
+    // The widgets of a reply the card held go back to another drawing of it.
+    releaseAuthoredUnder(preview);
     onClose(closed);
   }
 

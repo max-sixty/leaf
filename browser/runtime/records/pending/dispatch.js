@@ -24,11 +24,12 @@ import { widgetAnswered } from "../obligations/answer.js";
 
 
 import { readAtom,               } from "../../base/state-atom.js";
-import { immutable, undoCandidates,                    } from "../../state/widget-reading.js";
 import {
-  descriptorStillMatches,
-  widgetDescriptor,
-} from "../widget-descriptors.js";
+  immutable,
+  undoCandidates,
+
+} from "../../state/widget-reading.js";
+import { descriptorStillMatches, widgetDescriptor } from "../widget-descriptors.js";
 
 
 
@@ -179,10 +180,7 @@ export function createCommandDispatch() {
         ? units.get(args.unit ?? "")
         : units.values().next().value;
     if (!candidate) return null;
-    return dispatchWidget(descriptor, {
-      kind: "undo",
-      target: ("attempt" in candidate ? candidate.attempt : null) ?? candidate.id,
-    });
+    return current().withdraw(candidate);
   };
   return Object.freeze({
     ledger,

@@ -132,7 +132,9 @@ function deliveredSource(
     return Object.hasOwn(sources, source) ? (sources[source] ?? null) : null;
   }).pipe(
     Atom.map((reading) =>
-      reading ? snapshotForSource({ [source]: reading }, source, declaration, input) : null,
+      reading
+        ? snapshotForSource({ [source]: reading }, source, declaration, input)
+        : null,
     ),
   );
   type Delivered = Supplied & { readonly claims: number };

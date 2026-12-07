@@ -14,8 +14,8 @@
    cues nothing it already holds, and admission and later descriptor paints never replay
    the cue. The fragment is captured inertly before its first upgrade; presentation
    waits for preparation before capturing typed authored state. */
-import { Atom, Equal,           } from "/vendor/effect-ui.js";
-import { setRenderedChildren } from "../../dom/dom-children.js";
+
+import { leadChildren, setRenderedChildren } from "../../dom/dom-children.js";
 import {
   loadMarkdown,
   markdownReady,
@@ -24,6 +24,7 @@ import {
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
+import { PENDING_TASK,                       } from "../../lib/pending-task.js";
 import { reportPageError } from "../../transport/layer-client.js";
 import {
   deleted,
@@ -66,6 +67,7 @@ import {
 } from "../../base/voice.js";
 import {
   indexSourceById,
+  mountTree,
   walkSource,
 
 } from "../../readings/authored-tree.js";
@@ -88,7 +90,7 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { importWidgetModules, loadWidgetDependencies } from "../widget-loader.js";
+import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
 import { draftsAtom, loadDraft } from "../drafts.js";
 import { draftedThreads, threadStateAtom } from "./state.js";
 import { showsContents } from "../../dom/geometry.js";
@@ -100,7 +102,7 @@ import {
   documentChangesAtom,
   pageClaimedAtom,
 } from "../../state/semantic-state.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
+import { readAtom,               } from "../../base/state-atom.js";
 
 
 
@@ -425,13 +427,19 @@ export function draftPreview(
   };
 }
 
-// Each wording of an agent's authored HTML message prepares once into immutable `Source`
-// nodes and an inert `sourceBox` (never mounted as a live Effect UI tree). Every open
-// thread view draws those `Source` nodes inline under the reactively-derived winning
-// visible holder (`AuthoredWinner`), so widgets mount directly in the visible DOM with
-// zero detached trees or post-draw settling passes. `sourceBox` stays inert solely for
-// `keepMessageElement` lookups when no thread view is open. An edit prepares a new
-// wording and swaps the adopted source index cleanly.
+// A rollback can withdraw an authored island, but a retry may not instantiate it
+// twice. Its native identity is independent of the prose cache. Each wording of a
+// message has an island of its own, so a drawing that holds back an agent's edit
+// (held-news.js) keeps drawing the words and controls it shows, and the reading the
+// page adopts decides which island the message's widgets answer for
+// (`islandChange`). Each island lives until the page reloads, one for each edit an
+// agent makes to a message holding HTML, which is rare. An edit redraws its
+// message's island whole, so a value typed into a field in it, an open disclosure
+// or focus there is lost: a rare path, which redraws rather than carrying a
+// mechanism of its own (SOUL.md, "Keep Leaf's code plain"). For
+// the same reason a thread gesture names no wording: one a tab makes before an
+// edit reaches it is read in the wording in force when it lands
+// (`events.message_wording`).
 
 
 
@@ -447,13 +455,55 @@ export function draftPreview(
 
 
 
-/** Each message → its prepared wordings by the Markdown each was prepared from. */
+
+/** Each message → its islands by the Markdown each was prepared from. */
 const authoredMessages = new Map                                              ();
-/** Each message → the prepared wording the adopted reading indexes its widgets from. */
+/** Each message → the island the adopted reading draws its widgets from. */
 const adoptedIslands = new Map                                 ();
+/** Replaced islands still held by an active `IslandHost` Mount until its scope releases. */
+const retiredIslands = new Set                         ();
+/** Live `IslandHost` Mounts holding each prepared island container (Effect scope owned). */
+const islandHolders = new Map                                 ();
+const islandByContainer = new WeakMap                                  ();
 
+const closeIsland = (island                         ) => {
+  if (island.indexToken) {
+    dropSourceIndex(island.scope, island.indexToken);
+    island.indexToken = null;
+  }
+  island.tree?.close();
+  island.tree = null;
+  island.container.replaceChildren();
+};
+
+/** Acquire a prepared message island inside an `IslandHost` Mount's Effect scope after
+ *  its container is connected into the slot; mounts the island's `AuthoredTree` live and
+ *  closes a retired island deterministically when its last holder releases. */
+export function acquireIsland(container         )             {
+  const island = islandByContainer.get(container);
+  if (!island) return () => {};
+  islandHolders.set(island, (islandHolders.get(island) ?? 0) + 1);
+  if (!island.tree) {
+    if (!island.indexToken)
+      island.indexToken = setSourceIndex(island.scope, island.sourceIndex);
+    island.tree = mountTree(island.container, island.sourceNodes);
+    void dressCode(island.container);
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const remaining = (islandHolders.get(island) ?? 1) - 1;
+    if (remaining > 0) {
+      islandHolders.set(island, remaining);
+      return;
+    }
+    islandHolders.delete(island);
+    if (retiredIslands.delete(island)) closeIsland(island);
+  };
+}
 // The markup a drawing that doesn't hold an authored message draws in its place
-// (`AuthoredWinner`): the message less what a second copy would duplicate, each id
+// (`authoredHolders`): the message less what a second copy would duplicate, each id
 // and each custom element, which a module upgrades once. A widget set among words
 // (`inline`) leaves its words, and any other goes whole, as a choice the drawing
 // asks in its own controls does. The innermost named group round a widget that asks,
@@ -484,11 +534,12 @@ function heldElsewhere(message            ) {
   return copy.innerHTML;
 }
 
-/** What adopting a reading changes about the prepared authored messages its reading
- *  indexes, against the reading adopted before it: `retired`, the widget ids a prior
- *  wording held that this reading doesn't, as when an edit rewrote the message or left
- *  it no HTML; and `commit`, which registers this reading's `Source` index and inert
- *  closed-thread element lookup once the page adopts it. */
+/** What adopting a reading changes about the islands its messages draw their widgets
+ * from, against the reading adopted before it: `retired`, the widget ids an island
+ * held that its message's island in this reading doesn't, as when an edit rewrote
+ * the message or left it no HTML; and `commit`, which makes this reading's islands
+ * the adopted ones once the page adopts it. `prepared` is null for a message drawn
+ * as Markdown alone. A message whose island is unchanged costs one lookup. */
 export function islandChange(
   entries
 
@@ -515,10 +566,14 @@ export function islandChange(
       for (const [key, prior, prepared] of changed) {
         if (prior) {
           for (const id of prior.sourceIndex.keys())
-            dropMessageElement(id, prior.sourceBox);
-          if (prior.indexToken) {
-            dropSourceIndex(prior.scope, prior.indexToken);
-            prior.indexToken = null;
+            dropMessageElement(id, prior.container);
+          // Keep a held projection's island open until its `IslandHost` scope releases;
+          // close unheld islands immediately.
+          if ((islandHolders.get(prior) ?? 0) > 0) {
+            retiredIslands.add(prior);
+          } else {
+            retiredIslands.delete(prior);
+            closeIsland(prior);
           }
           if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
         }
@@ -526,15 +581,32 @@ export function islandChange(
           adoptedIslands.delete(key);
           continue;
         }
+        retiredIslands.delete(prepared);
         adoptedIslands.set(key, prepared);
+        // Adoption registers the scope's Source index and mounts the live `AuthoredTree`
+        // so adopted message widgets are immediately addressable; `acquireIsland` tracks
+        // live `IslandHost` holders so retired islands close deterministically on release.
         if (!prepared.indexToken) {
           prepared.indexToken = setSourceIndex(prepared.scope, prepared.sourceIndex);
         }
+        if (!prepared.tree) {
+          prepared.tree = mountTree(prepared.container, prepared.sourceNodes);
+          void dressCode(prepared.container);
+        }
         for (const id of prepared.sourceIndex.keys())
-          keepMessageElement(id, prepared.sourceBox, prepared.body.document);
+          keepMessageElement(id, prepared.container, prepared.body.document);
       }
     },
   };
+}
+
+let onMessagePendingTask                                             = null;
+/** Register the host pending-task handler so adopted message islands forward
+ *  `PendingTaskEvent` before connecting to `document`. */
+export function setMessagePendingTaskHandler(
+  handler                                   ,
+) {
+  onMessagePendingTask = handler;
 }
 
 export async function prepareAuthoredMessage(
@@ -554,7 +626,7 @@ export async function prepareAuthoredMessage(
     const markup = renderAuthoredMarkdown(source, pageLinks);
     // Parse via `<template>` so `<noscript>` stays text, declarative shadow templates
     // (including `shadowrootmode="closed"`) stay readable as `<template>` children, and
-    // no custom elements run before an open view draws them inline.
+    // no custom elements run before adoption.
     const parser = document.createElement("template");
     parser.innerHTML = markup;
     const sourceBox = document.createElement("div");
@@ -563,10 +635,8 @@ export async function prepareAuthoredMessage(
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    await Promise.all([
-      loadWidgetDependencies(sourceBox),
-      importWidgetModules(sourceBox),
-    ]);
+    await loadWidgetDependencies(sourceBox);
+    warmWidgetModules(sourceBox);
     const elsewhere = heldElsewhere(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",
@@ -575,6 +645,11 @@ export async function prepareAuthoredMessage(
     });
     const authored = stageAuthoredStates(sourceBox);
     const text = says(sourceBox);
+    const container = document.createElement("div");
+    container.className = "lf-msg-text";
+    container.addEventListener(PENDING_TASK, (event) =>
+      onMessagePendingTask?.(event                    ),
+    );
     const scope              = { kind: "message", thread, message: message.id };
     const sourceNodes = walkSource(sourceBox, {
       scope,
@@ -592,9 +667,11 @@ export async function prepareAuthoredMessage(
       descriptors,
       sourceNodes,
       sourceIndex: indexSourceById(sourceNodes),
-      sourceBox,
+      container,
+      tree: null,
       indexToken: null,
     };
+    islandByContainer.set(container, prepared);
     islands.set(source, prepared);
   }
   for (const descriptor of prepared.descriptors.values())
@@ -606,7 +683,7 @@ export async function prepareAuthoredMessage(
       throw new TypeError("an authored message changed its document identity");
   return prepared;
 }
-// The prepared wording a drawing shows, keyed by its Markdown (`messageReading`).
+// The island of the wording a drawing shows, its Markdown (`messageReading`).
 const authoredMessage = (message
 
 
@@ -620,101 +697,110 @@ const authoredMessage = (message
   return prepared;
 };
 
-// Which drawing of an authored message renders its live widgets inline (`drawSource`).
-// A message can stand in several drawings at once (the primary reader's, a margin card,
-// a seat on the page, On Me's card); the visible claim of highest `authoredRank`
-// (`HOLDS`) wins reactively through `AuthoredWinner`, first among equals. Every other
-// drawing draws `heldElsewhere` prose. Claims update synchronously before each view's
-// draw so render #1 mounts inline widgets directly without detached trees or a second
-// settling pass.
-//
+// Which drawing of an authored message holds its widgets, the one instance above. A
+// message can stand in several drawings at once (the primary reader's, a margin card, a
+// seat on the page, On Me's card), and the shown one of highest `authoredRank`
+// (`HOLDS`) holds them, the first to draw it among equals. Every other drawing draws
+// only the message's words: the holder is then the one shown, so the widgets already
+// stand in view. A drawing shown as it draws takes them where it should hold them, as
+// does the first to draw them, and after each draw the holder is settled again among
+// the drawings shown, so one hidden in a fold or a closed card gives them to one in
+// view. A drawing not yet placed in the page, as a card draws before its owner places
+// it, is neither shown nor hidden: it waits for that settling to take them, and keeps
+// what it holds. Whichever drawings gain or lose them draw again at once, as their own
+// containers would not.
 // Each drawing's `authoredRank`, highest first: the primary reader's view of the
 // conversation, a margin card, a thread drawn in the page, and a drawing aside from the
 // conversation, as On Me's cards are (primary-reader.js, `messagesAside`). A drawing
 // aside holds the widgets only while no other drawing shows the message, so opening On
 // Me takes no choice out of a thread the user sees, and no arrival lands in it
-// (`authoredHolder`).
+// (`authoredHolder`). Rejected: On Me's card ranking as the primary
+// reader's view, so opening it empties a thread on the page of its widgets.
 export const HOLDS = Object.freeze({ reader: 4, margin: 3, page: 2, aside: 1 });
+// A drawing of a message: its element, null before its first draw, the reading it drew,
+// and how its owner draws it again, whose promise is that draw's.
 
 
 
 
 
-
-
-
-
-const claimsByKey = new Map
-
-
- ();
-let nextClaimId = 0;
-
-function claimsAtomFor(key        ) {
-  let state = claimsByKey.get(key);
-  if (!state) {
-    state = createStateAtom                          ([]);
-    claimsByKey.set(key, state);
-  }
-  return state;
-}
-
-function upsertAuthoredClaim(key        , claim               ) {
-  const state = claimsAtomFor(key);
-  const list = state.peek();
-  const index = list.findIndex((item) => item.claimId === claim.claimId);
-  if (index >= 0) {
-    const existing = list[index];
-    if (
-      existing &&
-      existing.messageId === claim.messageId &&
-      existing.rank === claim.rank &&
-      existing.visible === claim.visible &&
-      existing.handle === claim.handle
-    )
-      return;
-    const updated = [...list];
-    updated[index] = claim;
-    state.set(updated);
-  } else {
-    state.set([...list, claim]);
-  }
-}
-
-function removeAuthoredClaim(key        , claimId        ) {
-  const state = claimsByKey.get(key);
-  if (!state) return;
-  const list = state.peek();
-  const filtered = list.filter((item) => item.claimId !== claimId);
-  if (filtered.length === list.length) return;
-  state.set(filtered);
-}
-
-const winningClaim = (claims                          )                       => {
-  let best                       = null;
-  for (const claim of claims) {
-    if (!claim.visible) continue;
-    if (!best || claim.rank > best.rank) best = claim;
-  }
-  return best;
+const authoredDrawings = new Map                               ();
+const authoredHolders = new Map                          ();
+const shown = (view                  ) => {
+  const node = view.node;
+  return Boolean(node?.isConnected && showsContents(node));
 };
-
-/** Per-message winning `claimId` atom (`O(1)` updates per message key), subscribed by
- *  `ThreadMessages` (`transcript.ts`). */
-export const authoredWinnerAtom = Atom.family((key        ) =>
-  Atom.make((get)                => winningClaim(get(claimsAtomFor(key).atom))?.claimId ?? null),
-);
-
+const hidden = (view                  ) => {
+  const node = view.node;
+  return Boolean(node?.isConnected && !showsContents(node));
+};
+const outranks = (a                  , b                  ) =>
+  (a.model?.authoredRank ?? 0) > (b.model?.authoredRank ?? 0);
+// The draws settling the widgets of `key` asks for.
+function settleAuthored(key        )                     {
+  const drawings = authoredDrawings.get(key) ?? new Set();
+  const holder = authoredHolders.get(key);
+  const held = holder && drawings.has(holder) && !hidden(holder) ? holder : null;
+  let best = null;
+  for (const view of drawings)
+    if (shown(view) && (!best || outranks(view, best))) best = view;
+  if (!best || best === holder || (held && !outranks(best, held))) return [];
+  authoredHolders.set(key, best);
+  return [best.redraw(), ...(holder && drawings.has(holder) ? [holder.redraw()] : [])];
+}
+// The messages a drawing drew since the holders were last settled, which its owner
+// settles once that draw has committed (`settleDrawn`), since settling reads which
+// drawings are shown.
+const unsettled = new Set        ();
+// Every settling so far, which resolves once the drawings each moved widgets between
+// have drawn again (`authoredSettled`).
+let settling                = Promise.resolve();
+/** Settle which drawing holds the widgets of each message drawn since the last
+ * settling, once `drawn`, the draw its owner just started, has committed. Each owner
+ * settles the messages it drew, after its own draw. */
+export function settleDrawn(drawn                  ) {
+  if (!unsettled.size) return;
+  const keys = [...unsettled];
+  unsettled.clear();
+  // A drawing that gained or lost widgets asks its owner for a draw, whose commit this
+  // waits for. Each settling joins those before it, since a later one with no widgets
+  // to move ends sooner.
+  settling = Promise.all([
+    settling,
+    drawn.then(() => Promise.all(keys.flatMap(settleAuthored))),
+  ]).then(() => {});
+}
+/** Resolves once the widgets of every message drawn so far stand in the drawing that
+ * holds them, as a reader that lands the user in what it drew waits for. */
+export const authoredSettled = () => settling;
+function releaseAuthored(key        , view                  ) {
+  if (authoredHolders.get(key) !== view) return;
+  authoredHolders.delete(key);
+  const nextDraws = settleAuthored(key);
+  // Hand off the live message container atomically (`moveBefore` via `leadChildren`)
+  // BEFORE the retiring projection tears down and detaches it, so live iframes and
+  // focus survive closing the winning projection when another projection stands open.
+  const winner = authoredHolders.get(key);
+  const island = adoptedIslands.get(key);
+  if (nextDraws.length && winner && winner !== view && island?.container.isConnected) {
+    const slot = winner.node?.querySelector(":scope > .lf-msg-body > [data-lf-island]");
+    if (slot?.isConnected && island.container.parentNode !== slot) {
+      leadChildren(slot, [island.container]);
+    }
+  }
+}
+// Lets go of the widgets the drawings under `root` hold, as a card closing does.
+export function releaseAuthoredUnder(root         ) {
+  for (const [key, view] of [...authoredHolders])
+    if (root.contains(view.node)) releaseAuthored(key, view);
+}
 // The drawn message holding the widgets of the message `id`, if a drawing holds them,
 // where an arrival at the message lands (destination.js). None while a drawing aside
 // holds them, since no thread opens there.
 export function authoredHolder(id        ) {
-  for (const state of claimsByKey.values()) {
-    const winner = winningClaim(state.peek());
-    if (!winner || winner.messageId !== id || winner.rank === HOLDS.aside) continue;
-    const node = winner.handle.node;
-    if (node?.isConnected && showsContents(node)) return node;
-  }
+  for (const view of authoredHolders.values())
+    if (view.model?.id === id && view.model.authoredRank !== HOLDS.aside && shown(view))
+      return view.node;
   return null;
 }
 // What the message said before its last rewrite, as its mark previews it: how long ago
@@ -816,7 +902,7 @@ export function messageReading(
     // one this tab is still sending isn't.
     linkable: !message.pending,
     // Where this drawing ranks among those that may hold the message's widgets
-    // (`authoredWinnerAtom`); 0 for one that never does.
+    // (`authoredHolders`); 0 for one that never does.
     authoredRank,
     reactions: message.reactions,
   });
@@ -854,30 +940,30 @@ let palettes = 0;
 /** One drawing of one message, which the view of its thread's messages draws
  * (transcript.js) from the row this reads (`present`). It holds what the drawing holds
  * beyond the message's reading: the message's rewrite while one stands open here
- * (message-edit.js), whether a kept rewrite waits, and its authored-message claim
- * (`authoredWinnerAtom`). The rewrite's editor is a retained node placed via `Adopt`;
- * authored messages render inline via `drawSource` under the winning claim. `node` finds
- * the message's element in what the view last drew, `redraw` asks the drawing's owner to
- * draw it again from the reading it drew last, and `committed` resolves once the draw the
- * owner last started or asked for has committed. */
-export class MessageHandle {
+ * (message-edit.js), whether a kept rewrite waits, and whether this drawing holds the
+ * message's widgets (`authoredHolders`). The rewrite's editor and the widgets are
+ * retained nodes the view places in the boxes it draws for them. `node` finds the
+ * message's element in what the view last drew, `redraw` asks the drawing's owner
+ * to draw it again from the reading it drew last, as a drawing taking the widgets from
+ * another does, and `committed` resolves once the draw the owner last started or asked
+ * for has committed. */
+export class MessageHandle                             {
   // The id of the reply's list of reactions, which its trigger names (reaction-strips.js).
            paletteId = `lf-reactions-${++palettes}`;
-           claimId = `lf-authored-claim-${++nextClaimId}`;
            redraw                        ;
            committed                        ;
 
   #commands;
   #element                     = null;
   #model                        = null;
+  // Bumped each time this drawing takes the message's widgets back from another.
+  #authoredTake = 0;
   #editor                       = null;
   // A drawing's words under its open rewrite (`present`).
   #drawing                         = null;
   // Whether the message's head says a kept rewrite waits, as it last drew.
   #kept = false;
   #stopKept                      = null;
-  #visible = true;
-  #claimedKey                = null;
 
   constructor(
     commands                                         ,
@@ -922,22 +1008,11 @@ export class MessageHandle {
   #arrival = false;
 
   /** The row the view draws for `model`; `arrived` where a message new to this drawing
-   *  arrives in a thread already drawn, which tints it as it first draws. `visible`
-   *  updates reactive `authoredWinnerAtom` arbitration synchronously before the draw. */
-  present(
-    model                ,
-    {
-      arrived = false,
-      visible = true,
-    }
-
-
-      = {},
-  ) {
+   * arrives in a thread already drawn, which tints it as it first draws. */
+  present(model                , { arrived = false }                        = {}) {
     const prior = this.#model;
     if (!prior && (model.pending || arrived)) this.#arrival = true;
     this.#model = model;
-    this.#visible = visible;
     // The drawing the user opened the rewrite in draws its editor (`message-edit.js`); a
     // closed editor goes with its subscription and keys.
     const editing = model.editable && holdsMessageEdit(model.id, this);
@@ -974,57 +1049,55 @@ export class MessageHandle {
         if (now && keptRewrite(now.id) !== this.#kept && this.node)
           this.#commands.edit.paint(this.node);
       });
-    const sourceNodes = model.body.authored ? authoredMessage(model).sourceNodes : null;
-    this.#publishClaim();
+    const holds = this.#hold(model);
+    const container = holds ? authoredMessage(model).container : null;
+    const slot = this.node?.querySelector(":scope > .lf-msg-body > [data-lf-island]");
+    if (container && container.parentNode !== slot) this.#authoredTake++;
     if (editor && model.body.drawing && !this.#drawing) {
       this.#drawing = document.createElement("span");
       this.#drawing.className = "lf-drawing-reference";
       this.#drawing.textContent = "Drawing comment";
     }
     this.#commands.edit.drawn();
-    return Object.freeze(
-      Equal.byReferenceUnsafe({
-        ...model,
-        kept,
-        claimId: this.claimId,
-        sourceNodes,
-        editor: editor && {
-          node: editor.node,
-          actions: editor.actions,
-          drawing: model.body.drawing ? this.#drawing : null,
-        },
-        palette: this.paletteId,
-        handle: this,
-      }),
-    );
+    return Object.freeze({
+      ...model,
+      kept,
+      holds,
+      island: container && { container, take: this.#authoredTake },
+      editor: editor && {
+        node: editor.node,
+        actions: editor.actions,
+        drawing: model.body.drawing ? this.#drawing : null,
+      },
+      palette: this.paletteId,
+      handle: this,
+    });
   }
 
-  #publishClaim() {
-    const model = this.#model;
-    const nextKey =
-      model?.body.authored && model.authoredRank ? messageKey(model) : null;
-    if (this.#claimedKey && this.#claimedKey !== nextKey) {
-      removeAuthoredClaim(this.#claimedKey, this.claimId);
-      this.#claimedKey = null;
+  // Whether this drawing holds the message's widgets (`authoredHolders`), taking them
+  // where it should, and letting the drawing it took them from draw again.
+  #hold(model                ) {
+    if (!model.body.authored) return false;
+    const key = messageKey(model);
+    if (model.authoredRank) {
+      let drawings = authoredDrawings.get(key);
+      if (!drawings) authoredDrawings.set(key, (drawings = new Set()));
+      drawings.add(this);
+      const holder = authoredHolders.get(key);
+      const holding = holder && drawings.has(holder);
+      if (
+        holder !== this &&
+        (holding
+          ? shown(this) && (hidden(holder) || outranks(this, holder))
+          : !hidden(this))
+      ) {
+        authoredHolders.set(key, this);
+        // The drawing these widgets left draws the way here instead.
+        if (holding) void holder.redraw();
+      }
+      unsettled.add(key);
     }
-    if (nextKey && model) {
-      upsertAuthoredClaim(nextKey, {
-        claimId: this.claimId,
-        messageId: model.id,
-        rank: model.authoredRank,
-        visible: this.#visible,
-        handle: this,
-      });
-      this.#claimedKey = nextKey;
-    }
-  }
-
-  /** Update whether this drawing's authored message claim is currently visible (for
-   *  example when its enclosing surface hides, fades out, or folds). */
-  setClaimVisible(visible         ) {
-    if (this.#visible === visible) return;
-    this.#visible = visible;
-    this.#publishClaim();
+    return authoredHolders.get(key) === this;
   }
 
   // Act on the message's element, where the view still draws it.
@@ -1075,15 +1148,17 @@ export class MessageHandle {
     this.#editor?.putAside();
   }
 
-  // The drawing goes, unless its owner draws it again: it releases its authored-message
-  // claim and its rewrite's editor.
+  // The drawing goes, unless its owner draws it again: it lets go of the widgets it
+  // holds and of its rewrite's editor.
   retire() {
-    if (this.#claimedKey) {
-      removeAuthoredClaim(this.#claimedKey, this.claimId);
-      this.#claimedKey = null;
-    }
     const model = this.#model;
-    if (model) releaseMessageEdit(model.id, this);
+    if (model) {
+      const key = messageKey(model);
+      authoredDrawings.get(key)?.delete(this);
+      if (!authoredDrawings.get(key)?.size) authoredDrawings.delete(key);
+      releaseAuthored(key, this);
+      releaseMessageEdit(model.id, this);
+    }
     this.#editor?.dispose();
     this.#editor = null;
     this.#stopKept?.();

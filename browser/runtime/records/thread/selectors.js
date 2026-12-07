@@ -132,17 +132,12 @@ export function dropMessageElement(id        , container         ) {
   if (keptMessageElements.get(id)?.container === container)
     keptMessageElements.delete(id);
 }
-// Where an element an agent sent in a message stands, by its id: prefers the live
-// connected element inside the winning `.lf-msg[data-lf-holds]` drawing for that exact
-// message, falling back to the inert prepared source markup when no thread view is open.
+// Where an element an agent sent in a message stands, by its id: resolved live from
+// the adopted message container, so lazy widget swaps inside the message never leave
+// stale detached references behind.
 export function messageHolding(id        ) {
   const kept = keptMessageElements.get(id);
   if (!kept) return null;
-  const holder = document.querySelector(
-    `.lf-msg[data-lf-event="${CSS.escape(kept.document.message)}"][data-lf-holds]`,
-  );
-  const element =
-    holder?.querySelector(`[id="${CSS.escape(id)}"]`) ??
-    kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
+  const element = kept.container.querySelector(`[id="${CSS.escape(id)}"]`);
   return element ? { element, ...kept.document } : null;
 }

@@ -3,7 +3,8 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
-import { defineWidget, Kept } from "/runtime/effect-widget.js";
+import { Kept } from "/runtime/effect-widget.js";
+import { defineTestWidget } from "./test-widgets.mjs";
 import "/runtime/host/widget-seat.js";
 import { mountTree, walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -149,7 +150,7 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
     "lf-code-held": { content: "data" },
     $modules: { "lf-code-held": true },
   });
-  defineWidget("lf-code-held", Component.provide(Code, coloring));
+  defineTestWidget("lf-code-held", Component.provide(Code, coloring));
   const tick = async () => {
     await afterDraw(() => {});
     await new Promise((resolve) => setTimeout(resolve, 10));

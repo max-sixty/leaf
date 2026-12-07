@@ -1,6 +1,5 @@
-/* Registry loading, dynamic widget pre-loading, and initial single-tree page mount +
+/* Registry loading, dynamic widget imports, and initial single-tree page mount +
    presentation. */
-import type { Component } from "/vendor/effect-ui.js";
 import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
@@ -45,61 +44,21 @@ export async function loadWidgetDependencies(scope: Scope) {
   ]);
 }
 
-const loadedWidgets = new Map<string, Component.Mountable.Any>();
-const failedWidgets = new Map<string, unknown>();
-const moduleLoads = new Map<string, Promise<Component.Mountable.Any>>();
+export const importWidgetModule = (tag: string): Promise<Record<string, unknown>> =>
+  import(widgetUrl(tag));
 
-/** The pre-loaded `Component` exported as `default` by `/widgets/<tag>.js`, if any. */
-export const loadedWidgetComponent = (
-  tag: string,
-): Component.Mountable.Any | undefined => loadedWidgets.get(tag);
+let widgetPreloader: (tag: string) => Promise<unknown> = importWidgetModule;
 
-/** The load error recorded when importing `/widgets/<tag>.js` failed, if any. */
-export const loadedWidgetFailure = (tag: string): unknown => failedWidgets.get(tag);
-
-const importWidgetModule = (tag: string): Promise<Component.Mountable.Any> => {
-  const existing = moduleLoads.get(tag);
-  if (existing) return existing;
-  failedWidgets.delete(tag);
-  const load = import(widgetUrl(tag)).then(
-    (mod: Record<string, unknown>) => {
-      const Inner = mod?.default as Component.Mountable.Any | undefined;
-      if (!Inner) {
-        const error = new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-        moduleLoads.delete(tag);
-        failedWidgets.set(tag, error);
-        throw error;
-      }
-      loadedWidgets.set(tag, Inner);
-      return Inner;
-    },
-    (error) => {
-      moduleLoads.delete(tag);
-      failedWidgets.set(tag, error);
-      throw error;
-    },
-  );
-  moduleLoads.set(tag, load);
-  return load;
-};
-
-/** Begin downloading declared widget modules for `scope` without awaiting them.
- *  Callers still await `importWidgetModules(scope)` before mounting so rejections
- *  surface through the startup, revision, or reply boundary. */
-function warmWidgetModules(scope: Scope) {
-  for (const tag of widgetImports(scope, registry).modules)
-    void importWidgetModule(tag).catch(() => {});
+/** Install `Component.lazy(...).preload()` as the fire-and-forget warmer so preloaded
+ *  modules settle directly into each tag's lazy descriptor before first render. */
+export function setWidgetPreloader(preload: (tag: string) => Promise<unknown>) {
+  widgetPreloader = preload;
 }
 
-/** Pre-load every declared widget module `scope` uses before mounting its tree.
- *  Per-module import or export failures are recorded in `failedWidgets` so `Seat`
- *  isolates each broken widget inside its own failure box while the rest of the page
- *  stays live. */
-export async function importWidgetModules(scope: Scope) {
-  const required = widgetImports(scope, registry);
-  await Promise.allSettled(required.modules.map((tag) => importWidgetModule(tag)));
+/** Begin downloading declared widget modules for `scope` without awaiting them. */
+export function warmWidgetModules(scope: Scope) {
+  for (const tag of widgetImports(scope, registry).modules)
+    void widgetPreloader(tag).catch(() => {});
 }
 
 export type InitialSource = {
@@ -110,8 +69,7 @@ export type InitialSource = {
 };
 
 /** Load `/registry.json`, stage descriptors and initial authored states from the
- *  captured template source, warm widget modules in parallel, and prepare Markdown/shadow
- *  dependencies before mount. */
+ *  captured template source, and prepare Markdown/shadow dependencies before mount. */
 export async function prepareDocument(captured: InitialSource) {
   const response = await fetch(registryUrl());
   if (!response.ok)
@@ -120,7 +78,6 @@ export async function prepareDocument(captured: InitialSource) {
   if (!sameLayer(registry.$layer.generation)) return false;
   const scope = captured.source;
   if (!scope) throw new Error("The initial document has no authored root");
-  warmWidgetModules(scope);
   await loadWidgetDependencies(scope);
   const descriptors = stageWidgetDescriptors(scope);
   const authored = stageAuthoredStates(scope);
@@ -135,10 +92,10 @@ export async function prepareDocument(captured: InitialSource) {
   return true;
 }
 
-/** Pre-load declared widget modules, remove `<template id="lf-source">`, and mount the
- *  single `AuthoredTree` directly into `document.body`. */
+/** Remove `<template id="lf-source">`, warm declared widget modules in parallel, and
+ *  mount the single `AuthoredTree` directly into `document.body`. */
 export async function mountInitialDocument(captured: InitialSource) {
-  await importWidgetModules(captured.fragment);
+  warmWidgetModules(captured.fragment);
   captured.template?.remove();
   mountPage(buildPageSource(captured.fragment));
   await afterDraw(() => {});

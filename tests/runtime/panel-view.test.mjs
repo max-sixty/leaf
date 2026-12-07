@@ -10,7 +10,6 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Equal } from "/vendor/effect-ui.js";
 import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
-import { mountChromeApp } from "/runtime/panel/chrome-app.js";
 import {
   EDITOR_LEAVE_KEYS,
   FloatingPanelView,
@@ -1656,38 +1655,5 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
     }
   } finally {
     root.close();
-  }
-});
-
-test("ChromeApp mounts leaf-floating-panel without a custom element, honors beforeMount order, and forwards events", async () => {
-  const order = [];
-  const emitted = [];
-  const app = mountChromeApp(
-    { panel: baseProps() },
-    {
-      beforeMount: (container) => {
-        container.addEventListener("click", () => order.push("beforeMount"), true);
-      },
-      onPanelEvent: (event) => {
-        order.push(`event:${event._tag}`);
-        emitted.push(event);
-      },
-    },
-  );
-  document.body.append(app.container);
-  try {
-    assert.equal(app.panelHost.localName, "leaf-floating-panel");
-    assert.equal(customElements.get("leaf-floating-panel"), undefined);
-    assert.equal(app.panelHost.getAttribute("role"), "region");
-    assert.equal(app.panelHost.getAttribute("aria-label"), "Leaf");
-    const leaf = app.panelHost.querySelector(".lf-fp-leaf");
-    assert.ok(leaf);
-    leaf.click();
-    await app.committed();
-    assert.equal(order[0], "beforeMount");
-    assert.ok(emitted.some((event) => event._tag === "PressedLeaf"));
-  } finally {
-    app.close();
-    app.container.remove();
   }
 });

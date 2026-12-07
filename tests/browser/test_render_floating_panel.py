@@ -5809,7 +5809,7 @@ def test_margin_and_panel_handoff_preserves_reply_draft_and_authored_widget(
     browser, serve
 ):
     """Handing a thread between margin card and panel remounts the reply draft with its
-    caret (without .lf-reply-park) and moves an authored message widget reactively."""
+    caret (without .lf-reply-park) and moves an authored message widget."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -5826,10 +5826,6 @@ def test_margin_and_panel_handoff_preserves_reply_draft_and_authored_widget(
         "</lf-options>",
     )
     page = floating(browser, url)
-    assert page.evaluate(
-        "() => customElements.get('leaf-floating-panel') === undefined"
-        " && document.querySelector('.lf-chrome-app-root > leaf-floating-panel') !== null"
-    )
     page.locator("body").focus()
     page.keyboard.press("t")
     card = page.locator(".lf-margin-preview")

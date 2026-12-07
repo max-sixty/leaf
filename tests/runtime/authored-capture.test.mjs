@@ -205,6 +205,7 @@ test("worktree presentation keeps native disclosure and authored evidence while 
   const initial = parse(1, 4);
   const tree = mountTree(main, initial);
   try {
+    await new Promise((resolve) => setTimeout(resolve));
     await afterDraw(() => {});
     const collection = /** @type {HTMLElement} */ (
       main.querySelector("lf-worktree-diffs")

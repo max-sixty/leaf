@@ -773,26 +773,14 @@ export class ThreadView {
 
   // The seat owns placement, including while the card's outgoing pixels still fold
   // outside its Resolved disclosure. Landing and held news read that same placement.
-  #surfaceVisible = true;
   #foldedInto                            = null;
   #retirement                          = null;
-  #syncTranscriptVisibility() {
-    this.#transcript.setVisible(
-      this.#surfaceVisible && !(this.#foldedInto && !this.#foldedInto.open),
-    );
-  }
-  setVisible(visible         ) {
-    if (this.#surfaceVisible === visible) return;
-    this.#surfaceVisible = visible;
-    this.#syncTranscriptVisibility();
-  }
   setFoldedInto(
     group                           ,
     retirement                          = null,
   ) {
     this.#foldedInto = group;
     this.#retirement = retirement;
-    this.#syncTranscriptVisibility();
   }
   get transcript() {
     return this.#transcript.node;
@@ -1530,7 +1518,9 @@ export class ThreadView {
       if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))
         return false;
       if (reopening)
-        landInThread(this.#replyView?.input ?? this.#replyController?.input ?? this.node);
+        landInThread(
+          this.#replyView?.input ?? this.#replyController?.input ?? this.node,
+        );
       // A floating card stands itself (`CardOutlets`, `endNewsMoves`), so landing in
       // it scrolls nothing into view.
       const control = focused(readAtom);
@@ -1552,11 +1542,7 @@ export class ThreadView {
         ...commands,
         actions: {
           ...commands.actions,
-          reply: (
-            key        ,
-            text        ,
-            replyOptions                     ,
-          ) => {
+          reply: (key        , text        , replyOptions                     ) => {
             // The user's turn takes New reply away, with the paint it brings.
             const stood = this.#waiting;
             this.#stopWaiting();

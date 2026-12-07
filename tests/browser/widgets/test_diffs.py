@@ -54,7 +54,7 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import render_checks as render_checks_model
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import asked_again, rendered, wait_until_ready
+from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import text_field
 from leaf_dev.example_data import patch_manifest
 
@@ -210,20 +210,22 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
         is_mobile=touch,
     )
     page = context.new_page()
-    url = serve(FIRST_PAINT_PAGE)
-    # On startup failure (module unavailable), authored `<pre>` sources stay readable.
-    page.route("**/widgets/lf-diff.js", lambda route: route.abort())
-    page.goto(asked_again(url), wait_until="load")
-    sources = page.locator("lf-diff pre")
-    expect(sources).to_have_count(6)
-    for source in sources.all():
-        expect(source).to_be_visible()
-        expect(source).to_contain_text("diff --git")
-    expect(page.locator("#single lf-diff-note")).to_be_visible()
-    consume_browser_errors(page, "lf-diff.js", "net::ERR_FAILED")
-    page.unroute("**/widgets/lf-diff.js")
-
-    page.goto(url, wait_until="commit")
+    with hold_routes(page, "**/widgets/lf-diff.js") as boot:
+        with page.expect_request("**/widgets/lf-diff.js"):
+            page.goto(serve(FIRST_PAINT_PAGE), wait_until="commit")
+        displayed(page)
+        assert boot, "the diff widget module was not held"
+        # First paint can precede later patches; measure their complete authored input.
+        page.wait_for_function("document.readyState !== 'loading'")
+        sources = page.locator("lf-diff pre")
+        expect(sources).to_have_count(6)
+        for source in sources.all():
+            expect(source).to_be_visible()
+            expect(source).to_contain_text("diff --git")
+        expect(page.locator("#single lf-diff-note")).to_be_visible()
+        note_width = page.locator("#single lf-diff-note").evaluate(
+            "note => note.getBoundingClientRect().width"
+        )
     wait_until_ready(page)
     page.wait_for_function(
         "() => [...document.querySelectorAll('lf-diff')].every(d => d.matches('[data-lf-rendered]'))"
@@ -231,8 +233,8 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
     expect(page.locator("#code [data-line]").last).to_contain_text("z = 3")
     expect(page.locator("#single lf-diff-note")).to_be_visible()
     assert page.locator("#single lf-diff-note").evaluate(
-        "note => note.getBoundingClientRect().width > 0"
-    )
+        "note => note.getBoundingClientRect().width"
+    ) == pytest.approx(note_width)
     expect(page.locator("#folded details[open]")).to_have_count(0)
     expect(page.locator("#file-view [data-line]").last).to_contain_text(
         "The first file remains readable."

@@ -621,7 +621,8 @@ export const Draft = Html.component({
   subscriptions: ({ props, model }) =>
     readingOf(props.state).saved === model.dressed ? [] : [HoldPresentation("body")],
   update: {
-    Dressed: ($, { text }) => ($.model.dressed === text ? $ : $.evolve({ dressed: text })),
+    Dressed: ($, { text }) =>
+      $.model.dressed === text ? $ : $.evolve({ dressed: text }),
     OpenedEditor: ($, { text }) => $.evolve({ editing: true, held: text }),
     ClosedEditor: ($, { focused }) => {
       const closed = $.evolve({

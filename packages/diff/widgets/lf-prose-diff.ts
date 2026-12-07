@@ -161,13 +161,13 @@ const RenderDiff = Mount.makeStream(
         yield* Effect.forkScoped(
           Stream.runForEach(changes, ({ beforeText, afterText }) =>
             Effect.sync(() => {
+              const seq = ++renderSeq;
               const element = node.closest("lf-prose-diff");
               if (beforeText === null || afterText === null) {
                 node.replaceChildren();
                 reportDrawn(element, null);
                 return;
               }
-              const seq = ++renderSeq;
               void (async () => {
                 try {
                   await loadMarkdown();

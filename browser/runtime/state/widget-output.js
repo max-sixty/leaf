@@ -100,7 +100,6 @@ export function readWidgetOutput(
 
 
 const widgetMetaTable = new Map                    ();
-const widgetComponentTable = new Map                 ();
 
 export const registerWidgetMeta = (tag        , meta            )       => {
   widgetMetaTable.set(tag, Object.freeze({ ...meta }));
@@ -108,13 +107,6 @@ export const registerWidgetMeta = (tag        , meta            )       => {
 
 export const widgetMeta = (tag        )                         =>
   widgetMetaTable.get(tag);
-
-export const registerWidgetComponent = (tag        , component         )       => {
-  widgetComponentTable.set(tag, component);
-};
-
-export const widgetComponent = (tag        )                      =>
-  widgetComponentTable.get(tag);
 
 // Canonical SourceElement index per scope as stable `Atom.family` atoms (`page` and
 // each active thread message) so adding or retiring one message never invalidates

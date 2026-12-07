@@ -132,26 +132,28 @@ const isFirstNonBlankChild = (
   return false;
 };
 
-// Mirror `addressable-names.ts`'s `titledElement` + `destinationFor` over `Source`:
-// outermost authored-id element from `hgroup ?? heading` up to the `section`/`article`
-// it opens, strictly inside `scope`. Never invents or mutates an `id`.
+// A section's destination over `Source`: the hgroup that owns its heading, so every
+// title in the group shares one address, else the heading; then the outermost
+// authored-id element above it up to the `section`/`article` its leading title opens
+// (`addressable-names.ts`, `titledElement`), strictly inside `scope`. Never invents or
+// mutates an `id`.
 function sourceDestinationFor(
   scope: SourceElement,
   path: readonly SourceElement[],
 ): SourceElement {
   const heading = path.at(-1)!;
   const parent = path.length >= 2 ? path.at(-2)! : null;
-  let baseIndex = path.length - 1;
-  if (parent && parent.tag === "hgroup") {
-    const firstHeading = parent.children.find(
+  const grouped = parent?.tag === "hgroup";
+  const baseIndex = grouped ? path.length - 2 : path.length - 1;
+  const leads =
+    !grouped ||
+    parent.children.find(
       (child): child is SourceElement =>
         typeof child !== "string" && HEADING_TAGS.has(child.tag),
-    );
-    if (firstHeading === heading) baseIndex = path.length - 2;
-  }
+    ) === heading;
   const base = path[baseIndex]!;
   let titledIndex = baseIndex;
-  while (titledIndex >= 1) {
+  while (leads && titledIndex >= 1) {
     const container = path[titledIndex - 1]!;
     if (
       container === scope ||
@@ -270,6 +272,14 @@ export function readSourceOutline(
   const floor = Math.min(...headings.map(({ heading }) => sourceLevel(heading)));
   const taken = new Set<string>(["start"]);
 
+  const destinations = headings.map(({ path }) => sourceDestinationFor(scope, path));
+  const counts = new Map<SourceElement, number>();
+  for (const at of destinations) counts.set(at, (counts.get(at) ?? 0) + 1);
+
+  // A row's key follows its heading across revisions: the heading's own id, else its
+  // destination's when no other heading shares that destination (so a heading whose
+  // level changes keeps its row), else the heading's `Source` key (so headings that
+  // share an hgroup keep their rows when reordered).
   const sections: SourceSection[] = [
     {
       key: "start",
@@ -279,13 +289,13 @@ export function readSourceOutline(
       heading: title ? title.heading : null,
       destination: startDest,
     },
-    ...headings.map(({ heading, label, path }, index) => {
-      const destination = sourceDestinationFor(scope, path);
+    ...headings.map(({ heading, label }, index) => {
+      const destination = destinations[index]!;
       const destId = authoredId(destination);
       const headingId = authoredId(heading);
       let key = headingId
         ? `#${headingId}`
-        : destId
+        : destId && counts.get(destination) === 1
           ? `#${destId}`
           : heading.key || `@${index}`;
       let suffix = 2;

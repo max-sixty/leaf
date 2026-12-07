@@ -18,6 +18,7 @@ from interact_support import (
     append_command,
     command_findings,
     command_notes,
+    declare_open,
     delivered,
     freeze_events,
     obligations_on_user,
@@ -377,7 +378,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
 
     # Once the start is put down and the to-do ends, the heading over it reads done
     # with no rewrite; the question waiting on the user keeps the goal on the user.
-    written(leaf("page", "open", page_dir))
+    declare_open(page_dir)
     [goal] = state_json(page_dir)["plan"]["steps"]
     assert (goal["next_actor"], goal["steps"][1]["state"]) == ("user", "waiting")
     written(leaf("task", "status", page_dir, todo["id"], "done", "--text", "Cut"))
@@ -1113,7 +1114,7 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     written(
         leaf("task", "status", page_dir, held["id"], "running", "--text", "Building it")
     )
-    written(leaf("page", "open", page_dir))
+    declare_open(page_dir)
     assert waits() == {
         held["id"]: None,
         created["id"]: "its review by the release…",
@@ -1286,7 +1287,7 @@ def test_a_completing_stamp_ends_todos_another_session_started(page_dir):
 
 
 def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
-    """`page open` leaves feedback available without an obligation: every
+    """A `status` declaration leaves feedback available without an obligation: every
     start written before it is put down, by the `status` event the declaration
     writes. A started move goes back to where its delivery stands, and a started
     to-do stays open, waiting with no line. A start after the declaration is in hand
@@ -1323,7 +1324,7 @@ def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
     )
     assert state_json(page_dir)["activity"]["state"] == "running"
 
-    written(leaf("page", "open", page_dir))
+    declare_open(page_dir)
     # The declaration is the agent's own word: it asks the agent for nothing.
     declaration = events_model.read_events(page_dir)[-1]
     assert (declaration["kind"], declaration["attention"]) == ("status", False)
@@ -1999,7 +2000,7 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
 
     # A waiting line answers nothing on the thread, but it puts the start down: the
     # move is no longer in hand until the agent starts it again.
-    assert leaf("page", "open", page_dir).exit_code == 0
+    declare_open(page_dir)
     assert [
         (item["state"], item["seen"]) for item in page_state(page_dir)["workflows"]
     ] == [("waiting", False)]
@@ -2211,8 +2212,7 @@ def test_a_put_down_start_holds_no_input_in_hand(page_dir):
     first = edit("Green room.")
     assert not first["attention"]
     assert _start(page_dir, first["id"], "Reading the draft").exit_code == 0
-    declared = CliRunner().invoke(cli_model.cli, ["page", "open", str(page_dir)])
-    assert declared.exit_code == 0, declared.output
+    declare_open(page_dir)
     [workflow] = page_state(page_dir)["workflows"]
     assert (workflow["input"], workflow["state"], workflow["seen"]) == (
         first["id"],
@@ -2414,7 +2414,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     - `running --text`: starts an active/later/on_hold to-do (promoting it to `active`)
     - `active` / `later`: moves commitment lane (clearing any start or hold)
     - `on-hold --text`: parks in `on_hold` (clearing any active start)
-    - `leaf page open` (`status`): puts down only `started → active`, preserving durable
+    - a `status` declaration: puts down only `started → active`, preserving durable
       `later` and `on_hold` lanes
     - `done` / `failed` / `dropped`: terminal `closed` (refuses further transitions)
     - targeting an owed user update with non-`running` status fails with `update-status`."""
@@ -2480,13 +2480,13 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         None,
     )
 
-    # on_hold -> on_hold updates the reason; page open (`status`) leaves it on_hold
+    # on_hold -> on_hold updates the reason; a `status` declaration leaves it on_hold
     written(leaf("task", "status", page_dir, tid, "on-hold", "--text", "CI green"))
-    written(leaf("page", "open", page_dir))
+    declare_open(page_dir)
     assert reading().states[tid] == "on_hold"
     assert open_todos(state_json(page_dir))[0]["waiting_on"] == "CI green"
 
-    # on_hold -> later clears waiting_on; page open leaves it in later
+    # on_hold -> later clears waiting_on; a `status` declaration leaves it in later
     deferred = written(leaf("task", "status", page_dir, tid, "later"))
     assert (deferred["kind"], deferred["todo"], deferred["state"]) == (
         "todo_status",
@@ -2494,7 +2494,7 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         "later",
     )
     assert "waiting_on" not in deferred
-    written(leaf("page", "open", page_dir))
+    declare_open(page_dir)
     assert reading().states[tid] == "later"
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("later", None)
@@ -2517,8 +2517,8 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
         "Merging now",
     )
 
-    # started -> waiting on `page open` (`status` puts down start lease)
-    written(leaf("page", "open", page_dir))
+    # started -> waiting on a `status` declaration (puts down start lease)
+    declare_open(page_dir)
     assert reading().states[tid] == "waiting"
     assert open_todos(state_json(page_dir))[0]["start"] is None
 

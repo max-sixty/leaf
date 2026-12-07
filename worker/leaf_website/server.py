@@ -96,11 +96,11 @@ from leaf.base.sessions import (
     turn_open,
 )
 from leaf.base.state import flocked
-from leaf.commands.session import set_status
 from leaf.log.event_log import read_events
 from leaf.log.interaction_log import append_interactions
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
+from leaf.records.event_contracts import set_status
 from leaf.records.page_data import bound_data
 from leaf.records.revisioning import activate_source
 from leaf.records.transaction import PageTransaction, restore_page_claim

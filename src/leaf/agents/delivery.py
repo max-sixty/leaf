@@ -460,7 +460,7 @@ DELIVERY = Record(
                 ),
                 "acknowledge": described(
                     "Transport-specific confirmation instruction (such as `leaf wait`'s "
-                    "`leaf delivery ack <id> && leaf wait`), or null for deliveries "
+                    "`leaf delivery ack <id>` and subsequent `leaf wait`), or null for deliveries "
                     "whose transport confirms receipt directly or through pointer reads.",
                     {"type": ["string", "null"]},
                 ),

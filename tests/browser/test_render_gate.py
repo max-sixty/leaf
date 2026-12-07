@@ -10,12 +10,12 @@ from urllib.parse import urlsplit
 import pytest
 import tinycss2
 from browser_sources import browser_function
-from click.testing import CliRunner
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
     COMMAND_HUB_PACKAGE,
     STATED_TIMEOUT,
     add_test_widget,
+    declare_open,
     element_declaration,
     running_http_server,
 )
@@ -85,7 +85,6 @@ from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base.findings import Finding
-from leaf.commands import cli as cli_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_gate import readings as render_gate_readings
 from leaf.pages.render_gate import scheme as render_gate_scheme
@@ -1700,8 +1699,7 @@ def test_the_state_wait_covers_a_status_that_moves_neither_log_nor_data(browser,
     to the reader."""
     url = serve(LONG_PAGE)
     page = open_page(browser, url)
-    declared = CliRunner().invoke(cli_model.cli, ["page", "open", str(serve.page_dir)])
-    assert declared.exit_code == 0, declared.output
+    declare_open(serve.page_dir)
     claim = service_model.page_claim(serve.page_dir)
     lease_path = leases_model.waiter_lease_path(
         serve.page_dir, claim["id"] if claim else None

@@ -111,14 +111,15 @@ def browser_thread(
         ]
         rendered_threads.append(
             {
-                # A thread's turn and closure histories are the server's to read
-                # (`unanswered_turns`, `obligations`).
+                # A thread's turn, rewrite and closure histories are the server's to
+                # read (`unanswered_turns`, `events.exchange`, `obligations`).
                 **{
                     key: value
                     for key, value in thread.items()
                     if key
                     not in (
                         "turns",
+                        "revisions",
                         "closings",
                         "answered_by",
                         "closed_by_user",

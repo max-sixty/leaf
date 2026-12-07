@@ -865,11 +865,13 @@ export function messageReading(
     edited: removal
       ? {
           word: kind === "deleted" ? "Deleted" : "Edited",
-          ts: "ts" in removal ? removal.ts : "",
+          ts: removal.ts,
           was: removal.was,
         }
       : null,
     editable: editable(message),
+    // Whether the user is taking the message back, which the log's answer settles.
+    withdrawing: Boolean(message.withdrawing),
     failure: message.failure ?? null,
     pending: Boolean(workflow?.local) && workflow?.reason !== "handed_back",
     // What a rewrite of the message is written over (`base` on an edit): its current

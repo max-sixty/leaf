@@ -7,9 +7,12 @@
  * Promises, rendering instances, and proof of presentation stay outside this owner.
  */
 import {
+  ended,
   hasObligationSource,
   obligationContexts,
   obligationPlaceNames,
+  on,
+  updateObligation,
 } from "./obligations/source.js";
 import { VERB_WRITERS } from "./kernel-facts.js";
 import { Atom, AtomRegistry, Equal } from "/vendor/effect-ui.js";
@@ -329,11 +332,6 @@ function logCoverage(
   });
 }
 
-const NO_OBLIGATIONS = {
-  all: [] as ObligationRecord[],
-  user: [] as ObligationRecord[],
-  unanswered: [] as ObligationRecord[],
-};
 const NO_WITHDRAWALS: ClassifiedEntry[] = [];
 
 // The widget an action concerns, or an undo of one: the only gestures that carry the
@@ -396,30 +394,19 @@ const widgetObligation = (
 // A served widget record as the widget's gesture leaves it: answered, or open on the
 // user again where the server had it answered. One the server withdrew stays withdrawn,
 // and an open one keeps its next actor, which only the log decides.
-const saidAnswered = <R extends ObligationRecord>(item: R, said: boolean): R => {
-  if (item.state === "done" && item.outcome !== "done") return item;
-  if (said)
-    return {
-      ...item,
-      answered: true,
-      state: "done",
-      outcome: "done",
-      next_actor: null,
-      reason: null,
-    };
-  return item.answered
-    ? {
-        ...item,
-        answered: false,
-        state: "waiting",
-        outcome: null,
-        next_actor: "user",
-        reason: null,
-      }
-    : item;
-};
+const saidAnswered = <R extends ObligationRecord>(item: R, said: boolean): R =>
+  item.state === "done" && item.outcome !== "done"
+    ? item
+    : said
+      ? { ...item, ...ended("done"), answered: true }
+      : item.answered
+        ? { ...item, ...on("user"), answered: false }
+        : item;
 
-/** @param said what this tab's gestures say of each widget's obligation
+/** The served records as this tab reads them. A widget's record keeps where the server
+ * says it stands and its next actor, which only the log decides, apart from what its
+ * widget's own gestures say of its answer.
+ * @param said what this tab's gestures say of each widget's obligation
  *   (`gestureAnswers`) */
 function normalizedObligations(
   obligations: PageView["obligations"] | undefined,
@@ -427,12 +414,12 @@ function normalizedObligations(
   descriptors: SemanticDocument["descriptors"],
   pendingWithdrawals: ReturnType<typeof foldProjection>["pendingWithdrawals"],
   said: ReadonlyMap<string, boolean>,
-): ObligationLists {
+): ObligationRecord[] {
   const withdrawing = Map.groupBy(
     pendingWithdrawals.values(),
     (withdrawal) => withdrawal.e.widget,
   );
-  const all = (obligations ?? []).map((item): ObligationRecord => {
+  return (obligations ?? []).map((item): ObligationRecord => {
     if (!hasObligationSource(item, "widget")) return item;
     const sourceId = item.source.id;
     const widget = widgets.get(sourceId);
@@ -443,14 +430,14 @@ function normalizedObligations(
     const withdrawals = withdrawing.get(sourceId) ?? NO_WITHDRAWALS;
     return widgetObligation(item, widget, verb, withdrawals, word);
   });
-  // A widget's record keeps where the server says it stands and its next actor, which
-  // only the log decides, apart from what its widget's own gestures say of its answer.
-  return {
-    all,
-    user: all.filter((item) => item.next_actor === "user"),
-    unanswered: all.filter((item) => item.state !== "done"),
-  };
 }
+
+// The selections a list of records publishes (`obligations.collection`).
+const collection = (all: readonly ObligationRecord[]): ObligationLists => ({
+  all,
+  user: all.filter((item) => item.next_actor === "user"),
+  unanswered: all.filter((item) => item.state !== "done"),
+});
 
 const NO_QUEUES: WireQueues = { on_user: [], on_agent: [], done: [] };
 
@@ -563,111 +550,85 @@ function currentWidgetRelations(
 }
 
 /* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
- * the view's served lists (`served_state.queues`), with this tab's unresolved sends
- * placed against them. Every row names an obligation record, and only the
- * agent ends a to-do, so a send moves an item the server listed only where the record
- * is its own subject. What a send leaves anything else, such as which obligations in
- * its thread it answers, waits for the server's reading of it. This adds only the
- * records a send alone publishes (`localUpdates`): the answer it is owed, which stands
- * for every update the server listed open in its thread, and the resend a refused one
- * leaves. Nothing here selects a list again. */
-// Each served item's row, with the record it carries.
-const recordRow = (item: QueueItem, obligation: ObligationRecord) => ({
-  ...item,
-  obligation,
-});
-// A row with the strongest workflow serving its record, the first in the published
-// order.
-const servedRow = <T extends object>(item: T, workflow: Workflow | null) => ({
-  ...item,
-  workflow,
+ * the view's served rows (`served_state.queues`) and a row for each record this tab's
+ * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
+ * gesture moves a row only through its record: a widget's word answers or reopens its
+ * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
+ * every update open in its thread, as the server's reply to the newest answers them all.
+ * Which other obligations a send answers waits for the server's reading of it. A row
+ * keeps the place the server gave it, and one that ended in this tab lists first in
+ * Done, newest first as the server serves it. */
+// The list a record's row stands on (`queues.row_list`).
+const rowList = (record: ObligationRecord): keyof WireQueues | null =>
+  record.state === "done"
+    ? "done"
+    : record.next_actor === "user"
+      ? "on_user"
+      : record.next_actor === "agent" &&
+          (record.source.kind === "update" || record.source.kind === "todo")
+        ? "on_agent"
+        : null;
+// A record this tab published, as the row the server would list it under.
+const localRow = (item: ObligationRecord): QueueItem => ({
+  kind: "update",
+  id: item.id,
+  owner: item.next_actor as "user" | "agent",
+  subject: (item.source as { subject: ServedSubject }).subject,
+  thread: item.thread,
+  also: [],
 });
 
-/** @param record each of `items` by its id */
+/** Each row carries its record and the strongest workflow serving it.
+ * @param record each obligation by its id, in the inventory's order
+ * @param sendingIn the record a send this tab has in flight publishes, by its thread
+ * @param serving the strongest workflow serving each record (`servingIndex`) */
 function localQueues(
   served: WireQueues,
-  workflows: readonly Workflow[],
-  items: ObligationLists,
   local: readonly ObligationRecord[],
   record: ReadonlyMap<string, ObligationRecord>,
+  sendingIn: ReadonlyMap<string, string>,
+  serving: ReadonlyMap<string, Workflow>,
 ) {
-  const inventoryAt = new Map(items.all.map((item, at) => [item.id, at]));
-  // The threads holding a send this tab has in flight.
-  const sentIn = new Set(
-    workflows.flatMap((workflow) =>
-      workflow.local &&
-      workflow.reason !== "handed_back" &&
-      workflow.subject.kind === "thread"
-        ? [workflow.thread]
-        : [],
-    ),
-  );
-  const obligationOf = (item: QueueItem) => {
-    const current = record.get(item.id);
-    if (!current) throw new Error(`Queue item ${item.id} names no obligation`);
-    return current;
-  };
-  // Whether an item the server listed as open still stands open in this tab: a
-  // record still on the list's side, unless it is an update in a thread this tab has
-  // sent to since, whose own record stands for it.
-  const standsOpen = (item: QueueItem) => {
-    const current = obligationOf(item);
-    return (
-      current.next_actor === item.owner &&
-      !(
-        current.source.kind === "update" &&
-        current.thread !== null &&
-        sentIn.has(current.thread)
-      )
-    );
-  };
-  // Whether an item the server listed as done stands open again in this tab.
-  const reopened = (item: QueueItem) =>
-    obligationOf(item).state !== "done" && obligationOf(item).next_actor === item.owner;
-  // Whether an item the server listed as open has ended in this tab.
-  const endedHere = (item: QueueItem) => obligationOf(item).state === "done";
-  // A row carries this tab's record of its obligation.
-  const current = (item: QueueItem): CurrentQueueItem =>
-    recordRow(item, obligationOf(item));
-  const reopenedFor = (owner: "user" | "agent") =>
-    served.done.filter((item) => item.owner === owner && reopened(item));
-  // A record this tab published, as the row the server would list it under.
-  const localRow = (item: ObligationRecord): CurrentQueueItem => {
-    const source = item.source as { kind: "update"; subject: ServedSubject };
-    return current({
-      kind: "update",
-      id: item.id,
-      owner: item.next_actor as "user" | "agent",
-      subject: source.subject,
-      thread: item.thread,
-      also: [],
-    });
-  };
+  const inventoryAt = new Map([...record.keys()].map((id, at) => [id, at]));
+  const ours = new Set(local);
+  const listed: Record<
+    keyof WireQueues,
+    (CurrentQueueItem & { workflow: Workflow | null })[]
+  > = { on_user: [], on_agent: [], done: [] };
+  for (const item of [
+    ...served.on_user,
+    ...served.on_agent,
+    ...local.map(localRow),
+    ...served.done,
+  ]) {
+    const obligation = record.get(item.id);
+    if (!obligation) throw new Error(`Queue item ${item.id} names no obligation`);
+    const list = rowList(obligation);
+    // A served update open in a thread this tab is sending to is the send's to answer,
+    // and the record the send publishes stands for it.
+    const sentOver =
+      list !== "done" &&
+      obligation.source.kind === "update" &&
+      obligation.thread !== null &&
+      sendingIn.has(obligation.thread) &&
+      !ours.has(obligation);
+    if (list && !sentOver)
+      listed[list].push({
+        ...item,
+        obligation,
+        workflow: serving.get(item.id) ?? null,
+      });
+  }
   return {
-    on_user: [
-      ...served.on_user.filter(standsOpen).map(current),
-      ...reopenedFor("user").map(current),
-      ...local.filter((item) => item.next_actor === "user").map(localRow),
-    ].toSorted(
+    on_user: listed.on_user.toSorted(
       (a, b) =>
         onUserRank(a) - onUserRank(b) ||
         inventoryAt.get(a.id)! - inventoryAt.get(b.id)!,
     ),
-    on_agent: [
-      ...served.on_agent
-        .filter((item) => item.kind !== "todo" && standsOpen(item))
-        .map(current),
-      ...local.filter((item) => item.next_actor === "agent").map(localRow),
-      ...served.on_agent
-        .filter((item) => item.kind === "todo" && standsOpen(item))
-        .map(current),
-      ...reopenedFor("agent").map(current),
-    ],
-    // Newest first, as the server serves it: what ended in this tab has just ended.
-    done: [
-      ...[...served.on_user, ...served.on_agent].filter(endedHere).map(current),
-      ...served.done.filter((item) => !reopened(item)).map(current),
-    ],
+    on_agent: listed.on_agent.toSorted(
+      (a, b) => Number(a.kind === "todo") - Number(b.kind === "todo"),
+    ),
+    done: listed.done,
   };
 }
 
@@ -687,24 +648,19 @@ function localUpdates(workflows: readonly Workflow[]) {
     const refused = workflow.reason === "handed_back";
     const owner = refused ? workflow : newest.get(workflow.thread)!;
     const id = `update:${owner.id}`;
+    // The record stands where its workflow does (`activity._stand_records`).
     if (owner === workflow)
       records.push({
+        ...updateObligation(
+          workflow.input,
+          workflow.subject,
+          workflow.thread,
+          workflow.message,
+          refused ? "user" : "agent",
+        ),
         id,
-        source: { kind: "update", id: workflow.input, subject: workflow.subject },
-        thread: workflow.thread,
-        message: workflow.message,
-        prompt: {
-          text: null,
-          target: "id" in workflow.subject ? workflow.subject.id : workflow.input,
-        },
-        answer: null,
-        end: null,
-        next_actor: refused ? "user" : "agent",
-        state: workflow.state,
         reason: workflow.reason,
-        outcome: null,
         answered: false,
-        seen: false,
         workflow: workflow.id,
       });
     return { ...workflow, obligation: id };
@@ -1024,14 +980,22 @@ export function createSemanticApplication({
     // of them the page still holds, so their inventory waits for that reading.
     const ready = phase === "ready";
     // The ledger's thread gestures, in the order the user made them.
-    const gestures = local.flatMap(({ event, thread, namedParent }): ThreadGesture[] =>
-      thread
-        ? [thread]
-        : event.kind === "resolve" || event.kind === "unresolve"
-          ? [{ ...event, ...(namedParent ? { localParent: namedParent } : {}) }]
-          : event.kind === "undo"
-            ? [event]
-            : [],
+    const gestures = local.flatMap(
+      ({ event, thread, namedParent, localId, timestamp }): ThreadGesture[] =>
+        thread
+          ? [thread]
+          : event.kind === "resolve" || event.kind === "unresolve"
+            ? [
+                {
+                  ...event,
+                  id: localId,
+                  ts: timestamp,
+                  ...(namedParent ? { localParent: namedParent } : {}),
+                },
+              ]
+            : event.kind === "undo"
+              ? [event]
+              : [],
     );
     const folded = foldThreads(view?.thread.threads ?? [], gestures);
     const widgets = foldedWidgets(document.authored, projection);
@@ -1040,15 +1004,17 @@ export function createSemanticApplication({
       widgets,
       projection.desired,
     );
-    const servedItems = ready
-      ? normalizedObligations(
-          view?.obligations,
-          widgets,
-          document.descriptors,
-          projection.pendingWithdrawals,
-          gestureAnswers(local),
-        )
-      : NO_OBLIGATIONS;
+    const servedItems = obligationIndex(
+      ready
+        ? normalizedObligations(
+            view?.obligations,
+            widgets,
+            document.descriptors,
+            projection.pendingWithdrawals,
+            gestureAnswers(local),
+          )
+        : [],
+    );
     // The thread a gesture stands in. A message stands in the thread that draws it,
     // under its pending id or, once the log has it, its attempt. Until one does, a
     // comment opens the thread its own id names, and a reply joins the thread holding
@@ -1184,39 +1150,28 @@ export function createSemanticApplication({
     // refused send hands a thread the server left with the agent back to the user,
     // whose Retry it is. And a thread this tab opened, which the server has yet to
     // read, stands by the record its newest send in flight publishes.
-    const servedIds = new Set(servedItems.all.map((item) => item.id));
-    const servedUsers = new Set(servedItems.user.map((item) => item.id));
     const sendingIn = new Map(
       sends.records.flatMap((item) =>
         item.next_actor === "agent" && item.thread !== null
-          ? [[item.thread, item.id]]
+          ? [[item.thread, item.id] as const]
           : [],
       ),
     );
     const obligated = folded.map((thread): Thread => {
+      const served =
+        thread.attention === null ? undefined : servedItems.get(thread.attention);
       const retry = recovery.get(thread.id);
-      if (retry && !(thread.attention && servedUsers.has(thread.attention)))
+      if (retry && served?.next_actor !== "user")
         return { ...thread, attention: `update:${retry}` };
       const sent = sendingIn.get(thread.id);
-      return sent &&
-        thread.attention !== null &&
-        thread.attention !== sent &&
-        !servedIds.has(thread.attention)
+      return sent && thread.attention !== null && thread.attention !== sent && !served
         ? { ...thread, attention: sent }
         : thread;
     });
     // The records this tab's sends publish join the served inventory once it is read.
     const localRecords = ready ? sends.records : [];
-    const all = [...servedItems.all, ...localRecords];
-    const items: ObligationLists = {
-      all,
-      user: [
-        ...servedItems.user,
-        ...localRecords.filter((item) => item.next_actor === "user"),
-      ],
-      unanswered: [...servedItems.unanswered, ...localRecords],
-    };
-    const obligationsById = obligationIndex(all);
+    const items = collection([...servedItems.values(), ...localRecords]);
+    const obligationsById = obligationIndex(items.all);
     const threads = readThreadRecords(
       obligated,
       document,
@@ -1227,26 +1182,15 @@ export function createSemanticApplication({
       ready,
     );
     const threadsNamed = threadIndex(threads);
-    const selectedQueues = localQueues(
-      ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
-      workflows,
-      items,
-      localRecords,
-      obligationsById,
-    );
-    const serving = servingIndex(workflows);
-    const contextual = <T extends { id: string; kind: QueueItem["kind"] }>(
-      items: T[],
-    ) =>
-      items.map((item) => {
-        const workflow = serving.get(item.id) ?? null;
-        return servedRow(item, workflow) as T & { workflow: Workflow | null };
-      });
     const queues = {
       phase,
-      on_user: contextual(selectedQueues.on_user),
-      on_agent: contextual(selectedQueues.on_agent),
-      done: contextual(selectedQueues.done),
+      ...localQueues(
+        ready ? (view?.queues ?? NO_QUEUES) : NO_QUEUES,
+        localRecords,
+        obligationsById,
+        sendingIn,
+        servingIndex(workflows),
+      ),
     };
     // Each list that holds records stands before the readings that hold the same records
     // again, the obligations and workflows before the threads and the queues, so
@@ -1260,8 +1204,8 @@ export function createSemanticApplication({
         phase,
         ...items,
         byId: obligationsById,
-        placeNames: obligationPlaceNames(all),
-        contexts: obligationContexts(all),
+        placeNames: obligationPlaceNames(items.all),
+        contexts: obligationContexts(items.all),
       },
       workflows,
       asking: askingWidgets(document.descriptors),
@@ -1275,8 +1219,8 @@ export function createSemanticApplication({
       },
       // The agent's plan in force, as the server read it (`plans.plan_reading`).
       plan: ready ? (state?.browser.plan ?? null) : null,
-      // On Me (on the user), On <agent> (on the agent), and done: the served lists
-      // with this tab's sends placed against them (`localQueues`).
+      // On Me (on the user), On <agent> (on the agent), and done: the served rows and
+      // this tab's sends, each on its record's list (`localQueues`).
       queues,
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list opens an epoch and reaches its readers.

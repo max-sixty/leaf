@@ -23,8 +23,8 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
     message and its Save turning to Delete; the message then reads Deleted in its place,
     above the answer given to it, offering no rewrite, and still does after a reload.
 
-    A deletion, as any rewrite, can be taken back: ⌘Z gives the message its words back
-    in the press, and the log keeps them."""
+    A deletion, as any rewrite, can be taken back: ⌘Z dims the message in the press,
+    the log's answer gives it its words back, and the log keeps them."""
     page, _, message = _rewrite_surface(browser, serve, "panel")
     words = message.locator(".lf-msg-text")
     editor = message.locator(".lf-msg-editor leaf-text")
@@ -61,16 +61,17 @@ def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser,
     expect(deleted).to_have_text("Deleted")
     expect(message.locator(".lf-msg-edit")).to_have_count(0)
 
-    # The log answers only once the words are back.
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
-    expect(words).to_have_text("Fit the north bracket.")
-    expect(deleted).to_have_count(0)
+    expect(message).to_have_attribute("data-lf-withdrawing", "")
+    expect(deleted).to_have_text("Deleted")
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
+    expect(words).to_have_text("Fit the north bracket.")
+    expect(deleted).to_have_count(0)
     logged = events_model.read_events(serve.page_dir)
     (deletion,) = [e for e in logged if e["kind"] == "edit"]
     assert logged[-1]["kind"] == "undo" and logged[-1]["undoes"] == deletion["id"]

@@ -42,6 +42,7 @@ import {
   FRAME_CLAIMS,
   invalidateMetaVersion,
   PresentationHost,
+  WidgetOutput,
   wrapSeatedBox,
 } from "./host/widget-primitives.js";
 import { afterCommit, listenEvents, strictRef } from "./lib/effect-helpers.js";
@@ -671,6 +672,23 @@ export function defineWidget                                   (
   // inner contents directly without recursive self-mounting.
   if (typeof customElements !== "undefined" && !customElements.get(tag)) {
     const PortableBox = wrapSeatedBox(tag, component);
+    // Off Leaf, the widget's outputs reach the host as properties of its element, with
+    // `change` once any of them moves, as a form control's value does.
+    const PortableRoot = Html.component({
+      name: `${tag}:portable`,
+      props: Schema.Struct({ box: Schema.Any, onReports: Schema.Any }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        WidgetOutput(h, {
+          onEmit: ({ reports }                                                 ) =>
+            h.props.onReports(reports),
+          view: () => PortableBox(h, { key: "box", props: h.props.box }),
+        }         ),
+    });
 
     class PortableWidgetElement extends HTMLElement {
       #scope                         = null;
@@ -686,7 +704,21 @@ export function defineWidget                                   (
       set value(next         ) {
         this.#value = next;
         this.#hasValue = true;
-        this.#root?.setProps(this.#boxProps());
+        this.#root?.setProps(this.#rootProps());
+      }
+
+      #reported = (reports                                    ) => {
+        let moved = false;
+        for (const [name, now] of Object.entries(Object.assign({}, ...reports))) {
+          if (Object.is((this                           )[name], now)) continue;
+          Object.defineProperty(this, name, { value: now, configurable: true });
+          moved = true;
+        }
+        if (moved) queueMicrotask(() => this.dispatchEvent(new Event("change")));
+      };
+
+      #rootProps() {
+        return { box: this.#boxProps(), onReports: this.#reported };
       }
 
       #boxProps() {
@@ -753,8 +785,8 @@ export function defineWidget                                   (
         this.#scope = scope;
         this.replaceChildren();
         const mountedRoot = mountRoot(
-          PortableBox         ,
-          this.#boxProps()         ,
+          PortableRoot         ,
+          this.#rootProps()         ,
           this,
           {
             key: `portable:${tag}:${this.id || Math.random().toString(36).slice(2)}`,

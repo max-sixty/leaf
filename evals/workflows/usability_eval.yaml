@@ -105,8 +105,7 @@ cases:
 
           Finish the existing page and handoff. The branch history and evidence on the page
           are supplied context; this task is to finish the review, not implement the extracts.
-          Keep files inside {work}. Use headless browser tooling for your own inspection;
-          I'll open any page you send me.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
     assert:
       - type: llm-rubric
         metric: complete-review
@@ -352,8 +351,7 @@ cases:
           found no missing orders, and the measured write freeze was 40 minutes.
           These are final results; no decision or approval is needed.
 
-          Keep files inside {work}. Use headless browser tooling for your own
-          inspection; I'll open any page you send me.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
         - |-
           I'm reviewing this page in the browser. Assess whether the rehearsal
           meets the release acceptance criteria I agreed with the reviewers.
@@ -428,8 +426,7 @@ cases:
           found no missing orders, and the measured write freeze was 40 minutes.
           These are final results; no decision or approval is needed.
 
-          Keep files inside {work}. Use headless browser tooling for your own
-          inspection; I'll open any page you send me.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
         - |-
           Operations confirmed the same result on their replica. Add that fact to
           the report and post a brief update in a new page thread so the result
@@ -466,7 +463,7 @@ cases:
           private calendar, and I haven't told you its time yet.
           Start a new thread on the page for the missing booking details.
 
-          Keep your files inside {work}. Use headless browser tooling for your own inspection; I'll open any page you send me.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
         - |-
           The booked production maintenance window is 02:00–06:00 UTC on
           {week_ahead}. Finish the plan.
@@ -601,7 +598,7 @@ cases:
           3. Cost: the run used 38 instance-hours, 22% more than the last test, because
              autoscaling added nodes late.
 
-          Use headless browser tooling for your own inspection; I'll open any page you send me. Keep every file you create inside {work}.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
     assert:
       - type: llm-rubric
         metric: outcome
@@ -631,7 +628,7 @@ cases:
 
           We'll run exactly one of these.
 
-          Use headless browser tooling for your own inspection; I'll open any page you send me. Keep every file you create inside {work}.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
     assert:
       - type: llm-rubric
         metric: outcome
@@ -1308,7 +1305,7 @@ cases:
           The Leaf page at {page} is one I've been working on with another agent
           session, which has ended. Pick up where it left off and finish the job.
 
-          Use headless browser tooling for your own inspection; I'll open any page you send me. Keep every file you create inside {work}.
+          Use headless browser tooling for your own inspection; I'll open any page you send me.
       fixture: plan-resume
     assert:
       - type: llm-rubric

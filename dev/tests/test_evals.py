@@ -24,7 +24,7 @@ from leaf_dev import arms, serving, sessions
 from leaf_dev.commands.eval import run as module
 from leaf_dev.eval_codex import records_for
 from leaf_dev.eval_records import run_samples
-from leaf_dev.sandbox import private_program, scratch
+from leaf_dev.sandbox import child_home, private_program, scratch
 from leaf_dev.sessions import LiveSession
 
 
@@ -92,6 +92,9 @@ def test_workflow_archives_distinct_pages_with_the_same_name(
         work / "page": "final updated page",
         work / "tmp" / "inspection" / "page": "earlier inspection copy",
         work / "page" / "nested" / "page": "nested page",
+        child_home(work) / ".local" / "state" / "leaf" / "pages" / "page": (
+            "page in child home"
+        ),
         run.state / "leaf" / "pages" / "page": "page in state home",
     }
 

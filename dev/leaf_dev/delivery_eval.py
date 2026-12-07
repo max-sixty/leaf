@@ -21,7 +21,7 @@ from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.review_scenario import prepare
-from leaf_dev.sandbox import scratch
+from leaf_dev.sandbox import child_state, scratch
 from leaf_dev.serving import PageClient
 from leaf_dev.sessions import LiveChild, LiveSession
 
@@ -100,8 +100,8 @@ def execute_scenario(
     observation = (workload or DEFINITION)["observation_seconds"]
     checks = dict.fromkeys(expected_checks(case), False)
     diagnostics, texts, injections = {}, {}, []
-    state = work / "state"
-    with scratch(payload, state=state) as cwd:
+    with scratch() as cwd:
+        state = child_state(cwd)
         page = cwd / "page"
         prepare(payload, state, page)
         if workload:

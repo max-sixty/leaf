@@ -122,16 +122,19 @@ export function threadNames<
   return byName;
 }
 
-// A message whose words the user may rewrite: one of their own that the log holds, with
-// words to revise. A reaction or a bare drawing has none (`event_contracts._edit_error`).
+// A message whose words the user may rewrite: one of their own that the log holds and
+// they aren't taking back, with words to revise. A reaction or a bare drawing has none
+// (`event_contracts._edit_error`).
 export const editable = (message: {
   author?: string;
   pending?: boolean;
+  withdrawing?: boolean;
   emoji?: string;
   text?: string | undefined;
 }) =>
   message.author === "user" &&
   !message.pending &&
+  !message.withdrawing &&
   !message.emoji &&
   Boolean(message.text);
 
@@ -221,14 +224,13 @@ export const seatOf = (message: {
 // The user's own pending gestures, folded into the server's threads in the order this
 // tab made them, as `events.build_threads` folds the log. A comment opens a thread where
 // it was written; a reply joins the thread it answers; a rewrite shows as its message's
-// new words; settlement changes the thread's state, and a turn reopens a resolved one;
-// taking back a message takes its words or mark away, and taking back a rewrite gives
-// its message the words it replaced. Whether a message taken back keeps its place,
-// and a thread it opened stands, depends on what else the log holds, so the press
-// leaves the message's place Deleted and the server's reading decides; a mark drawn
-// as a chip has no place of its own and comes off. They leave again when the server accepts or refuses them, so
-// this is a reading of the same outbox and log the server projects rather than a second
-// store beside it.
+// new words; settlement changes the thread's state, and a turn reopens a resolved one.
+// What taking back a message or a rewrite leaves depends on what else the log holds,
+// such as whether an answer stands on the message (`events.standing_withdrawn`), so the
+// press leaves the message in its place, marked `withdrawing`, and the server's reading
+// decides what it becomes. The gestures leave again when the server accepts or refuses
+// them, so this is a reading of the same outbox and log the server projects rather than
+// a second store beside it.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is
 // depends on what the rest of the log leaves in force, so it keeps the attention the
@@ -238,49 +240,9 @@ export const seatOf = (message: {
 // (`state/semantic-application.js`, `localUpdates`), and asks nothing yet.
 const sending = (turn: { id: string }): Attention => `update:${turn.id}`;
 
-// A message as the log's answer will draw it once the rewrite the user is taking back
-// is gone: with the words that rewrite replaced, under the rewrite before it, if any.
-function unedited(
-  thread: Thread,
-  message: Thread["msgs"][number],
-  withdrawn: ReadonlySet<string>,
-) {
-  const { edited, ...rest } = message;
-  if (!edited || !withdrawn.has(edited.id)) return message;
-  const revisions = thread.revisions.filter((edit) => edit.message === message.id);
-  const at = revisions.findIndex(({ id }) => id === edited.id);
-  const before = revisions.slice(0, at).findLast(({ id }) => !withdrawn.has(id));
-  if (!before) return { ...rest, text: edited.was, content_version: message.id };
-  const { id, ts, was } = before;
-  return {
-    ...rest,
-    text: edited.was,
-    content_version: id,
-    edited: "seq" in before ? { id, seq: before.seq, ts, was } : { id, ts, was },
-  };
-}
-
-// A message the user is taking back, as the press draws it: in its place, with no words
-// and no mark, saying the words it was sent with, which its first rewrite replaced, as
-// the log's placeholder does (`events.message_reading`).
-function takenBack(
-  thread: Thread,
-  message: Thread["msgs"][number],
-): Thread["msgs"][number] {
-  const { emoji, drawing, suggestion, edited, ...rest } = message;
-  const sent = thread.revisions.find((edit) => edit.message === message.id)?.was;
-  const was = emoji ?? sent ?? message.text ?? "";
-  return {
-    ...rest,
-    text: "",
-    content_version: message.id,
-    withdrawn: { was, pending: true },
-  };
-}
-
 // `gestures` are the ledger's thread gestures, oldest first: each comment, reply or
-// rewrite as the thread draws it, each settlement with the `localParent` its pending
-// parent went by, and each undo.
+// rewrite as the thread draws it, each settlement under its pending id with the
+// `localParent` its pending parent went by, and each undo.
 export function foldThreads(
   threads: readonly Thread[],
   gestures: readonly ThreadGesture[],
@@ -293,30 +255,17 @@ export function foldThreads(
   // a gesture copies only the thread it stands in. `owned` holds the
   // threads this fold made, which a gesture may change in place.
   const owned: Set<Thread> = new Set();
-  // The press keeps the place of each message it takes back, a reaction included,
-  // as the log does where something stands on it. A chip nothing answers takes no
-  // place, so it comes off: the message naming it as its parent is what the log's
-  // answer keeps it for (`events.standing_withdrawn`).
-  const without = (thread: Thread): Thread[] => {
-    const answered = new Set(thread.msgs.map((message) => message.parent));
-    const msgs = thread.msgs.flatMap((message) =>
-      !withdrawn.has(message.id) || message.withdrawn
-        ? [unedited(thread, message, withdrawn)]
-        : chip(message, thread) && !answered.has(message.id)
-          ? []
-          : [takenBack(thread, message)],
-    );
+  const taken = (message: Message) =>
+    withdrawn.has(message.id) ||
+    Boolean(message.edited && withdrawn.has(message.edited.id));
+  const without = (thread: Thread): Thread => {
     // A thread whose closing event the user is taking back stands open again; the
     // log's answer restores any earlier closure.
-    const reopened = Boolean(
-      thread.resolved && "id" in thread.resolved && withdrawn.has(thread.resolved.id),
+    const reopened = Boolean(thread.resolved && withdrawn.has(thread.resolved.id));
+    if (!reopened && !thread.msgs.some(taken)) return thread;
+    const msgs = thread.msgs.map((message) =>
+      taken(message) ? { ...message, withdrawing: true } : message,
     );
-    if (
-      !reopened &&
-      msgs.length === thread.msgs.length &&
-      msgs.every((message, at) => message === thread.msgs[at])
-    )
-      return [thread];
     const copy: Thread = {
       ...thread,
       root: msgs.find(({ id }) => id === thread.root.id) ?? thread.root,
@@ -324,9 +273,9 @@ export function foldThreads(
       ...(reopened ? { resolved: null } : {}),
     };
     owned.add(copy);
-    return [copy];
+    return copy;
   };
-  const copies: Thread[] = withdrawn.size ? threads.flatMap(without) : [...threads];
+  const copies: Thread[] = withdrawn.size ? threads.map(without) : [...threads];
   // A thread the user opened answers to two names for as long as this tab holds a
   // reply written against the first: the one this page gave it, and the one the log
   // gave back. Both reach the one thread, so a reply written into the card a
@@ -353,7 +302,6 @@ export function foldThreads(
         anchor: gesture.anchor ?? null,
         gone_element: null,
         msgs: [gesture],
-        revisions: [],
         resolved: null,
         seat: seatOf(gesture),
         summaries: [],
@@ -393,12 +341,13 @@ export function foldThreads(
       if (thread.root.id === gesture.message) thread.root = thread.msgs[at] ?? message;
       thread.resolved = null;
     } else if (gesture.kind === "resolve" || gesture.kind === "unresolve") {
+      const { localParent, ...settlement } = gesture;
       const named =
-        byName.get(gesture.parent) ??
-        (gesture.localParent ? byName.get(gesture.localParent) : undefined);
+        byName.get(settlement.parent) ??
+        (localParent ? byName.get(localParent) : undefined);
       if (!named) continue;
       own(named).resolved =
-        gesture.kind === "resolve" ? { author: "user", pending: true } : null;
+        settlement.kind === "resolve" ? { ...settlement, author: "user" } : null;
     }
   }
   return [...copies, ...opened];
@@ -407,10 +356,13 @@ export function foldThreads(
 // The user's reactions in force where `standsHere` says a thread stands on the bar's
 // target — the bar's own question, asked so its chips can say which emoji are already
 // there and a press can take one back: the root of each open thread a reaction of
-// theirs opened there, whether or not the agent has answered it. Where a thread stands
-// is the page's to say (annotations/reactions.js, `standsOn`).
+// theirs opened there, whether or not the agent has answered it, and that they aren't
+// taking back. Where a thread stands is the page's to say (annotations/reactions.js,
+// `standsOn`).
 export const reactionsAt = <
-  T extends Pick<Thread, "resolved"> & { root: { emoji?: string; author?: string } },
+  T extends Pick<Thread, "resolved"> & {
+    root: { emoji?: string; author?: string; withdrawing?: boolean };
+  },
 >(
   threads: readonly T[],
   standsHere: (thread: T) => boolean,
@@ -419,6 +371,7 @@ export const reactionsAt = <
     .filter(
       (thread) =>
         isReaction(thread.root) &&
+        !thread.root.withdrawing &&
         thread.root.author === "user" &&
         !thread.resolved &&
         standsHere(thread),
@@ -533,17 +486,13 @@ function messageReading(
     ...record
   } = message;
   // A captured body belongs to the content_version it was rendered from, so a pending
-  // edit, undone edit, or pending withdrawal falls through to the message's current words.
-  const pendingWithdrawal = Boolean(
-    message.withdrawn && "pending" in message.withdrawn && message.withdrawn.pending,
-  );
+  // edit falls through to the message's current words.
   const captured =
     authored &&
-    !pendingWithdrawal &&
     (authored.version === undefined || authored.version === message.content_version)
       ? authored
       : undefined;
-  if (html && !captured && !pendingWithdrawal)
+  if (html && !captured)
     throw new Error(`Authored message ${message.id} has no captured body`);
   const body:
     | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
@@ -645,7 +594,7 @@ const threadRecord =
     const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
-      msgs.filter((message) => chip(message, thread)),
+      msgs.filter((message) => chip(message, thread) && !message.withdrawing),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {

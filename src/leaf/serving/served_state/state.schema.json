@@ -1411,16 +1411,6 @@
           ]
         },
         "msgs": { "type": "array", "items": { "$ref": "#/$defs/Message" } },
-        "revisions": {
-          "description": "The user's edits in log order, each with `was`, the words it replaced.",
-          "type": "array",
-          "items": {
-            "$ref": "leaf:event/edit",
-            "properties": { "was": { "type": "string" } },
-            "required": ["was"],
-            "unevaluatedProperties": false
-          }
-        },
         "resolved": {
           "description": "What closed the thread, an agent's named by `agent` (`schema.agent_name`), or null while it is open.",
           "anyOf": [
@@ -1474,7 +1464,6 @@
         "anchor",
         "gone_element",
         "msgs",
-        "revisions",
         "resolved",
         "seat",
         "summaries",

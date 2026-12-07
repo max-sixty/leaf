@@ -2,6 +2,7 @@
 pages, the state a first visit reads, crawler metadata, layer and protocol refusals,
 and what the container logs."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -653,8 +654,10 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
 ):
     """A published revision's document loads its layer and runtime from the release
     (`_leaf-release/<release>/<page>`), which the Worker serves from the build's
-    static tree. The adapter, with no Worker in front of it, serves the same bytes at
-    the same addresses, so a published page starts there as it does at the edge."""
+    static tree. A private revision that changes only its document reuses that
+    published revision's edge tree; one that changes its page modules loads from
+    the container. The adapter also stamps `Leaf-Body-SHA256` on live non-HEAD
+    answers so the Worker can catch relay corruption."""
     publish(page_dir)
     site = tmp_path / "site"
     published = site / "examples" / "decision"
@@ -667,15 +670,28 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     page["revisions"] = [revision_path(published, 1).stem]
     manifest_path.write_text(json.dumps(manifest))
     release = f"{page['assets']}/revisions/{revision_path(published, 1).stem}"
-    # A revision a session saved after the release is the container's, never the
-    # release's: no address under the release names it.
+    # Revision 2 changes only the document, so its execution matches revision 1
+    # and it reuses revision 1's release asset tree at the edge.
     (published / "index.html").write_text(
         (published / "index.html")
         .read_text()
         .replace("</main>", "<p>Private.</p></main>")
     )
     assert website_server.activate_source(published).revision == 2
-    private = revision_path(published, 2)
+    # Revision 3 adds an authored script, creating a new execution that the
+    # release never published and the container serves itself.
+    (published / "page").mkdir(exist_ok=True)
+    (published / "page" / "extra.js").write_text("export const extra = 1;\n")
+    (published / "index.html").write_text(
+        (published / "index.html")
+        .read_text()
+        .replace(
+            "</head>",
+            '<script type="module" src="./page/extra.js"></script></head>',
+        )
+    )
+    assert website_server.activate_source(published).revision == 3
+    private = revision_path(published, 3)
 
     httpd = LeafHTTPServer(
         ("127.0.0.1", 0), website_server.site_endpoint(site, FakeCodexHarness())
@@ -683,17 +699,28 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
     root = f"http://127.0.0.1:{httpd.server_address[1]}"
     with running_http_server(httpd):
         name = revision_path(published, 1).name
-        document, _ = get(f"{root}/examples/decision/revisions/{name}")
+        document, headers = get(f"{root}/examples/decision/revisions/{name}")
         assert f'data-lf-entry="{release}/leaf.js"'.encode() in document
+        assert headers["Leaf-Body-SHA256"] == hashlib.sha256(document).hexdigest()
+        rev2, _ = get(
+            f"{root}/examples/decision/revisions/{revision_path(published, 2).name}"
+        )
+        assert f'data-lf-entry="{release}/leaf.js"'.encode() in rev2
         current, _ = get(f"{root}/examples/decision/")
         assert (
-            f'data-lf-entry="/examples/decision{revision_root(published, 2)}/'.encode()
+            f'data-lf-entry="/examples/decision{revision_root(published, 3)}/'.encode()
             in current
         )
+        head_request = urllib.request.Request(
+            f"{root}/examples/decision/", method="HEAD"
+        )
+        with urllib.request.urlopen(head_request) as head_response:
+            assert head_response.headers.get("Leaf-Body-SHA256") is None
         runtime = serving_runtime().resources({}, {})
         for logical in ("/leaf.js", "/runtime/widget-api.js"):
             body, headers = get(f"{root}{release}{logical}")
             assert body == runtime[logical].data, logical
+            assert headers["Leaf-Body-SHA256"] == hashlib.sha256(body).hexdigest()
             assert headers["Cache-Control"] == "public, max-age=31536000, immutable"
             assert headers["Access-Control-Allow-Origin"] == "*"
         registry, headers = get(f"{root}{release}/registry.json")
@@ -701,6 +728,7 @@ def test_the_adapter_serves_a_published_revision_at_its_release_address(
         for missing in (
             f"{release}/api/state",
             f"{page['assets']}/revisions/r9-x/a.js",
+            f"{page['assets']}/revisions/{revision_path(published, 2).stem}/leaf.js",
             f"{page['assets']}/revisions/{private.name}",
             f"{page['assets']}/revisions/{private.stem}/leaf.js",
         ):

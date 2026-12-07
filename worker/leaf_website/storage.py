@@ -86,6 +86,7 @@ from leaf_website.server import (
     fault_fields,
     log_agent,
     page_routes,
+    published_revision_root,
 )
 
 CHUNK_BYTES = 1024 * 1024
@@ -176,6 +177,41 @@ class _BlobSet:
             return self.buffer.read(length)
 
 
+def _download_snapshot(buffer: BinaryIO, release: str) -> tuple[dict, _BlobSet]:
+    """Download one TAR snapshot from the page store, verifying every chunk digest."""
+    buffer.seek(0)
+    buffer.truncate(0)
+    blobs = _BlobSet(buffer)
+    with (
+        _request("/records", release) as response,
+        tarfile.open(fileobj=response, mode="r|") as archive,
+    ):
+        first = archive.next()
+        if first is None or first.name != "records.json":
+            raise ValueError("page restore snapshot has no records")
+        record_file = archive.extractfile(first)
+        assert record_file is not None
+        snapshot = json.load(record_file)
+        while member := archive.next():
+            blob_file = archive.extractfile(member)
+            assert blob_file is not None
+            data = blob_file.read()
+            if hashlib.sha256(data).hexdigest() != member.name:
+                raise ValueError(
+                    f"page restore snapshot chunk {member.name} digest mismatch"
+                )
+            blobs.add(member.name, data)
+    records = snapshot["records"]
+    if any(
+        digest not in blobs.offsets
+        for record in records.values()
+        for content in record.values()
+        for digest in content["chunks"]
+    ):
+        raise ValueError("page restore snapshot is missing referenced chunks")
+    return snapshot, blobs
+
+
 def restore(site_root: Path) -> Publications | None:
     """Restore before serving, from the snapshot contract in worker/src/storage.ts, and
     return the publications through which the server keeps the store holding the
@@ -189,30 +225,17 @@ def restore(site_root: Path) -> Publications | None:
     manifest = json.loads((site_root / SITE_MANIFEST).read_text())
     # Revisions and neighboring pages share most assets. Download one snapshot
     # containing each canonical digest once, before replacing any local inputs.
+    # Retry once if the outbound container relay corrupts the TAR stream.
     with TemporaryFile() as buffer:
-        blobs = _BlobSet(buffer)
-        with (
-            _request("/records", manifest["release"]) as response,
-            tarfile.open(fileobj=response, mode="r|") as archive,
-        ):
-            first = archive.next()
-            if first is None or first.name != "records.json":
-                raise ValueError("page restore snapshot has no records")
-            record_file = archive.extractfile(first)
-            assert record_file is not None
-            snapshot = json.load(record_file)
-            records = snapshot["records"]
-            while member := archive.next():
-                blob_file = archive.extractfile(member)
-                assert blob_file is not None
-                blobs.add(member.name, blob_file.read())
-        if any(
-            digest not in blobs.offsets
-            for record in records.values()
-            for content in record.values()
-            for digest in content["chunks"]
-        ):
-            raise ValueError("page restore snapshot is missing referenced chunks")
+        for attempt in range(2):
+            try:
+                snapshot, blobs = _download_snapshot(buffer, manifest["release"])
+                break
+            except (ValueError, tarfile.TarError) as error:
+                if attempt == 1:
+                    raise
+                log_agent("page_restore_retried", **fault_fields(error))
+        records = snapshot["records"]
         # A page an earlier release published and this one doesn't keeps its record
         # in the store, unread, rather than ending the start for every other page.
         records = {
@@ -375,11 +398,17 @@ def _responses(
     )
     paths = {"", "api/state", "api/news", "api/drafts", "registry.json"}
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
-    published = set(manifest["pages"][root]["revisions"])
+    page_entry = manifest["pages"][root]
+    published = set(page_entry["revisions"])
     for item, name in snapshot.revision_names.items():
         if name.removesuffix(".html") in published:
             continue
         paths.add(f"revisions/{name}")
+        if (
+            published_revision_root(page.page_dir, snapshot, page_entry, item)
+            is not None
+        ):
+            continue
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
         # (below), never there.

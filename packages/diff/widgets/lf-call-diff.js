@@ -32,7 +32,7 @@
  * destination opens to show it, since the user's place outweighs a fold made before
  * the row arrived. A row moved without focus leaves its destination's fold as it was.
  * After each commit the root says the
- * value it drew (`drawn`, host/element-data.js), so Leaf stamps the rows' datum marks
+ * value it drew (`drawn`, host/widget-seat.js), so Leaf stamps the rows' datum marks
  * with that value's snapshot. */
 import {
   Command,

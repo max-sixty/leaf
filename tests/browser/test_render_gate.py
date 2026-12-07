@@ -57,7 +57,6 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     confirming_resize_notices,
-    consume_browser_errors,
     leaf_page,
     left_alone,
     live_counts,
@@ -2863,10 +2862,6 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
         )
         held |= set(answer["held"])
         invalid |= set(answer["bad"])
-    # The sources carry the page's own module entry, which resolves against nothing
-    # on the blank document this asks its selector questions of. Consumed here rather
-    # than avoided: what this page is for is the engine, not the load.
-    consume_browser_errors(page, "Failed to resolve module specifier")
     page.close()
 
     assert not invalid, f"not selectors, so nothing can ask for them: {sorted(invalid)}"

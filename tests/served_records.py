@@ -356,11 +356,11 @@ def build() -> dict:
                         "todo": {"title": "Check the colours"},
                     },
                     {
-                        "kind": "todo_status",
+                        "kind": "task_status",
                         "author": "agent",
                         "agent": "Agent",
                         "session": "served-records",
-                        "todo": "e4",
+                        "item": "e4",
                         "state": "done",
                         "detail": "Matched the theme",
                     },

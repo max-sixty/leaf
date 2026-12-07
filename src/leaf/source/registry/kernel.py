@@ -79,7 +79,7 @@ def verb_writers() -> dict[str, str]:
 
 
 def answer_kinds() -> list[str]:
-    """The answers an update may owe (`reply`, `markup`), each of which
+    """The answers an update may owe (`reply`, `task`), each of which
     `$events.answering` instructs; a layer restates only these."""
     return list(_kernel_events()["answering"])
 

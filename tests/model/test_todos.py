@@ -21,11 +21,13 @@ from interact_support import (
     declare_open,
     delivered,
     freeze_events,
+    model_layer,
     obligations_on_user,
     open_todos,
     owed_answers,
     page_state,
     publish,
+    queue_board_registry,
     record_claim,
     response_reference,
     served_obligations,
@@ -202,8 +204,8 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     end = written(
         leaf("task", "status", page_dir, todo["id"], "done", "--text", "version 2")
     )
-    assert (end["kind"], end["todo"], end["state"], end["detail"]) == (
-        "todo_status",
+    assert (end["kind"], end["item"], end["state"], end["detail"]) == (
+        "task_status",
         todo["id"],
         "done",
         "version 2",
@@ -459,9 +461,9 @@ def test_a_goal_counts_only_the_steps_that_ended_done(task_log):
     finished."""
     append, log = task_log
     todo = append("todo", subject={"kind": "page"}, title="Rebuild the chart")
-    append("todo_status", todo=todo["id"], state="failed", detail="The data is gone")
+    append("task_status", item=todo["id"], state="failed", detail="The data is gone")
     published = append("todo", subject={"kind": "page"}, title="Publish the chart")
-    append("todo_status", todo=published["id"], state="done", detail="On the site")
+    append("task_status", item=published["id"], state="done", detail="On the site")
 
     def goal_of(steps):
         append("plan", steps=steps)
@@ -1165,7 +1167,7 @@ def test_any_agent_session_can_end_a_todo_another_started(task_log):
     append, log = task_log
     todo = append("todo", session="opener", subject={"kind": "page"}, title="Plan")
     append("start", session="worker", item=todo["id"], text="Working")
-    completed = append("todo_status", session="third", todo=todo["id"], state="failed")
+    completed = append("task_status", session="third", item=todo["id"], state="failed")
     [ended] = todos_model.TodoReading(log).todos
     assert (ended["state"], ended["outcome"]) == ("done", "failed")
     assert ended["end"]["event"]["id"] == completed["id"]
@@ -1180,12 +1182,12 @@ WORK_PAGE = FLOW_PAGE.replace(
 )
 
 
-def test_a_widget_todo_stands_on_any_live_widget_and_a_completing_stamp_ends_it(
+def test_a_widget_todo_stands_on_any_live_widget_and_ends_with_task_status(
     page_dir,
 ):
     """A to-do stands on any live widget on the page, as on any other element.
-    Dropping its widget leaves it open; `page stamp --completes` ends it done, citing
-    that version."""
+    Stamping and dropping its widget both leave it open; `leaf task status … done` ends
+    it."""
     (page_dir / "index.html").write_text(WORK_PAGE)
     publish(page_dir)
     drawing = written(
@@ -1223,13 +1225,18 @@ def test_a_widget_todo_stands_on_any_live_widget_and_a_completing_stamp_ends_it(
     dropped = stamp(page_dir, "Card gone")
     assert dropped.exit_code == 0, dropped.output
     assert [item["id"] for item in open_todos(state_json(page_dir))] == [todo["id"]]
-    (page_dir / "index.html").write_text(
-        FLOW_PAGE.replace("<title>t</title>", "<title>t · v3</title>")
+
+    done = written(
+        leaf(
+            "task", "status", page_dir, todo["id"], "done", "--text", "Rollout checked"
+        )
     )
-    done = stamp(page_dir, "Rollout checked", completes=("rollout-card",))
-    assert done.exit_code == 0, done.output
-    note = events_model.read_events(page_dir)[-1]
-    assert note["settles"] == [{"kind": "todo", "id": todo["id"]}]
+    assert (done["kind"], done["item"], done["state"], done["detail"]) == (
+        "task_status",
+        todo["id"],
+        "done",
+        "Rollout checked",
+    )
     assert open_todos(state_json(page_dir)) == []
     ended = {
         item["id"]: item
@@ -1238,52 +1245,12 @@ def test_a_widget_todo_stands_on_any_live_widget_and_a_completing_stamp_ends_it(
     assert (ended["state"], ended["outcome"], ended["end"]["detail"]) == (
         "done",
         "done",
-        "v4",
+        "Rollout checked",
     )
     assert (
         todo["id"]
         not in todos_model.TodoReading(events_model.read_events(page_dir)).starts
     )
-    (page_dir / "index.html").write_text(
-        WORK_PAGE.replace("<title>t</title>", "<title>t · v4</title>")
-    )
-    again = stamp(page_dir, "Again", completes=("rollout-card",))
-    assert again.exit_code != 0
-    assert "no open to-do on 'rollout-card'" in again.output
-    # The refusal says what --completes is for, so an author who reached for it to
-    # finish a user's answer on the widget stamps again without it.
-    assert "none is open" in again.output
-    assert "needs no --completes" in again.output
-
-
-def test_a_completing_stamp_ends_todos_another_session_started(page_dir):
-    """A stamp's `--completes` ends every open to-do on its widget, whichever
-    session last started each."""
-    source = page_dir / "index.html"
-    source.write_text(WORK_PAGE)
-    publish(page_dir)
-    todos = [
-        written(leaf("task", "create", page_dir, "rollout-card", "--title", title))
-        for title in ("Check fallback", "Check rollout")
-    ]
-    append_command(
-        page_dir,
-        {
-            "kind": "start",
-            "author": "agent",
-            "session": "newer",
-            "item": todos[-1]["id"],
-            "text": "Continuing the checks",
-        },
-    )
-    source.write_text(WORK_PAGE.replace("<title>t</title>", "<title>Checked</title>"))
-    completed = stamp(page_dir, "Checks complete", completes=("rollout-card",))
-    assert completed.exit_code == 0, completed.output
-    assert open_todos(state_json(page_dir)) == []
-    note = events_model.read_events(page_dir)[-1]
-    assert {settled["id"] for settled in note["settles"]} == {
-        todo["id"] for todo in todos
-    }
 
 
 def test_a_waiting_declaration_puts_down_every_start_before_it(page_dir):
@@ -1489,7 +1456,7 @@ def asking(page_dir):
 def done(page_dir, todo: str) -> tuple[int, dict]:
     """A Done on `todo` posted to the browser's door, which takes none."""
     return endpoint_model.accept_event(
-        page_dir, {"kind": "todo_status", "todo": todo, "state": "done"}
+        page_dir, {"kind": "task_status", "item": todo, "state": "done"}
     )
 
 
@@ -2106,7 +2073,7 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
         "unseen": 1,
     }
     assert [item["answer"] for item in owed_answers(page_dir)] == [
-        {"kind": "markup", "action": answer["id"]}
+        {"kind": "task", "action": answer["id"]}
     ]
 
     claim = record_claim(page_dir)
@@ -2129,8 +2096,14 @@ def test_a_recordless_receipt_from_a_stale_revision_waits_for_a_later_note(page_
     (page_dir / "index.html").write_text(
         work_page.replace("<title>t</title>", "<title>t · v3</title>")
     )
-    answered = stamp(page_dir, "Answered the completed choice")
-    assert answered.exit_code == 0, answered.output
+    stamped = stamp(page_dir, "Stamped revision without settling")
+    assert stamped.exit_code == 0, stamped.output
+    assert any(
+        receipt["input"] == answer["id"]
+        for receipt in page_state(page_dir)["workflows"]
+    )
+    settled = leaf("task", "status", page_dir, answer["id"], "done")
+    assert settled.exit_code == 0, settled.output
 
     acknowledgments = page_state(page_dir)["workflows"]
     assert not any(receipt["input"] == answer["id"] for receipt in acknowledgments)
@@ -2465,8 +2438,8 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     held = written(
         leaf("task", "status", page_dir, tid, "on-hold", "--text", "PR review")
     )
-    assert (held["kind"], held["todo"], held["state"], held["waiting_on"]) == (
-        "todo_status",
+    assert (held["kind"], held["item"], held["state"], held["waiting_on"]) == (
+        "task_status",
         tid,
         "on_hold",
         "PR review",
@@ -2488,8 +2461,8 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
 
     # on_hold -> later clears waiting_on; a `status` declaration leaves it in later
     deferred = written(leaf("task", "status", page_dir, tid, "later"))
-    assert (deferred["kind"], deferred["todo"], deferred["state"]) == (
-        "todo_status",
+    assert (deferred["kind"], deferred["item"], deferred["state"]) == (
+        "task_status",
         tid,
         "later",
     )
@@ -2548,6 +2521,69 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
             [finding] = command_findings("task", "status", page_dir, target, bad_status)
             assert finding.code == "update-status"
             assert f"leaf task status <page> {comment['id']} running" in str(finding)
+
+    # Owed page actions accept `running` and `done` (with bare id or `update:` prefix),
+    # refuse other states with `update-status`, and refuse already-settled or superseded
+    # picks with `unowed-update`.
+    (page_dir / "index.html").write_text(
+        PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">', 1)
+    )
+    publish(page_dir, "Ask for a pick")
+    first_pick = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "plan-choice",
+            "action": "choose",
+            "detail": {"value": ["flag-first"]},
+            "answered": True,
+        },
+    )
+    second_pick = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "plan-choice",
+            "action": "choose",
+            "detail": {"value": ["backfill-first"]},
+            "answered": True,
+        },
+    )
+    [superseded] = command_findings(
+        "task", "status", page_dir, first_pick["id"], "done"
+    )
+    assert superseded.code == "unowed-update"
+    for bad_status in ("later", "active", "failed", "dropped"):
+        [finding] = command_findings(
+            "task", "status", page_dir, second_pick["id"], bad_status
+        )
+        assert finding.code == "update-status"
+        assert f"leaf task status <page> {second_pick['id']} done" in str(finding)
+    settled = written(
+        leaf(
+            "task",
+            "status",
+            page_dir,
+            f"update:{second_pick['id']}",
+            "done",
+            "--text",
+            "Applied backfill-first",
+        )
+    )
+    assert (settled["kind"], settled["item"], settled["state"], settled["detail"]) == (
+        "task_status",
+        second_pick["id"],
+        "done",
+        "Applied backfill-first",
+    )
+    [double_settled] = command_findings(
+        "task", "status", page_dir, second_pick["id"], "done"
+    )
+    assert double_settled.code == "unowed-update"
 
     # `reply --todo --later` starts in `later`; moving to `on-hold` flows into delivery
     # `on_hold`; `running` clears `on_hold`; `done` closes and clears active start.
@@ -2619,6 +2655,85 @@ def test_task_status_accepts_update_prefix_and_reports_ended_todo_on_start(page_
         )
     )
     assert started["kind"] == "start" and started["item"] == comment["id"]
+
+
+def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
+    """When two owed units on one page widget coalesce onto the newest action's
+    record, settling with the older unit's id returns `update-status` naming the
+    batch head rather than thread-reply advice."""
+    board = (
+        '<lf-board id="q">'
+        '<lf-column id="todo" label="To do">'
+        '<lf-card id="c-a" label="Card A">Card A</lf-card>'
+        '<lf-card id="c-b" label="Card B">Card B</lf-card>'
+        "</lf-column>"
+        '<lf-column id="done" label="Done"></lf-column>'
+        "</lf-board>"
+    )
+    page = ModelPage(
+        PAGE.replace("</section>", f"{board}</section>"),
+        registry=queue_board_registry(model_layer()),
+    )
+    log: list[dict] = []
+
+    def admit(command: dict) -> dict:
+        event = contracts_model.admitted_event(
+            page,
+            log,
+            {
+                "id": f"e{len(log) + 1}",
+                "seq": len(log) + 1,
+                "ts": "2026-10-12T12:00:00+00:00",
+                **command,
+            },
+        )
+        log.append(event)
+        return event
+
+    first = admit(
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "q",
+            "action": "move",
+            "detail": {"unit": "c-a", "value": "done", "rank": "i"},
+            "answered": True,
+        }
+    )
+    second = admit(
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "q",
+            "action": "move",
+            "detail": {"unit": "c-b", "value": "done", "rank": "q"},
+            "answered": True,
+        }
+    )
+    with pytest.raises(Rejected) as refused:
+        admit(
+            {
+                "kind": "task_status",
+                "author": "agent",
+                "item": first["id"],
+                "state": "done",
+            }
+        )
+    [finding] = refused.value.findings
+    assert finding.code == "update-status"
+    assert f"leaf task status <page> {second['id']} done" in str(finding)
+    assert "reply" not in str(finding)
+    settled = admit(
+        {
+            "kind": "task_status",
+            "author": "agent",
+            "item": second["id"],
+            "state": "done",
+        }
+    )
+    assert settled["item"] == second["id"]
 
 
 def test_todo_gates_cli_and_admission_contract(page_dir):

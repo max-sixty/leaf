@@ -50,7 +50,7 @@ nobody's move, even where a later reply reopens the thread, until a message asks
 under its id (`question_ids`) or the resolve is taken back. That is how the agent ends
 one the user answered on another surface, or that no longer applies, so the thread reads
 as settled wherever it shows. The user asked for this over an agent end of its own
-(`todo_status` on the question's id, read as answered elsewhere or dropped with the agent's
+(`task_status` on the question's id, read as answered elsewhere or dropped with the agent's
 note), which added an ending, a line under the question and a Done row, and left threads
 it ended open. A page widget's question the user answered elsewhere, as in chat, is
 retired by a revision that stops its `awaits.when` matching, as `settled` does an
@@ -157,13 +157,13 @@ def update_obligation(
 
 
 def response_address(record: dict) -> dict:
-    """The operation that answers an update: a thread reply or a stamped page revision.
+    """The operation that answers an update: a thread reply or `leaf task status … done`.
     Reply addresses use the logged event's `parent` (message) and `responds` (exact
     input), which differ for edits and widget actions in thread markup.
     """
     source = record["source"]
     if record["thread"] is None:
-        return {"kind": "markup", "action": source["id"]}
+        return {"kind": "task", "action": source["id"]}
     return {
         "kind": "reply",
         "parent": record["message"]

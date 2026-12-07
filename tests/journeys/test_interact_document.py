@@ -422,13 +422,14 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
 
     _tasks_version(page_dir, "review")
     add_board()
-    published = stamp(page_dir, "absorb", completes=("rollout-card",))
+    published = stamp(page_dir, "absorb")
     assert published.exit_code == 0, published.output
     note = [e for e in events_model.read_events(page_dir) if e["kind"] == "note"][-1]
-    assert note["settles"] == [
-        {"kind": "report", "id": report_id},
-        {"kind": "todo", "id": task["id"]},
-    ]
+    assert note["settles"] == [report_id]
+    ended = CliRunner().invoke(
+        cli_model.cli, ["task", "status", str(page_dir), task["id"], "done"]
+    )
+    assert ended.exit_code == 0, ended.output
 
     # The report ended at v2, so v3 owes it nothing.
     _tasks_version(page_dir, "done")
@@ -455,7 +456,7 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     assert republished.exit_code == 0, republished.output
     note = [e for e in events_model.read_events(page_dir) if e["kind"] == "note"][-1]
     assert note["version"] == 3
-    assert {"kind": "report", "id": future_report} in note.get("settles", [])
+    assert future_report in note.get("settles", [])
 
 
 def test_absorption_is_by_id_never_inferred_from_markup(page_dir):

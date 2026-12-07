@@ -804,25 +804,15 @@ def state(
     help="replace index.html and page/ together from candidate DIR, if the "
     "source still has DIGEST, the source.digest page state printed",
 )
-@click.option(
-    "--completes",
-    multiple=True,
-    metavar="WIDGET",
-    help="a widget whose open to-dos this version completes (repeatable)",
-)
 def stamp(
     page_dir: Path,
     text: str | None,
     body_file,
-    completes: tuple[str, ...],
     replace: tuple[Path, str] | None,
 ) -> dict:
     """Stamp PAGE/index.html with a changelog.
 
-    Checks the source first, then records it as the next public version. Repeat
-    --completes for each widget whose open to-dos this version completes; it ends
-    them done, citing the version. Other to-dos stay open, even when the version
-    removes their widget.
+    Checks the source first, then records it as the next public version.
 
     --replace DIR DIGEST replaces index.html and the whole page/ tree from DIR and
     stamps them in one step. DIGEST is source.digest from page state before editing;
@@ -834,7 +824,6 @@ def stamp(
     return cmd_stamp(
         page_dir,
         read_body(text, body_file),
-        completes,
         replace=replace,
     )
 
@@ -2009,7 +1998,9 @@ def task_status(
                               any start and any on-hold wait
     on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
                               clears any start and keeps it in `on_hold` on deliveries
-    done|failed|dropped       end an open to-do (optional --text "<detail>")
+    done                      end an open to-do or settle an owed page update
+                              (optional --text "<detail>")
+    failed|dropped            end an open to-do (optional --text "<detail>")
 
     A question you asked in a thread is the user's to answer, not a to-do: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer

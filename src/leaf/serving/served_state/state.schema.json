@@ -1104,7 +1104,7 @@
           "anyOf": [{ "$ref": "#/$defs/ObligationAnswer" }, { "type": "null" }]
         },
         "end": {
-          "description": "On a to-do: how the agent ended it, by `leaf task status ... done|failed|dropped` or the stamped version that completed it; where the result is, or why there is none.",
+          "description": "On a to-do: how the agent ended it, by `leaf task status ... done|failed|dropped`; where the result is, or why there is none.",
           "anyOf": [
             {
               "type": "object",

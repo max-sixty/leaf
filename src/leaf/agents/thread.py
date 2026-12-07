@@ -1397,8 +1397,8 @@ def post_response(
     """
     address = response_address(reference)
     if address["kind"] != "reply":
-        # The delivery froze what its markup had to hold then; a later pick may have
-        # changed it, so the refusal names the answer owed now, or none.
+        # A later pick or settlement may have changed what is owed since capture, so
+        # the refusal names the answer owed now, or none.
         page_dir = Path(address["page"])
         owed = current_responses(page_dir, read_events(page_dir)).get(address["action"])
         raise Rejected(
@@ -1450,7 +1450,7 @@ def fail_answer(
 
     - a `reply` answer takes a reply carrying `failure` in its thread, which
       the user resends into;
-    - a `markup` answer takes a failed pickup: the user's answer to the obligation
+    - a `task` answer takes a failed pickup: the user's answer to the obligation
       stands in the log, and answering again sends a new answer.
 
     An update with no answer outstanding writes nothing, except that a repeated reply
@@ -1463,8 +1463,10 @@ def fail_answer(
                 f"page is no longer claimed by session {claimed_session!r}"
             )
         answer = current_responses(page_dir, page.events).get(responds)
-    if answer is not None and answer["kind"] == "markup":
-        return _fail_markup_answer(page_dir, responds, failure, claimed_session, fence)
+    if answer is not None and answer["kind"] == "task":
+        return _fail_page_action_answer(
+            page_dir, responds, failure, claimed_session, fence
+        )
     return post_reply(
         page_dir,
         {"responds": responds},
@@ -1478,7 +1480,7 @@ def fail_answer(
 
 
 @contract_writer
-def _fail_markup_answer(
+def _fail_page_action_answer(
     page_dir: Path,
     responds: str,
     failure: str,

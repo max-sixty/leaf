@@ -634,7 +634,7 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             **titled,
             **owes("reply"),
         },
-        "pick on the page": {"kind": "action", "meaning": on_page, **owes("markup")},
+        "pick on the page": {"kind": "action", "meaning": on_page, **owes("task")},
         "option the user added": {
             "kind": "action",
             "meaning": {**on_page, "creates": "lf-option"},
@@ -643,20 +643,20 @@ def test_each_case_of_an_event_is_told_what_the_snapshot_shows(
             "kind": "action",
             "meaning": on_page,
             "on_hold": [{"id": "t1", "text": "Redo the top line", "waiting_on": "Q1"}],
-            **owes("markup"),
+            **owes("task"),
         },
         "pick before Done": {"kind": "action", "meaning": on_page},
         "pick a thread's open question is about": {
             "kind": "action",
             "meaning": on_page,
             "waiting": [{"id": "message:m1", "text": "Try the previews first."}],
-            **owes("markup"),
+            **owes("task"),
         },
         "decided suggestion": {
             "kind": "action",
             "action": "decide",
             "meaning": on_page,
-            **owes("markup"),
+            **owes("task"),
         },
         "pick inside a thread": {
             "kind": "action",

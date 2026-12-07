@@ -1508,11 +1508,16 @@ def test_a_refused_stamp_does_not_publish_quote_fallbacks(page_dir):
         comment(page_dir, "--quote", "Alpha", "--text", "Keep this").output
     )
     before = events_model.read_events(page_dir)
-    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
-    refused = stamp(page_dir, "Revised", completes=("unknown-widget",))
-    assert refused.exit_code == 1 and "no open to-do on" in refused.output
+    (page_dir / "index.html").write_text(
+        original.replace("Alpha", "Beta").replace(
+            "</section>", "<lf-unknown></lf-unknown></section>"
+        )
+    )
+    refused = stamp(page_dir, "Revised")
+    assert refused.exit_code == 1 and "refusing to stamp" in refused.output
     assert files_model.latest_revision(page_dir) == 1
     assert events_model.read_events(page_dir) == before
+    (page_dir / "index.html").write_text(original.replace("Alpha", "Beta"))
     accepted = stamp(page_dir, "Revised")
     assert accepted.exit_code == 0, accepted.output
     events = events_model.read_events(page_dir)

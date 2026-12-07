@@ -119,6 +119,28 @@ def _fence_words(state) -> None:
         token.info = ""
 
 
+_BLOCK_LEAVES = frozenset({"fence", "code_block", "hr", "html_block"})
+
+
+def _blank_lines(state) -> None:
+    """Each block's count of the blank lines before it, on the outermost block opening
+    on a line, so a draft's first paint spaces its blocks as its module will
+    (lib/markdown.js, `blank_lines`). A fence's count stands on its `pre`
+    (`gap_fence`)."""
+    lines = state.src.split("\n")
+    counted = -1
+    for token in state.tokens:
+        if not token.map or not (token.nesting == 1 or token.type in _BLOCK_LEAVES):
+            continue
+        gap = 0
+        for at in range(token.map[0] - 1, -1, -1):
+            if re.sub(r"^[\s>]*", "", lines[at]):
+                break
+            gap += 1
+        token.attrSet("data-lf-gap", str(0 if token.map[0] == counted else gap))
+        counted = token.map[0]
+
+
 def _file_formulas(state) -> None:
     """A file's inline formula, a code span with a `$` against each backtick, as a code
     span in the math language without the dollars (lib/markdown.js, `file_formulas`)."""
@@ -170,12 +192,23 @@ def markdown_dialect(message: bool, html: bool = False):
             parser.core.ruler.before("github-tasklists", "raw_html", _raw_html)
     else:
         parser.core.ruler.before("text_join", "file_formulas", _file_formulas)
+    parser.core.ruler.after("block", "blank_lines", _blank_lines)
     assert parser.linkify is not None
     parser.linkify.set({"fuzzy_link": False})
     # The browser accepts syntax first, then removes unsafe link destinations while
     # retaining their label. Parse those links here too, where only visible text is read.
     renderer = parser.renderer
     assert isinstance(renderer, RendererHTML)
+    fence = renderer.rules["fence"]
+
+    def gap_fence(_renderer, tokens, idx, options, env):
+        gap = tokens[idx].attrs.pop("data-lf-gap", None)
+        markup = fence(tokens, idx, options, env)
+        if gap is None:
+            return markup
+        return markup.replace("<pre>", f'<pre data-lf-gap="{gap}">', 1)
+
+    parser.add_render_rule("fence", gap_fence)
     # Nested image labels may retain entity/escape tokens after text joining.
     renderer.rules["text_special"] = renderer.rules["text"]
 

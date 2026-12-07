@@ -32,7 +32,6 @@ import {
 
 
 } from "./field-editor-reading.js";
-import { standBlocks } from "./field-editor-faces.js";
 
 
 
@@ -388,8 +387,10 @@ export function createFieldPreview(
       } else if (token.type === "paragraph_open") {
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
+        // Each heading's line names its level, whose size a field that edits a
+        // body in place draws it at (text-field.js).
         eachLine(state.doc, from, to, (each) => {
-          out.push(line("lf-md-heading").range(each.from));
+          out.push(line(`lf-md-heading lf-md-${token.tag}`).range(each.from));
           leads.push([each.from, token.level]);
         });
         for (const [a, b] of placement.markers) add(a, b, syntax);
@@ -554,7 +555,7 @@ export function createFieldPreview(
         });
         if (surplus) add(surplus[0] - 1, row.to, shown ? dim : hide);
       } else if (isBlockPlacement(placement, "blockquote_open")) {
-        boxes.push(box(from, to, token.level, { class: "lf-md-quote lf-face-quote" }));
+        boxes.push(box(from, to, token.level, { class: "lf-md-quote" }));
         held.push({ from, to, level: token.level, kind: "quote" });
         for (const [a, b] of placement.markers) {
           const line = state.doc.lineAt(a).from;
@@ -672,13 +673,6 @@ export function createFieldPreview(
         if (outside) out.push(insets[container.kind].range(outside.to));
       }
     }
-    standBlocks(
-      state,
-      placed,
-      out,
-      Decoration.line,
-      (each) => jointBefore(state, each) !== null,
-    );
     return {
       decorations: Decoration.set(out, true),
       runs: Decoration.set(runs, true),

@@ -944,25 +944,39 @@ export function makeMarkdown(
   // A bare domain is indistinguishable from a file name such as setup.py. Require
   // an explicit URL or Markdown link instead of inventing an external destination.
   markdown.linkify.set({ fuzzyLink: false });
-  // Each block of a message says how many blank lines stand before it in the source,
-  // a quote's `>` aside, so the message spaces its blocks as the draft it was typed in
-  // showed them (prose-face.css, `data-lf-gap`). Three stand for any more. A file draws
-  // each run of blank lines as one gap, so its blocks say nothing, and a message's
-  // spacing doesn't reach a file shown inside it, such as a draft's body.
-  if (message)
-    markdown.core.ruler.after("block", "blank_lines", (state) => {
-      const lines = state.src.split("\n");
-      for (const token of state.tokens) {
-        if (!token.map || !(token.nesting === 1 || BLOCK_LEAVES.has(token.type)))
-          continue;
-        let gap = 0;
-        for (let at = token.map[0] - 1; at >= 0 && gap < 3; at--) {
-          if (parserItem(lines, at).replace(/^[\s>]*/, "")) break;
-          gap++;
-        }
-        token.attrSet("data-lf-gap", String(gap));
+  // Each block says how many blank lines stand before it in the source, a quote's `>`
+  // aside, so a message and a draft's body space their blocks as the field they are
+  // edited in draws those lines (rendered.css and draft.css, `data-lf-gap`). The
+  // outermost block opening on a line takes its count, and the blocks it opens with
+  // take none, so the space stands once without collapsing margins. A fence's count
+  // stands on its `pre`, the box that stands the block, where markdown-it writes a
+  // fence's attributes on its `code`.
+  markdown.core.ruler.after("block", "blank_lines", (state) => {
+    const lines = state.src.split("\n");
+    let counted = -1;
+    for (const token of state.tokens) {
+      if (!token.map || !(token.nesting === 1 || BLOCK_LEAVES.has(token.type)))
+        continue;
+      let gap = 0;
+      for (let at = token.map[0] - 1; at >= 0; at--) {
+        if (parserItem(lines, at).replace(/^[\s>]*/, "")) break;
+        gap++;
       }
-    });
+      token.attrSet("data-lf-gap", String(token.map[0] === counted ? 0 : gap));
+      counted = token.map[0];
+    }
+  });
+  const fence = markdown.renderer.rules.fence;
+  if (!fence) throw new Error("leaf: markdown-it has no fence rule");
+  markdown.renderer.rules.fence = (tokens, at, options, env, renderer) => {
+    const token = parserItem(tokens, at);
+    const gap = token.attrGet("data-lf-gap");
+    token.attrs = token.attrs?.filter(([name]) => name !== "data-lf-gap") ?? null;
+    const markup = fence(tokens, at, options, env, renderer);
+    return gap === null
+      ? markup
+      : markup.replace("<pre>", `<pre data-lf-gap="${gap}">`);
+  };
   // Message paragraphs preserve typed spaces. A break has one visible carrier:
   // MarkdownIt's formatting newline after <br> would become a second line there.
   markdown.renderer.rules.softbreak = (_tokens, _at, options) =>

@@ -400,7 +400,7 @@ export function createFieldReading({
   ChangeSet: CmChangeSet,
 }                   ) {
   // Whether the field's words read as a message (`field.message()`), or as the Markdown
-  // file a field editing a body in place shows (text-field.js, `facesOf`).
+  // file a field editing a body in place shows (text-field.js, `file`).
   const message = Facet.define({ combine: (values) => values.every(Boolean) });
   // The words as the renderer that will draw them reads them (`read`), in the field's
   // reading. Taken again when the words change or the renderer arrives. The preview,

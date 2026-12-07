@@ -558,14 +558,13 @@ def test_a_new_bullet_moves_the_rows_below_once(browser, serve):
     assert below() == pytest.approx(opened, abs=0.01), (opened, below())
 
 
-def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
+def test_a_draft_shows_each_blank_line_as_its_body_does(browser, serve):
     """Return between two paragraphs drew nothing until a word was typed, so the user
     pressed it again and wrote blank lines the prose dropped, and the draft then opened
     with its words moved. Each Return shows a line, a word typed after one stands where it
-    will stand, and saving writes each run of blank lines between two blocks as the one
-    gap the prose draws, so the draft reopens where it read; a code block keeps its
-    blank lines. A draft written with a run, opened and saved untouched, records no
-    edit."""
+    will stand, and the saved draft's body stands a run of blank lines as the lines the
+    field drew, so the draft reopens where it read; a code block keeps its blank lines.
+    A draft written with a run, opened and saved untouched, records no edit."""
     url = serve(
         leaf_page(
             "Blank lines",
@@ -606,9 +605,7 @@ def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
     draft_control(page, "edit", "typed").click()
     expect(editor).to_be_focused()
     rendered(page)
-    expect(editor).to_have_js_property(
-        "value", "Alpha.\n\nBravo.\n\n```\none\n\n\ntwo\n```"
-    )
+    expect(editor).to_have_js_property("value", source)
     reopened = draft.evaluate(DRAFT_AS_DRAWN, words)
     for word in ["Alpha", "Bravo", "two"]:
         assert reopened[word] == pytest.approx(shown[word], abs=1), (shown, reopened)
@@ -622,14 +619,13 @@ def test_a_draft_shows_each_blank_line_and_saves_one_per_gap(browser, serve):
         for event in events_model.read_events(serve.page_dir)
         if event.get("action") == "edit"
     ]
-    assert edits == ["Alpha.\n\nBravo.\n\n```\none\n\n\ntwo\n```"]
+    assert edits == [source]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_arrow_keys_visit_every_blank_line_of_a_draft(engine, request, serve):
-    """Up from a draft's last line visits every line on the way to its first. A blank
-    line standing as the gap the prose leaves between two blocks can stand shorter
-    than CodeMirror's vertical motion aims past, so the arrows skipped it."""
+    """Up from a draft's last line visits every line on the way to its first, each
+    blank line among them."""
     source = "Alpha\n\nBravo\n\n\nCharlie\n\n\n\nDelta"
     url = serve(
         leaf_page(
